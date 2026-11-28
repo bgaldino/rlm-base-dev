@@ -314,7 +314,7 @@ configure one bundle in the configurator with rules on.
 The main open items marked `[Open: ...]` in this skill and its sub-files; each sub-file keeps the full list of its own:
 
 - **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes, and which unmeasured mixed root and child
-  shapes ramp deals support (Evergreen or One-Time root; Term root with One-Time or Evergreen children under Quantity Scale Method blank or Constant) through amend and cancel. Early renewal of those is refused by the platform.
+  shapes ramp deals support (Evergreen or One-Time root; Term root with One-Time or Evergreen children under Quantity Scale Method blank, Constant or UI-built Proportional, and nested bundles) through amend and cancel. Early renewal of those is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm].
   See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
 - **Static kits and locked configurable bundles.** Invoices and billing of each child, how a locked bundle's children
   amend and whether the lock holds on its renewal, a static kit child with several selling-model options, and which `bundlevalidation` messages block an order beyond a

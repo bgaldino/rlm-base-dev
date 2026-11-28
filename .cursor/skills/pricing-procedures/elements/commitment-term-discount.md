@@ -415,23 +415,19 @@ ind.pricing_calculate_product_prices_using_price_adjustment_matrix.htm]. It need
 registered on the pricing recipe and refreshed after each band change, and each line must resolve to
 exactly one row unless Output Resolution is on
 ([`price-adjustment-matrix.md`](price-adjustment-matrix.md)). Make the bands non-overlapping.
-This route was not measured as a working rule here; the matrix build that applied nothing is described above. [Open: test each candidate cause above in turn (the recipe mapping's output columns, a Number vs decimal term match, the decision table type), re-price a line after each change and read whether an adjustment appears; once one does, price lines in each band and confirm exactly one row resolves per line]
+This route was not measured as a working rule here; the matrix build that applied nothing is described above. [Open: change one candidate cause at a time (map the recipe's output columns, switch the term column to the matching data type, rebuild the table as the other table type instead of CSV), refresh the decision table after each change, re-price a line and read whether an adjustment appears; once one does, price lines in each band and confirm exactly one row resolves per line]
 
 ## Open questions
 
 - One Time lines were not in the 2026-11-10 run. With criterion 11 in place they priced without
   error on 2026-11-11 ([Line inputs on real quotes](#line-inputs-on-real-quotes)).
   What an unguarded criterion 2 (no criterion 11) does on a One
-  Time line's null `PricingTermUnit` was not measured. Help says a null compared tag
-  returns an error, but what the error looks like, was not measured. The condition logic does not
-  short-circuit, so ordering does not keep criterion 2 from being evaluated; it is the unknown-value
-  rule above that decides whether the null matters, on the legacy path; the compiled path may drop the row silently (path undetermined) [Platform behaviour, traced].
-  [Open: through a clone with criterion 11 removed, price a One Time line alone and inside a mixed bundle, read the line error, `NetUnitPrice` and the waterfall, and compare with a run that has criterion 1 removed instead, to tell a dropped row from a non-match; a silent drop with no error and an unchanged price cannot be told from a non-match, so state that if it is what you see] Until then keep criterion 11, placed before criterion 2.
+  Time line's null `PricingTermUnit` was not measured. Under the rule above the null decides the outcome only when every other criterion is true, so on a One Time line (criterion 1 false) removing criterion 11 shows "no error, price unchanged" whatever the null does. The compiled path may drop the row silently (path undetermined) [Platform behaviour, traced]. [Open: through a clone with criteria 1 and 11 removed, price a One Time line that passes 3, 4, 5 to 8, 9 and 10 (term 4 Annual) and read the line error and `NetUnitPrice`; an error shows the unknown mattered, an unchanged price does not tell a drop from a non-match] Until then keep criterion 11, placed before criterion 2.
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the
   line editor writes when a rep adds a line by hand was not measured; check a real quote line
   before relying on one.
-- The amendment and renewal behavior (criterion 9) was not measured. [Open: with Revenue Settings pointed at a clone carrying this element (note the old value to roll back), renew with a +2% uplift one 48-month asset that took the 6% and one shorter asset renewed for 48 months, and read the net prices, whether the starting price includes the original 6%, and whether the second line gets no term discount; then repeat with a contract price on the line]. Expected, inferred from the filters: the second line gets no term discount [inferred]; with a contract price it ends at the contract price without the uplift [inferred]
+- The amendment and renewal behavior (criterion 9) was not measured. [Open: sell, order and activate the 48-month asset (and a shorter one) through the clone first, with Revenue Settings pointed at it (`cci task run configure_revenue_settings -o pricing_procedure "<label>"`, note the old value to roll back); renew with a +2% uplift and read the net prices: 803.70 x 1.02 means the starting price keeps the original 6%, 855.00 x 1.02 means it does not, and the shorter asset should read 855.00 x 1.02 with no 6%; the control is the same renewal under the default procedure; then repeat with a contract price on the line]. Expected, inferred from the filters: the second line gets no term discount [inferred]; with a contract price it ends at the contract price without the uplift [inferred].
   On an as-is renewal the parent `NetUnitPrice` is null and the price sits on `QuoteLineDetail`
   ([`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md)), so
   read `NetUnitPrice` there, or on the lines of a headless response. Also
