@@ -23,11 +23,27 @@
                 </div>
             </div>
 
+            <!-- How a run behaves (usage-consumption skill, Quick Rules 1, 2 and 4) -->
+            <div class="slds-text-body_small slds-m-bottom_medium">
+                <p class="slds-m-bottom_x-small">
+                    Processes usage for every account in the org, not only this one. The default flow,
+                    RLM Orchestrate Usage Management, also runs on its own every day at 00:00 UTC.
+                </p>
+                <p class="slds-m-bottom_x-small">
+                    Record a period's usage before you process it. A run closes every completed period,
+                    empty or not, and usage recorded into a closed period is never rated.
+                </p>
+                <p>
+                    Press it more than once: the first pass creates the summaries, and a later pass
+                    aggregates and rates the usage.
+                </p>
+            </div>
+
             <!-- Static Processing Steps -->
             <div class="slds-m-top_medium">
                 <h3 class="slds-text-heading_small slds-m-bottom_small">Processing Steps</h3>
                 <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_medium">
-                    Processing typically takes around 15 minutes. Use Monitor Workflow Services for live status.
+                    Rating finishes in background jobs and can take 15 minutes or more. Use Monitor Workflow Services for live status.
                 </p>
 
                 <div class="step-card step-pending slds-box slds-p-around_small slds-m-bottom_small">
