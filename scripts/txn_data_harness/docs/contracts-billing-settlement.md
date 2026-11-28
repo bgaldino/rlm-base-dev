@@ -958,6 +958,142 @@ refunds and match the rollups to the rows, and `refund_balance` checks each
 refund. A header-level refund row, a refund not Processed, or a refund row
 flagged unapplied without its measured Unapplied pair skips.
 
+## Invoice scheduler runs
+
+[Measured: 2026-11-28, 264, scratch org, Line Level] API 68.0, user time zone
+America/Los_Angeles. Todo 523. An invoice scheduler can be run on demand and
+scoped to one account; it can't be deleted afterwards (todo 379), so the harness
+creates one only when the account has something to invoice.
+
+| Call | Response |
+|---|---|
+| `POST /services/data/v68.0/commerce/invoicing/invoice-schedulers`, body `{schedulerName, status: "Active", invoiceStatus: "Draft"\|"Posted", frequencyCadence: "Once", frequencyCadenceOptions: {shouldStartRunImmediately: true}, targetDate, invoiceDate, filterCriteria: [{objectName: "BillingSchedule", fieldName: "BillingAccount", operation: "Equals", value: <Account Id>, criteriaSequence: 1}]}` | `{"billingBatchScheduler": {"id"}}`, nothing else |
+
+- **On demand.** With no `startDate` or `preferredTime`, the scheduler got today's
+  start date, the user's time zone and a start time on the next minute. An
+  `InvoiceBatchRun` (`JobType` Invoice) appeared when it started and was
+  Completed within seconds; the scheduler then read `Inactive`. The run's
+  `InvoiceBatchRunCriteria` read `CriteriaMatchType` MatchAll, `CriteriaExpression`
+  `1`, and the target and invoice dates sent.
+- **Scoped.** With the account filter, the run picked only that account's
+  schedules: another account's four schedules, due earlier, were untouched.
+- **What a run picks.** Ready-for-invoicing schedules whose next billing date is on
+  or before the target date, except those with a period amount of 0 (three such
+  schedules were not picked) and one whose period a Draft invoice already held (a
+  second run while that Draft existed picked nothing). A future target date picked
+  the next period.
+- **Draft run.** One Draft invoice per schedule picked (one charge line for the
+  period, tax calculated); the schedule's `NextBillingDate` and `BilledAmount`
+  did not move until the Draft was posted. Posting it moved both and made an
+  automatic payment schedule ([Payment schedules](#payment-schedules)).
+- **Posted run.** The invoice came out Posted, the schedule moved on at once, and
+  the automatic payment schedule was there.
+- **Run counters.** `TotalFilteredBillingSchedules`, `TotalInvoicesGenerated`,
+  `TotalDraftInvoices` and `TotalPostedInvoices` matched the invoices that name the
+  run (`Invoice.InvoiceBatchRunId`). `TotalInvoicedAmount` and
+  `TotalDraftInvoiceAmount` read 0 for a run that made a 1,100 invoice, so the
+  harness does not use them.
+- **Refused** (HTTP 400, nothing created): a Once run without `targetDate`
+  (INVALID_INPUT "Specify the required field(s): targetDate").
+
+`cli invoice-run --org <sf-alias> --account <name or Id> [--target-date YYYY-MM-DD]
+[--post] [--timeout 300]` lists the account's candidate schedules (ready, due by
+the target date, period amount above 0, no line on a Draft invoice, read with a
+`NOT IN (SELECT BillingScheduleId FROM InvoiceLine WHERE Invoice.Status = 'Draft')`
+semi-join, which the org accepted) and writes nothing when there are none.
+Otherwise it creates the scheduler above, named `TDH IR-<UTC timestamp>`, waits for
+its run, lists the invoices it made and checks the run: Completed, no failed
+schedules or invoices, counts equal to the invoices, every invoice the account's
+and in the asked status. Posted invoices then get the `cli verify` checks. Exit 0
+when all passed (a run that invoiced nothing included); 1 when the run was not
+done in time or a check failed; 2 when nothing was written, the create had no
+answer (the error names the scheduler to look for) or the verify could not
+report. The default target date is the machine's local date.
+
+## Payment schedules
+
+[Measured: 2026-11-28, 264, scratch org, Line Level] API 68.0, Billing Settings'
+automatic payment schedule creation on, the Default Payment Schedule Treatment's
+Grouping Source Account with no due date window, no `PaymentGateway`,
+`MerchantAccount` or `SavedPaymentMethod` record. Todo 523.
+
+**Automatic at post.** Each invoice posted (through the post action or by a
+Posted scheduler run) got a Draft `PaymentSchedule` for its total and one Draft
+`PaymentScheduleItem` whose `TargetPaymentProcessingDate` is the invoice's due
+date; the invoice names it in `PaymentScheduleId`. The schedule's
+`ReferenceEntityId` was null and it had no payment method. An invoice posted
+alone got its own schedule, although the account already had a Draft schedule
+with the same due date.
+
+**By hand** (sObject inserts and updates, synchronous):
+
+- A `PaymentSchedule` with `ReferenceEntityId` the invoice, `TotalRequestedAmount`,
+  `Status` Draft and `DefaultPaymentAccountId` was refused while the invoice had a
+  Draft or Open schedule (INVALID_FIELD_FOR_INSERT_UPDATE "We can't create this
+  Payment Schedule because its invoice is associated with another Payment Schedule
+  that's in Draft or Open status."), and for more than the invoice balance
+  (INVALID_INPUT "The invoice balance must be greater than the Payment Schedule's
+  total requested amount."). A request equal to the balance was accepted.
+- To free the invoice, cancel the automatic schedule's items first: canceling the
+  schedule with an item not Canceled was refused (HTTP 403 INVALID_OPERATION
+  "Can't cancel a Payment Schedule until all of its Payment Schedule Items have
+  been canceled."). The invoice's `PaymentScheduleId` stayed on the Canceled
+  schedule after a new one was created for it.
+- A `PaymentScheduleItem` (`PaymentScheduleId`, `RequestedAmount`,
+  `TargetPaymentProcessingDate`, `Status` Draft) took the account from the schedule.
+  Items above the schedule's total were refused (INVALID_OPERATION "Total Payment
+  Schedule Item Amount can't exceed the Payment Schedule's total requested
+  amount.").
+
+**Rollups**, checked on every schedule in the org: `TotalPaymentScheduleItemAmount`
+is the items' `RequestedAmount` with Canceled items out (null with no items);
+`TotalCanceledAmount` the Canceled items' (null when none);
+`AvailableRequestedAmount = TotalRequestedAmount - TotalPaymentScheduleItemAmount`;
+`RemainingAmountToBeProcessed = TotalPaymentScheduleItemAmount -
+TotalProcessedAmount`. A schedule's amounts did not follow its invoice: a schedule
+stayed Draft for its full amount after a harness payment settled the invoice.
+
+**A payment run needs a payment gateway.** Payment batch runs process items in
+Ready for Processing on Open schedules. An item could not reach that status here:
+
+- on a Draft schedule: INVALID_STATUS "Payment Schedule Item's status can't be
+  Ready for Processing when Payment Schedule's status is Draft" (the schedule could
+  be set Open with a Draft item);
+- with no payment method: REQUIRED_FIELD_MISSING "Required fields are missing:
+  [PaymentMethodId]";
+- with an External `CardPaymentMethod` (no card details): INVALID_FIELD_FOR_INSERT_UPDATE
+  "Card payment methods aren't supported. Specify a saved payment method.";
+- a `SavedPaymentMethod` requires `PaymentGatewayId` and `MerchantAccountId`
+  (describe: not nillable).
+
+**The payment scheduler itself** works without a gateway. `POST
+/services/data/v68.0/commerce/payments/payment-schedulers/` with `schedulerName`,
+`status` Active, `frequencyCadence` Once, `startDate` and `preferredTime` answered
+`{"billingBatchScheduler": {"id"}}` (`JobType` Payment). `preferredTime` must be
+`HH:mm` ("Enter the time in HH:mm format." for `HH:mm:ss.SSS`), and `startDate` and
+`preferredTime` are required ("Provide the following fields: [startDate,
+preferredTime]."). It ran at the preferred time in the user's time zone, not at
+once, although `frequencyCadenceOptions.shouldStartRunImmediately` was accepted and
+stored. The `PaymentBatchRun` was Completed with `TotalFilteredScheduleItems` 0 and
+the other counters null; the scheduler then read `Inactive`.
+
+The harness does not drive a payment run: nothing can be processed without a
+gateway. That, and what a run writes (payments, `PaymentLineInvoice` or
+`PaymentLineInvoiceLine` rows, item and schedule statuses), waits for pack 255.
+
+`cli payment-schedule --org <sf-alias> --invoice <Posted Invoice Id> [--amount N]
+[--date YYYY-MM-DD]` reports and checks the invoice's Draft or Open schedule when it
+has one (the automatic one, or one whose `ReferenceEntityId` is the invoice) and
+writes nothing. Otherwise it inserts a Draft schedule for `--amount` (default: the
+open balance) and one Draft item on `--date` (default: the due date), both
+commented with a `PS-<UTC timestamp>` tag, then checks it. Exit 0 when the
+`payment_schedule` check passed; 1 when the item create failed (the schedule is
+named) or the check failed or skipped; 2 when nothing was written or the create
+had no answer (look for the printed tag first), or the verify could not report.
+`cli verify --payment-schedule-ids` runs the same check: the rollups above against
+the items, for a schedule in Draft, Open or Canceled whose items are Draft or
+Canceled and name no payment; anything else skips.
+
 ## Cleanup
 
 Payments, credit memos and their application records were not deleted, and no

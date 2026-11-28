@@ -97,7 +97,7 @@ python -m scripts.txn_data_harness.generate --org <your-sf-alias> --config scrip
 
 The `generate` module is the single-command entry point. The subcommand CLI in
 `cli.py` exposes the same run behavior plus `plan`, `inspect`, `step`, `report`,
-`verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund` and `prune` commands for humans and AI agents that need smaller composable
+`verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule` and `prune` commands for humans and AI agents that need smaller composable
 actions:
 
 ```bash
@@ -112,6 +112,8 @@ python -m scripts.txn_data_harness.cli apply-rules --org <your-sf-alias> --accou
 python -m scripts.txn_data_harness.cli credit-memo --org <your-sf-alias> --invoice <invoice-id> --amount 25  # standalone credit memo: generate Draft, post, apply to the invoice, verify (writes records)
 python -m scripts.txn_data_harness.cli write-off --org <your-sf-alias> --invoice <invoice-id>  # write off a Posted invoice's open balance, then verify (writes records)
 python -m scripts.txn_data_harness.cli refund --org <your-sf-alias> --payment <payment-id>  # refund a payment's open balance without a gateway, then verify (writes records; --credit-memo for a memo)
+python -m scripts.txn_data_harness.cli invoice-run --org <your-sf-alias> --account "<account-name>"  # run an invoice scheduler now for one account, then verify (writes records; --post for Posted)
+python -m scripts.txn_data_harness.cli payment-schedule --org <your-sf-alias> --invoice <invoice-id>  # give a Posted invoice a payment schedule (or check its own), then verify (writes records)
 python -m scripts.txn_data_harness.cli prune --older-than 7d          # dry run; --yes to delete
 ```
 
@@ -432,6 +434,13 @@ a fresh batch with a new run id (by design).
   output, not retried; with nothing applied it can be set to Canceled.
   `cli verify` checks a refund row unapplied by its measured Unapplied pair,
   but the harness does not unapply refunds.
+- **Invoice runs and payment schedules: no payment run.** `cli invoice-run`
+  creates a billing batch scheduler per call, which can't be deleted; it creates
+  none when the account has nothing to invoice. `cli payment-schedule` leaves the
+  item Draft and no payment batch is run: an item needs a saved payment method,
+  and so a payment gateway, before a run will process it (pack 255). It does not
+  cancel an invoice's automatic schedule to make another. Measured at Line Level
+  only.
 - **Composite batching intentionally skipped.** The lifecycle is async-poll-bound,
   not request-bound, so Composite would save negligible wall-clock;
   scenario-level concurrency is the real win. See `CONTRACTS.md` for the
@@ -441,7 +450,7 @@ a fresh batch with a new run id (by design).
 
 ```text
 scripts/txn_data_harness/
-  cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/write-off/refund/prune
+  cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/write-off/refund/invoice-run/payment-schedule/prune
   generate.py          # CLI entry: argparse, spec resolution, concurrency loop
   auth.py              # SfRestClient: transport-agnostic REST (requests | cli)
   discovery.py         # org introspection: accounts, products, pricebook, legal entity

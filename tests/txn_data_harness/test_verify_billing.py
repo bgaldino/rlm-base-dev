@@ -1476,7 +1476,7 @@ def test_cli_verify_checks_the_payment_ids_a_manifest_names(recorded_org, tmp_pa
 
 def test_fetch_with_no_ids_is_an_error():
     client = RecordedClient({})
-    with pytest.raises(VerifyError, match="no invoice, payment or credit memo ids to verify"):
+    with pytest.raises(VerifyError, match="no invoice, payment, credit memo or payment schedule ids to verify"):
         fetch_records(client, [], [])
     assert client.queries == []
 
@@ -1495,7 +1495,8 @@ def test_failed_checks_follow_the_check_order():
             "RefundId": "0cb000000000001AAA", "Amount": 0, "Type": "Applied",
             "HasBeenUnapplied": "No", "AssociatedRefundLinePaymentId": None}]
     report = _line(level="header", mutate=mutate)
-    assert report["failed_checks"] == list(CHECK_NAMES)
+    # payment_schedule runs only on schedules asked for (test_payment_schedules.py).
+    assert report["failed_checks"] == [c for c in CHECK_NAMES if c != "payment_schedule"]
 
 
 # -- todo 490: a measured unapply pair is checked, not skipped -------------------

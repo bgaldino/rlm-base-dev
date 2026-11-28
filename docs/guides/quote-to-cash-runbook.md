@@ -259,6 +259,39 @@ leaves an open balance on the payment to refund. Measured on 264 at Line Level;
 a credit memo refund is refused at Header Level (not measured there).
 Details: [`contracts-billing-settlement.md` → Refunds without a gateway](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#refunds-without-a-gateway).
 
+## Run an invoice scheduler for one account
+
+To show a scheduled bill run without waiting for the schedule, on an account with
+billing schedules ready for invoicing:
+
+```bash
+python -m scripts.txn_data_harness.cli invoice-run --org $ORG --account "Infinitech"
+python -m scripts.txn_data_harness.cli invoice-run --org $ORG --account "Infinitech" --target-date 2027-01-01 --post
+```
+
+It lists the schedules due by the target date (default: today) and stops when
+there are none. Otherwise it creates a one-time invoice scheduler that starts on
+the next minute, filtered to that account only, waits for the run, lists the
+invoices it made and checks them (`--post` makes Posted invoices and runs the
+`verify` checks on them). Each run leaves its scheduler: schedulers cannot be
+deleted. A Draft invoice holds its period until it is posted, so a second run
+before posting finds nothing to invoice and creates no scheduler. Measured on 264 at Line Level.
+Details: [`contracts-billing-settlement.md` → Invoice scheduler runs](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-scheduler-runs).
+
+## Payment schedule for an invoice
+
+```bash
+python -m scripts.txn_data_harness.cli payment-schedule --org $ORG --invoice <invoiceId>
+```
+
+With automatic payment schedules on (the billing build turns them on), posting
+an invoice already makes a Draft schedule for it; the command reports and checks
+that one. On an invoice without one it creates a Draft schedule and item for the
+open balance (or `--amount`, due on `--date`). Collecting the payment is a payment
+batch run, which needs a payment gateway and a saved payment method: a scratch
+build has neither, so the harness stops at the schedule.
+Details: [`contracts-billing-settlement.md` → Payment schedules](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#payment-schedules).
+
 ## When a stage fails
 
 1. `inspect --manifest $RUN --json` shows `reached_stage`, `error` and
@@ -293,6 +326,9 @@ Drive any cleanup from the manifest ids
   ([Undo the settlement](#undo-the-settlement)).
 - **Refunds**: one with nothing applied can be set to Canceled; an applied one
   stays ([Refund without a payment gateway](#refund-without-a-payment-gateway)).
+- **Invoice schedulers**: cannot be deleted; each `invoice-run` leaves one,
+  Inactive after its run. **Payment schedules**: cancel the items, then the
+  schedule ([Payment schedule for an invoice](#payment-schedule-for-an-invoice)).
 
 The harness guide's recipes for assets, the order and the quote were written
 for runs that stop before an invoice; deleting them once the order has a

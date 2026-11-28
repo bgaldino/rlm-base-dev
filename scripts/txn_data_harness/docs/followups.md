@@ -417,6 +417,27 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   - `[gap]` The platform accepts a 0 refund, a 0 apply, and a Referenced refund
     applied to another payment; `cli refund` avoids them but `cli verify` does
     not flag them.
+- `[gap]` **Payment runs and invoice runs beyond the measured shapes.** `cli
+  invoice-run` and `cli payment-schedule` (todo 523)
+  ([invoice runs](contracts-billing-settlement.md#invoice-scheduler-runs),
+  [payment schedules](contracts-billing-settlement.md#payment-schedules)).
+  - `[gap]` A payment batch run that processes an item: Ready for Processing needs
+    a `SavedPaymentMethod`, so a payment gateway and merchant account (pack 255).
+    Then measure the payment, its application rows, the item and schedule statuses
+    and rollups, and the Failed and Apply Failed paths; `cli verify` skips a
+    schedule whose items left Draft or Canceled.
+  - `[probe]` `PaymentRunMatchingValue` routing: the picklist had no values; a
+    payment scheduler with matching criteria was not run.
+  - `[probe]` Why did an invoice posted alone get its own payment schedule under
+    Grouping Source Account, with another Draft schedule of the same due date open
+    on the account? Measure two invoices posted in one post call.
+  - `[probe]` A payment schedule for an invoice in another currency: the harness
+    sends the invoice's `CurrencyIsoCode`; only USD was measured.
+  - `[probe]` Invoice runs with billing period count, target day of month, catch-up
+    or Generate Invoice Documents (the todo 379 samples), and Header Level.
+  - `[gap]` `InvoiceBatchRun.TotalInvoicedAmount` and `TotalDraftInvoiceAmount`
+    read 0 for runs that invoiced 1,100 [Measured: 2026-11-28, 264, scratch org,
+    Line Level]; the harness checks counts, not those amounts.
 - `[gap]` **Settlement cleanup.** No delete, payment cancel or credit memo
   void was probed (unapply is measured: see above); settlement records are
   treated as leftovers like Posted invoices.

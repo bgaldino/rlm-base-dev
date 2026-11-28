@@ -251,7 +251,10 @@ applications are all at one level (line or header), that a written-off
 invoice matches its write-off memo
 ([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)), and that
 refunds agree with the payments and memos they were applied to
-([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)). Ids may be 15 or 18
+([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)).
+With `--payment-schedule-ids` it also checks those payment schedules' totals
+against their items
+([Payment schedule for an invoice](quote-to-cash-runbook.md#payment-schedule-for-an-invoice)). Ids may be 15 or 18
 characters. It exits 1 if any check fails, and 2 if the input or a
 Salesforce request is bad. Balance checks run only on what was measured (a
 Line Level and Header Level allow-list); anything outside it is skipped with a reason, and a
@@ -368,6 +371,8 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
   unapplied ([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)).
   A refund from `cli refund` stays once applied; the harness does not unapply it
   ([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)).
+  Each `cli invoice-run` leaves an invoice scheduler, which cannot be deleted
+  ([Run an invoice scheduler for one account](quote-to-cash-runbook.md#run-an-invoice-scheduler-for-one-account)).
 
 ## Troubleshooting
 
