@@ -113,7 +113,8 @@ until an admin has run the rules once; see the
 Run these after a build, or after the post-spin checks above. Use the CCI alias.
 
 1. **The flow finished.** `cci flow run prepare_rlm_org` ends with `Ran prepare_rlm_org in <duration>` and
-   exit code 0. A failure prints the failing step and task; fix the cause (a network error is
+   exit code 0. A harness build prints a `Ran <flow> in <duration>` line per sub-flow instead, and ends with
+   the run report: `status: success` and exit code 0. A failure prints the failing step and task; fix the cause (a network error is
    worth a plain retry) and run the same command again. The flow is built to be re-run, because the data
    plans upsert on their external keys; the per-plan READMEs name any exception
    ([data plans](data-plans.md)). A harness build is resumed with
@@ -122,13 +123,17 @@ Run these after a build, or after the post-spin checks above. Use the CCI alias.
    `cci flow run check_org_readiness --org <cci-alias>`. Step 33 of the build queues the
    decision-table refreshes, which finish on the platform after the flow returns, so a
    check run straight after the build can show tables as Stale; rerun it until they are all
-   Fresh before you test pricing.
+   Fresh before you test pricing. A table reported `Not comparable` (the default build has one,
+   Fulfillment Fallout Rules) is not a failure: the check declined to guess, so compare it by hand if it matters.
+   The search index line should read `Ready. FULL build completed`.
 3. **The org opens and the data is there.** `cci org browser <cci-alias>` opens it. Look at
    Products, Price Books and Quotes; the default QuantumBit build loads the product catalog
    and sample accounts.
 4. **A transaction completes (optional, writes records).** For a quote-to-cash check, follow the
    [quote-to-cash runbook](quote-to-cash-runbook.md), or run `cci task run verify_quote_to_cash --org <cci-alias>`.
    It leaves a posted invoice, credit memo and payment behind, so use a scratch or demo org.
+   A run on a fresh default build reached `payment_applied` with one invoice, one credit memo and one
+   payment applied, and ended `QUOTE-TO-CASH: pass` [Measured: 2026-11-28, 264, scratch].
 
 ### List Available Flows and Tasks
 
