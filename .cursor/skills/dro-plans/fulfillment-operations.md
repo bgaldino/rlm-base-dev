@@ -57,7 +57,7 @@ the setting name maps to Link Task to Source Step is [inferred from the names]. 
 step carries the same title, and a Task on an order with several lines does not say which line it is
 for. If the subject must show the product, a record-triggered Flow on Task insert is the candidate
 route, reading the order's lines; whether a step's source rows are visible to it at insert, and what
-`WhatId` is with the setting off, are [Open: build a two-line order with a manual step, once with
+`WhatId` is with the setting off, are [Measured: 2026-11-28, 264, full build: one manual-step Task, `WhatId` is the order, subject is the step name, status Not Started, with the setting at its build default] [Open: build a two-line order with a manual step, once with
 the setting off, and read the Task and `FulfillmentStepSource` at insert].
 
 ## Auto Task errors and retry

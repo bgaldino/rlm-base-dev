@@ -44,8 +44,9 @@ Settings checklist (copy, mark each on, off or n/a for the target):
   dfoAdminOrchestrationSettingsPage]. The build makes that call: `prepare_dro` runs `enable_dro_fallout_jeopardy`
   (skips a table that exists, so a rerun keeps it) then `refresh_dt_dro`. On a manual org, run the task, or switch
   each feature off and on in Setup > Dynamic Revenue Orchestrator > Fallout and SLA Settings, then check that both
-  tables exist and are Active (step 5 below) [Open: build step not yet run on a fresh build; settle with
-  enable_dro_fallout_jeopardy then the step 5 query]
+  tables exist and are Active (step 5 below) [Measured: 2026-11-28, 264, full build: both tables absent before the task, Active after it, and
+  a rerun skipped both; a failing auto step's own error shown after the fix is [Open: the order tried did not reach a
+  Callout step]]
 - [ ] Time-awareness, only after the migration it names and for backdated or future-dated changes [Help: ind.dro_time_aware_fulfillment_enable]
 - [ ] Rule library named `DRORuleLibrary` for the default usage type [Help: ind.dro_orchestrate_a_business_process]
 - [ ] Selected sales transaction context and node bindings: Setup > Dynamic Revenue Orchestrator > Context Definition Settings, Setup-only fields with no metadata route [Dev guide: deployment-dynamic-revenue-orchestrator-metadata; Help: ind.dro_associate_custom_context_definition_with_sales_transaction_attribute].
