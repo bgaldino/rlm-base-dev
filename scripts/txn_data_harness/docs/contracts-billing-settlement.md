@@ -600,8 +600,8 @@ The probes, in the order they ran (invoice numbers are that org's
   nothing applied; the same payment then applied without a
   `targetDate`.
 - Not measured: ties among eligible invoices on Match Balance, Credits First,
-  Match ID (a payment that names an invoice), a credit memo alone, header
-  level, more than 2,000 invoices (`areAllInvoicesConsidered` false). Help's
+  Match ID (a payment that names an invoice), a credit memo alone, more than
+  2,000 invoices (`areAllInvoicesConsidered` false). Help's
   worked example has the rules run when invoices post; whether the post-time
   absorption [above](#order-matters-the-platform-applies-open-balances-at-post)
   follows them was not measured.
@@ -735,7 +735,8 @@ the switch `TaxEngine.ShouldCaptureTaxesAtHeader` became describable; it was
 absent at Line Level. Runs: `cli quote-to-cash`, both `17-settlement.yaml`
 configs, header-level unapply (first by the raw calls below, then by `cli
 unapply`, whose rerun found the rows already unapplied and sent nothing), and
-`cli apply-rules` three times. `cli verify` passed on every run's invoices and payments.
+`cli apply-rules` three times. `cli verify` passed on every run's invoices, payments
+and credit memos.
 
 - **Rows.** Every credit and payment application was a `CreditMemoInvApplication`
   / `PaymentLineInvoice` row (`Type` Applied, `HasBeenUnapplied` No); no
@@ -748,8 +749,9 @@ unapply`, whose rerun found the rows already unapplied and sent nothing), and
   appliedToId because the Credit Application Level is Invoice." A payment's
   `lines:` is ignored with a warning.
 - **Balances.** `Invoice.Balance = TotalAmountWithTax - NetCreditsApplied -
-  NetPaymentsApplied`, each rollup the net of the invoice's header rows, and
-  `Payment.Balance = Amount - NetApplied`, as at Line Level. Unlike Line
+  NetPaymentsApplied`, each rollup the net of the invoice's header rows,
+  `Payment.Balance = Amount - NetApplied` and `CreditMemo.Balance =
+  TotalAmountWithTax - NetCreditsApplied`, as at Line Level. Unlike Line
   Level, the invoice lines kept `Balance` = `LineAmount` with both rollups 0,
   and the credit memo lines kept `Balance` = `LineAmount` with
   `NetCreditsApplied` 0 while the memo read `Balance` 0. Cases: 495.00 less a

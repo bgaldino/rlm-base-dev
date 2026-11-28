@@ -28,7 +28,8 @@ skill: [`verification.md`](../../.cursor/skills/billing-operations/verification.
 - **Either application level.** The org's Credit, Payment and Refund
   Application Level is read from Billing Settings at run time. Line Level, the
   Foundations default, and Header Level are both live-verified on 264. At
-  Header Level the verifier checks the invoice and payment balances and skips
+  Header Level the verifier checks the invoice, payment and credit memo
+  balances and skips
   the line balances, which that level does not roll up.
 - **A scratch or demo org.** Every run adds a new transaction. Posted
   invoices and billing schedules cannot be deleted, and no delete, void or
