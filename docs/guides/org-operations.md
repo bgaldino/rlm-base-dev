@@ -30,7 +30,7 @@ The scratch definitions in `orgs/` request Revenue Cloud features, so the Dev Hu
 allowed to create orgs with them. A scratch org takes the release of its Dev Hub, and this
 repository targets Release 264 (API v68.0): confirm the Dev Hub is on 264 first, with
 `sf org display --target-org <devhub-alias>` (look at the API version; it shows the version your sf
-config requests when `org-api-version` is set, so unset it for this check) [inferred]. An earlier
+config requests when `org-api-version` is set, so unset it for this check [inferred]). An earlier
 release is not supported by this branch.
 
 ```bash
