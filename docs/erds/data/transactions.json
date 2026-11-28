@@ -3289,7 +3289,9 @@
         1192
       ],
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Tags: personal or public tags enabled in Setup (Tag Settings)",
+      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Core: AssetTag SOAP describe golden file, associateEntityType Tag, associateParentEntity Asset, 264] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Core: TagDefinition entity orgAccess and the tagging org feature, 264]. The repo's org definitions turn neither on, so a full build does not describe it [inferred]. Its field rows came from the PDF and were never describe-verified: the developer guide lists ItemId, Name, TagDefinitionId and Type, not AttributePicklistValueId or AttributeValue."
     },
     "AssetAction": {
       "domain": "Transaction Management",

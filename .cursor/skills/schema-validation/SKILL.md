@@ -44,6 +44,7 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 | `scripts/erd/cleanup_orphan_erd_fields.py` | Classify orphans (pdf_artifact / documented / documented_rel) and optionally remove | `docs/erds/orphan-candidates*.md` |
 | `scripts/erd/cleanup_erd_data.py` | Fix data-quality issues in ERD (typos, wrong types, missing domainShort) | In-place patch |
 | `scripts/erd/erd_reconcile.py` | The one place that decides what an org (live or snapshot) says about a field the ERD already has; `normalize` fixes spelling only (no org). Used by `validate_erd_against_org.py` for both the report and `--patch` | `docs/erds/data/*.json` |
+| `scripts/erd/sf_describe.py` | The one `sf sobject describe` the ERD scripts share: returns the describe, `None` only for the platform's not-found answer, and raises `DescribeError` after retries for any other failure. `validate_erd_against_org.py`, `cleanup_orphan_erd_fields.py` and `extract_schema.py` exit 1 and write nothing on an errored describe; tested by `tests/test_erd_validator_describe.py` (pr_gate `erd_validator_describe`) | none |
 | `scripts/erd/erd_schema.py`, `docs/erds/schema/*.json` | JSON Schemas for the shards, `_meta` and `relationships`; `erd_shards.py check` enforces them (field `type` vocabulary, flag spelling, relationship types) | none |
 | `scripts/erd/build_mermaid.py` | Generates the ten `docs/erds/*.mermaid` files from `erd-data.json`; `--check` fails on stale output | `docs/erds/*.mermaid` |
 | `tests/test_erd_field_gate.py` | Offline gate (pr_gate `erd_field_gate`): fields against the snapshot, schemas, Mermaid, viewer payload, each with a negative control | none |
@@ -233,6 +234,25 @@ assuming:
   offline (a describe from an org where they exist settles it). The committed snapshot does not
   carry `cascadeDelete` [Repo: scripts/erd/schema_diff/264-schema.json]; re-capture with the current `extract_schema.py`, which records it
   [Repo: scripts/erd/schema_diff/extract_schema.py], to adjudicate master-detail offline.
+- **Who runs a live reconcile, and how its failures read.** `relationshipType` comes from
+  the describe's `cascadeDelete` (Master-Detail when true, Lookup when false), and the
+  Create, Update and Nillable flags from `createable`, `updateable` and `nillable`
+  [Repo: scripts/erd/erd_reconcile.py]. Describe reports `createable` and `updateable` for
+  the running user, field-level security included [inferred], and a user without read
+  access to an object got `NOT_FOUND` for it [Measured: 2026-11-19, 264, scratch, one org;
+  decision-tables/refresh-permissions.md]. So run a reconcile as a System Administrator on
+  a full build of the release; a restricted user's run records that user's access as
+  schema. Only the platform's own answer counts as not found: an error named `NOT_FOUND` or
+  `INVALID_TYPE`, or the message "The requested resource does not exist". Every other
+  failure (timeout, dropped connection, output that is not JSON) is retried, three attempts
+  with backoff by default (`--attempts`, `--timeout`), and an object still failing is
+  listed as errored, apart from the not-found ones, on the console and in the report. An
+  errored object makes the run exit 1 and `--patch` writes nothing; the orphan cleanup and
+  the schema extractor refuse the same way [Repo: scripts/erd/sf_describe.py]. `--concurrency`
+  defaults to 4 in all three because each describe is its own `sf` process [inferred]. An ERD object gated by an org setting
+  carries `gatedBy` (and a `note` with its evidence) and is reported as absent as expected,
+  not as missing; `AssetTag` is the first, gated by tag settings. `--verbose` and the
+  report list each drifted field with its ERD and org values.
 - **The Mermaid files are generated**, not maintained: `build_mermaid.py` writes them
   from `erd-data.json` (run by `build_erds.py`), and the gate fails on a stale file or an invalid comment line. A field key whose casing
   differs from the platform name is a gate failure and `--patch` renames it.

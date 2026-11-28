@@ -27,12 +27,46 @@ Options:
     --add-domain DOMAIN   ERD domain label for --add-objects, e.g.
                           "Transaction Management (Core Object)"
     --report PATH         Write markdown gap report to file
-    --verbose             Show per-object detail during scan
-    --concurrency N       Parallel describe calls (default: 10)
+    --verbose             Show per-object detail during scan, including each drifted field
+    --concurrency N       Parallel describe calls (default: 4; see "Describe failures")
+    --attempts N          Describe attempts per object before it counts as errored (default: 3)
+    --timeout SECONDS     Timeout for one describe call (default: 60)
     --include-custom      Include custom fields (any __c suffix). Default
                           behavior strips ALL custom fields so the ERD
                           reflects only the canonical Revenue Cloud schema.
     --help                Show this help
+
+Describe failures:
+    An object counts as "not found" only when `sf sobject describe --json` fails with the
+    platform's own answer that the type does not exist: an error named NOT_FOUND or
+    INVALID_TYPE, or the message "The requested resource does not exist" (the REST describe
+    404). Every other failure (the timeout, a dropped connection, output that is not JSON,
+    any other error) is retried with a short backoff, and an object that still fails is
+    listed as errored, separately from the objects not found. Any errored object makes the
+    run exit 1, and with --patch nothing is written: a describe that did not answer is not
+    evidence that an object is absent. Each describe is its own `sf` (Node) process; 4 (down
+    from 10) is the default because many at once are more likely to time out [inferred: not
+    measured]. Raise it on a fast machine; an errored object tells you to lower it.
+    The not-found strings come from the sf CLI's describe path (plugin-schema calls jsforce,
+    which names its error after the REST errorCode) [inferred: read from the installed CLI's
+    source], and a user without read access to an object got NOT_FOUND from
+    `sf sobject describe` [Measured: 2026-11-19, 264, scratch, one org;
+    .cursor/skills/decision-tables/refresh-permissions.md].
+
+What a live reconcile records, and so who must run it:
+    relationshipType  from the describe's `cascadeDelete`: Master-Detail when true, Lookup when
+                      false [Repo: scripts/erd/erd_reconcile.py desired(); this file's
+                      build_object_entries].
+    Create / Update   from the describe's `createable` / `updateable` / `nillable`
+    Nillable          [Repo: scripts/erd/erd_reconcile.py ADJUDICATED]. Describe reports
+                      createable and updateable for the running user, field-level security
+                      included [inferred: platform describe semantics, not measured here].
+    not found         also follows the running user: a user without read access to an object
+                      got NOT_FOUND (see "Describe failures").
+    So run a reconcile as a System Administrator on a full build of the release; run as a
+    restricted user it records that user's access as schema. An object gated by an org
+    setting carries `gatedBy` (and a `note`) in its ERD entry and is reported as absent as
+    expected, not as missing [Repo: this file, diff_object].
 """
 
 import argparse
@@ -48,6 +82,11 @@ from typing import Dict, List, Optional, Set, Tuple
 
 import erd_reconcile  # sibling module: what an org says about a field the ERD already has
 import erd_shards  # sibling module: writes erd-data.json and the per-domain shards
+import sf_describe  # sibling module: one describe, not found vs errored
+from sf_describe import (  # noqa: E402,F401  (re-exported: the tests and callers use these names)
+    BACKOFF_SECONDS, DEFAULT_ATTEMPTS, DEFAULT_CONCURRENCY, DEFAULT_TIMEOUT, ERRORED,
+    EXPECTED_ABSENT, NOT_FOUND, NOT_FOUND_MESSAGES, NOT_FOUND_NAMES, OK, DescribeError,
+    classify_describe, describe_sobject, is_not_found)
 
 
 # ── Domain color mapping (must match build_erds.py / erd-data.json) ──────────
@@ -103,6 +142,9 @@ class ObjectDiff:
     object_name: str
     domain: str
     org_exists: bool = True
+    # OK, NOT_FOUND (the org says the type does not exist), EXPECTED_ABSENT (not found, and the
+    # ERD entry names the org setting that gates it in `gatedBy`), or ERRORED (no answer).
+    status: str = OK
     fields_in_org_not_erd: List[FieldInfo] = field(default_factory=list)
     fields_in_erd_not_org: List[str] = field(default_factory=list)
     rels_in_org_not_erd: List[FieldInfo] = field(default_factory=list)
@@ -117,22 +159,6 @@ class ObjectDiff:
     # Platform spelling when it differs from the ERD key. Object describe is
     # case-insensitive, so without this a wrong-cased key reads as "present".
     canonical_name: Optional[str] = None
-
-
-def describe_sobject(org_alias: str, object_name: str) -> Optional[dict]:
-    """Call sf sobject describe and return the parsed JSON."""
-    try:
-        result = subprocess.run(
-            ["sf", "sobject", "describe", "--sobject", object_name,
-             "--target-org", org_alias, "--json"],
-            capture_output=True, text=True, timeout=30
-        )
-        if result.returncode != 0:
-            return None
-        data = json.loads(result.stdout)
-        return data.get("result", data)
-    except (subprocess.TimeoutExpired, json.JSONDecodeError, FileNotFoundError):
-        return None
 
 
 def parse_org_fields(describe_result: dict, skip_custom: bool = True) -> List[FieldInfo]:
@@ -188,7 +214,8 @@ def diff_object(
     blind_fields: frozenset = frozenset(),
 ) -> ObjectDiff:
     """Compare a single object between ERD and org (`describe_fn(org, name)` replaces the live
-    describe, e.g. with a committed snapshot)."""
+    describe, e.g. with a committed snapshot). `describe_fn` returns the describe, None for an
+    object the source does not have, or raises DescribeError when it could not tell."""
     domain = erd_obj.get("domain", "Unknown")
     diff = ObjectDiff(object_name=object_name, domain=domain)
 
@@ -197,10 +224,20 @@ def diff_object(
     erd_field_names = {k.lower(): k for k in erd_fields}
 
     # Describe from org
-    describe = (describe_fn or describe_sobject)(org_alias, object_name)
+    try:
+        describe = (describe_fn or describe_sobject)(org_alias, object_name)
+    except DescribeError as e:
+        diff.org_exists, diff.status = False, ERRORED
+        diff.error = f"Could not describe {object_name}: {e}"
+        return diff
     if describe is None:
         diff.org_exists = False
-        diff.error = f"Could not describe {object_name} (may not exist in org)"
+        if erd_obj.get("gatedBy"):
+            diff.status = EXPECTED_ABSENT
+            diff.error = f"{object_name} is not in this org; expected: gated by {erd_obj['gatedBy']}"
+        else:
+            diff.status = NOT_FOUND
+            diff.error = f"{object_name} does not exist in this org (describe: not found)"
         return diff
 
     if describe.get("name") and describe["name"] != object_name:
@@ -376,6 +413,33 @@ def patch_drift(erd_data: dict, diffs: List[ObjectDiff]) -> int:
     return n
 
 
+def verbose_status(d: ObjectDiff) -> str:
+    if d.status == ERRORED:
+        return f"ERROR - {d.error}"
+    if d.status == NOT_FOUND:
+        return "NOT FOUND"
+    if d.status == EXPECTED_ABSENT:
+        return "ABSENT (expected: gatedBy)"
+    gaps = len(d.fields_in_org_not_erd) + len(d.rels_in_org_not_erd)
+    parts = ([f"+{gaps} missing"] if gaps else []) + (
+        [f"{len(d.field_drift)} drifted"] if d.field_drift else [])
+    return ", ".join(parts) or "OK"
+
+
+def drift_rows(d: ObjectDiff) -> List[Tuple[str, str, object, object]]:
+    """(field, attribute, ERD value, org value) for each disagreeing attribute, sorted."""
+    return [(fname, attr, erd_v, org_v)
+            for fname, changes in sorted(d.field_drift, key=lambda x: x[0])
+            for attr, (erd_v, org_v) in sorted(changes.items())]
+
+
+def _cell(value) -> str:
+    if value is None or value == "" or value == {}:
+        return "(none)"
+    text = json.dumps(value, ensure_ascii=False) if isinstance(value, dict) else str(value)
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
 def generate_report(diffs: List[ObjectDiff]) -> str:
     """Generate a markdown gap report."""
     lines = [
@@ -387,7 +451,10 @@ def generate_report(diffs: List[ObjectDiff]) -> str:
 
     # Summary stats
     total_objs = len(diffs)
-    missing_objs = sum(1 for d in diffs if not d.org_exists)
+    missing_objs = sum(1 for d in diffs if d.status == NOT_FOUND)
+    gated_objs = sum(1 for d in diffs if d.status == EXPECTED_ABSENT)
+    errored_objs = sum(1 for d in diffs if d.status == ERRORED)
+    total_drift = sum(len(d.field_drift) for d in diffs)
     objs_with_gaps = sum(1 for d in diffs if d.org_exists and (
         d.fields_in_org_not_erd or d.rels_in_org_not_erd))
     total_missing_fields = sum(len(d.fields_in_org_not_erd) for d in diffs)
@@ -401,6 +468,9 @@ def generate_report(diffs: List[ObjectDiff]) -> str:
         f"|--------|-------|",
         f"| Objects validated | {total_objs} |",
         f"| Objects not found in org | {missing_objs} |",
+        f"| Objects absent as expected (gated by an org setting) | {gated_objs} |",
+        f"| Objects that could not be described (errored) | {errored_objs} |",
+        f"| Existing ERD fields whose metadata disagrees with the org | {total_drift} |",
         f"| Objects with field gaps | {objs_with_gaps} |",
         f"| Fields in org missing from ERD | {total_missing_fields} |",
         f"| Relationships in org missing from ERD | {total_missing_rels} |",
@@ -408,23 +478,51 @@ def generate_report(diffs: List[ObjectDiff]) -> str:
         "",
     ])
 
+    errored = [d for d in diffs if d.status == ERRORED]
+    if errored:
+        lines.extend([
+            "## Objects That Could Not Be Described",
+            "",
+            "The describe failed after every retry (timeout, connection, unparseable output or",
+            "another error), so this run says nothing about them. Rerun; `--patch` writes nothing",
+            "while any object is listed here.",
+            "",
+        ])
+        for d in sorted(errored, key=lambda x: x.object_name):
+            lines.append(f"- `{d.object_name}` ({d.domain}): {d.error}")
+        lines.append("")
+
     # Objects not found in org
-    not_found = [d for d in diffs if not d.org_exists]
+    not_found = [d for d in diffs if d.status == NOT_FOUND]
     if not_found:
         lines.extend([
             "## Objects Not Found in Org",
             "",
-            "These objects are in `erd-data.json` but could not be described in the target org.",
-            "They may require specific licenses, permissions, or features to be enabled.",
+            "The org answered that these `erd-data.json` objects do not exist (NOT_FOUND /",
+            "INVALID_TYPE). They may need a license, a permission or a feature, or the running",
+            "user may lack read access to them.",
             "",
         ])
         for d in sorted(not_found, key=lambda x: x.object_name):
             lines.append(f"- `{d.object_name}` ({d.domain})")
         lines.append("")
 
+    gated = [d for d in diffs if d.status == EXPECTED_ABSENT]
+    if gated:
+        lines.extend([
+            "## Objects Absent as Expected",
+            "",
+            "Not found, and the ERD entry records the org setting that gates them (`gatedBy`).",
+            "",
+        ])
+        for d in sorted(gated, key=lambda x: x.object_name):
+            lines.append(f"- `{d.object_name}` ({d.domain}): {d.error.split('expected: ', 1)[-1]}")
+        lines.append("")
+
     # Per-object gaps (only objects with issues)
     gaps = [d for d in diffs if d.org_exists and (
-        d.fields_in_org_not_erd or d.rels_in_org_not_erd or d.fields_in_erd_not_org)]
+        d.fields_in_org_not_erd or d.rels_in_org_not_erd or d.fields_in_erd_not_org
+        or d.field_drift or d.field_case)]
 
     if gaps:
         lines.extend([
@@ -466,9 +564,26 @@ def generate_report(diffs: List[ObjectDiff]) -> str:
                     lines.append(f"- `{name}`")
                 lines.append("")
 
+            if d.field_drift:
+                lines.append(f"**ERD fields whose metadata disagrees with the org ({len(d.field_drift)}):**")
+                lines.append("")
+                lines.append("| Field | Attribute | ERD value | Org value |")
+                lines.append("|-------|-----------|-----------|-----------|")
+                for fname, attr, erd_v, org_v in drift_rows(d):
+                    lines.append(f"| `{fname}` | {attr} | {_cell(erd_v)} | {_cell(org_v)} |")
+                lines.append("")
+
+            if d.field_case:
+                lines.append(f"**ERD field keys whose casing differs from the platform ({len(d.field_case)}):**")
+                lines.append("")
+                for old, new in sorted(d.field_case):
+                    lines.append(f"- `{old}` -> `{new}`")
+                lines.append("")
+
     # Clean objects
     clean = [d for d in diffs if d.org_exists and not (
-        d.fields_in_org_not_erd or d.rels_in_org_not_erd or d.fields_in_erd_not_org)]
+        d.fields_in_org_not_erd or d.rels_in_org_not_erd or d.fields_in_erd_not_org
+        or d.field_drift or d.field_case)]
     if clean:
         lines.extend([
             f"## Complete Objects ({len(clean)})",
@@ -483,9 +598,11 @@ def generate_report(diffs: List[ObjectDiff]) -> str:
     return "\n".join(lines)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Validate ERD data against a live Salesforce org",
+        # The docstring's "Describe failures" and "What a live reconcile records" sections.
+        epilog=__doc__[__doc__.index("Describe failures:"):],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--org", help="Target org alias (required unless --snapshot)")
@@ -500,8 +617,15 @@ def main():
     parser.add_argument("--add-objects", help="Comma-separated objects to describe and add")
     parser.add_argument("--add-domain", help="ERD domain label for --add-objects")
     parser.add_argument("--report", help="Write markdown report to file")
-    parser.add_argument("--verbose", action="store_true", help="Show per-object progress")
-    parser.add_argument("--concurrency", type=int, default=10, help="Parallel describe calls")
+    parser.add_argument("--verbose", action="store_true",
+                        help="Show per-object progress and every drifted field (ERD value -> org value)")
+    parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY,
+                        help=f"Parallel describe calls (default: {DEFAULT_CONCURRENCY})")
+    parser.add_argument("--attempts", type=int, default=DEFAULT_ATTEMPTS,
+                        help=f"Describe attempts per object before it counts as errored "
+                        f"(default: {DEFAULT_ATTEMPTS})")
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
+                        help=f"Seconds allowed for one describe call (default: {DEFAULT_TIMEOUT})")
     parser.add_argument("--include-custom", action="store_true",
                         help="Include custom fields (any __c suffix). Default "
                         "behavior strips ALL custom fields, including project-"
@@ -509,7 +633,9 @@ def main():
                         "so the ERD reflects only the canonical Revenue Cloud "
                         "schema.")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.concurrency < 1 or args.attempts < 1 or args.timeout < 1:
+        parser.error("--concurrency, --attempts and --timeout must be at least 1")
     if not args.org and not args.snapshot:
         parser.error("--org is required unless --snapshot is given")
     if args.uncovered_file and not args.snapshot:
@@ -540,9 +666,13 @@ def main():
             sys.exit(2)
         describes = {}
         for name in (n.strip() for n in args.add_objects.split(",") if n.strip()):
-            describes[name] = describe_sobject(args.org, name)
+            try:
+                describes[name] = describe_sobject(args.org, name, args.attempts, args.timeout)
+            except DescribeError as e:
+                print(f"ERROR: could not describe {name} in org '{args.org}': {e}")
+                sys.exit(1)
             if describes[name] is None:
-                print(f"ERROR: could not describe {name} in org '{args.org}'")
+                print(f"ERROR: {name} does not exist in org '{args.org}' (describe: not found)")
                 sys.exit(1)
         n_obj, n_rel = build_object_entries(erd_data, describes, args.add_domain, skip_custom)
         erd_shards.save(erd_data, erd_path, verified={
@@ -560,7 +690,8 @@ def main():
     else:
         obj_names = list(objects.keys())
 
-    describe_fn = None
+    def describe_fn(org, name):
+        return describe_sobject(org, name, args.attempts, args.timeout)
     source = f"org '{args.org}'"
     if args.snapshot:
         snap = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))["objects"]
@@ -603,21 +734,25 @@ def main():
             completed += 1
             try:
                 diff = future.result()
-                diffs.append(diff)
-                if args.verbose:
-                    status = "NOT FOUND" if not diff.org_exists else "OK"
-                    gaps = len(diff.fields_in_org_not_erd) + len(diff.rels_in_org_not_erd)
-                    if gaps > 0:
-                        status = f"+{gaps} missing"
-                    print(f"  [{completed}/{len(obj_names)}] {name}: {status}")
-            except Exception as e:
-                print(f"  [{completed}/{len(obj_names)}] {name}: ERROR - {e}")
+            except Exception as e:  # never drop an object: an unexpected failure is an error too
+                diff = ObjectDiff(name, objects.get(name, {}).get("domain", "Unknown"),
+                                  org_exists=False, status=ERRORED, error=f"{type(e).__name__}: {e}")
+            diffs.append(diff)
+            if args.verbose or diff.status == ERRORED:
+                print(f"  [{completed}/{len(obj_names)}] {name}: {verbose_status(diff)}")
+            if args.verbose:
+                for fname, attr, erd_v, org_v in drift_rows(diff):
+                    print(f"      drift {fname}.{attr}: ERD {_cell(erd_v)} -> org {_cell(org_v)}")
+                for old, new in diff.field_case:
+                    print(f"      casing {old} -> {new}")
 
     elapsed = time.time() - start_time
     print(f"\nScanned {len(diffs)} objects in {elapsed:.1f}s")
 
     # Summary
-    missing = sum(1 for d in diffs if not d.org_exists)
+    missing = sum(1 for d in diffs if d.status == NOT_FOUND)
+    gated = sorted(d.object_name for d in diffs if d.status == EXPECTED_ABSENT)
+    errored = sorted(d.object_name for d in diffs if d.status == ERRORED)
     with_gaps = sum(1 for d in diffs if d.org_exists and (
         d.fields_in_org_not_erd or d.rels_in_org_not_erd))
     new_fields = sum(len(d.fields_in_org_not_erd) for d in diffs)
@@ -626,6 +761,12 @@ def main():
 
     drifted = sum(len(d.field_drift) + len(d.field_case) for d in diffs)
     print(f"  Objects not in {'snapshot' if args.snapshot else 'org'}: {missing}")
+    print(f"  Objects absent as expected (gatedBy in the ERD): {len(gated)}"
+          + (f" ({', '.join(gated)})" if gated else ""))
+    print(f"  Objects that could not be described (errored after {args.attempts} attempt(s)): "
+          f"{len(errored)}")
+    for d in sorted((d for d in diffs if d.status == ERRORED), key=lambda x: x.object_name):
+        print(f"    {d.object_name}: {d.error}")
     print(f"  Fields whose type/flags/relationship metadata disagree with the source: {drifted}")
     print(f"  Objects with gaps: {with_gaps}")
     miscased = [d for d in diffs if d.canonical_name]
@@ -638,8 +779,12 @@ def main():
     print(f"  Relationships in org missing from ERD: {new_rels}")
     print(f"  ERD fields not in org: {extra_erd}")
 
-    # Patch mode
-    if args.patch and (new_fields > 0 or new_rels > 0 or drifted > 0):
+    # Patch mode. A describe that did not answer is not evidence, so any errored object refuses
+    # the whole patch: patching the rest would stamp shards "verified" on a partial reading.
+    if args.patch and errored:
+        print(f"\nERROR: --patch refused, nothing written: {len(errored)} object(s) could not be "
+              f"described: {', '.join(errored)}. Rerun (lower --concurrency or raise --timeout).")
+    elif args.patch and (new_fields > 0 or new_rels > 0 or drifted > 0):
         print(f"\nPatching {erd_path}...")
         fa, ra, fr = patch_erd(erd_data, diffs)
         fixed = patch_drift(erd_data, diffs)
@@ -669,6 +814,10 @@ def main():
 
     # Exit code
     # A snapshot cannot describe every ERD object; --uncovered-file lists them instead of failing.
+    # An object absent as expected (gatedBy) does not fail; an errored one always does.
+    if errored:
+        print(f"\nFAILED: {len(errored)} object(s) errored: {', '.join(errored)}")
+        sys.exit(1)
     if (missing > 0 and not args.snapshot) or with_gaps > 0 or miscased or drifted > 0:
         sys.exit(1)
     return 0

@@ -68,6 +68,14 @@
         "queryable": {
           "type": "boolean"
         },
+        "gatedBy": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "note": {
+          "type": "string",
+          "pattern": "\\S"
+        },
         "fields": {
           "type": "object",
           "additionalProperties": {
