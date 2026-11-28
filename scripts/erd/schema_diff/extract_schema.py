@@ -79,7 +79,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from sf_describe import DEFAULT_CONCURRENCY, describe_sobject  # noqa: E402  (scripts/erd/sf_describe.py)
+from sf_describe import DEFAULT_CONCURRENCY, DescribeError, check_org, describe_sobject  # noqa: E402  (scripts/erd/sf_describe.py)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 ERD_DATA = REPO_ROOT / "docs" / "erds" / "erd-data.json"
@@ -248,6 +248,12 @@ def main():
         print(f"Using {len(objects)} objects from erd-data.json")
         print("  NOTE: this snapshot cannot evidence object additions or removals — "
               "its key set is the ERD's. See the module docstring.")
+
+    try:
+        check_org(args.org)
+    except DescribeError as e:
+        print(f"  [ERROR] {e}", file=sys.stderr)
+        return 1
 
     # Extract schema for each object
     print(f"Extracting schema from {args.org} ({len(objects)} objects, concurrency={args.concurrency})...")

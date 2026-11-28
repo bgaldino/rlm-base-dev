@@ -44,6 +44,8 @@ INVALID_TYPE_ENV = json.dumps({"name": "INVALID_TYPE", "message": "sObject type 
                                "status": 1})
 MESSAGE_ONLY_ENV = json.dumps({"name": "SfError", "message": "The requested resource does not exist",
                                "status": 1})
+SERVER_ENV = json.dumps({"name": "ServerError", "message": "503 busy", "status": 1})
+ALIAS_ENV = json.dumps({"name": "NamedOrgNotFound", "message": "No authorization found for nope", "status": 1})
 SESSION_ENV = json.dumps({"name": "INVALID_SESSION_ID", "message": "Session expired or invalid", "status": 1})
 
 
@@ -75,6 +77,8 @@ class FakeRun:
             return proc(0, "sf/2")
         name = cmd[cmd.index("--sobject") + 1]
         self.calls.append(name)
+        if name == "Account" and "Account" not in self.script:  # the canary describe
+            return proc(0, ok_env("Account", [field("Name")]))
         nxt = self.script[name].pop(0)
         if isinstance(nxt, BaseException):
             raise nxt
@@ -125,7 +129,7 @@ def main():
     check("retry_backs_off_exponentially", sleeps == [v.BACKOFF_SECONDS, v.BACKOFF_SECONDS * 2], str(sleeps))
 
     res, fake, sleeps, err = describe_with(
-        {"X": [proc(1, SESSION_ENV), subprocess.TimeoutExpired("sf", 5), proc(1, "not json")]}, "X")
+        {"X": [proc(1, SERVER_ENV), subprocess.TimeoutExpired("sf", 5), proc(1, "not json")]}, "X")
     check("retries_exhausted_raises", isinstance(err, v.DescribeError) and len(fake.calls) == 3
           and len(sleeps) == 2, f"err={err} calls={fake.calls}")
     check("exhausted_error_names_last_failure", err is not None and "not JSON" in str(err), str(err))
@@ -177,8 +181,8 @@ def main():
           "could not be described" in out and "Objects not in org: 0" in out, out[-600:])
 
     code, out, _, _ = run_main(["--org", "o", "--objects", "AssetTag"], {"AssetTag": [proc(1, NOT_FOUND_ENV)]})
-    check("asset_tag_gated_absent_passes", code == 0 and "absent as expected" in out
-          and "AssetTag" in out, f"code={code} {out[-400:]}")
+    check("asset_tag_gated_absent_passes", code == 0
+          and "absent as expected (gatedBy in the ERD): 1 (AssetTag)" in out, f"code={code} {out[-400:]}")
 
     code, out, _, _ = run_main(["--org", "o", "--objects", "Product2"],
                                {"Product2": [proc(1, NOT_FOUND_ENV)]})
@@ -192,12 +196,49 @@ def main():
     check("verbose_prints_drift_line", f"drift {first}.type:" in out and "-> org base64" in out,
           out[-600:])
 
+    print("fatal auth and all-not-found (canary)")
+    for label, env in (("invalid_session", SESSION_ENV), ("unknown_alias", ALIAS_ENV)):
+        res, fake, sleeps, err = describe_with({"X": [proc(1, env)]}, "X")
+        check(f"{label}_is_fatal_on_first_attempt", isinstance(err, sf_describe.DescribeFatal)
+              and fake.calls == ["X"] and not sleeps, f"err={err} calls={fake.calls}")
+    allnf = {"Account": [proc(1, NOT_FOUND_ENV)]}
+    code, out, save, _ = run_main(["--org", "o", "--objects", "Product2"], dict(allnf))
+    check("validator_aborts_when_canary_not_found", code == 1 and "reads Account as not found" in out
+          and "Objects not in org" not in out, f"code={code} {out[-300:]}")
+    code, out, _, _ = run_main(["--org", "o", "--objects", "Product2"], {"Account": [proc(1, ALIAS_ENV)]})
+    check("validator_aborts_on_unknown_alias", code == 1 and "cannot be read" in out, out[-300:])
+    code, out, save, _ = run_main(["--org", "o", "--add-objects", "Product2", "--add-domain", "D"],
+                                  dict(allnf))
+    check("add_objects_runs_canary", code == 1 and not save.called and "reads Account as not found" in out,
+          f"code={code} {out[-300:]}")
+    code, out, save, _ = run_main(["--org", "o", "--add-objects", "Nope", "--add-domain", "D"],
+                                  {"Nope": [proc(1, NOT_FOUND_ENV)]})
+    check("add_objects_not_found_exits_1", code == 1 and "does not exist" in out and not save.called, out[-300:])
+    code, out, save, _ = run_main(["--org", "o", "--add-objects", "Nope", "--add-domain", "D"],
+                                  {"Nope": [proc(1, SERVER_ENV)] * 3})
+    check("add_objects_errored_exits_1", code == 1 and "could not describe Nope" in out and not save.called,
+          out[-300:])
+
+    print("main(): an unexpected exception becomes an errored object")
+    with mock.patch.object(v, "diff_object", side_effect=RuntimeError("boom")):
+        code, out, _, _ = run_main(["--org", "o", "--objects", "Product2"], {})
+    check("unexpected_exception_is_errored", code == 1 and "RuntimeError: boom" in out
+          and "could not be described" in out, f"code={code} {out[-300:]}")
+
+    print("drift count is not double counted with casing")
+    d = v.ObjectDiff("Product2", "D", org_exists=True)
+    d.field_case = [("a", "A")]
+    with mock.patch.object(v, "diff_object", return_value=d):
+        code, out, _, _ = run_main(["--org", "o", "--objects", "Product2"], {})
+    check("casing_only_not_counted_as_drift", "disagree with the source: 0" in out
+          and "differs from the platform name: 1" in out and code == 1, f"code={code} {out[-500:]}")
+
     print("sibling scripts: an errored describe is never read as absent")
     import cleanup_orphan_erd_fields as cleanup  # noqa: E402
     sys.path.insert(0, os.path.join(REPO, "scripts", "erd", "schema_diff"))
     import extract_schema  # noqa: E402
     objs = sorted(erd["objects"])
-    script = {o: [proc(1, NOT_FOUND_ENV)] for o in objs}
+    script = {o: [proc(1, NOT_FOUND_ENV)] for o in objs if o != "Account"}
     script["Product2"] = fail3
     fake = FakeRun(script)
     err = io.StringIO()
@@ -224,7 +265,51 @@ def main():
         code = extract_schema.main()
     check("extract_schema_refuses_snapshot_on_errored_describe", code == 1 and not os.path.exists(outfile)
           and "Product2" in err.getvalue(), f"code={code} {err.getvalue()[-300:]}")
+    check("extract_schema_leaves_no_outfile_on_errored", not os.path.exists(outfile))
+    if os.path.exists(outfile):
+        os.unlink(outfile)
+
+    for env, label in ((NOT_FOUND_ENV, "canary_not_found"), (ALIAS_ENV, "unknown_alias")):
+        fake = FakeRun({"Account": [proc(1, env)]})
+        err = io.StringIO()
+        with mock.patch.object(sf_describe.subprocess, "run", fake), \
+                mock.patch.object(sf_describe, "_sleep", lambda s: None), \
+                mock.patch.object(sys, "argv", ["x", "--org", "o", "--output", outfile,
+                                                "--objects", objfile]), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = extract_schema.main()
+        check(f"extract_schema_{label}_aborts_before_scan", code == 1 and fake.calls == ["Account"]
+              and not os.path.exists(outfile), f"code={code} calls={fake.calls}")
+        fake = FakeRun({"Account": [proc(1, env)]})
+        err = io.StringIO()
+        with mock.patch.object(sf_describe.subprocess, "run", fake), \
+                mock.patch.object(sf_describe, "_sleep", lambda s: None), \
+                mock.patch.object(cleanup.erd_shards, "save") as save, \
+                mock.patch.object(cleanup, "generate_report") as report_fn, \
+                mock.patch.object(sys, "argv", ["x", "--org", "o", "--safe-only", "--apply"]), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = cleanup.main()
+        check(f"cleanup_{label}_aborts_before_scan", code == 1 and fake.calls == ["Account"]
+              and not save.called and not report_fn.called, f"code={code} calls={fake.calls}")
     os.unlink(objfile)
+
+    # Canary passes but every object reads not found for one org: cleanup refuses, per-org counts printed.
+    script = {o: [proc(1, NOT_FOUND_ENV)] for o in objs}
+    script["Account"] = [proc(0, ok_env("Account", [field("Name")])), proc(1, NOT_FOUND_ENV)]
+    fake = FakeRun(script)
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(sf_describe.subprocess, "run", fake), \
+            mock.patch.object(cleanup.erd_shards, "save") as save, \
+            mock.patch.object(cleanup, "generate_report") as report_fn, \
+            mock.patch.object(sys, "argv", ["x", "--org", "o", "--safe-only", "--apply"]), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = cleanup.main()
+    check("cleanup_refuses_all_not_found_org", code == 1 and not save.called and not report_fn.called
+          and f"o: {len(objs)} of {len(objs)} objects not found" in out.getvalue()
+          and "read every object as not found" in err.getvalue(), f"code={code} {err.getvalue()[-300:]}")
+
+    helper = open(os.path.join(REPO, "scripts", "erd", "orphan_batch_helper.py"), encoding="utf-8").read()
+    check("batch_helper_no_concurrency_override", '"--concurrency"' not in helper)
 
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):

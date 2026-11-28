@@ -248,7 +248,7 @@ assuming:
   with backoff by default (`--attempts`, `--timeout`), and an object still failing is
   listed as errored, apart from the not-found ones, on the console and in the report. An
   errored object makes the run exit 1 and `--patch` writes nothing; the orphan cleanup and
-  the schema extractor refuse the same way [Repo: scripts/erd/sf_describe.py]. `--concurrency`
+  the schema extractor refuse the same way [Repo: scripts/erd/sf_describe.py]. Before any scan each of the three describes `Account` once and aborts (exit 1, nothing written) when it reads not found, because an sf apiVersion above the org's or a user who cannot read objects makes REST answer not-found for every object; a login that is expired or unknown (`INVALID_SESSION_ID`, `NamedOrgNotFound`, `NoOrgFound`) fails on the first attempt instead of being retried per object, and the cleanup also refuses when an org reads every object as not found, printing per-org not-found counts [Repo: scripts/erd/sf_describe.py `check_org`]. `--concurrency`
   defaults to 4 in all three because each describe is its own `sf` process [inferred]. An ERD object gated by an org setting
   carries `gatedBy` (and a `note` with its evidence) and is reported as absent as expected,
   not as missing; `AssetTag` is the first, gated by tag settings. `--verbose` and the

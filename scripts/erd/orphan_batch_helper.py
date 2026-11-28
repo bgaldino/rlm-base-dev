@@ -275,13 +275,13 @@ def cmd_validate(args):
         "--orgs", args.orgs,
         "--dry-run",
         "--report", str(report_out),
-        "--concurrency", "15",
     ]
     print(f"Running: {' '.join(cmd)}")
     result = subprocess.run(cmd, capture_output=True, text=True)
     print(result.stdout[-1000:] if result.stdout else "")
     if result.returncode != 0:
         print(result.stderr[-1000:] if result.stderr else "", file=sys.stderr)
+        return result.returncode  # cleanup wrote no report: do not rebuild or name one
     print(f"\nReport: {report_out.relative_to(REPO)}")
 
     # Also rebuild HTML. Earlier revisions discarded build_erds.py's exit

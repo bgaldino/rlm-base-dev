@@ -98,7 +98,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 import erd_shards  # sibling module: writes erd-data.json and the per-domain shards
-from sf_describe import DEFAULT_CONCURRENCY, DescribeError, describe_sobject  # noqa: E402
+from sf_describe import DEFAULT_CONCURRENCY, DescribeError, check_org, describe_sobject  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ERD_DATA = REPO_ROOT / "docs" / "erds" / "erd-data.json"
@@ -452,13 +452,31 @@ def main():
     object_names = sorted(erd_data["objects"].keys())
     print(f"ERD has {len(object_names)} objects")
 
-    # Query orgs
+    # Query orgs. A canary describe first: an org that reads even Account as not found (sf
+    # apiVersion above the org's, a user who cannot read objects) would otherwise give no vote on
+    # any object and the run would report zero orphans.
+    for alias in org_aliases:
+        try:
+            check_org(alias)
+        except DescribeError as e:
+            print(f"ERROR: {e}; nothing written", file=sys.stderr)
+            return 1
     errored: List[str] = []
     org_data = collect_org_fields(
         org_aliases, object_names,
         concurrency=args.concurrency, verbose=args.verbose,
         skip_custom=not args.include_custom, errored=errored,
     )
+
+    not_found = {a: sum(1 for v in org_data[a].values() if v is None) for a in org_aliases}
+    for alias in org_aliases:
+        print(f"  {alias}: {not_found[alias]} of {len(object_names)} objects not found")
+    all_missing = [a for a in org_aliases if object_names and not_found[a] == len(object_names)]
+    if all_missing:
+        print(f"\nERROR: {', '.join(all_missing)} read every object as not found, which means the "
+              f"org could not be read, not that the objects are absent; nothing written "
+              f"(no report, no removals).", file=sys.stderr)
+        return 1
 
     # A describe that did not answer leaves that org without a vote on the object, so the other
     # orgs alone would decide its orphans: nothing is removed until every pair has answered.

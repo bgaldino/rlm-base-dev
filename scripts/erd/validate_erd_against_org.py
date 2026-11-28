@@ -47,6 +47,9 @@ Describe failures:
     evidence that an object is absent. Each describe is its own `sf` (Node) process; 4 (down
     from 10) is the default because many at once are more likely to time out [inferred: not
     measured]. Raise it on a fast machine; an errored object tells you to lower it.
+    Before the scan one describe of Account must succeed: an org that reads it as not found (sf
+    apiVersion above the org's, a user who cannot read objects) or a login that is expired or
+    unknown aborts the run at once with exit 1 instead of reporting every object as absent.
     The not-found strings come from the sf CLI's describe path (plugin-schema calls jsforce,
     which names its error after the REST errorCode) [inferred: read from the installed CLI's
     source], and a user without read access to an object got NOT_FOUND from
@@ -86,7 +89,7 @@ import sf_describe  # sibling module: one describe, not found vs errored
 from sf_describe import (  # noqa: E402,F401  (re-exported: the tests and callers use these names)
     BACKOFF_SECONDS, DEFAULT_ATTEMPTS, DEFAULT_CONCURRENCY, DEFAULT_TIMEOUT, ERRORED,
     EXPECTED_ABSENT, NOT_FOUND, NOT_FOUND_MESSAGES, NOT_FOUND_NAMES, OK, DescribeError,
-    classify_describe, describe_sobject, is_not_found)
+    DescribeFatal, check_org, classify_describe, describe_sobject, is_not_found)
 
 
 # ── Domain color mapping (must match build_erds.py / erd-data.json) ──────────
@@ -664,6 +667,11 @@ def main(argv=None):
         if not args.add_domain:
             print("ERROR: --add-objects needs --add-domain")
             sys.exit(2)
+        try:
+            check_org(args.org, args.attempts, args.timeout)
+        except DescribeError as e:
+            print(f"ERROR: {e}")
+            sys.exit(1)
         describes = {}
         for name in (n.strip() for n in args.add_objects.split(",") if n.strip()):
             try:
@@ -713,6 +721,12 @@ def main(argv=None):
     except FileNotFoundError:
         print("ERROR: sf CLI not found. Install via: npm install -g @salesforce/cli")
         sys.exit(1)
+    if not args.snapshot:
+        try:
+            check_org(args.org, args.attempts, args.timeout)
+        except DescribeError as e:
+            print(f"ERROR: {e}")
+            sys.exit(1)
 
     # Run describes in parallel
     diffs: List[ObjectDiff] = []
@@ -759,7 +773,8 @@ def main(argv=None):
     new_rels = sum(len(d.rels_in_org_not_erd) for d in diffs)
     extra_erd = sum(len(d.fields_in_erd_not_org) for d in diffs)
 
-    drifted = sum(len(d.field_drift) + len(d.field_case) for d in diffs)
+    drifted = sum(len(d.field_drift) for d in diffs)
+    drifted_or_cased = drifted + sum(len(d.field_case) for d in diffs)  # what gates and --patch act on
     print(f"  Objects not in {'snapshot' if args.snapshot else 'org'}: {missing}")
     print(f"  Objects absent as expected (gatedBy in the ERD): {len(gated)}"
           + (f" ({', '.join(gated)})" if gated else ""))
@@ -784,7 +799,7 @@ def main(argv=None):
     if args.patch and errored:
         print(f"\nERROR: --patch refused, nothing written: {len(errored)} object(s) could not be "
               f"described: {', '.join(errored)}. Rerun (lower --concurrency or raise --timeout).")
-    elif args.patch and (new_fields > 0 or new_rels > 0 or drifted > 0):
+    elif args.patch and (new_fields > 0 or new_rels > 0 or drifted_or_cased > 0):
         print(f"\nPatching {erd_path}...")
         fa, ra, fr = patch_erd(erd_data, diffs)
         fixed = patch_drift(erd_data, diffs)
@@ -818,7 +833,7 @@ def main(argv=None):
     if errored:
         print(f"\nFAILED: {len(errored)} object(s) errored: {', '.join(errored)}")
         sys.exit(1)
-    if (missing > 0 and not args.snapshot) or with_gaps > 0 or miscased or drifted > 0:
+    if (missing > 0 and not args.snapshot) or with_gaps > 0 or miscased or drifted_or_cased > 0:
         sys.exit(1)
     return 0
 

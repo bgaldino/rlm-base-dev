@@ -21,6 +21,12 @@ from typing import Optional, Tuple
 NOT_FOUND_NAMES = frozenset({"NOT_FOUND", "INVALID_TYPE"})
 NOT_FOUND_MESSAGES = ("The requested resource does not exist",)
 
+# Failures that retrying cannot fix: the CLI has no usable login for the alias. Every object would
+# fail the same way, so the first attempt aborts the run instead of retrying each object.
+FATAL_NAMES = frozenset({"INVALID_SESSION_ID", "NamedOrgNotFound", "NoOrgFound", "NoAuthInfoFound"})
+# An object every org has: a describe that cannot find it means the run cannot read the org at all.
+CANARY_OBJECT = "Account"
+
 DEFAULT_CONCURRENCY = 4
 DEFAULT_ATTEMPTS = 3
 DEFAULT_TIMEOUT = 60
@@ -29,11 +35,17 @@ _sleep = time.sleep  # replaced in tests
 
 # Classification results (validate_erd_against_org.py also uses them as ObjectDiff.status)
 OK, NOT_FOUND, EXPECTED_ABSENT, ERRORED = "ok", "not_found", "expected_absent", "errored"
+FATAL = "fatal"  # classify_describe only: never an ObjectDiff status
 
 
 class DescribeError(Exception):
     """A describe that did not answer (timeout, connection, unparseable output, any other error).
     It says nothing about whether the object exists."""
+
+
+class DescribeFatal(DescribeError):
+    """The org cannot be read at all (no login for the alias, expired session, or the canary object
+    reads not-found): retrying, or reading every object as absent, would be wrong."""
 
 
 def _envelope(text: str) -> Optional[dict]:
@@ -65,6 +77,8 @@ def classify_describe(returncode: int, stdout: str, stderr: str) -> Tuple[str, o
         return ERRORED, "exit 0 but the result carries no fields list"
     if is_not_found(payload):
         return NOT_FOUND, f"[{payload.get('name', '')}] {payload.get('message', '')}".strip()
+    if payload.get("name") in FATAL_NAMES:
+        return FATAL, f"[{payload['name']}] {str(payload.get('message', ''))[:200]}"
     return ERRORED, (f"exit {returncode}: [{payload.get('name', '')}] "
                      f"{str(payload.get('message', ''))[:200]}")
 
@@ -92,7 +106,20 @@ def describe_sobject(org_alias: str, object_name: str, attempts: int = DEFAULT_A
             return value
         if status == NOT_FOUND:
             return None
+        if status == FATAL:
+            raise DescribeFatal(f"org '{org_alias}' cannot be read: {value}")
         detail = value
         if attempt < attempts:
             _sleep(BACKOFF_SECONDS * 2 ** (attempt - 1))
     raise DescribeError(f"{attempts} attempt(s) failed; last: {detail}")
+
+
+def check_org(org_alias: str, attempts: int = DEFAULT_ATTEMPTS, timeout: int = DEFAULT_TIMEOUT) -> None:
+    """Describe CANARY_OBJECT once before a scan. Raises DescribeFatal when the org cannot be read:
+    an expired or unknown login, or an sf apiVersion above the org's or a user without read access,
+    which make REST answer not-found for every object and so read as "every object is absent"."""
+    if describe_sobject(org_alias, CANARY_OBJECT, attempts, timeout) is None:
+        raise DescribeFatal(
+            f"org '{org_alias}' reads {CANARY_OBJECT} as not found, so every object would read as "
+            f"absent: check the sf CLI's apiVersion against the org's and that the running user can "
+            f"read objects")
