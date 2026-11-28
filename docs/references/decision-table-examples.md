@@ -439,8 +439,9 @@ Decision table lists are defined in `cumulusci.yml` under `project.custom` as YA
 | `dt_activation_decision_tables` | Tables activated during org prepare (RLM_ProductCategoryQualification, RLM_ProductQualification, RLM_CostBookEntries) |
 | `dt_commerce_decision_tables` | Commerce decision tables (refreshed when `commerce: true` **or** `tso: true`) |
 | `dt_prm_pricing_decision_tables` | PRM partner-pricing decision tables (refreshed when `prm` **and** `prm_pricing`) |
+| `dt_dro_decision_tables` | DRO fallout and jeopardy tables, created by `enable_dro_fallout_jeopardy`, refreshed when `dro` |
 
-The **refresh_all_decision_tables** flow runs: sync_pricing_data → refresh_dt_pricing_discovery → (rating steps when `rating: true`) → refresh_dt_default_pricing (always) → refresh_dt_commerce (when `commerce: true` **or** `tso: true`) → refresh_dt_prm_pricing (when `prm` and `prm_pricing`). Individual refresh tasks (`refresh_dt_rating`, `refresh_dt_default_pricing`, etc.) use these same anchors.
+The **refresh_all_decision_tables** flow runs: sync_pricing_data → refresh_dt_pricing_discovery → (rating steps when `rating: true`) → refresh_dt_default_pricing (always) → refresh_dt_commerce (when `commerce: true` **or** `tso: true`) → refresh_dt_prm_pricing (when `prm` and `prm_pricing`) → refresh_dt_dro (when `dro: true`). Individual refresh tasks (`refresh_dt_rating`, `refresh_dt_default_pricing`, etc.) use these same anchors.
 
 The Commerce step is also gated on `tso` because that template includes Commerce
 tables even when the Commerce feature is not configured.

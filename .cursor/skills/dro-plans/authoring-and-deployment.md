@@ -36,10 +36,17 @@ Settings checklist (copy, mark each on, off or n/a for the target):
 - [ ] In-Flight Amendments, only if amend or cancel of active plans is in scope [Help: ind.dro_enable_in_flight_amendments]
 - [ ] Future-Dated Steps, only if a step has an execution schedule [Help: ind.dro_turn_on_future_dated_steps]
 - [ ] Fallout and SLA features, only if fallout, retries or jeopardy are in scope [Help: ind.dro_turn_on_features_to_manage_fallout_and_service_level_agreements].
-  This repo's settings metadata turns both on but creates neither decision table. Switch each
-  off and on in Setup > Dynamic Revenue Orchestrator > Fallout and SLA Settings, then check that
-  both tables exist and are Active (step 5 below) [Measured: 2026-11-16, 264, scratch, one org;
-  repeated 2026-11-17 on a second org]
+  This repo's settings metadata turns both on but creates neither decision table
+  [Measured: 2026-11-16, 264, scratch, one org; repeated 2026-11-17 on a second org]. The Setup
+  page creates them because, after setting the preference, it PUTs `/connect/revenue/dro/configurations`
+  with `DfoEnableFalloutSettings` / `DfoEnableJeopardySettings` = `true`; that handler deploys the bundled table
+  definition and activates it, replacing a table that already exists [Core: DRO configuration resource handler, 264]. The build makes that call: `prepare_dro` runs `enable_dro_fallout_jeopardy`
+  (skips a table that exists, so a rerun keeps it) then `refresh_dt_dro`. On a manual org, run the task, or switch
+  each feature off and on in Setup > Dynamic Revenue Orchestrator > Fallout and SLA Settings, then check that both
+  tables exist and are Active (step 5 below) [Measured: 2026-11-28, 264, scratch (full build): both tables absent before the task, Active after it, and
+  a rerun skipped both]. Without the tables a failing auto step went Fatally Failed with no retry and manual steps had a null
+  jeopardy threshold [Measured: 2026-11-16, 264, scratch, one org]. Whether the step's own error shows once the tables exist is
+  [Open: run an order that reaches a Callout step on a build with the tables]
 - [ ] Time-awareness, only after the migration it names and for backdated or future-dated changes [Help: ind.dro_time_aware_fulfillment_enable]
 - [ ] Rule library named `DRORuleLibrary` for the default usage type [Help: ind.dro_orchestrate_a_business_process]
 - [ ] Selected sales transaction context and node bindings: Setup > Dynamic Revenue Orchestrator > Context Definition Settings, Setup-only fields with no metadata route [Dev guide: deployment-dynamic-revenue-orchestrator-metadata; Help: ind.dro_associate_custom_context_definition_with_sales_transaction_attribute].
@@ -267,7 +274,7 @@ metadata dependencies through their supported surfaces before their data referen
 5. Refresh decision tables used by fallout/jeopardy after their source rules change.
    Discover tables by source object and inspect related sources/criteria using
    [decision-tables](../decision-tables/SKILL.md). The two DRO tables exist only after the
-   Setup toggle in the settings checklist; expect `FulfillmentFalloutRules` and
+   Setup toggle or the `enable_dro_fallout_jeopardy` call in the settings checklist (the build runs it); expect `FulfillmentFalloutRules` and
    `Fulfillment_Step_Jeopardy_Rule_Decision_Table`, both Active [Measured: 2026-11-16, 264,
    scratch, one org]:
 

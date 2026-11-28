@@ -393,6 +393,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 3. **task** `insert_q3_dro_data_scratch`  `when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb`
 4. **task** `insert_q3_dro_data_prod`  `when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb`
 5. **task** `update_product_fulfillment_decomp_rules`  `when: project_config.project__custom__dro`
+6. **task** `enable_dro_fallout_jeopardy`  `when: project_config.project__custom__dro`
+7. **task** `refresh_dt_dro`  `when: project_config.project__custom__dro`
 
 ---
 
@@ -743,6 +745,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 6. **task** `refresh_dt_default_pricing`
 7. **task** `refresh_dt_commerce`  `when: project_config.project__custom__commerce or project_config.project__custom__tso`
 8. **task** `refresh_dt_prm_pricing`  `when: project_config.project__custom__prm and project_config.project__custom__prm_pricing`
+9. **task** `refresh_dt_dro`  `when: project_config.project__custom__dro`
 
 ---
 
