@@ -96,6 +96,28 @@ def test_scan_when_clauses_does_not_treat_a_longer_flag_as_a_prefix_match():
     assert usage["billing_portal_deploy"] == ["`synthetic` step 1 → `deploy`"]
 
 
+def test_scan_when_clauses_reads_a_flow_step_tasks_own_gates():
+    # todo 526: extend_context_definitions_concurrent carries the gates of the creates it runs.
+    data = {
+        "project": {"custom": {"billing": True, "rating": True}},
+        "tasks": {
+            "coordinator": {
+                "options": {
+                    "steps": [
+                        {"task": "always"},
+                        {"task": "bill", "when": "project_config.project__custom__billing"},
+                    ]
+                }
+            }
+        },
+        "flows": {"synthetic": {"steps": {1: {"task": "coordinator"}}}},
+    }
+
+    usage = _scan_when_clauses(data)
+
+    assert usage == {"billing": ["`synthetic` step 1 → `coordinator` → `bill`"]}
+
+
 def main():
     """Run the test functions without pytest, so the file also works as a script (todo 384)."""
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]

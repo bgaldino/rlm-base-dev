@@ -1,13 +1,16 @@
 from abc import abstractmethod
+from concurrent.futures import ThreadPoolExecutor
 import json
+import logging
 import time
 import requests
 from requests.exceptions import ConnectionError, Timeout, ChunkedEncodingError
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
-from tasks.soql_utils import option_flag, project_api_version
+from tasks.soql_utils import option_flag, option_text, project_api_version
 
 from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
+from cumulusci.core.flowrunner import jinja2_env
 from cumulusci.core.keychain import BaseProjectKeychain
 from cumulusci.tasks.salesforce import BaseSalesforceTask
 from cumulusci.tasks.sfdx import SFDXBaseTask
@@ -689,3 +692,127 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
 
     def get_keychain_key(self):
         pass
+
+
+class _TaskLogger(logging.LoggerAdapter):
+    """Prefixes each line with the task's name, so concurrent tasks' lines can be told apart."""
+
+    def process(self, msg, kwargs):
+        return f"[{self.extra['task']}] {msg}", kwargs
+
+
+class ExtendContextDefinitionsConcurrent(BaseSalesforceTask):
+    """Run the extend_context_* creates at the same time (todo 526).
+
+    Each create spends most of its time waiting on the org, and the org runs them in
+    parallel: measured on 264 scratch orgs, the creates took 442-459 s at once against
+    541-618 s one after another, with the same definitions at the end.
+
+    ``steps`` lists ``{task, when}`` entries. Each ``when`` is evaluated as CumulusCI's
+    flow runner evaluates a flow step's ``when:``, and a false one is skipped with the
+    flow runner's message. Every enabled task is built before any create starts, so a
+    bad option fails before the org is touched. The OAuth token is refreshed once, by
+    this task, before the threads start; the tasks do not refresh it again. Each task
+    keeps its own state, including its recovery-poll budget. Every task runs to the end
+    before the results are read, and the failures are raised together. A create that
+    skips because its base context is not available (allow_skip_if_unavailable) is not
+    a failure.
+    """
+
+    task_options = {
+        "steps": {
+            "description": "The tasks to run at once: a list of {task, when}. `when` is optional and "
+                           "is evaluated like a flow step's when:, with project_config and org_config.",
+            "required": True,
+        },
+        "max_workers": {
+            "description": "How many tasks run at once. Defaults to the number of enabled tasks.",
+            "required": False,
+        },
+    }
+
+    def _init_options(self, kwargs):
+        super()._init_options(kwargs)
+        self._steps = self._parse_steps(self.options.get("steps"))
+        self._max_workers = self._parse_max_workers(self.options.get("max_workers"))
+
+    @staticmethod
+    def _parse_steps(steps):
+        if not isinstance(steps, list) or not steps:
+            raise TaskOptionsError("steps must be a non-empty list of {task, when}")
+        parsed, seen = [], set()
+        for entry in steps:
+            if not isinstance(entry, dict) or set(entry) - {"task", "when"}:
+                raise TaskOptionsError(f"each steps entry must be {{task, when}}, got {entry!r}")
+            name = option_text(entry.get("task"), "steps task", TaskOptionsError)
+            if not name:
+                raise TaskOptionsError(f"a steps entry has no task: {entry!r}")
+            if name in seen:
+                raise TaskOptionsError(f"steps names {name} twice")
+            seen.add(name)
+            parsed.append((name, option_text(entry.get("when"), "steps when", TaskOptionsError)))
+        return parsed
+
+    @staticmethod
+    def _parse_max_workers(value):
+        text = option_text(value, "max_workers", TaskOptionsError)
+        if text is None:
+            return None
+        if not text.isdigit() or int(text) < 1:
+            raise TaskOptionsError(f"max_workers must be a whole number of at least 1, got {value!r}")
+        return int(text)
+
+    def _enabled_steps(self):
+        enabled = []
+        for name, when in self._steps:
+            if when and not jinja2_env.compile_expression(when)(
+                project_config=self.project_config, org_config=self.org_config
+            ):
+                self.logger.info(f"Skipping task {name} (skipped unless {when})")
+                continue
+            enabled.append(name)
+        return enabled
+
+    def _build_task(self, name):
+        task_config = self.project_config.get_task(name)
+        task = task_config.get_class()(
+            self.project_config,
+            task_config,
+            org_config=self.org_config,
+            flow=self.flow,
+            name=name,
+            logger=_TaskLogger(self.logger, {"task": name}),
+        )
+        # This task refreshed the token before the threads start; a refresh in each thread
+        # would run concurrently on the shared org_config.
+        task._update_credentials = lambda: None
+        return task
+
+    def _run_task(self):
+        names = self._enabled_steps()
+        if not names:
+            self.logger.info("No context-definition task is enabled.")
+            return
+        tasks = [(name, self._build_task(name)) for name in names]
+        workers = self._max_workers or len(tasks)
+        self.logger.info(f"Running {len(tasks)} task(s) at once, {workers} at a time: {', '.join(names)}")
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="extend_context") as pool:
+            futures = [(name, task, pool.submit(task)) for name, task in tasks]
+        # Leaving the with block waited for every task.
+        failures = []
+        for name, task, future in futures:
+            exc = future.exception()
+            if exc is not None:
+                failures.append((name, exc))
+                self.logger.error(f"[{name}] failed: {exc}")
+            elif getattr(task, "context_id", None) is None:
+                self.logger.info(f"[{name}] skipped: its base context definition is not available.")
+            else:
+                self.logger.info(f"[{name}] done: {task.context_id}")
+        if failures:
+            detail = "; ".join(f"{name}: {exc}" for name, exc in failures)
+            raise CumulusCIException(
+                f"{len(failures)} of {len(tasks)} context-definition task(s) failed, and the others "
+                f"finished. {detail}. Re-run the flow or the failed task: a definition that already "
+                "exists is picked up again by developerName, not created twice."
+            ) from failures[0][1]

@@ -688,8 +688,10 @@ CHECKS = [
         # cumulusci.tasks.sfdx/cumulusci.core.keychain unconditionally rather than behind a
         # try/except ImportError fallback — the module was never written to be importable without
         # it, and adding that guard is a bigger footprint than this pack (126 / #264-64) needs.
-        # tasks/soql_utils.py: the task reads its options through it (todo 488).
-        triggers=["tasks/rlm_extend_stdctx.py", "tests/test_extend_stdctx.py", "tasks/soql_utils.py"],
+        # tasks/soql_utils.py: the task reads its options through it (todo 488). cumulusci.yml:
+        # the test pins extend_context_definitions' wiring and the creates' when: gates (todo 526).
+        triggers=["tasks/rlm_extend_stdctx.py", "tests/test_extend_stdctx.py", "tasks/soql_utils.py",
+                  "cumulusci.yml"],
         deps=["cumulusci"], gating=True,
     ),
     dict(

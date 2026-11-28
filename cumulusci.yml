@@ -1041,6 +1041,36 @@ tasks:
       activate: true
       allow_skip_if_unavailable: true
 
+  extend_context_definitions_concurrent:
+    description: >
+      Runs the extend_context_* tasks at the same time, each gated by its when:
+      as a flow step would be; the org runs the creates in parallel. Every task
+      finishes before the failures are raised together, and a skip for an
+      unavailable base context is not a failure. Each task can still run alone.
+    group: Revenue Lifecycle Management
+    class_path: tasks.rlm_extend_stdctx.ExtendContextDefinitionsConcurrent
+    options:
+      steps:
+        - task: extend_context_sales_transaction
+        - task: extend_context_product_discovery
+        - task: extend_context_cart
+          when: project_config.project__custom__commerce
+        - task: extend_context_billing
+          when: project_config.project__custom__billing
+        - task: extend_context_collection_plan_segment
+          when: project_config.project__custom__billing
+        - task: extend_context_fulfillment_asset
+          when: project_config.project__custom__dro
+        - task: extend_context_contracts
+          when: project_config.project__custom__clm
+        - task: extend_context_contracts_extraction
+          when: project_config.project__custom__clm
+        - task: extend_context_rate_management
+          when: project_config.project__custom__rating
+        - task: extend_context_rating_discovery
+          when: project_config.project__custom__rating
+        - task: extend_context_asset
+
 #--------------#
 # DEPLOY TASKS #
 #--------------#
@@ -3873,36 +3903,10 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
-        task: extend_context_sales_transaction
+        # The extend_context_* creates at the same time; their when: gates are in the task's steps.
+        task: extend_context_definitions_concurrent
       2:
-        task: extend_context_product_discovery
-      3:
-        task: extend_context_cart
-        when: project_config.project__custom__commerce
-      4:
-        task: extend_context_billing
-        when: project_config.project__custom__billing
-      5:
-        task: extend_context_collection_plan_segment
-        when: project_config.project__custom__billing
-      6:
-        task: extend_context_fulfillment_asset
-        when: project_config.project__custom__dro
-      7:
-        task: extend_context_contracts
-        when: project_config.project__custom__clm
-      8:
-        task: extend_context_contracts_extraction
-        when: project_config.project__custom__clm
-      9:
-        task: extend_context_rate_management
-        when: project_config.project__custom__rating
-      10:
-        task: extend_context_rating_discovery
-        when: project_config.project__custom__rating
-      11:
-        task: extend_context_asset
-      12:
+        # After step 1: it adds to RLM_SalesTransactionContext.
         task: apply_context_contract_pricing
 
   prepare_expression_sets:

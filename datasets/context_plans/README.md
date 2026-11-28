@@ -49,7 +49,7 @@ Current plans: **Approvals**, **Billing**, **ConstraintEngineNodeStatus**,
 (`Approvals`, `ConstraintEngineNodeStatus`, `ContractPricing`, `mfg`,
 `PartnerAccount`, `PrmPricing`); `Billing` and `DocGen` target their own
 definitions. `ContractPricing` is the only one applied in `prepare_core`
-(`extend_context_definitions` step 12), because the base pricing procedure
+(`extend_context_definitions` step 2), because the base pricing procedure
 references its tag and is first deployed right after.
 
 ## Schema, enums, limits, `__c` rule — see the skill
