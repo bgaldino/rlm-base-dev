@@ -60,6 +60,31 @@ description: >-
   audit's least-privilege lens flags over-grants too. (A field touched only in a
   *system-mode* query does not need FLS.)
 
+## `without sharing` at API 68 needs an explicit system-mode read
+
+At API 68 a plain query in a `without sharing` class returned none of a record that sharing hides from
+the running user; the same query at API 66, or `WITH SYSTEM_MODE` (or `AccessLevel.SYSTEM_MODE` on
+`Database.query`/`countQuery`) at API 68, returned it [Measured: 2026-11-24, 264, scratch org; BillingAccount,
+default sharing Private]. So the class keyword alone no longer states the intent.
+
+- Any `without sharing` class that exists to see records the user cannot must name the access level on every
+  query: `WITH SYSTEM_MODE` on static SOQL, `AccessLevel.SYSTEM_MODE` on dynamic SOQL. Keep `USER_MODE` where the
+  query is meant to enforce the caller (rule 1); do not convert those.
+- Return only what the caller needs (a boolean, a count, ids for a delete), as the billing modal's existence check does.
+- Repo state: the non-test `without sharing` classes (two test classes, `RLM_AccountUtilitiesTest` and
+  `RLM_AccountUtilitiesCommitmentTest`, also declare it) are `RLM_DFOTenantProvisioningCallout` and
+  `RLM_BillingScheduleGroupService.HiddenBillingAccounts` (already explicit), `RLM_ARC_AssetValidator`
+  (five validation reads `WITH SYSTEM_MODE`; the one display query is `WITH USER_MODE`, and blockers the user
+  cannot see are returned only as `hiddenBlockedAssetCount`; the id lists still carry hidden ids, names and dates do not; a user without Asset read gets every blocker counted hidden) and `RLM_AccountUtilities` (every query explicit;
+  the two `UserPermissionAccess` reads stay plain because they describe the running user) [Repo: force-app/main/default/classes/RLM_DFOTenantProvisioningCallout.cls, unpackaged/post_billing_ui/classes/RLM_BillingScheduleGroupService.cls, unpackaged/post_utils/classes]. Sweep with `rg -n "without sharing" force-app unpackaged`; it also matches comments, five flow descriptions and one README row, which are not declarations.
+- Test seam: a `runAs` test can only reproduce this on an object whose org-wide default is Private, which is
+  an org setting a test cannot set, so the repo's unit tests do not pin it. Reproduced in a throwaway test:
+  a Standard User holding the billing permission set license and permission set, one BillingAccount owned by
+  another user. In a `without sharing` class at API 68 the plain count was 0, `WITH SYSTEM_MODE` was 1,
+  `Database.countQuery(..., AccessLevel.SYSTEM_MODE)` was 1, and a `with sharing` plain count was 0
+  [Measured: 2026-11-28, 264, scratch org]. The user needs the billing permission set license, or the query
+  fails with "Access to entity denied" before sharing is reached.
+
 ## Admin and back-office raw diagnostics (owner decision, 2026-11-25)
 
 Raw text is kept where the audience is admin or back-office: ExpressionSetManager errors (its banner shows
@@ -69,9 +94,7 @@ step stays admin or back-office** (never assigned to sales reps). Widen the audi
 a fixed sentence plus `System.debug` of the detail. UsageUploader is different: sales reps hold it, and a row
 error is a fixed sentence except a validation rule's or `addError` text, which is passed through on purpose
 because the org's own admins or developers wrote it for the person saving the record. `RLM_RebuildSearchIndex` already returns a fixed
-sentence with the response body in the debug log (tested). Tax adapter error codes are `RLM_TAX_500` to
-`RLM_TAX_503`, outside the HTTP range; a non-2xx engine response keeps its real HTTP status as the code and unmapped engine
-transaction statuses (Saved, Posted, ...) are logged when code-shaped, not mapped.
+sentence with the response body in the debug log (tested).
 
 ## User-facing error text: what may be echoed (owner decisions, 2026-11-25)
 

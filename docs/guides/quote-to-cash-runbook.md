@@ -123,7 +123,7 @@ The run, the six steps and every check above passed on a 264 scratch org on
 
 A `--config` on a later step must match the recorded block exactly; changing
 settlement options means a new run. A manifest recorded by the harness before
-this change (todo 277) holds only the parts its target reached, so one stopped at `credit_applied` cannot be
+this change holds only the parts its target reached, so one stopped at `credit_applied` cannot be
 given a payment (start a new run), and one whose credit step did not finish
 resumes it without `--config` (the file's payment part no longer matches the
 recorded block).

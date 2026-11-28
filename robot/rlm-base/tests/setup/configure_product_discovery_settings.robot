@@ -14,6 +14,9 @@ Documentation     Configure the Product Discovery Settings page: set the Default
 ...               Catalog Management Cache and List Price from Cache (Product Discovery
 ...               Settings). Each is off unless its variable is "true", and the suite never
 ...               turns one off. Every toggle auto-saves on click.
+...
+...               INDEX_AND_SEARCH "true" (todo 519) turns on Index and Search in Product
+...               Discovery Settings, and Partial Search with it.
 Resource          ../../resources/SetupToggles.robot
 Suite Setup       Open Browser For Setup
 Suite Teardown    Close Browser After Setup
@@ -24,6 +27,7 @@ ${PRODUCT_DISCOVERY_URL}        ${EMPTY}
 ${MANUAL_LOGIN_WAIT}            90s
 ${DEFAULT_CATALOG}              QuantumBit Software
 # Optional toggles: "true" turns one on. All are off by default; see the suite Documentation.
+${INDEX_AND_SEARCH}             false
 ${PARTIAL_SEARCH}               false
 ${PRICE_BOOK_FILTERING}         false
 ${PCM_CACHE}                    false
@@ -60,8 +64,13 @@ Turn On Optional Product Discovery Toggles
     ...    and confirms it reads back on. Does nothing when none is requested. List Price
     ...    from Cache stays disabled until the Product Catalog Management Cache is on, and
     ...    Help requires Data Translation off for the cache, so a disabled toggle fails
-    ...    with that reason instead of being skipped.
+    ...    with that reason instead of being skipped. Index and Search also turns on
+    ...    Partial Search.
     @{pd_toggles}=    Create List
+    ${index}=    Evaluate    "${INDEX_AND_SEARCH}".lower() == "true"
+    IF    $index
+        Append To List    ${pd_toggles}    indexAndSearchToggle
+    END
     IF    "${PRICE_BOOK_FILTERING}".lower() == "true"
         Append To List    ${pd_toggles}    priceBookFilteringToggle
     END
@@ -71,7 +80,7 @@ Turn On Optional Product Discovery Toggles
     IF    "${LIST_PRICE_FROM_CACHE}".lower() == "true"
         Append To List    ${pd_toggles}    listPriceFromCacheToggle
     END
-    ${partial}=    Evaluate    "${PARTIAL_SEARCH}".lower() == "true"
+    ${partial}=    Evaluate    $index or "${PARTIAL_SEARCH}".lower() == "true"
     IF    not $pd_toggles and not $partial
         Pass Execution    No optional Product Discovery toggle requested.
     END

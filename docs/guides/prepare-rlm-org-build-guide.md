@@ -3,7 +3,7 @@
 **How `prepare_rlm_org` Stands Up a Fully Configured Revenue Cloud Org**
 
 > Audience: Semi-technical stakeholders, enablement engineers, and new team members
-> Last Updated: August 2026 | Salesforce Release 264 (Winter '27) | API v68.0
+> Last Updated: November 2026 | Salesforce Release 264 (Winter '27) | API v68.0
 >
 > Release-specific notes below that name 262 explicitly (the CRM Analytics
 > enablement change, the `RateCardEntry` DML regression) record when a behavior
@@ -202,6 +202,8 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 
 **Pricing discovery reconfiguration** (Step 27) — Reconfigures pricing discovery by updating expression-set driven pricing setup and (when `qb` is enabled) product discovery settings. This ensures pricing discovery stays aligned with the metadata and data loaded earlier in the build.
 
+**Product search** (Step 27, `index_and_search` flag, off by default; needs `qb`) — Turns on Index and Search and Partial Search in Setup and makes Product Code and SKU searchable, so the step 34 rebuild indexes them and a partial code or SKU finds products. It is opt-in because Product Discovery then reads the index: a product loaded or edited after step 34 doesn't appear until the index is rebuilt (`rebuild_search_index`), and the List Products API sorts only by Name and filters only with `eq` and `in`. Turning Index and Search back off in Setup may not stick. Details: `datasets/search_index/README.md`.
+
 **Large Sales Transaction** (Step 28, `large_stx` flag) — Deploys the `unpackaged/post_large_stx` bundle (the large-deal reprice / preprocess / setup-quote Apex, LWC, and supporting metadata) and assigns the `RLM_LargeSalesTransaction` permission set to the running user. When `billing` is also on, it seeds large-deal billing treatment data. Before that bundle, it deploys `unpackaged/post_large_stx_settings` on its own, which turns on Large Transaction Processing (`RevenueManagementSettings.enableLargeTransaction`). Scratch orgs are created with it off: every scratch definition sets `enableLargeTransaction: false`. `unpackaged/pre/1_settings` deliberately leaves it out, so re-running the build on a large-deal org keeps it on. The separate deploy is needed because, while the setting is off, `Quote`/`Order.IsLargeDeal` is read-only and `Order.PreprocessingStatus` doesn't exist, so the bundle's Apex wouldn't compile in the same deploy. Off by default — enable for large-deal demo scenarios.
 
 **Large deals without the `LargeTransactionPilot` feature** — `large_stx` needs no scratch feature to build. On an org without `LargeTransactionPilot`, part of a large deal works and part fails [Measured: 2026-11-28, 264, fresh ent-sb0 scratch build, no LargeTransactionPilot]:
@@ -216,7 +218,7 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
   - **Billing**: by design the build excludes large deals from billing. Prepare for Activation stamps the Exclude-from-Billing treatment, and `RLM_Submit_Order_on_Activation` skips Submit Order for large deals, so no billing schedules are created. Asked directly, the platform also refuses: "We can't process billing for such large transactions."
 - **Not yet known:** whether the pilot fixes large-deal pricing, and whether the platform's billing refusal still applies with it. The build's own billing exclusion applies either way. That needs the same run on a pilot org (`ent-sdb39`).
 
-**Personas** (Step 29, `personas` flag) — Deploys persona profiles, permission set groups, permission sets and one Apex test class (`RLM_BillingInvoiceDocumentsAccessTest`) from `unpackaged/post_personas`. Before todo 292 the bundle had no Apex; a deploy that runs local tests (production) runs every local test in the org, this class included. It also sets organization-wide defaults for the Sales Rep persona (Account/Asset/Contract/Order → internal Read/Write), creates the Sales Rep scratch user, and assigns that user the persona PSG and sales-rep permission set (plus `RLM_LargeSalesTransaction` when `large_stx` is also on). Runs before `prepare_ux` so persona profile templates are assembled in the same UX pass.
+**Personas** (Step 29, `personas` flag) — Deploys persona profiles, permission set groups, permission sets and one Apex test class (`RLM_BillingInvoiceDocumentsAccessTest`) from `unpackaged/post_personas`. The bundle used to have no Apex; a deploy that runs local tests (production) runs every local test in the org, this class included. It also sets organization-wide defaults for the Sales Rep persona (Account/Asset/Contract/Order → internal Read/Write), creates the Sales Rep scratch user, and assigns that user the persona PSG and sales-rep permission set (plus `RLM_LargeSalesTransaction` when `large_stx` is also on). Runs before `prepare_ux` so persona profile templates are assembled in the same UX pass.
 
 **UX assembly** (Step 30, `ux` flag) — Assembles and deploys the UX metadata (flexipages, layouts, applications, profiles, object bindings) via the UX assembler. Set `ux: false` to skip all UX assembly when testing feature deploys in isolation. See [Dynamic UX Assembly](../features/dynamic-ux-assembly.md).
 
@@ -259,12 +261,19 @@ cci flow run prepare_rlm_org --org beta
 # Check which flags are active
 cci project info
 
-# Override any project.custom flag for a single run with -o <flag> <value>:
-cci flow run prepare_constraints --org beta -o constraints_data true
-
-# To change a flag persistently, edit project.custom in cumulusci.yml.
-# Use -o for temporary one-off overrides; edit cumulusci.yml for permanent defaults.
+# Run one sub-flow on its own, for example to re-run the constraints step
+cci flow run prepare_constraints --org beta
 ```
+
+Feature flags are not command-line options: `cci flow run ... -o <flag> <value>` fails
+with "-o option for flows should contain __", because a flow's `-o` takes only
+`task_name__option_name`. To change a flag, edit `project.custom` in `cumulusci.yml`
+(and revert the edit afterwards if you do not want it permanent), or build through
+the [build harness](build-harness.md), the `./tui-cci` Build Manager or
+`./docker/rlm build --lite`, which apply flag overrides for one build without
+editing the file.
+
+When the flow finishes, [verify the org](org-operations.md#verify-your-org).
 
 ---
 

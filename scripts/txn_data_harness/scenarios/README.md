@@ -155,8 +155,8 @@ shared with the quote path.
   `usage_upload`, `invoice_draft`, `invoice_posted`, `credit_applied`,
   `payment_applied`.
 - **No Opportunity:** the R262 `Order` sobject has **no** `OpportunityId`
-  field (live-verified via describe on `2026-06-25` against
-  `rlm-base__jun17_1`). The direct-Order PST graph cannot link to an
+  field (live-verified via describe
+  [Measured: 2026-06-25, 262, scratch org]). The direct-Order PST graph cannot link to an
   Opportunity. The parser rejects all three Opportunity knobs:
   - `with_opportunity: true` → `ConfigError`
   - `opportunity_stage: <...>` → `ConfigError`

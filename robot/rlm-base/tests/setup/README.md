@@ -117,9 +117,12 @@ With `ORG_ALIAS`, the suites log in through `sf org open --url-only`, whose fron
 | Variable | Description |
 |----------|-------------|
 | `DEFAULT_CATALOG` | Catalog name to set as the Default Catalog on Product Discovery Settings (default: "QuantumBit Software"). |
+| `INDEX_AND_SEARCH` | `true` turns on Index and Search (Product Discovery Settings), and Partial Search with it. The task option is `index_and_search`; `prepare_rlm_org` passes the `index_and_search` flag (off by default). |
 | `PARTIAL_SEARCH`, `PRICE_BOOK_FILTERING`, `PCM_CACHE`, `LIST_PRICE_FROM_CACHE` | `true` turns on Partial Search (PCM Index and Search Configuration > Index Settings), Price Book Filtering, the Product Catalog Management Cache or List Price from Cache (Product Discovery Settings). The task options are `partial_search`, `price_book_filtering`, `pcm_cache` and `list_price_from_cache`. |
 
 The four optional toggles are available but off by default: no Settings metadata type exposes them, and builds leave them off. Partial Search applies only after a full index rebuild and only to Product Code and Product SKU when they are searchable, which the default index configuration doesn't set. Price Book Filtering hides catalog products with no entry in the transaction's price book. The cache needs Data Translation off. List Price from Cache needs the cache on and reads list prices from the cache instead of the pricing procedure. The suite never turns a toggle off.
+
+Index and Search is off by default too. With the `index_and_search` flag on, `prepare_pricing_discovery` also makes Product Code and SKU searchable (`datasets/search_index/productsearch.json`) before the step 34 index rebuild. Product Discovery then reads the index, so products loaded or edited after step 34 don't appear until the index is rebuilt. See `datasets/search_index/README.md`.
 
 ## Implementation Notes
 
@@ -166,7 +169,7 @@ All tests detect current state before making changes:
 | `enable_constraints_settings` | `prepare_constraints` | Step 5 (when `constraints_data` is true) |
 | `configure_revenue_settings` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`) |
 | `configure_core_pricing_setup` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`, step 3) |
-| `configure_product_discovery_settings` | `prepare_rlm_org` | Via `prepare_pricing_discovery`, step 2 (gated by `project__custom__qb`) |
+| `configure_product_discovery_settings` | `prepare_rlm_org` | Via `prepare_pricing_discovery`, step 2 (gated by `project__custom__qb`; `index_and_search` from `project__custom__index_and_search`) |
 
 ## Generated Output
 

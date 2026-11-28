@@ -42,7 +42,7 @@ notification toggles.
 ## Revenue Standard tax engine
 
 The build's tax engine is the Apex mock adapter (`unpackaged/pre/4_tax/RLM_MockTaxAdapter.cls`;
-`RLM_AvalaraAdapter` and `RLM_InvalidAdapter` sit beside it, each with its own test class). Help
+`RLM_InvalidAdapter` sits beside it, a fixture for a class that does not implement the adapter interface; each has its own test class). Help
 describes extending the Revenue Standard tax engine with a custom metadata type that maps billing
 fields to a cloned Revenue Standard Tax Entries decision table
 ([Help](../salesforce/264/help/articles/ind.billing_extend_revenue_standard_tax_engine.htm.md)). The
