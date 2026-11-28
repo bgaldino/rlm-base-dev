@@ -1265,7 +1265,8 @@ def _cmd_invoice_run(args: argparse.Namespace) -> int:
               f"{bs.get('BillingPeriodAmount')}")
     if not candidates:
         print(f"ERROR: invoice-run: account {account_id} has no billing schedule ready for "
-              f"invoicing on or before {target}; no scheduler was created", file=sys.stderr)
+              f"invoicing on or before {target} (period amount above 0, not on a Draft "
+              "invoice); no scheduler was created", file=sys.stderr)
         return 2
     name = f"TDH IR-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}"
     try:

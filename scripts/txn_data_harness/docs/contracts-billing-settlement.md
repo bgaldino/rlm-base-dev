@@ -998,7 +998,9 @@ creates one only when the account has something to invoice.
 
 `cli invoice-run --org <sf-alias> --account <name or Id> [--target-date YYYY-MM-DD]
 [--post] [--timeout 300]` lists the account's candidate schedules (ready, due by
-the target date, period amount above 0) and writes nothing when there are none.
+the target date, period amount above 0, no line on a Draft invoice, read with a
+`NOT IN (SELECT BillingScheduleId FROM InvoiceLine WHERE Invoice.Status = 'Draft')`
+semi-join, which the org accepted) and writes nothing when there are none.
 Otherwise it creates the scheduler above, named `TDH IR-<UTC timestamp>`, waits for
 its run, lists the invoices it made and checks the run: Completed, no failed
 schedules or invoices, counts equal to the invoices, every invoice the account's

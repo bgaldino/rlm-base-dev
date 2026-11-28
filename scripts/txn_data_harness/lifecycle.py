@@ -2319,16 +2319,16 @@ def invoice_run_candidates(client: SfRestClient, account_id: str,
                            target_date: str) -> list[dict]:
     """The account's billing schedules a run up to ``target_date`` may invoice.
 
-    Ready for invoicing, a next billing date on or before the target date, and a
-    period amount above 0 (a run skipped the 0 ones, measured). A run also skips a
-    schedule whose period a Draft invoice already holds (measured), so this is the
-    most it can invoice.
+    Ready for invoicing, a next billing date on or before the target date, a period
+    amount above 0, and no line on a Draft invoice: a run skipped the 0 ones and one
+    whose period a Draft invoice held (measured).
     """
     return client.query(
         "SELECT Id, BillingScheduleNumber, NextBillingDate, BillingPeriodAmount "
         f"FROM BillingSchedule WHERE BillingAccountId = '{account_id}' "
         f"AND Status = 'ReadyForInvoicing' AND NextBillingDate <= {target_date} "
-        "AND BillingPeriodAmount > 0 ORDER BY BillingScheduleNumber"
+        "AND BillingPeriodAmount > 0 AND Id NOT IN (SELECT BillingScheduleId FROM "
+        "InvoiceLine WHERE Invoice.Status = 'Draft') ORDER BY BillingScheduleNumber"
     )
 
 

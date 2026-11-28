@@ -77,6 +77,15 @@ def test_candidates_leave_out_zero_amount_schedules():
     assert "NextBillingDate <= 2026-11-28" in soql and "BillingPeriodAmount > 0" in soql
 
 
+def test_candidates_leave_out_schedules_a_draft_invoice_holds():
+    # Measured: a second run while a Draft held the period picked nothing, and the
+    # schedule's NextBillingDate had not moved; a scheduler can't be deleted.
+    org = FakeOrg()
+    lifecycle.invoice_run_candidates(org, ACCOUNT, "2026-11-28")
+    assert ("Id NOT IN (SELECT BillingScheduleId FROM InvoiceLine WHERE "
+            "Invoice.Status = 'Draft')") in org.queries[0]
+
+
 def test_wait_returns_the_run_once_it_is_done(monkeypatch):
     monkeypatch.setattr(lifecycle.time, "sleep", lambda s: None)
     answers = iter([[], [{"Id": RUN, "Status": "Started"}],

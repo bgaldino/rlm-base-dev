@@ -269,8 +269,8 @@ python -m scripts.txn_data_harness.cli invoice-run --org <sf-alias> --account <a
 ```
 
 Prints a `CANDIDATE:` line per billing schedule of the account that is ready for
-invoicing, due by the target date (default: today) and has a period amount above
-0, and writes nothing when there is none. Otherwise creates an Active, Once
+invoicing, due by the target date (default: today), has a period amount above 0
+and has no line on a Draft invoice, and writes nothing when there is none. Otherwise creates an Active, Once
 invoice scheduler that starts now (on the next minute), filtered to the account,
 named `TDH IR-<time>`, making Draft invoices (`--post`: Posted); waits for its
 invoice batch run (`--timeout`, default 300 s); prints `SCHEDULER:`, `RUN:` and

@@ -275,7 +275,7 @@ the next minute, filtered to that account only, waits for the run, lists the
 invoices it made and checks them (`--post` makes Posted invoices and runs the
 `verify` checks on them). Each run leaves its scheduler: schedulers cannot be
 deleted. A Draft invoice holds its period until it is posted, so a second run
-picks nothing for that schedule meanwhile. Measured on 264 at Line Level.
+before posting finds nothing to invoice and creates no scheduler. Measured on 264 at Line Level.
 Details: [`contracts-billing-settlement.md` → Invoice scheduler runs](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-scheduler-runs).
 
 ## Payment schedule for an invoice
