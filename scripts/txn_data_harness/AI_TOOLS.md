@@ -124,8 +124,7 @@ scenarios must target `payment_applied`) at `--concurrency 1`, then the
 scenario reached `payment_applied` and at least one balance was checked with
 none failing; 1 for a short stage, a scenario that created no credit memo or
 payment of its own (its invoice was already settled), or a failed or empty
-check (expected on a Header Level org, not measured, where the balance checks
-skip; a request
+check (a request
 refused mid-run is a short stage); 2 when the command could not finish (no
 `sf` or no token, the verify read refused, an unreadable manifest; records may
 exist if the run had started, and when only the verify failed the `ERROR:`
@@ -144,18 +143,18 @@ python -m scripts.txn_data_harness.cli unapply --org <sf-alias> --manifest <run_
 python -m scripts.txn_data_harness.cli unapply --org <sf-alias> --manifest <run_id> --only payment
 ```
 
-Reverses the run's own recorded line-level applications (payment, then
+Reverses the run's own recorded applications, at Line or Header Level (payment, then
 credit) with the unapply actions, and records the `Type` Unapplied rows (new,
 or found for a row already unapplied) in the manifest's `unapplied_row_ids`. A row already unapplied is not sent again.
 Only a finished settlement is taken (no error; `payment_applied` reached, or
 `credit_applied` with a block that has no payment). A rerun recovers a row
 whose unapply response or manifest write was lost. Exit 0 when every selected application is unapplied
 and recorded, 1 when one could not be or nothing was recorded to unapply, 2
-when the manifest cannot be read, the settlement is not finished, the run is
-recorded at Header Level, or the org cannot be read before any unapply.
+when the manifest cannot be read, the settlement is not finished, or the org
+cannot be read before any unapply.
 Afterwards the payment and credit memo carry open balances that the
 account's next posted invoice may absorb. Measurements: `docs/contracts-billing-settlement.md`
-→ *Unapply*.
+→ *Unapply* and *Header Level*.
 
 ### Apply an account's open balances by the rules (writes records)
 
@@ -241,11 +240,12 @@ credit memos likewise, or with `--credit-memo-ids` (each memo's rows on any
 invoice are read for its check).
 `--latest` checks only the newest manifest: after a batch of several
 scenarios, pass each manifest (`--manifest` repeats) or the ids. Balance checks run only on records
-inside one allow-list of measured cases (Line Level: Posted invoices, taxed
+inside one allow-list of measured cases (Line Level and Header Level; the
+invoice-line check skips at Header Level: Posted invoices, taxed
 ones included, without write-off or other unmeasured totals, separate Tax lines
 or header-captured tax; Charge lines, a negative one converted whole with no
-tax part included; Applied rows, and a line-level
-Applied/Unapplied pair from an unapply; Processed
+tax part included; Applied rows, and an
+Applied/Unapplied pair from an unapply at either level; Processed
 payments with applications or Canceled ones without; Posted credit memos, or
 Draft ones without applications, with no refunds applied), and
 an invoice and a payment or credit memo joined by a row are measured only
@@ -464,7 +464,7 @@ python -m scripts.txn_data_harness.cli inspect --latest --json   # read the "set
 - `cli step` uses the manifest's `account_id`; an `--account` name is accepted
   when the manifest's Id is among the accounts with that name, else refused. Amounts round to the invoice currency's
   decimal places (KWD = 3, JPY = 0).
-- Line Level is live-verified on 264; Header Level is not. Contract:
+- Line Level and Header Level are live-verified on 264. Contract:
   `docs/contracts-billing-settlement.md`.
 
 ## Decision Flow

@@ -1,9 +1,11 @@
 """`cli unapply` and the unapply lifecycle calls (todo 490), offline.
 
-The fake org answers the reads `cli unapply` sends and the two unapply actions,
-with the shapes measured live on 264 (Line Level): the original row keeps Type
-Applied and turns UnappliedStatus Yes; a new Type Unapplied row points at it; a
-second unapply of the same row is refused with HTTP 400.
+The fake org answers the reads `cli unapply` sends and the unapply actions, with
+the shapes measured live on 264 at Line Level (todo 490) and Header Level (todo
+524): the original row keeps Type Applied and turns its unapplied flag
+(UnappliedStatus / HasBeenUnapplied) Yes; a new Type Unapplied row points at it
+(Related... / Associated...); a second unapply of the same row is refused with
+HTTP 400.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from scripts.txn_data_harness.auth import SfApiError
 from scripts.txn_data_harness.models import Manifest
 
 PAY_ROW, CREDIT_ROW, PAYMENT = "1AlROW0000000001AA", "4sGROW0000000001AA", "0aQPAY0000000001AA"
+PAY_HDR, CREDIT_HDR = "1PLROW0000000001AA", "4sFROW0000000001AA"
 
 
 class UnapplyOrg:
@@ -26,10 +29,17 @@ class UnapplyOrg:
     def __init__(self):
         self.rows = {
             PAY_ROW: {"Id": PAY_ROW, "Amount": 445.5, "Type": "Applied",
-                      "UnappliedStatus": "No", "PaymentId": PAYMENT, "_obj": "payment"},
+                      "UnappliedStatus": "No", "PaymentId": PAYMENT,
+                      "_obj": "PaymentLineInvoiceLine"},
             CREDIT_ROW: {"Id": CREDIT_ROW, "Amount": 49.5, "Type": "Applied",
                          "UnappliedStatus": "No", "CreditMemoLineId": "9yxLINE",
-                         "_obj": "credit"},
+                         "_obj": "CreditMemoLineInvoiceLine"},
+            PAY_HDR: {"Id": PAY_HDR, "Amount": 445.5, "Type": "Applied",
+                      "HasBeenUnapplied": "No", "PaymentId": PAYMENT,
+                      "_obj": "PaymentLineInvoice"},
+            CREDIT_HDR: {"Id": CREDIT_HDR, "Amount": 49.5, "Type": "Applied",
+                         "HasBeenUnapplied": "No", "CreditMemoId": "50gMEMO",
+                         "_obj": "CreditMemoInvApplication"},
         }
         self.posts: list[tuple[str, dict]] = []
         self.fail_post: dict[str, Exception] = {}
@@ -39,15 +49,18 @@ class UnapplyOrg:
     def query(self, soql: str) -> list[dict]:
         if self.fail_reads:
             raise SfApiError(401, '[{"errorCode": "INVALID_SESSION_ID"}]', "GET", "/query")
-        kind = "payment" if "PaymentLineInvoiceLine" in soql else "credit"
+        obj = re.search(r"FROM (\w+)", soql).group(1)
         m = re.search(r"WHERE Id IN \(([^)]*)\)", soql)
         if m:
             ids = {i.strip().strip("'") for i in m.group(1).split(",")}
             return [self._public(r) for r in self.rows.values()
-                    if r["Id"] in ids and r["_obj"] == kind]
-        related = re.search(r"Related\w+ = '([^']+)'", soql).group(1)
+                    if r["Id"] in ids and r["_obj"] == obj]
+        pointer = re.search(r"WHERE (\w+) = '([^']+)'", soql)
+        assert pointer.group(1) in ("RelatedPaymentLineInvcLineId", "RelatedCrMemoLineInvcLineId",
+                                    "AssociatedPaymentLineId", "AssociatedLineId"), soql
         return [{"Id": r["Id"]} for r in self.rows.values()
-                if r.get("_related") == related and r["Type"] == "Unapplied"]
+                if r["_obj"] == obj and r.get("_related") == pointer.group(2)
+                and r["Type"] == "Unapplied"]
 
     @staticmethod
     def _public(row: dict) -> dict:
@@ -60,17 +73,19 @@ class UnapplyOrg:
         if row_id in self.fail_post:
             raise self.fail_post[row_id]
         original = self.rows[row_id]
-        if original["UnappliedStatus"] == "Yes":
+        flag = "UnappliedStatus" if "UnappliedStatus" in original else "HasBeenUnapplied"
+        if original[flag] == "Yes":
             raise SfApiError(400, '[{"errorCode": "INVALID_FIELD_FOR_INSERT_UPDATE"}]',
                              "POST", path)
-        original["UnappliedStatus"] = "Yes"
+        original[flag] = "Yes"
         self._n += 1
         new_id = f"{row_id[:3]}NEW{self._n:012d}"
         self.rows[new_id] = {"Id": new_id, "Amount": original["Amount"], "Type": "Unapplied",
-                             "UnappliedStatus": "NA", "_obj": original["_obj"],
-                             "_related": row_id}
+                             flag: "NA", "_obj": original["_obj"], "_related": row_id}
         if "/paymentlines/" in path:
             return {"id": new_id, "unappliedDate": "2026-11-26T03:47:15.401Z"}
+        if "/credit-memo-inv-applications/" in path:
+            return {"errors": [], "id": new_id, "success": True}
         return {"creditMemoLineInvoiceLineId": new_id, "errors": [], "success": True}
 
 
@@ -153,17 +168,52 @@ def test_a_row_the_org_does_not_return_fails(run, capsys):
     org, _path = run
     del org.rows[CREDIT_ROW]
     assert _unapply() == 1
-    assert f"credit application {CREDIT_ROW} is not a line-level Applied row" in (
+    assert f"credit application {CREDIT_ROW} is not an Applied row" in (
         capsys.readouterr().out)
 
 
-def test_header_level_is_refused_before_any_read(run, capsys):
+def _header_run(path):
+    path.write_text(json.dumps({**json.loads(path.read_text()), "application_level": "header",
+                                "payment_application_ids": [PAY_HDR],
+                                "credit_application_ids": [CREDIT_HDR]}))
+
+
+def test_header_level_unapplies_the_payment_then_the_credit(run, capsys):
     org, path = run
-    path.write_text(json.dumps({**json.loads(path.read_text()), "application_level": "header"}))
-    org.fail_reads = True  # a read would raise; the refusal comes first
-    assert _unapply() == 2
+    _header_run(path)
+    assert _unapply() == 0
+    assert [p for p, _ in org.posts] == [
+        f"/services/data/v68.0/commerce/billing/payments/{PAYMENT}/paymentlines/{PAY_HDR}"
+        "/actions/unapply",
+        f"/services/data/v68.0/commerce/invoicing/credit-memo-inv-applications/{CREDIT_HDR}"
+        "/actions/unapply",
+    ]
+    assert _recorded(path) == ["1PLNEW000000000001", "4sFNEW000000000002"]
+    assert capsys.readouterr().out.rstrip().endswith("UNAPPLY: done (DEMO-U)")
+
+
+def test_header_level_rerun_finds_the_associated_rows_and_sends_nothing(run, capsys):
+    org, path = run
+    _header_run(path)
+    assert _unapply() == 0
+    _set(path, unapplied_row_ids=[])
+    org.posts.clear()
+    assert _unapply() == 0
     assert org.posts == []
-    assert "measured at Line Level only" in capsys.readouterr().err
+    assert _recorded(path) == ["1PLNEW000000000001", "4sFNEW000000000002"]
+    assert capsys.readouterr().out.count("ALREADY UNAPPLIED") == 2
+
+
+def test_header_credit_unapply_fails_on_an_unsuccessful_response():
+    class Org:
+        api_version = "68.0"
+
+        def post(self, path, body, *, retry=True):
+            return {"errors": [{"errorCode": "INVALID_API_INPUT"}], "id": None,
+                    "success": False}
+
+    with pytest.raises(lifecycle.SettlementError, match="credit memo unapply failed"):
+        lifecycle.unapply_credit_header(Org(), CREDIT_HDR)
 
 
 def test_a_refused_read_is_exit_2_and_writes_nothing(run, capsys):
@@ -303,4 +353,4 @@ def test_a_recorded_row_that_reads_back_as_unapplied_is_not_sent(run, capsys):
     org.rows[CREDIT_ROW]["Type"] = "Unapplied"
     assert _unapply("--only", "credit") == 1
     assert org.posts == []
-    assert "is not a line-level Applied row" in capsys.readouterr().out
+    assert "is not an Applied row" in capsys.readouterr().out

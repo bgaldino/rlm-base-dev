@@ -5,12 +5,10 @@
 > Refund Application Level = Line Level). Every request below was sent at
 > `v68.0`.
 >
-> ⚠️ **Header Level is NOT live-verified.** The verification org is at Line
-> Level and its level was not changed. The Header Level branch (payment applied
-> to the Invoice id, application rows read from `PaymentLineInvoice` /
-> `CreditMemoInvApplication`) is implemented from the 264 developer guide and
-> Help, and tested offline only. So is the mapping of the BillingSettings
-> value `true` to Header Level. See [`followups.md`](followups.md#billing-settlement).
+> ✅ **Header Level verified live** (2026-11-28, a fresh Release 264 scratch
+> org switched to Header Level before any billing data existed, API v68.0):
+> see [Header Level](#header-level). Open items:
+> [`followups.md`](followups.md#billing-settlement).
 
 The settlement stages run after `invoice_posted` on every kind
 (`sales_txn_quote`, `sales_txn_order`, `invoice_ingestion`):
@@ -33,11 +31,9 @@ Settlement*; `steps.py` → `run_credit`, `run_payment`.
 | `Invoice.SettlementLevel` of THIS invoice (when the settings cannot be read), else the junction of its application rows | `SELECT ..., SettlementLevel FROM Invoice WHERE Id = '<invoiceId>'` (no org-wide query: another invoice's level may predate a change of the setting) | `null` on a Posted invoice until something is applied, then `InvoiceLine`. Picklist: `InvoiceLine`, `Invoice`. (`CreditMemo.SettlementLevel` read `LineLevel`.) |
 | `settlement.application_level: line\|header` | Pinned in the scenario; skips the read. | — |
 
-The harness maps `false → line`, `true → header`. The `true` half is inferred
-from the developer guide (the setting "applies balances of credit memos and
-payments to invoices or balances of credit memo lines and payments lines to
-invoice lines") and the Help setup page (a Line Level / Header Level choice);
-it was not read on a Header Level org. The result is cached per instance URL
+The harness maps `false → line`, `true → header`; both were read on orgs whose
+payment-apply error confirmed the level ([Header Level](#header-level) for
+`true`). The result is cached per instance URL
 for the process and recorded on the manifest (`application_level`,
 `application_level_source`); a resumed manifest keeps its recorded level.
 
@@ -187,8 +183,8 @@ POST /services/data/v68.0/commerce/billing/payments/0aQWt000000XOefMAG/actions/a
   Payment `Balance` 100 → 40, `NetApplied` 60.
 - One call per line at Line Level; the harness spreads the amount over the
   chosen lines in order, each up to its balance.
-- At Header Level the harness sends the Invoice id as `appliedToId` (not
-  live-verified).
+- At Header Level the harness sends the Invoice id as `appliedToId`
+  ([Header Level](#header-level)).
 
 ### Apply errors (HTTP 400, synchronous)
 
@@ -299,8 +295,8 @@ POST /services/data/v68.0/commerce/billing/payments/0aQWt000000XOefMAG/actions/a
   `Applied` row, flags it (`UnappliedStatus` on `CreditMemoLineInvoiceLine` /
   `PaymentLineInvoiceLine`, `HasBeenUnapplied` on `CreditMemoInvApplication` /
   `PaymentLineInvoice` = `Yes`; field names from describe on 264) and adds an
-  `Unapplied` row (measured at Line Level for an unapply: see
-  [Unapply](#unapply)). The settlement stages' read-backs of this run's memo
+  `Unapplied` row (measured for an unapply: see [Unapply](#unapply) and
+  [Header Level](#header-level)). The settlement stages' read-backs of this run's memo
   and payment still read every row: any `Unapplied` row or flag `Yes` fails
   the stage (an application was reversed; this run cannot settle; start a new
   run) instead of computing amounts from it.
@@ -499,8 +495,7 @@ unapply` (todo 490) is built on it.
   payment (run DEMO-20261126T040031Z) passed: the payment's pair nets to 0, its
   new Applied row on the next invoice is 445.50, and `NetApplied` 445.50,
   `Balance` 0.
-- Not measured: header-level unapply (`credit-memo-inv-applications/.../unapply`,
-  payment header rows), reapplying with the explicit apply action after an
+- Header-level unapply: [Header Level](#header-level). Not measured: reapplying with the explicit apply action after an
   unapply (reapplying by the rules is measured: [Rule-based
   application](#rule-based-application)), voiding a credit
   memo.
@@ -510,20 +505,21 @@ unapply` (todo 490) is built on it.
   after it restored 495.00, as in the first order.
 
 `cli unapply --org <sf-alias> --manifest <run> [--only payment|credit]`
-reverses the run's own recorded line-level applications, the payment's first.
+reverses the run's own recorded applications, the payment's first, at either
+level.
 It takes only a finished settlement: no error on the manifest, and
 `payment_applied` reached or `credit_applied` with a block that has no payment,
 so every application the
 run made is recorded and no `cli step` can advance it afterwards. It reads each
-row first and unapplies only a line-level Applied row (a run that stopped at
-`credit_applied` records no application level; its rows decide). One already
+row first, from the line and the header junctions, and unapplies only an
+Applied row; the junction it is found in decides the call. One already
 unapplied is not sent again (the platform would refuse it); its Unapplied row
 is looked up instead, and a flagged row with none fails. The new rows go in the
 manifest's `unapplied_row_ids`. Exit 0 when every selected application is
 unapplied and recorded; 1 when one could not be (a failed read or write on one
 row included) or nothing was recorded to unapply; 2 when the manifest cannot be
-read, the settlement is not finished, the run is recorded at Header Level, or
-the org cannot be read before any unapply. `cli verify` then checks the pair (see `verify.py`).
+read, the settlement is not finished, or the org cannot be read before any
+unapply. `cli verify` then checks the pair (see `verify.py`).
 
 ## Rule-based application
 
@@ -604,8 +600,8 @@ The probes, in the order they ran (invoice numbers are that org's
   nothing applied; the same payment then applied without a
   `targetDate`.
 - Not measured: ties among eligible invoices on Match Balance, Credits First,
-  Match ID (a payment that names an invoice), a credit memo alone, header
-  level, more than 2,000 invoices (`areAllInvoicesConsidered` false). Help's
+  Match ID (a payment that names an invoice), a credit memo alone, more than
+  2,000 invoices (`areAllInvoicesConsidered` false). Help's
   worked example has the rules run when invoices post; whether the post-time
   absorption [above](#order-matters-the-platform-applies-open-balances-at-post)
   follows them was not measured.
@@ -629,9 +625,9 @@ counts more applications of a kind than new rows of that kind were found
 the count is per source or per row); 2 when the account
 cannot be resolved (none or several by that name, or an Id not found), the org
 cannot be read, or the call, its response (not the measured shape) or a later
-read fails. Header Level is not refused, unlike `cli unapply`: the call writes, and verify
-then skips the header rows, so the command exits 1 (nothing checked) after
-applying. A failed call may or may not have applied anything: read the
+read fails. At Header Level the rows it lists and the checks it runs are
+header-level ([Header Level](#header-level)).
+A failed call may or may not have applied anything: read the
 account's payments and credit memos before calling again.
 
 ## Standalone credit memo
@@ -728,6 +724,64 @@ shape of `scenarios/invoice_ingestion/18-negative-line.yaml`.
 - The harness does not wrap the action: on this repo's builds posting has
   already converted every negative line. Not measured: taxed negative lines, a
   partial conversion, a converted memo larger than the invoice's balance.
+
+## Header Level
+
+Measured live on 2026-11-28 (todo 524): a fresh Release 264 scratch org, API
+68.0, switched to Header Level before any billing data existed by deploying
+`BillingSettings` with `enableTransactionsApplicationToInvoices` = `true`. The
+payment-apply refusal below confirms the org then ran at Header Level. After
+the switch `TaxEngine.ShouldCaptureTaxesAtHeader` became describable; it was
+absent at Line Level. Runs: `cli quote-to-cash`, both `17-settlement.yaml`
+configs, header-level unapply (first by the raw calls below, then by `cli
+unapply`, whose rerun found the rows already unapplied and sent nothing), and
+`cli apply-rules` three times. `cli verify` passed on every run's invoices, payments
+and credit memos.
+
+- **Rows.** Every credit and payment application was a `CreditMemoInvApplication`
+  / `PaymentLineInvoice` row (`Type` Applied, `HasBeenUnapplied` No); no
+  line-level row was written. `Invoice.SettlementLevel` read `Invoice`.
+- **Credit.** The credit action, sent as at Line Level (`invoiceLines` copied
+  from the invoice lines), succeeded and applied the memo to the invoice. The
+  memo line still names its invoice line (`ReferenceEntityItemId`).
+- **Payment.** Applied with the Invoice id as `appliedToId`. An InvoiceLine id
+  was refused: HTTP 400 `INVALID_FIELD`, "Specify an InvoiceId as the
+  appliedToId because the Credit Application Level is Invoice." A payment's
+  `lines:` is ignored with a warning.
+- **Balances.** `Invoice.Balance = TotalAmountWithTax - NetCreditsApplied -
+  NetPaymentsApplied`, each rollup the net of the invoice's header rows,
+  `Payment.Balance = Amount - NetApplied` and `CreditMemo.Balance =
+  TotalAmountWithTax - NetCreditsApplied`, as at Line Level. Unlike Line
+  Level, the invoice lines kept `Balance` = `LineAmount` with both rollups 0,
+  and the credit memo lines kept `Balance` = `LineAmount` with
+  `NetCreditsApplied` 0 while the memo read `Balance` 0. Cases: 495.00 less a
+  49.50 credit and a 445.50 payment = 0; 990.00 less 55.00 and 300.00 =
+  635.00; an ingested 300.00 less 30.00 and 135.00 = 135.00; a 120.00 payment
+  on 100.00 applied 100.00 and kept 20.00.
+- **Unapply.**
+
+  | Call | Response |
+  |---|---|
+  | `POST /services/data/v68.0/commerce/billing/payments/{PaymentId}/paymentlines/{PaymentLineInvoice Id}/actions/unapply`, body `{"comments": ...}` (the Line Level endpoint) | `{"id": <new row>, "unappliedDate": ...}` |
+  | `POST /services/data/v68.0/commerce/invoicing/credit-memo-inv-applications/{CreditMemoInvApplication Id}/actions/unapply`, body `{}` or `{"description": ...}` | `{"errors": [], "id": <new row>, "success": true}` |
+
+  `cli unapply` sends these calls for a Header Level run. Synchronous and
+  whole, as at Line Level. The original row keeps `Type`
+  Applied and its `Amount`; `HasBeenUnapplied` goes No -> Yes and
+  `UnappliedDate` is set (the payment row's `EffectiveImpactAmount` goes to
+  0). A new row is added: `Type` Unapplied, the same positive `Amount`, on the
+  same `InvoiceId` and `PaymentId` / `CreditMemoId`, `HasBeenUnapplied` NA,
+  `AssociatedPaymentLineId` / `AssociatedLineId` naming the original, positive
+  `ImpactAmount`. The rollups and balances went back, and `SettlementLevel`
+  to null once both were unapplied. A second unapply was refused with HTTP
+  400: the payment's `INVALID_FIELD_FOR_INSERT_UPDATE` ("Already unapplied
+  the Payment Line"), the credit's `INVALID_API_INPUT` ("The Credit Memo
+  Invoice Application was already unapplied.").
+- **Rules.** `cli apply-rules` wrote header rows only and reported Match
+  Balance, Prioritize Oldest Invoices both times. Freed payments of 135.00 and
+  20.00 and a 30.00 memo, with no open invoice at any of those amounts, all
+  went to the oldest open invoice. A freed 445.50 payment and 49.50 memo both
+  went to the one open invoice at 495.00, their sum.
 
 ## Cleanup
 

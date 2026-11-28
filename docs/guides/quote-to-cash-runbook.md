@@ -25,11 +25,12 @@ skill: [`verification.md`](../../.cursor/skills/billing-operations/verification.
   scenario uses the **Infinitech** account and its billing account, from the
   sample data a standard build loads (`insert_scratch_data`, with the
   `sample_data` flag on), and **QB-API-FLEX** from the QuantumBit catalog.
-- **Line Level application.** The org's Credit, Payment and Refund Application
-  Level is read from Billing Settings at run time. Line Level, the Foundations
-  default, is live-verified. Header Level is not measured: the verifier skips
-  its balance checks there, so expect `cli quote-to-cash` to exit 1 even when
-  every stage ran.
+- **Either application level.** The org's Credit, Payment and Refund
+  Application Level is read from Billing Settings at run time. Line Level, the
+  Foundations default, and Header Level are both live-verified on 264. At
+  Header Level the verifier checks the invoice, payment and credit memo
+  balances and skips
+  the line balances, which that level does not roll up.
 - **A scratch or demo org.** Every run adds a new transaction. Posted
   invoices and billing schedules cannot be deleted, and no delete, void or
   cancel path was tried for the settlement records (see
@@ -147,9 +148,9 @@ python -m scripts.txn_data_harness.cli verify --org $ORG --manifest $RUN
 
 `--only payment` or `--only credit` reverses one. Each application gets a
 `Type` Unapplied row pointing at the original, which stays Applied and is
-flagged `UnappliedStatus` Yes; the invoice, line, payment and credit memo
-balances go back up by the amount reversed, and `verify` checks
-the pair (measured at Line Level on 264, in either order). Rerunning sends nothing for a row already unapplied. Limits:
+flagged `UnappliedStatus` Yes (`HasBeenUnapplied` at Header Level); the invoice, payment and credit memo
+balances (and, at Line Level, the line balances) go back up by the amount reversed, and `verify` checks
+the pair (measured on 264 at Line Level, in either order, and at Header Level). Rerunning sends nothing for a row already unapplied. Limits:
 
 - Only a finished settlement is reversed: no error on the run, and
   `payment_applied` reached (or `credit_applied` for a settlement with no
@@ -161,7 +162,6 @@ the pair (measured at Line Level on 264, in either order). Rerunning sends nothi
   invoice), that run has nothing left to credit or pay and `quote-to-cash`
   fails it with no credit memo or payment of its own; rerun until the leftover
   is used up.
-- Header Level was not measured; the command refuses a run recorded there.
 
 ## Apply by the rules
 

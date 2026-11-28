@@ -457,7 +457,7 @@ value (null) means no payment, like leaving the key out.
   goes to the chosen invoice lines (one apply call per line); at Header Level
   to the invoice. The credit always names invoice lines and reads its rows
   back from both junctions, so it needs no level. `auto` reads the org's
-  setting once, in the payment stage; the manifest records it. Header Level is **not live-verified**.
+  setting once, in the payment stage; the manifest records it. Both levels are live-verified on 264.
 - **Amounts** are computed against the open balance when the stage runs.
   `percent` on a credit is a share of the creditable pre-tax amount of the
   chosen lines, taken after the invoice-`Balance` cap below (a warning says

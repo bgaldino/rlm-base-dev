@@ -1126,10 +1126,9 @@ def parse_settings_application_level(xml_text: str) -> Optional[str]:
 
     ``enableTransactionsApplicationToInvoices`` is the Metadata API name of the
     Credit, Payment and Refund Application Level setting. ``false`` was read on
-    an org the payment-apply error confirms is at Line Level (2026-11-25, 264);
-    ``true`` is taken to be Header Level (the setting "applies balances of
-    credit memos and payments to invoices") -- not measured on a Header Level
-    org. Returns ``None`` when the element is absent.
+    an org the payment-apply error confirms is at Line Level (2026-11-25, 264),
+    ``true`` on one it confirms is at Header Level (2026-11-28, 264, todo 524).
+    Returns ``None`` when the element is absent.
     """
     import re
 
@@ -1816,29 +1815,49 @@ def read_credit_applications(
 
 
 # ---------------------------------------------------------------------------
-# Unapply (todo 490). Measured live on 264 at Line Level
-# (docs/contracts-billing-settlement.md, "Unapply"): each call is synchronous,
-# takes no amount (an unapply is always whole), keeps the original row (Type
-# Applied, Amount unchanged, UnappliedStatus Yes) and adds a positive Type
-# Unapplied row pointing at it. A second unapply of the same row is refused
-# with HTTP 400 INVALID_FIELD_FOR_INSERT_UPDATE and writes nothing.
+# Unapply (todo 490 at Line Level, todo 524 at Header Level). Measured live on
+# 264 (docs/contracts-billing-settlement.md, "Unapply" and "Header Level"):
+# each call is synchronous, takes no amount (an unapply is always whole), keeps
+# the original row (Type Applied, Amount unchanged, its unapplied flag Yes) and
+# adds a positive Type Unapplied row pointing at it. A second unapply of the
+# same row is refused with HTTP 400 and writes nothing.
 # ---------------------------------------------------------------------------
-def read_line_applications(client: SfRestClient, kind: str, row_ids: list[str]) -> list[dict]:
-    """The line-level application rows ``row_ids`` of ``kind`` (payment|credit)."""
+# (kind, level) -> (object, source field, unapplied flag, field naming the reversed row)
+UNAPPLY_OBJECTS = {
+    ("payment", LEVEL_LINE): ("PaymentLineInvoiceLine", "PaymentId", "UnappliedStatus",
+                              "RelatedPaymentLineInvcLineId"),
+    ("credit", LEVEL_LINE): ("CreditMemoLineInvoiceLine", "CreditMemoLineId", "UnappliedStatus",
+                             "RelatedCrMemoLineInvcLineId"),
+    ("payment", LEVEL_HEADER): ("PaymentLineInvoice", "PaymentId", "HasBeenUnapplied",
+                                "AssociatedPaymentLineId"),
+    ("credit", LEVEL_HEADER): ("CreditMemoInvApplication", "CreditMemoId", "HasBeenUnapplied",
+                               "AssociatedLineId"),
+}
+
+
+def read_applications(client: SfRestClient, kind: str, row_ids: list[str]) -> list[dict]:
+    """The application rows ``row_ids`` of ``kind`` (payment|credit), at either level.
+
+    Each row comes back with ``_level`` (``line``/``header``) and ``_unapplied``
+    (its level's unapplied flag is ``Yes``) added.
+    """
     if not row_ids:
         return []
-    obj, source = (("PaymentLineInvoiceLine", "PaymentId") if kind == "payment"
-                   else ("CreditMemoLineInvoiceLine", "CreditMemoLineId"))
     in_list = ", ".join(f"'{i}'" for i in row_ids)
-    return client.query(
-        f"SELECT Id, Amount, Type, UnappliedStatus, {source} FROM {obj} WHERE Id IN ({in_list})"
-    )
+    out: list[dict] = []
+    for level in (LEVEL_LINE, LEVEL_HEADER):
+        obj, source, flag, _related = UNAPPLY_OBJECTS[(kind, level)]
+        for row in client.query(
+            f"SELECT Id, Amount, Type, {flag}, {source} FROM {obj} WHERE Id IN ({in_list})"
+        ):
+            out.append({**row, "_level": level, "_unapplied": row.get(flag) == "Yes"})
+    return out
 
 
-def find_unapplied_row(client: SfRestClient, kind: str, row_id: str) -> Optional[str]:
-    """The Type Unapplied row that reverses ``row_id``, if any (its Related field)."""
-    obj, related = (("PaymentLineInvoiceLine", "RelatedPaymentLineInvcLineId") if kind == "payment"
-                    else ("CreditMemoLineInvoiceLine", "RelatedCrMemoLineInvcLineId"))
+def find_unapplied_row(client: SfRestClient, kind: str, row_id: str,
+                       level: str = LEVEL_LINE) -> Optional[str]:
+    """The Type Unapplied row that reverses ``row_id``, if any (its pointer field)."""
+    obj, _source, _flag, related = UNAPPLY_OBJECTS[(kind, level)]
     rows = client.query(
         f"SELECT Id FROM {obj} WHERE {related} = '{row_id}' AND Type = 'Unapplied'"
     )
@@ -1846,7 +1865,8 @@ def find_unapplied_row(client: SfRestClient, kind: str, row_id: str) -> Optional
 
 
 def unapply_payment_line(client: SfRestClient, payment_id: str, row_id: str) -> str:
-    """Unapply one PaymentLineInvoiceLine; return the new Unapplied row's Id."""
+    """Unapply one PaymentLineInvoiceLine or PaymentLineInvoice (the same endpoint at
+    both levels); return the new Unapplied row's Id."""
     result = client.post(
         f"/services/data/v{client.api_version}/commerce/billing/payments/{payment_id}"
         f"/paymentlines/{row_id}/actions/unapply",
@@ -1874,6 +1894,23 @@ def unapply_credit_line(client: SfRestClient, row_id: str) -> str:
     if not new_id:
         raise SettlementError(
             "unapply", f"credit memo line unapply failed: {result}", record_id=row_id
+        )
+    return new_id
+
+
+def unapply_credit_header(client: SfRestClient, row_id: str) -> str:
+    """Unapply one CreditMemoInvApplication; return the new Unapplied row's Id."""
+    result = client.post(
+        f"/services/data/v{client.api_version}/commerce/invoicing/"
+        f"credit-memo-inv-applications/{row_id}/actions/unapply",
+        {},
+        retry=False,
+    )
+    ok = isinstance(result, dict) and result.get("success")
+    new_id = result.get("id") if ok else None
+    if not new_id:
+        raise SettlementError(
+            "unapply", f"credit memo unapply failed: {result}", record_id=row_id
         )
     return new_id
 
