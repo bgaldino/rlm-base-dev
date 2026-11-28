@@ -1175,6 +1175,7 @@ REQUESTS_SUITES = [
     "tests/test_project_api_version.py",
     "tests/test_repair_pricing_schedules_toggle.py",
     "tests/test_rlm_mcp_configure.py",
+    "tests/test_sf_cli.py",
     "tests/test_soql_option_hardening.py",
 ]
 

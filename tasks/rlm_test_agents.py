@@ -34,6 +34,7 @@ from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_text, requested_names
+from tasks.sf_cli import sf_error_detail
 
 try:
     from cumulusci.core.exceptions import CommandException, TaskOptionsError
@@ -363,9 +364,7 @@ class TestAgents(BaseSalesforceTask):
         if not isinstance(result, dict) or "testCases" not in result:
             message = (
                 payload.get("message")
-                or proc.stderr.strip()
-                or proc.stdout.strip()
-                or f"exit {proc.returncode}"
+                or sf_error_detail(proc)
             )
             raise CommandException(
                 f"sf agent test run ({api_name}) produced no parseable results: {message}"

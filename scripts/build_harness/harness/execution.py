@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, Optional, Sequence, Set, Tuple
 
 from scripts.build_harness.harness.failure import classify_signature, infer_failure_signature
 from scripts.build_harness.harness.io import now_utc
+from scripts.sf_errors import sf_error_detail
 
 
 def make_run_id() -> str:
@@ -294,8 +295,7 @@ def probe_org(
     except ValueError:
         payload = None
     if not isinstance(payload, dict):
-        tail = (result.stderr or result.stdout or "").strip().splitlines()[-1:] or [""]
-        failure = f"`sf org display` exited {result.returncode} without JSON output. {tail[0]}".strip()
+        failure = f"`sf org display` exited {result.returncode} without JSON output. {sf_error_detail(result)}".strip()
     elif result.returncode == 0:
         org = payload.get("result")
         if not isinstance(org, dict):

@@ -33,6 +33,10 @@ import os
 import subprocess
 import sys
 from collections import OrderedDict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sf_errors import sf_error_text  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from scripts.soql_literal import soql_quote  # noqa: E402
@@ -135,7 +139,7 @@ def sf_query(org, soql):
     try:
         d = json.loads(out)
     except json.JSONDecodeError:
-        raise ExtractError(f"query failed: {(err or out)[:400]}")
+        raise ExtractError(f"query failed: {sf_error_text(out, err, rc, limit=400)}")
     if "result" not in d:
         raise ExtractError(f"query failed: {d.get('message', out)[:400]}")
     return d["result"]["records"]
@@ -156,7 +160,7 @@ def describe(org, sobject):
             _DESCRIBE_CACHE[sobject] = payload["result"]
         else:
             name = (payload or {}).get("name") or ""
-            msg = ((payload or {}).get("message") or err or out or "").strip()
+            msg = ((payload or {}).get("message") or sf_error_text(out, err, rc)).strip()
             # Only a positively-identified missing object is skippable; every other
             # failure (auth, CLI, transient, malformed) must propagate so we never
             # silently drop a child collection into a "successful" spec.

@@ -24,6 +24,7 @@ ANSI_ESCAPE_PATTERN = re.compile(r'\x1b\[[0-9;]*m')
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag, project_api_version, require_identifier, soql_quote
+from tasks.sf_cli import sf_error_detail
 
 # Note: If CumulusCI is not installed, you'll need to install it or mock these imports for development.
 try:
@@ -72,7 +73,7 @@ def target_org_user_name(username) -> str:
         text=True,
     )
     if result.returncode != 0:
-        raise CommandException(f"Failed to query User Name: {strip_ansi_codes(result.stderr or result.stdout)}")
+        raise CommandException(f"Failed to query User Name: {sf_error_detail(result)}")
     out = json.loads(result.stdout)
     records = out.get("result", {}).get("records") or []
     if not records:
@@ -239,7 +240,7 @@ def sf_query_records(org: str, soql: str) -> List[dict]:
     except json.JSONDecodeError:
         payload = {}
     if result.returncode != 0 or payload.get("status", 0) != 0:
-        detail = payload.get("message") or strip_ansi_codes(result.stderr or result.stdout)
+        detail = sf_error_detail(result)
         raise CommandException(f"sf data query failed ({soql}): {detail}")
     return payload.get("result", {}).get("records") or []
 
@@ -1116,7 +1117,7 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                 self.logger.warning(f"Timeout querying {sobject}, skipping")
                 continue
             if result.returncode != 0:
-                self.logger.warning(f"Query {sobject} failed: {strip_ansi_codes(result.stderr or result.stdout)}, skipping")
+                self.logger.warning(f"Query {sobject} failed: {sf_error_detail(result)}, skipping")
                 continue
             try:
                 out = json.loads(result.stdout)
@@ -1646,7 +1647,7 @@ class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             return []
         if res.returncode != 0:
             self.logger.warning(
-                f"Code-map query failed ({soql}): {strip_ansi_codes((res.stderr or '')[:200])}"
+                f"Code-map query failed ({soql}): {sf_error_detail(res, limit=200)}"
             )
             return []
         try:

@@ -32,6 +32,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _soql import soql_escape
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sf_errors import sf_error_detail  # noqa: E402
 
 
 def sf_api_post(path, body, org):
@@ -59,7 +61,7 @@ def sf_api_post(path, body, org):
         return json.loads(result.stdout)
     except json.JSONDecodeError:
         if result.returncode != 0:
-            print(f"ERROR: {result.stderr or result.stdout}", file=sys.stderr)
+            print(f"ERROR: {sf_error_detail(result)}", file=sys.stderr)
         return None
 
 

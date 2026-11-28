@@ -31,6 +31,10 @@ import json
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sf_errors import sf_error_detail  # noqa: E402
 
 
 def execute_odt(odt_name, record_id, org, api_version="v68.0", input_file=None):
@@ -84,7 +88,7 @@ def execute_odt(odt_name, record_id, org, api_version="v68.0", input_file=None):
 
     if result.returncode != 0:
         print(f"ERROR: sf api request failed (exit {result.returncode})", file=sys.stderr)
-        print(result.stderr or result.stdout, file=sys.stderr)
+        print(sf_error_detail(result), file=sys.stderr)
         return None
 
     try:
