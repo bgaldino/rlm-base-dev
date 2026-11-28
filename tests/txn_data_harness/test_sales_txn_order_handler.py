@@ -80,7 +80,7 @@ def test_stage_sequence_without_opportunity_starts_at_order_draft() -> None:
 
 def test_stages_omit_opportunity_created() -> None:
     """The R262 Order sobject has no OpportunityId field (live-verified via
-    describe on 2026-06-25 against rlm-base__jun17_1). The direct-Order PST
+    describe on 2026-06-25 against a 262 scratch org). The direct-Order PST
     graph cannot link an Order to an Opportunity, so the kind's STAGES omit
     ``opportunity_created`` entirely -- a config that requests it is
     rejected at parse time by :data:`_KIND_VALID_STAGES`."""

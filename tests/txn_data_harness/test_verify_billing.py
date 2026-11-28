@@ -543,16 +543,16 @@ def test_fifteen_character_ids_are_normalized_and_deduplicated():
 
 
 def test_fifteen_character_id_gets_the_case_safe_suffix():
-    # Real 264 org ids: the suffix encodes which of the first 15 characters are upper case.
-    assert split_ids(["3ttWt000002lg4H, 0aQWt000000XOLJ"], "ids") == [
-        "3ttWt000002lg4HIAQ", "0aQWt000000XOLJMA4"]
+    # Synthetic ids: the suffix encodes which of the first 15 characters are upper case.
+    assert split_ids(["3ttAb000000cD0E, 0aQXy000000ZQ0K"], "ids") == [
+        "3ttAb000000cD0EIAU", "0aQXy000000ZQ0KMAW"]
 
 
-@pytest.mark.parametrize("typed", ["3TTWT000002LG4HIAQ", "3ttwt000002lg4hiaq",
-                                   "3ttWt000002lg4Hiaq", "3ttWt000002lg4HIAQ"])
+@pytest.mark.parametrize("typed", ["3TTAB000000CD0EIAU", "3ttab000000cd0eiau",
+                                   "3ttAb000000cD0Eiau", "3ttAb000000cD0EIAU"])
 def test_eighteen_character_id_case_is_restored_from_its_suffix(typed):
     # As Salesforce does: the suffix says which characters are upper case.
-    assert split_ids([typed], "ids") == ["3ttWt000002lg4HIAQ"]
+    assert split_ids([typed], "ids") == ["3ttAb000000cD0EIAU"]
 
 
 @pytest.mark.parametrize("bad", [

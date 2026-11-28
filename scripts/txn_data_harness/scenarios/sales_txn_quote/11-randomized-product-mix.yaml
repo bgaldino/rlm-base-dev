@@ -44,7 +44,7 @@ scenarios:
 # the other three values place on the quote but fail createOrderFromQuote with
 # INVALID_INPUT "Evergreen order products must have an Anniversary period
 # boundary." (Verified live: TEST-SUB @ Evergreen Monthly + Anniversary +
-# Monthly posted end-to-end in `rlm-base__jun17_1`, 2026-06-23 — see CONTRACTS.md.)
+# Monthly posted end-to-end on a 262 scratch org, 2026-06-23 — see CONTRACTS.md.)
 #
 # QB-LIC-CLOUD is intentionally kept OUT of the pool above: in the reference org it
 # places and activates but generates NO BillingSchedule (no error logged; identical

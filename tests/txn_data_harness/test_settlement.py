@@ -2379,13 +2379,13 @@ def test_settlement_errors_with_503_in_the_run_id_are_not_retried(billable_accou
 
     org = SettleOrg("line")
     org.fail_next_post = SfApiError(502, "bad gateway", "POST", "/credit")
-    run_id = "DEMO-20261125T150342Z-001"
+    run_id = "DEMO-20260101T000503Z-001"
     spec = SettlementSpec(application_level="line", credit=CreditSpec(amount=20.0))
     ctx = _settle_ctx(org, billable_account, spec)
     ctx.run_id = run_id
     with pytest.raises(LifecycleError) as info:
         steps.run_credit(ctx, _posted_manifest(run_id=run_id))
-    assert "150342" in str(info.value)  # the run id, holding "503"
+    assert "T000503Z" in str(info.value)  # the run id, holding "503"
     assert classify_exception(info.value) == "deterministic"
 
 
@@ -2598,7 +2598,7 @@ def test_settlement_api_errors_are_pinned_at_the_step_boundary(
 
     def query(soql):
         if "FROM PaymentLineInvoiceLine" in soql:
-            raise SfApiError(status, body, "GET", "/query?q=...DEMO-20261125T150342Z-PAY")
+            raise SfApiError(status, body, "GET", "/query?q=...DEMO-20260101T000503Z-PAY")
         return real(soql)
 
     org.query = query
@@ -2702,7 +2702,7 @@ def test_lock_error_on_a_settlement_query_stays_transient(billable_account) -> N
     def query(soql):
         if "FROM PaymentLineInvoiceLine" in soql:
             raise SfApiError(400, '[{"errorCode":"UNABLE_TO_LOCK_ROW","message":"busy"}]',
-                             "GET", "/query?run=DEMO-20261125T150342Z")
+                             "GET", "/query?run=DEMO-20260101T000503Z")
         return real(soql)
 
     org.query = query

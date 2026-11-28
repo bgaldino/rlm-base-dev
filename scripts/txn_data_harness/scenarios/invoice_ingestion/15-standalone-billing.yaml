@@ -34,7 +34,7 @@ defaults:
   invoice:
     should_calculate_tax: false
     # Posted invoices REJECT taxCalculationStatus = Pending / Estimated
-    # (verified live 2026-06-25 on rlm-base__jun17_1: the ingest API returns
+    # (verified live 2026-06-25 on a 262 scratch org: the ingest API returns
     # "You can't specify a posted invoice with the taxCalculationStatus as
     # estimated. Specify posted as the taxCalculationStatus."). The harness
     # defaults Posted scenarios to "Posted" automatically; we set it

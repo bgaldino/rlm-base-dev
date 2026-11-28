@@ -329,7 +329,7 @@ def run_promote_to_posted(ctx: StepContext, manifest: Manifest) -> Manifest:
     1. Read back every ``InvoiceLine.TaxTreatmentId`` on the Draft. If any
        line has no treatment stamped, refuse to proceed -- the post action
        would otherwise resolve the org's default taxable policy and silently
-       tax the line (verified live 2026-06-25 on rlm-base__jun17_1: an
+       tax the line (verified live 2026-06-25 on a 262 scratch org: an
        unstamped $100 line posts as a $10 taxable invoice). ``InvoiceLine.
        TaxTreatmentId`` is not updateable per describe, so a PATCH fixup
        is not available; the operator must delete the Draft manifest and
