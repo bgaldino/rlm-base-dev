@@ -95,18 +95,31 @@ Choose the setup path that fits your workstation:
 | Maintain or replicate an existing local toolchain | [Developer environment](docs/guides/dev-environment-setup.md) |
 
 Building requires a Salesforce org with Revenue Cloud licenses and appropriate
-metadata-deployment permissions; scratch-org creation also requires a Dev Hub.
+metadata-deployment permissions; scratch-org creation also requires a Dev Hub on the
+release this branch targets (a scratch org takes its Dev Hub's release).
 The data-loading toolchain requires **SFDMU v5.6.4 or later**.
 See the [complete prerequisites](docs/guides/local-installation.md#prerequisites).
 
-Once your tools and org connection are ready, use the
-[org quick start](docs/guides/org-operations.md#quick-start). For repeatable builds
-with progress reporting and resume support, use the [build harness](docs/guides/build-harness.md).
+In order:
+
+1. **Set up the workstation** with one of the paths above, then confirm it with
+   `cci task run validate_setup` (no org needed).
+2. **Get an org.** Either build a scratch org from this repository (log in to a Dev Hub,
+   then `cci org scratch ent <alias>`), or connect an org spun from a Trialforce template.
+3. **Build it** (scratch org): `cci flow run prepare_rlm_org --org <alias>`, roughly 45 to 75
+   minutes for a full configuration [inferred]. A spun org already carries the build; run the
+   post-spin checks instead.
+4. **Verify it** with [Verify your org](docs/guides/org-operations.md#verify-your-org).
+5. **Learn, maintain and extend** with the [skills](#start-with-a-skill),
+   the [data plans](docs/guides/data-plans.md) and the [outcome guide](docs/guides/outcome-guide.md).
+
+Steps 2 to 4 are in the [org quick start](docs/guides/org-operations.md#quick-start). For repeatable
+builds with progress reporting and resume support, use the [build harness](docs/guides/build-harness.md).
 
 ### macOS Environment Setup
 
 Follow the [local installation guide](docs/guides/local-installation.md#macos-environment-setup-homebrew--pyenv--nvm)
-for the step-by-step macOS setup referenced by the contributing guide.
+for the step-by-step macOS setup.
 
 ## Documentation
 

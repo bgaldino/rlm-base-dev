@@ -17,21 +17,22 @@ To contribute, create your own copy:
 2. Click the **Fork** button in the top-right corner.
 3. Select your GitHub account as the destination.
 4. GitHub will create your personal fork at
-   `https://github.com/<your-username>/rlm-base-dev`.
+   `https://github.com/<your-username>/<repository-name>`.
 
 ## 2. Clone Your Fork
 
 Clone your personal fork:
 
 ```sh
-git clone https://github.com/<your-username>/rlm-base-dev.git
-cd rlm-base-dev
+git clone https://github.com/<your-username>/<repository-name>.git
+cd <repository-name>
 ```
 
-Add the original repository as the upstream remote:
+Add the repository you forked as the upstream remote (the owner and name shown at the
+top of your fork, under "forked from"):
 
 ```sh
-git remote add upstream https://github.com/bgaldino/rlm-base-dev.git
+git remote add upstream https://github.com/<upstream-owner>/<repository-name>.git
 ```
 
 ## 3. Set Up Your Environment
@@ -40,8 +41,8 @@ Two supported paths — pick one:
 
 - **Containerized (no local toolchain):** `./docker/rlm setup` — see
   [`docker/README.md`](docker/README.md).
-- **Local (Homebrew + pyenv + nvm):** follow the *macOS Environment Setup*
-  section of the [README](README.md), then
+- **Local (Homebrew + pyenv + nvm):** follow the
+  [local installation guide](docs/guides/local-installation.md#macos-environment-setup-homebrew--pyenv--nvm), then
   [`docs/guides/dev-environment-setup.md`](docs/guides/dev-environment-setup.md)
   for the canonical layered view.
 
