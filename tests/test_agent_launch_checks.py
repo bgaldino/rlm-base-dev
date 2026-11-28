@@ -320,7 +320,7 @@ class LaunchChecks(unittest.TestCase):
         self.assertFalse(analyzer.check_native_skill_links(self.root).ok)
 
     def test_local_link_variants_and_deleted_target(self):
-        self.write("docs/a b.md", "# Reference")
+        self.write("docs/a b.md", "# Reference\n\n## Heading")
         self.write("docs/one(two).md", "# Reference")
         self.write("README.md", '[inline](docs/a%20b.md#heading) [angle](<docs/a b.md> "title")\n'
                    '[balanced](docs/one(two).md)\n[ref]: docs/a%20b.md "title"\n')
@@ -330,6 +330,49 @@ class LaunchChecks(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertIn("README.md", result.detail)
         self.assertIn("docs/a%20b.md", result.detail)
+
+    def test_miscased_fragment_does_not_resolve(self):
+        self.write("docs/a.md", "# Reference\n\n## Heading")
+        self.write("README.md", "[ok](docs/a.md#heading)\n")
+        self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
+        self.write("README.md", "[bad](docs/a.md#Heading)\n")
+        result = analyzer.check_skill_navigation_links(self.root)
+        self.assertFalse(result.ok)
+        self.assertIn("(repo requires lowercase)", result.detail)
+
+    def test_removed_heading_fragment_says_no_anchor_exists(self):
+        self.write("docs/a.md", "# Reference\n\n## Heading")
+        self.write("README.md", "[gone](docs/a.md#removed-heading)\n")
+        result = analyzer.check_skill_navigation_links(self.root)
+        self.assertFalse(result.ok)
+        self.assertIn("no heading or anchor '#removed-heading' exists in docs/a.md", result.detail)
+        self.assertNotIn("repo requires lowercase", result.detail)
+
+    def test_unbalanced_backtick_in_list_item(self):
+        # Original defect: a label meant as inline code lost its closing backtick.
+        self.write("README.md", "1. `## One\n\n## Two`\n")
+        result = analyzer.check_skill_navigation_links(self.root)
+        self.assertFalse(result.ok)
+        self.assertIn("README.md:1", result.detail)
+        # No blank line: the span runs onto the next line of the same paragraph.
+        self.write("README.md", "1. `One\n   two\n2. `ok`\n")
+        result = analyzer.check_skill_navigation_links(self.root)
+        self.assertFalse(result.ok)
+        self.assertIn("README.md:1", result.detail)
+        # Balanced, escaped, multi-line closed spans and fenced text are not flagged;
+        # a heading after a blank line stays a live heading.
+        self.write("README.md", "1. `## Fine`\n\n## Heading\n- a \\` tick\n- `x\n  y`\n\n```\n- `open\n```\n")
+        self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
+
+    def test_code_span_matching_follows_commonmark(self):
+        flagged = analyzer._unbalanced_list_code_spans
+        for balanced in ("- Use `\\` as the separator", "- Path `C:\\dir\\` here", "- a <!-- ` --> b",
+                         "- ``a ` b`` and `c`", "- escaped \\` tick", "- `x\n  y`"):
+            with self.subTest(balanced=balanced):
+                self.assertEqual(flagged(balanced), [])
+        for broken in ("- `open", "1. `## One\n\n## Two`", "- `a``", "- one\n  `two\n- ok"):
+            with self.subTest(broken=broken):
+                self.assertTrue(flagged(broken))
 
     def test_escaped_angle_destination_target_deletion(self):
         cases = ((r'docs/a b\>c.md', 'docs/a b>c.md'),
@@ -396,8 +439,23 @@ class LaunchChecks(unittest.TestCase):
             self.write("README.md", content)
             self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
 
+    def test_fragments_resolve_against_headings_and_anchors(self):
+        self.write("docs/guide.md", "# Guide\n\n## Step 1 — Install `x` (beta)\n\n## Step\n\n## Step\n\n"
+                   "   #### Indented\n\n<a name=\"explicit\"></a>\n\n```\n## In a fence\n```\n")
+        good = ("step-1--install-x-beta", "step", "step-1", "indented", "explicit", "guide")
+        self.write("README.md", "# Home\n" + " ".join(f"[g](docs/guide.md#{a})" for a in good) + " [self](#home)\n")
+        self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
+        for bad in ("in-a-fence", "missing", "step-2"):
+            self.write("README.md", f"[g](docs/guide.md#{bad})\n")
+            result = analyzer.check_skill_navigation_links(self.root)
+            self.assertFalse(result.ok, bad)
+            self.assertIn(bad, result.detail)
+        self.write("README.md", "[self](#nowhere)\n")
+        self.assertFalse(analyzer.check_skill_navigation_links(self.root).ok)
+
     def test_example_and_optional_links_do_not_fail(self):
-        self.write("README.md", '''[external](https://example.com/not-fetched) [anchor](#not-checked)
+        self.write("README.md", '''# Present
+[external](https://example.com/not-fetched) [anchor](#present)
 [private](.agents/artifacts/inbox/not-present.md)
 <!-- [comment](missing.md) -->
 `[code](missing.md)`

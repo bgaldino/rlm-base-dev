@@ -383,53 +383,9 @@ python scripts/ai/generate_cci_reference.py --dry-run
 
 ## Common Workflows
 
-For requests such as "clean up my CCI and SF orgs" or "purge expired scratch
-orgs and invalid auth", follow [Local Org and Auth Cleanup](org-cleanup.md).
-That procedure audits first, removes only entries a Dev Hub shows are gone,
-and verifies both CLI registries and residual local state.
+<a name="common-workflows"></a>
 
-```bash
-# Full org setup
-cci flow run prepare_rlm_org --org beta
-
-# Run a single data plan
-cci task run insert_quantumbit_pricing_data --org beta
-
-# Manual full teardown (flows reload qb pricing in place)
-cci task run delete_quantumbit_pricing_data --org beta
-
-# Extract data from an org
-cci task run extract_qb_pricing_data --org beta
-
-# Idempotency test
-cci task run test_qb_pricing_idempotency --org beta
-
-# Activate records
-cci task run activate_rating_records --org beta
-
-# Assemble and deploy UX
-cci task run assemble_and_deploy_ux --org beta
-
-# UX dry-run (assemble only, no deploy; local — no org needed)
-cci task run assemble_and_deploy_ux -o deploy false
-
-# UX drift capture/writeback is not a CCI task: it runs from scripts/ux/
-# against an sf CLI alias (see scripts/ux/README.md)
-python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>
-python scripts/ux/ux_tool.py apply-drift
-
-# Stamp git commit
-cci task run stamp_git_commit --org beta
-
-# Validate local setup (no org needed)
-cci task run validate_setup
-
-# Task info
-cci task info insert_quantumbit_pricing_data
-
-# Flow info
-cci flow info prepare_rlm_org
-```
+Moved to [`common-workflows.md`](common-workflows.md#common-workflows): command recipes for the usual CCI tasks and flows.
 
 ---
 
@@ -438,6 +394,7 @@ cci flow info prepare_rlm_org
 - `org-cleanup.md` — read before cleaning CCI/SF org registries, invalid auth,
   aliases/defaults, or residual `.sf`/`.sfdx` files. Drives `scripts/ai/org_cleanup.py`.
 - `custom-task-authoring.md` — read before writing Python CCI tasks.
+- `common-workflows.md` — command recipes for the usual tasks and flows.
 - `tasks-reference.md`, `flows-reference.md`, `feature-flags.md` — generated
   task, flow, and feature-flag references; regenerate after configuration edits.
 

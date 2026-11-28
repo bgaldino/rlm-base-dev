@@ -177,7 +177,7 @@ address from the Account; the harness must PATCH the Order with the
 account's shipping fields before flipping `Status`.
 
 This is the same step as
-[`contracts-sales-txn-quote.md` § 3b — Set shipping address](contracts-sales-txn-quote.md#3b-set-shipping-address-mandatory-before-activate-patch--204).
+[`contracts-sales-txn-quote.md` § 4 — Activate Order, including the shipping-address PATCH](contracts-sales-txn-quote.md#4-activate-order---verified-live-mechanism-corrected).
 The PATCH body, response (204 No Content), and fields are identical.
 
 > **Design rule (per direction, 2026-06-25):** keep the
@@ -206,13 +206,13 @@ The PATCH body, response (204 No Content), and fields are identical.
 - **Harness checkpoint rule:** `reached_stage = "order_activated"` means
   the activation PATCH succeeded and the derived BillingSchedule + Asset
   barriers have completed. Polling logic from
-  [`contracts-sales-txn-quote.md` § 4](contracts-sales-txn-quote.md#4-activate-order--verified-live-mechanism-corrected)
+  [`contracts-sales-txn-quote.md` § 4](contracts-sales-txn-quote.md#4-activate-order---verified-live-mechanism-corrected)
   is reused as-is.
 
 ### 4. Usage consumption, BillingSchedule polling, Asset attribution
 
 Identical to the quote-path contracts. See
-[`contracts-sales-txn-quote.md` § 4b / 4c / 4d](contracts-sales-txn-quote.md#4b-usage-consumption--transactionjournal-create-sobject-collections--documented-needs-live-verification).
+[`contracts-sales-txn-quote.md` § 4b / 4c / 4d](contracts-sales-txn-quote.md#4b-usage-consumption--transactionjournal-create-sobject-collections---documented-needs-live-verification).
 The `AssetActionSource` query (`ReferenceEntityItemId IN (SELECT Id FROM
 OrderItem WHERE OrderId = '<orderId>')`) returned the expected single
 Asset row on the direct-Order probe.
@@ -220,7 +220,7 @@ Asset row on the direct-Order probe.
 ### 5. Invoice generate → post — ✅ VERIFIED LIVE
 
 Identical to
-[`contracts-sales-txn-quote.md` § 6](contracts-sales-txn-quote.md#6-invoice-generate--post--verified-live-full-chain-to-posted).
+[`contracts-sales-txn-quote.md` § 6](contracts-sales-txn-quote.md#6-invoice-generate--post---verified-live-full-chain-to-posted).
 The probe ran:
 
 - `POST .../invoicing/invoices/collection/actions/generate` with the

@@ -189,8 +189,8 @@ general SFDMU behaviour, seen on a PCM plan):
 | # | Fact | What to do |
 |---|---|---|
 | a | On the measured PCM plan (the QuantumBit plan does not need it; see below), after the **first** SFDMU insert on a fresh org, classification attributes' `AttributeNameOverride` and `IsRequired` held the attribute definition's values rather than the plan's; a second, update pass applied the plan's values. [Measured: 2026-11, 264, org kind not recorded] Traced: an insert copies these from the attribute definition, an update does not. [Platform behaviour, traced] | Run the plan, run `scripts/check_classification_attrs.py` and follow `catalogs-and-loading.md` step 5 (one pass is enough for QuantumBit [Measured: 2026-11-23, 264, org kind not recorded]). Never extract an org before that check exits 0; the extract would bake the definition's values into the CSVs. |
-| b | A `Readonly` anchor reached through a `$$` composite lookup column, with no CSV for the anchor, left those lookups unresolved. [Measured: 2026-11, 264, org kind not recorded] Whether the lookup shape is the cause is open. Owned by `sfdmu-data-plans` -> *Where a plan's CSVs live*, with the open check; not restated here. | Keep that CSV with the `$$` column the children's lookup columns name. |
-| c | Repeating an object across object sets does not give pass 2 its own data unless the plan sets `useSeparatedCSVFiles: true`. [Measured: 2026-11, 264, org kind not recorded] Owned by `sfdmu-data-plans` -> *Where a plan's CSVs live*. | For fact (a)'s second pass, run the whole plan again: that is the measured fix. |
+| b | A `Readonly` anchor reached through a `$$` composite lookup column, with no CSV for the anchor, left those lookups unresolved. [Measured: 2026-11, 264, org kind not recorded] Whether the lookup shape is the cause is open. Owned by [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) -> *Where a plan's CSVs live*, with the open check; not restated here. | Keep that CSV with the `$$` column the children's lookup columns name. |
+| c | Repeating an object across object sets does not give pass 2 its own data unless the plan sets `useSeparatedCSVFiles: true`. [Measured: 2026-11, 264, org kind not recorded] Owned by [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) -> *Where a plan's CSVs live*. | For fact (a)'s second pass, run the whole plan again: that is the measured fix. |
 | d | A generated category code that collided across levels made a category its own parent. [Measured: 2026-11, 264, org kind not recorded] | Generate codes from the full path, and check uniqueness across every level and catalog the plan loads. |
 | e | A configurator test of a bundle must place the quote with configuration rules on. [Measured: 2026-11, 264, org kind not recorded] | See `constraint-models`. |
 
@@ -329,7 +329,7 @@ The main open items marked **Open, needs live verification** or `[Open: ...]` in
   show, whether the step runs on the Place path, and whether the shipped `CERT007` rows price, order and renew
   correctly. See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md).
 - **The next release.** Re-run the measured results before relying on them there [Open: re-run the measured results on a scratch org of the next release and compare each].
-- **A `Readonly` anchor behind a `$$` lookup.** The open check and its owner are in `sfdmu-data-plans` ->
+- **A `Readonly` anchor behind a `$$` lookup.** The open check and its owner are in [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) ->
   *Where a plan's CSVs live*; until it runs, keep the CSV.
 - **Sort rules and the `language` parameter** with the gate or data translation on, and the Sort Settings tab
   location: see

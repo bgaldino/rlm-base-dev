@@ -1,0 +1,107 @@
+# Permission, PSG and Context Definition Errors
+
+Moved from `SKILL.md`; text unchanged. Permission set group, field-visibility and context-definition failures (step 1). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+
+## Permission & PSG Errors
+
+### Permission Set Group stuck in "Outdated"
+
+**Cause:** PSG needs recalculation after PSL changes or deploy.
+
+**Fix:** The `recalculate_permission_set_groups` task handles this
+automatically — it touches the PSG Description field to trigger recalc,
+then polls. If it times out:
+1. Check PSG status in Setup → Permission Set Groups
+2. Manually trigger recalculation
+3. Increase `timeout_seconds` option (default 300s)
+
+### PSG reads "Updated" but its users lack fields a member set grants
+
+**Cause:** a group's aggregate is recomputed when its *components* change, not when a
+member permission set's own permissions grow. `RLM_RCB` is deployed in `deploy_pre`;
+its managed Billing Admin set gains the Dispute/DisputeItem billing fields only when
+`post_billing` turns on dispute management, so the group can read **Updated** while the
+admin lacks `DisputeItem.ApprovedAmount` (Dispute Details save fails: "Approved Amount
+field not found"). Timing-dependent: some builds aren't stale.
+
+**Diagnose:** compare the group's aggregate (`SELECT Field FROM FieldPermissions WHERE
+ParentId IN (SELECT Id FROM PermissionSet WHERE PermissionSetGroup.DeveloperName =
+'<PSG>')`) with its components' grants. `FieldDefinition` and describe hide fields the
+user can't read, so a missing field there is not proof the field doesn't exist.
+
+**Fix:** a Description edit does NOT recalculate an Updated group. A component change
+does: `recalculate_permission_set_groups` with `force_recalc: true` adds and removes an
+empty probe permission set (`RLM_PSG_Recalc_Probe`) and, with `verify_fields`, fails if
+the fields are still absent. The build runs it for `RLM_RCB` as `prepare_billing` step 17
+(`recalculate_billing_psg_after_settings`); on an older org, run that task once. The
+empty `RLM_PSG_Recalc_Probe` permission set it creates stays in the org by design: it
+grants nothing and is safe to leave (or delete; the task recreates it).
+
+### PSG recalculation fails with "Failed" status
+
+**Cause:** Conflicting permissions in the PSG's member permission sets.
+
+**Fix:** Check Setup → Permission Set Groups → the failing PSG for conflict
+details. Remove conflicting permission set members.
+
+### A standard field is on the layout but missing from the form, describe and SOQL
+
+**Example:** in a fresh 264 org, New Billing Account shows only Primary Billing
+Address, with no Shipping Address, Bill Day of Month or Payment Term.
+`SELECT ShippingStreet FROM BillingAccount` fails with "No such column".
+
+**Cause:** missing FLS, not missing schema. Describe, data-API `FieldDefinition`
+and SOQL all hide fields the running user can't read. That makes a hidden field
+look as if it doesn't exist. The standard Billing permission sets don't grant
+these three fields, and fresh orgs don't always give profiles FLS on fields a
+release adds. Opening the object in Setup → Object Manager was seen to
+back-fill profile FLS, so an org you've browsed in Setup is no longer evidence.
+
+**Diagnose:**
+- Check the schema without the FLS filter: run
+  `sf data query --use-tooling-api -q "SELECT QualifiedApiName FROM FieldDefinition WHERE EntityDefinition.QualifiedApiName='BillingAccount'"`.
+- Then compare `FieldPermissions` for the user's permission sets.
+
+**Fix:** grant FLS through a permission set, never a custom field. For
+BillingAccount the build does this with `RLM_BillingAccountFieldAccess` (in
+`RLM_RCB` and the billing persona PSGs). On an org built before that change,
+set the field's FLS in Setup, then hard-refresh Lightning.
+
+### The sales rep persona sees no usage records (`TransactionJournal`), but `UserRecordAccess` says Read
+
+**Example:** on the Account page's View Usage, the sales rep persona gets "No records found" in
+the **Usage** table, even for usage it uploaded itself. The admin sees the rows.
+
+**Cause:** without View All on `TransactionJournal`, the persona sees none of its rows. The object
+has no owner field. Its org-wide default reads Read/Write, and `UserRecordAccess` reports Read, but
+the user's SOQL returns nothing and a retrieve by Id returns `NOT_FOUND` (checked live on 264, todo
+315). Object Read, FLS, the usage licenses and a `LegalEntityId` don't change it; the admin sees
+the rows through its profile's View All.
+
+**Fix:** none in the build, by design: View All exposes every account's usage records, so the
+persona keeps an empty Usage table (see `docs/references/revenue-cloud-permissions.md` → *Record
+sharing*). Don't re-check OWD, FLS or PSLs for this symptom. For a user who should see all usage,
+the standard Accounts Receivables Admin permission set (`RevenueLifecycleManagementAccountingAdmin`,
+Billing license) includes View All on the object.
+
+---
+
+## Context Definition Errors
+
+### `INSUFFICIENT_ACCESS` on context plan apply
+
+**Cause:** Connect API PATCH rejects relationship-traversal hydration rules.
+
+**Fix:** This is handled automatically by the task — it falls back to
+direct SObject REST API calls for `ContextAttributeMapping` and
+`ContextAttrHydrationDetail` records. If it still fails, verify the running
+user has the correct PSLs assigned.
+
+### Context definition not found
+
+**Cause:** `developer_name` doesn't match any existing context definition.
+
+**Fix:** Context definitions are extended at runtime by `extend_context_*`
+tasks in `prepare_core` (step 1). Ensure `prepare_core` ran successfully
+before the failing step.
+

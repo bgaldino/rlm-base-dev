@@ -199,6 +199,8 @@ feature packs should mirror this split.
 
 ## Runtime-created pricing rows
 
+<a name="runtime-created-pricing-rows"></a>
+
 A decision table goes stale the moment its source object gains or changes a row, and pricing then
 prices from the table as last refreshed, as if that row did not exist; the miss is silent. Most
 pricing sources in this repo are loaded once at org build and never touched again. The ones that
