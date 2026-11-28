@@ -4822,7 +4822,8 @@ flows:
           index_and_search: $project_config.project__custom__index_and_search
       3:
         # Product Code and SKU searchable, so Partial Search can match them after the
-        # step 34 rebuild. Gated like step 2, which turns on Index and Search.
+        # step 34 rebuild. Runs only when step 2 turns on Index and Search
+        # (qb and index_and_search).
         task: configure_search_index
         when: project_config.project__custom__qb and project_config.project__custom__index_and_search
         options:
