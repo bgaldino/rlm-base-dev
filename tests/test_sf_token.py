@@ -2,6 +2,7 @@
 """Offline tests for scripts/sf_token.py (stdlib only; sf is stubbed)."""
 
 import json
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -93,6 +94,18 @@ def test_redacted_or_missing_token_falls_back():
               len(calls) == 2 and calls[1][:4] == ["sf", "org", "auth", "show-access-token"],
               calls)
         check(f"{label}: fallback targets the alias", len(calls) == 2 and ALIAS in calls[1], calls)
+    # The fallback is logged (Robot shows it in log.html), and the log never holds the token.
+    messages = []
+    capture = logging.Handler()
+    capture.emit = lambda record: messages.append(record.getMessage())
+    m._logger.addHandler(capture)
+    m._logger.setLevel(logging.DEBUG)
+    try:
+        _run([_display(token=REDACTED), _show()])
+    finally:
+        m._logger.removeHandler(capture)
+    check("fallback is logged", any("show-access-token" in msg for msg in messages), messages)
+    check("token absent from the log", all(TOKEN not in msg for msg in messages), messages)
 
 
 def test_failures_raise_named_and_without_token():
