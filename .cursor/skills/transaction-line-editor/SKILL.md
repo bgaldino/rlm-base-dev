@@ -31,7 +31,7 @@ longer being enhanced" [Help: ind.qocal_customize_transaction_line_editor]. Help
 `docs/salesforce/264/help/articles/<article>.htm.md`. `[Dev guide: <article>]` is the sibling `dev-guide/` snapshot.
 `[Repo: <file>]` is this repository. `[Measured: <date>, 264, demo org]` is behaviour observed on a 264
 demo org; `[Measured: <date>, 264, scratch]` is a scratch org whose build history was not recorded; `[Measured: <date>, 264, fresh ent-sb0 scratch org]` on a scratch org freshly built from
-this repo with the `ent-sb0` shape; `[Measured: <date>, 264, ent-sb0 harness build]` on a scratch org built by the build harness on that shape. `[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` a mechanism read in source whose scope, path or consequence is not established, and `[Open: <the check that would settle it>]` a claim only a live org can settle. **Open, needs live verification** marks the same.
+this repo with the `ent-sb0` shape; `[Measured: <date>, 264, ent-sb0 harness build]` on a scratch org built by the build harness on that shape. `[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` a mechanism read in source whose scope, path or consequence is not established, and `[Open: <the check that would settle it>]` a claim only a live org can settle. 
 Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 
 ## Quick Rules
@@ -158,34 +158,32 @@ patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` add
 | [`import-lines-and-refresh.md`](import-lines-and-refresh.md) | Lines arrive outside the editor's save: Import Lines (what it skips), the refresh banner and Hide Price Refresh Notification, defaulting header dates or term to lines, read-only side-panel attributes, summary totals |
 | [`runtime-behavior.md`](runtime-behavior.md) | Using the editor: Browse Catalogs, groups, Instant Pricing, Reprice All, header adjustments, configuring a bundle from a line, amendment, renewal and cancellation lines, filters, bulk edit, a product-line discount inside a bundle, and the measured demo traps |
 
-## Open, needs live verification
+## Open items (UI checks)
+
+Each item below needs the quote UI; none can be settled headlessly.
 
 1. The run-time action cap (10 actions, 10 slots or 10 groups): the App Builder UI, stored names and
-   header adjustment name are measured in `page-configuration.md` section 4; only the cap needs an org
-   where 11 or more actions apply.
+   header adjustment name are measured in `page-configuration.md` section 4. [Open: configure 11 or more actions across the groups of the STLE header, save, open a quote and count the visible header buttons]
 2. Whether Reprice All validates configuration on 264. Help says it skips configuration, and its request shape
    is Force pricing with configuration skipped [Platform behaviour, traced]; the success toast read "The prices
-   were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org] and its origin was not traced.
-3. Which Setup label `enableRevInstPricingDefaultPref` maps to (assumed *Instant Pricing Active
-   by Default*), and whether `enableRevenueAdjustment`, which the repo's Revenue Settings file and
-   scratch definitions set to true, is the **Header Adjustments** setting. The 264 dev guide doesn't
-   document that field. A header discount did work on a fresh 264 build with the plan inactive
-   [Repo: datasets/sfdmu/procedure-plans/README.md].
-4. How renewal and cancellation lines display in the STLE (quantities, price columns, detail rows);
-   only amendment lines were measured.
-5. Whether bundle child lines can be moved with **Move Selected Items** (either editor), and whether
+   were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. [Open: on a quote holding a bundle with a violated configuration rule, click Reprice All and read whether the toast and the line messages show a validation result]
+3. How renewal and cancellation lines display in the STLE (quantities, price columns, detail rows);
+   only amendment lines were measured. [Open: open a renewal quote and a cancellation quote built from an asset in the STLE and read the quantity, price and detail columns]
+4. Whether bundle child lines can be moved with **Move Selected Items** (either editor), and whether
    the legacy TLE lets them be selected or bulk edited at all. In the STLE, selecting children and bulk editing them is
    measured: an Adjustment Type edit went to every selected child [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] (see `runtime-behavior.md` section 2).
-6. How **Group By** (TLE) places bundle child lines, which columns count as groupable, and whether
+   [Open: select bundle child lines in the STLE and in the legacy TLE, use Move Selected Items and bulk edit, and read the result]
+5. How **Group By** (TLE) places bundle child lines, which columns count as groupable, and whether
    the STLE's predefined and advanced filters include child lines
-   (`ind.qocal_filter_line_items_with_standard_and_advanced_filters` doesn't say).
-7. Whether a discount entered on a group row reaches bundle child lines in that group, and whether
-    a bundle's children can sit in a different group from their root. Group rows can carry Adjustment
-    Type fields (`ind.qocal_adjustment_type_column`), and the group-ramp articles show a rep entering
-    a discount on a group (`ind.qocal_basic_example_ramp_deals_for_groups`,
-    `ind.qocal_ramp_deals_for_groups_transition`,
-    `ind.qocal_ramp_schedule_with_trial_and_proration_segments`); the last says products added to a
-    segment inherit its Discount Percent, which doesn't settle bundle children in a non-ramp group.
+   (`ind.qocal_filter_line_items_with_standard_and_advanced_filters` doesn't say). [Open: group a bundle quote by each offered column in the TLE, and filter the STLE by a child-only value, then read where the child lines land]
+6. Whether a discount entered on a group row reaches bundle child lines in that group, and whether
+   a bundle's children can sit in a different group from their root. Group rows can carry Adjustment
+   Type fields (`ind.qocal_adjustment_type_column`), and the group-ramp articles show a rep entering
+   a discount on a group (`ind.qocal_basic_example_ramp_deals_for_groups`,
+   `ind.qocal_ramp_deals_for_groups_transition`,
+   `ind.qocal_ramp_schedule_with_trial_and_proration_segments`); the last says products added to a
+   segment inherit its Discount Percent, which doesn't settle bundle children in a non-ramp group.
+   [Open: in a non-ramp group holding a bundle, enter a discount on the group row and read the child lines; then drag a child into another group]
 
 ## Examples
 
