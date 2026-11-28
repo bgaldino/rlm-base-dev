@@ -111,6 +111,21 @@ def check_no_success_payload_echo():
     return problems
 
 
+def check_parse():
+    """parse_sf_json finds the payload past a curly notice and ahead of trailing text."""
+    problems = []
+    for label, text, want in [
+        ("curly notice before payload", 'Notice {curly} text\n{"status":1,"message":"real"}', "real"),
+        ("status 0 then Warning line", '{"status":0,"result":{}}\nWarning: x', None),
+    ]:
+        got = sf_errors.parse_sf_json(text)
+        if not got or (want and got.get("message") != want) or (want is None and got.get("status") != 0):
+            problems.append(f"{label}: {got!r}")
+    if sf_errors.parse_sf_json("{curly} only") is not None:
+        problems.append("non-payload braces parsed")
+    return problems
+
+
 def check_redaction():
     """Credentials are redacted by value as well as by key; an ordinary org id is kept."""
     token = "00DAB0000000001EAA!AQEAQ.sessionsecret"
@@ -123,6 +138,11 @@ def check_redaction():
         ("spaced table key", f"Access Token     {token}", token),
         ("box table key", f"│ Access Token │ {token} │", token),
         ("spaced sfdx auth url key", f"Sfdx Auth Url    {auth_url}", auth_url),
+        ("token with + / =", "token 00DAB0000000001EAA!AQ+abc/def= expired", "abc/def"),
+        ("JSON password with spaces", '{"password": "my secret pw"}', "secret"),
+        ("password=value", "password=hunter2", "hunter2"),
+        ("password table row", "Password     hunter2", "hunter2"),
+        ("client secret bare colon", "client_secret: 3MVG9abcdefghijklmnop", "3MVG9abc"),
     ]:
         got = sf_errors._redact(text)
         if secret in got or "<redacted>" not in got:
@@ -131,6 +151,10 @@ def check_redaction():
         ("an org id without '!'", "org 00DAB0000000001EAA is not authorized"),
         ("an 18-char org id in a table", "Org Id           00DAB0000000001EAA"),
         ("prose naming a password", "the password is wrong"),
+        ("code ending in PASSWORD", "INVALID_NEW_PASSWORD: Your password must have at least 8 characters"),
+        ("password after a bare colon", "Error: password: too short"),
+        ("capitalised password prose", "Password: must be at least 8 characters"),
+        ("access token prose", "Access token: expired, log in again"),
     ]:
         if sf_errors._redact(text) != text:
             problems.append(f"{label} was changed: {sf_errors._redact(text)!r}")
@@ -324,6 +348,7 @@ CASES = [
     ("tasks share the one helper", check_tasks_share_the_helper),
     ("a success payload is never echoed", check_no_success_payload_echo),
     ("credentials are redacted by key and by value", check_redaction),
+    ("parse_sf_json scans every brace", check_parse),
     ("fixed sites report the JSON message", check_sites),
     ("remaining fixed sites report the JSON message", check_more_sites),
 ]

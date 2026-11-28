@@ -265,7 +265,7 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   registered one the org is not entitled to (`FUNCTIONALITY_NOT_ENABLED`, "isn't available
   to your org") and reads a `McpServerAccess` name it does not register as a custom server
   (`McpServerId is required for custom server access records`), which fails the task.
-  `configure_mcp_servers` lists those under "NOT OFFERED on this org", configures the
+  `configure_mcp_servers` lists the not-entitled ones under "NOT OFFERED on this org", configures the
   others and exits 0; any other rejection still fails. Reactivating a disabled record
   treats the same marks the same way. [Repo: tasks/rlm_mcp.py] Whether the platform refuses
   a reactivation with those marks is not measured. [inferred] `-o operation list` writes nothing, so it cannot tell a refused

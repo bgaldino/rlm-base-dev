@@ -33,24 +33,22 @@ def _clean(text: Any) -> str:
 
 
 def parse_sf_json(text: Any) -> Optional[Dict[str, Any]]:
-    """The JSON object `sf --json` printed, or None when `text` is not one.
+    """The first JSON object `sf --json` printed that has `status` or `message`, else None.
 
-    Tolerates text before the object (a notice printed ahead of the payload).
+    Tolerates text before the object (a notice, even one containing `{`) and after it
+    (a trailing warning line): every `{` is tried with `raw_decode`.
     """
     raw = _ANSI.sub("", str(text or "")).strip()
-    if not raw:
-        return None
-    candidates = [raw]
+    decoder = json.JSONDecoder()
     start = raw.find("{")
-    if start > 0:
-        candidates.append(raw[start:])
-    for candidate in candidates:
+    while start != -1:
         try:
-            payload = json.loads(candidate)
+            payload, _ = decoder.raw_decode(raw, start)
         except ValueError:
-            continue
-        if isinstance(payload, dict):
+            payload = None
+        if isinstance(payload, dict) and ("status" in payload or "message" in payload):
             return payload
+        start = raw.find("{", start + 1)
     return None
 
 
@@ -71,24 +69,32 @@ def _failures(payload: Dict[str, Any]) -> List[str]:
     return found
 
 
-# A credential named by its key: `key: value`, `key=value`, `"key": "value"`, or a table row
-# (`Access Token   00D...`, `│ Access Token │ 00D... │`). A table separator is a box bar or two
-# or more spaces, so prose such as "password is wrong" is left alone.
-_SECRET = re.compile(
-    r'("?(?:access[ _]?token|refresh[ _]?token|sfdx[ _]?auth[ _]?url|client[ _]?secret|password)"?'
-    r'(?:\s*[:=]\s*|\s*[│|]\s*|[ \t]{2,}))"?[^",\s}│|]+"?',
-    re.IGNORECASE,
+# A credential named by its key. Only unambiguous forms are redacted, so error prose such as
+# `Password: must be at least 8 characters` or `INVALID_NEW_PASSWORD: ...` is kept:
+#  - `"key": "value"` (JSON) and `key=value`, for every key;
+#  - a table row (`Access Token   00D...`, `│ Access Token │ 00D... │`): a box bar or 2+ spaces;
+#  - `key: value` with a bare colon, for the token/secret/url keys only, and only when the
+#    value is a long token (16+ characters); never for `password`.
+# `password` needs a word boundary so a code ending in PASSWORD does not match.
+_KEYS = r"access[ _]?token|refresh[ _]?token|sfdx[ _]?auth[ _]?url|client[ _]?secret|\bpassword"
+_KEYS_NO_PW = r"access[ _]?token|refresh[ _]?token|sfdx[ _]?auth[ _]?url|client[ _]?secret"
+_VAL = r'"(?:[^"\\]|\\.)*"|[^",\s}│|]+'
+_SECRET_FORMS = (
+    re.compile(rf'("?(?:{_KEYS})"?\s*=\s*|"(?:{_KEYS})"\s*:\s*)(?:{_VAL})', re.IGNORECASE),
+    re.compile(rf'((?:{_KEYS})\s*[│|]\s*|(?:{_KEYS})[ \t]{{2,}})"?[^",\s}}│|]+"?', re.IGNORECASE),
+    re.compile(rf'((?:{_KEYS_NO_PW})[ \t]*:[ \t]*)"?(?=[^",\s}}│|]{{16}})[^",\s}}│|]+"?', re.IGNORECASE),
 )
 # A credential by its value alone: an sfdx auth URL, or an access token (an org id, `!`,
 # then the session secret). A bare org id has no `!` and is not a token, so it is kept.
 _SECRET_VALUES = (
     re.compile(r"force://\S+"),
-    re.compile(r"\b00D[A-Za-z0-9]{12,15}![A-Za-z0-9._-]+"),
+    re.compile(r"\b00D[A-Za-z0-9]{12,15}![^\s\"',}│|]+"),
 )
 
 
 def _redact(text: str) -> str:
-    text = _SECRET.sub(r"\1<redacted>", text)
+    for pattern in _SECRET_FORMS:
+        text = pattern.sub(r"\1<redacted>", text)
     for pattern in _SECRET_VALUES:
         text = pattern.sub("<redacted>", text)
     return text
