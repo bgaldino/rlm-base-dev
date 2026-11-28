@@ -71,7 +71,8 @@ default sharing Private]. So the class keyword alone no longer states the intent
   query: `WITH SYSTEM_MODE` on static SOQL, `AccessLevel.SYSTEM_MODE` on dynamic SOQL. Keep `USER_MODE` where the
   query is meant to enforce the caller (rule 1); do not convert those.
 - Return only what the caller needs (a boolean, a count, ids for a delete), as the billing modal's existence check does.
-- Repo state: the `without sharing` classes are `RLM_DFOTenantProvisioningCallout` and
+- Repo state: the non-test `without sharing` classes (two test classes, `RLM_AccountUtilitiesTest` and
+  `RLM_AccountUtilitiesCommitmentTest`, also declare it) are `RLM_DFOTenantProvisioningCallout` and
   `RLM_BillingScheduleGroupService.HiddenBillingAccounts` (already explicit), `RLM_ARC_AssetValidator`
   (five validation reads `WITH SYSTEM_MODE`; the one display query is `WITH USER_MODE`, and blockers the user
   cannot see are returned only as `hiddenBlockedAssetCount`; the id lists still carry hidden ids, names and dates do not; a user without Asset read gets every blocker counted hidden) and `RLM_AccountUtilities` (every query explicit;
