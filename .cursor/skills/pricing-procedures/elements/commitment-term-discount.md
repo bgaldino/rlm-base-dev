@@ -223,8 +223,7 @@ ordering, Shipped). Treat the position as the source's requirement and model it 
 - Inside a formula, round the operand instead, as step 2 of this pattern does.
 - A Rounding Values step at that position was built and ran on 2026-11-11, and manual discounts
   after it priced as expected ([`rounding-values.md`](rounding-values.md) → Rules and limits).
-  **Open, needs live verification:** a line whose net has a fractional cent going into the
-  discount; check the discounted net and the waterfall entry.
+  [Open: price a line whose net has a fractional cent going into the discount through the clone, and read the discounted net and the waterfall entry]
 
 ## Overlay shape
 
@@ -416,33 +415,29 @@ ind.pricing_calculate_product_prices_using_price_adjustment_matrix.htm]. It need
 registered on the pricing recipe and refreshed after each band change, and each line must resolve to
 exactly one row unless Output Resolution is on
 ([`price-adjustment-matrix.md`](price-adjustment-matrix.md)). Make the bands non-overlapping.
-**Open, needs live verification:** this route was not built or measured here, because route (b)
-expressed the rule.
+This route was not measured as a working rule here, because route (b) expressed the rule; the matrix build that applied nothing is described above. [Open: settle the matrix route as in the Open note above, then price lines in each band and confirm exactly one row resolves per line]
 
 ## Open questions
 
 - One Time lines were not in the 2026-11-10 run. With criterion 11 in place they priced without
   error on 2026-11-11 ([Line inputs on real quotes](#line-inputs-on-real-quotes)).
-  **Open, needs live verification:** what an unguarded criterion 2 (no criterion 11) does on a One
-  Time line's null `PricingTermUnit`. Help says a null compared tag
+  What an unguarded criterion 2 (no criterion 11) does on a One
+  Time line's null `PricingTermUnit` was not measured. Help says a null compared tag
   returns an error, but what the error looks like, was not measured. The condition logic does not
   short-circuit, so ordering does not keep criterion 2 from being evaluated; it is the unknown-value
   rule above that decides whether the null matters, on the legacy path; the compiled path may drop the row silently (path undetermined) [Platform behaviour, traced]. Price a One
   Time line, alone and inside a mixed bundle, through the clone with and without criterion 11.
-  Until then keep criterion 11, placed before criterion 2.
+  [Open: price a One Time line, alone and inside a mixed bundle, with and without criterion 11, and read the error or the skipped row] Until then keep criterion 11, placed before criterion 2.
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the
   line editor writes when a rep adds a line by hand was not measured; check a real quote line
   before relying on one.
-- The amendment and renewal behavior (criterion 9) was not measured. **Open, needs live
-  verification:** renew, with a +2% uplift, one 48-month asset that took the 6% and one shorter
-  asset renewed for 48 months, and price the renewal lines through the clone. On an as-is renewal
-  the parent `NetUnitPrice` is null and the price sits on `QuoteLineDetail`
+- The amendment and renewal behavior (criterion 9) was not measured. [Open: renew with a +2% uplift one 48-month asset that took the 6% and one shorter asset renewed for 48 months, price the renewal lines through the clone, and read the net prices, whether the starting price includes the original 6%, and whether the second line gets no term discount; repeat with a contract price on the line]
+  On an as-is renewal the parent `NetUnitPrice` is null and the price sits on `QuoteLineDetail`
   ([`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md)), so
-  read `NetUnitPrice` there, or on the lines of a headless response. Check whether the last
-  transaction price the uplift starts from includes the original 6%, and whether the second line
-  gets no term discount, as the filters imply. Repeat with a contract price on the line to check
-  that it ends at the contract price without the uplift. Also
+  read `NetUnitPrice` there, or on the lines of a headless response. The second line should get no
+  term discount, as the filters imply, and a line with a contract price should end at the contract
+  price without the uplift. Also
   open: whether a renewal should earn the 6% at all, and if so how to avoid taking it twice when
   the starting price already includes an earlier 6%. That is a business rule to settle with the
   source; no design for it was built or measured. The headless response did

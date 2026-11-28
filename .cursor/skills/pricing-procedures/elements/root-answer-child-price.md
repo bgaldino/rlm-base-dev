@@ -138,9 +138,9 @@ it has no Help article and was never exercised
 
 ## Open questions
 
-- **Open, needs live verification:** routes 2 and 3; neither was built. How the root answer
-  reaches the header for them (a rep enters it on the quote, or automation copies it from the
-  root line) is also open; nothing in the 264 snapshot documents a copy.
+- Routes 2 and 3 were not built. How the root answer reaches the header for them (a rep enters it
+  on the quote, or automation copies it from the root line) is also open; nothing in the 264
+  snapshot documents a copy. [Open: build route 2 and route 3 on a scratch org, price a quote through the clone, and read where the root answer sits on the header and whether the child price follows it]
 - An uplift through a Price Adjustment Matrix: its Percentage is a discount too (a Percentage
   above 100 may go negative, [`price-adjustment-matrix.md`](price-adjustment-matrix.md) → Rules
   and limits), so an uplift needs a negative value or an Override; whether either is accepted
