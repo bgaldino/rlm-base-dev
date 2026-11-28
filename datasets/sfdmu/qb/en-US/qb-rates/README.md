@@ -413,7 +413,7 @@ Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`)
 SELECT Description, EffectiveFrom, EffectiveTo, Name, Type FROM RateCard
 ```
 
-The other updateable field on `RateCard` is `OwnerId`, which the plan does not load.
+Besides the five loaded fields, the only other updateable field on `RateCard` is `OwnerId`, which the plan does not load [Repo: scripts/erd/schema_diff/264-schema.json].
 
 ### RateCardEntry: read-only fields
 

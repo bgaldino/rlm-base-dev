@@ -331,6 +331,21 @@ class LaunchChecks(unittest.TestCase):
         self.assertIn("README.md", result.detail)
         self.assertIn("docs/a%20b.md", result.detail)
 
+    def test_miscased_fragment_does_not_resolve(self):
+        self.write("docs/a.md", "# Reference\n\n## Heading")
+        self.write("README.md", "[ok](docs/a.md#heading)\n")
+        self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
+        self.write("README.md", "[bad](docs/a.md#Heading)\n")
+        self.assertFalse(analyzer.check_skill_navigation_links(self.root).ok)
+
+    def test_heading_swallowed_by_list_item_code_span(self):
+        self.write("README.md", "1. `## One\n\n## Two`\n2. `## Fine`\n")
+        result = analyzer.check_skill_navigation_links(self.root)
+        self.assertFalse(result.ok)
+        self.assertIn("README.md:3", result.detail)
+        self.write("README.md", "1. `## Fine`\n2. `x`\n\n```\n- `open\n## h\n```\n")
+        self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
+
     def test_escaped_angle_destination_target_deletion(self):
         cases = ((r'docs/a b\>c.md', 'docs/a b>c.md'),
                  (r'docs/a b\<c.md', 'docs/a b<c.md'),
@@ -399,7 +414,7 @@ class LaunchChecks(unittest.TestCase):
     def test_fragments_resolve_against_headings_and_anchors(self):
         self.write("docs/guide.md", "# Guide\n\n## Step 1 — Install `x` (beta)\n\n## Step\n\n## Step\n\n"
                    "   #### Indented\n\n<a name=\"explicit\"></a>\n\n```\n## In a fence\n```\n")
-        good = ("step-1--install-x-beta", "step", "step-1", "indented", "explicit", "Guide")
+        good = ("step-1--install-x-beta", "step", "step-1", "indented", "explicit", "guide")
         self.write("README.md", "# Home\n" + " ".join(f"[g](docs/guide.md#{a})" for a in good) + " [self](#home)\n")
         self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
         for bad in ("in-a-fence", "missing", "step-2"):

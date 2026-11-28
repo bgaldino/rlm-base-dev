@@ -256,13 +256,13 @@ rule above and previously had none.
 
 ## Schema Notes
 
-Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not. `PricebookEntryDerivedPrice` is not in that snapshot, so its fields were not re-checked here.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not. The snapshot spells that object `PriceBookEntryDerivedPrice`; every field in the plan query exists on it, and `ProductId` and `ProductSellingModelId` are neither createable nor updateable there (the platform sets them from `PricebookEntryId`) [Repo: scripts/erd/schema_diff/264-schema.json].
 
 - **Polymorphic fields:** none. Every reference field on the plan's objects is a single-target lookup.
 - **Self-referencing fields:** none.
 - **Field not loaded:** `AttributeBasedAdjRule.UsageType` (picklist, updateable) is not in the query. It is read-only on `AttributeAdjustmentCondition`.
 - **Omitted on purpose:** `Pricebook2.IsArchived` (read-only), `PriceAdjustmentSchedule.ContractId` (the query filters `WHERE ContractId = NULL`), `PricebookEntry.UseStandardPrice`.
-- **Derived fields not carried (todo 345):** 264 describes them as neither createable nor updateable and the platform derives them: `PricingTerm`, `PricingTermUnit`, `ScheduleType` and `SellingModelType` on the adjustments and tiers, `AttributeAdjConditionsHash` and `AttributeCount`, `PriceAdjustmentTier.AdjustmentType`, `BundleBasedAdjustment.Name` and `PricebookEntry.Name`. `PriceAdjustmentSchedule.ScheduleType` is updateable and is loaded.
+- **Derived fields not carried (todo 345):** 264 describes them as neither createable nor updateable and the platform derives them: `PricingTerm`, `PricingTermUnit`, `ScheduleType` and `SellingModelType` on the adjustments and tiers, `AttributeAdjConditionsHash` and `AttributeCount`, `PriceAdjustmentTier.AdjustmentType`, `BundleBasedAdjustment.Name` and `PricebookEntry.Name`. `PriceAdjustmentSchedule.ScheduleType` is updateable and is loaded [Repo: scripts/erd/schema_diff/264-schema.json].
 
 ### Cross-Object Dependencies
 

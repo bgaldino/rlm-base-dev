@@ -232,12 +232,7 @@ order where practical:
    - Table or bullets describing when to read the skill.
    - Include adjacent cases that should use another skill or `AGENTS.md`.
 6. Main workflow sections.
-7. `## Sub-files
-
-- [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md): read when adding a Cursor rule that
-  injects a skill by file pattern, or when testing that a non-Cursor tool consumes a skill.
-
-## Examples`
+7. `## Examples`
    - Small, concrete examples that demonstrate routing and expected edits.
 8. `## Validation Checks`
    - Commands and review checks agents should run before commit/PR.
@@ -375,6 +370,11 @@ Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#cur
 Moved to [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md#testing-non-cursor-consumption): testing that a non-Cursor tool consumes the skill.
 
 ---
+
+## Sub-files
+
+- [`cursor-rules-and-consumption.md`](cursor-rules-and-consumption.md): read when adding a Cursor rule that
+  injects a skill by file pattern, or when testing that a non-Cursor tool consumes a skill.
 
 ## Examples
 

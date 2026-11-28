@@ -1219,7 +1219,14 @@ def _inline_link_matches(text: str, destination: re.Pattern):
 
 
 def _markdown_anchors(text: str) -> set[str]:
-    """Fragments a Markdown file offers: GitHub heading slugs and explicit name/id anchors."""
+    """Fragments a Markdown file offers: GitHub heading slugs and explicit name/id anchors.
+
+    Slugs are lowercase and matched case-sensitively: GitHub lowercases heading ids,
+    so a link fragment with capitals does not resolve. Known limits: headings inside
+    blockquotes or list items, setext headings, ``<hN id>`` ids and fences indented
+    four or more spaces inside lists are not recognized, so links to them are
+    reported as unresolved (use an explicit ``<a name>`` anchor instead).
+    """
     anchors: set[str] = set()
     seen: dict[str, int] = {}
     fence = None
@@ -1242,6 +1249,37 @@ def _markdown_anchors(text: str) -> set[str]:
             seen[slug] = count + 1
             anchors.add(slug if not count else f"{slug}-{count}")
     return anchors
+
+
+def _swallowed_headings(text: str) -> list[int]:
+    """Line numbers of headings swallowed by an unclosed inline code span in a list item.
+
+    A list-item line with an odd number of single backticks opens a code span; if a
+    line starting with ``#`` appears before the span closes, the heading is not live.
+    Fenced blocks are skipped. Lines with double-backtick spans are not analyzed.
+    """
+    found: list[int] = []
+    fence = None
+    open_item = None
+    for number, line in enumerate(text.splitlines(), 1):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            if fence is None:
+                fence = marker[1]
+            elif marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+                fence = None
+            continue
+        if fence:
+            continue
+        if open_item is not None:
+            if re.match(r"^ {0,3}#{1,6}[ \t]", line):
+                found.append(number)
+            if "`" in line:
+                open_item = None
+            continue
+        if re.match(r"^\s*(?:[-*+]|\d+[.)])\s", line) and "``" not in line and line.count("`") % 2:
+            open_item = number
+    return found
 
 
 def check_skill_navigation_links(root: Path) -> CheckResult:
@@ -1275,6 +1313,8 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
         except (OSError, UnicodeError) as exc:
             failures.append(f"{rel(path, root)}: unreadable ({exc})")
             continue
+        failures.extend(f"{rel(path, root)}:{n}: heading inside an unclosed code span in a list item"
+                        for n in _swallowed_headings(path.read_text(encoding="utf-8")))
         for match in [*_inline_link_matches(text, inline), *reference.finditer(text)]:
             raw_target = match[1][1:-1] if match[1].startswith("<") else match[1]
             target = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", raw_target)
@@ -1303,7 +1343,7 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
                     except (OSError, UnicodeError):
                         anchor_cache[resolved] = set()
                 fragment = unquote(parts.fragment)
-                if fragment not in anchor_cache[resolved] and fragment.lower() not in anchor_cache[resolved]:
+                if fragment not in anchor_cache[resolved]:
                     failures.append(f"{rel(path, root)}: no heading or anchor '{fragment}' in {target}")
     return CheckResult("skill navigation links", not failures,
                        "; ".join(failures) if failures else f"{checked} local link targets and their fragments resolve; {private} private artifact links excluded; external URLs not checked")

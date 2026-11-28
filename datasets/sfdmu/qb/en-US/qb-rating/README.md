@@ -619,7 +619,7 @@ Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`)
 - **`UsageCommitmentPolicy.CommitmentRate`** (picklist) is loaded: the query is `SELECT Name, CommitmentRate`.
 - **Fields that exist in 264 but are not loaded:**
   - `RatingFrequencyPolicy.RatingDelayDurationUnit` (picklist): the query has `RatingDelayDuration` without its unit.
-  - `ProductSellingModelId` on `ProductUsageGrant` and `ProductUsageResourcePolicy` (lookups to `ProductSellingModel`). The plan has no query for either object. If they are ever loaded, add a Readonly `ProductSellingModel` entry for lookup resolution.
+  - `ProductSellingModelId` on `ProductUsageGrant` and `ProductUsageResourcePolicy` (lookups to `ProductSellingModel`). This plan has no query for either object; they are queried in `qb-rating-entitlements`. If they are ever loaded there, add a Readonly `ProductSellingModel` entry to that plan for lookup resolution.
 
 ### Cross-Object Dependencies
 
@@ -692,7 +692,7 @@ All schema-unique fields are already correctly used as externalIds.
 
 ## Optimization Opportunities
 
-1. **Add `ProductSellingModelId` to PUG and PURP SOQL**: lookup for selling-model-specific usage grants and policies (see Schema Notes; the plan has no query for these objects today). Would require adding ProductSellingModel as Readonly in this plan.
+1. **Add `ProductSellingModelId` to PUG and PURP SOQL in `qb-rating-entitlements`**: lookup for selling-model-specific usage grants and policies (see Schema Notes; this plan has no query for these objects). Would require adding ProductSellingModel as Readonly in `qb-rating-entitlements`.
 2. ~~**Add `CommitmentRate` to UsageCommitmentPolicy SOQL**~~: Resolved — `CommitmentRate` is now in the query
 3. **Add `RatingDelayDurationUnit` to RatingFrequencyPolicy SOQL**: Completes the delay duration configuration
 4. **Investigate RatingFrequencyPolicy externalId**: If more policies per period are expected, switch to a composite key
