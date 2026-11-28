@@ -281,7 +281,7 @@ def check_more_sites():
         judge(label, " ".join(log.lines))
 
     with mock.patch.object(subprocess, "run", notice):
-        # scripts/docgen (5 sites)
+        # scripts/docgen (6 sites)
         sys.path.insert(0, str(REPO / "scripts" / "docgen"))
         odt_create = load(REPO / "scripts/docgen/docgen_odt_create.py", "t_odt_create")
         printed("docgen_odt_create sf_api", lambda: odt_create.sf_api("POST", "/x", {}, "o"))
@@ -289,6 +289,8 @@ def check_more_sites():
         printed("docgen_odt_execute execute_odt", lambda: odt_execute.execute_odt("n", "001", "o"))
         tgen = load(REPO / "scripts/docgen/docgen_template_generate.py", "t_tgen")
         printed("docgen_template_generate sf_api_post", lambda: tgen.sf_api_post("/x", {}, "o"))
+        hier = load(REPO / "scripts/docgen/docgen_odt_inspect_hierarchy.py", "t_hier")
+        printed("docgen_odt_inspect_hierarchy sf_query", lambda: hier.sf_query("SELECT Id FROM X", "o"))
         tman = load(REPO / "scripts/docgen/docgen_template_manage.py", "t_tman")
         printed("docgen_template_manage _sf_query", lambda: tman._sf_query("SELECT Id FROM X", "o"))
         printed("docgen_template_manage _sf_update", lambda: tman._sf_update("X", "a01", "A=1", "o"))
@@ -326,6 +328,36 @@ def check_more_sites():
         ta = agents.TestAgents.__new__(agents.TestAgents)
         ta.logger = _Log()
         raised("test_agents _run_and_evaluate", lambda: ta._run_and_evaluate("s.yaml", "Spec", "o"))
+
+        # wrong-shape successes (exit 0, status 0) show the result keys and a redacted slice
+        tok2 = "00D" + "A" * 15 + "!" + "c" * 40
+        shape = json.dumps({"status": 0, "result": {"summary": "x"}, "note": f"Access Token {tok2}"})
+        ok_run = lambda *a, **k: done(shape, "", 0)  # noqa: E731
+
+        def shown(label, fn):
+            try:
+                text = fn()
+            except BaseException as exc:  # noqa: BLE001
+                text = str(exc)
+            if "no error text" in text or "summary" not in text or tok2 in text:
+                problems.append(f"{label} wrong-shape success: reported {text!r}")
+
+        with mock.patch.object(subprocess, "run", ok_run):
+            for label, mod, call in (
+                ("docgen_template_manage _sf_query", tman, lambda: tman._sf_query("SELECT Id FROM X", "o")),
+                ("docgen_odt_inspect_hierarchy sf_query", hier, lambda: hier.sf_query("SELECT Id FROM X", "o")),
+                ("mcp_org _retrieve_consumer_key", mcp_org, lambda: mcp_org._retrieve_consumer_key("al")),
+            ):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    shown(label, lambda: (call() or "") if label.startswith("mcp") else (call(), err.getvalue())[1])
+        ins = load(REPO / "scripts/df_workshop/insert_workshop_quotes.py", "t_ins_shape")
+        ins._run = lambda args: (0, shape, "")
+        shown("insert_workshop_quotes sf_dml_insert", lambda: ins.sf_dml_insert("o", "Account", {"Name": "A"}))
+        # the redaction runs before the cut, so a token straddling the limit is not split
+        cut = sf_errors.sf_success_shape(done("x" * 280 + " " + tok2, "", 0), limit=300)
+        if "00DAAAAAAAAAAAAAAA!" in cut or "cccc" in cut:
+            problems.append(f"sf_success_shape leaked a cut token: {cut!r}")
 
         # status-0 payload without testCases keeps a redacted stdout slice, not "no error text"
         tok = "00D" + "A" * 15 + "!" + "b" * 40

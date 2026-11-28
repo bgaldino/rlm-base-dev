@@ -279,9 +279,10 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   access record on a 262 org and confirm it is accepted, not read as a custom server] A fresh 264 scratch org
   rejects all three registered names with FUNCTIONALITY_NOT_ENABLED "This MCP server doesn't
   exist or isn't available to your org" and a wrong name with "McpServerId is required".
-  [Measured: 2026-11-28, 264, fresh scratch org] The rejection is read to come from org-access
-  gates, for example `orgHasRevMCP` and `orgHasBillingMCP`; the rejection text does not show
-  which check fired. [Core: McpServerAccessFunctions, core-264-public] The 264 Help, developer-guide and
+  [Measured: 2026-11-28, 264, fresh scratch org] The rejection text does not show which check
+  fired. [Measured: 2026-11-28, 264, fresh scratch org] The rejection is read to come from
+  org-access gates, for example `orgHasRevMCP` and `orgHasBillingMCP`.
+  [Core: McpServerAccessFunctions, core-264-public] The 264 Help, developer-guide and
   release-note snapshots carry no MCP content. [Measured: 2026-11-28, case-insensitive
   `rg "mcp|model context protocol" docs/salesforce/264/`, 0 matches] [Open: which org permission or preference opens `orgHasRevMCP` and
   `orgHasBillingMCP`; settle by reading those checks in core and enabling it on a scratch org]

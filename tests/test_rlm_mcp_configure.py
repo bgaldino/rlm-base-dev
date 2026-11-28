@@ -690,7 +690,7 @@ def test_list_labels_the_pre_264_record_on_a_264_org():
         if want:
             assert "superseded by revenue_revenue_cloud" in row[0] and "UNMANAGED" not in row[0], row
         else:
-            assert "managed" in row[0] and "superseded" not in row[0], row
+            assert "managed" in row[0] and "UNMANAGED" not in row[0] and "superseded" not in row[0], row
 
 
 def test_core_hosted_domain_follows_the_api_version():

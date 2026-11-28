@@ -32,7 +32,7 @@ from _soql import soql_escape, soql_like_prefix
 # the shared helper falls back to `sf org auth show-access-token`.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sf_token import SfTokenError, org_auth  # noqa: E402
-from sf_errors import sf_error_detail  # noqa: E402
+from sf_errors import sf_error_or_shape  # noqa: E402
 
 try:
     import requests
@@ -65,7 +65,7 @@ def _sf_query(query, org):
             return None
         return data["result"]["records"]
     except (json.JSONDecodeError, KeyError):
-        print(f"ERROR: Failed to parse query result: {sf_error_detail(result)}",
+        print(f"ERROR: Failed to parse query result: {sf_error_or_shape(result)}",
               file=sys.stderr)
         return None
 
@@ -88,7 +88,7 @@ def _sf_update(sobject, record_id, values_str, org):
         print(f"UPDATE ERROR: {msg}", file=sys.stderr)
         return False
     except (json.JSONDecodeError, KeyError):
-        print(f"ERROR: {sf_error_detail(result)}", file=sys.stderr)
+        print(f"ERROR: {sf_error_or_shape(result)}", file=sys.stderr)
         return False
 
 

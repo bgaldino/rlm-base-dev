@@ -22,6 +22,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _soql import soql_escape
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sf_errors import sf_error_or_shape  # noqa: E402
+
 
 def sf_query(query, org):
     result = subprocess.run(
@@ -35,7 +38,7 @@ def sf_query(query, org):
             return None
         return data["result"]["records"]
     except (json.JSONDecodeError, KeyError):
-        print(f"ERROR: Failed to parse query result\n{result.stderr}", file=sys.stderr)
+        print(f"ERROR: Failed to parse query result: {sf_error_or_shape(result)}", file=sys.stderr)
         return None
 
 

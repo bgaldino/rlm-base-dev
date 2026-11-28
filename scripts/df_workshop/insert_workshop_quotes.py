@@ -39,7 +39,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_errors import sf_error_text  # noqa: E402
+from sf_errors import sf_error_or_shape  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+
+def sf_error_text(out, err, rc, *, limit=400):
+    """Cause of a failed or wrong-shape `sf --json` call (message first; redacted and capped)."""
+    return sf_error_or_shape(SimpleNamespace(stdout=out, stderr=err, returncode=rc), limit=limit)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from scripts.soql_literal import soql_quote  # noqa: E402
@@ -85,7 +91,7 @@ def sf_query(org, soql):
     except json.JSONDecodeError:
         raise InsertError(f"query failed: {sf_error_text(out, err, rc, limit=400)}")
     if "result" not in d:
-        raise InsertError(f"query failed: {d.get('message', out)[:400]}")
+        raise InsertError(f"query failed: {sf_error_text(out, err, rc, limit=400)}")
     return d["result"]["records"]
 
 
@@ -125,7 +131,7 @@ def sf_dml_insert(org, sobject, fields):
     except json.JSONDecodeError:
         raise InsertError(f"insert {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
     if rc != 0 or d.get("status", 0) != 0:
-        raise InsertError(f"insert {sobject} failed: {(d.get('message') or sf_error_text(out, err, rc))[:400]}")
+        raise InsertError(f"insert {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
     try:
         return d["result"]["id"]
     except KeyError:
@@ -150,7 +156,7 @@ def sf_dml_update(org, sobject, record_id, fields):
     except json.JSONDecodeError:
         raise InsertError(f"update {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
     if rc != 0 or d.get("status", 0) != 0:
-        raise InsertError(f"update {sobject} failed: {(d.get('message') or sf_error_text(out, err, rc))[:400]}")
+        raise InsertError(f"update {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
 
 
 # ----------------------------------------------------------------------

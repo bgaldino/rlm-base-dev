@@ -34,7 +34,7 @@ import contextlib, hashlib, json, os, re, shlex, subprocess, sys, tempfile, urll
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # scripts/: sf_errors
-from sf_errors import sf_error_detail  # noqa: E402
+from sf_errors import sf_error_or_shape  # noqa: E402
 try:
     import fcntl                      # POSIX only; the lock degrades to a no-op elsewhere
 except ImportError:
@@ -243,7 +243,7 @@ def _retrieve_consumer_key(alias):
         if not os.path.exists(zp):
             raise SystemExit(
                 f"FATAL: could not retrieve {ECA_NAME}_glbloauth from '{alias}'.\n"
-                f"       Is the ECA deployed there? {sf_error_detail(r, limit=200)}")
+                f"       Is the ECA deployed there? {sf_error_or_shape(r, limit=200)}")
         with zipfile.ZipFile(zp) as z:
             for n in z.namelist():
                 if n.endswith(".ecaGlblOauth"):

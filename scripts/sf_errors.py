@@ -161,3 +161,32 @@ def sf_error_message(result: Any, *, limit: int = 500) -> str:
             return _redact(message)[:limit]
     text = _redact(_clean(getattr(result, "stderr", "") or ""))
     return text[:limit] if text else f"exit {getattr(result, 'returncode', '?')} with no error text"
+
+
+_NO_TEXT = "with no error text"
+
+
+def sf_success_shape(result: Any, *, limit: int = 300) -> str:
+    """What an `sf --json` call that exited 0 printed, for a wrong-shape success.
+
+    `sf_error_detail` never echoes a status 0 payload, so a caller that expected a field
+    (`result.id`, `result.records`, a retrieved zip) and did not get it has no cause to show.
+    This gives the keys of `result` and a redacted, capped slice of stdout (redacted before
+    it is cut, so a token cannot be split across the cut).
+    """
+    stdout = getattr(result, "stdout", "") or ""
+    if isinstance(stdout, bytes):
+        stdout = stdout.decode("utf-8", "replace")
+    payload = parse_sf_json(stdout)
+    body = payload.get("result") if payload else None
+    keys = sorted(body) if isinstance(body, dict) else type(body).__name__
+    text = _redact(_ANSI.sub("", stdout).strip())[:limit]
+    return f"exit {getattr(result, 'returncode', '?')}, result: {keys}; stdout: {text or '<empty>'}"
+
+
+def sf_error_or_shape(result: Any, *, limit: int = _MAX_CHARS) -> str:
+    """`sf_error_detail`, or `sf_success_shape` when there is no error text (a wrong-shape success)."""
+    detail = sf_error_detail(result, limit=limit)
+    if detail.endswith(_NO_TEXT):
+        return sf_success_shape(result, limit=min(limit, 300))
+    return detail

@@ -826,7 +826,7 @@ CHECKS = [
                   "scripts/sf_token.py",
                   # todo 504: the shared sf --json error helper, and the scripts whose error
                   # branches tests/test_sf_cli.py imports and exercises: every changed site in
-                  # scripts/docgen/ (5), scripts/mcp/mcp_org.py, scripts/ui_check/ui_check.py,
+                  # scripts/docgen/ (6), scripts/mcp/mcp_org.py, scripts/ui_check/ui_check.py,
                   # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
                   # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
                   # task sites (each also a trigger in this list). probe_org in the harness is covered by

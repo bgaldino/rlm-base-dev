@@ -34,7 +34,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sf_errors import sf_error_detail  # noqa: E402
+from sf_errors import sf_error_detail, sf_success_shape  # noqa: E402
 
 
 def execute_odt(odt_name, record_id, org, api_version="v68.0", input_file=None):
@@ -95,7 +95,7 @@ def execute_odt(odt_name, record_id, org, api_version="v68.0", input_file=None):
         return json.loads(result.stdout)
     except json.JSONDecodeError:
         print(f"ERROR: Could not parse response as JSON", file=sys.stderr)
-        print(result.stdout[:500], file=sys.stderr)
+        print(sf_success_shape(result, limit=500), file=sys.stderr)
         return None
 
 
