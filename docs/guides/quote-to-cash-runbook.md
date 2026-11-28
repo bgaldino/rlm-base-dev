@@ -147,9 +147,9 @@ python -m scripts.txn_data_harness.cli verify --org $ORG --manifest $RUN
 
 `--only payment` or `--only credit` reverses one. Each application gets a
 `Type` Unapplied row pointing at the original, which stays Applied and is
-flagged `UnappliedStatus` Yes; the invoice, line, payment and credit memo
+flagged `UnappliedStatus` Yes (`HasBeenUnapplied` at Header Level); the invoice, line, payment and credit memo
 balances go back up by the amount reversed, and `verify` checks
-the pair (measured at Line Level on 264, in either order). Rerunning sends nothing for a row already unapplied. Limits:
+the pair (measured on 264 at Line Level, in either order, and at Header Level). Rerunning sends nothing for a row already unapplied. Limits:
 
 - Only a finished settlement is reversed: no error on the run, and
   `payment_applied` reached (or `credit_applied` for a settlement with no
@@ -161,8 +161,6 @@ the pair (measured at Line Level on 264, in either order). Rerunning sends nothi
   invoice), that run has nothing left to credit or pay and `quote-to-cash`
   fails it with no credit memo or payment of its own; rerun until the leftover
   is used up.
-- At Header Level the command refuses a run (exit 2): the header-level unapply
-  calls are measured but the command does not send them yet.
 
 ## Apply by the rules
 

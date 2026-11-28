@@ -143,18 +143,18 @@ python -m scripts.txn_data_harness.cli unapply --org <sf-alias> --manifest <run_
 python -m scripts.txn_data_harness.cli unapply --org <sf-alias> --manifest <run_id> --only payment
 ```
 
-Reverses the run's own recorded line-level applications (payment, then
+Reverses the run's own recorded applications, at Line or Header Level (payment, then
 credit) with the unapply actions, and records the `Type` Unapplied rows (new,
 or found for a row already unapplied) in the manifest's `unapplied_row_ids`. A row already unapplied is not sent again.
 Only a finished settlement is taken (no error; `payment_applied` reached, or
 `credit_applied` with a block that has no payment). A rerun recovers a row
 whose unapply response or manifest write was lost. Exit 0 when every selected application is unapplied
 and recorded, 1 when one could not be or nothing was recorded to unapply, 2
-when the manifest cannot be read, the settlement is not finished, the run is
-recorded at Header Level, or the org cannot be read before any unapply.
+when the manifest cannot be read, the settlement is not finished, or the org
+cannot be read before any unapply.
 Afterwards the payment and credit memo carry open balances that the
 account's next posted invoice may absorb. Measurements: `docs/contracts-billing-settlement.md`
-→ *Unapply*.
+→ *Unapply* and *Header Level*.
 
 ### Apply an account's open balances by the rules (writes records)
 

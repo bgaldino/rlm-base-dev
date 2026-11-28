@@ -707,20 +707,20 @@ UNAPPLY_KINDS = ("payment", "credit")
 
 
 def _cmd_unapply(args: argparse.Namespace) -> int:
-    """Unapply this run's own line-level applications: the payment's, then the credit's.
+    """Unapply this run's own applications: the payment's, then the credit's.
 
     Only a finished settlement is reversed: no error on the manifest, and
     ``payment_applied`` reached or ``credit_applied`` with a settlement block that
     has no payment (so no
     ``cli step`` can advance it afterwards, and every application it made is
-    recorded). Reads each recorded application row first; only a line-level
-    Applied row is unapplied (measured at Line Level only). A row already
+    recorded). Reads each recorded application row first, at either level; only
+    an Applied row is unapplied (measured at Line and Header Level). A row already
     unapplied is not sent again (the platform refuses a second unapply); its
     Unapplied row is looked up and recorded instead. Exit 0 when every selected
     application is unapplied and recorded; 1 when one could not be (a failed
     read or write on one row included) or nothing was recorded to unapply; 2 when
-    the manifest cannot be read, the settlement is not finished, the run is at
-    Header Level, or the org cannot be read before any unapply.
+    the manifest cannot be read, the settlement is not finished, or the org
+    cannot be read before any unapply.
     """
     try:
         manifest = load_manifest(args.manifest)
@@ -732,10 +732,6 @@ def _cmd_unapply(args: argparse.Namespace) -> int:
         print(f"ERROR: unapply: manifest {manifest.run_id} {unfinished}; only a finished "
               "settlement is reversed", file=sys.stderr)
         return 2
-    if manifest.application_level == "header":
-        print(f"ERROR: unapply: manifest {manifest.run_id} is at header application "
-              "level; unapply was measured at Line Level only", file=sys.stderr)
-        return 2
     kinds = UNAPPLY_KINDS if args.only is None else (args.only,)
     if not any(_application_ids(manifest, kind) for kind in kinds):
         print(f"FAIL: {manifest.run_id} recorded no {' or '.join(kinds)} application "
@@ -746,7 +742,7 @@ def _cmd_unapply(args: argparse.Namespace) -> int:
         client = SfRestClient.from_alias(
             args.org, api_version=args.api_version, transport=args.transport
         )
-        rows = {kind: {r["Id"]: r for r in lifecycle.read_line_applications(
+        rows = {kind: {r["Id"]: r for r in lifecycle.read_applications(
             client, kind, _application_ids(manifest, kind))} for kind in kinds}
     except Exception as exc:  # noqa: BLE001 - nothing was written yet
         print(f"ERROR: unapply: {_error_message(exc)}", file=sys.stderr)
@@ -758,11 +754,11 @@ def _cmd_unapply(args: argparse.Namespace) -> int:
             try:
                 if row is None or row.get("Type") != "Applied":
                     raise SettlementError(
-                        "unapply", f"{kind} application {row_id} is not a line-level "
-                        "Applied row the org returns (unapply is measured at Line Level "
-                        "only)", record_id=row_id)
-                if row.get("UnappliedStatus") == "Yes":
-                    new_id = lifecycle.find_unapplied_row(client, kind, row_id)
+                        "unapply", f"{kind} application {row_id} is not an Applied "
+                        "row the org returns", record_id=row_id)
+                level = row["_level"]
+                if row["_unapplied"]:
+                    new_id = lifecycle.find_unapplied_row(client, kind, row_id, level)
                     note = "already unapplied"
                     if not new_id:
                         raise SettlementError(
@@ -770,9 +766,12 @@ def _cmd_unapply(args: argparse.Namespace) -> int:
                             "but no Unapplied row names it (not the measured shape)",
                             record_id=row_id)
                 else:
-                    new_id = (lifecycle.unapply_payment_line(client, row["PaymentId"], row_id)
-                              if kind == "payment"
-                              else lifecycle.unapply_credit_line(client, row_id))
+                    if kind == "payment":  # one endpoint at both levels
+                        new_id = lifecycle.unapply_payment_line(client, row["PaymentId"], row_id)
+                    elif level == lifecycle.LEVEL_LINE:
+                        new_id = lifecycle.unapply_credit_line(client, row_id)
+                    else:
+                        new_id = lifecycle.unapply_credit_header(client, row_id)
                     note = "unapplied"
                     sent += 1
                 if new_id not in manifest.unapplied_row_ids:
@@ -1183,7 +1182,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
 
     unapply = sub.add_parser(
         "unapply",
-        help="Unapply a run's own line-level payment and credit applications "
+        help="Unapply a run's own payment and credit applications (Line or Header Level) "
              "(exit 1 when one could not be unapplied).",
     )
     add_connection_args(unapply)

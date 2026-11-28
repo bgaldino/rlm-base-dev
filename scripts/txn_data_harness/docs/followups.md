@@ -305,7 +305,7 @@ Contract: [`contracts-billing-settlement.md`](contracts-billing-settlement.md).
 Line Level and Header Level are live-verified on 264; everything below is not.
 
 - `[probe]` **Header Level beyond the measured runs** (todo 524 measured the
-  settlement stages, unapply by raw calls and `cli apply-rules`). Open: the
+  settlement stages, `cli unapply` and `cli apply-rules`). Open: the
   credit action without `invoiceLines`; `ShouldCaptureTaxesAtHeader` on the
   tax engine (header tax, `TotalTaxesCapturedAtHeader`, which `cli verify`
   still skips); switching the level over existing invoices.
@@ -350,9 +350,8 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   by a rerun and normally refused again. The unknown-outcome paths and the
   `NetCreditsApplied` check are covered offline only.
 - `[gap]` **Reversals in the settlement stages.** Line-level unapply is
-  measured and `cli unapply` does it (todo 490); header-level unapply is
-  measured (todo 524) but `cli unapply` refuses a Header Level run; void is
-  not measured. `cli unapply` takes only a finished settlement, which no `cli step`
+  measured and `cli unapply` does it (todo 490), header-level too (todo
+  524); void is not measured. `cli unapply` takes only a finished settlement, which no `cli step`
   can advance; the run's own stages never reapply (`cli apply-rules` can, by
   the account's rules). The stages' read-backs fail on an `Unapplied`
   row or an unapplied flag among the rows they read.

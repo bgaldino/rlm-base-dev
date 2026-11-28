@@ -370,7 +370,7 @@ Deletability to assume:
   rights on object id").
 - **Payments, credit memos and their application records** (settlement
   stages) — no delete, void or cancel path is probed; `cli unapply` reverses a
-  run's applications (Line Level), which leaves the payment and memo with open
+  run's applications, which leaves the payment and memo with open
   balances.
   An over-payment's unapplied rest stays on the payment and the account's next
   invoice posted through the post action may absorb it.
@@ -412,9 +412,6 @@ a fresh batch with a new run id (by design).
   them when Billing Settings has the conversion on (as this repo's billing
   build does); the harness does not wrap the convert action, and `cli verify`
   checks only a negative line converted whole with no tax part.
-- **Unapply: Line Level only.** `cli unapply` refuses a run recorded at Header
-  Level; the header-level unapply calls are measured
-  (`docs/contracts-billing-settlement.md` → *Header Level*) but not sent by it.
 - **Composite batching intentionally skipped.** The lifecycle is async-poll-bound,
   not request-bound, so Composite would save negligible wall-clock;
   scenario-level concurrency is the real win. See `CONTRACTS.md` for the

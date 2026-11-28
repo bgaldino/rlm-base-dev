@@ -295,8 +295,8 @@ POST /services/data/v68.0/commerce/billing/payments/0aQWt000000XOefMAG/actions/a
   `Applied` row, flags it (`UnappliedStatus` on `CreditMemoLineInvoiceLine` /
   `PaymentLineInvoiceLine`, `HasBeenUnapplied` on `CreditMemoInvApplication` /
   `PaymentLineInvoice` = `Yes`; field names from describe on 264) and adds an
-  `Unapplied` row (measured at Line Level for an unapply: see
-  [Unapply](#unapply)). The settlement stages' read-backs of this run's memo
+  `Unapplied` row (measured for an unapply: see [Unapply](#unapply) and
+  [Header Level](#header-level)). The settlement stages' read-backs of this run's memo
   and payment still read every row: any `Unapplied` row or flag `Yes` fails
   the stage (an application was reversed; this run cannot settle; start a new
   run) instead of computing amounts from it.
@@ -495,8 +495,7 @@ unapply` (todo 490) is built on it.
   payment (run DEMO-20261126T040031Z) passed: the payment's pair nets to 0, its
   new Applied row on the next invoice is 445.50, and `NetApplied` 445.50,
   `Balance` 0.
-- Header-level unapply is measured ([Header Level](#header-level)) but `cli
-  unapply` does not send it. Not measured: reapplying with the explicit apply action after an
+- Header-level unapply: [Header Level](#header-level). Not measured: reapplying with the explicit apply action after an
   unapply (reapplying by the rules is measured: [Rule-based
   application](#rule-based-application)), voiding a credit
   memo.
@@ -506,20 +505,21 @@ unapply` (todo 490) is built on it.
   after it restored 495.00, as in the first order.
 
 `cli unapply --org <sf-alias> --manifest <run> [--only payment|credit]`
-reverses the run's own recorded line-level applications, the payment's first.
+reverses the run's own recorded applications, the payment's first, at either
+level.
 It takes only a finished settlement: no error on the manifest, and
 `payment_applied` reached or `credit_applied` with a block that has no payment,
 so every application the
 run made is recorded and no `cli step` can advance it afterwards. It reads each
-row first and unapplies only a line-level Applied row (a run that stopped at
-`credit_applied` records no application level; its rows decide). One already
+row first, from the line and the header junctions, and unapplies only an
+Applied row; the junction it is found in decides the call. One already
 unapplied is not sent again (the platform would refuse it); its Unapplied row
 is looked up instead, and a flagged row with none fails. The new rows go in the
 manifest's `unapplied_row_ids`. Exit 0 when every selected application is
 unapplied and recorded; 1 when one could not be (a failed read or write on one
 row included) or nothing was recorded to unapply; 2 when the manifest cannot be
-read, the settlement is not finished, the run is recorded at Header Level, or
-the org cannot be read before any unapply. `cli verify` then checks the pair (see `verify.py`).
+read, the settlement is not finished, or the org cannot be read before any
+unapply. `cli verify` then checks the pair (see `verify.py`).
 
 ## Rule-based application
 
@@ -625,8 +625,8 @@ counts more applications of a kind than new rows of that kind were found
 the count is per source or per row); 2 when the account
 cannot be resolved (none or several by that name, or an Id not found), the org
 cannot be read, or the call, its response (not the measured shape) or a later
-read fails. Header Level is not refused, unlike `cli unapply`: the rows it
-lists and the checks it runs are header-level ([Header Level](#header-level)).
+read fails. At Header Level the rows it lists and the checks it runs are
+header-level ([Header Level](#header-level)).
 A failed call may or may not have applied anything: read the
 account's payments and credit memos before calling again.
 
@@ -733,8 +733,9 @@ Measured live on 2026-11-28 (todo 524): a fresh Release 264 scratch org, API
 payment-apply refusal below confirms the org then ran at Header Level. After
 the switch `TaxEngine.ShouldCaptureTaxesAtHeader` became describable; it was
 absent at Line Level. Runs: `cli quote-to-cash`, both `17-settlement.yaml`
-configs, header-level unapply by the raw calls below, and `cli apply-rules`
-twice. `cli verify` passed on every run's invoices and payments.
+configs, header-level unapply (first by the raw calls below, then by `cli
+unapply`, whose rerun found the rows already unapplied and sent nothing), and
+`cli apply-rules` three times. `cli verify` passed on every run's invoices and payments.
 
 - **Rows.** Every credit and payment application was a `CreditMemoInvApplication`
   / `PaymentLineInvoice` row (`Type` Applied, `HasBeenUnapplied` No); no
@@ -762,7 +763,8 @@ twice. `cli verify` passed on every run's invoices and payments.
   | `POST /services/data/v68.0/commerce/billing/payments/{PaymentId}/paymentlines/{PaymentLineInvoice Id}/actions/unapply`, body `{"comments": ...}` (the Line Level endpoint) | `{"id": <new row>, "unappliedDate": ...}` |
   | `POST /services/data/v68.0/commerce/invoicing/credit-memo-inv-applications/{CreditMemoInvApplication Id}/actions/unapply`, body `{}` or `{"description": ...}` | `{"errors": [], "id": <new row>, "success": true}` |
 
-  Synchronous and whole, as at Line Level. The original row keeps `Type`
+  `cli unapply` sends these calls for a Header Level run. Synchronous and
+  whole, as at Line Level. The original row keeps `Type`
   Applied and its `Amount`; `HasBeenUnapplied` goes No -> Yes and
   `UnappliedDate` is set (the payment row's `EffectiveImpactAmount` goes to
   0). A new row is added: `Type` Unapplied, the same positive `Amount`, on the
