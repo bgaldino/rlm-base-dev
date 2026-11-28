@@ -1338,7 +1338,8 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
     reference corpus. A fragment on a Markdown target must match one of its headings
     (GitHub slug rules, duplicates numbered) or an explicit name/id anchor. External
     URLs and private artifact targets are excluded; this is not a general Markdown
-    renderer/link crawler.
+    renderer/link crawler. The same pass flags list items with an unbalanced
+    code-span backtick (see ``_unbalanced_list_code_spans``).
     """
     from urllib.parse import unquote, urlsplit
 
@@ -1358,12 +1359,13 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
     reference = re.compile(r"^ {0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?" + destination, re.M)
     for path in sorted(sources):
         try:
-            text = _markdown_prose(path.read_text(encoding="utf-8"))
+            raw = path.read_text(encoding="utf-8")
+            text = _markdown_prose(raw)
         except (OSError, UnicodeError) as exc:
             failures.append(f"{rel(path, root)}: unreadable ({exc})")
             continue
         failures.extend(f"{rel(path, root)}:{n}: unbalanced backtick in a list item (unclosed code span)"
-                        for n in _unbalanced_list_code_spans(path.read_text(encoding="utf-8")))
+                        for n in _unbalanced_list_code_spans(raw))
         for match in [*_inline_link_matches(text, inline), *reference.finditer(text)]:
             raw_target = match[1][1:-1] if match[1].startswith("<") else match[1]
             target = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", raw_target)
@@ -1395,7 +1397,7 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
                 if fragment not in anchor_cache[resolved]:
                     failures.append(f"{rel(path, root)}: fragment '{fragment}' does not match the generated slug in {target} (repo requires lowercase)")
     return CheckResult("skill navigation links", not failures,
-                       "; ".join(failures) if failures else f"{checked} local link targets and their fragments resolve; {private} private artifact links excluded; external URLs not checked")
+                       "; ".join(failures) if failures else f"{checked} local link targets and their fragments resolve and no list item has an unbalanced code-span backtick; {private} private artifact links excluded; external URLs not checked")
 
 
 def run_baseline_checks(root: Path) -> list[CheckResult]:

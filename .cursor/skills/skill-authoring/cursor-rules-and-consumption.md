@@ -1,6 +1,6 @@
 # Cursor Rules for File-Pattern Injection and Testing Non-Cursor Consumption
 
-Moved from `SKILL.md`; text unchanged. How a Cursor rule points at a skill, and how to test that other tools consume it.
+Moved from `SKILL.md`; text unchanged except one link (the Discovery step's "constraints" now points at `SKILL.md#discovery-metadata`). How a Cursor rule points at a skill, and how to test that other tools consume it.
 
 ## Cursor Rules for File-Pattern Injection
 

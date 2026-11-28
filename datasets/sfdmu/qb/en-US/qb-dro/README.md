@@ -326,7 +326,7 @@ Excluding the standard `OwnerId`, these reference fields on the plan's objects a
 |---------------------------------|---------------------------|---------------------------------------------|---------------|
 | **FulfillmentStepDefinition**   | `AssignedToId`            | Group, User                                 | Yes (dynamic user) |
 | **FulfillmentStepDefinition**   | `ExecuteOnRuleId`         | ExpressionSet, Ruleset                      | No            |
-| **FulfillmentStepDefinition**   | `ResumeOnRuleId`          | ExpressionSet, Ruleset                      | Yes (as `ResumeOnRule.Name`) |
+| **FulfillmentStepDefinition**   | `ResumeOnRuleId`          | ExpressionSet, Ruleset                      | Yes (`ResumeOnRuleId`; the CSV column is `ResumeOnRule.Name`) [Repo: datasets/sfdmu/qb/en-US/qb-dro/export.json] [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentStepDefinition.csv] |
 | **FulfillmentTaskAssignmentRule** | `DestinationId`         | Group, User                                 | Yes           |
 | **FulfillmentTaskAssignmentRule** | `ConditionId`           | ExpressionSet, Ruleset                      | Yes           |
 | **ProductDecompEnrichmentRule** | `CalculationDefinitionId` | DecisionMatrixDefinition, ExpressionSet     | No            |
@@ -338,7 +338,7 @@ The table matches the 264 describe [Repo: scripts/erd/schema_diff/264-schema.jso
 - `ResumeOnRule.Name` is empty in every row of `FulfillmentStepDefinition.csv`, so no polymorphic target is resolved today [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentStepDefinition.csv].
 - `DestinationId` and `ConditionId` are in the query, but `FulfillmentTaskAssignmentRule.csv` has no rows [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentTaskAssignmentRule.csv].
 - `ProductDecompEnrichmentRule` has no CSV in the plan directory [Repo: datasets/sfdmu/qb/en-US/qb-dro].
-- Loading a populated polymorphic reference needs a polymorphic-aware lookup for the actual target type. That has not been tried in this plan [Open: populate `ResumeOnRule.Name` in a copy of the plan, load it and check the SFDMU log for the polymorphic lookup].
+- Loading a populated polymorphic reference needs a polymorphic-aware lookup for the actual target type. That has not been tried in this plan [Open: in a copy of the plan, change the query from `ResumeOnRuleId` to `ResumeOnRule.Name` to match the CSV header, populate that column, load it and check the SFDMU log for the polymorphic lookup].
 
 ### Fields not in the plan's queries
 

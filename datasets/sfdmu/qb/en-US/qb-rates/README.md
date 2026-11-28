@@ -403,7 +403,7 @@ This plan depends on the following having been loaded first:
 Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
 - **Polymorphic fields:** none other than the standard `OwnerId` (`Group`, `User`), which the plan does not load [Repo: scripts/erd/schema_diff/264-schema.json]. Every other reference field on the plan's objects is a single-target lookup.
-- **Self-referencing fields:** none.
+- **Self-referencing fields:** none [Repo: scripts/erd/schema_diff/264-schema.json].
 
 ### RateCard has no Status
 
