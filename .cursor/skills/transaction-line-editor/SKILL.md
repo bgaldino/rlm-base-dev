@@ -31,7 +31,7 @@ longer being enhanced" [Help: ind.qocal_customize_transaction_line_editor]. Help
 `docs/salesforce/264/help/articles/<article>.htm.md`. `[Dev guide: <article>]` is the sibling `dev-guide/` snapshot.
 `[Repo: <file>]` is this repository. `[Measured: <date>, 264, demo org]` is behaviour observed on a 264
 demo org; `[Measured: <date>, 264, scratch]` is a scratch org whose build history was not recorded; `[Measured: <date>, 264, fresh ent-sb0 scratch org]` on a scratch org freshly built from
-this repo with the `ent-sb0` shape; `[Measured: <date>, 264, ent-sb0 harness build]` on a scratch org built by the build harness on that shape. `[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` a mechanism read in source whose scope, path or consequence is not established, and `[Open: <the check that would settle it>]` a claim only a live org can settle.
+this repo with the `ent-sb0` shape; `[Measured: <date>, 264, ent-sb0 harness build]` on a scratch org built by the build harness on that shape. `[Platform behaviour, traced]` is a platform mechanism read in source, `[Platform behaviour, traced in part]` a mechanism read in source whose scope, path or consequence is not established, `[Core: <source>]` a mechanism read in core source or a Setup label read from an org, and `[Open: <the check that would settle it>]` a claim only a live org can settle.
 Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
 
 ## Quick Rules
@@ -163,10 +163,10 @@ patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` add
 Each check below runs in the quote UI.
 
 1. The run-time action cap (10 actions, 10 slots or 10 groups): the App Builder UI, stored names and
-   header adjustment name are measured in `page-configuration.md` section 4. [Open: configure at least 11 actions that apply to the quote across the groups of the STLE header, save, open a quote in a window 1033 px wide or more, and count the inline buttons against the More-menu entries]
+   header adjustment name are measured in `page-configuration.md` section 4. [Open: on a repo build, turn on the Revenue Setting *Add Estimated Taxes to Quotes and Orders* so Estimate Taxes applies, and configure the header with every picker action; set each group's visible count to the number of actions in it (a smaller count moves actions into a menu before the global cap); open a quote in group-edit mode in a window 1033 px wide or more; count the rendered buttons (leave out Expand All and Collapse All, which are links) against the More-menu entries. Import Lines, Generate Clauses and the insurance Reprice All did not render on a repo build and no feature that makes them apply is documented here, so if the rendered count stays at 10 or less the cap is not testable on that build, and the cap result stays open]
 2. Whether Reprice All validates configuration on 264. Help says it skips configuration, and its request shape
    is Force pricing with configuration skipped [Platform behaviour, traced]; the success toast read "The prices
-   were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. [Open: on a quote holding a bundle with a violated configuration rule, click Reprice All and read only whether the violated rule's message appears on the lines (the toast always says validated); use Refresh Prices on the same quote as the positive control]
+   were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. [Open: place a quote with a bundle by API with rules off, using a constraint rule that emits a message so the bundle is saved violating it (the configurator will not save a violated state, and its solver silently corrects many violations); read the line messages, the line quantities and line set, and the `ValidationResult` before; click Reprice All; read the same three again and whether the rule's message appears; then use the stale banner's Refresh link as the control, since Refresh Prices is not among the picker actions, and read them a third time]
 3. How renewal and cancellation lines display in the STLE (quantities, price columns, detail rows);
    only amendment lines were measured. [Open: open a renewal quote and a cancellation quote built from an asset in the STLE and read the quantity, price and detail columns]
 4. Whether bundle child lines can be moved with **Move Selected Items** (either editor), and whether
@@ -177,13 +177,13 @@ Each check below runs in the quote UI.
    the STLE's predefined and advanced filters include child lines
    (`ind.qocal_filter_line_items_with_standard_and_advanced_filters` doesn't say). [Open: group a bundle quote by each offered column in the TLE, and filter the STLE by a child-only value, then read where the child lines land]
 6. Whether a discount entered on a group row reaches bundle child lines in that group, and whether
-   a bundle's children can sit in a different group from their root. Group rows can carry Adjustment
+   a bundle's children can sit in a different group from their root (there is no drag-and-drop; Move Selected Items is the route). Group rows can carry Adjustment
    Type fields (`ind.qocal_adjustment_type_column`), and the group-ramp articles show a rep entering
    a discount on a group (`ind.qocal_basic_example_ramp_deals_for_groups`,
    `ind.qocal_ramp_deals_for_groups_transition`,
    `ind.qocal_ramp_schedule_with_trial_and_proration_segments`); the last says products added to a
    segment inherit its Discount Percent, which doesn't settle bundle children in a non-ramp group.
-   [Open: in a non-ramp group holding a bundle, enter a discount on the group row and read the child lines; then drag a child into another group]
+   [Open: on a scratch org, patch the quote page template so the display columns include a group discount field and the Adjustment Type column selects it, assemble and deploy; in a non-ramp group holding a bundle, enter a discount on the group row and read the child lines; then select a child, use Move Selected Items to put it in another group, and read it again]
 
 ## Examples
 

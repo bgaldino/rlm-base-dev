@@ -223,7 +223,7 @@ ordering, Shipped). Treat the position as the source's requirement and model it 
 - Inside a formula, round the operand instead, as step 2 of this pattern does.
 - A Rounding Values step at that position was built and ran on 2026-11-11, and manual discounts
   after it priced as expected ([`rounding-values.md`](rounding-values.md) → Rules and limits).
-  [Open: price a line whose net has a fractional cent going into the discount through the clone, and read the discounted net and the waterfall entry]
+  [Open: price a line whose net has a fractional cent going into the Manual Discount groups through a clone carrying the Rounding Values step before those groups (the overlay-shape clone has no such step), and read the discounted net and the waterfall entry; the control is the same line through the clone without the step]
 
 ## Overlay shape
 
@@ -415,7 +415,7 @@ ind.pricing_calculate_product_prices_using_price_adjustment_matrix.htm]. It need
 registered on the pricing recipe and refreshed after each band change, and each line must resolve to
 exactly one row unless Output Resolution is on
 ([`price-adjustment-matrix.md`](price-adjustment-matrix.md)). Make the bands non-overlapping.
-This route was not measured as a working rule here, because route (b) expressed the rule; the matrix build that applied nothing is described above. [Open: settle the matrix route as in the Open note above, then price lines in each band and confirm exactly one row resolves per line]
+This route was not measured as a working rule here; the matrix build that applied nothing is described above. [Open: test each candidate cause above in turn (the recipe mapping's output columns, a Number vs decimal term match, the decision table type), re-price a line after each change and read whether an adjustment appears; once one does, price lines in each band and confirm exactly one row resolves per line]
 
 ## Open questions
 
@@ -426,12 +426,12 @@ This route was not measured as a working rule here, because route (b) expressed 
   returns an error, but what the error looks like, was not measured. The condition logic does not
   short-circuit, so ordering does not keep criterion 2 from being evaluated; it is the unknown-value
   rule above that decides whether the null matters, on the legacy path; the compiled path may drop the row silently (path undetermined) [Platform behaviour, traced].
-  [Open: price a One Time line, alone and inside a mixed bundle, with and without criterion 11, and read the error or the skipped row] Until then keep criterion 11, placed before criterion 2.
+  [Open: through a clone with criterion 11 removed, price a One Time line alone and inside a mixed bundle, read the line error, `NetUnitPrice` and the waterfall, and compare with a run that has criterion 1 removed instead, to tell a dropped row from a non-match; a silent drop with no error and an unchanged price cannot be told from a non-match, so state that if it is what you see] Until then keep criterion 11, placed before criterion 2.
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the
   line editor writes when a rep adds a line by hand was not measured; check a real quote line
   before relying on one.
-- The amendment and renewal behavior (criterion 9) was not measured. [Open: renew with a +2% uplift one 48-month asset that took the 6% and one shorter asset renewed for 48 months, price the renewal lines through the clone, and read the net prices, whether the starting price includes the original 6%, and whether the second line gets no term discount (expected, inferred from the filters: no term discount on it; repeat with a contract price on the line, expected to end at the contract price without the uplift)]
+- The amendment and renewal behavior (criterion 9) was not measured. [Open: with Revenue Settings pointed at a clone carrying this element (note the old value to roll back), renew with a +2% uplift one 48-month asset that took the 6% and one shorter asset renewed for 48 months, and read the net prices, whether the starting price includes the original 6%, and whether the second line gets no term discount; then repeat with a contract price on the line]. Expected, inferred from the filters: the second line gets no term discount [inferred]; with a contract price it ends at the contract price without the uplift [inferred]
   On an as-is renewal the parent `NetUnitPrice` is null and the price sits on `QuoteLineDetail`
   ([`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md)), so
   read `NetUnitPrice` there, or on the lines of a headless response. Also
