@@ -1218,12 +1218,128 @@ def _inline_link_matches(text: str, destination: re.Pattern):
         index += 1
 
 
+def _markdown_anchors(text: str) -> set[str]:
+    """Fragments a Markdown file offers: GitHub heading slugs and explicit name/id anchors.
+
+    Slugs are lowercase and matched case-sensitively. That is a repo convention: links
+    must use the generated slug, so a miscased fragment is reported even though
+    GitHub may lowercase fragments on navigation. Known limits: headings inside
+    blockquotes or list items, setext headings, ``<hN id>`` ids and fences indented
+    four or more spaces inside lists are not recognized, so links to them are
+    reported as unresolved (use an explicit ``<a name>`` anchor instead).
+    """
+    anchors: set[str] = set()
+    seen: dict[str, int] = {}
+    fence = None
+    for line in text.splitlines():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            if fence is None:
+                fence = marker[1]
+            elif marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+                fence = None
+            continue
+        if fence:
+            continue
+        anchors.update(re.findall(r"""<a\s[^>]*?(?:name|id)=["']([^"']+)["']""", line))
+        heading = re.match(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line)
+        if heading:
+            label = re.sub(r"<[^>]+>", "", re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading[1]))
+            slug = re.sub(r"[^\w\- ]", "", re.sub(r"[`*]", "", label).lower()).replace(" ", "-")
+            count = seen.get(slug, 0)
+            seen[slug] = count + 1
+            anchors.add(slug if not count else f"{slug}-{count}")
+    return anchors
+
+
+def _has_unmatched_code_span(text: str) -> bool:
+    """True when a backtick run has no closing run of the same length (CommonMark).
+
+    Backslash escapes and HTML comments apply only outside code spans; inside a span
+    the text is literal. Whichever of a span or a comment starts first wins.
+    """
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and index + 1 < len(text) and text[index + 1] in "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~":
+            index += 2
+        elif text.startswith("<!--", index) and "-->" in text[index + 4:]:
+            index += 4 + text[index + 4:].index("-->") + 3
+        elif char == "`":
+            length = len(re.match(r"`+", text[index:])[0])
+            closer = next((m for m in re.finditer(r"`+", text[index + length:]) if len(m[0]) == length), None)
+            if closer is None:
+                return True
+            index += length + closer.end()
+        else:
+            index += 1
+    return False
+
+
+def _unbalanced_list_code_spans(text: str) -> list[int]:
+    """Line numbers of list items whose paragraph has an unmatched code-span backtick.
+
+    An unclosed code span in a list item swallows or splits what follows (a heading
+    meant as part of an inline-code label becomes live). The paragraph is the item line
+    plus following non-blank lines until a blank line, fence, heading, blockquote or
+    next list item. Backtick runs are matched by length and backslash escapes apply
+    only outside spans (CommonMark), so a span such as a lone backslash is balanced.
+    HTML comments outside spans are skipped; fenced blocks (also inside list items) are
+    skipped. Limits: a comment that spans a blank line or is unterminated is not
+    skipped, and nested list indentation is not modeled.
+    """
+    item = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+    stop = re.compile(r"^ {0,3}(?:#{1,6}[ \t]|>|(?:[-*+]|\d+[.)])\s)")
+    found: list[int] = []
+    fence = None
+    start = None
+    lines: list[str] = []
+    in_paragraph = False  # a non-item paragraph is open (only a bullet or "1." interrupts it)
+
+    def close() -> None:
+        nonlocal start
+        if start is not None and _has_unmatched_code_span("\n".join(lines)):
+            found.append(start)
+        start = None
+
+    for number, line in enumerate(text.splitlines(), 1):
+        marker = re.match(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})", line)
+        if marker:
+            close()
+            in_paragraph = False
+            if fence is None:
+                fence = marker[1]
+            elif marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+                fence = None
+            continue
+        if fence:
+            continue
+        if not line.strip():
+            close()
+            in_paragraph = False
+            continue
+        if start is not None and stop.match(line):
+            close()
+        if start is None and item.match(line) and (not in_paragraph or re.match(r"^\s*(?:[-*+]|1[.)])\s", line)):
+            start, lines = number, []
+            in_paragraph = False
+        elif start is None:
+            in_paragraph = True
+        if start is not None:
+            lines.append(line)
+    close()
+    return found
+
+
 def check_skill_navigation_links(root: Path) -> CheckResult:
     """Check local file targets in inline links and reference definitions.
 
     Scope is the public entry points plus canonical skill Markdown, not the whole
-    reference corpus. Fragments, external URLs and private artifact targets are
-    explicitly excluded; this is not a general Markdown renderer/link crawler.
+    reference corpus. A fragment on a Markdown target must match one of its headings
+    (GitHub slug rules, duplicates numbered) or an explicit name/id anchor. External
+    URLs and private artifact targets are excluded; this is not a general Markdown
+    renderer/link crawler. The same pass flags list items with an unbalanced
+    code-span backtick (see ``_unbalanced_list_code_spans``).
     """
     from urllib.parse import unquote, urlsplit
 
@@ -1231,6 +1347,7 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
     sources.update((root / SKILLS_ROOT).rglob("*.md"))
     failures = []
     checked = private = 0
+    anchor_cache: dict[Path, set[str]] = {}
     # Angle-bracket paths may contain spaces; bare paths allow balanced parentheses
     # one level deep. Optional titles are separate from the destination.
     destination = r"(<(?:\\[^\n]|[^<>\\\n])*?>|(?!<)(?:[^\s()\\]|\\.|\([^()\n]*\))+)"
@@ -1242,19 +1359,22 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
     reference = re.compile(r"^ {0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?" + destination, re.M)
     for path in sorted(sources):
         try:
-            text = _markdown_prose(path.read_text(encoding="utf-8"))
+            raw = path.read_text(encoding="utf-8")
+            text = _markdown_prose(raw)
         except (OSError, UnicodeError) as exc:
             failures.append(f"{rel(path, root)}: unreadable ({exc})")
             continue
+        failures.extend(f"{rel(path, root)}:{n}: unbalanced backtick in a list item (unclosed code span)"
+                        for n in _unbalanced_list_code_spans(raw))
         for match in [*_inline_link_matches(text, inline), *reference.finditer(text)]:
             raw_target = match[1][1:-1] if match[1].startswith("<") else match[1]
             target = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", raw_target)
             try:
                 parts = urlsplit(target)
-                if parts.scheme or parts.netloc or not parts.path:
+                if parts.scheme or parts.netloc or not (parts.path or parts.fragment):
                     continue
                 local = unquote(parts.path)
-                resolved = (root / local.lstrip("/") if local.startswith("/") else path.parent / local).resolve()
+                resolved = (root / local.lstrip("/") if local.startswith("/") else path.parent / local).resolve() if local else path.resolve()
             except (OSError, RuntimeError, ValueError) as exc:
                 failures.append(f"{rel(path, root)}: invalid link {target}: {exc}")
                 continue
@@ -1267,8 +1387,20 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
             checked += 1
             if not resolved.exists():
                 failures.append(f"{rel(path, root)}: missing local link target {target}")
+            elif parts.fragment and resolved.suffix == ".md" and resolved.is_file():
+                if resolved not in anchor_cache:
+                    try:
+                        anchor_cache[resolved] = _markdown_anchors(resolved.read_text(encoding="utf-8"))
+                    except (OSError, UnicodeError):
+                        anchor_cache[resolved] = set()
+                fragment = unquote(parts.fragment)
+                if fragment not in anchor_cache[resolved]:
+                    if fragment.lower() in anchor_cache[resolved]:
+                        failures.append(f"{rel(path, root)}: fragment '{fragment}' does not match the generated slug in {target} (repo requires lowercase)")
+                    else:
+                        failures.append(f"{rel(path, root)}: no heading or anchor '#{fragment}' exists in {target}")
     return CheckResult("skill navigation links", not failures,
-                       "; ".join(failures) if failures else f"{checked} local file targets resolve; {private} private artifact links excluded; fragments/external URLs not checked")
+                       "; ".join(failures) if failures else f"{checked} local link targets and their fragments resolve and no list item has an unbalanced code-span backtick; {private} private artifact links excluded; external URLs not checked")
 
 
 def run_baseline_checks(root: Path) -> list[CheckResult]:

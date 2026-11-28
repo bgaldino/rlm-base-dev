@@ -342,7 +342,7 @@ def _account_currency_map(
     SOQL fails with INVALID_FIELD; we cache that response so the second call
     on the same run doesn't re-probe. Multi-currency orgs require
     ``Invoice.currencyIsoCode`` on every ingest payload (verified live
-    2026-06-25 on rlm-base__jun17_1: missing field returns INVALID_API_INPUT
+    2026-06-25 on a 262 scratch org: missing field returns INVALID_API_INPUT
     "The currencyIsoCode is required in multi-currency organizations").
     """
     if not account_ids:
@@ -386,7 +386,7 @@ def _resolve_account_addresses(
 
     Used by the ingestion path: ``InvoiceLine.billingAddressId`` and
     ``InvoiceLine.shippingAddressId`` are both Required by the ingest API
-    (verified live 2026-06-25 on rlm-base__jun17_1: missing fields return
+    (verified live 2026-06-25 on a 262 scratch org: missing fields return
     INVALID_API_INPUT). The handler materialises both as
     ``InvoiceAddressGroup`` graph records and the line points at each by
     ``referenceId``. An Account with a partial address (e.g. no
@@ -429,7 +429,7 @@ def _resolve_default_contact_id(
     """Map Account.Id -> first Contact.Id for the given accounts.
 
     Used to populate ``Account.bill_to_contact_id``. The ingest API requires
-    ``Invoice.BillToContactId`` (verified live 2026-06-25 on rlm-base__jun17_1:
+    ``Invoice.BillToContactId`` (verified live 2026-06-25 on a 262 scratch org:
     a payload without the field is rejected with ``INVALID_API_INPUT: The
     BillToContactId field of the Invoice record is required``), and the dev
     guide marks it Required in the Invoice graph record table. We pick the
@@ -461,7 +461,7 @@ def resolve_taxable_tax_treatment(
     are accepted -- without a taxable treatment stamp the action falls back
     to the org's default treatment and rejects the payload with
     ``INVALID_API_INPUT`` when the default is non-taxable (verified live
-    2026-06-25 on ``rlm-base__jun17_1``).
+    2026-06-25 on a 262 scratch org).
 
     ``name`` pins a specific TaxTreatment (e.g. for a regional VAT demo);
     when ``None`` we return the most-recently-created Active row so the
@@ -502,7 +502,7 @@ def resolve_non_taxable_tax_treatment(client: SfRestClient) -> Optional[str]:
     the action otherwise resolves the org's default taxable policy and
     rejects with ``INVALID_API_INPUT: You can't specify a tax treatment with
     the isTaxable value as true when the invoice line doesn't have a related
-    InvoiceLineTax record`` (live-verified 2026-06-25 on rlm-base__jun17_1).
+    InvoiceLineTax record`` (live-verified 2026-06-25 on a 262 scratch org).
 
     ``TaxTreatment`` does not have an ``IsActive`` field; the active set is
     ``Status = 'Active'`` (verified via describe). Cached per org identity so

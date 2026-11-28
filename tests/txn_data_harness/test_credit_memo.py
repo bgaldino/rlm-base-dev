@@ -329,7 +329,7 @@ def _memo_only(status, rows=False, **fields):
     memo = verify_mod._id18("50g000000000077")
     data = {"CreditMemo": [{"Id": memo, "Status": status, "TotalAmountWithTax": 30,
                             "NetCreditsApplied": 0, "Balance": 30, "NetRefundsApplied": 0,
-                            **fields}],
+                            "SourceAction": None, "ReferenceEntityId": None, **fields}],
             "CreditMemoLine": [{"Id": "9yxLINE000000001AA", "CreditMemoId": memo}],
             "CreditMemoLineInvoiceLine": [], "CreditMemoInvApplication": []}
     if rows:
@@ -352,17 +352,30 @@ def test_a_memo_with_no_applications_is_checked_by_id(status):
     ("Draft", True, {}, "Status Draft with 1 application row(s)"),
     ("Pending", False, {}, "Status Pending with 0"),
     ("Voided", False, {}, "Status Voided"),
-    ("Posted", False, {"NetRefundsApplied": 5}, "NetRefundsApplied 5"),
+    # NetRefundsApplied is measured since todo 522 (test_refund.py).
 ])
 def test_an_unmeasured_memo_is_skipped(status, rows, fields, text):
     result = _memo_only(status, rows, **fields)
     assert result["status"] == "skip" and text in result["detail"]
 
 
-def test_a_memo_with_header_rows_is_skipped():
+def test_a_memo_with_header_rows_is_checked():
+    # Header Level measured (todo 524): the memo's header row nets like a line row.
     report = _verify(_load("header_level.json"), ["3tt0000000000H1AAI"])
     result = _memo_results(report)["50g000000000001AAA"]
-    assert result["status"] == "skip" and "1 header-level application row(s)" in result["detail"]
+    assert result["status"] == "pass" and result["detail"].endswith("0 = 100 - 100")
+
+
+def test_a_memo_with_rows_of_both_levels_is_skipped():
+    data = _load("line_level.json")
+    data["CreditMemoInvApplication"].append({
+        "Id": "0c0000000000099AAA", "InvoiceId": "3tt000000000002AAA",
+        "CreditMemoId": "50g000000000011AAA", "Amount": 0, "Type": "Applied",
+        "HasBeenUnapplied": "No", "AssociatedLineId": None})
+    report = _verify(data, ["3tt000000000002AAA", "3tt000000000003AAA"])
+    result = _memo_results(report)["50g000000000011AAA"]
+    assert result["status"] == "skip"
+    assert "1 line-level and 1 header-level application row(s)" in result["detail"]
 
 
 def test_cli_verify_takes_credit_memo_ids_alone(monkeypatch, capsys):
@@ -394,7 +407,9 @@ def _convert(data, *, converted=50, charge=50, total_converted=50, line_balance=
                         else invoice_balance))
     data["CreditMemo"].append({"Id": "50g000000000050AAA", "Status": "Posted",
                                "TotalAmountWithTax": 50, "NetCreditsApplied": 50,
-                               "Balance": 0, "NetRefundsApplied": 0})
+                               "Balance": 0, "NetRefundsApplied": 0,
+                               "SourceAction": "NegativeInvoiceLineConversion",
+                               "ReferenceEntityId": None})
     data["CreditMemoLine"].append({"Id": "9yx000000000050AAA",
                                    "CreditMemoId": "50g000000000050AAA"})
     data["CreditMemoLineInvoiceLine"].append({

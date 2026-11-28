@@ -1,0 +1,137 @@
+# Usage, Billing and Tax Errors
+
+Moved from `SKILL.md`; text unchanged. Runtime usage and consumption failures and billing/tax failures (steps 12-13). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+
+## Usage & Consumption Errors
+
+Procedure and rules: `.cursor/skills/usage-consumption/SKILL.md`. Object reference:
+`.cursor/skills/revenue-cloud-data-model/domains/usage.md`. Worked arithmetic:
+`docs/guides/qb-consumption-demo-scenarios.md`.
+
+### Rated usage reads ZERO and nothing reported an error
+
+The most common usage failure — and it is **silent**. Three causes, all ordering:
+
+1. **Usage was recorded after the period was orchestrated.** A `UsageSummary` at
+   `RatableSummaryComplete` / `LiableSummaryComplete` **never reopens**; journals
+   arriving later stay `Pending` forever.
+2. **The first orchestration pass on an account closes every past period EMPTY.**
+3. **Usage was booked into the CURRENT period.** It stays `InProgress` with buckets
+   untouched — which looks like "full discount, no drawdown".
+
+**Fix:** record usage into a **PAST** period *before* orchestrating it, then run
+orchestration **several times** (one pass does not settle it).
+
+```bash
+python scripts/qb_usage.py audit          # what config/entitlements exist
+python scripts/qb_usage.py orchestrate    # drive a pass
+python scripts/qb_usage.py report         # what actually rated
+```
+
+### Journals stay `Pending` on a commitment asset
+
+**Cause:** usage was uploaded against the **commitment** asset. A commitment is a
+rate modifier, not a consumption target.
+
+**Fix:** record against the **anchor** asset. If the commitment is being ignored
+entirely, check that a `UsageCmtAssetRelatedObj` row links them (`AssetId` =
+commitment, `RelatedObjectId` = anchor) — without it the commitment is inert.
+
+### `INVALID_INPUT: "This field must be empty when the product ... commitment usage model types"`
+
+**Cause:** a `ProductUsageResourcePolicy` on a **Commit / CommitmentQuantity /
+CommitmentSpend** product carries `RatingFrequencyPolicyId` or
+`UsageAggregationPolicyId`.
+
+**Fix:** commitment PURPs may carry **only** `UsageCommitmentPolicyId`. This is
+platform-enforced, not a preference.
+
+### A delete of usage records fails no matter what order you try
+
+**Cause:** the usage graph has **circular** delete constraints — there is no valid
+fixed order.
+
+**Fix:** use a **convergent loop** (attempt every object each round, stop when a
+round makes no progress) — `scripts/apex/clearUsageData.apex` org-wide, or
+`RLM_AccountUtilities` per account.
+
+⚠ **A savepoint hides your progress.** If the teardown runs inside a savepoint and
+rolls back on failure, every successful delete is undone and only the
+first-surfacing blocker is ever visible — you will "fix" it five times and see a
+different error each run.
+
+### A SOQL semi-join silently matches nothing
+
+**Cause:** the filtered field is **polymorphic** (e.g. `BindingObjectId`, which can
+point at Account / Asset / Contract / BindingObjectCustomExt). A semi-join against a
+polymorphic lookup does not resolve — it matches nothing **and reports success**.
+
+**Fix:** materialise the ids into a `Set<Id>` and bind that:
+
+```apex
+// BROKEN — silently matches nothing
+[SELECT Id FROM X WHERE BindingObjectId IN (SELECT Id FROM Asset WHERE ...)]
+// WORKS
+Set<Id> assetIds = new Map<Id, Asset>([SELECT Id FROM Asset WHERE ...]).keySet();
+[SELECT Id FROM X WHERE BindingObjectId IN :assetIds]
+```
+
+### Async rating/entitlement batch failed — find out why
+
+Batch failures do not surface in the flow result. Query the forensic objects:
+
+```bash
+# Per-record failures inside a batch job part. NOTE the field names:
+# ErrorDescription (not ErrorMessage) and Record (not RecordId).
+sf data query -q "SELECT Id, ErrorDescription, Record, RecordName, Status FROM BatchJobPartFailedRecord ORDER BY CreatedDate DESC LIMIT 20" --target-org <alias>
+
+# Entitlements that never finished processing.
+# TransactionUsageEntitlement has NO Status field — EntitlementProcessingStatus
+# is the only status, and its values are PENDING / PROCESSED.
+sf data query -q "SELECT Id, Name, UsageModelType, EntitlementProcessingStatus FROM TransactionUsageEntitlement WHERE EntitlementProcessingStatus = 'PENDING'" --target-org <alias>
+```
+
+⚠ Entitlements for `CommitmentQuantity` / `CommitmentSpend` products are **known to
+stay `PENDING`** — a platform issue, not a data defect. **Re-verified on a fresh 264 org
+(2026-08-14): still unfixed in 264.** `QB-QTY-CMT` and `QB-MTY-CMT` stay `PENDING` while
+`Anchor` and `Commit` assets reach `PROCESSED`. Use a `Commit` model type
+(e.g. `QB-CMT-TKN-FLAT`) instead — it processes correctly on both releases.
+
+---
+
+## Billing & Tax Errors
+
+### Active billing records can't be deleted
+
+**Cause:** Platform constraint — Active `BillingTreatment` and
+`BillingTreatmentItem` records can never be deleted.
+
+**Fix:** `deleteDraftBillingRecords.apex` only deletes Draft records. Active
+billing records must be deactivated before deletion (if the platform allows),
+or the org must be recreated.
+
+### Account Reset keeps posted invoices, debit memos or payments
+
+**Cause:** Delete Billing deletes invoices that are not Draft or Canceled only
+for a user with **Delete Invoice and Invoice Lines** (`BillingInvoiceSuperUser`,
+from `RLM_DeleteInvoices` in the `RLM_RCB` group). Payments are never deleted:
+Salesforce refuses to delete a processed payment. Posted and void debit memos
+are never deleted either: Salesforce refuses to delete them, even with that
+permission, and a posted one can be voided but not canceled.
+
+**Fix:** The reset's result screen lists what it kept and why. For invoices,
+assign `RLM_DeleteInvoices` to the user running the reset and run it again;
+invoices that are still processing need another run once they finish. Kept
+payments and posted or void debit memos are expected, not a failure.
+
+### BillingTreatment missing BillingPolicyId
+
+**Cause:** Data load ordering issue — BillingTreatment loaded before its
+parent BillingPolicy.
+
+**Fix:** Validate structure first:
+```bash
+cci task run validate_billing_structure --org beta
+```
+Then reload: delete billing data and re-run `insert_billing_data`.
+

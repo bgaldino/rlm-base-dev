@@ -23,7 +23,7 @@ Every product claim carries its source: `[Help: <article>]` (the 264 Help snapsh
 `docs/salesforce/264/help/articles/`), `[Dev guide: <article>]` (`docs/salesforce/264/dev-guide/articles/`),
 `[Repo: <file>]`, or `[Measured: <date>, 264]` (a live 264 build; `[Measured: <date>, 264, fresh ent-sb0 scratch org]`
 names the org: a newly built scratch org of the repo's `ent-sb0` shape; `[Measured: <date>, 264, existing org]` is an org built earlier, not evidence about fresh builds; `[Measured: <date>, 264, scratch]` is a scratch org whose build history was not recorded; `[Measured: <date>, 264, ent-sb0 harness build]` is a scratch org built by the build harness on the same shape; `[Measured: <date>, 264, org kind not recorded]` is a 264 org whose kind was not noted, so it is not evidence about fresh builds), `[Platform behaviour, traced]` (a platform mechanism read in source), `[Platform behaviour, traced in part]` (mechanism read in source, but scope, path or consequence not established), or `[inferred]` (a conclusion drawn from the cited evidence that no source states and no measurement shows). A claim only a live
-org could settle is marked **Open, needs live verification** or `[Open: <the check that would settle it>]`. Help article ids below
+org could settle is marked `[Open: <the check that would settle it>]`. Help article ids below
 drop the `.md` suffix of the snapshot file name.
 
 ## Quick Rules
@@ -189,8 +189,8 @@ general SFDMU behaviour, seen on a PCM plan):
 | # | Fact | What to do |
 |---|---|---|
 | a | On the measured PCM plan (the QuantumBit plan does not need it; see below), after the **first** SFDMU insert on a fresh org, classification attributes' `AttributeNameOverride` and `IsRequired` held the attribute definition's values rather than the plan's; a second, update pass applied the plan's values. [Measured: 2026-11, 264, org kind not recorded] Traced: an insert copies these from the attribute definition, an update does not. [Platform behaviour, traced] | Run the plan, run `scripts/check_classification_attrs.py` and follow `catalogs-and-loading.md` step 5 (one pass is enough for QuantumBit [Measured: 2026-11-23, 264, org kind not recorded]). Never extract an org before that check exits 0; the extract would bake the definition's values into the CSVs. |
-| b | A `Readonly` anchor reached through a `$$` composite lookup column, with no CSV for the anchor, left those lookups unresolved. [Measured: 2026-11, 264, org kind not recorded] Whether the lookup shape is the cause is open. Owned by `sfdmu-data-plans` -> *Where a plan's CSVs live*, with the open check; not restated here. | Keep that CSV with the `$$` column the children's lookup columns name. |
-| c | Repeating an object across object sets does not give pass 2 its own data unless the plan sets `useSeparatedCSVFiles: true`. [Measured: 2026-11, 264, org kind not recorded] Owned by `sfdmu-data-plans` -> *Where a plan's CSVs live*. | For fact (a)'s second pass, run the whole plan again: that is the measured fix. |
+| b | A `Readonly` anchor reached through a `$$` composite lookup column, with no CSV for the anchor, left those lookups unresolved. [Measured: 2026-11, 264, org kind not recorded] Whether the lookup shape is the cause is open. Owned by [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) -> *Where a plan's CSVs live*, with the open check; not restated here. | Keep that CSV with the `$$` column the children's lookup columns name. |
+| c | Repeating an object across object sets does not give pass 2 its own data unless the plan sets `useSeparatedCSVFiles: true`. [Measured: 2026-11, 264, org kind not recorded] Owned by [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) -> *Where a plan's CSVs live*. | For fact (a)'s second pass, run the whole plan again: that is the measured fix. |
 | d | A generated category code that collided across levels made a category its own parent. [Measured: 2026-11, 264, org kind not recorded] | Generate codes from the full path, and check uniqueness across every level and catalog the plan loads. |
 | e | A configurator test of a bundle must place the quote with configuration rules on. [Measured: 2026-11, 264, org kind not recorded] | See `constraint-models`. |
 
@@ -231,6 +231,11 @@ Read the one your decision needs:
 - [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs.
 - [`catalogs-and-loading.md`](catalogs-and-loading.md) — read when organizing catalogs and
   categories, coding them, using `Family`, or turning the model into a plan.
+- [`discovery-and-clone.md`](discovery-and-clone.md) — read when deciding how reps find products:
+  Product Discovery properties, Browse Catalogs prices and selling-model choice, uncategorized products,
+  indexed search and guided selection, qualification rules, recommendations, product deep clone.
+- [`commercial-patterns.md`](commercial-patterns.md) — read when a commercial rule has no single
+  setting: tier as attribute or products, temporary price, early-termination fee, one-time charges on renewal.
 
 ## Examples
 
@@ -311,10 +316,10 @@ configure one bundle in the configurator with rules on.
 
 ## Open questions
 
-The main open items marked **Open, needs live verification** or `[Open: ...]` in this skill and its sub-files; each sub-file keeps the full list of its own:
+The main open items marked `[Open: ...]` in this skill and its sub-files; each sub-file keeps the full list of its own:
 
-- **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes, which mixed root and child
-  shapes ramp deals support, and bundle-based adjustments under a new static bundle (parent selling model None).
+- **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes, and which unmeasured mixed root and child
+  shapes ramp deals support (Evergreen or One-Time root; Term root with One-Time or Evergreen children under Quantity Scale Method blank, Constant or UI-built Proportional, and nested bundles) through amend and cancel. Early renewal of those is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm].
   See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
 - **Static kits and locked configurable bundles.** Invoices and billing of each child, how a locked bundle's children
   amend and whether the lock holds on its renewal, a static kit child with several selling-model options, and which `bundlevalidation` messages block an order beyond a
@@ -324,7 +329,7 @@ The main open items marked **Open, needs live verification** or `[Open: ...]` in
   show, whether the step runs on the Place path, and whether the shipped `CERT007` rows price, order and renew
   correctly. See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md).
 - **The next release.** Re-run the measured results before relying on them there [Open: re-run the measured results on a scratch org of the next release and compare each].
-- **A `Readonly` anchor behind a `$$` lookup.** The open check and its owner are in `sfdmu-data-plans` ->
+- **A `Readonly` anchor behind a `$$` lookup.** The open check and its owner are in [`sfdmu-data-plans/csv-locations-and-remedies.md`](../sfdmu-data-plans/csv-locations-and-remedies.md#where-a-plans-csvs-live) ->
   *Where a plan's CSVs live*; until it runs, keep the CSV.
 - **Sort rules and the `language` parameter** with the gate or data translation on, and the Sort Settings tab
   location: see

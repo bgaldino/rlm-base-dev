@@ -102,7 +102,7 @@ payment balance to it. The manifest's `settlement` block (via `cli inspect`) giv
 level read from the org, the credit memo and payment ids, the application
 records, the amounts applied, and anything the platform applied at post.
 Contract: `scripts/txn_data_harness/docs/contracts-billing-settlement.md`
-(Line Level live-verified on 264; Header Level not).
+(Line Level and Header Level live-verified on 264).
 
 ### 4. Volume + concurrency
 
@@ -246,11 +246,18 @@ python -m scripts.txn_data_harness.cli prune --older-than 7d --yes     # delete
 ### Verifying billing balances
 
 `verify` is read-only. It checks, by id, that each invoice, invoice line,
-payment and credit memo balance agrees with its payment and credit applications, and that the
-applications are all at one level (line or header). Ids may be 15 or 18
+payment and credit memo balance agrees with its payment and credit applications, that the
+applications are all at one level (line or header), that a written-off
+invoice matches its write-off memo
+([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)), and that
+refunds agree with the payments and memos they were applied to
+([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)).
+With `--payment-schedule-ids` it also checks those payment schedules' totals
+against their items
+([Payment schedule for an invoice](quote-to-cash-runbook.md#payment-schedule-for-an-invoice)). Ids may be 15 or 18
 characters. It exits 1 if any check fails, and 2 if the input or a
 Salesforce request is bad. Balance checks run only on what was measured (a
-Line Level allow-list); anything outside it is skipped with a reason, and a
+Line Level and Header Level allow-list); anything outside it is skipped with a reason, and a
 run where every balance check skipped still exits 0, so read the counts on the
 last line (`RESULT: pass (N checked, M skipped)`) or `checked` and `skipped`
 under `--json`. `--latest` reads only the newest manifest; after a
@@ -353,13 +360,19 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
 - **BillingSchedules** — "insufficient access rights on object id"; system-managed.
 - **Settlement records** — payments, credit memos and their application records
   from `credit_applied` / `payment_applied`. `cli unapply` reverses a run's
-  applications at Line Level (see the
+  applications (see the
   [Quote-to-Cash Runbook](quote-to-cash-runbook.md#undo-the-settlement)); no
   delete, void or cancel path was probed. An unapplied or over-paid amount stays
   on the payment or memo and may be applied to the account's next posted invoice,
   or by `cli apply-rules` ([Apply by the rules](quote-to-cash-runbook.md#apply-by-the-rules)).
   The same holds for memos from `cli credit-memo` and from negative-line
   conversion ([Credit with a standalone credit memo](quote-to-cash-runbook.md#credit-with-a-standalone-credit-memo)).
+  A write-off from `cli write-off` is final for its credit: its rows cannot be
+  unapplied ([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)).
+  A refund from `cli refund` stays once applied; the harness does not unapply it
+  ([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)).
+  Each `cli invoice-run` leaves an invoice scheduler, which cannot be deleted
+  ([Run an invoice scheduler for one account](quote-to-cash-runbook.md#run-an-invoice-scheduler-for-one-account)).
 
 ## Troubleshooting
 

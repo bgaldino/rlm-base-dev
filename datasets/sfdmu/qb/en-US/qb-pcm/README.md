@@ -4,7 +4,7 @@ SFDMU data plan for QuantumBit (QB) Product Catalog Management (PCM). Creates th
 
 > **Product images live here (todo 336).** `Product2.csv` carries each product's `DisplayUrl`. A separate qb-product-images plan used to set them after this one, so any reload of this plan alone blanked 155 images; it is retired and its URLs are in this CSV. 'QuantumBit - OmniRack DC42 Series' (`PROD-455868158`) now uses `/resource/powerswerve` (todo 409); an org built before that change keeps the missing `/resource/omniserver` until it gets the one-record `DisplayUrl` update in [product-catalog-modeling → Product images](../../../../../.cursor/skills/product-catalog-modeling/selling-models-and-lifecycle.md#product-images).
 
-> **A load that fails partway needs cleanup, not just a reload (todo 330).** When a parent row is rejected, SFDMU still inserts the children that look it up, with that lookup blank. Several lookups in this plan are create-only, so a reload can't set them: `ProductAttributeDefinition` and `ProductClassificationAttr` `AttributeCategoryId`, `ProductRelatedComponent` `ChildProductId` and `ParentSellingModelId`, and `ProductSellingModelOption` `ProrationPolicyId` (the full list is in the sfdmu-data-plans skill, *Reloading a Plan Into a Live Org*). Fix the cause, delete the children that run inserted with the lookup blank where the CSV has a value, then reload. Check the result with `scripts/sfdmu_product_view.py`.
+> **A load that fails partway needs cleanup, not just a reload (todo 330).** When a parent row is rejected, SFDMU still inserts the children that look it up, with that lookup blank. Several lookups in this plan are create-only, so a reload can't set them: `ProductAttributeDefinition` and `ProductClassificationAttr` `AttributeCategoryId`, `ProductRelatedComponent` `ChildProductId` and `ParentSellingModelId`, and `ProductSellingModelOption` `ProrationPolicyId` (the full list is in the sfdmu-data-plans skill, [*Reloading a Plan Into a Live Org*](../../../../../.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)). Fix the cause, delete the children that run inserted with the lookup blank where the CSV has a value, then reload. Check the result with `scripts/sfdmu_product_view.py`.
 
 - **Unit-of-measure classes load Draft** (the platform creates a class only in Draft), and the declaration has `skipExistingRecords: true`. `activate_rating_records` (in `prepare_rating`) activates them; without the skip, a later reload of this plan sent `Status=Draft` and reverted the active classes (measured on qb/ja). The cost is that a correction to an existing class's other fields doesn't land on a reload of this plan; qb-rating's pass 2 corrects the classes it carries.
 
@@ -120,7 +120,7 @@ with a `features` array (every `orgs/*.json` and `orgs/internal/*.json`,
 plus `config/project-scratch-def.json` — **not** `orgs/tfid/*.json`, which
 are template pointers with no `features` array; see below) sets
 `MaxBundleDepth:5` so this bundle loads in full; see
-`.cursor/skills/troubleshooting/SKILL.md` → **SFDMU Data Loading Errors** for
+`.cursor/skills/troubleshooting/data-and-deploy-errors.md` → **SFDMU Data Loading Errors** for
 the failure mode and live-verification evidence if it loads short on an org
 not provisioned from this repo. A build from a `tso`/`pde` TFID template is
 **not** covered by this mechanism — whether that template's source org

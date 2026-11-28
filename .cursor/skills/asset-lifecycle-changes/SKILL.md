@@ -147,6 +147,9 @@ activate. Check:
 [change-policy-mapping.md](change-policy-mapping.md) has the volume-band question this
 raises.
 
+Modeling patterns that depend on these behaviours (tier as attribute or products, a temporary price
+with a booked revert, an early-termination fee): [commercial-patterns.md](../product-catalog-modeling/commercial-patterns.md).
+
 **"Cancel the support add-on but keep the device."** If the add-on is a bundle component,
 cancelling it alone is refused, but an amendment of the bundle that sets the add-on's line
 to −n removes it. That was measured on a Term Defined add-on, with a 0 state period and a

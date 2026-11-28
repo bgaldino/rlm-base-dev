@@ -186,6 +186,7 @@ private with sharing class RLM_ARC_AssetValidatorTest {
         Assert.areEqual(new List<Id>(), res.expiredAssetIds, 'Expired id list is empty, not null');
         Assert.areEqual(new List<Id>(), res.derivedPriceAssetIds, 'Derived-price id list is empty, not null');
         Assert.areEqual(new List<Asset>(), res.blockedAssets, 'No blocked assets to display, and the list is not null');
+        Assert.areEqual(0, res.hiddenBlockedAssetCount, 'Nothing hidden when nothing blocks');
         Assert.isNull(res.swapBlockedMessage, 'Swap is allowed');
         Assert.isNull(res.transferBlockedMessage, 'Transfer is allowed');
         Assert.isNull(res.rollbackBlockedMessage, 'Rollback is allowed');
@@ -267,6 +268,51 @@ private with sharing class RLM_ARC_AssetValidatorTest {
     // ─── Usage-based ────────────────────────────────────────────────────
 
     @IsTest
+    static void usageBlockerIsCountedHiddenWhenUserCannotReadAsset() {
+        Asset usage = assetNamed(USAGE_ASSET);
+        // Derived-price blocks swap only, so the hidden count differs per action: swap 2,
+        // transfer and rollback 1. A single union for every action would fail here.
+        Asset derived = createDerivedPriceAsset('RLM ARC Hidden Derived Product', 'RLM ARC Hidden Derived Asset', false);
+        Profile p = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
+        String uname = 'arcmin' + System.currentTimeMillis() + '@example.com';
+        User u = new User(
+            Alias = 'arcmin', Email = uname, Username = uname, LastName = 'ArcMin',
+            ProfileId = p.Id, TimeZoneSidKey = 'GMT', LocaleSidKey = 'en_US',
+            EmailEncodingKey = 'UTF-8', LanguageLocaleKey = 'en_US'
+        );
+        insert u;
+
+        RLM_ARC_AssetValidator.Result res;
+        Test.startTest();
+        System.runAs(u) {
+            res = validateOne(new List<Id>{ usage.Id, derived.Id });
+        }
+        Test.stopTest();
+
+        Assert.isTrue(res.hasUsageBasedAssets, 'Validation reads in system mode, so the usage blocker is still found');
+        Assert.isTrue(res.hasDerivedPriceAssets, 'Validation reads in system mode, so the derived-price blocker is still found');
+        Assert.areEqual(new List<Asset>(), res.blockedAssets, 'No names or dates are returned to a user without Asset read');
+        Assert.areEqual(2, res.hiddenBlockedAssetCount, 'Both blockers are counted as hidden; no QueryException escapes');
+        String hiddenTwo = ' 2 of these are assets you do not have access to.';
+        String hiddenOne = ' 1 of these are assets you do not have access to.';
+        Assert.areEqual(
+            expectedMessage('usage-based (1), derived-price (1)', 'swap, upgrade, or downgrade') + hiddenTwo,
+            res.swapBlockedMessage,
+            'Swap counts the usage and derived-price blockers as hidden'
+        );
+        Assert.areEqual(
+            expectedMessage('usage-based (1)', 'transfer') + hiddenOne,
+            res.transferBlockedMessage,
+            'Transfer counts only the usage blocker; derived price does not block transfer'
+        );
+        Assert.areEqual(
+            expectedMessage('usage-based (1)', 'rollback') + hiddenOne,
+            res.rollbackBlockedMessage,
+            'Rollback counts only the usage blocker; derived price does not block rollback'
+        );
+    }
+
+    @IsTest
     static void usageBasedAssetBlocksSwapTransferAndRollback() {
         Asset usage = assetNamed(USAGE_ASSET);
 
@@ -297,6 +343,10 @@ private with sharing class RLM_ARC_AssetValidatorTest {
         );
 
         Assert.areEqual(1, res.blockedAssets.size(), 'The blocked asset is returned for the datatable');
+        // A record-sharing-hidden blocker is not built here: it depends on the org-wide default,
+        // which a test cannot set [Inferred: not measured for Asset]. The hidden path is
+        // covered by usageBlockerIsCountedHiddenWhenUserCannotReadAsset.
+        Assert.areEqual(0, res.hiddenBlockedAssetCount, 'Every blocker is visible to the admin, so none is hidden');
         Asset blocked = res.blockedAssets[0];
         Assert.areEqual(usage.Id, blocked.Id, 'The blocked asset is the usage-based one');
         Assert.areEqual(USAGE_ASSET, blocked.Name, 'Asset name is queried for display');

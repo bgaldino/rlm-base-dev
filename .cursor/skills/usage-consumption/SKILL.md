@@ -77,7 +77,7 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
   commitment product's PURP
 - **DO NOT** re-run `qb-rates` / `qb-pricing` into an org that already has usage
   assets (`qb-rating` and `qb-rating-entitlements` match existing rows and delete
-  nothing, so they're safe to reload) — see `sfdmu-data-plans/SKILL.md` → *Reloading a Plan Into a Live
+  nothing, so they're safe to reload) — see `sfdmu-data-plans/reload-and-status-objects.md` → *Reloading a Plan Into a Live
   Org*. Load new products surgically instead
 - **DO NOT** infer runtime behaviour from a field description in the dev-guide or
   help snapshot — neither documents drawdown ordering or interaction. Establish it
@@ -171,7 +171,7 @@ moment it starts. See `docs/guides/usage-consumption-runbook.md` → *Step 3* fo
 measured timings.
 
 Watch for batch failures rather than assuming success —
-`troubleshooting/SKILL.md` → *Async rating/entitlement batch failed*.
+`troubleshooting/usage-and-billing-errors.md` → *Async rating/entitlement batch failed*.
 
 ### 4. Verify — [verification.md](verification.md)
 

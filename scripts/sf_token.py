@@ -11,8 +11,8 @@ gone. (CumulusCI 4.10.1, the project's minimum, has the same fallback for its ow
 token reads, so nothing in the supported setup needs the variable.)
 
 A real token starts with the org's ``00D`` Id prefix. Matching that, rather than
-the placeholder wording, keeps the check stable if sf changes its text. The same
-rule is in ``robot/rlm-base/resources/SalesforceAPI.py``.
+the placeholder wording, keeps the check stable if sf changes its text. This is
+the only copy of the rule: ``robot/rlm-base/resources/SalesforceAPI.py`` imports it.
 
 The token is never logged, printed, or put in an exception message, and a JSON
 decode error from a command whose stdout may hold the token is never chained.
@@ -25,8 +25,11 @@ Stdlib only, so any script can import it after putting ``scripts/`` on
 """
 
 import json
+import logging
 import subprocess
 from typing import Tuple
+
+_logger = logging.getLogger(__name__)
 
 _REAL_TOKEN_PREFIX = "00D"
 DEFAULT_TIMEOUT = 60
@@ -95,6 +98,10 @@ def org_auth(alias: str, timeout: int = DEFAULT_TIMEOUT) -> Tuple[str, str]:
         raise SfTokenError(f"sf org display did not return instanceUrl for org '{alias}'.")
     token = info.get("accessToken")
     if not looks_like_a_real_token(token):
+        _logger.info(
+            "sf org display returned a redacted or missing accessToken; "
+            "falling back to sf org auth show-access-token"
+        )
         token = _run_json(
             ["org", "auth", "show-access-token", "--target-org", alias], alias, timeout,
             credential=True,

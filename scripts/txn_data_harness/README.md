@@ -16,7 +16,7 @@ applied to it), driven by a scenario `settlement:` block. The org's Credit,
 Payment and Refund Application Level is read once by the payment stage and
 decides whether the payment is applied to invoice lines (Line Level) or the
 invoice (Header Level); the credit stage needs no level.
-Line Level is live-verified on 264; Header Level is not. Contract:
+Both levels are live-verified on 264. Contract:
 [`docs/contracts-billing-settlement.md`](docs/contracts-billing-settlement.md);
 examples: [`scenarios/sales_txn_quote/17-settlement.yaml`](scenarios/sales_txn_quote/17-settlement.yaml),
 [`scenarios/invoice_ingestion/17-settlement.yaml`](scenarios/invoice_ingestion/17-settlement.yaml).
@@ -97,7 +97,7 @@ python -m scripts.txn_data_harness.generate --org <your-sf-alias> --config scrip
 
 The `generate` module is the single-command entry point. The subcommand CLI in
 `cli.py` exposes the same run behavior plus `plan`, `inspect`, `step`, `report`,
-`verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo` and `prune` commands for humans and AI agents that need smaller composable
+`verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule` and `prune` commands for humans and AI agents that need smaller composable
 actions:
 
 ```bash
@@ -110,6 +110,10 @@ python -m scripts.txn_data_harness.cli quote-to-cash --org <your-sf-alias>  # on
 python -m scripts.txn_data_harness.cli unapply --org <your-sf-alias> --manifest <run-id>  # reverse a run's payment and credit applications
 python -m scripts.txn_data_harness.cli apply-rules --org <your-sf-alias> --account "<account-name>"  # apply the account's open balances by the Billing Settings rules (writes records)
 python -m scripts.txn_data_harness.cli credit-memo --org <your-sf-alias> --invoice <invoice-id> --amount 25  # standalone credit memo: generate Draft, post, apply to the invoice, verify (writes records)
+python -m scripts.txn_data_harness.cli write-off --org <your-sf-alias> --invoice <invoice-id>  # write off a Posted invoice's open balance, then verify (writes records)
+python -m scripts.txn_data_harness.cli refund --org <your-sf-alias> --payment <payment-id>  # refund a payment's open balance without a gateway, then verify (writes records; --credit-memo for a memo)
+python -m scripts.txn_data_harness.cli invoice-run --org <your-sf-alias> --account "<account-name>"  # run an invoice scheduler now for one account, then verify (writes records; --post for Posted)
+python -m scripts.txn_data_harness.cli payment-schedule --org <your-sf-alias> --invoice <invoice-id>  # give a Posted invoice a payment schedule (or check its own), then verify (writes records)
 python -m scripts.txn_data_harness.cli prune --older-than 7d          # dry run; --yes to delete
 ```
 
@@ -370,7 +374,7 @@ Deletability to assume:
   rights on object id").
 - **Payments, credit memos and their application records** (settlement
   stages) — no delete, void or cancel path is probed; `cli unapply` reverses a
-  run's applications (Line Level), which leaves the payment and memo with open
+  run's applications, which leaves the payment and memo with open
   balances.
   An over-payment's unapplied rest stays on the payment and the account's next
   invoice posted through the post action may absorb it.
@@ -401,9 +405,6 @@ a fresh batch with a new run id (by design).
   org **admin** — that is the assumed invoker. The minimal PSL/PS for a
   non-admin/integration user is out of scope and intentionally not specified
   here.
-- **Settlement: Header Level not live-verified.** The settlement stages were
-  verified at Line Level only; the Header Level branch follows the developer
-  guide. Open items: `docs/followups.md` → *Billing settlement*.
 - **Standalone credit memo: measured on a one-line invoice at Line Level.**
   `cli credit-memo` applies the memo to the invoice by its id; how the platform
   spreads it over several lines, and Header Level, were not measured (verify
@@ -415,6 +416,31 @@ a fresh batch with a new run id (by design).
   them when Billing Settings has the conversion on (as this repo's billing
   build does); the harness does not wrap the convert action, and `cli verify`
   checks only a negative line converted whole with no tax part.
+- **Write-off: measured at Line Level; needs a reason code value.** `cli
+  write-off` needs a value of the Credit Memo Reason Code picklist (default
+  "Bad Debt"). A build with `collections` on (the default) ships "Bad Debt" in
+  the `CreditMemoReasonCode` standard value set; an org built earlier, or
+  without collections, has the picklist empty: add the value in Setup or deploy
+  that value set. It writes off the whole open
+  balance (the platform offers no partial amount). A payment unapplied after a
+  write-off reopens the invoice, and a second write-off then succeeds;
+  `cli verify` skips an invoice with two write-off memos. Header Level was not
+  measured: there the write-off check skips, so `cli write-off` exits 1.
+- **Refunds: no gateway, measured at Line Level.** `cli refund` records an
+  External refund and applies it; it never calls a payment gateway, so no money
+  moves (gateway refunds, including the repo's Refund button, need a
+  `PaymentGateway`). A credit memo refund runs at Line Level only (Header Level
+  was not measured). A refund left open by a failed apply is named in the
+  output, not retried; with nothing applied it can be set to Canceled.
+  `cli verify` checks a refund row unapplied by its measured Unapplied pair,
+  but the harness does not unapply refunds.
+- **Invoice runs and payment schedules: no payment run.** `cli invoice-run`
+  creates a billing batch scheduler per call, which can't be deleted; it creates
+  none when the account has nothing to invoice. `cli payment-schedule` leaves the
+  item Draft and no payment batch is run: an item needs a saved payment method,
+  and so a payment gateway, before a run will process it (pack 255). It does not
+  cancel an invoice's automatic schedule to make another. Measured at Line Level
+  only.
 - **Composite batching intentionally skipped.** The lifecycle is async-poll-bound,
   not request-bound, so Composite would save negligible wall-clock;
   scenario-level concurrency is the real win. See `CONTRACTS.md` for the
@@ -424,7 +450,7 @@ a fresh batch with a new run id (by design).
 
 ```text
 scripts/txn_data_harness/
-  cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/prune
+  cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/write-off/refund/invoice-run/payment-schedule/prune
   generate.py          # CLI entry: argparse, spec resolution, concurrency loop
   auth.py              # SfRestClient: transport-agnostic REST (requests | cli)
   discovery.py         # org introspection: accounts, products, pricebook, legal entity

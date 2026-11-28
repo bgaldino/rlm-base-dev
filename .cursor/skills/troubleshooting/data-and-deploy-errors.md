@@ -1,0 +1,119 @@
+# Data Load and Metadata Deploy Errors
+
+Moved from `SKILL.md`; text unchanged. SFDMU data-load failures and metadata deploy failures (steps 5, 8-9, 11). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+
+## SFDMU Data Loading Errors
+
+### Load fails with non-zero exit code
+
+Check the SFDMU stdout for the specific object and error. Common causes:
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `has no mandatory external Id field definition` | All-multi-hop externalId (v5 Bug 1) | **Fixed at the 5.6.4+ floor** — should not occur; if it does, verify the plugin is ≥5.6.4 (`validate_setup`) |
+| Invalid SOQL generated | 2-hop traversal column in Upsert (v5 Bug 2) | **Fixed in 5.6.3** — should not occur on the 5.6.4+ floor; verify the plugin version |
+| Duplicates on every run | Relationship-traversal externalId in Upsert (v5 Bug 3) | **Fixed in 5.6.4** — Upsert matches on the floor; verify the plugin version. (Do NOT switch to `Insert`+`deleteOldData` citing this bug.) |
+| `REQUIRED_FIELD_MISSING` | Parent records not loaded yet | Check plan dependency order (PCM before pricing/billing) |
+| `DUPLICATE_VALUE` | Composite key mismatch | Verify `$$` column in CSV matches `externalId` fields |
+
+### Load task fails: "SFDMU reported success, but Salesforce rejected N row(s)"
+
+**Cause:** `LoadSFDMUData` read the plan's `target/*_target.csv` files after an exit-0
+run and found rows whose `Errors` value is neither `#N/A` nor empty. SFDMU's own log said
+`Inserted N` — that counts rows attempted, not created. The message names each
+object, operation, the rejected-row count, the target file and the first errors.
+
+**Fix:** Treat it as the load error it is — the platform message is in the target
+file's `Errors` column (common ones are in the table above). Only if the rejection is
+understood and harmless, add it to the task's `ignore_row_errors_for` as
+`Object: "expected error substring"` with a comment saying why: those rows are then
+logged as a warning, while a different error or any other object still fails. `fail_on_row_errors: false` turns the whole check into a warning.
+
+### Idempotency test fails (record count increased)
+
+(It also fails, before comparing counts, on rejected rows other than the task's
+`ignore_row_errors_for`, and on a rejected insert in the second load: a rerun whose inserts
+are rejected instead of matched leaves the counts flat and would otherwise read as
+idempotent. The one exception is a listed insert rejection that the same target file already had
+on the first load, at least as many times, such as qb-pcm's ProrationPolicy duplicating the platform default on
+every load; that row never inserts, so it can't hide a missed match. A rejected update
+can't create a record, so a known update rejection is tolerated on both loads.)
+
+**Cause:** Missing or mismatched `$$` composite key column in the CSV. The
+second load inserts instead of matching.
+
+**Fix:** Verify that `$$` column header in CSV matches the `externalId`
+fields exactly (e.g., `externalId: "Field1;Field2"` → CSV header
+`$$Field1$Field2`). Run `python scripts/validate_sfdmu_v5_datasets.py` to
+check all plans.
+
+### Dynamic `AssignedTo` user lookup fails
+
+**Cause:** `dynamic_assigned_to_user: true` queries the org for a user, but
+the org auth is token-only (no username).
+
+**Fix:** Use `cci org connect` instead of JWT-only auth, or set the username
+in the org config.
+
+### `ProductRelatedComponent` rows fail: "bundle or set levels would exceed 3"
+
+**Cause:** The `qb-pcm` plan's deepest bundle (**QuantumBit - OmniRack DC42
+Series**, `PROD-455868158`) nests 6 products across 5 component links —
+`PROD-455868158` → `PROD-1008704562` → `PROD-356310368` → `PROD-1472536093`
+→ `PROD-384361183` → `PROD-1956857281` — but a fresh scratch org defaults the
+PCM `MaxBundleDepth` org value to 3. SFDMU reports each failing row and the
+build carries on, so the load finishes "successfully" with the deep bundle
+cut off at level 3 and nothing else in the log calling it out [Measured: before the
+fix below, scratch; PR #516]. The default of 3 is measured; where it comes from was not
+traced.
+
+**Fix:** Every scratch org definition with a `features` array
+(`orgs/*.json`, `orgs/internal/*.json`, `config/project-scratch-def.json`)
+carries `MaxBundleDepth:5` (the highest value used here; the platform ceiling was not
+traced). Live-verified
+in [PR #516](https://github.com/bgaldino/rlm-base-dev/pull/516): a fresh
+scratch org built from an updated shape loaded all 234/234
+`ProductRelatedComponent` rows with no depth error in the log. If you hit
+this on an org *not* built from one of those files — a hand-rolled scratch
+def, an org shape/sandbox outside this repo's provisioning, **or a
+`tso`/`pde` build from an `orgs/tfid/*.json` template** (those are template
+pointers only, with no `features` array, so this fix does not reach them;
+whether the template's source org has `MaxBundleDepth` raised is a separate,
+unverified question) — add the same feature value where a `features` array
+exists, or raise the org value directly where it doesn't. Scratch orgs
+otherwise default to depth 3, and this org value has no Setup UI or Metadata
+API surface found to raise after the fact, so a persistent org without it
+probably needs a Salesforce Support case rather than a repo change [inferred].
+
+---
+
+## Metadata Deploy Errors
+
+### Deploy fails with component errors
+
+Check the deploy result for specific component names. Common causes:
+
+| Component Type | Likely Cause | Fix |
+|---------------|-------------|-----|
+| FlexiPage | References object/field not yet deployed | Ensure the referenced metadata is in `force-app/` or deployed in an earlier step |
+| Layout | References field that doesn't exist | Add the field to the pre-deploy bundle |
+| Profile | Contains `layoutAssignment` in `force-app/` | **Never** add layout assignments to `force-app/` profiles — use `templates/profiles/` |
+| ExpressionSet | `__ATTRIBUTEPasID__` not replaced | XPath transform query failed — check `PriceAdjustmentSchedule` records exist |
+
+### Deploy timeout (600s for UX, 300s for stamp)
+
+**Cause:** Slow org response or large deploy payload.
+
+**Fix:** Retry. If persistent, check org health and reduce deploy size by
+using `metadata_type` or `metadata_name` options on `assemble_and_deploy_ux`.
+
+### Source tracking corruption
+
+**Symptom:** Deploy succeeds but `sf project deploy` complains about
+conflicts on subsequent runs.
+
+**Fix:**
+```bash
+rm -rf .sf/orgs/<org-id>/localSourceTracking
+```
+

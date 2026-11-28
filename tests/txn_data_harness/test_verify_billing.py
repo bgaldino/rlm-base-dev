@@ -137,40 +137,58 @@ def test_line_level_fixture_passes_every_check():
     assert set(report["payment_ids"]) == {"0aQ000000000001EAA", "0aQ000000000002EAA"}
 
 
-def test_header_level_fixture_skips_every_balance_check():
-    # Header Level was never measured: only application_level runs on header evidence.
+def test_header_level_fixture_passes_every_check():
+    # Measured at Header Level (todo 524): the invoice and payment balances run against
+    # the header rows; the lines carry no settlement, so their check skips.
     report = _header()
     assert report["failed_checks"] == [], report["failed_checks"]
     assert (report["level"], report["level_source"]) == ("header", "records")
     by_key = {(r["check"], r["subject"][:18]): r for r in report["checks"]}
     assert by_key[("application_level", "3tt0000000000H1AAI")]["status"] == "pass"
-    for check in ("invoice_balance", "invoice_line_balance"):
-        assert by_key[(check, "3tt0000000000H1AAI")]["status"] == "skip", check
-    assert "includes header level" in by_key[("invoice_balance", "3tt0000000000H1AAI")]["detail"]
-    payment = by_key[("payment_balance", "0aQ0000000000H1EAI")]
-    assert payment["status"] == "skip" and "2 header-level application row(s)" in payment["detail"]
-    # INVH2 is unpaid (no rows, no SettlementLevel): its invoice balance still runs.
+    assert by_key[("invoice_balance", "3tt0000000000H1AAI")]["detail"] == (
+        "700 = 1100 - 100 - 300")
+    line = by_key[("invoice_line_balance", "3tt0000000000H1AAI")]
+    assert line["status"] == "skip" and "does not roll applications" in line["detail"]
+    # The payment's row on an invoice outside the set counts: 500 = 300 + 200.
+    assert by_key[("payment_balance", "0aQ0000000000H1EAI")]["status"] == "pass"
+    # INVH2 is unpaid (no rows, no SettlementLevel): its invoice balance runs too.
     assert by_key[("invoice_balance", "3tt0000000000H2AAI")]["status"] == "pass"
+    # The memo's header row counts like a line row: 0 = 100 - 100.
+    assert by_key[("credit_memo_balance", "50g000000000001AAA")]["status"] == "pass"
+    assert (report["checked"], report["skipped"]) == (4, 2)
     assert report["invoice_ids"] == HEADER_INVOICES
 
 
-def test_header_level_balances_skip_even_when_wrong():
+def test_header_level_balances_fail_when_wrong():
     def mutate(data):
         _row(data, "Invoice", "3tt0000000000H1AAI")["Balance"] = 1
         _row(data, "Payment", "0aQ0000000000H1EAI")["Balance"] = 1
     report = _header(mutate=mutate)
-    assert report["ok"] is True, report["failed_checks"]
-    statuses = {(r["check"], r["subject"]): r["status"] for r in report["checks"]}
-    assert statuses[("invoice_balance", "3tt0000000000H1AAI")] == "skip"
-    assert statuses[("payment_balance", "0aQ0000000000H1EAI")] == "skip"
+    assert report["failed_checks"] == ["invoice_balance", "payment_balance"]
+    failed = {r["subject"] for r in report["checks"] if r["status"] == "fail"}
+    assert failed == {"3tt0000000000H1AAI", "0aQ0000000000H1EAI"}
 
 
-def test_settlement_level_invoice_alone_skips_invoice_balance():
+@pytest.mark.parametrize("rollup, rows", [("NetCreditsApplied", "credit rows"),
+                                          ("NetPaymentsApplied", "payment rows")])
+def test_header_rollup_disagreeing_with_header_rows_fails(rollup, rows):
+    def mutate(data):
+        inv = _row(data, "Invoice", "3tt0000000000H1AAI")
+        inv.update({rollup: inv[rollup] - 1, "Balance": inv["Balance"] + 1})
+    report = _header(mutate=mutate)
+    assert report["failed_checks"] == ["invoice_balance"]
+    detail = next(r["detail"] for r in report["checks"] if r["status"] == "fail")
+    assert f"{rollup} " in detail and rows in detail
+
+
+def test_settlement_level_invoice_alone_runs_invoice_balance_at_header():
+    # INV2 has no rows; SettlementLevel Invoice makes it header level, held to the
+    # invoice formula (rollups against header rows, none here).
     report = _line(mutate=lambda d: _row(d, "Invoice", "3tt000000000002AAA").update(
         SettlementLevel="Invoice", Balance=1))
     result = next(r for r in report["checks"] if r["check"] == "invoice_balance"
                   and r["subject"] == "3tt000000000002AAA")
-    assert result["status"] == "skip" and "includes header level" in result["detail"]
+    assert result["status"] == "fail" and "Balance 1 != TotalAmountWithTax" in result["detail"]
 
 
 def test_payment_rows_on_invoices_outside_the_set_count_for_net_applied():
@@ -211,7 +229,7 @@ def test_header_row_on_line_level_invoice_is_mixed():
         data["PaymentLineInvoice"].append({
             "Id": "0b8000000000099AAA", "InvoiceId": "3tt000000000002AAA",
             "PaymentId": "0aQ000000000002EAA", "Amount": 0, "Type": "Applied",
-            "HasBeenUnapplied": "No"})
+            "HasBeenUnapplied": "No", "AssociatedPaymentLineId": None})
     report = _line(mutate=add_header_row)
     assert report["level_source"] == "mixed"
     assert report["failed_checks"] == ["application_level"]
@@ -227,7 +245,7 @@ def test_mixed_level_skips_invoices_with_no_rows():
         data["PaymentLineInvoice"].append({
             "Id": "0b8000000000099AAA", "InvoiceId": "3tt000000000001AAA",
             "PaymentId": "0aQ000000000002EAA", "Amount": 0, "Type": "Applied",
-            "HasBeenUnapplied": "No"})
+            "HasBeenUnapplied": "No", "AssociatedPaymentLineId": None})
     report = _line(mutate=mutate)
     level = {r["subject"]: r for r in report["checks"] if r["check"] == "application_level"}
     assert level["3tt000000000002AAA"]["status"] == "skip"
@@ -305,7 +323,7 @@ def test_payment_net_applied_disagreeing_with_rows_fails():
 
 
 @pytest.mark.parametrize("payment", ["0aQ000000000002EAA", "0aQ000000000001EAA"])
-@pytest.mark.parametrize("field", ["NetRefundApplied", "NetPaymentCreditApplied"])
+@pytest.mark.parametrize("field", ["NetPaymentCreditApplied"])  # NetRefundApplied: todo 522
 def test_payment_with_unmeasured_field_is_skipped_not_failed(field, payment):
     # Canceled (no rows) and Processed (with rows). Balance deliberately inconsistent:
     # a skip must not hide behind a pass or a fail.
@@ -365,8 +383,9 @@ def test_invoice_with_unmeasured_field_skips_both_invoice_checks(field):
         assert result["status"] == "skip" and field in result["detail"], check
 
 
-@pytest.mark.parametrize("write_off", ["Completed", "InProgress", "Failed"])
+@pytest.mark.parametrize("write_off", ["InProgress", "Failed"])
 def test_invoice_with_write_off_status_skips_both_invoice_checks(write_off):
+    # Completed is measured (todo 521): tests/txn_data_harness/test_write_off.py.
     report = _line(mutate=lambda d: _row(d, "Invoice", "3tt000000000001AAA").update(
         WriteOffStatus=write_off, Balance=0))
     assert report["ok"] is True, report["failed_checks"]
@@ -383,12 +402,12 @@ def test_invoice_with_line_and_header_evidence_skips_invoice_balance():
         data["PaymentLineInvoice"].append({
             "Id": "0b8000000000099AAA", "InvoiceId": "3tt000000000001AAA",
             "PaymentId": "0aQ000000000002EAA", "Amount": 0, "Type": "Applied",
-            "HasBeenUnapplied": "No"})
+            "HasBeenUnapplied": "No", "AssociatedPaymentLineId": None})
     report = _line(mutate=mutate)
     results = _invoice_checks_on(report, "3tt000000000001AAA")
     for check in ("invoice_balance", "invoice_line_balance"):
         result = results[(check, "3tt000000000001AAA")]
-        assert result["status"] == "skip" and "includes header level" in result["detail"]
+        assert result["status"] == "skip" and "shows both levels" in result["detail"]
 
 
 @pytest.mark.parametrize("field", ["ConvertedNegAmount", "ChargeConvertedNegAmount",
@@ -462,7 +481,8 @@ def test_more_ids_than_one_chunk_are_all_read():
     n = 450
     invoices, lines, payments, rows = [], [], [], []
     unmeasured_invoice = dict.fromkeys(verify_mod._UNMEASURED_INVOICE_FIELDS
-                                 + verify_mod._CONVERTED_INVOICE_FIELDS)
+                                 + verify_mod._CONVERTED_INVOICE_FIELDS
+                                 + verify_mod._WRITE_OFF_INVOICE_FIELDS)
     unmeasured_line = dict.fromkeys(verify_mod._UNMEASURED_LINE_FIELDS
                               + verify_mod._CONVERTED_LINE_FIELDS)
     for i in range(n):
@@ -523,16 +543,16 @@ def test_fifteen_character_ids_are_normalized_and_deduplicated():
 
 
 def test_fifteen_character_id_gets_the_case_safe_suffix():
-    # Real 264 org ids: the suffix encodes which of the first 15 characters are upper case.
-    assert split_ids(["3ttWt000002lg4H, 0aQWt000000XOLJ"], "ids") == [
-        "3ttWt000002lg4HIAQ", "0aQWt000000XOLJMA4"]
+    # Synthetic ids: the suffix encodes which of the first 15 characters are upper case.
+    assert split_ids(["3ttAb000000cD0E, 0aQXy000000ZQ0K"], "ids") == [
+        "3ttAb000000cD0EIAU", "0aQXy000000ZQ0KMAW"]
 
 
-@pytest.mark.parametrize("typed", ["3TTWT000002LG4HIAQ", "3ttwt000002lg4hiaq",
-                                   "3ttWt000002lg4Hiaq", "3ttWt000002lg4HIAQ"])
+@pytest.mark.parametrize("typed", ["3TTAB000000CD0EIAU", "3ttab000000cd0eiau",
+                                   "3ttAb000000cD0Eiau", "3ttAb000000cD0EIAU"])
 def test_eighteen_character_id_case_is_restored_from_its_suffix(typed):
     # As Salesforce does: the suffix says which characters are upper case.
-    assert split_ids([typed], "ids") == ["3ttWt000002lg4HIAQ"]
+    assert split_ids([typed], "ids") == ["3ttAb000000cD0EIAU"]
 
 
 @pytest.mark.parametrize("bad", [
@@ -627,7 +647,7 @@ def test_header_rows_only_invoice_skips_line_balances_even_at_line_level():
     assert report["failed_checks"] == ["application_level"]
     result = next(r for r in report["checks"] if r["check"] == "invoice_line_balance"
                   and r["subject"] == "3tt0000000000H1AAI")
-    assert result["status"] == "skip" and "includes header level" in result["detail"]
+    assert result["status"] == "skip" and "does not roll applications" in result["detail"]
 
 
 @pytest.mark.parametrize("status", ["Draft", "Canceled", None])
@@ -661,7 +681,7 @@ def test_forced_level_fails_on_one_row_of_the_other_level():
         data["PaymentLineInvoice"].append({
             "Id": "0b8000000000099AAA", "InvoiceId": "3tt000000000002AAA",
             "PaymentId": "0aQ000000000002EAA", "Amount": 0, "Type": "Applied",
-            "HasBeenUnapplied": "No"})
+            "HasBeenUnapplied": "No", "AssociatedPaymentLineId": None})
     report = _line(level="line", mutate=mutate)
     assert report["failed_checks"] == ["application_level"]
     failed = [r for r in report["checks"] if r["status"] == "fail"]
@@ -754,7 +774,7 @@ def test_mixed_set_skips_line_balances_of_an_invoice_with_no_level_of_its_own():
         data["PaymentLineInvoice"].append({
             "Id": "0b8000000000099AAA", "InvoiceId": "3tt000000000003AAA",
             "PaymentId": "0aQ000000000002EAA", "Amount": 0, "Type": "Applied",
-            "HasBeenUnapplied": "No"})
+            "HasBeenUnapplied": "No", "AssociatedPaymentLineId": None})
         _row(data, "InvoiceLine", "5TV000000000021GAA")["Balance"] = 1
     report = _line(mutate=mutate)
     assert report["level_source"] == "mixed"
@@ -765,7 +785,7 @@ def test_mixed_set_skips_line_balances_of_an_invoice_with_no_level_of_its_own():
     assert "shows no level" in line_checks["3tt000000000002AAA"]["detail"]
     # INV3 now has line and header rows: both levels, skipped.
     assert line_checks["3tt000000000003AAA"]["status"] == "skip"
-    assert "includes header level" in line_checks["3tt000000000003AAA"]["detail"]
+    assert "shows both levels" in line_checks["3tt000000000003AAA"]["detail"]
     # INV1's own evidence is still line level alone: it runs inside a mixed set.
     assert line_checks["3tt000000000001AAA/5TV000000000011GAA"]["status"] == "pass"
 
@@ -776,10 +796,11 @@ def test_credit_rows_alone_are_evidence_of_the_wrong_level():
         data["CreditMemoInvApplication"].append({
             "Id": "0c0000000000099AAA", "InvoiceId": "3tt000000000002AAA",
             "CreditMemoId": "50g000000000099AAA", "Amount": 0, "Type": "Applied",
-            "HasBeenUnapplied": "No"})
+            "HasBeenUnapplied": "No", "AssociatedLineId": None})
         data["CreditMemo"].append({"Id": "50g000000000099AAA", "Status": "Posted",
                                    "TotalAmountWithTax": 0, "NetCreditsApplied": 0,
-                                   "Balance": 0, "NetRefundsApplied": None})
+                                   "Balance": 0, "NetRefundsApplied": None,
+                                   "SourceAction": None, "ReferenceEntityId": None})
     report = _line(level="line", mutate=mutate)
     result = next(r for r in report["checks"] if r["check"] == "application_level"
                   and r["subject"] == "3tt000000000002AAA")
@@ -810,7 +831,7 @@ def test_settlement_level_alone_decides_whether_line_balances_run(settlement, ru
         assert [r["status"] for r in results] == ["fail"]
     else:
         assert [r["status"] for r in results] == ["skip"]
-        assert "includes header level" in results[0]["detail"]
+        assert "does not roll applications" in results[0]["detail"]
 
 
 @pytest.mark.parametrize("how", ["unapplied_row", "flag_only", "null_type"])
@@ -875,7 +896,7 @@ def test_payment_on_a_header_settled_invoice_is_unmeasured():
     assert result["status"] == "skip"
     assert result["detail"].startswith(
         "linked invoice 3tt000000000001AAA; origin invoice 3tt000000000001AAA: this "
-        "invoice's own evidence includes header level")
+        "invoice's own evidence shows both levels")
 
 
 def test_clean_line_level_invoice_and_its_processed_payment_are_checked():
@@ -917,7 +938,8 @@ def _chain(invoices: dict, payments: dict, memos: dict = None) -> dict:
     ids.update({name: _id18(f"0aQ0000000{i:05d}") for i, name in enumerate(payments)})
     ids.update({name: _id18(f"50g0000000{i:05d}") for i, name in enumerate(memos)})
     blank_inv = dict.fromkeys(verify_mod._UNMEASURED_INVOICE_FIELDS
-                                 + verify_mod._CONVERTED_INVOICE_FIELDS)
+                                 + verify_mod._CONVERTED_INVOICE_FIELDS
+                                 + verify_mod._WRITE_OFF_INVOICE_FIELDS)
     blank_line = dict.fromkeys(verify_mod._UNMEASURED_LINE_FIELDS
                               + verify_mod._CONVERTED_LINE_FIELDS)
     data = {k: [] for k in ("Invoice", "InvoiceLine", "Payment", "PaymentLineInvoiceLine",
@@ -952,7 +974,8 @@ def _chain(invoices: dict, payments: dict, memos: dict = None) -> dict:
         amount = 5 * len(targets)
         data["CreditMemo"].append({"Id": ids[name], "Status": status,
                                    "TotalAmountWithTax": amount, "NetCreditsApplied": amount,
-                                   "Balance": 0, "NetRefundsApplied": None})
+                                   "Balance": 0, "NetRefundsApplied": None,
+                                   "SourceAction": None, "ReferenceEntityId": None})
         memo_line = f"9yx{i:012d}AAA"
         data["CreditMemoLine"].append({"Id": memo_line, "CreditMemoId": ids[name]})
         for j, target in enumerate(targets):
@@ -1015,7 +1038,7 @@ def test_credit_memo_that_is_not_posted_skips_its_invoices(status):
     assert skips[ids["A"]] == (f"linked credit memo {ids['M']}; origin credit memo "
                                f"{ids['M']}: Status {status or 'null'} with 2 application "
                                "row(s); only Posted credit memos and Draft ones with no "
-                               "applications are measured")
+                               "applications or refunds are measured")
     assert report["ok"] is True
 
 
@@ -1453,7 +1476,7 @@ def test_cli_verify_checks_the_payment_ids_a_manifest_names(recorded_org, tmp_pa
 
 def test_fetch_with_no_ids_is_an_error():
     client = RecordedClient({})
-    with pytest.raises(VerifyError, match="no invoice, payment or credit memo ids to verify"):
+    with pytest.raises(VerifyError, match="no invoice, payment, credit memo or payment schedule ids to verify"):
         fetch_records(client, [], [])
     assert client.queries == []
 
@@ -1461,11 +1484,19 @@ def test_fetch_with_no_ids_is_an_error():
 def test_failed_checks_follow_the_check_order():
     def mutate(data):
         _row(data, "Payment", "0aQ000000000002EAA")["Balance"] = 1
-        _row(data, "Invoice", "3tt000000000002AAA")["Balance"] = 1
+        _row(data, "Invoice", "3tt000000000002AAA").update(Balance=1,
+                                                           WriteOffStatus="Completed")
         _row(data, "InvoiceLine", "5TV000000000031GAA")["Balance"] = 1
         _row(data, "CreditMemo", "50g000000000011AAA")["Balance"] = 1
+        data["Refund"] = [{"Id": "0cb000000000001AAA", "Status": "Processed",
+                           "Type": "Referenced", "Amount": 10, "NetApplied": 0, "Balance": 1}]
+        data["RefundLinePayment"] = [{
+            "Id": "0dR000000000001AAA", "PaymentId": "0aQ000000000001EAA",
+            "RefundId": "0cb000000000001AAA", "Amount": 0, "Type": "Applied",
+            "HasBeenUnapplied": "No", "AssociatedRefundLinePaymentId": None}]
     report = _line(level="header", mutate=mutate)
-    assert report["failed_checks"] == list(CHECK_NAMES)
+    # payment_schedule runs only on schedules asked for (test_payment_schedules.py).
+    assert report["failed_checks"] == [c for c in CHECK_NAMES if c != "payment_schedule"]
 
 
 # -- todo 490: a measured unapply pair is checked, not skipped -------------------
@@ -1635,3 +1666,76 @@ def test_a_reversed_payment_absorbed_by_another_invoice_nets_both():
     assert report["ok"] is True, report["failed_checks"]
     result = next(r for r in report["checks"] if r["check"] == "payment_balance")
     assert result["status"] == "pass" and result["detail"].endswith("505 = 1000 - 495")
+
+
+# -- todo 524: Header Level, measured live on 264 -----------------------------------
+
+def _unapply_header_rows(data, *, amount=None, pointer=None, invoice=None):
+    """INVH1's payment and credit unapplied as measured at Header Level: each original
+    flagged HasBeenUnapplied Yes, a positive Unapplied row (flag NA) whose
+    AssociatedPaymentLineId / AssociatedLineId names it, and the rollups back."""
+    for obj, rid, pointer_field in (("PaymentLineInvoice", "0b8000000000001AAA",
+                                     "AssociatedPaymentLineId"),
+                                    ("CreditMemoInvApplication", "0c0000000000001AAA",
+                                     "AssociatedLineId")):
+        applied = _row(data, obj, rid)
+        applied["HasBeenUnapplied"] = "Yes"
+        data[obj].append({**applied, "Id": rid[:-4] + "9AAA", "Type": "Unapplied",
+                          "HasBeenUnapplied": "NA",
+                          "Amount": applied["Amount"] if amount is None else amount,
+                          "InvoiceId": invoice or applied["InvoiceId"],
+                          pointer_field: pointer or rid})
+    _row(data, "Invoice", "3tt0000000000H1AAI").update(
+        NetCreditsApplied=0, NetPaymentsApplied=0, Balance=1100, SettlementLevel=None)
+    _row(data, "Payment", "0aQ0000000000H1EAI").update(NetApplied=200, Balance=300)
+    _row(data, "CreditMemo", "50g000000000001AAA").update(NetCreditsApplied=0, Balance=100)
+
+
+def test_a_reversed_header_pair_is_checked_and_nets_to_zero():
+    report = _header(mutate=_unapply_header_rows)
+    assert report["ok"] is True, report["failed_checks"]
+    by_key = {(r["check"], r["subject"]): r for r in report["checks"]}
+    assert by_key[("application_level", "3tt0000000000H1AAI")]["status"] == "pass"
+    assert by_key[("invoice_balance", "3tt0000000000H1AAI")]["detail"] == "1100 = 1100 - 0 - 0"
+    assert by_key[("payment_balance", "0aQ0000000000H1EAI")]["detail"].endswith(
+        "300 = 500 - 200")
+    assert by_key[("credit_memo_balance", "50g000000000001AAA")]["detail"].endswith(
+        "100 = 100 - 0")
+
+
+@pytest.mark.parametrize("kwargs, why", [
+    ({"amount": 99}, "an Unapplied row of another amount"),
+    ({"pointer": "0b8000000000077AAA"}, "an Unapplied row reversing another row"),
+    ({"invoice": "3tt0000000000H2AAI"}, "the Unapplied row on another invoice"),
+])
+def test_a_header_pair_that_is_not_the_measured_shape_is_skipped(kwargs, why):
+    report = _header(mutate=lambda d: _unapply_header_rows(d, **kwargs))
+    assert report["ok"] is True, (why, report["failed_checks"])
+    results = [r for r in report["checks"] if r["check"] != "application_level"
+               and r["subject"].startswith(("3tt0000000000H1AAI", "0aQ0000000000H1EAI"))]
+    assert all(r["status"] == "skip" and "measured on 264" in r["detail"]
+               for r in results), why
+
+
+def test_a_payment_with_rows_of_both_levels_is_skipped():
+    # The payment's row on INVH9 (outside the set) moved to a line: both levels.
+    def mutate(data):
+        moved = _row(data, "PaymentLineInvoice", "0b8000000000002AAA")
+        data["PaymentLineInvoice"].remove(moved)
+        data["PaymentLineInvoiceLine"].append({
+            "Id": "1Al00000000H9001AA", "InvoiceLineId": "5TV00000000H91AGAS",
+            "PaymentId": moved["PaymentId"], "Amount": moved["Amount"], "Type": "Applied",
+            "UnappliedStatus": "No", "RelatedPaymentLineInvcLineId": None})
+    report = _header(mutate=mutate)
+    assert report["ok"] is True, report["failed_checks"]
+    result = next(r for r in report["checks"] if r["check"] == "payment_balance")
+    assert result["status"] == "skip"
+    assert "1 line-level and 1 header-level application row(s)" in result["detail"]
+
+
+def test_a_header_memo_with_a_stale_rollup_fails():
+    report = _header(mutate=lambda d: _row(d, "CreditMemo", "50g000000000001AAA").update(
+        NetCreditsApplied=90, Balance=10))
+    assert report["failed_checks"] == ["credit_memo_balance"]
+    detail = next(r["detail"] for r in report["checks"] if r["status"] == "fail")
+    assert "NetCreditsApplied 90 != application rows 100" in detail

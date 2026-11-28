@@ -319,7 +319,7 @@ teardown is expected on a large graph and is real progress, not a failure.
 | Prices right in USD, wrong in another currency | A pricing lookup step missing `CurrencyIsoCode` |
 | `CommitmentQuantity` / `CommitmentSpend` entitlement stuck `PENDING` | Platform issue, **still present in 264**. On a fresh 264 org both model types hold every entitlement at `PENDING` and produce zero buckets, while an `Anchor` sold on the same org reaches `PROCESSED` — so the asset looks fine and simply never rates. Sell a `Commit` product (`QB-CMT-TKN-*`) instead |
 
-Deeper diagnosis: [Troubleshooting skill](../../.cursor/skills/troubleshooting/SKILL.md)
+Deeper diagnosis: [Troubleshooting skill](../../.cursor/skills/troubleshooting/usage-and-billing-errors.md)
 → *Usage & Consumption Errors*.
 
 ## Reference

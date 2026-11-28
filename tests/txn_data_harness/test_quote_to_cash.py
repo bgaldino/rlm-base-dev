@@ -14,8 +14,8 @@ from scripts.txn_data_harness.config import load_scenarios
 from scripts.txn_data_harness.models import Manifest
 
 REPO = Path(__file__).resolve().parents[2]
-INV = "3ttWt0000000001"
-PAY = "0a8Wt0000000001"
+INV = "3tt000000000001"
+PAY = "0a8000000000001"
 # What the verifier reads them as: 18 characters with the case suffix.
 EXPECTED = (cli.billing_verify._check_ids([INV], "invoice"),
             cli.billing_verify._check_ids([PAY], "payment"))

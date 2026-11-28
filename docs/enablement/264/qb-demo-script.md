@@ -89,7 +89,7 @@ Please provide feedback on demo errors, issues, and missing functionality in the
 ### :arrow: [Payments & Collections](#payments--collections)
 :::
 ::: {.column}
-### :contract: [Salesforce Contracts (NEW: Advanced Approvals + Bulk Extraction)](#salesforce-contracts)
+### :contract: [Salesforce Contracts (NEW: Advanced Approvals + Bulk Extraction)](#salesforce-contracts-new-capabilities-in-262)
 :::
 :::
 

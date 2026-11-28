@@ -176,8 +176,8 @@ def place_sales_transaction(
     Term handling is per-line (see ``LineItem.term``). For TermDefined
     products the harness writes the author-input fields ``SubscriptionTerm`` +
     ``SubscriptionTermUnit`` -- the platform derives ``EndDate`` from
-    ``StartDate`` + those two fields (live-verified on R262 against
-    ``rlm-base__jun17_1``: input SubscriptionTerm=1 Annual + StartDate=2026-01-15
+    ``StartDate`` + those two fields (live-verified on a 262
+    scratch org: input SubscriptionTerm=1 Annual + StartDate=2026-01-15
     read back as EndDate=2027-01-14, platform's inclusive ``start + term - 1
     day`` convention). The same input also drives platform recalculation of the
     auto-calc fields ``PricingTerm`` / ``PricingTermCount``; the harness writes
@@ -306,7 +306,7 @@ def place_order_transaction(
     persisted Order row.
 
     Gotchas locked in docs/contracts-sales-txn-order.md (live-verified on
-    rlm-base__jun17_1, R262):
+    a 262 scratch org):
 
       * ``Order.AccountId`` is writable directly (unlike Quote, which uses
         ``QuoteAccountId``).
@@ -353,7 +353,7 @@ def place_order_transaction(
     if account.currency_iso_code:
         order_record["CurrencyIsoCode"] = account.currency_iso_code
     # NOTE: Order has no OpportunityId field on R262 (verified via describe
-    # against rlm-base__jun17_1 on 2026-06-25). The quote path links via
+    # against a 262 scratch org on 2026-06-25). The quote path links via
     # Quote.OpportunityId; the direct-Order path cannot. A scenario can still
     # run with with_opportunity: true on sales_txn_order -- the Opportunity is
     # created and tracked on the manifest -- but the Order is not linked to
@@ -612,8 +612,8 @@ def poll_assets(
       * Bundles: a one-line input like QB-COMPLETE expands server-side into N
         component OrderItems with different Product2Ids. The old SOQL was keyed
         on the input line's Product2Id, so it never saw the component assets.
-        Live: order 801WI00001HsyrdYAB produced 5 assets; the old poll captured
-        1. The AAS path returns all 5.
+        Live (262 scratch org, 2026-06): one order produced 5 assets; the old
+        poll captured 1. The AAS path returns all 5.
       * Concurrency: the old SOQL also matched peer scenarios' assets in the
         same account+product+time window, and a process-global claim registry
         papered over duplicate ids at the cost of greedy over-attribution
@@ -629,7 +629,7 @@ def poll_assets(
     observations (default 2 = three identical observations total). The extra
     tick protects against a staggered wave that briefly appears stable before
     the final AAS rows land.
-    Live timing measured against rlm-base__jun17_1 (2026-06-23): Asset created
+    Live timing measured on a 262 scratch org (2026-06-23): Asset created
     01:28:44, AAS created 01:28:45 (1s lag, simple case); same-second for the
     bundle case -- both well within one tick.
 
@@ -1126,10 +1126,9 @@ def parse_settings_application_level(xml_text: str) -> Optional[str]:
 
     ``enableTransactionsApplicationToInvoices`` is the Metadata API name of the
     Credit, Payment and Refund Application Level setting. ``false`` was read on
-    an org the payment-apply error confirms is at Line Level (2026-11-25, 264);
-    ``true`` is taken to be Header Level (the setting "applies balances of
-    credit memos and payments to invoices") -- not measured on a Header Level
-    org. Returns ``None`` when the element is absent.
+    an org the payment-apply error confirms is at Line Level (2026-11-25, 264),
+    ``true`` on one it confirms is at Header Level (2026-11-28, 264, todo 524).
+    Returns ``None`` when the element is absent.
     """
     import re
 
@@ -1816,29 +1815,49 @@ def read_credit_applications(
 
 
 # ---------------------------------------------------------------------------
-# Unapply (todo 490). Measured live on 264 at Line Level
-# (docs/contracts-billing-settlement.md, "Unapply"): each call is synchronous,
-# takes no amount (an unapply is always whole), keeps the original row (Type
-# Applied, Amount unchanged, UnappliedStatus Yes) and adds a positive Type
-# Unapplied row pointing at it. A second unapply of the same row is refused
-# with HTTP 400 INVALID_FIELD_FOR_INSERT_UPDATE and writes nothing.
+# Unapply (todo 490 at Line Level, todo 524 at Header Level). Measured live on
+# 264 (docs/contracts-billing-settlement.md, "Unapply" and "Header Level"):
+# each call is synchronous, takes no amount (an unapply is always whole), keeps
+# the original row (Type Applied, Amount unchanged, its unapplied flag Yes) and
+# adds a positive Type Unapplied row pointing at it. A second unapply of the
+# same row is refused with HTTP 400 and writes nothing.
 # ---------------------------------------------------------------------------
-def read_line_applications(client: SfRestClient, kind: str, row_ids: list[str]) -> list[dict]:
-    """The line-level application rows ``row_ids`` of ``kind`` (payment|credit)."""
+# (kind, level) -> (object, source field, unapplied flag, field naming the reversed row)
+UNAPPLY_OBJECTS = {
+    ("payment", LEVEL_LINE): ("PaymentLineInvoiceLine", "PaymentId", "UnappliedStatus",
+                              "RelatedPaymentLineInvcLineId"),
+    ("credit", LEVEL_LINE): ("CreditMemoLineInvoiceLine", "CreditMemoLineId", "UnappliedStatus",
+                             "RelatedCrMemoLineInvcLineId"),
+    ("payment", LEVEL_HEADER): ("PaymentLineInvoice", "PaymentId", "HasBeenUnapplied",
+                                "AssociatedPaymentLineId"),
+    ("credit", LEVEL_HEADER): ("CreditMemoInvApplication", "CreditMemoId", "HasBeenUnapplied",
+                               "AssociatedLineId"),
+}
+
+
+def read_applications(client: SfRestClient, kind: str, row_ids: list[str]) -> list[dict]:
+    """The application rows ``row_ids`` of ``kind`` (payment|credit), at either level.
+
+    Each row comes back with ``_level`` (``line``/``header``) and ``_unapplied``
+    (its level's unapplied flag is ``Yes``) added.
+    """
     if not row_ids:
         return []
-    obj, source = (("PaymentLineInvoiceLine", "PaymentId") if kind == "payment"
-                   else ("CreditMemoLineInvoiceLine", "CreditMemoLineId"))
     in_list = ", ".join(f"'{i}'" for i in row_ids)
-    return client.query(
-        f"SELECT Id, Amount, Type, UnappliedStatus, {source} FROM {obj} WHERE Id IN ({in_list})"
-    )
+    out: list[dict] = []
+    for level in (LEVEL_LINE, LEVEL_HEADER):
+        obj, source, flag, _related = UNAPPLY_OBJECTS[(kind, level)]
+        for row in client.query(
+            f"SELECT Id, Amount, Type, {flag}, {source} FROM {obj} WHERE Id IN ({in_list})"
+        ):
+            out.append({**row, "_level": level, "_unapplied": row.get(flag) == "Yes"})
+    return out
 
 
-def find_unapplied_row(client: SfRestClient, kind: str, row_id: str) -> Optional[str]:
-    """The Type Unapplied row that reverses ``row_id``, if any (its Related field)."""
-    obj, related = (("PaymentLineInvoiceLine", "RelatedPaymentLineInvcLineId") if kind == "payment"
-                    else ("CreditMemoLineInvoiceLine", "RelatedCrMemoLineInvcLineId"))
+def find_unapplied_row(client: SfRestClient, kind: str, row_id: str,
+                       level: str = LEVEL_LINE) -> Optional[str]:
+    """The Type Unapplied row that reverses ``row_id``, if any (its pointer field)."""
+    obj, _source, _flag, related = UNAPPLY_OBJECTS[(kind, level)]
     rows = client.query(
         f"SELECT Id FROM {obj} WHERE {related} = '{row_id}' AND Type = 'Unapplied'"
     )
@@ -1846,7 +1865,8 @@ def find_unapplied_row(client: SfRestClient, kind: str, row_id: str) -> Optional
 
 
 def unapply_payment_line(client: SfRestClient, payment_id: str, row_id: str) -> str:
-    """Unapply one PaymentLineInvoiceLine; return the new Unapplied row's Id."""
+    """Unapply one PaymentLineInvoiceLine or PaymentLineInvoice (the same endpoint at
+    both levels); return the new Unapplied row's Id."""
     result = client.post(
         f"/services/data/v{client.api_version}/commerce/billing/payments/{payment_id}"
         f"/paymentlines/{row_id}/actions/unapply",
@@ -1874,6 +1894,23 @@ def unapply_credit_line(client: SfRestClient, row_id: str) -> str:
     if not new_id:
         raise SettlementError(
             "unapply", f"credit memo line unapply failed: {result}", record_id=row_id
+        )
+    return new_id
+
+
+def unapply_credit_header(client: SfRestClient, row_id: str) -> str:
+    """Unapply one CreditMemoInvApplication; return the new Unapplied row's Id."""
+    result = client.post(
+        f"/services/data/v{client.api_version}/commerce/invoicing/"
+        f"credit-memo-inv-applications/{row_id}/actions/unapply",
+        {},
+        retry=False,
+    )
+    ok = isinstance(result, dict) and result.get("success")
+    new_id = result.get("id") if ok else None
+    if not new_id:
+        raise SettlementError(
+            "unapply", f"credit memo unapply failed: {result}", record_id=row_id
         )
     return new_id
 
@@ -2089,6 +2126,338 @@ def apply_credit_memo(client: SfRestClient, memo_id: str, invoice_id: str,
         raise SettlementError("credit-memo", f"apply answered {describe_response(result)}",
                               record_id=memo_id)
     return results
+
+
+# Invoice write-off (todo 521): the platform writes off a Posted invoice's open
+# balance with a credit memo it creates, posts and applies. Measured 2026-11-28
+# (264, Line Level): see contracts-billing-settlement.md -> Invoice write-off.
+# The call is sent once (no transport retry).
+
+def write_off_invoice(client: SfRestClient, invoice_id: str, reason_code: str,
+                      reason: str) -> None:
+    """POST the write-off action for one invoice.
+
+    Async: the measured answer is HTTP 201 with ``result: [{invoiceId, success,
+    requestIdentifier, errors}]``. A refused invoice answers ``success`` false with
+    ``errors.errorMessage`` (nothing is written); that raises with the message. The
+    ``reason`` becomes the memo's ``Description``; ``reasonCode`` must be a value of
+    the Credit Memo Reason Code picklist.
+    """
+    result = client.post(
+        f"/services/data/v{client.api_version}/commerce/invoicing/invoices/actions/write-off",
+        {"invoices": [{"invoiceId": invoice_id, "reasonCode": reason_code,
+                       "reason": reason}]},
+        retry=False,
+    )
+    items = result.get("result") if isinstance(result, dict) else None
+    item = items[0] if isinstance(items, list) and len(items) == 1 else None
+    if isinstance(item, dict) and item.get("success"):
+        return
+    errors = item.get("errors") if isinstance(item, dict) else None
+    message = errors.get("errorMessage") if isinstance(errors, dict) else None
+    raise SettlementError("write-off", f"refused: {message}" if message
+                          else f"answered {describe_response(result)}", record_id=invoice_id)
+
+
+def wait_write_off(client: SfRestClient, invoice_id: str,
+                   find: Callable[[], Optional[dict]], timeout: int = 180) -> dict:
+    """Poll until the memo ``find()`` returns is Posted with Balance 0 and the
+    invoice's ``WriteOffStatus`` is Completed; return the memo.
+
+    Measured order: WriteOffStatus InProgress and the memo Pending, then the memo
+    Posted, then the invoice Completed with the memo applied (about 4 s). A Failed
+    write-off or a failed memo raises.
+    """
+    deadline = time.monotonic() + timeout
+    memo = status = None
+    while True:
+        memo = find()
+        rows = client.query(f"SELECT WriteOffStatus FROM Invoice WHERE Id = '{invoice_id}'")
+        status = rows[0].get("WriteOffStatus") if rows else None
+        if status == "Failed":
+            raise SettlementError("write-off", "WriteOffStatus Failed", record_id=invoice_id)
+        if memo is not None and memo.get("Status") in _CREDIT_MEMO_FAIL:
+            raise SettlementError("write-off", f"credit memo in {memo['Status']}",
+                                  record_id=memo["Id"])
+        if (memo is not None and memo.get("Status") == "Posted"
+                and not memo.get("Balance") and status == "Completed"):
+            return memo
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(_POLL_INTERVAL)
+    seen = (f"credit memo {memo['Status']} with Balance {memo.get('Balance')}" if memo
+            else "no credit memo")
+    raise SettlementError("write-off", f"not written off within {timeout}s ({seen}, "
+                          f"WriteOffStatus {status})",
+                          record_id=memo["Id"] if memo else invoice_id)
+
+
+# Refunds without a payment gateway (todo 522). Measured 2026-11-28 (264, Line
+# Level): see contracts-billing-settlement.md -> Refunds without a gateway. The
+# gateway routes (RLM_RefundController's ConnectApi.Payments.refund, and the
+# unreferenced-refunds process action, which needs a SavedPaymentMethod) refuse a
+# payment or account with no gateway, so the harness records an External refund and
+# applies it. Every call is sent once (no transport retry).
+
+def create_refund(client: SfRestClient, account_id: str, amount: float, tag: str,
+                  currency: Optional[str] = None, payment_id: Optional[str] = None) -> str:
+    """Insert a Processed, External Refund; return its id.
+
+    Referenced (``PaymentId`` set, required for that type) or NonReferenced. The
+    platform sets ``Balance`` to ``Amount`` and leaves it until a row applies it.
+    ``tag`` goes in ``GatewayRefNumber`` so a lost answer can be looked up.
+    """
+    body: dict[str, Any] = {
+        "AccountId": account_id,
+        "Amount": amount,
+        "Type": "Referenced" if payment_id else "NonReferenced",
+        "ProcessingMode": "External",
+        "Status": "Processed",
+        "GatewayRefNumber": tag,
+        "Comments": f"Transaction Data Harness refund ({tag})",
+        "EffectiveDate": f"{_iso_today()}T00:00:00.000Z",
+    }
+    if payment_id:
+        body["PaymentId"] = payment_id
+    if currency:
+        body["CurrencyIsoCode"] = currency
+    result = client.post(_sobject_path(client, "Refund"), body, retry=False)
+    if not isinstance(result, dict) or not result.get("success") or not result.get("id"):
+        raise SettlementError("refund", f"refund create answered without an id: "
+                              f"{describe_response(result)}")
+    return result["id"]
+
+
+def fetch_with_currency(client: SfRestClient, obj: str, fields: str,
+                        record_id: str) -> Optional[dict]:
+    """One record's ``fields`` plus ``CurrencyIsoCode`` when the org has it, or None.
+
+    As :func:`fetch_invoice_header`: retried without the currency only when the
+    org says the column does not exist.
+    """
+    from .auth import SfApiError
+
+    try:
+        rows = client.query(f"SELECT {fields}, CurrencyIsoCode FROM {obj} "
+                            f"WHERE Id = '{record_id}'")
+    except SfApiError as exc:
+        if not is_missing_column(exc, "CurrencyIsoCode"):
+            raise
+        rows = client.query(f"SELECT {fields} FROM {obj} WHERE Id = '{record_id}'")
+    return rows[0] if rows else None
+
+
+def apply_refund_to_payment(client: SfRestClient, refund_id: str, payment_id: str,
+                            amount: float) -> str:
+    """Apply ``amount`` of the refund to the payment; return the RefundLinePayment id.
+
+    Synchronous; measured answer ``{appliedDate, id}``. A refusal (more than the
+    payment's or the refund's balance, a refund not Processed) raises with the
+    platform's message.
+    """
+    from .auth import SfApiError
+
+    try:
+        result = client.post(
+            f"/services/data/v{client.api_version}/commerce/billing/refunds/"
+            f"{refund_id}/actions/apply",
+            {"appliedToId": payment_id, "amount": amount,
+             "comments": "Transaction Data Harness refund"},
+            retry=False,
+        )
+    except SfApiError as exc:
+        if not is_api_refusal(exc):
+            raise
+        raise SettlementError("refund", f"apply refused: {exc.detail}",
+                              record_id=refund_id) from exc
+    if not isinstance(result, dict) or not result.get("id"):
+        raise SettlementError("refund", f"apply answered {describe_response(result)}",
+                              record_id=refund_id)
+    return result["id"]
+
+
+def refundable_memo_lines(client: SfRestClient, memo_id: str) -> list[dict]:
+    """The memo's lines with a balance above 0, in Id order."""
+    return client.query(
+        f"SELECT Id, Balance FROM CreditMemoLine WHERE CreditMemoId = '{memo_id}' "
+        "AND Balance > 0 ORDER BY Id"
+    )
+
+
+def apply_refund_to_memo_line(client: SfRestClient, refund_id: str, line_id: str,
+                              amount: float, currency: Optional[str] = None) -> str:
+    """Insert a CreditMemoLineRefund (Applied) for ``amount``; return its id.
+
+    The Line Level row (measured); the platform refuses more than the line's or the
+    refund's balance, a memo not Posted, a refund not Processed, and a Referenced
+    refund (those apply to payments only).
+    """
+    body: dict[str, Any] = {
+        "CreditMemoLineId": line_id, "RefundId": refund_id, "Amount": amount,
+        "Type": "Applied", "UnappliedStatus": "No",
+        "AppliedDateTime": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+    }
+    if currency:
+        body["CurrencyIsoCode"] = currency
+    result = client.post(_sobject_path(client, "CreditMemoLineRefund"), body, retry=False)
+    if not isinstance(result, dict) or not result.get("success") or not result.get("id"):
+        raise SettlementError("refund", f"credit memo line refund answered "
+                              f"{describe_response(result)}", record_id=refund_id)
+    return result["id"]
+
+
+# Invoice scheduler runs and payment schedules (todo 523). Measured 2026-11-28
+# (264, Line Level): see contracts-billing-settlement.md -> Invoice scheduler runs
+# and Payment schedules. A scheduler can't be deleted, so the harness creates one
+# only for an account that has a billing schedule to invoice. Every write is sent
+# once (no transport retry).
+
+INVOICE_RUN_DONE = ("Completed", "Failed", "Stopped", "Canceled")
+
+
+def invoice_run_candidates(client: SfRestClient, account_id: str,
+                           target_date: str) -> list[dict]:
+    """The account's billing schedules a run up to ``target_date`` may invoice.
+
+    Ready for invoicing, a next billing date on or before the target date, a period
+    amount above 0, and no line on a Draft invoice: a run skipped the 0 ones and one
+    whose period a Draft invoice held (measured).
+    """
+    return client.query(
+        "SELECT Id, BillingScheduleNumber, NextBillingDate, BillingPeriodAmount "
+        f"FROM BillingSchedule WHERE BillingAccountId = '{account_id}' "
+        f"AND Status = 'ReadyForInvoicing' AND NextBillingDate <= {target_date} "
+        "AND BillingPeriodAmount > 0 AND Id NOT IN (SELECT BillingScheduleId FROM "
+        "InvoiceLine WHERE Invoice.Status = 'Draft') ORDER BY BillingScheduleNumber"
+    )
+
+
+def start_invoice_run(client: SfRestClient, name: str, account_id: str, target_date: str,
+                      invoice_date: str, posted: bool) -> str:
+    """Create an Active, Once invoice scheduler that starts now, for one account.
+
+    The only filter is ``BillingSchedule.BillingAccount`` equal to the account. The
+    platform sets the start to the next minute in the user's time zone; the
+    scheduler goes Inactive after its run. Return the BillingBatchScheduler id.
+    """
+    from .auth import SfApiError
+
+    body = {
+        "schedulerName": name,
+        "status": "Active",
+        "invoiceStatus": "Posted" if posted else "Draft",
+        "frequencyCadence": "Once",
+        "frequencyCadenceOptions": {"shouldStartRunImmediately": True},
+        "targetDate": target_date,
+        "invoiceDate": invoice_date,
+        "filterCriteria": [{
+            "objectName": "BillingSchedule", "fieldName": "BillingAccount",
+            "operation": "Equals", "value": account_id, "criteriaSequence": 1,
+        }],
+    }
+    try:
+        result = client.post(
+            f"/services/data/v{client.api_version}/commerce/invoicing/invoice-schedulers",
+            body, retry=False)
+    except SfApiError as exc:
+        if not is_api_refusal(exc):
+            raise
+        raise SettlementError("invoice-run", f"scheduler create refused: {exc.detail}") from exc
+    scheduler = result.get("billingBatchScheduler") if isinstance(result, dict) else None
+    if not isinstance(scheduler, dict) or not scheduler.get("id"):
+        raise SettlementError("invoice-run", f"scheduler create answered "
+                              f"{describe_response(result)}")
+    return scheduler["id"]
+
+
+def wait_invoice_run(client: SfRestClient, scheduler_id: str, timeout: int = 300) -> dict:
+    """Poll the scheduler's InvoiceBatchRun until it is done; return it.
+
+    The run appears when it starts (measured within about a minute) and was
+    Completed within seconds. A run not done in time raises.
+    """
+    soql = ("SELECT Id, Status, StatusSubtype, TotalFilteredBillingSchedules, "
+            "TotalBillingSchedulesFailed, TotalInvoicesGenerated, TotalInvoicesFailed, "
+            "TotalPostedInvoices, TotalDraftInvoices FROM InvoiceBatchRun "
+            f"WHERE BillingBatchSchedulerId = '{scheduler_id}' ORDER BY CreatedDate")
+    deadline = time.monotonic() + timeout
+    run = None
+    while True:
+        rows = client.query(soql)
+        run = rows[-1] if rows else None
+        if run is not None and run.get("Status") in INVOICE_RUN_DONE:
+            return run
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(_POLL_INTERVAL)
+    seen = f"run {run['Id']} {run.get('Status')}" if run else "no run yet"
+    raise SettlementError("invoice-run", f"the run was not done within {timeout}s ({seen})",
+                          record_id=scheduler_id)
+
+
+def read_run_invoices(client: SfRestClient, run_id: str) -> list[dict]:
+    """The invoices an invoice batch run made, in Id order."""
+    return client.query(
+        "SELECT Id, Status, BillingAccountId, TotalAmountWithTax, Balance FROM Invoice "
+        f"WHERE InvoiceBatchRunId = '{run_id}' ORDER BY Id"
+    )
+
+
+def read_invoice_payment_schedules(client: SfRestClient, invoice: dict) -> list[dict]:
+    """The invoice's Draft or Open payment schedules: the one it names
+    (``PaymentScheduleId``, the automatic schedule) or one whose
+    ``ReferenceEntityId`` is the invoice (a hand-made schedule)."""
+    named = invoice.get("PaymentScheduleId")
+    where = f"ReferenceEntityId = '{invoice['Id']}'"
+    if named:
+        where = f"(Id = '{named}' OR {where})"
+    return client.query(
+        "SELECT Id, Status, TotalRequestedAmount FROM PaymentSchedule "
+        f"WHERE {where} AND Status IN ('Draft', 'Open') ORDER BY Id"
+    )
+
+
+def create_payment_schedule(client: SfRestClient, invoice_id: str, account_id: str,
+                            amount: float, tag: str, currency: Optional[str] = None) -> str:
+    """Insert a Draft PaymentSchedule for the invoice; return its id.
+
+    Refused (measured) when the invoice already has a Draft or Open schedule, or for
+    more than the invoice balance.
+    """
+    body: dict[str, Any] = {
+        "ReferenceEntityId": invoice_id, "TotalRequestedAmount": amount, "Status": "Draft",
+        "DefaultPaymentAccountId": account_id,
+        "Comments": f"Transaction Data Harness payment schedule ({tag})",
+    }
+    if currency:
+        body["CurrencyIsoCode"] = currency
+    result = client.post(_sobject_path(client, "PaymentSchedule"), body, retry=False)
+    if not isinstance(result, dict) or not result.get("success") or not result.get("id"):
+        raise SettlementError("payment-schedule", f"payment schedule create answered "
+                              f"{describe_response(result)}", record_id=invoice_id)
+    return result["id"]
+
+
+def create_payment_schedule_item(client: SfRestClient, schedule_id: str, amount: float,
+                                 target_date: str, tag: str,
+                                 currency: Optional[str] = None) -> str:
+    """Insert one Draft PaymentScheduleItem; return its id.
+
+    It stays Draft: Ready for Processing needs an Open schedule and a saved payment
+    method, which needs a payment gateway (measured).
+    """
+    body: dict[str, Any] = {
+        "PaymentScheduleId": schedule_id, "RequestedAmount": amount,
+        "TargetPaymentProcessingDate": target_date, "Status": "Draft",
+        "Comments": f"Transaction Data Harness payment schedule item ({tag})",
+    }
+    if currency:
+        body["CurrencyIsoCode"] = currency
+    result = client.post(_sobject_path(client, "PaymentScheduleItem"), body, retry=False)
+    if not isinstance(result, dict) or not result.get("success") or not result.get("id"):
+        raise SettlementError("payment-schedule", f"payment schedule item create answered "
+                              f"{describe_response(result)}", record_id=schedule_id)
+    return result["id"]
 
 
 def build_payment_record(
@@ -2335,7 +2704,7 @@ def ingest_invoice(
     (``actions/post`` on the saved Draft id) inherits the same id and the
     post succeeds; an unstamped Draft that later gets posted would have the
     default taxable policy applied silently by ``actions/post`` (verified
-    live 2026-06-25 on rlm-base__jun17_1).
+    live 2026-06-25 on a 262 scratch org).
 
     ``taxable_tax_treatment_id`` mirrors that for taxable lines: every line
     with ``taxable=True`` and an ``InvoiceLineTax`` record stamps this id.
@@ -2421,7 +2790,7 @@ def ingest_invoice(
     # at docs/salesforce/262/dev-guide/articles/connect_requests_invoice_ingestion_input.htm.md
     # ``BillToContactId`` is Required by the ingest API. The dev guide marks
     # it Required in the Invoice graph record table and a live POST without it
-    # returns INVALID_API_INPUT (verified 2026-06-25, rlm-base__jun17_1).
+    # returns INVALID_API_INPUT (verified 2026-06-25 on a 262 scratch org).
     if not account.bill_to_contact_id:
         raise LifecycleError(
             "ingest_invoice",
@@ -2442,7 +2811,7 @@ def ingest_invoice(
         invoice_fields["postedDate"] = (spec.posted_date or date.today()).isoformat()
         # The dev guide marks ``invoiceNumber`` Optional, but the live ingest
         # API rejects Posted payloads that omit it (verified 2026-06-25 on
-        # rlm-base__jun17_1: INVALID_API_INPUT "You must specify an invoice
+        # a 262 scratch org: INVALID_API_INPUT "You must specify an invoice
         # number for all posted invoices."). Default to the ``run_id`` so the
         # number is deterministic and idempotency-safe; a scenario can
         # override later via ``invoice.number`` once that knob lands.
@@ -2466,7 +2835,7 @@ def ingest_invoice(
     }
 
     # InvoiceLine.billingAddressId / shippingAddressId are both Required by the
-    # ingest API (verified live 2026-06-25 on rlm-base__jun17_1: a payload
+    # ingest API (verified live 2026-06-25 on a 262 scratch org: a payload
     # without them returns INVALID_API_INPUT "The BillingAddressId field of
     # the InvoiceLine record is required"). We materialise the account's
     # billing + shipping addresses as ``InvoiceAddressGroup`` graph records
@@ -2601,7 +2970,7 @@ def ingest_invoice(
                 },
             })
 
-    # ``taxCalculationStatus`` rules verified live (rlm-base__jun17_1):
+    # ``taxCalculationStatus`` rules verified live (262 scratch org, 2026-06):
     #   * Draft invoices accept ``Pending`` (the harness default).
     #   * Posted invoices REJECT ``Pending`` / ``Estimated`` with
     #     INVALID_API_INPUT "You can't specify a posted invoice with the

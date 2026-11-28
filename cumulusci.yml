@@ -139,6 +139,7 @@ project:
     constraints_data: true    # Constraint Builder sample data
     breconfig: false          # Business Rules Engine configuration
     guidedselling: true      # Guided Selling
+    index_and_search: false   # Product search (needs qb): Index and Search and Partial Search on, Product Code and SKU searchable, before the step 34 index rebuild. Opt-in: products loaded or edited after step 34 don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
     mcp: false                # MCP servers (post_mcp): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the RevMCP pilot permission, which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature.
@@ -539,6 +540,12 @@ project:
       - RLM_ProductCategoryQualification
       - RLM_ProductQualification
       - RLM_CostBookEntries
+
+    dt_dro_decision_tables: &dt_dro_decision_tables
+      # DRO fallout and jeopardy lookups; created by enable_dro_fallout_jeopardy, refreshed after the
+      # qb-dro / q3-dro rules load (the tables read FulfillmentFalloutRule and FulfillmentStepJeopardyRule)
+      - FulfillmentFalloutRules
+      - Fulfillment_Step_Jeopardy_Rule_Decision_Table
 
     dt_commerce_decision_tables: &dt_commerce_decision_tables
       # Commerce decision tables (refresh when project__custom__commerce OR
@@ -1432,6 +1439,9 @@ tasks:
     options:
       api_names:
         - RLM_Sales_Representative
+      # 10 s, not the task's 90 s default: the group reads Updated on the first poll after the
+      # trigger, and the poll still waits up to timeout_seconds (and retries) for a slow recalc.
+      post_trigger_delay_seconds: 10
 
   recalculate_billing_psg_after_settings:
     group: Revenue Lifecycle Management
@@ -2549,7 +2559,7 @@ tasks:
 
   configure_product_discovery_settings:
     group: Revenue Lifecycle Management
-    description: "Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test). Must run after QB product catalog data is loaded. Only relevant when qb=true."
+    description: "Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). Must run after QB product catalog data is loaded. Only relevant when qb=true."
     class_path: tasks.rlm_configure_product_discovery_settings.ConfigureProductDiscoverySettings
     options:
       suite: robot/rlm-base/tests/setup/configure_product_discovery_settings.robot
@@ -2692,8 +2702,8 @@ tasks:
       billing-ready account through order, activation, a Posted invoice, a credit
       memo and a payment, both applied, then the read-only balance checks of
       `cli verify`. Fails when a scenario stops short of payment_applied, creates no
-      credit memo or payment of its own, a check fails, or no balance was checked
-      (expected on a Header Level org, which is not measured). Writes records, and Posted invoices cannot be deleted, so it is in no
+      credit memo or payment of its own, a check fails, or no balance was checked.
+      Writes records, and Posted invoices cannot be deleted, so it is in no
       flow. Runbook: docs/guides/quote-to-cash-runbook.md.
     class_path: tasks.rlm_quote_to_cash.VerifyQuoteToCash
 
@@ -3330,6 +3340,26 @@ tasks:
       Sets isScratch=true (when false or missing) only when a devHubUsername is
       present. Idempotent; warns and continues on failure unless raise_on_failure is set.
     class_path: tasks.rlm_fix_scratch_identity.FixScratchOrgIdentity
+
+  refresh_dt_dro:
+    group: Revenue Lifecycle Management
+    description: Refresh the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table). Run after the DRO rules load or change; prepare_dro does.
+    class_path: tasks.rlm_refresh_decision_table.RefreshDecisionTable
+    options:
+      developerNames: *dt_dro_decision_tables
+
+  enable_dro_fallout_jeopardy:
+    group: Revenue Lifecycle Management
+    description: >
+      Create the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules,
+      Fulfillment_Step_Jeopardy_Rule_Decision_Table) when missing, by the same Connect call the
+      Fallout and SLA Settings page makes. The settings metadata turns the preferences on but does
+      not create the tables; without them a failing auto step goes Fatally Failed at once with
+      "Fallout Rule is misconfigured: Specify valid name for Data set Link" and no retry, and manual
+      steps get no jeopardy threshold. Waits until each table it created is Active, since the refresh
+      skips a table that is not. Skips a table that exists (the platform call replaces an existing
+      one), warning when that table is not Active, so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
+    class_path: tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy
 
   refresh_dt_prm_pricing:
     group: Revenue Lifecycle Management
@@ -4145,6 +4175,15 @@ flows:
       5:
         task: update_product_fulfillment_decomp_rules
         when: project_config.project__custom__dro
+      6:
+        # After the settings deploy (prepare_core) turned the preferences on: that deploy alone
+        # creates no decision table, so every failing auto step fell out as "Data set Link".
+        task: enable_dro_fallout_jeopardy
+        when: project_config.project__custom__dro
+      7:
+        # The tables are empty until refreshed, and the rules they read load in steps 2-4.
+        task: refresh_dt_dro
+        when: project_config.project__custom__dro
 
   prepare_clm:
     group: Revenue Lifecycle Management
@@ -4517,8 +4556,12 @@ flows:
       search index was built in this org. Run it on a Trialforce-spun org after
       refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for
       the index build. In Release 264 a refresh within a day of the template's full
-      sync can run incremental and leave a table Stale (never built here) until a full
-      one runs. Both steps report; to fail on a not-ready result pass each step's strict
+      sync can run incremental and leave a table Stale (never built here); the refresh
+      tasks send a non-incremental request and cannot force a full one; the platform
+      chooses the type unless an admin turns on Auto Select Refresh for Decision Tables
+      (Setup, Decision Tables, Settings), which hands the choice back to the request
+      (not measured on a spun org). Rerun more than a day after the template's last
+      full sync. Both steps report; to fail on a not-ready result pass each step's strict
       option, e.g. -o check_decision_table_freshness__param1 strict
       -o check_search_index_readiness__strict true.
     steps:
@@ -4564,6 +4607,9 @@ flows:
       8:
         task: refresh_dt_prm_pricing
         when: project_config.project__custom__prm and project_config.project__custom__prm_pricing
+      9:
+        task: refresh_dt_dro
+        when: project_config.project__custom__dro
 
   prepare_decision_tables:
     group: Revenue Lifecycle Management
@@ -4817,6 +4863,16 @@ flows:
       2:
         task: configure_product_discovery_settings
         when: project_config.project__custom__qb
+        options:
+          index_and_search: $project_config.project__custom__index_and_search
+      3:
+        # Product Code and SKU searchable, so Partial Search can match them after the
+        # step 34 rebuild. Runs only when step 2 turns on Index and Search
+        # (qb and index_and_search).
+        task: configure_search_index
+        when: project_config.project__custom__qb and project_config.project__custom__index_and_search
+        options:
+          path: datasets/search_index/productsearch.json
 
 
   prepare_ux:

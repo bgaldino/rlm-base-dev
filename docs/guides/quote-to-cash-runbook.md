@@ -25,11 +25,12 @@ skill: [`verification.md`](../../.cursor/skills/billing-operations/verification.
   scenario uses the **Infinitech** account and its billing account, from the
   sample data a standard build loads (`insert_scratch_data`, with the
   `sample_data` flag on), and **QB-API-FLEX** from the QuantumBit catalog.
-- **Line Level application.** The org's Credit, Payment and Refund Application
-  Level is read from Billing Settings at run time. Line Level, the Foundations
-  default, is live-verified. Header Level is not measured: the verifier skips
-  its balance checks there, so expect `cli quote-to-cash` to exit 1 even when
-  every stage ran.
+- **Either application level.** The org's Credit, Payment and Refund
+  Application Level is read from Billing Settings at run time. Line Level, the
+  Foundations default, and Header Level are both live-verified on 264. At
+  Header Level the verifier checks the invoice, payment and credit memo
+  balances and skips
+  the line balances, which that level does not roll up.
 - **A scratch or demo org.** Every run adds a new transaction. Posted
   invoices and billing schedules cannot be deleted, and no delete, void or
   cancel path was tried for the settlement records (see
@@ -122,7 +123,7 @@ The run, the six steps and every check above passed on a 264 scratch org on
 
 A `--config` on a later step must match the recorded block exactly; changing
 settlement options means a new run. A manifest recorded by the harness before
-this change (todo 277) holds only the parts its target reached, so one stopped at `credit_applied` cannot be
+this change holds only the parts its target reached, so one stopped at `credit_applied` cannot be
 given a payment (start a new run), and one whose credit step did not finish
 resumes it without `--config` (the file's payment part no longer matches the
 recorded block).
@@ -147,9 +148,9 @@ python -m scripts.txn_data_harness.cli verify --org $ORG --manifest $RUN
 
 `--only payment` or `--only credit` reverses one. Each application gets a
 `Type` Unapplied row pointing at the original, which stays Applied and is
-flagged `UnappliedStatus` Yes; the invoice, line, payment and credit memo
-balances go back up by the amount reversed, and `verify` checks
-the pair (measured at Line Level on 264, in either order). Rerunning sends nothing for a row already unapplied. Limits:
+flagged `UnappliedStatus` Yes (`HasBeenUnapplied` at Header Level); the invoice, payment and credit memo
+balances (and, at Line Level, the line balances) go back up by the amount reversed, and `verify` checks
+the pair (measured on 264 at Line Level, in either order, and at Header Level). Rerunning sends nothing for a row already unapplied. Limits:
 
 - Only a finished settlement is reversed: no error on the run, and
   `payment_applied` reached (or `credit_applied` for a settlement with no
@@ -161,7 +162,6 @@ the pair (measured at Line Level on 264, in either order). Rerunning sends nothi
   invoice), that run has nothing left to credit or pay and `quote-to-cash`
   fails it with no credit memo or payment of its own; rerun until the leftover
   is used up.
-- Header Level was not measured; the command refuses a run recorded there.
 
 ## Apply by the rules
 
@@ -218,6 +218,80 @@ Negative invoice lines convert to credit when the invoice posts (the build's
 Billing Settings); `scenarios/invoice_ingestion/18-negative-line.yaml` makes one,
 and `verify --latest` checks it.
 
+## Write off an invoice
+
+To show an uncollectible balance written off, on a Posted invoice with an open
+balance:
+
+```bash
+python -m scripts.txn_data_harness.cli write-off --org $ORG --invoice <invoiceId>
+```
+
+It sends the write-off action that `RLM_WriteOffInvoices` calls. The platform
+writes off the whole open balance, tax included, with a credit memo it posts
+and applies to the open lines; the command waits for that and runs the
+`verify` checks, including `invoice_write_off` (the invoice's write-off amount
+matches the memo). The write-off needs a value of the Credit Memo Reason Code
+picklist (the command sends "Bad Debt"). A build with `collections` on (the
+default) ships "Bad Debt"; on an org built earlier, or without collections, the
+picklist is empty and the platform refuses the write-off until you add the
+value. Measured on 264 at Line Level: the platform refuses
+a Draft invoice, an invoice with no balance and one already written off, and
+credit rows on a written-off invoice cannot be unapplied.
+Details: [`contracts-billing-settlement.md` → Invoice write-off](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-write-off).
+
+## Refund without a payment gateway
+
+To show an over-payment or an open credit returned to the customer, on a
+payment or a Posted credit memo with an open balance:
+
+```bash
+python -m scripts.txn_data_harness.cli refund --org $ORG --payment <paymentId>
+python -m scripts.txn_data_harness.cli refund --org $ORG --credit-memo <creditMemoId> --amount 10
+```
+
+It records an External refund and applies it (to the payment, or to the memo's
+lines), then runs the `verify` checks, including `refund_balance`. No money
+moves and no gateway is called: the repo's Refund button (`RLM_RefundController`)
+and the platform's unreferenced refund action need a payment gateway, which a
+scratch build does not have. A settlement config with `payment: {percent: 120}`
+leaves an open balance on the payment to refund. Measured on 264 at Line Level;
+a credit memo refund is refused at Header Level (not measured there).
+Details: [`contracts-billing-settlement.md` → Refunds without a gateway](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#refunds-without-a-gateway).
+
+## Run an invoice scheduler for one account
+
+To show a scheduled bill run without waiting for the schedule, on an account with
+billing schedules ready for invoicing:
+
+```bash
+python -m scripts.txn_data_harness.cli invoice-run --org $ORG --account "Infinitech"
+python -m scripts.txn_data_harness.cli invoice-run --org $ORG --account "Infinitech" --target-date 2027-01-01 --post
+```
+
+It lists the schedules due by the target date (default: today) and stops when
+there are none. Otherwise it creates a one-time invoice scheduler that starts on
+the next minute, filtered to that account only, waits for the run, lists the
+invoices it made and checks them (`--post` makes Posted invoices and runs the
+`verify` checks on them). Each run leaves its scheduler: schedulers cannot be
+deleted. A Draft invoice holds its period until it is posted, so a second run
+before posting finds nothing to invoice and creates no scheduler. Measured on 264 at Line Level.
+Details: [`contracts-billing-settlement.md` → Invoice scheduler runs](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-scheduler-runs).
+
+## Payment schedule for an invoice
+
+```bash
+python -m scripts.txn_data_harness.cli payment-schedule --org $ORG --invoice <invoiceId>
+```
+
+With automatic payment schedules on (the billing build turns them on), posting
+an invoice already makes a Draft schedule for it; the command reports and checks
+that one. On an invoice without one it creates a Draft schedule and item for the
+open balance (or `--amount`, due on `--date`). Collecting the payment is a payment
+batch run, which needs a payment gateway and a saved payment method: a scratch
+build has neither, so the harness stops at the schedule.
+Details: [`contracts-billing-settlement.md` → Payment schedules](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#payment-schedules).
+
 ## When a stage fails
 
 1. `inspect --manifest $RUN --json` shows `reached_stage`, `error` and
@@ -250,6 +324,11 @@ Drive any cleanup from the manifest ids
 - **Credit memos, payments and their applications**: no delete, void or
   cancel path was tried; the applications can be reversed
   ([Undo the settlement](#undo-the-settlement)).
+- **Refunds**: one with nothing applied can be set to Canceled; an applied one
+  stays ([Refund without a payment gateway](#refund-without-a-payment-gateway)).
+- **Invoice schedulers**: cannot be deleted; each `invoice-run` leaves one,
+  Inactive after its run. **Payment schedules**: cancel the items, then the
+  schedule ([Payment schedule for an invoice](#payment-schedule-for-an-invoice)).
 
 The harness guide's recipes for assets, the order and the quote were written
 for runs that stop before an invoice; deleting them once the order has a

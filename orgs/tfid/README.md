@@ -1,5 +1,12 @@
 # TFID Org-Shape Templates
 
+> **Workshop and partner users:** you do not create orgs from these files. A template ID is
+> usable only from a Dev Hub with access to that template, so `cci org scratch tfid-*` is not
+> expected to work elsewhere. If you were given an org spun from a template, connect it and run the post-spin
+> checks in [Org operations](../../docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template).
+> To build your own, use the standard scratch shapes in [`orgs/README.md`](../README.md). The
+> rest of this page is the maintainers' reference for how the templates are built and refreshed.
+
 This directory holds the scratch-org definition files that point at **Trialforce
 (TFID) template snapshots** of pre-built source orgs, captured at a known feature/
 license/config state. Each `.json` here is a thin pointer of the form:
@@ -83,8 +90,7 @@ So: **`tfid-cdo` (in) → prepare_rlm_org [tso=true] → Trialforce → `tfid-qb
 - **Don't confuse input and output.** A `tso=true` build runs *onto*
   `tfid-cdo`; `tfid-qb-tso` is the captured result, not a baseline.
 - Some collections UX components are gated behind a `tso` patch because the
-  baseline foundation shape doesn't provision them — see
-  `.agents/artifacts/topics/collections/collections-ux-baseline-feature-gaps.md` (private artifacts repo).
+  baseline foundation shape doesn't provision them.
 - **External builds** don't use TFID snapshots: they baseline from `ent-sb0`,
   `ent-r0` or `ent-r1` (Developer-edition builds from `dev-sb0`, `dev-r0` or `dev-r1`; PDE's standard-scratch path is `dev-r1`).
   For a TFID-snapshot PDE baseline instead, use `tfid-pde`.

@@ -1,7 +1,7 @@
 # Sales Transaction (Order) — Contracts
 
-> ✅ VERIFIED LIVE end-to-end against `rlm-base__jun17_1` (R262, API v67.0)
-> on `2026-06-25`. The direct-Order kind (`sales_txn_order`) reaches a
+> ✅ VERIFIED LIVE end-to-end [Measured: 2026-06-25, 262, scratch org], API v67.0.
+> The direct-Order kind (`sales_txn_order`) reaches a
 > **Posted invoice** (`INV-US-06-2026-000090`, $450) via PST place → activate
 > → BillingSchedule + Asset → generate → post, **provided** the harness
 > creates the `AppUsageAssignment` "RevenueLifecycleManagement" row before
@@ -32,11 +32,11 @@
 ### 1. Opportunity (NOT SUPPORTED on this kind)
 
 The direct-Order PST chain has no Opportunity step. **The R262 `Order` sobject
-has no `OpportunityId` field** — verified via describe on `2026-06-25` against
-`rlm-base__jun17_1`:
+has no `OpportunityId` field** — verified via describe
+[Measured: 2026-06-25, 262, scratch org]:
 
 ```
-$ sf sobject describe --sobject Order --target-org rlm-base__jun17_1 \
+$ sf sobject describe --sobject Order --target-org <sf_alias> \
     | jq '[.fields[] | select(.name | test("[Oo]pportunity"))]'
 []
 ```
@@ -177,7 +177,7 @@ address from the Account; the harness must PATCH the Order with the
 account's shipping fields before flipping `Status`.
 
 This is the same step as
-[`contracts-sales-txn-quote.md` § 3b — Set shipping address](contracts-sales-txn-quote.md#3b-set-shipping-address-mandatory-before-activate-patch--204).
+[`contracts-sales-txn-quote.md` § 4 — Activate Order, including the shipping-address PATCH](contracts-sales-txn-quote.md#4-activate-order---verified-live-mechanism-corrected).
 The PATCH body, response (204 No Content), and fields are identical.
 
 > **Design rule (per direction, 2026-06-25):** keep the
@@ -206,13 +206,13 @@ The PATCH body, response (204 No Content), and fields are identical.
 - **Harness checkpoint rule:** `reached_stage = "order_activated"` means
   the activation PATCH succeeded and the derived BillingSchedule + Asset
   barriers have completed. Polling logic from
-  [`contracts-sales-txn-quote.md` § 4](contracts-sales-txn-quote.md#4-activate-order--verified-live-mechanism-corrected)
+  [`contracts-sales-txn-quote.md` § 4](contracts-sales-txn-quote.md#4-activate-order---verified-live-mechanism-corrected)
   is reused as-is.
 
 ### 4. Usage consumption, BillingSchedule polling, Asset attribution
 
 Identical to the quote-path contracts. See
-[`contracts-sales-txn-quote.md` § 4b / 4c / 4d](contracts-sales-txn-quote.md#4b-usage-consumption--transactionjournal-create-sobject-collections--documented-needs-live-verification).
+[`contracts-sales-txn-quote.md` § 4b / 4c / 4d](contracts-sales-txn-quote.md#4b-usage-consumption--transactionjournal-create-sobject-collections---documented-needs-live-verification).
 The `AssetActionSource` query (`ReferenceEntityItemId IN (SELECT Id FROM
 OrderItem WHERE OrderId = '<orderId>')`) returned the expected single
 Asset row on the direct-Order probe.
@@ -220,12 +220,12 @@ Asset row on the direct-Order probe.
 ### 5. Invoice generate → post — ✅ VERIFIED LIVE
 
 Identical to
-[`contracts-sales-txn-quote.md` § 6](contracts-sales-txn-quote.md#6-invoice-generate--post--verified-live-full-chain-to-posted).
+[`contracts-sales-txn-quote.md` § 6](contracts-sales-txn-quote.md#6-invoice-generate--post---verified-live-full-chain-to-posted).
 The probe ran:
 
 - `POST .../invoicing/invoices/collection/actions/generate` with the
   activation-produced `BillingSchedule.Id` → `success=true`,
-  `requestIdentifier`. Draft invoice (`3ttWI00000084jBYAQ`) appeared
+  `requestIdentifier`. Draft invoice appeared
   within ~15 seconds with `TotalAmount = 450`.
 - `POST .../invoicing/invoices/collection/actions/post` →
   `statusURL → AsyncOperationTracker(JobType='InvoiceDraftToPosted')`
@@ -250,7 +250,7 @@ quote kind.
   on a scratch they tag-along with the parent Order record's deletion
   via cascade in most cases (verified for Draft-deleted orders).
 - **Activated + Posted invoice probe artifact:**
-  `Order 801WI00001INR3pYAH` (`PHASE0-PROBE-AUA`) was left intact at the
+  Order 00000235 (`PHASE0-PROBE-AUA`) was left intact at the
   end of the probe — Posted invoices on Activated Orders are
   non-deletable through the standard sObject DELETE. The harness's
   normal cleanup task will pick it up via its `DEMO-<run_id>` tag
@@ -281,15 +281,15 @@ quote kind.
 → `activate_order(order)` → `poll_billing_schedules` + `poll_assets` — all
 reused as-is from the quote-path implementation.
 
-## Probe inventory (`rlm-base__jun17_1`, 2026-06-25)
+## Probe inventory (2026-06-25, Release 262 scratch org)
 
 | Tag | Order | Outcome |
 | --- | ----- | ------- |
-| `PHASE0-PROBE-3` | 00000228 (`801…IMBpKYAX`) | Direct-place succeeded; activation no-op (deleted) |
-| `PHASE0-PROBE-BUNDLE` | 00000229 (`801…IM4dTYAT`) | Bundle expansion verified (5 lines, $91k); deleted |
-| `PHASE0-PROBE-DISC` | 00000230 (`801…ILy5zYAD`) | Discount round-trip verified; deleted |
-| `PHASE0-PROBE-ORPHAN` | 00000231 (`801…IN23CYAT`) | Pricing-engine failure orphan verified; deleted |
-| `PHASE0-PROBE-ACT` | 00000232 (`801…IMuldYAD`) | OrderAction-in-graph alone insufficient; deleted |
-| `PHASE0-PROBE-TYPE` | 00000233 (`801…IN1OxYAL`) | `Order.Type=New` no effect; deleted |
-| `PHASE0-PROBE-DIAG` | 00000234 (`801…INRg9YAH`) | Diagnostic — null `BillToContactId` confirmed not the gate; deleted |
-| `PHASE0-PROBE-AUA` | 00000235 (`801…INR3pYAH`) | **Full success: BillingSchedule, Asset, Posted invoice `INV-US-06-2026-000090` $450.** Retained as evidence. |
+| `PHASE0-PROBE-3` | 00000228 | Direct-place succeeded; activation no-op (deleted) |
+| `PHASE0-PROBE-BUNDLE` | 00000229 | Bundle expansion verified (5 lines, $91k); deleted |
+| `PHASE0-PROBE-DISC` | 00000230 | Discount round-trip verified; deleted |
+| `PHASE0-PROBE-ORPHAN` | 00000231 | Pricing-engine failure orphan verified; deleted |
+| `PHASE0-PROBE-ACT` | 00000232 | OrderAction-in-graph alone insufficient; deleted |
+| `PHASE0-PROBE-TYPE` | 00000233 | `Order.Type=New` no effect; deleted |
+| `PHASE0-PROBE-DIAG` | 00000234 | Diagnostic — null `BillToContactId` confirmed not the gate; deleted |
+| `PHASE0-PROBE-AUA` | 00000235 | **Full success: BillingSchedule, Asset, Posted invoice `INV-US-06-2026-000090` $450.** Retained as evidence. |

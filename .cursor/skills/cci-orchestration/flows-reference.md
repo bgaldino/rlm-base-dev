@@ -122,7 +122,7 @@ Assign feature-gated permission set licenses after pre-deploy metadata is in pla
 
 ### `check_org_readiness`
 
-Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here) and whether the search index was built in this org. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here) until a full one runs. Both steps report; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true.
+Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here) and whether the search index was built in this org. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here); the refresh tasks send a non-incremental request and cannot force a full one; the platform chooses the type unless an admin turns on Auto Select Refresh for Decision Tables (Setup, Decision Tables, Settings), which hands the choice back to the request (not measured on a spun org). Rerun more than a day after the template's last full sync. Both steps report; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true.
 
 **Steps:**
 
@@ -393,6 +393,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 3. **task** `insert_q3_dro_data_scratch`  `when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb`
 4. **task** `insert_q3_dro_data_prod`  `when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb`
 5. **task** `update_product_fulfillment_decomp_rules`  `when: project_config.project__custom__dro`
+6. **task** `enable_dro_fallout_jeopardy`  `when: project_config.project__custom__dro`
+7. **task** `refresh_dt_dro`  `when: project_config.project__custom__dro`
 
 ---
 
@@ -528,6 +530,9 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 
 1. **task** `reconfigure_pricing_discovery`
 2. **task** `configure_product_discovery_settings`  `when: project_config.project__custom__qb`
+   - `index_and_search`: `$project_config.project__custom__index_and_search`
+3. **task** `configure_search_index`  `when: project_config.project__custom__qb and project_config.project__custom__index_and_search`
+   - `path`: `datasets/search_index/productsearch.json`
 
 ---
 
@@ -740,6 +745,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 6. **task** `refresh_dt_default_pricing`
 7. **task** `refresh_dt_commerce`  `when: project_config.project__custom__commerce or project_config.project__custom__tso`
 8. **task** `refresh_dt_prm_pricing`  `when: project_config.project__custom__prm and project_config.project__custom__prm_pricing`
+9. **task** `refresh_dt_dro`  `when: project_config.project__custom__dro`
 
 ---
 

@@ -55,7 +55,7 @@ Sets generally — constraint models are Expression Sets with `UsageType=Constra
    criteria sharing rule `ExpressionSet.RLM_Constraint_Models_Read` in `post_constraints`
    shares `UsageType = Constraint` sets Read with all internal users. Without it, every
    non-admin fails with "Something went wrong while running configuration rules" until an
-   admin runs the rules once. See [troubleshooting → Constraints / CML Errors](../troubleshooting/SKILL.md#constraints--cml-errors).
+   admin runs the rules once. See [troubleshooting → Constraints / CML Errors](../troubleshooting/feature-and-transaction-errors.md#constraints--cml-errors).
 
 ---
 
@@ -242,6 +242,7 @@ Rules that target quote groups, ramp groups and ramp segments: [ramp-groups.md](
 | [`tooling.md`](tooling.md) | You want to check model size, push a model, or scaffold a test classification, products and model from a spec (`scripts/constraint_models/cml_tool.py`). |
 | [`ramp-groups.md`](ramp-groups.md) | A group-ramp quote must obey a constraint model. |
 | [`quantities-from-attributes.md`](quantities-from-attributes.md) | A model must set component quantities from answers on the bundle (per unit, per N rounded up, zero unless chosen, chained derivations), with `@(split = false)`, `maxRelationSize`, rounding, `parent()`, exclusions, cross-line `Quote` checks, amendments, `Info` messages and headless testing. Read it before writing `ceil()`, `/` or `^` in CML. |
+| [`cml-examples.md`](cml-examples.md) | You know what a model must do and want the nearest 264 dev-guide example (rules, annotations, core and business examples), or you need a configuration code derived from the selected components. |
 
 ---
 

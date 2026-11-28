@@ -68,7 +68,7 @@ def test_place_sales_transaction_builds_quote_graph_payload(
     term_line = records[1]["record"]
     assert term_line["StartDate"] == "2026-01-15"
     # EndDate is platform-derived from StartDate + SubscriptionTerm/Unit
-    # (live-verified Branch A on rlm-base__jun17_1: input 1×Annual /
+    # (live-verified Branch A on a 262 scratch org, 2026-06: input 1×Annual /
     # 2026-01-15 reads back as 2027-01-14). The harness writes the author
     # inputs only -- never EndDate, PricingTerm, or PricingTermCount.
     assert "EndDate" not in term_line
@@ -95,7 +95,7 @@ def test_place_order_transaction_never_writes_opportunity_id(
     fake_client, billable_account, term_product
 ) -> None:
     """The R262 Order sobject has no ``OpportunityId`` field -- live-verified
-    via describe on 2026-06-25 against rlm-base__jun17_1; PST returns
+    via describe on 2026-06-25 against a 262 scratch org; PST returns
     ``INVALID_FIELD`` ("No such column 'OpportunityId' on sobject of type
     Order") if the graph carries it. This test pins the platform constraint
     at the payload layer: the direct-Order PST graph must NEVER emit

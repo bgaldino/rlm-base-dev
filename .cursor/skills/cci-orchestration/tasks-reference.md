@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**269 tasks** across **9 groups**.
+**271 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*178 task(s)*
+*180 task(s)*
 
 ### `activate_agents`
 
@@ -1301,7 +1301,7 @@
 
 ### `configure_product_discovery_settings`
 
-**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test). Must run after QB product catalog data is loaded. Only relevant when qb=true.
+**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). Must run after QB product catalog data is loaded. Only relevant when qb=true.
 
 **Class:** `tasks.rlm_configure_product_discovery_settings.ConfigureProductDiscoverySettings`
 
@@ -2001,6 +2001,14 @@
 
 - `suite`: `robot/rlm-base/tests/setup/enable_document_builder.robot`
 - `outputdir`: `robot/rlm-base/results`
+
+---
+
+### `enable_dro_fallout_jeopardy`
+
+**Description:** Create the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table) when missing, by the same Connect call the Fallout and SLA Settings page makes. The settings metadata turns the preferences on but does not create the tables; without them a failing auto step goes Fatally Failed at once with "Fallout Rule is misconfigured: Specify valid name for Data set Link" and no retry, and manual steps get no jeopardy threshold. Waits until each table it created is Active, since the refresh skips a table that is not. Skips a table that exists (the platform call replaces an existing one), warning when that table is not Active, so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
+
+**Class:** `tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy`
 
 ---
 
@@ -2868,6 +2876,7 @@
 **Options:**
 
 - `api_names`: `['RLM_Sales_Representative']`
+- `post_trigger_delay_seconds`: `10`
 
 ---
 
@@ -2920,6 +2929,18 @@
 **Options:**
 
 - `developerNames`: `['Attribute_Based_Adjustment_Decision_Table', 'Bundle_Based_Adjustment_Decision_Table', 'Contract_Pricing_Adjustment_...`
+
+---
+
+### `refresh_dt_dro`
+
+**Description:** Refresh the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table). Run after the DRO rules load or change; prepare_dro does.
+
+**Class:** `tasks.rlm_refresh_decision_table.RefreshDecisionTable`
+
+**Options:**
+
+- `developerNames`: `['FulfillmentFalloutRules', 'Fulfillment_Step_Jeopardy_Rule_Decision_Table']`
 
 ---
 
@@ -3170,7 +3191,7 @@
 
 ### `verify_quote_to_cash`
 
-**Description:** Opt-in check that a built org can carry a transaction from quote to cash. Runs the Transaction Data Harness `cli quote-to-cash` command: one quote on a billing-ready account through order, activation, a Posted invoice, a credit memo and a payment, both applied, then the read-only balance checks of `cli verify`. Fails when a scenario stops short of payment_applied, creates no credit memo or payment of its own, a check fails, or no balance was checked (expected on a Header Level org, which is not measured). Writes records, and Posted invoices cannot be deleted, so it is in no flow. Runbook: docs/guides/quote-to-cash-runbook.md.
+**Description:** Opt-in check that a built org can carry a transaction from quote to cash. Runs the Transaction Data Harness `cli quote-to-cash` command: one quote on a billing-ready account through order, activation, a Posted invoice, a credit memo and a payment, both applied, then the read-only balance checks of `cli verify`. Fails when a scenario stops short of payment_applied, creates no credit memo or payment of its own, a check fails, or no balance was checked. Writes records, and Posted invoices cannot be deleted, so it is in no flow. Runbook: docs/guides/quote-to-cash-runbook.md.
 
 **Class:** `tasks.rlm_quote_to_cash.VerifyQuoteToCash`
 

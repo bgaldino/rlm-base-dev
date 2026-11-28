@@ -155,8 +155,8 @@ shared with the quote path.
   `usage_upload`, `invoice_draft`, `invoice_posted`, `credit_applied`,
   `payment_applied`.
 - **No Opportunity:** the R262 `Order` sobject has **no** `OpportunityId`
-  field (live-verified via describe on `2026-06-25` against
-  `rlm-base__jun17_1`). The direct-Order PST graph cannot link to an
+  field (live-verified via describe
+  [Measured: 2026-06-25, 262, scratch org]). The direct-Order PST graph cannot link to an
   Opportunity. The parser rejects all three Opportunity knobs:
   - `with_opportunity: true` → `ConfigError`
   - `opportunity_stage: <...>` → `ConfigError`
@@ -457,7 +457,7 @@ value (null) means no payment, like leaving the key out.
   goes to the chosen invoice lines (one apply call per line); at Header Level
   to the invoice. The credit always names invoice lines and reads its rows
   back from both junctions, so it needs no level. `auto` reads the org's
-  setting once, in the payment stage; the manifest records it. Header Level is **not live-verified**.
+  setting once, in the payment stage; the manifest records it. Both levels are live-verified on 264.
 - **Amounts** are computed against the open balance when the stage runs.
   `percent` on a credit is a share of the creditable pre-tax amount of the
   chosen lines, taken after the invoice-`Balance` cap below (a warning says

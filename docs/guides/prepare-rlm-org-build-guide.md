@@ -3,7 +3,7 @@
 **How `prepare_rlm_org` Stands Up a Fully Configured Revenue Cloud Org**
 
 > Audience: Semi-technical stakeholders, enablement engineers, and new team members
-> Last Updated: August 2026 | Salesforce Release 264 (Winter '27) | API v68.0
+> Last Updated: November 2026 | Salesforce Release 264 (Winter '27) | API v68.0
 >
 > Release-specific notes below that name 262 explicitly (the CRM Analytics
 > enablement change, the `RateCardEntry` DML regression) record when a behavior
@@ -150,7 +150,7 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 
 **Billing** (Step 13, `billing` flag) — The most complex data load in the build. Billing data is loaded in three passes because of circular dependencies between billing objects — for example, billing treatments reference legal entities, but legal entity assignments reference billing treatments. After data loading, the build activates billing flows, sets the default payment term, activates billing records, and deploys billing-specific settings including ID resolution settings (which tell the billing engine how to resolve record references) and invoice template settings. Billing Settings' Credit, Payment, and Refund Application is set to **Line Level** (`post_billing`, `enableTransactionsApplicationToInvoices` false), so credit memo and payment lines apply to invoice lines. Changing it on an org that already has invoices causes tax summary differences. Re-running `prepare_billing` on an existing org switches it to Line Level; its earlier header-level applications stay as they are. Turning on invoice email delivery through the Metadata API doesn't create the Default Invoice Email Template (Core does that only from the Setup toggle), so `prepare_billing` step 11 (`create_default_invoice_email_template`) creates it and step 12 (`deploy_billing_email_template_settings`) selects it.
 
-**Collections** (Step 14, `collections` flag) — Stands up the Collections & Recovery capability. The step disables any already-active case decision matrix (idempotency), deploys the `unpackaged/post_collections` bundle (`RLM_Create_Promise_to_Pay` and the other collection flows, collection quick actions, timelines and supporting metadata), seeds and activates the `DetermineCaseReasonAndRelatedAttributes` decision matrix, then deploys the case-creation flow `RLM_Create_Case_for_Collection` from `unpackaged/post_collections_case_flow` (it can only validate once the matrix version is active), and assigns the `RLM_CollectionsUI` permission set. The Collections flexipages, list views and two apps — `standard__CollectionConsole` (an override of the standard Collection Console app, whose navigation includes the standard Collections Specialist Console tab) and `RLM_Receivables_Management` — are assembled later by the UX layer (Step 30), gated on the same flag; the native `CollectionsAndRecoveryPsl` is assigned earlier in `prepare_core`. On by default (`collections: true`) — disable with `collections: false`.
+**Collections** (Step 14, `collections` flag) — Stands up the Collections & Recovery capability. The step disables any already-active case decision matrix (idempotency), deploys the `unpackaged/post_collections` bundle (`RLM_Create_Promise_to_Pay` and the other collection flows, collection quick actions, timelines and supporting metadata, including the "Bad Debt" Credit Memo Reason Code that `RLM_WriteOffInvoices` sends), seeds and activates the `DetermineCaseReasonAndRelatedAttributes` decision matrix, then deploys the case-creation flow `RLM_Create_Case_for_Collection` from `unpackaged/post_collections_case_flow` (it can only validate once the matrix version is active), and assigns the `RLM_CollectionsUI` permission set. The Collections flexipages, list views and two apps — `standard__CollectionConsole` (an override of the standard Collection Console app, whose navigation includes the standard Collections Specialist Console tab) and `RLM_Receivables_Management` — are assembled later by the UX layer (Step 30), gated on the same flag; the native `CollectionsAndRecoveryPsl` is assigned earlier in `prepare_core`. On by default (`collections: true`) — disable with `collections: false`.
 
 **Analytics** (Step 15, `analytics` flag) — Enables full CRM Analytics via browser automation (Robot/Selenium). In Release 262 (Summer '26), the legacy `InsightsSetupSettings` VF iframe approach was removed; the build now clicks "Enable CRM Analytics" on the Analytics Getting Started page (`/lightning/setup/InsightsSetupGettingStarted/home`). This is required for the usage rating engine's data processing. The step is idempotent — if CRM Analytics is already enabled, the page offers Launch CRM Analytics instead and the task skips the click.
 
@@ -202,9 +202,23 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 
 **Pricing discovery reconfiguration** (Step 27) — Reconfigures pricing discovery by updating expression-set driven pricing setup and (when `qb` is enabled) product discovery settings. This ensures pricing discovery stays aligned with the metadata and data loaded earlier in the build.
 
+**Product search** (Step 27, `index_and_search` flag, off by default; needs `qb`) — Turns on Index and Search and Partial Search in Setup and makes Product Code and SKU searchable, so the step 34 rebuild indexes them and a partial code or SKU finds products. It is opt-in because Product Discovery then reads the index: a product loaded or edited after step 34 doesn't appear until the index is rebuilt (`rebuild_search_index`), and the List Products API sorts only by Name and filters only with `eq` and `in`. Turning Index and Search back off in Setup may not stick. Details: `datasets/search_index/README.md`.
+
 **Large Sales Transaction** (Step 28, `large_stx` flag) — Deploys the `unpackaged/post_large_stx` bundle (the large-deal reprice / preprocess / setup-quote Apex, LWC, and supporting metadata) and assigns the `RLM_LargeSalesTransaction` permission set to the running user. When `billing` is also on, it seeds large-deal billing treatment data. Before that bundle, it deploys `unpackaged/post_large_stx_settings` on its own, which turns on Large Transaction Processing (`RevenueManagementSettings.enableLargeTransaction`). Scratch orgs are created with it off: every scratch definition sets `enableLargeTransaction: false`. `unpackaged/pre/1_settings` deliberately leaves it out, so re-running the build on a large-deal org keeps it on. The separate deploy is needed because, while the setting is off, `Quote`/`Order.IsLargeDeal` is read-only and `Order.PreprocessingStatus` doesn't exist, so the bundle's Apex wouldn't compile in the same deploy. Off by default — enable for large-deal demo scenarios.
 
-**Personas** (Step 29, `personas` flag) — Deploys persona profiles, permission set groups, permission sets and one Apex test class (`RLM_BillingInvoiceDocumentsAccessTest`) from `unpackaged/post_personas`. Before todo 292 the bundle had no Apex; a deploy that runs local tests (production) runs every local test in the org, this class included. It also sets organization-wide defaults for the Sales Rep persona (Account/Asset/Contract/Order → internal Read/Write), creates the Sales Rep scratch user, and assigns that user the persona PSG and sales-rep permission set (plus `RLM_LargeSalesTransaction` when `large_stx` is also on). Runs before `prepare_ux` so persona profile templates are assembled in the same UX pass.
+**Large deals without the `LargeTransactionPilot` feature** — `large_stx` needs no scratch feature to build. On an org without `LargeTransactionPilot`, part of a large deal works and part fails [Measured: 2026-11-28, 264, fresh ent-sb0 scratch build, no LargeTransactionPilot]:
+
+- **Works:**
+  - the settings deploy, which turns `enableLargeTransaction` on;
+  - the Set Up Quote wizard's large-deal path: an empty large quote, then configuration and save of its groups and lines;
+  - on an order marked as a large deal: preprocessing (`preProcessSalesTransaction` called directly, `PreprocessingStatus` complete), activation and assets. The order came from a standard quote, because a large quote can't be priced (below).
+- **Fails:**
+  - **Large-deal pricing**, with `SF-Pricing-00010`, under every procedure tried. With the default procedure the first error rejects its `BreakdownLineMapping` (Map Line Item) step. A procedure without that step still fails, and so does a ListPrice-only procedure. The same procedures price standard quotes. Because the order reprice also fails, Prepare for Activation's own reprice never commits, so the action can't enqueue preprocessing.
+  - **Creating an order from the unpriced quote**: Create Orders from Quote rejects it because the quote's calculation status is invalid.
+  - **Billing**: by design the build excludes large deals from billing. Prepare for Activation stamps the Exclude-from-Billing treatment, and `RLM_Submit_Order_on_Activation` skips Submit Order for large deals, so no billing schedules are created. Asked directly, the platform also refuses: "We can't process billing for such large transactions."
+- **Not yet known:** whether the pilot fixes large-deal pricing, and whether the platform's billing refusal still applies with it. The build's own billing exclusion applies either way. That needs the same run on a pilot org (`ent-sdb39`).
+
+**Personas** (Step 29, `personas` flag) — Deploys persona profiles, permission set groups, permission sets and one Apex test class (`RLM_BillingInvoiceDocumentsAccessTest`) from `unpackaged/post_personas`. The bundle used to have no Apex; a deploy that runs local tests (production) runs every local test in the org, this class included. It also sets organization-wide defaults for the Sales Rep persona (Account/Asset/Contract/Order → internal Read/Write), creates the Sales Rep scratch user, and assigns that user the persona PSG and sales-rep permission set (plus `RLM_LargeSalesTransaction` when `large_stx` is also on). Runs before `prepare_ux` so persona profile templates are assembled in the same UX pass.
 
 **UX assembly** (Step 30, `ux` flag) — Assembles and deploys the UX metadata (flexipages, layouts, applications, profiles, object bindings) via the UX assembler. Set `ux: false` to skip all UX assembly when testing feature deploys in isolation. See [Dynamic UX Assembly](../features/dynamic-ux-assembly.md).
 
@@ -247,12 +261,19 @@ cci flow run prepare_rlm_org --org beta
 # Check which flags are active
 cci project info
 
-# Override any project.custom flag for a single run with -o <flag> <value>:
-cci flow run prepare_constraints --org beta -o constraints_data true
-
-# To change a flag persistently, edit project.custom in cumulusci.yml.
-# Use -o for temporary one-off overrides; edit cumulusci.yml for permanent defaults.
+# Run one sub-flow on its own, for example to re-run the constraints step
+cci flow run prepare_constraints --org beta
 ```
+
+Feature flags are not command-line options: `cci flow run ... -o <flag> <value>` fails
+with "-o option for flows should contain __", because a flow's `-o` takes only
+`task_name__option_name`. To change a flag, edit `project.custom` in `cumulusci.yml`
+(and revert the edit afterwards if you do not want it permanent), or build through
+the [build harness](build-harness.md), the `./tui-cci` Build Manager or
+`./docker/rlm build --lite`, which apply flag overrides for one build without
+editing the file.
+
+When the flow finishes, [verify the org](org-operations.md#verify-your-org).
 
 ---
 

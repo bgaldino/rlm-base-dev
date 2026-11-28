@@ -20,42 +20,76 @@ Checks (formulas are documented in
 ``invoice_balance``
     ``Balance = TotalAmountWithTax - NetCreditsApplied - NetPaymentsApplied +
     TotalConvertedNegAmount``, and each rollup equals the net of the invoice's
-    line-level application rows.
+    application rows at its own level (header rows when its evidence is header
+    level, otherwise line rows).
 ``invoice_line_balance``
     ``Balance = LineAmount - NetCreditsApplied - NetPaymentsApplied +
     ConvertedNegAmount`` per line, and
     each rollup equals the net of the line's application rows. Also needs the
     invoice's own evidence to be line level (line rows or ``SettlementLevel``
-    InvoiceLine); an invoice with no evidence is skipped. An invoice with no lines
-    fails.
+    InvoiceLine); an invoice with no evidence is skipped, and so is a header-level
+    one (Header Level leaves the line rollups at zero, measured). An invoice with no
+    lines fails.
 ``payment_balance``
-    ``Balance = Amount - NetApplied``, and ``NetApplied`` equals the net of the
-    payment's application rows on any invoice.
+    ``Balance = Amount - NetApplied - NetRefundApplied``; ``NetApplied`` equals the
+    net of the payment's application rows on any invoice, and ``NetRefundApplied`` the
+    net of its ``RefundLinePayment`` rows (todo 522).
 ``credit_memo_balance``
-    ``Balance = TotalAmountWithTax - NetCreditsApplied``, and ``NetCreditsApplied``
-    equals the net of the memo's application rows on any invoice (todo 520).
+    ``Balance = TotalAmountWithTax - NetCreditsApplied - NetRefundsApplied``;
+    ``NetCreditsApplied`` equals the net of the memo's application rows on any invoice
+    (todo 520), and ``NetRefundsApplied`` the net of the ``CreditMemoLineRefund`` rows
+    on its lines (todo 522).
+``refund_balance``
+    ``Balance = Amount - NetApplied`` per refund, and ``NetApplied`` equals the net of
+    the refund's rows on any payment or credit memo line (todo 522). Refunds are found
+    through the payments' and credit memos' refund rows.
+``invoice_write_off``
+    For an invoice with a ``WriteOffStatus`` or a write-off credit memo (``SourceAction``
+    WriteOffPostedInvoice, ``ReferenceEntityId`` the invoice): ``WriteOffStatus`` is
+    Completed, and ``WriteOffTotalChargeAmount``, the memo's ``TotalAmountWithTax`` and
+    the net of the memo's rows on the invoice are equal (todo 521). The write-off memo's
+    rows count in ``NetCreditsApplied``, so the balance formulas above are unchanged.
+    Skipped at Header Level (not measured).
+``payment_schedule``
+    Only for the payment schedules asked for (``--payment-schedule-ids``; todo 523):
+    ``TotalPaymentScheduleItemAmount`` equals the net of its items' ``RequestedAmount``
+    (Canceled items out), ``TotalCanceledAmount`` the Canceled items' (null when none),
+    ``AvailableRequestedAmount = TotalRequestedAmount - TotalPaymentScheduleItemAmount``
+    and ``RemainingAmountToBeProcessed = TotalPaymentScheduleItemAmount -
+    TotalProcessedAmount``. Measured only for a schedule in Draft, Open or Canceled
+    whose items are Draft or Canceled and name no payment (no payment run ran: that
+    needs a payment gateway); anything else skips.
 
-The balance checks run only on what was measured (Line Level, 264), defined once as
-an allow-list in ``_unmeasured_causes``:
+The balance checks run only on what was measured (Line Level and Header Level, 264),
+defined once as an allow-list in ``_unmeasured_causes``:
 
 - application row: ``Type`` Applied and no unapplied flag (``UnappliedStatus`` /
-  ``HasBeenUnapplied``) of Yes; or, at Line Level, a reversed pair (todo 490): an
-  Applied row flagged ``UnappliedStatus`` Yes and the one ``Type`` Unapplied row
-  (its own flag NA) whose ``Related...InvcLineId`` names it, on the same invoice line and payment or
-  credit memo line, with the same ``Amount`` (both read).
-  Rows net as Applied minus Unapplied, so a pair nets to zero;
+  ``HasBeenUnapplied``) of Yes; or a reversed pair (todo 490 at Line Level, todo 524
+  at Header Level): an Applied row flagged Yes and the one ``Type`` Unapplied row
+  (its own flag NA) whose ``Related...InvcLineId`` (line) or ``AssociatedLineId`` /
+  ``AssociatedPaymentLineId`` (header) names it, on the same invoice or invoice line
+  and payment, credit memo or credit memo line, with the same ``Amount`` (both read).
+  Rows net as Applied minus Unapplied, so a pair nets to zero. Refund rows likewise:
+  ``RefundLinePayment`` Applied with ``HasBeenUnapplied`` No, or a reversed pair whose
+  Unapplied row's ``AssociatedRefundLinePaymentId`` names it (same payment, refund and
+  amount); ``CreditMemoLineRefund`` Applied with ``UnappliedStatus`` No;
 - invoice line: ``Type`` Charge, no adjustment amount, and nothing converted or a
   negative line converted whole with no tax part (``ConvertedNegAmount`` =
   ``ChargeConvertedNegAmount`` = ``-LineAmount``);
-- invoice: ``Status`` Posted; no header evidence (header rows or ``SettlementLevel``
-  Invoice); no ``WriteOffStatus`` and every write-off, adjustment and header-tax total
-  null or zero; ``TotalConvertedNegAmount`` equal to its lines' ``ConvertedNegAmount``;
+- invoice: ``Status`` Posted; its own evidence is not both levels; no
+  ``WriteOffStatus``, or Completed with at most one write-off credit memo (todo 521);
+  ``WriteOffTotalChargeAmount`` null or zero unless ``WriteOffStatus`` is set;
+  ``WriteOffTotalTaxAmount``, adjustment and header-tax totals null or zero;
+  ``TotalConvertedNegAmount`` equal to its lines' ``ConvertedNegAmount``;
   every line and application row measured;
-- payment: ``Status`` Processed with application rows, or Canceled with none; no
-  header-level rows; ``NetRefundApplied`` and ``NetPaymentCreditApplied`` null or
-  zero; every application row measured;
-- credit memo: ``Status`` Posted, or Draft with no application rows; no header-level
-  rows; ``NetRefundsApplied`` null or zero; every application row measured.
+- payment: ``Status`` Processed with application or refund rows, or Canceled with
+  neither; rows of one level only; ``NetPaymentCreditApplied`` null or zero; every
+  application and refund row measured;
+- credit memo: ``Status`` Posted, or Draft with no application or refund rows; rows of
+  one level only; no header-level refund rows (``CreditMemoRefund``, not measured);
+  every application and refund row measured;
+- refund: ``Status`` Processed; no ``CreditMemoRefund`` rows; every row measured. A
+  refund's skip does not reach its payment or credit memo (each checks its own rows).
 
 An invoice and a payment or credit memo joined by an application row are measured only
 together: one unmeasured side makes the other unmeasured too, to a fixpoint, so a memo
@@ -67,9 +101,11 @@ payments outside the set are not read and do not propagate.
 The report counts the balance-check results that ran (``checked``) and were skipped
 (``skipped``): one per invoice for ``invoice_balance``, one per line when
 ``invoice_line_balance`` runs and one per invoice when it skips (or fails because no
-lines could be read, counted as checked), one per payment for ``payment_balance``, and
-one per credit memo for ``credit_memo_balance``. Exit 0 means nothing failed, which includes a run where every
-balance check skipped. Amounts compare exactly as Decimals; ids may be 15
+lines could be read, counted as checked), one per payment for ``payment_balance``,
+one per credit memo for ``credit_memo_balance``, one per written-off invoice for
+``invoice_write_off``, one per refund for ``refund_balance``, and one per payment
+schedule for ``payment_schedule``. Exit 0 means nothing
+failed, which includes a run where every balance check skipped. Amounts compare exactly as Decimals; ids may be 15
 or 18 characters and are normalized to 18 before querying; an 18-character id's
 case is restored from its suffix, as Salesforce does.
 """
@@ -98,6 +134,9 @@ CHECK_NAMES = (
     "invoice_line_balance",
     "payment_balance",
     "credit_memo_balance",
+    "invoice_write_off",
+    "refund_balance",
+    "payment_schedule",
 )
 
 LEVELS = ("line", "header")
@@ -115,9 +154,12 @@ _IN_CHUNK = 200
 # Fields that may settle or change a balance outside the four application objects.
 # Their effect has not been measured: a non-zero value makes the record unmeasured.
 _UNMEASURED_INVOICE_FIELDS = (
-    "WriteOffTotalChargeAmount", "WriteOffTotalTaxAmount",
+    "WriteOffTotalTaxAmount",
     "TotalAdjustmentAmount", "TotalTaxesCapturedAtHeader",
 )
+# Write-off (todo 521): measured when WriteOffStatus is set (Completed); without it a
+# non-zero value is unmeasured like the fields above.
+_WRITE_OFF_INVOICE_FIELDS = ("WriteOffTotalChargeAmount",)
 _UNMEASURED_LINE_FIELDS = ("AdjustmentAmount",)
 # Negative-line conversion (todo 520): measured for a negative line converted whole
 # with no tax part; it adds the converted amount back to Balance.
@@ -127,7 +169,7 @@ _CONVERTED_LINE_FIELDS = ("ConvertedNegAmount", "ChargeConvertedNegAmount")
 INVOICE_FIELDS = (
     "Id", "Status", "SettlementLevel", "TotalAmountWithTax",
     "NetCreditsApplied", "NetPaymentsApplied", "Balance", "WriteOffStatus",
-) + _CONVERTED_INVOICE_FIELDS + _UNMEASURED_INVOICE_FIELDS
+) + _CONVERTED_INVOICE_FIELDS + _WRITE_OFF_INVOICE_FIELDS + _UNMEASURED_INVOICE_FIELDS
 INVOICE_LINE_FIELDS = (
     "Id", "InvoiceId", "Type", "LineAmount", "NetCreditsApplied", "NetPaymentsApplied",
     "Balance",
@@ -136,11 +178,23 @@ PAYMENT_FIELDS = ("Id", "Status", "Amount", "NetApplied", "Balance", "NetRefundA
                   "NetPaymentCreditApplied")
 CREDIT_MEMO_LINE_FIELDS = ("Id", "CreditMemoId")
 CREDIT_MEMO_FIELDS = ("Id", "Status", "TotalAmountWithTax", "NetCreditsApplied", "Balance",
-                      "NetRefundsApplied")
+                      "NetRefundsApplied", "SourceAction", "ReferenceEntityId")
+REFUND_FIELDS = ("Id", "Status", "Type", "Amount", "NetApplied", "Balance")
+PAYMENT_SCHEDULE_FIELDS = ("Id", "Status", "TotalRequestedAmount",
+                           "TotalPaymentScheduleItemAmount", "TotalCanceledAmount",
+                           "AvailableRequestedAmount", "TotalProcessedAmount",
+                           "RemainingAmountToBeProcessed")
+PAYMENT_SCHEDULE_ITEM_FIELDS = ("Id", "PaymentScheduleId", "Status", "RequestedAmount",
+                                "PaymentId")
 BALANCE_CHECKS = ("invoice_balance", "invoice_line_balance", "payment_balance",
-                  "credit_memo_balance")
+                  "credit_memo_balance", "invoice_write_off", "refund_balance",
+                  "payment_schedule")
+# Payment schedules (todo 523): the statuses measured without a payment run.
+_CHECKED_SCHEDULE_STATUSES = ("Draft", "Open", "Canceled")
+_CHECKED_SCHEDULE_ITEM_STATUSES = ("Draft", "Canceled")
+_CANCELED_SCHEDULE_ITEM_STATUS = "Canceled"
 # Payment fields whose effect on Balance has not been measured.
-_UNMEASURED_PAYMENT_FIELDS = ("NetRefundApplied", "NetPaymentCreditApplied")
+_UNMEASURED_PAYMENT_FIELDS = ("NetPaymentCreditApplied",)
 
 
 @dataclass(frozen=True)
@@ -167,25 +221,53 @@ APP_OBJECTS = (
     _AppObject("CreditMemoLineInvoiceLine", "line", "credit", "InvoiceLineId",
                "CreditMemoLineId", "UnappliedStatus", "RelatedCrMemoLineInvcLineId"),
     _AppObject("PaymentLineInvoice", "header", "payment", "InvoiceId", "PaymentId",
-               "HasBeenUnapplied"),
+               "HasBeenUnapplied", "AssociatedPaymentLineId"),
     _AppObject("CreditMemoInvApplication", "header", "credit", "InvoiceId", "CreditMemoId",
-               "HasBeenUnapplied"),
+               "HasBeenUnapplied", "AssociatedLineId"),
 )
 _UNAPPLIED_FLAGS = tuple(sorted({o.unapplied_flag for o in APP_OBJECTS}))
 _PAYMENT_APP_OBJECTS = tuple(o for o in APP_OBJECTS if o.kind == "payment")
+
+
+@dataclass(frozen=True)
+class _RefundObject:
+    """A refund junction: a refund applied to a payment or a credit memo (line)."""
+
+    name: str
+    target_field: str    # PaymentId / CreditMemoLineId / CreditMemoId
+    unapplied_flag: str
+    related_field: Optional[str] = None  # the reversed row, on a Type Unapplied row
+
+    @property
+    def fields(self) -> tuple[str, ...]:
+        return ("Id", self.target_field, "RefundId", "Amount", "Type",
+                self.unapplied_flag) + ((self.related_field,) if self.related_field else ())
+
+
+# Measured on 264 at Line Level (todo 522). CreditMemoRefund is the Header Level row: it
+# is read so that a memo or refund carrying one skips (not measured).
+REFUND_OBJECTS = (
+    _RefundObject("RefundLinePayment", "PaymentId", "HasBeenUnapplied",
+                  "AssociatedRefundLinePaymentId"),
+    _RefundObject("CreditMemoLineRefund", "CreditMemoLineId", "UnappliedStatus"),
+    _RefundObject("CreditMemoRefund", "CreditMemoId", "UnappliedStatus"),
+)
+_HEADER_REFUND_OBJECT = "CreditMemoRefund"
 _SETTLEMENT_LEVEL = {"InvoiceLine": "line", "Invoice": "header"}
 # The allow-list values (see the module docstring).
 _CHECKED_INVOICE_STATUS = "Posted"
 _CHECKED_LINE_TYPE = "Charge"
 _CHECKED_ROW_TYPE = "Applied"
-_REVERSAL_ROW_TYPE = "Unapplied"   # line level, paired with the row it reverses
-_RELATED_FIELDS = tuple(o.related_field for o in APP_OBJECTS if o.related_field)
+_REVERSAL_ROW_TYPE = "Unapplied"   # paired with the row it reverses
+_RELATED_FIELDS = tuple(o.related_field for o in APP_OBJECTS + REFUND_OBJECTS
+                        if o.related_field)
+_CHECKED_REFUND_STATUS = "Processed"
 _CHECKED_PAYMENT_STATUS = "Processed"   # with application rows
 _CANCELED_PAYMENT_STATUS = "Canceled"   # with none
 _CHECKED_MEMO_STATUS = "Posted"
-_DRAFT_MEMO_STATUS = "Draft"     # with no application rows
-# Credit memo fields whose effect on Balance has not been measured.
-_UNMEASURED_MEMO_FIELDS = ("NetRefundsApplied",)
+_DRAFT_MEMO_STATUS = "Draft"     # with no application or refund rows
+_WRITE_OFF_STATUS = "Completed"
+_WRITE_OFF_SOURCE_ACTION = "WriteOffPostedInvoice"   # CreditMemo.SourceAction
 
 
 class VerifyError(ValueError):
@@ -322,22 +404,28 @@ def _merge(rows: list[dict], more: list[dict]) -> list[dict]:
 
 def fetch_records(client, invoice_ids: list[str],
                   payment_ids: Optional[list[str]] = None,
-                  credit_memo_ids: Optional[list[str]] = None) -> dict[str, list[dict]]:
+                  credit_memo_ids: Optional[list[str]] = None,
+                  payment_schedule_ids: Optional[list[str]] = None) -> dict[str, list[dict]]:
     """Read everything the checks need, by id. SOQL reads only.
 
     Returns ``{object name: rows}`` for Invoice, InvoiceLine, Payment, CreditMemoLine,
-    CreditMemo and the four application objects. Payments are the ones asked for plus
-    every payment that has an application row on these invoices; for each payment, all
-    of its payment application rows are read too, so ``NetApplied`` can be checked
+    CreditMemo, the four application objects, Refund and the three refund junctions.
+    Payments are the ones asked for plus every payment that has an application row on
+    these invoices; for each payment, all of its payment application rows are read
+    too, so ``NetApplied`` can be checked
     against rows on invoices outside the set. Credit memos likewise: the ones asked
     for plus every memo applied to these invoices, with all of their lines and
-    application rows, so ``NetCreditsApplied`` can be checked.
+    application rows, so ``NetCreditsApplied`` can be checked. Refunds: the refund
+    rows on these payments and credit memos (lines), the refunds they name, and every
+    row of those refunds. Payment schedules (todo 523): only the ones asked for, with
+    their items.
     """
     invoice_ids = _check_ids(invoice_ids, "invoice id")
     payment_ids = _check_ids(payment_ids or [], "payment id")
     asked_memos = _check_ids(credit_memo_ids or [], "credit memo id")
-    if not invoice_ids and not payment_ids and not asked_memos:
-        raise VerifyError("no invoice, payment or credit memo ids to verify")
+    schedule_ids = _check_ids(payment_schedule_ids or [], "payment schedule id")
+    if not invoice_ids and not payment_ids and not asked_memos and not schedule_ids:
+        raise VerifyError("no invoice, payment, credit memo or payment schedule ids to verify")
 
     records: dict[str, list[dict]] = {}
     invoices = _query_in(client, "Invoice", INVOICE_FIELDS, "Id", invoice_ids)
@@ -399,6 +487,39 @@ def fetch_records(client, invoice_ids: list[str],
         for obj in _PAYMENT_APP_OBJECTS:
             more = _query_in(client, obj.name, obj.fields, obj.source_field, payment_ids)
             records[obj.name] = _merge(records[obj.name], more)
+
+    # Refunds (todo 522): the refund rows on these payments and credit memos, the
+    # refunds they name, and every row of those refunds.
+    targets = {"PaymentId": payment_ids, "CreditMemoId": memo_ids,
+               "CreditMemoLineId": [r["Id"] for r in records["CreditMemoLine"]]}
+    for obj in REFUND_OBJECTS:
+        ids = targets[obj.target_field]
+        records[obj.name] = (_query_in(client, obj.name, obj.fields, obj.target_field, ids)
+                             if ids else [])
+    refund_ids = _unique(r.get("RefundId") for obj in REFUND_OBJECTS
+                         for r in records[obj.name])
+    refunds = (_query_in(client, "Refund", REFUND_FIELDS, "Id", refund_ids)
+               if refund_ids else [])
+    missing = sorted(set(refund_ids) - {r["Id"] for r in refunds})
+    if missing:
+        raise VerifyError(f"refund ids not found or not readable: {', '.join(missing)}")
+    records["Refund"] = refunds
+    if refund_ids:
+        for obj in REFUND_OBJECTS:
+            more = _query_in(client, obj.name, obj.fields, "RefundId", refund_ids)
+            records[obj.name] = _merge(records[obj.name], more)
+
+    # Payment schedules (todo 523): the ones asked for and all of their items.
+    schedules = (_query_in(client, "PaymentSchedule", PAYMENT_SCHEDULE_FIELDS, "Id",
+                           schedule_ids) if schedule_ids else [])
+    missing = sorted(set(schedule_ids) - {r["Id"] for r in schedules})
+    if missing:
+        raise VerifyError(f"payment schedule ids not found or not readable: "
+                          f"{', '.join(missing)}")
+    records["PaymentSchedule"] = schedules
+    records["PaymentScheduleItem"] = (
+        _query_in(client, "PaymentScheduleItem", PAYMENT_SCHEDULE_ITEM_FIELDS,
+                  "PaymentScheduleId", schedule_ids) if schedule_ids else [])
     return records
 
 
@@ -428,6 +549,13 @@ def _plus(value: Decimal, name: str = "") -> str:
     if not value:
         return ""
     return f" + {name + ' ' if name else ''}{_fmt(value)}"
+
+
+def _minus(value: Decimal, name: str = "") -> str:
+    """`` - [name] value`` for a refunded amount; nothing when it is zero (todo 522)."""
+    if not value:
+        return ""
+    return f" - {name + ' ' if name else ''}{_fmt(value)}"
 
 
 def _net(rows: Iterable[dict]) -> Decimal:
@@ -463,10 +591,33 @@ class _Index:
     header_rows_by_payment: dict[str, int] = field(default_factory=dict)  # payment id -> count
     rows_by_memo: dict[str, list[dict]] = field(default_factory=dict)  # credit memo id -> rows
     header_rows_by_memo: dict[str, int] = field(default_factory=dict)  # credit memo id -> count
+    write_off_memos: dict[str, list[dict]] = field(default_factory=dict)  # invoice id -> memos
+    # Refund rows (todo 522), each indexed under its payment or credit memo and its refund.
+    refund_rows: dict[str, list[dict]] = field(default_factory=dict)  # payment/memo id -> rows
+    rows_by_refund: dict[str, list[dict]] = field(default_factory=dict)  # refund id -> rows
+    header_refund_rows: set[str] = field(default_factory=set)  # CreditMemoRefund row ids
+
+
+def _index_refunds(idx: _Index, records: dict[str, list[dict]],
+                   memo_of_line: dict[str, str]) -> None:
+    for obj in REFUND_OBJECTS:
+        for row in records.get(obj.name, []):
+            target = row.get(obj.target_field)
+            owner = memo_of_line.get(target) if obj.target_field == "CreditMemoLineId" else target
+            idx.refund_rows.setdefault(owner, []).append(row)
+            idx.rows_by_refund.setdefault(row.get("RefundId"), []).append(row)
+            idx.rows_by_id[row.get("Id")] = row
+            if obj.related_field and row.get("Type") == _REVERSAL_ROW_TYPE:
+                idx.reversals.setdefault(row.get(obj.related_field), []).append(row)
+            if obj.name == _HEADER_REFUND_OBJECT:
+                idx.header_refund_rows.add(row.get("Id"))
 
 
 def _index(records: dict[str, list[dict]]) -> _Index:
     idx = _Index(invoices=records.get("Invoice", []))
+    for memo in records.get("CreditMemo", []):
+        if memo.get("SourceAction") == _WRITE_OFF_SOURCE_ACTION:
+            idx.write_off_memos.setdefault(memo.get("ReferenceEntityId"), []).append(memo)
     for line in records.get("InvoiceLine", []):
         idx.lines_by_invoice.setdefault(line["InvoiceId"], []).append(line)
     for kind in ("payment", "credit"):
@@ -494,6 +645,7 @@ def _index(records: dict[str, list[dict]]) -> _Index:
                 idx.rows_by_memo.setdefault(mid, []).append(row)
                 if obj.level == "header":
                     idx.header_rows_by_memo[mid] = idx.header_rows_by_memo.get(mid, 0) + 1
+    _index_refunds(idx, records, memo_of_line)
     return idx
 
 
@@ -590,18 +742,21 @@ def _check_level(idx: _Index, expected: Optional[str], source: str) -> list[dict
     return out
 
 
-_PAIR_SAME_FIELDS = ("InvoiceLineId", "PaymentId", "CreditMemoLineId")
+_PAIR_SAME_FIELDS = ("InvoiceLineId", "InvoiceId", "PaymentId", "CreditMemoLineId",
+                     "CreditMemoId", "RefundId")
 
 
 def _reversed_pair(idx: _Index, applied: dict) -> bool:
-    """``applied`` is a line Applied row flagged unapplied with exactly one Unapplied
-    row (its own flag NA) reversing it, on the same invoice line and payment or
-    credit memo line, of the same amount (the measured shape)."""
+    """``applied`` is an Applied row flagged unapplied with exactly one Unapplied
+    row (its own flag NA) reversing it, on the same invoice or invoice line and
+    payment, credit memo or credit memo line, of the same amount (the measured
+    shape at both levels)."""
+    flag = "UnappliedStatus" if "UnappliedStatus" in applied else "HasBeenUnapplied"
     rev = idx.reversals.get(applied.get("Id"), [])
     return (applied.get("Type") == _CHECKED_ROW_TYPE
-            and applied.get("UnappliedStatus") == "Yes"
+            and applied.get(flag) == "Yes"
             and len(rev) == 1
-            and rev[0].get("UnappliedStatus") == "NA"
+            and rev[0].get(flag) == "NA"
             and _dec(rev[0].get("Amount")) == _dec(applied.get("Amount"))
             and all(rev[0].get(f) == applied.get(f) for f in _PAIR_SAME_FIELDS))
 
@@ -609,7 +764,7 @@ def _reversed_pair(idx: _Index, applied: dict) -> bool:
 def _row_cause(idx: _Index, row: dict) -> Optional[str]:
     """Why an application row is unmeasured, or None.
 
-    Measured: Type Applied with no flag Yes; or one side of a reversed line pair
+    Measured: Type Applied with no flag Yes; or one side of a reversed pair
     (:func:`_reversed_pair`).
     """
     flags = [f for f in _UNAPPLIED_FLAGS if row.get(f) == "Yes"]
@@ -623,7 +778,7 @@ def _row_cause(idx: _Index, row: dict) -> Optional[str]:
         return None
     what = f"{flags[0]} Yes" if flags else f"Type {row.get('Type') or 'null'}"
     return (f"application row {row.get('Id')} has {what}; only Applied rows not flagged "
-            "unapplied, and line-level Applied/Unapplied pairs that reverse each other, "
+            "unapplied, and Applied/Unapplied pairs that reverse each other, "
             "are measured on 264")
 
 
@@ -659,15 +814,22 @@ def _invoice_cause(idx: _Index, invoice: dict) -> Optional[str]:
     if status != _CHECKED_INVOICE_STATUS:
         return (f"Status {status or 'null'}; balances are checked on "
                 f"{_CHECKED_INVOICE_STATUS} invoices only")
-    if "header" in _evidence(idx, invoice):
-        return (f"this invoice's own evidence includes header level "
-                f"({_facts(idx, invoice)}); balances at Header Level are not measured")
-    if invoice.get("WriteOffStatus"):
-        return (f"WriteOffStatus {invoice['WriteOffStatus']}: the effect on Balance is "
-                "not measured")
-    field_value = _nonzero(invoice, _UNMEASURED_INVOICE_FIELDS)
+    if len(_evidence(idx, invoice)) > 1:
+        return (f"this invoice's own evidence shows both levels "
+                f"({_facts(idx, invoice)}); balances are measured at one level only")
+    write_off = invoice.get("WriteOffStatus")
+    if write_off and write_off != _WRITE_OFF_STATUS:
+        return (f"WriteOffStatus {write_off}: only a {_WRITE_OFF_STATUS} write-off is "
+                "measured")
+    unmeasured = _UNMEASURED_INVOICE_FIELDS + (() if write_off else _WRITE_OFF_INVOICE_FIELDS)
+    field_value = _nonzero(invoice, unmeasured)
     if field_value:
         return f"{field_value}: the effect on Balance is not measured"
+    write_offs = idx.write_off_memos.get(iid, [])
+    if len(write_offs) > 1:
+        return (f"{len(write_offs)} write-off credit memos "
+                f"({', '.join(m['Id'] for m in write_offs)}); one write-off per invoice "
+                "is measured")
     lines_converted = sum((_zero(line.get("ConvertedNegAmount"))
                            for line in idx.lines_by_invoice.get(iid, [])), Decimal("0"))
     if _zero(invoice.get("TotalConvertedNegAmount")) != lines_converted:
@@ -689,19 +851,21 @@ def _payment_cause(idx: _Index, payment: dict) -> Optional[str]:
     pid = payment["Id"]
     status = payment.get("Status") or "null"
     rows = idx.rows_by_payment.get(pid, [])
+    refunds = idx.refund_rows.get(pid, [])
     header_n = idx.header_rows_by_payment.get(pid, 0)
-    if header_n:
-        return (f"Status {status}; {header_n} header-level application row(s); balances "
-                "at Header Level are not measured")
-    if not ((status == _CHECKED_PAYMENT_STATUS and rows)
-            or (status == _CANCELED_PAYMENT_STATUS and not rows)):
-        return (f"Status {status} with {len(rows)} application row(s); only a "
-                f"{_CHECKED_PAYMENT_STATUS} payment with applications and a "
-                f"{_CANCELED_PAYMENT_STATUS} payment with none are measured")
+    if header_n and header_n < len(rows):
+        return (f"Status {status}; {len(rows) - header_n} line-level and {header_n} "
+                "header-level application row(s); balances are measured at one level only")
+    if not ((status == _CHECKED_PAYMENT_STATUS and (rows or refunds))
+            or (status == _CANCELED_PAYMENT_STATUS and not rows and not refunds)):
+        return (f"Status {status} with {len(rows)} application row(s) and {len(refunds)} "
+                f"refund row(s); only a {_CHECKED_PAYMENT_STATUS} payment with "
+                f"applications or refunds and a {_CANCELED_PAYMENT_STATUS} payment with "
+                "neither are measured")
     field_value = _nonzero(payment, _UNMEASURED_PAYMENT_FIELDS)
     if field_value:
         return f"Status {status}; {field_value}: the effect on Balance is not measured"
-    for row in rows:
+    for row in rows + refunds:
         cause = _row_cause(idx, row)
         if cause:
             return cause
@@ -711,24 +875,48 @@ def _payment_cause(idx: _Index, payment: dict) -> Optional[str]:
 def _memo_cause(idx: _Index, memo: dict) -> Optional[str]:
     """Why a credit memo is unmeasured, or None.
 
-    Measured: Posted, or Draft with no application rows; no header-level rows;
-    ``NetRefundsApplied`` null or zero; every application row measured.
+    Measured: Posted, or Draft with no application or refund rows; rows of one level
+    only (todo 524 measured Header Level); no header-level refund rows (todo 522
+    measured Line Level only); every application and refund row measured.
     """
     mid = memo["Id"]
     status = memo.get("Status") or "null"
     rows = idx.rows_by_memo.get(mid, [])
+    refunds = idx.refund_rows.get(mid, [])
     header_n = idx.header_rows_by_memo.get(mid, 0)
-    if header_n:
-        return (f"Status {status}; {header_n} header-level application row(s); balances "
-                "at Header Level are not measured")
+    if header_n and header_n < len(rows):
+        return (f"Status {status}; {len(rows) - header_n} line-level and {header_n} "
+                "header-level application row(s); balances are measured at one level only")
     if not (status == _CHECKED_MEMO_STATUS
-            or (status == _DRAFT_MEMO_STATUS and not rows)):
+            or (status == _DRAFT_MEMO_STATUS and not rows and not refunds)):
         return (f"Status {status} with {len(rows)} application row(s); only "
                 f"{_CHECKED_MEMO_STATUS} credit memos and {_DRAFT_MEMO_STATUS} ones with "
-                "no applications are measured")
-    field_value = _nonzero(memo, _UNMEASURED_MEMO_FIELDS)
-    if field_value:
-        return f"Status {status}; {field_value}: the effect on Balance is not measured"
+                "no applications or refunds are measured")
+    header_refunds = [r["Id"] for r in refunds if r.get("Id") in idx.header_refund_rows]
+    if header_refunds:
+        return (f"Status {status}; header-level refund row(s) {', '.join(header_refunds)} "
+                f"({_HEADER_REFUND_OBJECT}): refunds are measured at Line Level only")
+    for row in rows + refunds:
+        cause = _row_cause(idx, row)
+        if cause:
+            return cause
+    return None
+
+
+def _refund_cause(idx: _Index, refund: dict) -> Optional[str]:
+    """Why a refund is unmeasured, or None (todo 522).
+
+    Measured: Processed; no header-level (``CreditMemoRefund``) rows; every row
+    measured.
+    """
+    status = refund.get("Status") or "null"
+    if status != _CHECKED_REFUND_STATUS:
+        return f"Status {status}; only {_CHECKED_REFUND_STATUS} refunds are measured"
+    rows = idx.rows_by_refund.get(refund["Id"], [])
+    header_refunds = [r["Id"] for r in rows if r.get("Id") in idx.header_refund_rows]
+    if header_refunds:
+        return (f"header-level refund row(s) {', '.join(header_refunds)} "
+                f"({_HEADER_REFUND_OBJECT}): refunds are measured at Line Level only")
     for row in rows:
         cause = _row_cause(idx, row)
         if cause:
@@ -780,6 +968,8 @@ def _unmeasured_causes(records: dict[str, list[dict]], idx: _Index) -> dict[str,
         own(payment["Id"], "payment", _payment_cause(idx, payment))
     for memo in records.get("CreditMemo", []):
         own(memo["Id"], "credit memo", _memo_cause(idx, memo))
+    for refund in records.get("Refund", []):
+        own(refund["Id"], "refund", _refund_cause(idx, refund))
     pairs = sorted({(source, iid) for source, _, iid, _ in links
                     if source in kinds and kinds.get(iid) == "invoice"})
     changed = True
@@ -806,9 +996,10 @@ def _check_invoice_balance(idx: _Index, causes: dict[str, str]) -> list[dict]:
         payments = _zero(invoice.get("NetPaymentsApplied"))
         converted = _zero(invoice.get("TotalConvertedNegAmount"))
         balance = _dec(invoice.get("Balance"))
-        # A measured invoice has no header evidence, so only line-level rows exist.
-        rec_pay = _net(_invoice_rows(idx, iid, "payment", "line"))
-        rec_cred = _net(_invoice_rows(idx, iid, "credit", "line"))
+        # A measured invoice shows at most one level; an unpaid one has no rows.
+        level = "header" if _evidence(idx, invoice) == {"header"} else "line"
+        rec_pay = _net(_invoice_rows(idx, iid, "payment", level))
+        rec_cred = _net(_invoice_rows(idx, iid, "credit", level))
         expected = None if total is None else total - credits - payments + converted
         problems = []
         if not _eq(balance, expected):
@@ -836,10 +1027,16 @@ def _check_line_balance(idx: _Index, causes: dict[str, str]) -> list[dict]:
         if iid in causes:
             out.append(_result("invoice_line_balance", iid, "skip", causes[iid]))
             continue
-        # Line balances were measured at Line Level only, so the line check also needs
-        # line evidence on this invoice; a measured invoice has no header evidence, so
-        # anything but {"line"} here is no level.
-        if _evidence(idx, invoice) != {"line"}:
+        # The line check needs line evidence on this invoice. At Header Level the
+        # lines kept Balance = LineAmount with both rollups 0 (measured, todo 524):
+        # they carry no settlement to check.
+        own = _evidence(idx, invoice)
+        if own == {"header"}:
+            out.append(_result("invoice_line_balance", iid, "skip",
+                               f"header level ({_facts(idx, invoice)}); Header Level does "
+                               "not roll applications onto invoice lines"))
+            continue
+        if own != {"line"}:
             out.append(_result("invoice_line_balance", iid, "skip",
                                f"this invoice's own evidence shows no level "
                                f"({_facts(idx, invoice)}); line balances are checked only "
@@ -896,21 +1093,28 @@ def _check_payment_balance(records: dict[str, list[dict]], idx: _Index,
         rows = idx.rows_by_payment.get(pid, [])
         amount = _dec(payment.get("Amount"))
         applied = _zero(payment.get("NetApplied"))
+        refunded = _zero(payment.get("NetRefundApplied"))
         balance = _dec(payment.get("Balance"))
         rec = _net(rows)
-        expected = None if amount is None else amount - applied
+        rec_refund = _net(idx.refund_rows.get(pid, []))
+        expected = None if amount is None else amount - applied - refunded
         problems = []
         if not _eq(balance, expected):
             problems.append(f"Balance {_fmt(balance)} != Amount {_fmt(amount)} - NetApplied "
-                            f"{_fmt(applied)} = {_fmt(expected)}")
+                            f"{_fmt(applied)}{_minus(refunded, 'NetRefundApplied')} = "
+                            f"{_fmt(expected)}")
         if not _eq(applied, rec):
             problems.append(f"NetApplied {_fmt(applied)} != application rows {_fmt(rec)}")
+        if not _eq(refunded, rec_refund):
+            problems.append(f"NetRefundApplied {_fmt(refunded)} != RefundLinePayment rows "
+                            f"{_fmt(rec_refund)}")
         if problems:
             out.append(_result("payment_balance", pid, "fail",
                                f"Status {status}; " + "; ".join(problems)))
         else:
             out.append(_result("payment_balance", pid, "pass",
-                               f"Status {status}; {_fmt(balance)} = {_fmt(amount)} - {_fmt(applied)}"))
+                               f"Status {status}; {_fmt(balance)} = {_fmt(amount)} - "
+                               f"{_fmt(applied)}{_minus(refunded)}"))
     return out
 
 
@@ -925,21 +1129,183 @@ def _check_memo_balance(records: dict[str, list[dict]], idx: _Index,
             continue
         total = _dec(memo.get("TotalAmountWithTax"))
         applied = _zero(memo.get("NetCreditsApplied"))
+        refunded = _zero(memo.get("NetRefundsApplied"))
         balance = _dec(memo.get("Balance"))
         rec = _net(idx.rows_by_memo.get(mid, []))
-        expected = None if total is None else total - applied
+        rec_refund = _net(idx.refund_rows.get(mid, []))
+        expected = None if total is None else total - applied - refunded
         problems = []
         if not _eq(balance, expected):
             problems.append(f"Balance {_fmt(balance)} != TotalAmountWithTax {_fmt(total)} - "
-                            f"NetCreditsApplied {_fmt(applied)} = {_fmt(expected)}")
+                            f"NetCreditsApplied {_fmt(applied)}"
+                            f"{_minus(refunded, 'NetRefundsApplied')} = {_fmt(expected)}")
         if not _eq(applied, rec):
             problems.append(f"NetCreditsApplied {_fmt(applied)} != application rows {_fmt(rec)}")
+        if not _eq(refunded, rec_refund):
+            problems.append(f"NetRefundsApplied {_fmt(refunded)} != CreditMemoLineRefund rows "
+                            f"{_fmt(rec_refund)}")
         if problems:
             out.append(_result("credit_memo_balance", mid, "fail",
                                f"Status {status}; " + "; ".join(problems)))
         else:
             out.append(_result("credit_memo_balance", mid, "pass",
-                               f"Status {status}; {_fmt(balance)} = {_fmt(total)} - {_fmt(applied)}"))
+                               f"Status {status}; {_fmt(balance)} = {_fmt(total)} - "
+                               f"{_fmt(applied)}{_minus(refunded)}"))
+    return out
+
+
+def _check_refund_balance(records: dict[str, list[dict]], idx: _Index,
+                          causes: dict[str, str]) -> list[dict]:
+    """One result per refund: ``Balance = Amount - NetApplied``, and ``NetApplied``
+    equals the net of its rows on any payment or credit memo line (todo 522)."""
+    out = []
+    for refund in records.get("Refund", []):
+        rid = refund["Id"]
+        if rid in causes:
+            out.append(_result("refund_balance", rid, "skip", causes[rid]))
+            continue
+        amount = _dec(refund.get("Amount"))
+        applied = _zero(refund.get("NetApplied"))
+        balance = _dec(refund.get("Balance"))
+        rec = _net(idx.rows_by_refund.get(rid, []))
+        expected = None if amount is None else amount - applied
+        problems = []
+        if not _eq(balance, expected):
+            problems.append(f"Balance {_fmt(balance)} != Amount {_fmt(amount)} - NetApplied "
+                            f"{_fmt(applied)} = {_fmt(expected)}")
+        if not _eq(applied, rec):
+            problems.append(f"NetApplied {_fmt(applied)} != refund rows {_fmt(rec)}")
+        what = f"{refund.get('Type') or 'null'} refund"
+        if problems:
+            out.append(_result("refund_balance", rid, "fail", f"{what}; " + "; ".join(problems)))
+        else:
+            out.append(_result("refund_balance", rid, "pass",
+                               f"{what}; {_fmt(balance)} = {_fmt(amount)} - {_fmt(applied)}"))
+    return out
+
+
+def _check_write_off(idx: _Index, causes: dict[str, str]) -> list[dict]:
+    """One result per invoice with a WriteOffStatus or a write-off credit memo (todo 521).
+
+    Measured on 264 (Line Level): the write-off action makes one Posted memo per
+    invoice for its open balance, tax included, applies it to the open lines, and
+    sets ``WriteOffTotalChargeAmount`` to that amount.
+    """
+    out = []
+    for invoice in idx.invoices:
+        iid = invoice["Id"]
+        status = invoice.get("WriteOffStatus")
+        memos = idx.write_off_memos.get(iid, [])
+        if not status and not memos:
+            continue
+        if iid in causes:
+            out.append(_result("invoice_write_off", iid, "skip", causes[iid]))
+            continue
+        if "header" in _evidence(idx, invoice):
+            # The balance checks cover the memo as a credit; the write-off's own
+            # shape was measured at Line Level only.
+            out.append(_result("invoice_write_off", iid, "skip",
+                               f"header level ({_facts(idx, invoice)}); a write-off is "
+                               "measured at Line Level only"))
+            continue
+        charge = _zero(invoice.get("WriteOffTotalChargeAmount"))
+        if not memos:
+            out.append(_result("invoice_write_off", iid, "fail",
+                               f"WriteOffStatus {status}, WriteOffTotalChargeAmount "
+                               f"{_fmt(charge)}, but no write-off credit memo was read"))
+            continue
+        memo = memos[0]  # a measured invoice has at most one
+        mid = memo["Id"]
+        line_ids = {line["Id"] for line in idx.lines_by_invoice.get(iid, [])}
+        applied = _net(r for r in idx.rows_by_memo.get(mid, [])
+                       if r.get("InvoiceLineId") in line_ids)
+        total = _dec(memo.get("TotalAmountWithTax"))
+        problems = []
+        if status != _WRITE_OFF_STATUS:
+            problems.append(f"write-off credit memo {mid} but WriteOffStatus "
+                            f"{status or 'null'}")
+        if not _eq(charge, total):
+            problems.append(f"WriteOffTotalChargeAmount {_fmt(charge)} != credit memo {mid} "
+                            f"TotalAmountWithTax {_fmt(total)}")
+        if not _eq(applied, total):
+            problems.append(f"credit memo {mid} rows on this invoice {_fmt(applied)} != "
+                            f"its TotalAmountWithTax {_fmt(total)}")
+        if problems:
+            out.append(_result("invoice_write_off", iid, "fail", "; ".join(problems)))
+        else:
+            out.append(_result("invoice_write_off", iid, "pass",
+                               f"WriteOffStatus {status}; {_fmt(charge)} written off by credit "
+                               f"memo {mid}, applied to this invoice"))
+    return out
+
+
+def _schedule_cause(schedule: dict, items: list[dict]) -> Optional[str]:
+    """Why a payment schedule is unmeasured, or None (todo 523)."""
+    status = schedule.get("Status") or "null"
+    if status not in _CHECKED_SCHEDULE_STATUSES:
+        return (f"Status {status}; only {', '.join(_CHECKED_SCHEDULE_STATUSES)} payment "
+                "schedules are measured (a payment run needs a payment gateway)")
+    for item in items:
+        item_status = item.get("Status") or "null"
+        if item_status not in _CHECKED_SCHEDULE_ITEM_STATUSES:
+            return (f"item {item['Id']} Status {item_status}; only "
+                    f"{' and '.join(_CHECKED_SCHEDULE_ITEM_STATUSES)} items are measured")
+        if item.get("PaymentId"):
+            return (f"item {item['Id']} names payment {item['PaymentId']}; its effect on "
+                    "the schedule is not measured")
+    return None
+
+
+def _check_payment_schedules(records: dict[str, list[dict]]) -> list[dict]:
+    """One result per payment schedule asked for: its rollups against its items."""
+    items_by_schedule: dict[str, list[dict]] = {}
+    for item in records.get("PaymentScheduleItem", []):
+        items_by_schedule.setdefault(item.get("PaymentScheduleId"), []).append(item)
+    out = []
+    for schedule in records.get("PaymentSchedule", []):
+        sid = schedule["Id"]
+        items = items_by_schedule.get(sid, [])
+        cause = _schedule_cause(schedule, items)
+        if cause:
+            out.append(_result("payment_schedule", sid, "skip", cause))
+            continue
+        live = sum((_zero(i.get("RequestedAmount")) for i in items
+                    if i.get("Status") != _CANCELED_SCHEDULE_ITEM_STATUS), Decimal(0))
+        canceled = sum((_zero(i.get("RequestedAmount")) for i in items
+                        if i.get("Status") == _CANCELED_SCHEDULE_ITEM_STATUS), Decimal(0))
+        total = _dec(schedule.get("TotalRequestedAmount"))
+        item_amount = _zero(schedule.get("TotalPaymentScheduleItemAmount"))
+        canceled_amount = _zero(schedule.get("TotalCanceledAmount"))
+        available = _dec(schedule.get("AvailableRequestedAmount"))
+        remaining = _zero(schedule.get("RemainingAmountToBeProcessed"))
+        processed = _zero(schedule.get("TotalProcessedAmount"))
+        expected_available = None if total is None else total - item_amount
+        problems = []
+        if not _eq(item_amount, live):
+            problems.append(f"TotalPaymentScheduleItemAmount {_fmt(item_amount)} != items "
+                            f"{_fmt(live)}")
+        if not _eq(canceled_amount, canceled):
+            problems.append(f"TotalCanceledAmount {_fmt(canceled_amount)} != Canceled items "
+                            f"{_fmt(canceled)}")
+        if not _eq(available, expected_available):
+            problems.append(f"AvailableRequestedAmount {_fmt(available)} != "
+                            f"TotalRequestedAmount {_fmt(total)} - {_fmt(item_amount)} = "
+                            f"{_fmt(expected_available)}")
+        if not _eq(remaining, item_amount - processed):
+            problems.append(f"RemainingAmountToBeProcessed {_fmt(remaining)} != "
+                            f"{_fmt(item_amount)} - TotalProcessedAmount {_fmt(processed)}")
+        if total is not None and item_amount > total:
+            problems.append(f"items {_fmt(item_amount)} exceed TotalRequestedAmount "
+                            f"{_fmt(total)}")
+        status = schedule.get("Status")
+        if problems:
+            out.append(_result("payment_schedule", sid, "fail",
+                               f"Status {status}; " + "; ".join(problems)))
+        else:
+            out.append(_result("payment_schedule", sid, "pass",
+                               f"Status {status}; {len(items)} item(s); requested "
+                               f"{_fmt(total)}, in items {_fmt(item_amount)}, canceled "
+                               f"{_fmt(canceled_amount)}, to process {_fmt(remaining)}"))
     return out
 
 
@@ -959,6 +1325,9 @@ def run_checks(records: dict[str, list[dict]], expect_level: str = "auto") -> di
         + _check_line_balance(idx, causes)
         + _check_payment_balance(records, idx, causes)
         + _check_memo_balance(records, idx, causes)
+        + _check_write_off(idx, causes)
+        + _check_refund_balance(records, idx, causes)
+        + _check_payment_schedules(records)
     )
     failed = sorted({r["check"] for r in results if r["status"] == "fail"},
                     key=CHECK_NAMES.index)
@@ -972,6 +1341,8 @@ def run_checks(records: dict[str, list[dict]], expect_level: str = "auto") -> di
         "invoice_ids": [r["Id"] for r in records.get("Invoice", [])],
         "payment_ids": [r["Id"] for r in records.get("Payment", [])],
         "credit_memo_ids": [r["Id"] for r in records.get("CreditMemo", [])],
+        "refund_ids": [r["Id"] for r in records.get("Refund", [])],
+        "payment_schedule_ids": [r["Id"] for r in records.get("PaymentSchedule", [])],
         "failed_checks": failed,
         "checks": results,
     }

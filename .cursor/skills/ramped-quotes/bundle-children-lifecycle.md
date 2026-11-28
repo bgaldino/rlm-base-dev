@@ -206,7 +206,7 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 - Use **Quote** output for these recipes. `outputRecordType: Order` failed on the test org with *"We couldn't fetch the data
   for RLM_SalesTransactionContext context definition"* for every action, ramps or not (not diagnosed on that org). Two causes are known since: a stock procedure tag
   with a Quote-lens row and no Order-lens row, and a custom attribute mapped on the Quote lens only (see
-  `.cursor/skills/troubleshooting/SKILL.md` → Place on an Order fails).
+  `.cursor/skills/troubleshooting/feature-and-transaction-errors.md` → Place on an Order fails).
 
 ## `Product2.CanRamp`
 

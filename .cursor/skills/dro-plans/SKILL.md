@@ -49,7 +49,8 @@ configured tasks; Salesforce CLI (`sf`) inspects and operates on the target org.
    [examples-and-grounding.md](examples-and-grounding.md#live-quantumbit-bundle-smoke),
    including its open contradiction with Help and the recheck's measured limits.
 10. Settings metadata doesn't finish DRO setup. Selecting a context for Custom Date tags and
-    creating the fallout and jeopardy decision tables are Setup steps. Without the context
+    creating the fallout and jeopardy decision tables need a Setup-page action or its Connect call
+    (`enable_dro_fallout_jeopardy`, run by `prepare_dro`). Without the context
     switch a Custom Date tag of the extended context is refused at insert; without the tables a
     failing step falls out with no retry. Put Custom Date steps on the commercial line (on a
     technical item the date is ignored and the step runs at once),

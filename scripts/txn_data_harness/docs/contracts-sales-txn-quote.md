@@ -80,7 +80,7 @@ Set `Discount` (a standard **percent** field on QuoteLineItem, `createable:true`
 on the line record in the place graph. With `pricingPref: "System"` the engine
 applies it to the derived net prices, and those flow through to the posted invoice.
 
-Live probe (one quote, example SKU `QB-API-FLEX` @ $450, qty 2, **25%**, 1×Annual term, StartDate 2026-01-15; substitute any term-defined SKU on your standard pricebook). Re-verified `2026-06-23` on `rlm-base__jun17_1`:
+Live probe (one quote, example SKU `QB-API-FLEX` @ $450, qty 2, **25%**, 1×Annual term, StartDate 2026-01-15; substitute any term-defined SKU on your standard pricebook). Re-verified [Measured: 2026-06-23, 262, scratch org]:
 
 | Where | Field | Value | Note |
 |-------|-------|-------|------|
@@ -195,7 +195,7 @@ the candidate names rather than picking arbitrarily.
 - `SubscriptionTermUnit` = `term.unit`
 
 **`EndDate` is platform-derived — the harness never writes it.** Live-verified
-`2026-06-23` against `rlm-base__jun17_1` (R262): a probe sending `StartDate =
+[Measured: 2026-06-23, 262, scratch org]: a probe sending `StartDate =
 2026-01-15`, `SubscriptionTerm = 1`, `SubscriptionTermUnit = Annual`, and **no
 `EndDate`** read back `EndDate = 2027-01-14`, `PricingTerm = 1`, and
 `PricingTermCount = 1.0`. The platform uses an inclusive
@@ -258,7 +258,7 @@ period boundary."
 ```
 
 Live-verified: `TEST-SUB` @ Evergreen Monthly with `period_boundary:
-AlignToCalendar` placed (quote `0Q0WI000003LOtd0AG`) but failed
+AlignToCalendar` placed (one probe quote) but failed
 `createOrderFromQuote`; the same scenario with `period_boundary:
 Anniversary` ran end-to-end to Posted `INV-US-06-2026-000086` and
 generated `BillingSchedule BS-000000132` (`BillingMethod=Evergreen`,
@@ -295,7 +295,7 @@ config-resolve time (same rule as `EndDate`) and requires an accompanying
 See `scenarios/README.md` → *Explicit `EndDate` overrides* for the YAML
 shape and unit grammar.
 
-##### Probed edge cases (live, `rlm-base__jun17_1`, 2026-06-23)
+##### Probed edge cases (live, 2026-06-23, Release 262 scratch org)
 
 Two ad-hoc PST probes against `QB-API-FLEX` (Term Annual PSM)
 clarified what the platform actually does at the boundaries — both
@@ -348,14 +348,14 @@ Implications:
   mismatch) protects against this silently happening through the
   normal config path.
 
-Both probes were against `QB-API-FLEX` (Term Annual SOM) on
-`rlm-base__jun17_1` (R262); replicate on a Quarterly / Semi-Annual SOM
+Both probes were against `QB-API-FLEX` (Term Annual SOM)
+[Measured: 2026-06-23, 262, scratch org]; replicate on a Quarterly / Semi-Annual SOM
 before generalizing the "EndDate wins" wording beyond Annual.
 
-#### BillingSchedule fan-out across `end_date` scenarios (✅ VERIFIED LIVE, `rlm-base__jun17_1`, 2026-06-23)
+#### BillingSchedule fan-out across `end_date` scenarios (✅ VERIFIED LIVE, 2026-06-23, Release 262 scratch org)
 
 Activated all 9 scenarios from `scenarios/sales_txn_quote/14-end-date-overrides.yaml`
-(run `DEMO-20260623T142853Z`, orders 00000156–00000164) and read back
+(one harness run, orders 00000156–00000164) and read back
 the resulting `BillingSchedule` rows. Key findings:
 
 | # | SKU / PSM | Start → End | Span (d) | Qty | UnitPrice | BillingPeriodAmount | TotalAmount | BillingTerm / Unit |
@@ -442,8 +442,8 @@ tracked in [`followups.md`](followups.md) → *Billing & invoicing*.
   with `ShippingStreet/ShippingCity/ShippingState/ShippingPostalCode/ShippingCountry`
   (copied from the account). After that, activation succeeds.
 - **NOT required on this R262 org:** `Order.BillToContactId` and
-  `Order.BillingStreet/City/State/PostalCode/Country`. Live re-probe on
-  `rlm-base__jun17_1` (2026-06-25, order `00000246`) reached Posted invoice
+  `Order.BillingStreet/City/State/PostalCode/Country`. Live re-probe
+  [Measured: 2026-06-25, 262, scratch org] (order `00000246`) reached Posted invoice
   `INV-US-06-2026-000096` with all six fields still null. The only address fields
   the harness must set before activation are the Order shipping fields above.
 - **`PATCH` returns 204 No Content (empty body) on success** — the client must treat
@@ -615,8 +615,8 @@ AAS-derived Asset id set survives two stable comparisons — three identical
 observations total — with count ≥ 1, then extracts ids from the nested
 subquery envelope (`row["AssetAction"]["AssetId"]`). This intentionally costs
 one extra poll tick over the original two-observation loop to protect against a
-short staggered wave. Bundle re-probe on `rlm-base__jun17_1` (2026-06-25,
-order `00000247`) returned all 5 `QB-COMPLETE` component assets; all five AAS
+short staggered wave. Bundle re-probe [Measured: 2026-06-25, 262, scratch org]
+(order `00000247`) returned all 5 `QB-COMPLETE` component assets; all five AAS
 rows had the same `CreatedDate` second.
 
 **LMA invariant.** `AssetActionSource` is populated for assets with

@@ -105,7 +105,7 @@ orgs]. The platform refuses the mark before the billing schedule starts [Measure
 2026-11-17, 264, scratch, two orgs], and on a future-dated order the action deferred and
 nothing was marked [Measured: 2026-11-18, 264, scratch, one org]; a later run is needed
 [inferred]. See
-[billing-setup](../billing-setup/SKILL.md) → *Marking an event milestone done*.
+[billing-setup](../billing-setup/milestone-billing.md) → *Marking an event milestone done*.
 
 #### Recheck
 

@@ -194,6 +194,10 @@
         <connector>
             <targetReference>Resolve_Action_From_Flow_Entry</targetReference>
         </connector>
+        <faultConnector>
+            <isGoTo>true</isGoTo>
+            <targetReference>errorMessageAssignment</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>recordIds</name>
