@@ -3,12 +3,12 @@
 `sf --json` writes a failure to **stdout** as JSON: `message`, and for a deploy
 `result.details.componentFailures` (a dict for one failure, a list for several).
 stderr often holds nothing but a warning such as
-`Warning: @salesforce/cli update available from X to Y.`, so code that reports
+`Warning: @salesforce/cli update available from X to Y.` [Measured: 2026-11, sf CLI], so code that reports
 `stderr or stdout` shows the warning in place of the cause. Use `sf_error_detail`
 for the text of any failed `sf` call.
 
 This file is the scripts-side copy of `tasks/sf_cli.py` (scripts run without the
-`tasks` package on the path); `tests/test_sf_cli.py` fails when the two differ. [Measured: 2026-11, sf 2.158]
+`tasks` package on the path); `tests/test_sf_cli.py` fails when the two differ.
 """
 import json
 import re

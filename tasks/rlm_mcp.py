@@ -70,6 +70,17 @@ PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
 # From the Tooling API rejection `No "<id>" identifier found for source "CONNECT"`:
 # the org's Connect catalog has no such identifier. (A bad operation on a known
 # identifier reads "found for identifier", so it stays a failure.)
+# Rejections that say a hosted server is not offered to this org, as opposed to a
+# request fault: the platform treats a name that is not a registered standard server
+# as a custom server (which needs McpServerId), and refuses a registered one the org
+# is not entitled to. [Core: McpServerAccessFunctions, McpServiceImpl]
+HOSTED_UNAVAILABLE_MARKS: Tuple[str, ...] = (
+    "McpServerId is required for custom server access",
+    "FUNCTIONALITY_NOT_ENABLED",
+    "FUNCTIONALITY_DISABLED",
+    "isn't available to your org",
+)
+
 UNRESOLVED_IDENTIFIER_MARK = "identifier found for source"
 
 CUSTOM_SERVER_DEVELOPER_NAME = "RLMSalesTransactions"
@@ -170,6 +181,7 @@ class ConfigureMcpServers(BaseTask):
         self.created: List[str] = []
         self.skipped: List[str] = []
         self.failed: List[str] = []
+        self.unavailable: List[str] = []
         self.warnings: List[str] = []
 
         wanted_hosted = list(CORE_HOSTED)
@@ -246,6 +258,7 @@ class ConfigureMcpServers(BaseTask):
                     "Active": True,
                 },
                 label,
+                soft_error=HOSTED_UNAVAILABLE_MARKS,
             )
 
     def _ensure_access(
@@ -253,6 +266,7 @@ class ConfigureMcpServers(BaseTask):
         current: Optional[Dict[str, Any]],
         body: Dict[str, Any],
         label: str,
+        soft_error: Optional[Any] = None,
     ):
         """
         Create the access record, or reactivate it if it exists but is disabled.
@@ -266,7 +280,9 @@ class ConfigureMcpServers(BaseTask):
         fails rather than counting as done; a changed label only warns.
         """
         if current is None:
-            self._tooling_create("McpServerAccess", body, label)
+            self._tooling_create("McpServerAccess", body, label, soft_error=soft_error)
+            if self._last_soft_error:
+                self.unavailable.append(label)
             return
         expected_server = body.get("McpServerId") or None
         if (current.get("McpServerId") or None) != expected_server:
@@ -567,6 +583,11 @@ class ConfigureMcpServers(BaseTask):
         )
         for warning in self.warnings:
             self.logger.warning(f"  WARNING {warning}")
+        if self.unavailable:
+            self.logger.warning(
+                "  NOT OFFERED on this org (the platform rejected the access record; the other "
+                "servers were configured): " + ", ".join(self.unavailable)
+            )
         for failure in self.failed:
             self.logger.error(f"  FAILED  {failure}")
         if self.failed:
@@ -679,10 +700,11 @@ class ConfigureMcpServers(BaseTask):
         sobject: str,
         body: Dict[str, Any],
         label: str,
-        soft_error: Optional[str] = None,
+        soft_error: Optional[Any] = None,
     ) -> Optional[str]:
-        """Create a record. A rejection containing ``soft_error`` is a warning,
-        not a failure; ``_last_soft_error`` says which one happened."""
+        """Create a record. A rejection containing ``soft_error`` (a string or a
+        tuple of strings) is a warning, not a failure; ``_last_soft_error`` says
+        which one happened."""
         self._last_soft_error = False
         if self.dry_run:
             self._note_would_create(label)
@@ -695,7 +717,8 @@ class ConfigureMcpServers(BaseTask):
         response = requests.post(url, headers=self._headers, json=body)
         if response.status_code >= 400:
             message = response.text[:200].replace("\n", " ")
-            if soft_error and soft_error in response.text:
+            markers = (soft_error,) if isinstance(soft_error, str) else tuple(soft_error or ())
+            if any(marker in response.text for marker in markers):
                 self._last_soft_error = True
                 self._warn(f"{label}: {message}")
                 return None

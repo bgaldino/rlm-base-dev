@@ -1627,7 +1627,8 @@ tasks:
       -o dry_run True to preview, and -o platform_servers True to also activate
       sobject-all and headless-360 (off by default: sobject-all grants read/write
       across every object). The custom server follows the mcp_custom_server
-      flag unless -o custom_server is passed.
+      flag unless -o custom_server is passed. A hosted server the org is not
+      offered is reported as NOT OFFERED and skipped; the others still configure.
     class_path: tasks.rlm_mcp.ConfigureMcpServers
     options:
       operation: ensure

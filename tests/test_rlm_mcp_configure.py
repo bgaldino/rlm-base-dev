@@ -33,6 +33,7 @@ class FakeTask(ConfigureMcpServers):
         self.logger = logging.getLogger("fake")
         self.dry_run = False
         self.created, self.skipped, self.failed, self.warnings = [], [], [], []
+        self.unavailable = []
         self.access = access or []
         self.tools = tools or []
         self.bindings = bindings or []
@@ -344,6 +345,31 @@ def test_real_create_success_resets_the_soft_flag():
     out = _with_requests(t, lambda: t._tooling_create(
         "McpServerToolApiDefinition", {}, "binding x", soft_error=rlm_mcp.UNRESOLVED_IDENTIFIER_MARK))
     assert out == "NEW" and not t._last_soft_error
+
+
+def test_hosted_server_the_org_does_not_offer_is_reported_and_the_rest_continue():
+    custom = ('[{"message":"McpServerId is required for custom server access records",'
+              '"errorCode":"FIELD_INTEGRITY_EXCEPTION"}]')
+    disabled = '[{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"}]'
+    t = HttpTask(None)
+    replies = {"industries_revenue_cloud": _Resp(400, custom),
+               "industries_revenue_cloud_billing": _Resp(400, disabled),
+               "industries_revenue_configurator": _Resp(201, '{"id": "NEW"}')}
+    real_post = rlm_mcp.requests.post
+    rlm_mcp.requests.post = lambda url, headers=None, json=None: replies[json["DeveloperName"]]
+    try:
+        t._ensure_hosted(list(rlm_mcp.CORE_HOSTED))
+    finally:
+        rlm_mcp.requests.post = real_post
+    assert t.unavailable == ["revenue-cloud", "revenue-cloud-billing"], t.unavailable
+    assert t.created == ["revenue-configurator"] and t.failed == [], (t.created, t.failed)
+    t._report()  # unavailable servers do not fail the build
+
+
+def test_other_hosted_rejection_still_fails():
+    t = HttpTask(_Resp(400, '[{"message":"INVALID_FIELD x","errorCode":"INVALID_FIELD"}]'))
+    _with_requests(t, lambda: t._ensure_hosted([("industries_revenue_cloud", "revenue-cloud")]))
+    assert t.unavailable == [] and len(t.failed) == 1
 
 
 def test_real_delete_success_and_failure():
