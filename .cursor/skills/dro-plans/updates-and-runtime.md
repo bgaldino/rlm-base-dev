@@ -339,7 +339,7 @@ these conditions; rerun the amendment and cancel checks there.
     2026-11-16, 264, scratch, one org; repeated 2026-11-17 on a second org]. The steps are in
     [authoring-and-deployment.md](authoring-and-deployment.md). The page's second call, a PUT of
     `/connect/revenue/dro/configurations`, is what creates them, and the build now makes it
-    (`enable_dro_fallout_jeopardy`) [Core: DfoConfigInfoApiServiceImpl].
+    (`enable_dro_fallout_jeopardy`) [Core: DRO configuration resource handler, 264].
   - Without the tables, a failing auto task went Fatally Failed at once with `Fallout Rule is
     misconfigured: Specify valid name for Data set Link`, 0 retries and no queue. Every manual
     step had a null jeopardy threshold and stayed On Time [Measured: 2026-11-16, 264, scratch, one org].

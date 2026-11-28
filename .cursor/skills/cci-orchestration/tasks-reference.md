@@ -2006,7 +2006,7 @@
 
 ### `enable_dro_fallout_jeopardy`
 
-**Description:** Create the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table) when missing, by the same Connect call the Fallout and SLA Settings page makes. The settings metadata turns the preferences on but does not create the tables; without them a failing auto step reports "Fallout Rule is misconfigured: Specify valid name for Data set Link" instead of its own error and manual steps get no jeopardy threshold. Skips a table that exists (the platform call replaces an existing one), so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
+**Description:** Create the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table) when missing, by the same Connect call the Fallout and SLA Settings page makes. The settings metadata turns the preferences on but does not create the tables; without them a failing auto step goes Fatally Failed at once with "Fallout Rule is misconfigured: Specify valid name for Data set Link" and no retry, and manual steps get no jeopardy threshold. Waits until each table it created is Active, since the refresh skips a table that is not. Skips a table that exists (the platform call replaces an existing one), warning when that table is not Active, so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
 
 **Class:** `tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy`
 

@@ -23,7 +23,7 @@ def resp(ok=True, body=None, status=200, text=""):
     return SimpleNamespace(ok=ok, status_code=status, text=text, json=lambda: body or {})
 
 
-def make_task(wait=0):
+def make_task(wait=5):
     task = mod.EnableDroFalloutJeopardy.__new__(mod.EnableDroFalloutJeopardy)
     task.options = {"wait_seconds": wait}
     task.logger = mock.Mock()
@@ -35,30 +35,42 @@ def make_task(wait=0):
 class EnableTests(unittest.TestCase):
     def run_task(self, query_bodies, put_resp=None):
         requests = mock.Mock()
-        requests.get.side_effect = [resp(body={"records": r}) for r in query_bodies]
-        requests.put.return_value = put_resp or resp()
+        requests.exceptions.ConnectionError = ConnectionError
+        requests.exceptions.Timeout = TimeoutError
+        calls = {"get": iter([resp(body={"records": r}) for r in query_bodies])}
+
+        def request(method, url, **kw):
+            return next(calls["get"]) if method == "get" else (put_resp or resp())
+
+        requests.request.side_effect = request
         task = make_task()
+        clock = iter(range(0, 1000))  # each time.time() call advances one second
         with mock.patch.object(mod, "requests", requests), \
                 mock.patch.object(mod, "project_api_version", return_value="68.0"), \
+                mock.patch.object(mod.time, "time", side_effect=lambda: next(clock)), \
                 mock.patch.object(mod.time, "sleep"):
+            self.task = task
             task._run_task()
         return requests
+
+    def puts(self, r):
+        return [c for c in r.request.call_args_list if c.args[0] == "put"]
 
     def rec(self, *names):
         return [{"DeveloperName": n, "Status": "Active"} for n in names]
 
     def test_both_present_makes_no_put(self):
         r = self.run_task([self.rec(FALLOUT, JEOPARDY)])
-        r.put.assert_not_called()
+        self.assertEqual(self.puts(r), [])
 
     def test_missing_both_puts_both_keys(self):
         r = self.run_task([[], self.rec(FALLOUT, JEOPARDY)])
-        self.assertEqual(r.put.call_args.kwargs["json"],
+        self.assertEqual(self.puts(r)[-1].kwargs["json"],
                          {"values": {"DfoEnableFalloutSettings": "true", "DfoEnableJeopardySettings": "true"}})
 
     def test_only_missing_key_is_sent(self):
         r = self.run_task([self.rec(FALLOUT), self.rec(FALLOUT, JEOPARDY)])
-        self.assertEqual(r.put.call_args.kwargs["json"], {"values": {"DfoEnableJeopardySettings": "true"}})
+        self.assertEqual(self.puts(r)[-1].kwargs["json"], {"values": {"DfoEnableJeopardySettings": "true"}})
 
     def test_failed_put_raises(self):
         with self.assertRaises(Exception) as cm:
@@ -67,8 +79,39 @@ class EnableTests(unittest.TestCase):
 
     def test_table_never_appearing_raises_naming_it(self):
         with self.assertRaises(Exception) as cm:
-            self.run_task([[]] * 20)
+            self.run_task([[]] + [[]] * 20)
         self.assertIn(FALLOUT, str(cm.exception))
+
+    def test_draft_then_active_waits_for_active(self):
+        draft = [{"DeveloperName": n, "Status": "Draft"} for n in (FALLOUT, JEOPARDY)]
+        r = self.run_task([[], draft, self.rec(FALLOUT, JEOPARDY)])
+        self.assertEqual(len(self.puts(r)), 1)
+        self.assertEqual(sum(1 for c in r.request.call_args_list if c.args[0] == "get"), 3)
+
+    def test_never_active_raises_naming_table_and_status(self):
+        draft = [{"DeveloperName": n, "Status": "Draft"} for n in (FALLOUT, JEOPARDY)]
+        with self.assertRaises(Exception) as cm:
+            self.run_task([[]] + [draft] * 20)
+        msg = str(cm.exception)
+        self.assertIn(f"{FALLOUT} (Draft)", msg)
+        self.assertIn(f"{JEOPARDY} (Draft)", msg)
+
+    def test_existing_draft_warns_and_is_not_recreated(self):
+        r = self.run_task([[{"DeveloperName": FALLOUT, "Status": "Draft"}, *self.rec(JEOPARDY)]])
+        self.assertEqual(self.puts(r), [])
+        self.assertIn(FALLOUT, str(self.task.logger.warning.call_args))
+
+    def test_only_created_tables_are_logged_created(self):
+        self.run_task([self.rec(FALLOUT), self.rec(FALLOUT, JEOPARDY)])
+        created = [c.args[1] for c in self.task.logger.info.call_args_list if c.args[0].endswith("created (%s)")]
+        self.assertEqual(created, [JEOPARDY])
+
+    def test_bad_wait_seconds_refused_by_name(self):
+        task = make_task(wait="soon")
+        with mock.patch.object(mod, "project_api_version", return_value="68.0"):
+            with self.assertRaises(Exception) as cm:
+                task._run_task()
+        self.assertIn("wait_seconds", str(cm.exception))
 
 
 if __name__ == "__main__":

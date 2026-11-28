@@ -29,7 +29,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `constraints` | `True` | 4 flow step(s) |
 | `constraints_data` | `True` | 6 flow step(s) |
 | `docgen` | `True` | 10 flow step(s) |
-| `dro` | `True` | 10 flow step(s) |
+| `dro` | `True` | 11 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
@@ -219,6 +219,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_dro` step 5 → `update_product_fulfillment_decomp_rules`
 - `prepare_dro` step 6 → `enable_dro_fallout_jeopardy`
 - `prepare_dro` step 7 → `refresh_dt_dro`
+- `refresh_all_decision_tables` step 9 → `refresh_dt_dro`
 
 ### `einstein` (default: `True`)
 
