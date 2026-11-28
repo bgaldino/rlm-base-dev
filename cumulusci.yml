@@ -1433,6 +1433,9 @@ tasks:
     options:
       api_names:
         - RLM_Sales_Representative
+      # 10 s, not the task's 90 s default: the group reads Updated on the first poll after the
+      # trigger, and the poll still waits up to timeout_seconds (and retries) for a slow recalc.
+      post_trigger_delay_seconds: 10
 
   recalculate_billing_psg_after_settings:
     group: Revenue Lifecycle Management

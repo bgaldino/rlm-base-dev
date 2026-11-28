@@ -2868,6 +2868,7 @@
 **Options:**
 
 - `api_names`: `['RLM_Sales_Representative']`
+- `post_trigger_delay_seconds`: `10`
 
 ---
 
