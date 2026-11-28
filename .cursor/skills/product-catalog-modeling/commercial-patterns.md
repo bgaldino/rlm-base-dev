@@ -42,7 +42,7 @@ Recommended pattern, two price amendments booked together [inferred]:
 
 Limits: you cannot amend, renew or cancel before a future asset state period on ramp deals, cannot amend a usage product with both future-dated and back-dated changes, and cannot use a rollback amendment to roll back a future-dated amendment change. [Help: `ind.qocal_future_dated_order_amendments_important_considerations`]
 The rollback page says future-dated transactions that have not started can be rolled back; the two Help pages conflict. [Help: `ind.qocal_rollback_important_considerations`]
-Help reads both ways on a change dated before an already scheduled one. [Repo: `asset-lifecycle-changes/verification.md`]
+Help reads both ways on a change dated before an already scheduled one. [Repo: `asset-lifecycle-changes/change-policy-mapping.md`]
 Externally billed accounts need the outside bill to honour both dated changes. [inferred]
 
 Alternative: a scheduled Flow that creates the revert amendment at each offer's end date; it avoids the future-dated limits but fails silently if unmonitored. [inferred]
