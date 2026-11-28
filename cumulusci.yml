@@ -783,6 +783,11 @@ tasks:
 #--------------------------#
 # CONTEXT DEFINITION TASKS #
 #--------------------------#
+  # ContractsContextDefinition__stdctx exists only when Setup > Contract Lifecycle Management >
+  # General Settings > "Context Service for Salesforce Contracts" is on. It is off on a fresh org,
+  # and the build does not turn it on: Metadata API has no field for it, and turning it on moves
+  # contract create/update from field mapping to Context Service. So on a default build this task
+  # logs UNKNOWN_EXCEPTION and skips (todo 534). Nothing in the repo uses RLM_ContractsContext.
   extend_context_contracts:
     description: Extend Standard Contracts Context Definition
     class_path: tasks.rlm_extend_stdctx.ExtendStandardContext
