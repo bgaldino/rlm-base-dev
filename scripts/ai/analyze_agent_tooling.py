@@ -1252,32 +1252,58 @@ def _markdown_anchors(text: str) -> set[str]:
     return anchors
 
 
+def _has_unmatched_code_span(text: str) -> bool:
+    """True when a backtick run has no closing run of the same length (CommonMark).
+
+    Backslash escapes and HTML comments apply only outside code spans; inside a span
+    the text is literal. Whichever of a span or a comment starts first wins.
+    """
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and index + 1 < len(text) and text[index + 1] in "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~":
+            index += 2
+        elif text.startswith("<!--", index) and "-->" in text[index + 4:]:
+            index += 4 + text[index + 4:].index("-->") + 3
+        elif char == "`":
+            length = len(re.match(r"`+", text[index:])[0])
+            closer = next((m for m in re.finditer(r"`+", text[index + length:]) if len(m[0]) == length), None)
+            if closer is None:
+                return True
+            index += length + closer.end()
+        else:
+            index += 1
+    return False
+
+
 def _unbalanced_list_code_spans(text: str) -> list[int]:
-    """Line numbers of list items whose paragraph has an odd number of unescaped backticks.
+    """Line numbers of list items whose paragraph has an unmatched code-span backtick.
 
     An unclosed code span in a list item swallows or splits what follows (a heading
     meant as part of an inline-code label becomes live). The paragraph is the item line
     plus following non-blank lines until a blank line, fence, heading, blockquote or
-    next list item; escaped backticks (``\\```) are ignored. Fenced blocks are skipped.
-    Paragraphs containing a double-backtick span are not analyzed.
+    next list item. Backtick runs are matched by length and backslash escapes apply
+    only outside spans (CommonMark), so a span such as a lone backslash is balanced.
+    HTML comments outside spans are skipped; fenced blocks (also inside list items) are
+    skipped. Limits: a comment that spans a blank line or is unterminated is not
+    skipped, and nested list indentation is not modeled.
     """
     item = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
     stop = re.compile(r"^ {0,3}(?:#{1,6}[ \t]|>|(?:[-*+]|\d+[.)])\s)")
     found: list[int] = []
     fence = None
     start = None
-    ticks = 0
-    double = False
+    lines: list[str] = []
     in_paragraph = False  # a non-item paragraph is open (only a bullet or "1." interrupts it)
 
     def close() -> None:
         nonlocal start
-        if start is not None and ticks % 2 and not double:
+        if start is not None and _has_unmatched_code_span("\n".join(lines)):
             found.append(start)
         start = None
 
     for number, line in enumerate(text.splitlines(), 1):
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        marker = re.match(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})", line)
         if marker:
             close()
             in_paragraph = False
@@ -1295,14 +1321,12 @@ def _unbalanced_list_code_spans(text: str) -> list[int]:
         if start is not None and stop.match(line):
             close()
         if start is None and item.match(line) and (not in_paragraph or re.match(r"^\s*(?:[-*+]|1[.)])\s", line)):
-            start, ticks, double = number, 0, False
+            start, lines = number, []
             in_paragraph = False
         elif start is None:
             in_paragraph = True
         if start is not None:
-            bare = re.sub(r"\\`", "", line)
-            ticks += bare.count("`")
-            double = double or "``" in bare
+            lines.append(line)
     close()
     return found
 

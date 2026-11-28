@@ -614,12 +614,12 @@ This plan is a prerequisite for:
 
 Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-- **Polymorphic fields:** none, other than the standard `OwnerId` on `UsageResource`. Every other reference field on the plan's objects is a single-target lookup.
-- **Self-referencing field:** `UsageResource.TokenResourceId` (self-reference, in the query). The plan relies on the token `UsageResource` records (QB-TOKEN) being inserted first with no parent reference, then the usage resources that reference QB-TOKEN [inferred] [Open: confirm the pass order in the SFDMU log of a fresh qb-rating load]. The Apex activation script does the `TokenResourceId` pre-population and the clear-then-activate sequence (see the API 260 Known Issues section above).
-- **`UsageCommitmentPolicy.CommitmentRate`** (picklist) is loaded: the query is `SELECT Name, CommitmentRate`.
+- **Polymorphic fields:** none other than the standard `OwnerId` (`Group`, `User`), which the plan does not load [Repo: scripts/erd/schema_diff/264-schema.json]. Every other reference field on the plan's objects is a single-target lookup.
+- **Self-referencing field:** `UsageResource.TokenResourceId` (self-reference, in the query) [Repo: datasets/sfdmu/qb/en-US/qb-rating/export.json]. The plan relies on the token `UsageResource` records (QB-TOKEN) being inserted first with no parent reference, then the usage resources that reference QB-TOKEN [inferred] [Open: confirm the pass order in the SFDMU log of a fresh qb-rating load]. The Apex activation script does the `TokenResourceId` pre-population and the clear-then-activate sequence (see the API 260 Known Issues section above).
+- **`UsageCommitmentPolicy.CommitmentRate`** (picklist) is loaded: the query is `SELECT Name, CommitmentRate` [Repo: datasets/sfdmu/qb/en-US/qb-rating/export.json].
 - **Fields that exist in 264 but are not loaded:**
-  - `RatingFrequencyPolicy.RatingDelayDurationUnit` (picklist): the query has `RatingDelayDuration` without its unit.
-  - `ProductSellingModelId` on `ProductUsageGrant` and `ProductUsageResourcePolicy` (lookups to `ProductSellingModel`). This plan has no query for either object; they are queried in `qb-rating-entitlements`. If they are ever loaded there, add a Readonly `ProductSellingModel` entry to that plan for lookup resolution.
+  - `RatingFrequencyPolicy.RatingDelayDurationUnit` (picklist): the query has `RatingDelayDuration` without its unit [Repo: scripts/erd/schema_diff/264-schema.json].
+  - `ProductSellingModelId` on `ProductUsageGrant` and `ProductUsageResourcePolicy` (lookups to `ProductSellingModel`) [Repo: scripts/erd/schema_diff/264-schema.json]. This plan has no query for either object; they are queried in `qb-rating-entitlements` [Repo: datasets/sfdmu/qb/en-US/qb-rating-entitlements/export.json]. If they are ever loaded there, add a Readonly `ProductSellingModel` entry to that plan for lookup resolution.
 
 ### Cross-Object Dependencies
 

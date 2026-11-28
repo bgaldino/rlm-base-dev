@@ -332,11 +332,13 @@ Excluding the standard `OwnerId`, these reference fields on the plan's objects a
 | **ProductDecompEnrichmentRule** | `CalculationDefinitionId` | DecisionMatrixDefinition, ExpressionSet     | No            |
 | **ProductFulfillmentScenario**  | `FulfillmentProcessId`    | FlowOrchestration, FlowRecord               | Yes           |
 
-- `AssignedToId` is handled by `dynamic_assigned_to_user: true` (runtime placeholder substitution).
-- `ResumeOnRule.Name` is empty in every row of `FulfillmentStepDefinition.csv`, so no polymorphic target is resolved today.
-- `DestinationId` and `ConditionId` are in the query, but `FulfillmentTaskAssignmentRule.csv` has no rows.
-- `ProductDecompEnrichmentRule` has no CSV in the plan directory.
-- Loading a populated polymorphic reference needs a polymorphic-aware lookup for the actual target type. That has not been tried in this plan.
+The table matches the 264 describe [Repo: scripts/erd/schema_diff/264-schema.json] and the plan queries [Repo: datasets/sfdmu/qb/en-US/qb-dro/export.json].
+
+- `AssignedToId` is handled by `dynamic_assigned_to_user: true` (runtime placeholder substitution) [Repo: datasets/sfdmu/qb/en-US/qb-dro/export.json].
+- `ResumeOnRule.Name` is empty in every row of `FulfillmentStepDefinition.csv`, so no polymorphic target is resolved today [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentStepDefinition.csv].
+- `DestinationId` and `ConditionId` are in the query, but `FulfillmentTaskAssignmentRule.csv` has no rows [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentTaskAssignmentRule.csv].
+- `ProductDecompEnrichmentRule` has no CSV in the plan directory [Repo: datasets/sfdmu/qb/en-US/qb-dro].
+- Loading a populated polymorphic reference needs a polymorphic-aware lookup for the actual target type. That has not been tried in this plan [Open: populate `ResumeOnRule.Name` in a copy of the plan, load it and check the SFDMU log for the polymorphic lookup].
 
 ### Fields not in the plan's queries
 
@@ -353,7 +355,7 @@ Excluding the standard `OwnerId`, these reference fields on the plan's objects a
 
 ### Self-Referencing Fields
 
-None on the DRO objects in this plan.
+None on the DRO objects in this plan [Repo: datasets/sfdmu/qb/en-US/qb-dro/export.json].
 
 ### Cross-Object References to Non-Plan Objects
 

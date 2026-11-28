@@ -30,7 +30,7 @@ SFDMU v5.6.4+ is required (5.6.4 fixed Upsert matching for relationship-traversa
 - **DO NOT** leave empty CSVs without `excluded: true`
 - **DO NOT** use a `$$` lookup reference column that is self-referential or whose parts aren't the parent's `externalId` (Bug 4 — it fails on import; use a simple field reference, or key the parent on exactly those parts)
 - **DO NOT** add `Insert` + `deleteOldData: true` for a relationship-traversal externalId citing Bugs 2/3/5 — those are fixed on the 5.6.4+ floor; `Upsert` matches. (Existing plans that still carry that pattern migrate under the gated `sfdmu-v5-optimization` initiative, not ad hoc.)
-- **DO NOT** re-run a plan into an org with live transactional data to add one record — see below
+- **DO NOT** re-run a plan into an org with live transactional data to add one record — see [Reloading a Plan Into a Live Org](reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 
 ## export.json Structure
 

@@ -355,10 +355,10 @@ The Apex activation scripts filter on `Status != 'Active'`, making them idempote
 
 Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-- **Polymorphic fields:** none. Every reference field on the plan's objects is a single-target lookup.
-- **Self-referencing fields:** none.
-- **`BillingTreatment.CanChangeBillingFrequency`** (boolean, updateable) is loaded in pass 1.
-- **Fields the plan does not load:** `LegalEntyAccountingPeriod.ClosureStage`, and the `LegalEntity` email and geo fields (see the qb-tax README; qb-tax owns `LegalEntity`, this plan reads it `Readonly`). `AccountingPeriod` `Total*Amount` fields are omitted because they are zero in a new org.
+- **Polymorphic fields:** none other than the standard `OwnerId` (`Group`, `User`), which the plan does not load [Repo: scripts/erd/schema_diff/264-schema.json]. Every other reference field on the plan's objects is a single-target lookup.
+- **Self-referencing fields:** none [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json].
+- **`BillingTreatment.CanChangeBillingFrequency`** (boolean, updateable) is loaded in pass 1 [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json].
+- **Fields the plan does not load:** `LegalEntyAccountingPeriod.ClosureStage`, and the `LegalEntity` email and geo fields (see the qb-tax README; qb-tax owns `LegalEntity`, this plan reads it `Readonly`). `AccountingPeriod` `Total*Amount` fields are omitted because they are zero in a new org [inferred] [Open: query `AccountingPeriod` `Total*Amount` on a freshly built org]. The unloaded fields exist in 264 [Repo: scripts/erd/schema_diff/264-schema.json].
 
 ### Cross-Object Dependencies
 

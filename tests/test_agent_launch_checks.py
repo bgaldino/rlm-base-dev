@@ -354,6 +354,16 @@ class LaunchChecks(unittest.TestCase):
         self.write("README.md", "1. `## Fine`\n\n## Heading\n- a \\` tick\n- `x\n  y`\n\n```\n- `open\n```\n")
         self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
 
+    def test_code_span_matching_follows_commonmark(self):
+        flagged = analyzer._unbalanced_list_code_spans
+        for balanced in ("- Use `\\` as the separator", "- Path `C:\\dir\\` here", "- a <!-- ` --> b",
+                         "- ``a ` b`` and `c`", "- escaped \\` tick", "- `x\n  y`"):
+            with self.subTest(balanced=balanced):
+                self.assertEqual(flagged(balanced), [])
+        for broken in ("- `open", "1. `## One\n\n## Two`", "- `a``", "- one\n  `two\n- ok"):
+            with self.subTest(broken=broken):
+                self.assertTrue(flagged(broken))
+
     def test_escaped_angle_destination_target_deletion(self):
         cases = ((r'docs/a b\>c.md', 'docs/a b>c.md'),
                  (r'docs/a b\<c.md', 'docs/a b<c.md'),

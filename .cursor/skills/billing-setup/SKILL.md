@@ -284,7 +284,7 @@ and set `Order.PaymentTermId` from the quote when the order is created.
 Quote and order values on a change are not the invoice. For where change values land, read
 `asset-lifecycle-changes`. For invoices and credit memos after a backdated change, and
 frequency changes on active assets, read `rlm-business-apis` → `backdated-asset-lifecycle.md`.
-For milestone-billed assets, and services an amendment adds, see the milestone section above.
+For milestone-billed assets, and services an amendment adds, see [Milestone billing for services](milestone-billing.md#milestone-billing-for-services).
 
 **Notice periods on until-cancelled lines.** The 264 Help snapshot names no notice-period
 setting for billing or cancellation: its only notice terms are collections reminders and

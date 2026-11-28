@@ -178,9 +178,9 @@ Pass 1 uses `skipExistingRecords: true` on TaxTreatment and TaxPolicy, so re-run
 
 Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-- **Polymorphic fields:** none. Every reference field on the plan's objects is a single-target lookup.
-- **Self-referencing fields:** none.
-- **Fields that exist in 264 but are not in the plan's queries** (all updateable):
+- **Polymorphic fields:** none other than the standard `OwnerId` (`Group`, `User`), which the plan does not load [Repo: scripts/erd/schema_diff/264-schema.json]. Every other reference field on the plan's objects is a single-target lookup.
+- **Self-referencing fields:** none [Repo: datasets/sfdmu/qb/en-US/qb-tax/export.json].
+- **Fields that exist in 264 but are not in the plan's queries** (all updateable) [Repo: scripts/erd/schema_diff/264-schema.json]:
   - `LegalEntity`: `EmailTemplateId`, `ShouldAttachInvoiceDocToEmail`, `LegalEntityLatitude`, `LegalEntityLongitude`, `LegalEntityGeocodeAccuracy`.
   - `TaxEngineProvider`: `ApexAdapterId` (set by the Apex script), `CustomMetadataTypeApiName`.
   - `TaxEngine`: `ExternalReference`, `TaxEngineStreet`, `TaxEngineCity`, `TaxEngineState`, `TaxEnginePostalCode`, `TaxEngineLatitude`, `TaxEngineLongitude`, `Type`, `TaxPrvdAccountIdentifier`, `ShouldCaptureTaxesAtHeader`.

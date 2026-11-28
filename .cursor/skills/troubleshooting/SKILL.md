@@ -33,7 +33,7 @@ or verify the local toolchain itself (shell config, PATH order, corporate CA,
 ## Quick Diagnosis: Which Step Failed?
 
 The `prepare_rlm_org` flow runs 36 steps, numbered 1-37 (there is no step 31). Identify the failing step from
-CCI output, then jump to the relevant section below.
+CCI output, then follow the matching link in the table below.
 
 | Step Range | Category | Section |
 |-----------|----------|---------|
