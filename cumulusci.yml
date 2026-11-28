@@ -4518,8 +4518,11 @@ flows:
       refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for
       the index build. In Release 264 a refresh within a day of the template's full
       sync can run incremental and leave a table Stale (never built here); the refresh
-      tasks send a non-incremental request and cannot force a full one, so rerun more than
-      a day after the template's last full sync. Both steps report; to fail on a not-ready result pass each step's strict
+      tasks send a non-incremental request and cannot force a full one; the platform
+      chooses the type unless an admin turns on Auto Select Refresh for Decision Tables
+      (Setup, Decision Tables, Settings), which hands the choice back to the request
+      (not measured on a spun org). Rerun more than a day after the template's last
+      full sync. Both steps report; to fail on a not-ready result pass each step's strict
       option, e.g. -o check_decision_table_freshness__param1 strict
       -o check_search_index_readiness__strict true.
     steps:

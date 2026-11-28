@@ -103,8 +103,12 @@ Product Catalog search index was built in this org; add `-o check_decision_table
 -o check_search_index_readiness__strict true` to make a not-ready result fail the command.
 A table that reads Stale because its last full sync predates the org (the check prints "A full
 refresh clears this; an incremental one does not") needs a full refresh, but nothing shipped here
-can force one: every refresh task sends a non-incremental request and the platform chooses the
-type. In 264 a refresh within a day of the template's last full sync can run incremental and
+can force one: every refresh task sends a non-incremental request, and the platform chooses the
+type unless an admin turns on "Auto Select Refresh for Decision Tables" (Setup, Decision Tables,
+Settings), which hands the choice back to the request
+[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. [Open: does a non-incremental
+request then run full on a spun org? Settle it by turning the toggle on in a spun org, running
+`refresh_all_decision_tables`, then `check_decision_table_freshness`.] In 264 a refresh within a day of the template's last full sync can run incremental and
 leave the table Stale, so if it still reads Stale after the run above, rerun
 `refresh_all_decision_tables` once more than 24 hours after the table's last full sync
 [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. Refreshes draw on hourly pools
