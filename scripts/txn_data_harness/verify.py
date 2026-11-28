@@ -20,14 +20,16 @@ Checks (formulas are documented in
 ``invoice_balance``
     ``Balance = TotalAmountWithTax - NetCreditsApplied - NetPaymentsApplied +
     TotalConvertedNegAmount``, and each rollup equals the net of the invoice's
-    line-level application rows.
+    application rows at its own level (header rows when its evidence is header
+    level, otherwise line rows).
 ``invoice_line_balance``
     ``Balance = LineAmount - NetCreditsApplied - NetPaymentsApplied +
     ConvertedNegAmount`` per line, and
     each rollup equals the net of the line's application rows. Also needs the
     invoice's own evidence to be line level (line rows or ``SettlementLevel``
-    InvoiceLine); an invoice with no evidence is skipped. An invoice with no lines
-    fails.
+    InvoiceLine); an invoice with no evidence is skipped, and so is a header-level
+    one (Header Level leaves the line rollups at zero, measured). An invoice with no
+    lines fails.
 ``payment_balance``
     ``Balance = Amount - NetApplied``, and ``NetApplied`` equals the net of the
     payment's application rows on any invoice.
@@ -35,27 +37,28 @@ Checks (formulas are documented in
     ``Balance = TotalAmountWithTax - NetCreditsApplied``, and ``NetCreditsApplied``
     equals the net of the memo's application rows on any invoice (todo 520).
 
-The balance checks run only on what was measured (Line Level, 264), defined once as
-an allow-list in ``_unmeasured_causes``:
+The balance checks run only on what was measured (Line Level and Header Level, 264),
+defined once as an allow-list in ``_unmeasured_causes``:
 
 - application row: ``Type`` Applied and no unapplied flag (``UnappliedStatus`` /
-  ``HasBeenUnapplied``) of Yes; or, at Line Level, a reversed pair (todo 490): an
-  Applied row flagged ``UnappliedStatus`` Yes and the one ``Type`` Unapplied row
-  (its own flag NA) whose ``Related...InvcLineId`` names it, on the same invoice line and payment or
-  credit memo line, with the same ``Amount`` (both read).
+  ``HasBeenUnapplied``) of Yes; or a reversed pair (todo 490 at Line Level, todo 524
+  at Header Level): an Applied row flagged Yes and the one ``Type`` Unapplied row
+  (its own flag NA) whose ``Related...InvcLineId`` (line) or ``AssociatedLineId`` /
+  ``AssociatedPaymentLineId`` (header) names it, on the same invoice or invoice line
+  and payment, credit memo or credit memo line, with the same ``Amount`` (both read).
   Rows net as Applied minus Unapplied, so a pair nets to zero;
 - invoice line: ``Type`` Charge, no adjustment amount, and nothing converted or a
   negative line converted whole with no tax part (``ConvertedNegAmount`` =
   ``ChargeConvertedNegAmount`` = ``-LineAmount``);
-- invoice: ``Status`` Posted; no header evidence (header rows or ``SettlementLevel``
-  Invoice); no ``WriteOffStatus`` and every write-off, adjustment and header-tax total
-  null or zero; ``TotalConvertedNegAmount`` equal to its lines' ``ConvertedNegAmount``;
+- invoice: ``Status`` Posted; its own evidence is not both levels; no
+  ``WriteOffStatus`` and every write-off, adjustment and header-tax total null or
+  zero; ``TotalConvertedNegAmount`` equal to its lines' ``ConvertedNegAmount``;
   every line and application row measured;
-- payment: ``Status`` Processed with application rows, or Canceled with none; no
-  header-level rows; ``NetRefundApplied`` and ``NetPaymentCreditApplied`` null or
+- payment: ``Status`` Processed with application rows, or Canceled with none; rows
+  of one level only; ``NetRefundApplied`` and ``NetPaymentCreditApplied`` null or
   zero; every application row measured;
-- credit memo: ``Status`` Posted, or Draft with no application rows; no header-level
-  rows; ``NetRefundsApplied`` null or zero; every application row measured.
+- credit memo: ``Status`` Posted, or Draft with no application rows; rows of one
+  level only; ``NetRefundsApplied`` null or zero; every application row measured.
 
 An invoice and a payment or credit memo joined by an application row are measured only
 together: one unmeasured side makes the other unmeasured too, to a fixpoint, so a memo
@@ -167,9 +170,9 @@ APP_OBJECTS = (
     _AppObject("CreditMemoLineInvoiceLine", "line", "credit", "InvoiceLineId",
                "CreditMemoLineId", "UnappliedStatus", "RelatedCrMemoLineInvcLineId"),
     _AppObject("PaymentLineInvoice", "header", "payment", "InvoiceId", "PaymentId",
-               "HasBeenUnapplied"),
+               "HasBeenUnapplied", "AssociatedPaymentLineId"),
     _AppObject("CreditMemoInvApplication", "header", "credit", "InvoiceId", "CreditMemoId",
-               "HasBeenUnapplied"),
+               "HasBeenUnapplied", "AssociatedLineId"),
 )
 _UNAPPLIED_FLAGS = tuple(sorted({o.unapplied_flag for o in APP_OBJECTS}))
 _PAYMENT_APP_OBJECTS = tuple(o for o in APP_OBJECTS if o.kind == "payment")
@@ -178,7 +181,7 @@ _SETTLEMENT_LEVEL = {"InvoiceLine": "line", "Invoice": "header"}
 _CHECKED_INVOICE_STATUS = "Posted"
 _CHECKED_LINE_TYPE = "Charge"
 _CHECKED_ROW_TYPE = "Applied"
-_REVERSAL_ROW_TYPE = "Unapplied"   # line level, paired with the row it reverses
+_REVERSAL_ROW_TYPE = "Unapplied"   # paired with the row it reverses
 _RELATED_FIELDS = tuple(o.related_field for o in APP_OBJECTS if o.related_field)
 _CHECKED_PAYMENT_STATUS = "Processed"   # with application rows
 _CANCELED_PAYMENT_STATUS = "Canceled"   # with none
@@ -590,18 +593,21 @@ def _check_level(idx: _Index, expected: Optional[str], source: str) -> list[dict
     return out
 
 
-_PAIR_SAME_FIELDS = ("InvoiceLineId", "PaymentId", "CreditMemoLineId")
+_PAIR_SAME_FIELDS = ("InvoiceLineId", "InvoiceId", "PaymentId", "CreditMemoLineId",
+                     "CreditMemoId")
 
 
 def _reversed_pair(idx: _Index, applied: dict) -> bool:
-    """``applied`` is a line Applied row flagged unapplied with exactly one Unapplied
-    row (its own flag NA) reversing it, on the same invoice line and payment or
-    credit memo line, of the same amount (the measured shape)."""
+    """``applied`` is an Applied row flagged unapplied with exactly one Unapplied
+    row (its own flag NA) reversing it, on the same invoice or invoice line and
+    payment, credit memo or credit memo line, of the same amount (the measured
+    shape at both levels)."""
+    flag = "UnappliedStatus" if "UnappliedStatus" in applied else "HasBeenUnapplied"
     rev = idx.reversals.get(applied.get("Id"), [])
     return (applied.get("Type") == _CHECKED_ROW_TYPE
-            and applied.get("UnappliedStatus") == "Yes"
+            and applied.get(flag) == "Yes"
             and len(rev) == 1
-            and rev[0].get("UnappliedStatus") == "NA"
+            and rev[0].get(flag) == "NA"
             and _dec(rev[0].get("Amount")) == _dec(applied.get("Amount"))
             and all(rev[0].get(f) == applied.get(f) for f in _PAIR_SAME_FIELDS))
 
@@ -609,7 +615,7 @@ def _reversed_pair(idx: _Index, applied: dict) -> bool:
 def _row_cause(idx: _Index, row: dict) -> Optional[str]:
     """Why an application row is unmeasured, or None.
 
-    Measured: Type Applied with no flag Yes; or one side of a reversed line pair
+    Measured: Type Applied with no flag Yes; or one side of a reversed pair
     (:func:`_reversed_pair`).
     """
     flags = [f for f in _UNAPPLIED_FLAGS if row.get(f) == "Yes"]
@@ -623,7 +629,7 @@ def _row_cause(idx: _Index, row: dict) -> Optional[str]:
         return None
     what = f"{flags[0]} Yes" if flags else f"Type {row.get('Type') or 'null'}"
     return (f"application row {row.get('Id')} has {what}; only Applied rows not flagged "
-            "unapplied, and line-level Applied/Unapplied pairs that reverse each other, "
+            "unapplied, and Applied/Unapplied pairs that reverse each other, "
             "are measured on 264")
 
 
@@ -659,9 +665,9 @@ def _invoice_cause(idx: _Index, invoice: dict) -> Optional[str]:
     if status != _CHECKED_INVOICE_STATUS:
         return (f"Status {status or 'null'}; balances are checked on "
                 f"{_CHECKED_INVOICE_STATUS} invoices only")
-    if "header" in _evidence(idx, invoice):
-        return (f"this invoice's own evidence includes header level "
-                f"({_facts(idx, invoice)}); balances at Header Level are not measured")
+    if len(_evidence(idx, invoice)) > 1:
+        return (f"this invoice's own evidence shows both levels "
+                f"({_facts(idx, invoice)}); balances are measured at one level only")
     if invoice.get("WriteOffStatus"):
         return (f"WriteOffStatus {invoice['WriteOffStatus']}: the effect on Balance is "
                 "not measured")
@@ -690,9 +696,9 @@ def _payment_cause(idx: _Index, payment: dict) -> Optional[str]:
     status = payment.get("Status") or "null"
     rows = idx.rows_by_payment.get(pid, [])
     header_n = idx.header_rows_by_payment.get(pid, 0)
-    if header_n:
-        return (f"Status {status}; {header_n} header-level application row(s); balances "
-                "at Header Level are not measured")
+    if header_n and header_n < len(rows):
+        return (f"Status {status}; {len(rows) - header_n} line-level and {header_n} "
+                "header-level application row(s); balances are measured at one level only")
     if not ((status == _CHECKED_PAYMENT_STATUS and rows)
             or (status == _CANCELED_PAYMENT_STATUS and not rows)):
         return (f"Status {status} with {len(rows)} application row(s); only a "
@@ -711,16 +717,17 @@ def _payment_cause(idx: _Index, payment: dict) -> Optional[str]:
 def _memo_cause(idx: _Index, memo: dict) -> Optional[str]:
     """Why a credit memo is unmeasured, or None.
 
-    Measured: Posted, or Draft with no application rows; no header-level rows;
-    ``NetRefundsApplied`` null or zero; every application row measured.
+    Measured: Posted, or Draft with no application rows; rows of one level only
+    (todo 524 measured Header Level); ``NetRefundsApplied`` null or zero; every
+    application row measured.
     """
     mid = memo["Id"]
     status = memo.get("Status") or "null"
     rows = idx.rows_by_memo.get(mid, [])
     header_n = idx.header_rows_by_memo.get(mid, 0)
-    if header_n:
-        return (f"Status {status}; {header_n} header-level application row(s); balances "
-                "at Header Level are not measured")
+    if header_n and header_n < len(rows):
+        return (f"Status {status}; {len(rows) - header_n} line-level and {header_n} "
+                "header-level application row(s); balances are measured at one level only")
     if not (status == _CHECKED_MEMO_STATUS
             or (status == _DRAFT_MEMO_STATUS and not rows)):
         return (f"Status {status} with {len(rows)} application row(s); only "
@@ -806,9 +813,10 @@ def _check_invoice_balance(idx: _Index, causes: dict[str, str]) -> list[dict]:
         payments = _zero(invoice.get("NetPaymentsApplied"))
         converted = _zero(invoice.get("TotalConvertedNegAmount"))
         balance = _dec(invoice.get("Balance"))
-        # A measured invoice has no header evidence, so only line-level rows exist.
-        rec_pay = _net(_invoice_rows(idx, iid, "payment", "line"))
-        rec_cred = _net(_invoice_rows(idx, iid, "credit", "line"))
+        # A measured invoice shows at most one level; an unpaid one has no rows.
+        level = "header" if _evidence(idx, invoice) == {"header"} else "line"
+        rec_pay = _net(_invoice_rows(idx, iid, "payment", level))
+        rec_cred = _net(_invoice_rows(idx, iid, "credit", level))
         expected = None if total is None else total - credits - payments + converted
         problems = []
         if not _eq(balance, expected):
@@ -836,10 +844,16 @@ def _check_line_balance(idx: _Index, causes: dict[str, str]) -> list[dict]:
         if iid in causes:
             out.append(_result("invoice_line_balance", iid, "skip", causes[iid]))
             continue
-        # Line balances were measured at Line Level only, so the line check also needs
-        # line evidence on this invoice; a measured invoice has no header evidence, so
-        # anything but {"line"} here is no level.
-        if _evidence(idx, invoice) != {"line"}:
+        # The line check needs line evidence on this invoice. At Header Level the
+        # lines kept Balance = LineAmount with both rollups 0 (measured, todo 524):
+        # they carry no settlement to check.
+        own = _evidence(idx, invoice)
+        if own == {"header"}:
+            out.append(_result("invoice_line_balance", iid, "skip",
+                               f"header level ({_facts(idx, invoice)}); Header Level does "
+                               "not roll applications onto invoice lines"))
+            continue
+        if own != {"line"}:
             out.append(_result("invoice_line_balance", iid, "skip",
                                f"this invoice's own evidence shows no level "
                                f"({_facts(idx, invoice)}); line balances are checked only "

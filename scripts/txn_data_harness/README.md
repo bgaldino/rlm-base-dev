@@ -16,7 +16,7 @@ applied to it), driven by a scenario `settlement:` block. The org's Credit,
 Payment and Refund Application Level is read once by the payment stage and
 decides whether the payment is applied to invoice lines (Line Level) or the
 invoice (Header Level); the credit stage needs no level.
-Line Level is live-verified on 264; Header Level is not. Contract:
+Both levels are live-verified on 264. Contract:
 [`docs/contracts-billing-settlement.md`](docs/contracts-billing-settlement.md);
 examples: [`scenarios/sales_txn_quote/17-settlement.yaml`](scenarios/sales_txn_quote/17-settlement.yaml),
 [`scenarios/invoice_ingestion/17-settlement.yaml`](scenarios/invoice_ingestion/17-settlement.yaml).
@@ -401,9 +401,6 @@ a fresh batch with a new run id (by design).
   org **admin** — that is the assumed invoker. The minimal PSL/PS for a
   non-admin/integration user is out of scope and intentionally not specified
   here.
-- **Settlement: Header Level not live-verified.** The settlement stages were
-  verified at Line Level only; the Header Level branch follows the developer
-  guide. Open items: `docs/followups.md` → *Billing settlement*.
 - **Standalone credit memo: measured on a one-line invoice at Line Level.**
   `cli credit-memo` applies the memo to the invoice by its id; how the platform
   spreads it over several lines, and Header Level, were not measured (verify
@@ -415,6 +412,9 @@ a fresh batch with a new run id (by design).
   them when Billing Settings has the conversion on (as this repo's billing
   build does); the harness does not wrap the convert action, and `cli verify`
   checks only a negative line converted whole with no tax part.
+- **Unapply: Line Level only.** `cli unapply` refuses a run recorded at Header
+  Level; the header-level unapply calls are measured
+  (`docs/contracts-billing-settlement.md` → *Header Level*) but not sent by it.
 - **Composite batching intentionally skipped.** The lifecycle is async-poll-bound,
   not request-bound, so Composite would save negligible wall-clock;
   scenario-level concurrency is the real win. See `CONTRACTS.md` for the

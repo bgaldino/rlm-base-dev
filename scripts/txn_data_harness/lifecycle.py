@@ -1126,10 +1126,9 @@ def parse_settings_application_level(xml_text: str) -> Optional[str]:
 
     ``enableTransactionsApplicationToInvoices`` is the Metadata API name of the
     Credit, Payment and Refund Application Level setting. ``false`` was read on
-    an org the payment-apply error confirms is at Line Level (2026-11-25, 264);
-    ``true`` is taken to be Header Level (the setting "applies balances of
-    credit memos and payments to invoices") -- not measured on a Header Level
-    org. Returns ``None`` when the element is absent.
+    an org the payment-apply error confirms is at Line Level (2026-11-25, 264),
+    ``true`` on one it confirms is at Header Level (2026-11-28, 264, todo 524).
+    Returns ``None`` when the element is absent.
     """
     import re
 

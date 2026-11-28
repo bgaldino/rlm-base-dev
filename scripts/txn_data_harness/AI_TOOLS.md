@@ -124,8 +124,7 @@ scenarios must target `payment_applied`) at `--concurrency 1`, then the
 scenario reached `payment_applied` and at least one balance was checked with
 none failing; 1 for a short stage, a scenario that created no credit memo or
 payment of its own (its invoice was already settled), or a failed or empty
-check (expected on a Header Level org, not measured, where the balance checks
-skip; a request
+check (a request
 refused mid-run is a short stage); 2 when the command could not finish (no
 `sf` or no token, the verify read refused, an unreadable manifest; records may
 exist if the run had started, and when only the verify failed the `ERROR:`
@@ -464,7 +463,7 @@ python -m scripts.txn_data_harness.cli inspect --latest --json   # read the "set
 - `cli step` uses the manifest's `account_id`; an `--account` name is accepted
   when the manifest's Id is among the accounts with that name, else refused. Amounts round to the invoice currency's
   decimal places (KWD = 3, JPY = 0).
-- Line Level is live-verified on 264; Header Level is not. Contract:
+- Line Level and Header Level are live-verified on 264. Contract:
   `docs/contracts-billing-settlement.md`.
 
 ## Decision Flow

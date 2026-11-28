@@ -359,10 +359,23 @@ def test_an_unmeasured_memo_is_skipped(status, rows, fields, text):
     assert result["status"] == "skip" and text in result["detail"]
 
 
-def test_a_memo_with_header_rows_is_skipped():
+def test_a_memo_with_header_rows_is_checked():
+    # Header Level measured (todo 524): the memo's header row nets like a line row.
     report = _verify(_load("header_level.json"), ["3tt0000000000H1AAI"])
     result = _memo_results(report)["50g000000000001AAA"]
-    assert result["status"] == "skip" and "1 header-level application row(s)" in result["detail"]
+    assert result["status"] == "pass" and result["detail"].endswith("0 = 100 - 100")
+
+
+def test_a_memo_with_rows_of_both_levels_is_skipped():
+    data = _load("line_level.json")
+    data["CreditMemoInvApplication"].append({
+        "Id": "0c0000000000099AAA", "InvoiceId": "3tt000000000002AAA",
+        "CreditMemoId": "50g000000000011AAA", "Amount": 0, "Type": "Applied",
+        "HasBeenUnapplied": "No", "AssociatedLineId": None})
+    report = _verify(data, ["3tt000000000002AAA", "3tt000000000003AAA"])
+    result = _memo_results(report)["50g000000000011AAA"]
+    assert result["status"] == "skip"
+    assert "1 line-level and 1 header-level application row(s)" in result["detail"]
 
 
 def test_cli_verify_takes_credit_memo_ids_alone(monkeypatch, capsys):

@@ -302,19 +302,13 @@ design decision.
 ### Billing settlement
 
 Contract: [`contracts-billing-settlement.md`](contracts-billing-settlement.md).
-Line Level is live-verified on 264; everything below is not.
+Line Level and Header Level are live-verified on 264; everything below is not.
 
-- `[verify]` **Header Level end-to-end.** The Header Level branch (payment
-  `appliedToId` = Invoice id; reads `PaymentLineInvoice` /
-  `CreditMemoInvApplication`) and the mapping BillingSettings
-  `enableTransactionsApplicationToInvoices = true` → Header Level come from the
-  developer guide and Help only.
-  - `[probe]` On a fresh scratch org set to Header Level before any billing
-    data exists, read BillingSettings, run one `invoice_ingestion` and one
-    `sales_txn_quote` scenario to `payment_applied`, and confirm the rows land
-    in the header junctions and the invoice `SettlementLevel` reads `Invoice`.
-    Also confirm whether the credit action still requires `invoiceLines` at
-    Header Level (the guide says it always does).
+- `[probe]` **Header Level beyond the measured runs** (todo 524 measured the
+  settlement stages, unapply by raw calls and `cli apply-rules`). Open: the
+  credit action without `invoiceLines`; `ShouldCaptureTaxesAtHeader` on the
+  tax engine (header tax, `TotalTaxesCapturedAtHeader`, which `cli verify`
+  still skips); switching the level over existing invoices.
 - `[anomaly]` **`CopyFromInvoiceLine` copied the whole line tax onto a partial
   credit** (45 credited on a 450 + 45 tax line → memo 45 + 45 tax). Measured
   once, on a quote-path invoice whose tax sits on `TaxAmount` while
@@ -356,8 +350,9 @@ Line Level is live-verified on 264; everything below is not.
   by a rerun and normally refused again. The unknown-outcome paths and the
   `NetCreditsApplied` check are covered offline only.
 - `[gap]` **Reversals in the settlement stages.** Line-level unapply is
-  measured and `cli unapply` does it (todo 490); void and header-level unapply
-  are not. `cli unapply` takes only a finished settlement, which no `cli step`
+  measured and `cli unapply` does it (todo 490); header-level unapply is
+  measured (todo 524) but `cli unapply` refuses a Header Level run; void is
+  not measured. `cli unapply` takes only a finished settlement, which no `cli step`
   can advance; the run's own stages never reapply (`cli apply-rules` can, by
   the account's rules). The stages' read-backs fail on an `Unapplied`
   row or an unapplied flag among the rows they read.
@@ -368,7 +363,7 @@ Line Level is live-verified on 264; everything below is not.
   Oldest Invoices, at Line Level
   ([contract](contracts-billing-settlement.md#rule-based-application)). Not
   measured: Credits First, Match ID, Prioritize Highest Balance Invoices
-  reached, ties on Match Balance, a credit memo alone, header level, and
+  reached, ties on Match Balance, a credit memo alone, and
   `areAllInvoicesConsidered` false. The default target date is inferred
   ("today, UTC") from one evening's calls. Which rule places an unmatched
   payment is open: every candidate in the probes was posted the same UTC day,

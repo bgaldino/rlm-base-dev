@@ -102,7 +102,7 @@ payment balance to it. The manifest's `settlement` block (via `cli inspect`) giv
 level read from the org, the credit memo and payment ids, the application
 records, the amounts applied, and anything the platform applied at post.
 Contract: `scripts/txn_data_harness/docs/contracts-billing-settlement.md`
-(Line Level live-verified on 264; Header Level not).
+(Line Level and Header Level live-verified on 264).
 
 ### 4. Volume + concurrency
 
