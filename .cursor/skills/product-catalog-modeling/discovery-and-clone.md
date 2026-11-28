@@ -6,7 +6,7 @@ Product Discovery component, indexed search, guided selection, Browse Catalogs, 
 qualification rules, and product deep clone. Modeling the catalog itself is in
 [`SKILL.md`](SKILL.md) and [`catalogs-and-loading.md`](catalogs-and-loading.md).
 
-Tags follow [`SKILL.md`](SKILL.md). A claim marked `[Open: ...]` names the check that settles it.
+Tags follow [`SKILL.md`](SKILL.md) and the canonical set in [skill-authoring](../skill-authoring/SKILL.md). `[Core: <class>]` names a core source class read through code search, and `[Open: ...]` names the check that settles a claim.
 
 ## Which surface does what
 
@@ -108,8 +108,10 @@ The Place Sales Transaction API accepts an active, priced product with no catego
 activated. [Measured: 2026-11-11, 264, scratch] [Repo: `selling-models-and-lifecycle.md`] The
 rep-facing surfaces are catalog-based: Browse Catalogs starts from a catalog. [Help: `ind.qocal_discover_and_configure_products`]
 The same measurement found Product Discovery search and Quick Add returned "Not found" for such a
-product, but that product also had **Sell only with other products** set, so category absence and the
-flag are not separated. [Repo: `selling-models-and-lifecycle.md`]
+product, but that product also had **Sell only with other products** set, so that run left category absence
+and the flag confounded. [Repo: `selling-models-and-lifecycle.md`] Later runs separated them: a missing category
+link alone is enough to hide the product (below), and the Sell-only flag blocks category assignment itself.
+[Measured: 2026-11-28, 264, scratch]
 
 - The list and search APIs only add a catalog filter when `catalogId` is passed. Whether a product with
   no category link is then listed was not traced. [Core: CorePCMProductListAdapterImpl]
@@ -153,8 +155,8 @@ repeat the API search to confirm the category link makes it findable.]
 - [Open: add a custom Product2 picklist, make it searchable and filterable, populate it, rebuild, map an
   assessment answer tag to a value and run Guide Me; control: a standard-field tag. Then call the invocable
   with `additionalFields` and confirm the custom field returns per product.]
-- **Automatic rebuild:** 264 Help documents manual and API rebuilds only. [Help: `ind.product_catalog_index_the_product_catalog`]
-  The Snapshot Deployment API rebuilds programmatically (`buildType` FULL or INCREMENTAL). [Dev guide: `connect-resources-snapshot-deploy`]
+- **Automatic rebuild:** Help documents manual rebuilds. [Help: `ind.product_catalog_index_the_product_catalog`]
+  The dev guide documents the API: the Snapshot Deployment API rebuilds programmatically (`buildType` FULL or INCREMENTAL). [Dev guide: `connect-resources-snapshot-deploy`]
   A Rebuild Automatically setting is not in the 264 snapshot. [Open: look for a Rebuild Automatically toggle
   under Index and Search Configuration on the target org before relying on it]
 
@@ -179,8 +181,9 @@ Qualification rules decide which products and categories a transaction may see; 
 - **Data changes need a refresh:** the procedure reads decision tables, which must be refreshed after rows change
   ([decision-tables](../decision-tables/lifecycle-and-refresh.md)). Rows are explicit per product and region, which is
   the main upkeep cost; category-level rows reduce it. [inferred]
-- This repo ships `RLM_ProductQualification` and `RLM_ProductCategoryQualification`. [Repo: `.cursor/skills/cci-orchestration/feature-flags.md`]
-  The procedure type is `QualificationProcedure`. [Repo: `.cursor/skills/expression-sets/expression-set-types.md`]
+- The procedure type is `QualificationProcedure`, and this repo's qualification procedure is
+  `RLM_ProductDiscoveryQualificationProcedure`. [Repo: `.cursor/skills/expression-sets/expression-set-types.md`]
+  The decision tables it reads are `RLM_ProductQualification` and `RLM_ProductCategoryQualification`. [Repo: `cumulusci.yml`]
 - A CML hide rule is the model-based alternative; the mapping then lives in the model. [Help: `ind.product_configurator_visual_builder_hide_disable_rule`]
 - [Open: point Product Discovery Settings at a procedure that reads a disqualification table keyed on product and
   region (region mapped from the account). Quote two accounts in different regions; confirm Browse Catalogs and the
@@ -191,8 +194,8 @@ Qualification rules decide which products and categories a transaction may see; 
 
 - The **Recommended Products** property shows a tab of products recommended by the Configuration Rules (CML recommend
   rules) on the current transaction. [Help: `ind.product_catalog_product_discovery_component_properties`]
-  The configurator itself has no built-in recommendation panel: recommendations are returned by the API but not
-  applied to the UI by the engine alone. [Dev guide: `cml-recommendation-rule`]
+  A CML recommend rule is meant to display suggestions in the Product Configurator, but the engine alone does not apply
+  them to the UI; the page points to Run Config Rules in a Flow to surface them. [Dev guide: `cml-recommendation-rule`]
 - Get Product Recommendations (Apex and Flow invocable) and the product recommendations Connect API return product
   details for display. [Dev guide: `actions-obj-get-recommendation-products`, `connect-resources-product-recommendations`]
 - [Open: whether relation-scope (bundle option) recommendations appear in the Recommended Products tab; recommend a

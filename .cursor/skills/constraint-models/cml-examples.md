@@ -6,7 +6,7 @@ case, so this file is that index. Every page named here is in the 264 snapshot u
 `docs/salesforce/264/dev-guide/articles/` [Dev guide: page id, shown without the `cml-` prefix where noted].
 Rules for writing and deploying a model are in [`SKILL.md`](SKILL.md); this file only points.
 
-Tags: `[Dev guide: <page>]`, `[Repo: <path>]`, `[Measured: <date>, 264, <org>]`, `[inferred]`, `[Open: <check>]`.
+Tags: `[Dev guide: <page>]`, `[Help: <id>]`, `[Repo: <path>]`, `[Measured: <date>, 264, <org>]`, `[inferred]`, `[Open: <check>]`.
 
 ## Start here
 
@@ -20,7 +20,7 @@ Tags: `[Dev guide: <page>]`, `[Repo: <path>]`, `[Measured: <date>, 264, <org>]`,
 
 ## Core concept examples
 
-[Dev guide: `cml-core-concept-examples`] has seven numbered examples on the generator-set theme.
+[Dev guide: `cml-core-concept-examples`] has nine numbered examples on the generator-set theme.
 
 | Example | Teaches |
 |---|---|
@@ -29,8 +29,10 @@ Tags: `[Dev guide: <page>]`, `[Repo: <path>]`, `[Measured: <date>, 264, <org>]`,
 | 3 `sharingCount` | Letting the engine reuse an instance across many relations (needs `split` and a sharing relation) so large option counts stay tractable. |
 | 4 `contextPath` and `tagName` | Binding an external variable to a header field or a Context Definition tag so the model reads transaction data. |
 | 5 Format specifiers and dates | `%s` and `%d` (or `{}`) in messages, and comparing dates in constraints. |
-| 6 Arithmetic and aggregates | Calculations and relation aggregates; calculated variables need explicit domains and the calculation sits in a constraint, not an inline declaration. |
+| 6 Arithmetic and aggregates | Calculations and relation aggregates; calculated variables need explicit domains and the calculation sits in a constraint, not an inline declaration. The page's `ceil()` line is not a safe pattern: do not put `ceil()` inside `constraint(...)`; see the DO NOT in [`quantities-from-attributes.md`](quantities-from-attributes.md#do-not) and [Rounding up](quantities-from-attributes.md#rounding-up) for measured failures and the bracket that rounds up. |
 | 7 Asset-based constraints | A second relation sourced from `Asset` with `closeRelation=true`, so a rule counts both the quote and the installed base. |
+| 8 Asset scope drives an auto-add | A `require()` conditioned on the installed base: owning a type adds a product to the quote, and not owning it enforces a prerequisite product; the asset relation needs `closeRelation=true`. |
+| 9 Type hierarchy with require and exclude | A bundle with several relations of different types, subtypes (`Heater : Accessory`) taking part in relations typed to their parent, and `require()` and `exclude()` in one model. |
 
 ## Business-centric examples
 
@@ -91,10 +93,10 @@ Quantities derived from attributes (per-unit, per-N rounded up, zero unless chos
 
 ## Gaps and caveats
 
-- The examples are per-feature snippets; they are not deployable models tied to PCM data. The repo's shipped models are, see above. [Dev guide] [Repo]
-- Published examples erred in an earlier documentation review, and fixes landed in the snapshot. Whether every 264 example compiles as written was not run here.
+- The examples are per-feature snippets; they are not deployable models tied to PCM data. The repo's shipped models are, see above. [Repo: `datasets/constraints/README.md`]
+- Whether every 264 example compiles as written was not run here. One is a known failure: the core concept example 6 `ceil()` line (see the DO NOT linked in its row above). [Measured: see quantities-from-attributes.md, M4 and M7]
   [Open: compile and activate each example model (core concept examples, business-centric examples, generator-set model) against matching PCM data on a fresh 264 org and record which, if any, fail]
-- No example covers an asset-based use case beyond core concept example 7. [inferred]
+- The asset-based examples are core concept examples 7 and 8; none covers amendment or renewal flows. [inferred]
 
 ## Deriving a configuration code
 
@@ -107,7 +109,7 @@ There are two routes.
 **1. Apex or Flow after commit (measured).** [Measured: 2026-11-26, 264, scratch]
 
 - Add a text field on the quote line and on the order line, and a context attribute on the sales transaction item mapped on both the quote and order entity
-  mappings (an insert-only extension of the context definition), so the value travels to the order line. [Repo: `.cursor/skills/context-service/SKILL.md`]
+  mappings (an insert-only extension of the context definition), so the value travels to the order line. [Repo: `.cursor/skills/context-service/authoring-and-lifecycle.md`] [Repo: `.cursor/skills/context-service/data-model-and-api.md`]
 - A trigger on `QuoteLineItem` enqueues a queueable per quote. The queueable reads `QuoteLineRelationship` for each root, sorts the child product codes, and writes
   `rootCode:child-child-...` to the root line. A delete trigger recomputes the root when a child is removed.
 - The hierarchy lives in `QuoteLineRelationship`, which does not allow triggers (an Apex trigger is refused: "SObject type does not allow triggers"; the same holds for

@@ -5,7 +5,7 @@ pick a model. Each pattern states what 264 gives you, the recommended build, and
 proven. Lifecycle numbers (what an amendment, cancellation or renewal produces) live in
 [asset-lifecycle-changes](../asset-lifecycle-changes/SKILL.md); this file links there and does not repeat them.
 
-Tags follow [`SKILL.md`](SKILL.md). A claim marked `[Open: ...]` names the check that settles it.
+Tags follow [`SKILL.md`](SKILL.md) and the canonical set in [skill-authoring](../skill-authoring/SKILL.md). `[Core: <class>]` names a core source class read through code search, and `[Open: ...]` names the check that settles a claim.
 
 ## Tier or edition: attribute or separate products
 
@@ -30,7 +30,7 @@ The tier case adds a lifecycle consideration: what the rep does when the custome
 ## Temporary price
 
 There is no generic time-bound price or auto-revert in 264. Promotions carry through amend and renew with no expiry. [Help: `release-notes.rn_revenue_increase_sales_with_promotions`]
-Term promotions with a benefit duration and commitment end date exist only for Communications use cases and are gated by an industry permission. [inferred]
+Whether term promotions with a benefit duration and commitment end date exist, and for which use cases, is not stated in the 264 Help snapshot. [Open: search the target org's promotion setup for benefit duration and commitment end date fields and record any permission that gates them]
 
 Recommended pattern, two price amendments booked together [inferred]:
 
@@ -53,7 +53,7 @@ state periods, billing schedules and the next invoice revert, and whether a chan
 
 264 has no penalty or early-termination-fee feature for pricing, promotions or cancellation; Help has no such page (a search of the 264 snapshot for penalty and termination fee finds only billing memo and contracts pages). [inferred]
 Standard cancellation credits the remainder (see [cancel-swap-and-linking.md](../asset-lifecycle-changes/cancel-swap-and-linking.md)); it does not charge a remaining obligation. [inferred]
-Commitment end dates on promotions exist only in Communications scenarios. [inferred]
+The 264 Help snapshot does not describe a commitment end date on promotions for this use. [inferred]
 
 Recommended pattern [inferred]:
 
@@ -75,7 +75,7 @@ Do not restate the numbers here; follow those two files.
 ## Usage rate or grant revert leaves the line on Amend
 
 Reverting a negotiated rate in Manage Usage Resources to the original value leaves the quote action at Amend, because the revert stamps the catalog value while the asset
-holds a blank, and change detection treats null against a value as a change. A grant quantity revert returns to No Change in the one case observed. [Core: ChangeDetectionServiceImpl]
+holds a blank, and change detection treats null against a value as a change. A grant quantity revert is expected to return to No Change; that is read from the change-detection code and was not run. [Core: ChangeDetectionServiceImpl]
 Candidate workarounds, unproven [inferred]: blank the quote-line negotiated rate so it matches the asset, or a post-pricing Apex step that resets the action when every rate and grant equals the asset's.
 Whether a fix ships in the next release is not established.
 [Open: with a usage-product asset, amend, change then revert the rate in Manage Usage Resources and confirm Amend sticks (control: grant revert returns No Change); then blank the
