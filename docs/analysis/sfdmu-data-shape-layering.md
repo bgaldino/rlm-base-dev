@@ -201,7 +201,8 @@ compared against qb/en-US, because rewriting qb's records in Japanese is its job
 check found six more when it was added, all now fixed in the plans: qb-prm and qb-prm-pricing
 disagreed on the Robot Resellers account's Type, Phone and BillingCountry and on the Reseller
 Program's Category (qb-prm now carries PRM Pricing's values), and qb-accounting and qb-billing
-spelled GL account 3300's apostrophe differently (both now straight).
+spelled GL account 3300's apostrophe differently (both now straight; qb-accounting, which no task
+loaded and which duplicated qb-billing's GL data, was later retired, todo 341).
 
 **Plans every shape loads.** The top-level plans (`scratch_data`'s sample accounts and contacts,
 `procedure-plans`, `configurator-flow`) load into an org of any shape, so the check
