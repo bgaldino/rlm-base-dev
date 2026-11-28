@@ -25,7 +25,8 @@ on:
 
 permissions:
   contents: read
-  # check_branch_scope.py calls `gh pr view` and `gh pr list`. `contents: read` alone leaves
+  # check_branch_scope.py calls `gh pr view` and `gh pr list`, and check_commit_signatures.py
+  # reads the PR and its commits (`gh api …/pulls/<n>/commits`). `contents: read` alone leaves
   # every other scope at none, which happens to work while this repo is public and would stop
   # working the moment it is private or mirrored internally. That is necessary but not sufficient
   # for a private repo: git fetches are separate from GH_TOKEN and are not authenticated by it, so
@@ -209,6 +210,37 @@ jobs:
             if [ "$code" -ne 2 ]; then exit "$code"; fi
             if [ "$attempt" -ge 3 ]; then
               echo "Branch scope could not run after ${attempt} attempts (last exit ${code})."
+              exit 2
+            fi
+            echo "Tool error (exit ${code}); retrying attempt $((attempt + 1)) of 3."
+            sleep $((attempt * 15))
+            attempt=$((attempt + 1))
+          done
+
+      # Every commit in a pull request must be Verified by GitHub (todo 264). Work branches stay
+      # open to unsigned pushes; the "Approvals" ruleset's signature rule covers only main,
+      # preview/* and release/*, and a squash merge is signed by GitHub, so without this an
+      # unsigned PR commit landed unflagged. Its own step for the same reason as Branch scope: it
+      # needs the PR number and the GitHub API. Reading PR commits needs only the
+      # `pull-requests: read` the workflow already grants, and the checker reads the repository
+      # from GITHUB_REPOSITORY. No fork branch: the API serves a fork PR's commits like any other.
+      # Same exit contract and retry loop as Branch scope: only a 2 (tool error) is retried.
+      - name: Commit signatures
+        if: github.event_name == 'pull_request'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          attempt=1
+          while :; do
+            set +e
+            python scripts/ai/check_commit_signatures.py --pr "${PR}"
+            code=$?
+            set -e
+            if [ "$code" -ne 2 ]; then exit "$code"; fi
+            if [ "$attempt" -ge 3 ]; then
+              echo "Commit signatures could not be checked after ${attempt} attempts (last exit ${code})."
               exit 2
             fi
             echo "Tool error (exit ${code}); retrying attempt $((attempt + 1)) of 3."

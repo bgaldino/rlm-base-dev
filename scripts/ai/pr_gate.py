@@ -1134,6 +1134,7 @@ STDLIB_SUITES = [
     "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
+    "tests/test_commit_signatures.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
     "tests/test_context_payload.py",
@@ -1756,6 +1757,11 @@ def main(reexec=False):
              f"{', '.join(advisory_failures)}" if advisory_failures else "")
           + (f" {len(tool_errors)} produced no verdict: {', '.join(tool_errors)}"
              if tool_errors else ""))
+    # Two verdicts live only in pr-checks.yml, as steps of their own: each needs a PR number and the
+    # GitHub API. Said on every run, so a local green is not read as covering them.
+    print("Not run here: branch scope and commit signatures need a PR number, so CI runs them as "
+          "their own steps. Before pushing: python scripts/ai/check_branch_scope.py --pr <n> and "
+          "python scripts/ai/check_commit_signatures.py --pr <n>.")
 
     # Before `failures`, and deliberately: a run with both a real failure and a check that could not
     # run is not a clean verdict on the change, so the tool error is the honest answer. Reporting exit 1
