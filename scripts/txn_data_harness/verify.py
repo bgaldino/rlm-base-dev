@@ -36,6 +36,13 @@ Checks (formulas are documented in
 ``credit_memo_balance``
     ``Balance = TotalAmountWithTax - NetCreditsApplied``, and ``NetCreditsApplied``
     equals the net of the memo's application rows on any invoice (todo 520).
+``invoice_write_off``
+    For an invoice with a ``WriteOffStatus`` or a write-off credit memo (``SourceAction``
+    WriteOffPostedInvoice, ``ReferenceEntityId`` the invoice): ``WriteOffStatus`` is
+    Completed, and ``WriteOffTotalChargeAmount``, the memo's ``TotalAmountWithTax`` and
+    the net of the memo's rows on the invoice are equal (todo 521). The write-off memo's
+    rows count in ``NetCreditsApplied``, so the balance formulas above are unchanged.
+    Skipped at Header Level (not measured).
 
 The balance checks run only on what was measured (Line Level and Header Level, 264),
 defined once as an allow-list in ``_unmeasured_causes``:
@@ -51,8 +58,10 @@ defined once as an allow-list in ``_unmeasured_causes``:
   negative line converted whole with no tax part (``ConvertedNegAmount`` =
   ``ChargeConvertedNegAmount`` = ``-LineAmount``);
 - invoice: ``Status`` Posted; its own evidence is not both levels; no
-  ``WriteOffStatus`` and every write-off, adjustment and header-tax total null or
-  zero; ``TotalConvertedNegAmount`` equal to its lines' ``ConvertedNegAmount``;
+  ``WriteOffStatus``, or Completed with at most one write-off credit memo (todo 521);
+  ``WriteOffTotalChargeAmount`` null or zero unless ``WriteOffStatus`` is set;
+  ``WriteOffTotalTaxAmount``, adjustment and header-tax totals null or zero;
+  ``TotalConvertedNegAmount`` equal to its lines' ``ConvertedNegAmount``;
   every line and application row measured;
 - payment: ``Status`` Processed with application rows, or Canceled with none; rows
   of one level only; ``NetRefundApplied`` and ``NetPaymentCreditApplied`` null or
@@ -70,8 +79,9 @@ payments outside the set are not read and do not propagate.
 The report counts the balance-check results that ran (``checked``) and were skipped
 (``skipped``): one per invoice for ``invoice_balance``, one per line when
 ``invoice_line_balance`` runs and one per invoice when it skips (or fails because no
-lines could be read, counted as checked), one per payment for ``payment_balance``, and
-one per credit memo for ``credit_memo_balance``. Exit 0 means nothing failed, which includes a run where every
+lines could be read, counted as checked), one per payment for ``payment_balance``,
+one per credit memo for ``credit_memo_balance``, and one per written-off invoice for
+``invoice_write_off``. Exit 0 means nothing failed, which includes a run where every
 balance check skipped. Amounts compare exactly as Decimals; ids may be 15
 or 18 characters and are normalized to 18 before querying; an 18-character id's
 case is restored from its suffix, as Salesforce does.
@@ -101,6 +111,7 @@ CHECK_NAMES = (
     "invoice_line_balance",
     "payment_balance",
     "credit_memo_balance",
+    "invoice_write_off",
 )
 
 LEVELS = ("line", "header")
@@ -118,9 +129,12 @@ _IN_CHUNK = 200
 # Fields that may settle or change a balance outside the four application objects.
 # Their effect has not been measured: a non-zero value makes the record unmeasured.
 _UNMEASURED_INVOICE_FIELDS = (
-    "WriteOffTotalChargeAmount", "WriteOffTotalTaxAmount",
+    "WriteOffTotalTaxAmount",
     "TotalAdjustmentAmount", "TotalTaxesCapturedAtHeader",
 )
+# Write-off (todo 521): measured when WriteOffStatus is set (Completed); without it a
+# non-zero value is unmeasured like the fields above.
+_WRITE_OFF_INVOICE_FIELDS = ("WriteOffTotalChargeAmount",)
 _UNMEASURED_LINE_FIELDS = ("AdjustmentAmount",)
 # Negative-line conversion (todo 520): measured for a negative line converted whole
 # with no tax part; it adds the converted amount back to Balance.
@@ -130,7 +144,7 @@ _CONVERTED_LINE_FIELDS = ("ConvertedNegAmount", "ChargeConvertedNegAmount")
 INVOICE_FIELDS = (
     "Id", "Status", "SettlementLevel", "TotalAmountWithTax",
     "NetCreditsApplied", "NetPaymentsApplied", "Balance", "WriteOffStatus",
-) + _CONVERTED_INVOICE_FIELDS + _UNMEASURED_INVOICE_FIELDS
+) + _CONVERTED_INVOICE_FIELDS + _WRITE_OFF_INVOICE_FIELDS + _UNMEASURED_INVOICE_FIELDS
 INVOICE_LINE_FIELDS = (
     "Id", "InvoiceId", "Type", "LineAmount", "NetCreditsApplied", "NetPaymentsApplied",
     "Balance",
@@ -139,9 +153,9 @@ PAYMENT_FIELDS = ("Id", "Status", "Amount", "NetApplied", "Balance", "NetRefundA
                   "NetPaymentCreditApplied")
 CREDIT_MEMO_LINE_FIELDS = ("Id", "CreditMemoId")
 CREDIT_MEMO_FIELDS = ("Id", "Status", "TotalAmountWithTax", "NetCreditsApplied", "Balance",
-                      "NetRefundsApplied")
+                      "NetRefundsApplied", "SourceAction", "ReferenceEntityId")
 BALANCE_CHECKS = ("invoice_balance", "invoice_line_balance", "payment_balance",
-                  "credit_memo_balance")
+                  "credit_memo_balance", "invoice_write_off")
 # Payment fields whose effect on Balance has not been measured.
 _UNMEASURED_PAYMENT_FIELDS = ("NetRefundApplied", "NetPaymentCreditApplied")
 
@@ -189,6 +203,8 @@ _CHECKED_MEMO_STATUS = "Posted"
 _DRAFT_MEMO_STATUS = "Draft"     # with no application rows
 # Credit memo fields whose effect on Balance has not been measured.
 _UNMEASURED_MEMO_FIELDS = ("NetRefundsApplied",)
+_WRITE_OFF_STATUS = "Completed"
+_WRITE_OFF_SOURCE_ACTION = "WriteOffPostedInvoice"   # CreditMemo.SourceAction
 
 
 class VerifyError(ValueError):
@@ -466,10 +482,14 @@ class _Index:
     header_rows_by_payment: dict[str, int] = field(default_factory=dict)  # payment id -> count
     rows_by_memo: dict[str, list[dict]] = field(default_factory=dict)  # credit memo id -> rows
     header_rows_by_memo: dict[str, int] = field(default_factory=dict)  # credit memo id -> count
+    write_off_memos: dict[str, list[dict]] = field(default_factory=dict)  # invoice id -> memos
 
 
 def _index(records: dict[str, list[dict]]) -> _Index:
     idx = _Index(invoices=records.get("Invoice", []))
+    for memo in records.get("CreditMemo", []):
+        if memo.get("SourceAction") == _WRITE_OFF_SOURCE_ACTION:
+            idx.write_off_memos.setdefault(memo.get("ReferenceEntityId"), []).append(memo)
     for line in records.get("InvoiceLine", []):
         idx.lines_by_invoice.setdefault(line["InvoiceId"], []).append(line)
     for kind in ("payment", "credit"):
@@ -668,12 +688,19 @@ def _invoice_cause(idx: _Index, invoice: dict) -> Optional[str]:
     if len(_evidence(idx, invoice)) > 1:
         return (f"this invoice's own evidence shows both levels "
                 f"({_facts(idx, invoice)}); balances are measured at one level only")
-    if invoice.get("WriteOffStatus"):
-        return (f"WriteOffStatus {invoice['WriteOffStatus']}: the effect on Balance is "
-                "not measured")
-    field_value = _nonzero(invoice, _UNMEASURED_INVOICE_FIELDS)
+    write_off = invoice.get("WriteOffStatus")
+    if write_off and write_off != _WRITE_OFF_STATUS:
+        return (f"WriteOffStatus {write_off}: only a {_WRITE_OFF_STATUS} write-off is "
+                "measured")
+    unmeasured = _UNMEASURED_INVOICE_FIELDS + (() if write_off else _WRITE_OFF_INVOICE_FIELDS)
+    field_value = _nonzero(invoice, unmeasured)
     if field_value:
         return f"{field_value}: the effect on Balance is not measured"
+    write_offs = idx.write_off_memos.get(iid, [])
+    if len(write_offs) > 1:
+        return (f"{len(write_offs)} write-off credit memos "
+                f"({', '.join(m['Id'] for m in write_offs)}); one write-off per invoice "
+                "is measured")
     lines_converted = sum((_zero(line.get("ConvertedNegAmount"))
                            for line in idx.lines_by_invoice.get(iid, [])), Decimal("0"))
     if _zero(invoice.get("TotalConvertedNegAmount")) != lines_converted:
@@ -957,6 +984,61 @@ def _check_memo_balance(records: dict[str, list[dict]], idx: _Index,
     return out
 
 
+def _check_write_off(idx: _Index, causes: dict[str, str]) -> list[dict]:
+    """One result per invoice with a WriteOffStatus or a write-off credit memo (todo 521).
+
+    Measured on 264 (Line Level): the write-off action makes one Posted memo per
+    invoice for its open balance, tax included, applies it to the open lines, and
+    sets ``WriteOffTotalChargeAmount`` to that amount.
+    """
+    out = []
+    for invoice in idx.invoices:
+        iid = invoice["Id"]
+        status = invoice.get("WriteOffStatus")
+        memos = idx.write_off_memos.get(iid, [])
+        if not status and not memos:
+            continue
+        if iid in causes:
+            out.append(_result("invoice_write_off", iid, "skip", causes[iid]))
+            continue
+        if "header" in _evidence(idx, invoice):
+            # The balance checks cover the memo as a credit; the write-off's own
+            # shape was measured at Line Level only.
+            out.append(_result("invoice_write_off", iid, "skip",
+                               f"header level ({_facts(idx, invoice)}); a write-off is "
+                               "measured at Line Level only"))
+            continue
+        charge = _zero(invoice.get("WriteOffTotalChargeAmount"))
+        if not memos:
+            out.append(_result("invoice_write_off", iid, "fail",
+                               f"WriteOffStatus {status}, WriteOffTotalChargeAmount "
+                               f"{_fmt(charge)}, but no write-off credit memo was read"))
+            continue
+        memo = memos[0]  # a measured invoice has at most one
+        mid = memo["Id"]
+        line_ids = {line["Id"] for line in idx.lines_by_invoice.get(iid, [])}
+        applied = _net(r for r in idx.rows_by_memo.get(mid, [])
+                       if r.get("InvoiceLineId") in line_ids)
+        total = _dec(memo.get("TotalAmountWithTax"))
+        problems = []
+        if status != _WRITE_OFF_STATUS:
+            problems.append(f"write-off credit memo {mid} but WriteOffStatus "
+                            f"{status or 'null'}")
+        if not _eq(charge, total):
+            problems.append(f"WriteOffTotalChargeAmount {_fmt(charge)} != credit memo {mid} "
+                            f"TotalAmountWithTax {_fmt(total)}")
+        if not _eq(applied, total):
+            problems.append(f"credit memo {mid} rows on this invoice {_fmt(applied)} != "
+                            f"its TotalAmountWithTax {_fmt(total)}")
+        if problems:
+            out.append(_result("invoice_write_off", iid, "fail", "; ".join(problems)))
+        else:
+            out.append(_result("invoice_write_off", iid, "pass",
+                               f"WriteOffStatus {status}; {_fmt(charge)} written off by credit "
+                               f"memo {mid}, applied to this invoice"))
+    return out
+
+
 def run_checks(records: dict[str, list[dict]], expect_level: str = "auto") -> dict:
     """Run every check on fetched (or recorded) rows. Pure: no org access."""
     if expect_level not in ("auto",) + LEVELS:
@@ -973,6 +1055,7 @@ def run_checks(records: dict[str, list[dict]], expect_level: str = "auto") -> di
         + _check_line_balance(idx, causes)
         + _check_payment_balance(records, idx, causes)
         + _check_memo_balance(records, idx, causes)
+        + _check_write_off(idx, causes)
     )
     failed = sorted({r["check"] for r in results if r["status"] == "fail"},
                     key=CHECK_NAMES.index)

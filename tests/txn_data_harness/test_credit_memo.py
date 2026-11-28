@@ -329,7 +329,7 @@ def _memo_only(status, rows=False, **fields):
     memo = verify_mod._id18("50g000000000077")
     data = {"CreditMemo": [{"Id": memo, "Status": status, "TotalAmountWithTax": 30,
                             "NetCreditsApplied": 0, "Balance": 30, "NetRefundsApplied": 0,
-                            **fields}],
+                            "SourceAction": None, "ReferenceEntityId": None, **fields}],
             "CreditMemoLine": [{"Id": "9yxLINE000000001AA", "CreditMemoId": memo}],
             "CreditMemoLineInvoiceLine": [], "CreditMemoInvApplication": []}
     if rows:
@@ -407,7 +407,9 @@ def _convert(data, *, converted=50, charge=50, total_converted=50, line_balance=
                         else invoice_balance))
     data["CreditMemo"].append({"Id": "50g000000000050AAA", "Status": "Posted",
                                "TotalAmountWithTax": 50, "NetCreditsApplied": 50,
-                               "Balance": 0, "NetRefundsApplied": 0})
+                               "Balance": 0, "NetRefundsApplied": 0,
+                               "SourceAction": "NegativeInvoiceLineConversion",
+                               "ReferenceEntityId": None})
     data["CreditMemoLine"].append({"Id": "9yx000000000050AAA",
                                    "CreditMemoId": "50g000000000050AAA"})
     data["CreditMemoLineInvoiceLine"].append({

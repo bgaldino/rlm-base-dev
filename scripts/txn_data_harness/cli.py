@@ -1005,6 +1005,79 @@ def _cmd_credit_memo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_write_off(args: argparse.Namespace) -> int:
+    """Write off a Posted invoice's open balance, wait for the write-off memo, verify.
+
+    The platform creates the credit memo, posts it and applies it to the invoice's
+    open lines; the harness finds it by its description (the reason it sent). Exit
+    0 when the invoice is written off and the ``invoice_write_off`` check passed
+    with nothing failing; 1 when the write-off did not complete in time, failed, or
+    a check failed or the write-off check did not run; 2 when nothing was written
+    (bad input, the invoice is not Posted or has no open balance, the platform
+    refused it), when the call failed with no answer (look for the printed
+    description before running again), or when the verify could not report.
+    """
+    try:
+        ids = billing_verify.split_ids([args.invoice], "--invoice")
+        if len(ids) != 1:
+            raise billing_verify.VerifyError("--invoice takes one invoice id")
+        invoice_id = ids[0]
+        client = SfRestClient.from_alias(
+            args.org, api_version=args.api_version, transport=args.transport
+        )
+        invoice = lifecycle.fetch_invoice_header(client, invoice_id)
+        if invoice.get("Status") != "Posted":
+            raise SettlementError("write-off", f"invoice {invoice_id} is "
+                                  f"{invoice.get('Status')}, not Posted")
+        balance = invoice.get("Balance") or 0
+        if balance <= 0:
+            raise SettlementError("write-off", f"invoice {invoice_id} has balance "
+                                  f"{balance}; there is nothing to write off")
+        account_id = invoice["BillingAccountId"]
+    except Exception as exc:  # noqa: BLE001 - nothing was written yet
+        print(f"ERROR: write-off: {_error_message(exc)}", file=sys.stderr)
+        return 2
+    tag = f"WO-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ} {args.reason}"
+    try:
+        lifecycle.write_off_invoice(client, invoice_id, args.reason_code, tag)
+    except SettlementError as exc:  # the platform answered and wrote nothing
+        print(f"ERROR: write-off: {_error_message(exc)}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001 - no answer: it may have been written off
+        print(f"ERROR: write-off: {_error_message(exc)}; before running again, look on "
+              f"account {account_id} for a credit memo described {tag!r}", file=sys.stderr)
+        return 2
+    _emit(f"REQUESTED: write-off of invoice {invoice_id} (balance {balance}), reason code "
+          f"{args.reason_code!r}, described {tag!r}")
+    try:
+        find = lambda: lifecycle.find_tagged_credit_memo(client, account_id, tag)  # noqa: E731
+        memo = lifecycle.wait_write_off(client, invoice_id, find)
+    except Exception as exc:  # noqa: BLE001 - the request was accepted; report and stop
+        _emit(f"FAIL: {_error_message(exc)}; look on account {account_id} for a credit "
+              f"memo described {tag!r}")
+        _emit(f"WRITE-OFF: fail (invoice {invoice_id})")
+        return 1
+    memo_id = memo["Id"]
+    _emit(f"WRITTEN OFF: credit memo {memo_id} ({memo.get('TotalAmountWithTax')}) applied "
+          f"to invoice {invoice_id}")
+    try:
+        records = billing_verify.fetch_records(client, [invoice_id], None, [memo_id])
+        report = billing_verify.run_checks(records)
+    except Exception as exc:  # noqa: BLE001 - verify could not report
+        print(f"ERROR: write-off verify: {_error_message(exc)} (invoice {invoice_id} was "
+              "written off; verify it again)", file=sys.stderr)
+        return 2
+    _emit(billing_verify.render_text(report))
+    checked = any(r["check"] == "invoice_write_off" and r["status"] == "pass"
+                  for r in report["checks"])
+    if not report["ok"] or not checked:
+        reason = "a check failed" if not report["ok"] else "the write-off check did not run"
+        _emit(f"WRITE-OFF: fail (invoice {invoice_id}: {reason})")
+        return 1
+    _emit(f"WRITE-OFF: pass (invoice {invoice_id} written off by credit memo {memo_id})")
+    return 0
+
+
 def _positive_amount(value: str) -> float:
     """argparse type: a finite number above 0."""
     import math
@@ -1223,6 +1296,21 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
                              help="Product2 Id of the memo line (default: the invoice's "
                                   "first Charge line's product).")
     credit_memo.set_defaults(func=_cmd_credit_memo)
+
+    write_off = sub.add_parser(
+        "write-off",
+        help="Write off a Posted invoice's open balance (the platform creates and applies "
+             "a credit memo), then verify (writes; exit 1 on a failed step or check).",
+    )
+    add_connection_args(write_off)
+    write_off.add_argument("--invoice", required=True, help="Posted Invoice Id.")
+    write_off.add_argument("--reason-code", default="Bad Debt",
+                           help="A value of the Credit Memo Reason Code picklist "
+                                "(default: Bad Debt, as RLM_WriteOffInvoices sends).")
+    write_off.add_argument("--reason", default="written off by the transaction data harness",
+                           help="Reason text; the memo's Description is a WO-<time> tag "
+                                "and this text.")
+    write_off.set_defaults(func=_cmd_write_off)
 
     prune = sub.add_parser("prune", help="Delete old manifests by retention age.")
     prune.add_argument("--older-than", required=True,

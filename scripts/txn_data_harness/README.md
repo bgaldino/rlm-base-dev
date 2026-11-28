@@ -97,7 +97,7 @@ python -m scripts.txn_data_harness.generate --org <your-sf-alias> --config scrip
 
 The `generate` module is the single-command entry point. The subcommand CLI in
 `cli.py` exposes the same run behavior plus `plan`, `inspect`, `step`, `report`,
-`verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo` and `prune` commands for humans and AI agents that need smaller composable
+`verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo`, `write-off` and `prune` commands for humans and AI agents that need smaller composable
 actions:
 
 ```bash
@@ -110,6 +110,7 @@ python -m scripts.txn_data_harness.cli quote-to-cash --org <your-sf-alias>  # on
 python -m scripts.txn_data_harness.cli unapply --org <your-sf-alias> --manifest <run-id>  # reverse a run's payment and credit applications
 python -m scripts.txn_data_harness.cli apply-rules --org <your-sf-alias> --account "<account-name>"  # apply the account's open balances by the Billing Settings rules (writes records)
 python -m scripts.txn_data_harness.cli credit-memo --org <your-sf-alias> --invoice <invoice-id> --amount 25  # standalone credit memo: generate Draft, post, apply to the invoice, verify (writes records)
+python -m scripts.txn_data_harness.cli write-off --org <your-sf-alias> --invoice <invoice-id>  # write off a Posted invoice's open balance, then verify (writes records)
 python -m scripts.txn_data_harness.cli prune --older-than 7d          # dry run; --yes to delete
 ```
 
@@ -412,6 +413,14 @@ a fresh batch with a new run id (by design).
   them when Billing Settings has the conversion on (as this repo's billing
   build does); the harness does not wrap the convert action, and `cli verify`
   checks only a negative line converted whole with no tax part.
+- **Write-off: measured at Line Level; needs a reason code value.** `cli
+  write-off` needs a value of the Credit Memo Reason Code picklist (default
+  "Bad Debt"), which is empty on a fresh build; add it in Setup or deploy the
+  `CreditMemoReasonCode` standard value set. It writes off the whole open
+  balance (the platform offers no partial amount). A payment unapplied after a
+  write-off reopens the invoice, and a second write-off then succeeds;
+  `cli verify` skips an invoice with two write-off memos. Header Level was not
+  measured: there the write-off check skips, so `cli write-off` exits 1.
 - **Composite batching intentionally skipped.** The lifecycle is async-poll-bound,
   not request-bound, so Composite would save negligible wall-clock;
   scenario-level concurrency is the real win. See `CONTRACTS.md` for the
@@ -421,7 +430,7 @@ a fresh batch with a new run id (by design).
 
 ```text
 scripts/txn_data_harness/
-  cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/prune
+  cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/write-off/prune
   generate.py          # CLI entry: argparse, spec resolution, concurrency loop
   auth.py              # SfRestClient: transport-agnostic REST (requests | cli)
   discovery.py         # org introspection: accounts, products, pricebook, legal entity

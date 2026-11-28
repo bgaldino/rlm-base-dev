@@ -783,11 +783,90 @@ and credit memos.
   went to the oldest open invoice. A freed 445.50 payment and 49.50 memo both
   went to the one open invoice at 495.00, their sum.
 
+## Invoice write-off
+
+Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0) on ingested
+Posted invoices: unpaid with two untaxed lines; unpaid with an 8% taxed line and
+an untaxed line; one line credited by a standalone memo and one open; a taxed
+one-line invoice part paid and part credited; and one with a converted negative
+line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
+(`unpackaged/post_collections`) calls the same platform action as the
+`writeOffInvoices` invocable action, with reason code "Bad Debt".
+
+| Call | Response |
+|---|---|
+| `POST /services/data/v68.0/commerce/invoicing/invoices/actions/write-off`, body `{"invoices": [{"invoiceId", "reasonCode", "reason"}]}` | HTTP 201 `{"result": [{"errors": null, "invoiceId", "requestIdentifier": <uuid>, "success": true}]}`, one entry per invoice |
+
+- **Reason code first.** `reasonCode` must be a value of the Credit Memo Reason
+  Code picklist, which is empty on a fresh build. With it empty the entry
+  answered `success` false, `errors.errorCode` INVALID_API_INPUT "The invoice
+  couldn't be written off because an invalid reasonCode is specified." The
+  values are the `StandardValueSet` `CreditMemoReasonCode`: deploying it with a
+  "Bad Debt" value through the Metadata API made the call succeed. The
+  dev-guide example's `description` field is refused (HTTP 400
+  JSON_PARSER_ERROR "Unrecognized field"); the field is `reason`.
+- **Async.** The answer carries no record id. `WriteOffStatus` read
+  InProgress and the memo Pending within about a second, the memo Posted next,
+  then the invoice Completed with the memo applied (about 4 seconds in all).
+- **What it creates.** One credit memo per invoice: `Status` Posted,
+  `SourceAction` WriteOffPostedInvoice, `ReferenceEntityId` the invoice,
+  `ReasonCode` the code, `Description` the `reason` sent. One Charge memo line
+  per invoice line with an open balance (`ReferenceEntityItemId` the invoice
+  line), for that line's balance; a settled line gets none. Each memo line is
+  applied to its invoice line (`CreditMemoLineInvoiceLine`, `Type` Applied); no
+  `CreditMemoInvApplication` was written.
+- **The amount is the open balance, tax included.** On the part-paid invoice
+  (495.00, 180.00 open) the memo was 180.00, not the total. On the taxed
+  invoice (470.00 with 20.00 tax) the memo line for the taxed line was 270.00
+  with `TaxAmount` 0, and the invoice's `WriteOffTotalTaxAmount` read 0: the tax
+  is written off inside the charge amount.
+- **Balances after.** Invoice: `WriteOffStatus` Completed,
+  `WriteOffTotalChargeAmount` = the memo total, `WriteOffTotalTaxAmount` 0,
+  `NetCreditsApplied` up by the memo total, `Balance` 0, `SettlementStatus`
+  Settled. Each written-off line: `NetCreditsApplied` up by its memo line,
+  `Balance` 0. Memo: `NetCreditsApplied` = `TotalAmountWithTax`, `Balance` 0. So
+  the balance formulas are unchanged: the write-off is a credit.
+- **Refused, with nothing written.** A Draft invoice, an invoice with balance 0
+  (fully credited), and an invoice already written off each answered `success`
+  false, INVALID_API_INPUT "Specify the ID of an invoice with a positive
+  balance, posted status, and a settlement status that's either partially or
+  not settled." The input has no amount: a partial write-off is not offered.
+- **After a write-off.** Unapplying a credit memo row on the written-off
+  invoice (the write-off memo's or another memo's) was refused: HTTP 400
+  INVALID_OPERATION "You can't unapply the Credit Memo Line Invoice Line record
+  because it was created to write off an invoice". Unapplying a payment row was
+  **accepted**: the invoice reopened (`Balance` 247.50, `SettlementStatus`
+  Partially Settled) with `WriteOffStatus` still Completed, Help's "can't apply
+  or unapply any further ... payments" notwithstanding. A second write-off then
+  succeeded with a second memo (247.50), and `WriteOffTotalChargeAmount` read
+  247.50: the last write-off, not the sum (180.00 + 247.50).
+- Not measured: Header Level, a write-off that ends Failed, journals and
+  accounting, and voiding a write-off memo.
+
+`cli write-off --org <sf-alias> --invoice <Posted Invoice Id> [--reason-code
+"Bad Debt"] [--reason <text>]` (todo 521) sends the action once for one
+invoice, with the reason `WO-<UTC timestamp> <reason>`, finds the memo by that
+description on the invoice's account, waits until it is Posted with `Balance`
+0 and the invoice's `WriteOffStatus` is Completed, then runs the `cli verify`
+checks on the invoice and the memo. It refuses, before writing, an invoice that
+is not Posted or has no balance above 0. Exit 0 when the write-off completed
+and the `invoice_write_off` check passed with nothing failing; 1 when it did
+not complete in time or failed, a check failed, or the write-off check did not
+run; 2 when nothing was written (bad input, refused before the call or by the
+platform), the call had no answer (the error names the description to look
+for), or the verify could not report. `cli verify` checks a written-off invoice
+(`invoice_write_off`): `WriteOffStatus` Completed, and
+`WriteOffTotalChargeAmount`, the write-off memo's total and its rows on the
+invoice equal. An invoice with two write-off memos, a non-zero
+`WriteOffTotalTaxAmount` or a `WriteOffStatus` other than Completed is
+skipped, and so is the write-off check at Header Level (not measured; the
+balance checks still cover the memo as a credit).
+
 ## Cleanup
 
 Payments, credit memos and their application records were not deleted, and no
-delete, void or cancel path was probed. That includes the standalone and
-conversion memos above. A Payment's `Status` picklist includes
+delete, void or cancel path was probed. That includes the standalone,
+conversion and write-off memos above. A Payment's `Status` picklist includes
 `Canceled`; voiding credit memos is documented but not exercised here.
 Unapplying is measured ([Unapply](#unapply)). Treat settlement records like Posted
 invoices: leftovers. Tracked in [`followups.md`](followups.md#billing-settlement).

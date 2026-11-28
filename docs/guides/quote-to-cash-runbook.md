@@ -218,6 +218,26 @@ Negative invoice lines convert to credit when the invoice posts (the build's
 Billing Settings); `scenarios/invoice_ingestion/18-negative-line.yaml` makes one,
 and `verify --latest` checks it.
 
+## Write off an invoice
+
+To show an uncollectible balance written off, on a Posted invoice with an open
+balance:
+
+```bash
+python -m scripts.txn_data_harness.cli write-off --org $ORG --invoice <invoiceId>
+```
+
+It sends the write-off action that `RLM_WriteOffInvoices` calls. The platform
+writes off the whole open balance, tax included, with a credit memo it posts
+and applies to the open lines; the command waits for that and runs the
+`verify` checks, including `invoice_write_off` (the invoice's write-off amount
+matches the memo). First add a value such as "Bad Debt" to the Credit Memo
+Reason Code picklist: it is empty on a fresh build, and the platform refuses
+the write-off without one. Measured on 264 at Line Level: the platform refuses
+a Draft invoice, an invoice with no balance and one already written off, and
+credit rows on a written-off invoice cannot be unapplied.
+Details: [`contracts-billing-settlement.md` → Invoice write-off](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-write-off).
+
 ## When a stage fails
 
 1. `inspect --manifest $RUN --json` shows `reached_stage`, `error` and

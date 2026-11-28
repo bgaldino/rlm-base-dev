@@ -393,6 +393,17 @@ Line Level and Header Level are live-verified on 264; everything below is not.
     formula still add back `ConvertedNegAmount`?
   - `[probe]` A negative line larger than the invoice's positive lines: where
     does the converted memo's rest go?
+- `[gap]` **Write-off beyond the measured shapes.** `cli write-off` (todo 521)
+  was measured at Line Level ([contract](contracts-billing-settlement.md#invoice-write-off)).
+  - `[gap]` The Credit Memo Reason Code picklist ships empty, so a fresh build
+    cannot write off (the repo's `RLM_WriteOffInvoices` flow included) until a
+    value is added. The `CreditMemoReasonCode` standard value set deploys
+    through the Metadata API; the build does not ship it.
+  - `[probe]` Header Level: does the memo apply at the invoice
+    (`CreditMemoInvApplication`), and do the write-off fields read the same?
+  - `[probe]` A payment unapplied after a write-off reopened the invoice and a
+    second write-off overwrote `WriteOffTotalChargeAmount`: is that intended,
+    and what do journals record? `cli verify` skips such an invoice.
 - `[gap]` **Settlement cleanup.** No delete, payment cancel or credit memo
   void was probed (unapply is measured: see above); settlement records are
   treated as leftovers like Posted invoices.

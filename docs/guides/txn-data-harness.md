@@ -246,8 +246,10 @@ python -m scripts.txn_data_harness.cli prune --older-than 7d --yes     # delete
 ### Verifying billing balances
 
 `verify` is read-only. It checks, by id, that each invoice, invoice line,
-payment and credit memo balance agrees with its payment and credit applications, and that the
-applications are all at one level (line or header). Ids may be 15 or 18
+payment and credit memo balance agrees with its payment and credit applications, that the
+applications are all at one level (line or header), and that a written-off
+invoice matches its write-off memo
+([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)). Ids may be 15 or 18
 characters. It exits 1 if any check fails, and 2 if the input or a
 Salesforce request is bad. Balance checks run only on what was measured (a
 Line Level and Header Level allow-list); anything outside it is skipped with a reason, and a
@@ -360,6 +362,8 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
   or by `cli apply-rules` ([Apply by the rules](quote-to-cash-runbook.md#apply-by-the-rules)).
   The same holds for memos from `cli credit-memo` and from negative-line
   conversion ([Credit with a standalone credit memo](quote-to-cash-runbook.md#credit-with-a-standalone-credit-memo)).
+  A write-off from `cli write-off` is final for its credit: its rows cannot be
+  unapplied ([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)).
 
 ## Troubleshooting
 

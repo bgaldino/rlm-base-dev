@@ -207,6 +207,31 @@ and `verify --latest`. With the build's Billing Settings, posting converts the
 negative line to a posted credit memo applied to the invoice; the harness does
 not wrap the convert action (*Negative invoice lines* in the same file).
 
+### Write off an invoice's open balance (writes records)
+
+```bash
+python -m scripts.txn_data_harness.cli write-off --org <sf-alias> --invoice <invoiceId>
+python -m scripts.txn_data_harness.cli write-off --org <sf-alias> --invoice <invoiceId> --reason-code "Bad Debt" --reason "uncollectible"
+```
+
+Sends the platform write-off action (the one `RLM_WriteOffInvoices` calls) once
+for one Posted invoice. The platform creates a credit memo for the open
+balance, tax included, posts it and applies it to the open lines. The harness
+finds the memo by its description (`WO-<time> <reason>`), waits for it to be
+Posted and applied and for `WriteOffStatus` Completed, then runs the `verify`
+checks on the invoice and the memo. Prints `REQUESTED:` and `WRITTEN OFF:`
+lines with the ids. `--reason-code` must be a value of the Credit Memo Reason
+Code picklist, empty on a fresh build: add one first (Setup, or deploy the
+`CreditMemoReasonCode` standard value set). Refused before any write when the
+invoice is not Posted or has no balance above 0; the platform also refuses an
+invoice already written off. There is no partial amount. Exit 0 when the
+write-off completed and the `invoice_write_off` check passed with none
+failing, 1 when it did not complete or failed, a check failed or the
+write-off check did not run, 2 when nothing was written (including the
+platform's refusal), the call had no answer (look for the printed description
+first) or the verify could not report. It writes no manifest. Measurements:
+`docs/contracts-billing-settlement.md` → *Invoice write-off*.
+
 ### Verify billing (read-only)
 
 ```bash
@@ -218,13 +243,14 @@ python -m scripts.txn_data_harness.cli verify --org <sf-alias> --credit-memo-ids
 ```
 
 Checks, by id and with SOQL only, that each invoice, invoice line, payment
-and credit memo balance agrees with its payment and credit applications, and that the
-applications are at one level (line or header). Exit 0 when nothing fails,
+and credit memo balance agrees with its payment and credit applications, that the
+applications are at one level (line or header), and that a written-off invoice's
+`WriteOffTotalChargeAmount` matches its write-off memo and that memo's rows. Exit 0 when nothing fails,
 skips included, so read the counts (`RESULT: pass (N checked, M skipped)`, or
 `no balances checked`; `checked` and `skipped` in `--json`, counting one result
 per invoice, per checked line or skipped invoice (an invoice whose lines
-cannot be read is one failed result, counted as checked), per payment and per
-credit memo); 1 on any
+cannot be read is one failed result, counted as checked), per payment, per
+credit memo and per written-off invoice); 1 on any
 failed check, 2 with an `ERROR:` line for bad input (unknown or malformed
 id, missing or malformed manifest, refused query, failed connection, no `sf`
 on `PATH`, any unexpected error); with `--json` an error also prints
@@ -241,11 +267,11 @@ invoice are read for its check).
 `--latest` checks only the newest manifest: after a batch of several
 scenarios, pass each manifest (`--manifest` repeats) or the ids. Balance checks run only on records
 inside one allow-list of measured cases (Line Level and Header Level; the
-invoice-line check skips at Header Level: Posted invoices, taxed
-ones included, without write-off or other unmeasured totals, separate Tax lines
-or header-captured tax; Charge lines, a negative one converted whole with no
-tax part included; Applied rows, and an
-Applied/Unapplied pair from an unapply at either level; Processed
+invoice-line and write-off checks skip at Header Level: Posted invoices, taxed
+ones included, without write-off or with one Completed write-off, and without
+other unmeasured totals, separate Tax lines or header-captured tax; Charge
+lines, a negative one converted whole with no tax part included; Applied rows,
+and an Applied/Unapplied pair from an unapply at either level; Processed
 payments with applications or Canceled ones without; Posted credit memos, or
 Draft ones without applications, with no refunds applied), and
 an invoice and a payment or credit memo joined by a row are measured only

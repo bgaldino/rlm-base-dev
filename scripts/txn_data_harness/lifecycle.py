@@ -2128,6 +2128,70 @@ def apply_credit_memo(client: SfRestClient, memo_id: str, invoice_id: str,
     return results
 
 
+# Invoice write-off (todo 521): the platform writes off a Posted invoice's open
+# balance with a credit memo it creates, posts and applies. Measured 2026-11-28
+# (264, Line Level): see contracts-billing-settlement.md -> Invoice write-off.
+# The call is sent once (no transport retry).
+
+def write_off_invoice(client: SfRestClient, invoice_id: str, reason_code: str,
+                      reason: str) -> None:
+    """POST the write-off action for one invoice.
+
+    Async: the measured answer is HTTP 201 with ``result: [{invoiceId, success,
+    requestIdentifier, errors}]``. A refused invoice answers ``success`` false with
+    ``errors.errorMessage`` (nothing is written); that raises with the message. The
+    ``reason`` becomes the memo's ``Description``; ``reasonCode`` must be a value of
+    the Credit Memo Reason Code picklist.
+    """
+    result = client.post(
+        f"/services/data/v{client.api_version}/commerce/invoicing/invoices/actions/write-off",
+        {"invoices": [{"invoiceId": invoice_id, "reasonCode": reason_code,
+                       "reason": reason}]},
+        retry=False,
+    )
+    items = result.get("result") if isinstance(result, dict) else None
+    item = items[0] if isinstance(items, list) and len(items) == 1 else None
+    if isinstance(item, dict) and item.get("success"):
+        return
+    errors = item.get("errors") if isinstance(item, dict) else None
+    message = errors.get("errorMessage") if isinstance(errors, dict) else None
+    raise SettlementError("write-off", f"refused: {message}" if message
+                          else f"answered {describe_response(result)}", record_id=invoice_id)
+
+
+def wait_write_off(client: SfRestClient, invoice_id: str,
+                   find: Callable[[], Optional[dict]], timeout: int = 180) -> dict:
+    """Poll until the memo ``find()`` returns is Posted with Balance 0 and the
+    invoice's ``WriteOffStatus`` is Completed; return the memo.
+
+    Measured order: WriteOffStatus InProgress and the memo Pending, then the memo
+    Posted, then the invoice Completed with the memo applied (about 4 s). A Failed
+    write-off or a failed memo raises.
+    """
+    deadline = time.monotonic() + timeout
+    memo = status = None
+    while True:
+        memo = find()
+        rows = client.query(f"SELECT WriteOffStatus FROM Invoice WHERE Id = '{invoice_id}'")
+        status = rows[0].get("WriteOffStatus") if rows else None
+        if status == "Failed":
+            raise SettlementError("write-off", "WriteOffStatus Failed", record_id=invoice_id)
+        if memo is not None and memo.get("Status") in _CREDIT_MEMO_FAIL:
+            raise SettlementError("write-off", f"credit memo in {memo['Status']}",
+                                  record_id=memo["Id"])
+        if (memo is not None and memo.get("Status") == "Posted"
+                and not memo.get("Balance") and status == "Completed"):
+            return memo
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(_POLL_INTERVAL)
+    seen = (f"credit memo {memo['Status']} with Balance {memo.get('Balance')}" if memo
+            else "no credit memo")
+    raise SettlementError("write-off", f"not written off within {timeout}s ({seen}, "
+                          f"WriteOffStatus {status})",
+                          record_id=memo["Id"] if memo else invoice_id)
+
+
 def build_payment_record(
     account_id: str,
     amount: float,
