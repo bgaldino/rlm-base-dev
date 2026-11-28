@@ -3,7 +3,7 @@
 Read this when you know what a model has to do and want the published example closest to it. The
 264 developer guide has many small examples and one worked model; none is indexed by business use
 case, so this file is that index. Every page named here is in the 264 snapshot under
-`docs/salesforce/264/dev-guide/articles/` [Dev guide: page id, shown without the `cml-` prefix where noted].
+`docs/salesforce/264/dev-guide/articles/` [Dev guide: page id].
 Rules for writing and deploying a model are in [`SKILL.md`](SKILL.md); this file only points.
 
 Tags: `[Dev guide: <page>]`, `[Help: <id>]`, `[Repo: <path>]`, `[Measured: <date>, 264, <org>]`, `[inferred]`, `[Open: <check>]`.
@@ -94,7 +94,7 @@ Quantities derived from attributes (per-unit, per-N rounded up, zero unless chos
 ## Gaps and caveats
 
 - The examples are per-feature snippets; they are not deployable models tied to PCM data. The repo's shipped models are, see above. [Repo: `datasets/constraints/README.md`]
-- Whether every 264 example compiles as written was not run here. One is a known failure: the core concept example 6 `ceil()` line (see the DO NOT linked in its row above). [Measured: see quantities-from-attributes.md, M4 and M7]
+- Whether every 264 example compiles as written was not run here. One is a known failure: the core concept example 6 `ceil()` line (see the DO NOT linked in its row above). [Repo: constraint-models/quantities-from-attributes.md, M4 and M7]
   [Open: compile and activate each example model (core concept examples, business-centric examples, generator-set model) against matching PCM data on a fresh 264 org and record which, if any, fail]
 - The asset-based examples are core concept examples 7 and 8; none covers amendment or renewal flows. [inferred]
 
@@ -102,7 +102,7 @@ Quantities derived from attributes (per-unit, per-N rounded up, zero unless chos
 
 Nothing in 264 generates a product code from a configuration (no Help or dev guide page in the 264 snapshot). [inferred]
 Product variants give each attribute combination its own pre-built product and SKU; they do not derive a code at configuration time and do not cover
-bundles whose code depends on selected components. [Help: `ind.product_catalog_create_product_variants_in_revenue_cloud`]
+bundles whose code depends on selected components. [inferred] [Help: `ind.product_catalog_create_product_variants_in_revenue_cloud`]
 
 There are two routes.
 

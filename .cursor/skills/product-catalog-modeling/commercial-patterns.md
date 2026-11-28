@@ -29,7 +29,7 @@ The tier case adds a lifecycle consideration: what the rep does when the custome
 
 ## Temporary price
 
-There is no generic time-bound price or auto-revert in 264. Promotions carry through amend and renew with no expiry. [Help: `release-notes.rn_revenue_increase_sales_with_promotions`]
+There is no generic time-bound price or auto-revert in 264. Promotions carry through amend and renew. [Help: `release-notes.rn_revenue_increase_sales_with_promotions`] No promotion expiry is stated, so none is assumed. [inferred]
 Whether term promotions with a benefit duration and commitment end date exist, and for which use cases, is not stated in the 264 Help snapshot. [Open: search the target org's promotion setup for benefit duration and commitment end date fields and record any permission that gates them]
 
 Recommended pattern, two price amendments booked together [inferred]:
@@ -40,7 +40,8 @@ Recommended pattern, two price amendments booked together [inferred]:
    Both sit on the asset's state periods, so billing follows each effective date.
 3. Approvals by offer type or size: [advanced-approvals](../advanced-approvals/SKILL.md). Guardrails (contract-end window, past-due) are validation rules or approval entry conditions on quote fields.
 
-Limits: future-dated amendments are not allowed on ramp deals or for a usage product with mixed future-dated and back-dated changes, and cannot be rolled back. [Help: `ind.qocal_future_dated_order_amendments_important_considerations`]
+Limits: you cannot amend, renew or cancel before a future asset state period on ramp deals, cannot amend a usage product with both future-dated and back-dated changes, and cannot use a rollback amendment to roll back a future-dated amendment change. [Help: `ind.qocal_future_dated_order_amendments_important_considerations`]
+The rollback page says future-dated transactions that have not started can be rolled back; the two Help pages conflict. [Help: `ind.qocal_rollback_important_considerations`]
 Help reads both ways on a change dated before an already scheduled one. [Repo: `asset-lifecycle-changes/verification.md`]
 Externally billed accounts need the outside bill to honour both dated changes. [inferred]
 

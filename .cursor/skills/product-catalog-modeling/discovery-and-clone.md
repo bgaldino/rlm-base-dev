@@ -85,7 +85,7 @@ Measured results [Measured: 2026-11-26, 264, scratch]:
 - [Open: product details and variations views with the toggle off, in a flow layout that opens them;
   search results; per-audience hiding by branching the copied flow on a custom permission]
 
-**Choose a selling model before adding.** Browse Catalogs has a Pricing Options (buying options)
+**Choose a selling model before adding.** Browse Catalogs has a buying options
 control per product that sets the line's product selling model and list price. [Help: `ind.qocal_discover_and_configure_products`]
 [Measured: 2026-11-26, 264, scratch]
 
@@ -166,17 +166,17 @@ Qualification rules decide which products and categories a transaction may see; 
 [Help: `ind.product_catalog_qualification_rules`]
 
 - **Components:** criteria objects (the shipped qualification and disqualification objects or your own),
-  a context definition, decision tables (usage Product Qualification and Product Category Qualification),
+  a context definition, decision tables (usage Product Qualification and Product Category Qualification) [Help: `ind.product_catalog_create_dt_for_product`],
   and a qualification procedure; test with Simulate, then activate. [Help: same article, `ind.product_catalog_simulate_and_activate_a_qualification_rule_procedure`]
 - **Default and precedence:** no rule means qualified; qualification beats disqualification on categories. [Help: same article]
   IsQualified counts as qualified when True or Null and disqualified when False, so a lookup with no row
   leaves the product qualified; restricting by region needs disqualification rows (or rows carrying False). [Help: `ind.product_catalog_attribute_mapping_in_qualification_rule_procedures`]
 - **Where it applies:** disqualified products do not appear in Browse Catalogs and cannot be added. [Help: `ind.product_catalog_qualification_rules`]
   The configurator evaluates qualification from a user context passed by the Data Manager and returns
-  `qualificationContext` per product. [Help: `ind.product_configurator_flow_data_manager`] Qualification does
+  `qualificationContext` per product. [Help: `ind.product_configurator_flow_data_manager`, `ind.product_configurator_data_types_for_configurator_user_interface`] Qualification does
   not apply within product details when the configurator calls product discovery for them. [Help: `ind.product_catalog_product_catalog_management_limits`]
 - **Setup order:** select the procedure under Product Discovery Settings (org-wide) and enable **Run qualification
-  procedure** on the component. [Help: `ind.product_catalog_product_discovery_component_properties`]
+  procedure** on the component. Only Product Qualification procedures are listed there; Category Qualification procedures are not supported, so put category-level elements inside a Product Qualification procedure. [Help: `ind.qocal_set_up_product_discovery`] [Help: `ind.product_catalog_product_discovery_component_properties`]
 - **Needs an account** on the transaction; without one qualification is probably skipped. [inferred]
 - **Data changes need a refresh:** the procedure reads decision tables, which must be refreshed after rows change
   ([decision-tables](../decision-tables/lifecycle-and-refresh.md)). Rows are explicit per product and region, which is
@@ -188,7 +188,7 @@ Qualification rules decide which products and categories a transaction may see; 
 - [Open: point Product Discovery Settings at a procedure that reads a disqualification table keyed on product and
   region (region mapped from the account). Quote two accounts in different regions; confirm Browse Catalogs and the
   configurator show only allowed components; control: a component with no rule; negative: a quote with no account;
-  change a row, refresh, recheck. Restore the setting afterwards.]
+  change a row, refresh, recheck; add a category-level element inside the Product Qualification procedure and confirm it applies. Restore the setting afterwards.]
 
 ## Recommendations
 
@@ -215,8 +215,9 @@ Deep clone copies a product with its attributes, child components and selling mo
   product deep clone in the 264 dev guide; loop the single-product call from a script or an Apex callout through a Named
   Credential. A loop is not atomic: a mid-batch failure leaves earlier clones, so log per product and retry. [Dev guide: `connect-resources-deep-clone`]
   [Core: DeepCloneResourceImpl] The loop itself is [inferred].
-- **MCP:** the hosted catalog MCP server exposes a `deepClone` tool wrapping the same single-record API. [Core: ProductCatalogMcpServer]
-  See [mcp-integration](../mcp-integration/SKILL.md) for connecting a client.
+- **MCP:** a hosted catalog MCP server exposes a `deepClone` tool wrapping the same single-record API. [Core: ProductCatalogMcpServer]
+  This repo does not activate that server (`mcp-integration` and `tasks/rlm_mcp.py` list no catalog server). [Repo: `.cursor/skills/mcp-integration/SKILL.md`]
+  [Open: how the catalog server is enabled on 264]
 - **Customizing what is copied:** Setup, Deep Clone Product Settings selects a context definition (only
   `ProductDeepCloneContext` or one extended from it) and an expression set. Extend the context definition to carry
   custom fields or related objects, map them to SObject fields, define context tags on relationship nodes (not canonical
