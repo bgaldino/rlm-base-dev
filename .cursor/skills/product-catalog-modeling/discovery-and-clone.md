@@ -119,11 +119,20 @@ flag are not separated. [Repo: `selling-models-and-lifecycle.md`]
   turn on Price Book Filtering; products flagged **Sell only with other products** cannot be assigned
   to a category (measured refusal in `selling-models-and-lifecycle.md`). [inferred]
 
-[Open: on a fresh 264 org, create an active product with a standard and a custom price book entry, no
-category, Sell only with other products off. Search it in the line editor Quick Add and in Browse
-Catalogs search, with Price Book Filtering off and on. Then assign it to a catch-all category, rebuild the
-index if indexed search is on, and repeat. Control: a categorized product on the same price book.
-Headless: call the product list and search APIs with and without `catalogId` and compare.]
+- With **Sell only with other products** off, an active product with a standard price book entry and no
+  category link was not returned by `POST /connect/cpq/products/search` (searched by shared prefix and by
+  its full name, with and without `catalogId`) or by `POST /connect/cpq/products` scoped to the catalog.
+  A categorized control product on the same price book was returned by every call. The earlier Not found
+  result therefore does not depend on the Sell only flag: a missing category link is enough.
+  [Measured: 2026-11-28, 264, scratch]
+- Search with `priceBookId` set to the standard price book returned no products, the categorized control
+  included; the cause was not traced. [Measured: 2026-11-28, 264, scratch]
+- Placing the product on a quote line through Place Sales Transaction works regardless of category.
+  [Measured: 2026-11-26, 264, scratch]
+
+[Open: in the UI, search the uncategorized product in Quick Add and Browse Catalogs with Price Book
+Filtering off and on; then assign it to a catch-all category, rebuild the index if indexed search is on, and
+repeat the API search to confirm the category link makes it findable.]
 
 ## Indexed search and guided selection
 
