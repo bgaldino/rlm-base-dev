@@ -14,8 +14,8 @@ The tier case adds a lifecycle consideration: what the rep does when the custome
 
 | | Tier as an attribute (one product) | Tier as separate products |
 |---|---|---|
-| Change at quote time | Change the answer on the same line | Product variation Change action deletes and recreates the line, dropping discounts; static bundles only. [Help: `ind.qocal_product_variation_use_in_transaction_management`, `ind.qocal_product_variation_important_considerations`] |
-| Change after the sale | Attribute amendment on the same asset; Help describes upgrading from a basic to an enterprise edition this way. [Help: `ind.qocal_fdo_examples_of_amendment_types_and_results`] Internally still a cancel and reprice pair on one asset. [inferred] | Swap or Upgrade/Downgrade: a SwapOut line and a SwapIn line, relationship kept; Upgrade and Downgrade are API only. [Help: `ind.qocal_swap_upgrade_downgrade_amendments`] |
+| Change at quote time | Change the answer on the same line | Product variation Change action deletes and recreates the line without discounts, promotions or adjustments. Not available on bundle components, ramped groups, supplemental order items, or amendment, renewal or cancellation orders. Variations can sit in static bundles, not configurable ones. [Help: `ind.qocal_product_variation_use_in_transaction_management`, `ind.qocal_product_variation_important_considerations`] |
+| Change after the sale | Attribute amendment on the same asset; Help describes upgrading from a basic to an enterprise edition this way. [Help: `ind.qocal_fdo_examples_of_amendment_types_and_results`] Help states that changing a price-impacting field on an amendment performs a cancel and reprice for the remainder of the term [Help: `ind.qocal_field_and_pricing_amendments`]; that an attribute change follows the same pair is [inferred]. | Swap or Upgrade/Downgrade: a SwapOut line and a SwapIn line, relationship kept; Upgrade and Downgrade are API only. [Help: `ind.qocal_swap_upgrade_downgrade_amendments`] |
 | Not supported | Per-tier SKU, price book entry or category placement; those need products | Swaps of ramp, expired, usage-based or derived-price assets; swaps with Dynamic Revenue Orchestrator; no rollback of swaps. [Help: `ind.qocal_swap_upgrade_downgrade_important_considerations`] |
 
 - A plan held as a root answer moved all of the component's units to the other plan on amendment. [Repo: `asset-lifecycle-changes/change-policy-mapping.md`]
@@ -80,6 +80,6 @@ Do not restate the numbers here; follow those two files.
 Reverting a negotiated rate in Manage Usage Resources to the original value leaves the quote action at Amend, because the revert stamps the catalog value while the asset
 holds a blank, and change detection treats null against a value as a change. A grant quantity revert is expected to return to No Change; that is read from the change-detection code and was not run. [Core: ChangeDetectionServiceImpl]
 Candidate workarounds, unproven [inferred]: blank the quote-line negotiated rate so it matches the asset, or a post-pricing Apex step that resets the action when every rate and grant equals the asset's.
-Whether a fix ships in the next release is not established.
+[Open: whether a fix ships in the next release; check the next release's notes for change detection on usage rates]
 [Open: with a usage-product asset, amend, change then revert the rate in Manage Usage Resources and confirm Amend sticks (control: grant revert returns No Change); then blank the
 negotiated rate instead of re-typing and confirm No Change after reprice.]

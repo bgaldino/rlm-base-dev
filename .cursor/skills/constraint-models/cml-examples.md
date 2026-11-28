@@ -3,7 +3,7 @@
 Read this when you know what a model has to do and want the published example closest to it. The
 264 developer guide has many small examples and one worked model; none is indexed by business use
 case, so this file is that index. Every page named here is in the 264 snapshot under
-`docs/salesforce/264/dev-guide/articles/` [Dev guide: page id].
+`docs/salesforce/264/dev-guide/articles/`.
 Rules for writing and deploying a model are in [`SKILL.md`](SKILL.md); this file only points.
 
 Tags: `[Dev guide: <page>]`, `[Help: <id>]`, `[Repo: <path>]`, `[Measured: <date>, 264, <org>]`, `[inferred]`, `[Open: <check>]`.
@@ -106,7 +106,7 @@ bundles whose code depends on selected components. [inferred] [Help: `ind.produc
 
 There are two routes.
 
-**1. Apex or Flow after commit (measured).** [Measured: 2026-11-26, 264, scratch]
+**1. Apex queueable after commit (measured); a Flow variant is open.** [Measured: 2026-11-26, 264, scratch]
 
 - Add a text field on the quote line and on the order line, and a context attribute on the sales transaction item mapped on both the quote and order entity
   mappings (an insert-only extension of the context definition), so the value travels to the order line. [Repo: `.cursor/skills/context-service/authoring-and-lifecycle.md`] [Repo: `.cursor/skills/context-service/data-model-and-api.md`]

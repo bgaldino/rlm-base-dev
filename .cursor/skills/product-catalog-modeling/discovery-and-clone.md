@@ -79,9 +79,11 @@ Measured results [Measured: 2026-11-26, 264, scratch]:
 - The Configure action from the price-hidden list still opened the configurator **with** prices.
   The configurator has its own `showPrices` setting. [Help: `ind.product_configurator_flow_header`]
 - Restoring the original flow selection restored prices, after clearing cached page data.
-- Trade-offs: the setting is org-wide; a product with several selling models is added on its default
-  model and changed later in Configure or the line editor. The copied flow must be kept in step with
-  the shipped one. [inferred]
+- Trade-offs: the setting is org-wide. With prices hidden the buying-options control is gone, so a
+  product with several selling models lands on its default model; a line's selling model can't be
+  changed after it is added, so to use another model delete the line and add the product again from a
+  surface that shows buying options. [Help: `ind.qocal_discover_and_configure_products`] The copied flow
+  must be kept in step with the shipped one. [inferred]
 - [Open: product details and variations views with the toggle off, in a flow layout that opens them;
   search results; per-audience hiding by branching the copied flow on a custom permission]
 
@@ -109,8 +111,9 @@ activated. [Measured: 2026-11-11, 264, scratch] [Repo: `selling-models-and-lifec
 rep-facing surfaces are catalog-based: Browse Catalogs starts from a catalog. [Help: `ind.qocal_discover_and_configure_products`]
 The same measurement found Product Discovery search and Quick Add returned "Not found" for such a
 product, but that product also had **Sell only with other products** set, so that run left category absence
-and the flag confounded. [Repo: `selling-models-and-lifecycle.md`] Later runs separated them: a missing category
-link alone is enough to hide the product (below). [Measured: 2026-11-28, 264, scratch] Separately, the Sell-only
+and the flag confounded. [Repo: `selling-models-and-lifecycle.md`] Later runs separated them: an unflagged product
+with no category was hidden the same way, so a missing category link alone is enough. [Measured: 2026-11-26, 264, scratch]
+The API runs below confirmed it. [Measured: 2026-11-28, 264, scratch] Separately, the Sell-only
 flag blocks category assignment itself (refusal message in `selling-models-and-lifecycle.md`). [Measured: 2026-11-11, 264, scratch]
 
 - The list and search APIs only add a catalog filter when `catalogId` is passed. Whether a product with
@@ -124,13 +127,12 @@ flag blocks category assignment itself (refusal message in `selling-models-and-l
 - With **Sell only with other products** off, an active product with a standard price book entry and no
   category link was not returned by `POST /connect/cpq/products/search` (searched by shared prefix and by
   its full name, with and without `catalogId`) or by `POST /connect/cpq/products` scoped to the catalog.
-  A categorized control product on the same price book was returned by every call. The earlier Not found
-  result therefore does not depend on the Sell only flag: a missing category link is enough.
-  [Measured: 2026-11-28, 264, scratch]
+  A categorized control product on the same price book was returned by every call, confirming that the
+  Not found result does not depend on the Sell only flag. [Measured: 2026-11-28, 264, scratch]
 - Search with `priceBookId` set to the standard price book returned no products, the categorized control
   included; the cause was not traced. [Measured: 2026-11-28, 264, scratch]
 - Placing the product on a quote line through Place Sales Transaction works regardless of category.
-  [Measured: 2026-11-26, 264, scratch]
+  [Measured: 2026-11-11, 264, scratch]
 
 [Open: in the UI, search the uncategorized product in Quick Add and Browse Catalogs with Price Book
 Filtering off and on; then assign it to a catch-all category, rebuild the index if indexed search is on, and
