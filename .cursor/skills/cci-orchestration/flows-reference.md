@@ -528,6 +528,9 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
 
 1. **task** `reconfigure_pricing_discovery`
 2. **task** `configure_product_discovery_settings`  `when: project_config.project__custom__qb`
+   - `index_and_search`: `$project_config.project__custom__index_and_search`
+3. **task** `configure_search_index`  `when: project_config.project__custom__qb and project_config.project__custom__index_and_search`
+   - `path`: `datasets/search_index/productsearch.json`
 
 ---
 
