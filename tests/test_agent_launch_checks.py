@@ -338,12 +338,20 @@ class LaunchChecks(unittest.TestCase):
         self.write("README.md", "[bad](docs/a.md#Heading)\n")
         self.assertFalse(analyzer.check_skill_navigation_links(self.root).ok)
 
-    def test_heading_swallowed_by_list_item_code_span(self):
-        self.write("README.md", "1. `## One\n\n## Two`\n2. `## Fine`\n")
+    def test_unbalanced_backtick_in_list_item(self):
+        # Original defect: a label meant as inline code lost its closing backtick.
+        self.write("README.md", "1. `## One\n\n## Two`\n")
         result = analyzer.check_skill_navigation_links(self.root)
         self.assertFalse(result.ok)
-        self.assertIn("README.md:3", result.detail)
-        self.write("README.md", "1. `## Fine`\n2. `x`\n\n```\n- `open\n## h\n```\n")
+        self.assertIn("README.md:1", result.detail)
+        # No blank line: the span runs onto the next line of the same paragraph.
+        self.write("README.md", "1. `One\n   two\n2. `ok`\n")
+        result = analyzer.check_skill_navigation_links(self.root)
+        self.assertFalse(result.ok)
+        self.assertIn("README.md:1", result.detail)
+        # Balanced, escaped, multi-line closed spans and fenced text are not flagged;
+        # a heading after a blank line stays a live heading.
+        self.write("README.md", "1. `## Fine`\n\n## Heading\n- a \\` tick\n- `x\n  y`\n\n```\n- `open\n```\n")
         self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
 
     def test_escaped_angle_destination_target_deletion(self):

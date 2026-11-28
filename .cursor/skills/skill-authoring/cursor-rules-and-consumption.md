@@ -50,7 +50,7 @@ client smoke tests below; they do not establish native client discovery.
 
 1. **Discovery from repository entry points**
    - Parse the entry point's YAML frontmatter. Check that `name` matches the
-     directory and that both fields meet the constraints above. Read the
+     directory and that both fields meet the [constraints](SKILL.md#discovery-metadata). Read the
      description alone to confirm it identifies when to choose this skill.
    - For a **top-level skill**: confirm the `AGENTS.md` Skill Index lists its name and
      the router links it (the skill index parity check enforces both).

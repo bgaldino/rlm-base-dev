@@ -615,7 +615,7 @@ This plan is a prerequisite for:
 Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
 - **Polymorphic fields:** none, other than the standard `OwnerId` on `UsageResource`. Every other reference field on the plan's objects is a single-target lookup.
-- **Self-referencing field:** `UsageResource.TokenResourceId` (self-reference, in the query). SFDMU handles it because the token `UsageResource` records (QB-TOKEN) are inserted first with no parent reference, then the usage resources that reference QB-TOKEN. The Apex activation script does the `TokenResourceId` pre-population and the clear-then-activate sequence (see the API 260 Known Issues section above).
+- **Self-referencing field:** `UsageResource.TokenResourceId` (self-reference, in the query). The plan relies on the token `UsageResource` records (QB-TOKEN) being inserted first with no parent reference, then the usage resources that reference QB-TOKEN [inferred] [Open: confirm the pass order in the SFDMU log of a fresh qb-rating load]. The Apex activation script does the `TokenResourceId` pre-population and the clear-then-activate sequence (see the API 260 Known Issues section above).
 - **`UsageCommitmentPolicy.CommitmentRate`** (picklist) is loaded: the query is `SELECT Name, CommitmentRate`.
 - **Fields that exist in 264 but are not loaded:**
   - `RatingFrequencyPolicy.RatingDelayDurationUnit` (picklist): the query has `RatingDelayDuration` without its unit.

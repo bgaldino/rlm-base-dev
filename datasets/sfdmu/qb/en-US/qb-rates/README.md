@@ -426,7 +426,7 @@ The `RateCardEntry` query includes four fields that are not updateable:
 | `RateUnitOfMeasureClassId`    | No         | Auto-populated from RateUnitOfMeasure         |
 | `UsageProductId`              | No         | Auto-populated                                |
 
-They stay in the query for **extraction** (they give meaningful values in exported CSVs); SFDMU skips them on Upsert/Update.
+They stay in the query for **extraction** (they give meaningful values in exported CSVs); SFDMU is expected to skip them on Upsert/Update [inferred] [Open: check the SFDMU log of a `prepare_rating` or qb-rates load for these fields].
 
 ### RateAdjustmentByTier: read-only fields
 
