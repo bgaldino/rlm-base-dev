@@ -27,7 +27,7 @@ the orchestration status empty has the same effect.
 ## Check it
 
 ```bash
-sf data query -o <sf_alias> -q "SELECT ApiName, ProcessType, TriggerType, IsActive FROM FlowDefinitionView WHERE ApiName LIKE '%Billing%'"
+sf data query -o <sf_alias> -q "SELECT ApiName, ProcessType, TriggerType, IsActive FROM FlowDefinitionView WHERE ApiName = 'RLM_Order_to_Billing_Schedule_Flow'"
 sf data query -o <sf_alias> -q "SELECT COUNT(Id) FROM BillingSchedule WHERE ReferenceEntityId = '<order id>'"
 ```
 
@@ -35,9 +35,17 @@ Expect one active Order to Billing Schedule flow and at least one schedule per b
 A count of zero with an Activated order means read the flow's start criteria first, then the Flow interviews in the
 paused or failed list in Setup.
 
-[Open: that a false entry condition on a cloned flow leaves an activated order with no schedules and no error is read
-from the flow design, not measured. Settle on a fresh 264 org: clone the flow, add an entry condition an order will
-fail, activate an order, and query BillingSchedule and the flow interview list.]
+Measured: an order placed directly (no quote) and then activated by setting its status, with no
+`AppUsageAssignment` on the order, ended Activated with no billing schedule and no asset source, and no error; the
+same product through the quote path (the order gets its assignment) produced one schedule
+[Measured: 2026-11-28, 264, scratch]. The harness contract records the same silent no-op
+[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md]. The org's shipped flow is
+`RLM_Order_to_Billing_Schedule_Flow`, active, record-triggered after save.
+
+[Open: which entry condition caused it (the missing assignment or the orchestration status) was not isolated, and a
+custom entry condition on a cloned flow was not tried. Settle on a 264 org: place a direct order, create its
+`RevenueLifecycleManagement` assignment before activating, and compare; then clone the flow with a condition the order
+fails.]
 
 The API alternative, Create Billing Schedules for Orders, does not depend on the flow's entry conditions and is the repair
 route for orders that were gated out [Help: ind.billing_setup_clone_order_to_schedule_flow].

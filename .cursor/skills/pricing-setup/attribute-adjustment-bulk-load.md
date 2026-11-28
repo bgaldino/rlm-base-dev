@@ -42,6 +42,9 @@ value, and an `AttributeAdjConditionsHash` that the platform derives from the ru
 If the record looks right and the table is Fresh, suspect a hash mismatch. Compare the hash the Operations Console shows
 with the condition record's hash; if they differ, open any affected condition and save it unchanged, which regenerates
 the parent hash, then price again [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments].
+On a 264 org built from main the shipped plan's stored `AttributeAdjConditionsHash` for a rule equals the value in its
+CSV and is the same on every currency row of that rule [Measured: 2026-11-28, 264, scratch], so a reload that keeps
+the conditions intact leaves the hash unchanged.
 Other causes in order of likelihood: a numeric value without a decimal, an inherited or Boolean-picklist attribute, a
 date outside the effective range, a stale table (`price-adjustment-schedules.md`, Troubleshooting).
 

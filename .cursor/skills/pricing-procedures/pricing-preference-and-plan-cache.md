@@ -29,10 +29,12 @@ Query to find the version to cycle:
 sf data query -o <sf_alias> -q "SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion"
 ```
 
-[Open: that an IsActive cycle is both necessary and sufficient to evict the cache is not measured. Settle on a fresh
-264 org: price a quote line, change a procedure step that the plan runs (deactivating the plan version for the
-deploy), price the same line again without reactivating, record whether the old result persists, then reactivate and
-price again.]
+[Open: that an IsActive cycle is both necessary and sufficient to evict the cache is not measured. Activating the
+shipped plan version and forcing a reprice changed nothing visible, because the plan runs the same pricing procedure as
+the default (21 waterfall elements before and after) [Measured: 2026-11-28, 264, scratch], so that comparison cannot
+tell a cached plan from a fresh one. Settle by giving the plan a procedure whose output differs (a step that sets a
+visible value): price a quote line, change that step with the plan version deactivated for the deploy, price again
+before reactivating and record whether the old result persists, then reactivate and price again.]
 
 A related cache is documented for a pricing procedure with parallel execution on: custom tag mappings are cached when
 the procedure is activated, so deactivate and reactivate the procedure after editing a rule library version
@@ -59,13 +61,17 @@ they use the same three values.
   `TaxPreference` Skip and `RatingPreference` Fetch sit beside it) sets the default for a type, for example
   `PricingPreference` Skip for an order type that must keep the quoted prices
   [Dev guide: tooling-api-objects-transactionprocessingtype].
-- **Skip leaves the dates unset.** With the preference Skip on an order type, the order item `EndDate` is not
-  calculated, since the pricing step that derives the term end does not run [inferred from field reports; settle by
-  creating an order from a quote under a Skip transaction type and reading `OrderItem.EndDate`]. When an order must be
-  repriced after the fact, send one Force call.
+- **Skip leaves the dates and totals unset.** A direct order placed with `pricingPref` Skip and a 12-month
+  subscription term left `OrderItem.EndDate` and `TotalLineAmount` null, while the same order placed with Force had
+  both populated [Measured: 2026-11-28, 264, scratch]. Skip also needs a price on the line: without `UnitPrice` the
+  place call failed with `FIELD_INTEGRITY_EXCEPTION` ("Order Products must have a unit price or total product amount")
+  [Measured: 2026-11-28, 264, scratch]. The `TransactionProcessingType` default was not measured, only the call
+  parameter [Open: set `PricingPreference` Skip on a transaction type, place an order under it and read
+  `OrderItem.EndDate`]. When an order must be repriced after the fact, send one Force call.
 - **Force clears an incomplete flag.** After Create Contract From Quote, `Quote.ValidationResult` is
   `TransactionIncomplete`, and one Force reprice (Place Sales Transaction, `pricingPref` Force,
-  `configurationMethod` Skip) clears it; the measured steps are in
+  `configurationMethod` Skip) clears it. A reprice request needs the Quote record in its graph (a graph with only a
+  line PATCH returns "No quote found in the record list") [Measured: 2026-11-28, 264, scratch]; the measured steps are in
   [`../salesforce-contracts/contract-record-behaviors.md`](../salesforce-contracts/contract-record-behaviors.md)
   [Repo: .cursor/skills/salesforce-contracts/contract-record-behaviors.md].
 - **System is not Force.** A System reprice of a changed line can price only the delta, which is why cloned ramp
@@ -75,7 +81,9 @@ they use the same three values.
 ## 3. Reading a saved line's waterfall
 
 The waterfall stored for a priced line is not a queryable object: it is not reachable by SOQL or a report. Two
-surfaces read it [Measured: 2026-11-11, 264, fresh scratch org; see runtime-and-observability.md]:
+surfaces read it [Measured: 2026-11-11, 264, fresh scratch org; see runtime-and-observability.md]
+(repeated on a 264 org built from main: the call returned the 22-element waterfall of a freshly placed quote line
+[Measured: 2026-11-28, 264, scratch]):
 
 - **API.** Split `QuoteLineItem.PriceWaterfallIdentifier` at the last colon and call
   `GET /connect/core-pricing/waterfall/<ref>/<executionId>` (the record id of the line, or an execution key, returns an

@@ -30,14 +30,18 @@ those tables yourself.
 6. The refresh action needs the permissions in [`refresh-permissions.md`](refresh-permissions.md); a refusal there is a
    permission problem, not a table problem.
 
-Check the state from the shell:
+From the shell, the same recipe is:
 
 ```bash
+sf data query -o <sf_alias> -q "SELECT DeveloperName, Status, LastSyncDate FROM DecisionTable WHERE UsageType IN ('ProductQualification','ProductCategoryQualification')"
 cci task run check_decision_table_freshness --org <cci_alias>
+cci task run manage_decision_tables --org <cci_alias> -o operation refresh -o developer_names RLM_ProductQualification
 ```
 
-The two qualification tables must not read Stale after step 4.
+Measured on a 264 org built from main: creating a `ProductQualification` record turned `RLM_ProductQualification`
+Stale and left `RLM_ProductCategoryQualification` Fresh; the refresh above queued one table and the freshness check
+then read Fresh [Measured: 2026-11-28, 264, scratch]. The two qualification tables must not read Stale after step 4.
 
 [Open: Sync Pricing Data refreshing the qualification tables is stated by the Help example but the repo's table lists
-put them outside its 13 tables. Settle on a fresh 264 org: edit a qualification rule, run Sync Pricing Data, and read
+put them outside its 13 tables, and the refresh measured above did not use it. Settle on a fresh 264 org: edit a qualification rule, run Sync Pricing Data, and read
 whether the two qualification tables moved from Stale to Fresh.]
