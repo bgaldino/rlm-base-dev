@@ -435,9 +435,9 @@ This route was not measured as a working rule here, because route (b) expressed 
 - The amendment and renewal behavior (criterion 9) was not measured. [Open: renew with a +2% uplift one 48-month asset that took the 6% and one shorter asset renewed for 48 months, price the renewal lines through the clone, and read the net prices, whether the starting price includes the original 6%, and whether the second line gets no term discount; repeat with a contract price on the line]
   On an as-is renewal the parent `NetUnitPrice` is null and the price sits on `QuoteLineDetail`
   ([`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md)), so
-  read `NetUnitPrice` there, or on the lines of a headless response. The second line should get no
-  term discount, as the filters imply, and a line with a contract price should end at the contract
-  price without the uplift. Also
+  read `NetUnitPrice` there, or on the lines of a headless response. Check that the second line gets no
+  term discount, as the filters imply [inferred], and that a line with a contract price ends at the
+  contract price without the uplift [inferred]. Also
   open: whether a renewal should earn the 6% at all, and if so how to avoid taking it twice when
   the starting price already includes an earlier 6%. That is a business rule to settle with the
   source; no design for it was built or measured. The headless response did
