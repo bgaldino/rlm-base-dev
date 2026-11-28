@@ -6,10 +6,11 @@ a live org belong there. This file is the inverse: known gaps, things
 that *look* like they work but haven't been live-verified, anomalies
 spotted in passing, and probes that would generalize a finding.
 
-This is an evidence notebook, not an operator guide. It may include observed org
-aliases, run ids, dates, order numbers, and invoice numbers so a future probe can
-be retraced. Treat those values as evidence only; user-facing docs should use
-placeholders or explicitly labeled QB example data.
+This is an evidence notebook, not an operator guide. Evidence is given as neutral
+`[Measured: date, release, scratch org, Level]` tags; the repo is public, so real
+org aliases, run ids and record ids stay in the private tracker. Order and invoice
+numbers may appear; user-facing docs should use placeholders or explicitly
+labeled QB example data.
 
 ## How to use this file
 
@@ -19,8 +20,8 @@ placeholders or explicitly labeled QB example data.
   what would prove it, and a back-link to whichever contract / README /
   scenarios section the question relates to.
 - **Resolving an item.** When a probe lands a definitive answer:
-  1. Write the finding into the relevant contract doc (with the live-verify
-     date + org alias).
+  1. Write the finding into the relevant contract doc (with a `[Measured: date,
+     release, scratch org, Level]` tag).
   2. Move this entry to the [Resolved](#resolved) section below
      with a one-line summary and the contract anchor.
   3. Update any user-facing doc (`../scenarios/README.md`,
