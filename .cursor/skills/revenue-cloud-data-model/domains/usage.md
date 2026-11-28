@@ -327,7 +327,7 @@ non-`Status` value in a CSV lands through pass 2. Two limits:
   adds a new record and leaves the old one, because nothing is deleted. Remove the old
   record by hand.
 
-The pattern behind both plans is in `.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md` →
+The pattern behind both plans is in [`.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md`](../../sfdmu-data-plans/reload-and-status-objects.md#reload-safe-status-objects-and-child-lookups-qb-rating-pattern) →
 *Reload-Safe Status Objects and Child Lookups (qb-rating pattern)*.
 
 ## Tooling

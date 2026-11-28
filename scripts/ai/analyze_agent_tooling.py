@@ -1395,7 +1395,10 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
                         anchor_cache[resolved] = set()
                 fragment = unquote(parts.fragment)
                 if fragment not in anchor_cache[resolved]:
-                    failures.append(f"{rel(path, root)}: fragment '{fragment}' does not match the generated slug in {target} (repo requires lowercase)")
+                    if fragment.lower() in anchor_cache[resolved]:
+                        failures.append(f"{rel(path, root)}: fragment '{fragment}' does not match the generated slug in {target} (repo requires lowercase)")
+                    else:
+                        failures.append(f"{rel(path, root)}: no heading or anchor '#{fragment}' exists in {target}")
     return CheckResult("skill navigation links", not failures,
                        "; ".join(failures) if failures else f"{checked} local link targets and their fragments resolve and no list item has an unbalanced code-span backtick; {private} private artifact links excluded; external URLs not checked")
 

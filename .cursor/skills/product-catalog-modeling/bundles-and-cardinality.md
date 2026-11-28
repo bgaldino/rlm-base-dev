@@ -101,7 +101,7 @@ depth 3 unless you own the org shape.
 
 **Trade-off of depth:** every nested bundle is another configurator level and another set
 of `ProductRelatedComponent` rows whose create-only lookups (`ChildProductId`,
-`ParentSellingModelId`) a reload cannot repair. [Repo: sfdmu-data-plans/reload-and-status-objects.md → *Reloading a Plan Into a Live Org*]
+`ParentSellingModelId`) a reload cannot repair. [Repo: [sfdmu-data-plans/reload-and-status-objects.md](../sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org) → *Reloading a Plan Into a Live Org*]
 
 ## Component vs classification component
 

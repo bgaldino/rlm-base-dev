@@ -59,7 +59,7 @@ Two shapes owe no root CSV at all:
   [Open: load a `$$` lookup against a CSV-less `Readonly` parent in a plan with no other change, to
   settle whether the two results differ by lookup shape.]
   Until then, keep a CSV with the `$$` column for any `Readonly` anchor reached that way. `product-catalog-modeling` links here for this fact.
-  - Convention (pack 151), because the count column used to mean two different things by sight: a
+  - Convention (todo 151), because the count column used to mean two different things by sight: a
     Readonly object's record count is **org records, not file rows** — it is resolved from the target
     org, and a Readonly CSV that *does* exist is maintained; one is not required for a single-field traversal, and for a `$$` lookup see the open
     check above. So `generate_plan_readme.py` renders a Readonly row's count as **`—`**:
@@ -125,7 +125,7 @@ object counts as declared, and SFDMU's fixed-name files (`UserAndGroup.csv`, `Va
 
 The third row's precedent is `q3-multicurrency`, an unwired plan with zero-byte `CostBook`/
 `CostBookEntry` CSVs, resolved by removal in `dab545ab`. `mfg/en-US/mfg-multicurrency` carried the
-identical finding (zero-byte `Upsert` CSVs, all unwired) and was removed the same way (pack 110)
+identical finding (zero-byte `Upsert` CSVs, all unwired) and was removed the same way (todo 110)
 rather than `excluded: true`-ing the seven — `excluded: true` **would** have turned the validator
 green in one line and matched rule 4's letter, but it changes load semantics on a plan that may
 later be wired (an excluded object silently does not load), suppressing the signal rather than
@@ -142,7 +142,7 @@ removing its cause.
   `objectset_source/`, `processed/`, `source/`, `logs/`) when *discovering* plans, via
   `_SKIP_SEGMENTS`, plus `*.bak` via a separate suffix branch in `_is_skippable_export` — named
   because grepping `_SKIP_SEGMENTS` for the `.bak` behavior does not find it. Note that `objectset_source/` is skipped only as a plan root: within a plan the
-  validator reads it as a first-class CSV location — see *Where a plan's CSVs live*
+  validator reads it as a first-class CSV location — see [*Where a plan's CSVs live*](#where-a-plans-csvs-live)
 - **Not referenced** by any shipped task, flow, CI job, or test
 
 To clean up local scratch plans: `rm -rf datasets/sfdmu/test/`

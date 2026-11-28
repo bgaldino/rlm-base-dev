@@ -47,7 +47,7 @@ numbering and override-file selection. Do not declare the same target object twi
 within one effective pass, including case variants; one intentional declaration
 must express that pass's operation and fields. Across-pass repetition is valid as a declaration, but
 not as a data source: without top-level `useSeparatedCSVFiles: true`, every pass reads the plan-root
-CSV of that name (see *Where a plan's CSVs live*).
+CSV of that name (see [*Where a plan's CSVs live*](csv-locations-and-remedies.md#where-a-plans-csvs-live)).
 
 Some plans use multiple objectSets (passes) to handle circular dependencies or activation ordering:
 - **Pass 1**: Insert records in Draft/Inactive status

@@ -96,7 +96,7 @@ pattern that reloads a built org with no deletes and no status changes (live-ver
    and Status is required on insert.
 2. **Declare every lookup's parent in each pass**, even if only as `Readonly` with no CSV (a single-field
    lookup resolves from the org; a parent reached through a `$$` composite column provisionally keeps
-   its CSV, see *Where a plan's CSVs live*). An `Update` row whose lookup target object isn't in the pass is sent with that lookup **null**:
+   its CSV, see [*Where a plan's CSVs live*](csv-locations-and-remedies.md#where-a-plans-csvs-live)). An `Update` row whose lookup target object isn't in the pass is sent with that lookup **null**:
    qb-rating's pass 2 blanked `UnitOfMeasureClass.BaseUnitOfMeasure` until `UnitOfMeasure` was
    added as `Readonly`.
 3. **A child that can only match on its parent's composite traversal key** fails on 5.8.0

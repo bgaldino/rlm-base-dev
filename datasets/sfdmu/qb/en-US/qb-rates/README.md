@@ -388,6 +388,21 @@ This plan depends on the following having been loaded first:
   JPY), UsageResource (with categories and token references), ProductUsageResource (PUR
   associations required for rate card entry context)
 
+### Cross-Object Dependencies
+
+| Lookup Target        | Source                                        | Status      |
+|----------------------|-----------------------------------------------|-------------|
+| Product2             | qb-pcm                                        | Update only |
+| UnitOfMeasure        | qb-pcm; qb-rating (non-USD currencies)        | Lookup CSV  |
+| UnitOfMeasureClass   | qb-pcm                                        | Lookup CSV  |
+| ProductSellingModel  | qb-pcm                                        | Lookup CSV  |
+| UsageResource        | qb-rating                                     | Lookup CSV  |
+| Pricebook2           | qb-pricing                                    | Lookup CSV  |
+| RateCard             | This plan                                     | Upsert      |
+| RateCardEntry        | This plan                                     | Upsert      |
+| RateAdjustmentByTier | This plan                                     | Upsert      |
+| PriceBookRateCard    | This plan                                     | Upsert      |
+
 ## Idempotency
 
 > **SFDMU v5 Required.** All externalId definitions and CSV formats are optimized for SFDMU v5.
@@ -424,7 +439,7 @@ The `RateCardEntry` query includes four fields that are not updateable:
 | `DefaultUnitOfMeasureClassId` | No         | Auto-populated from UsageResource             |
 | `DefaultUnitOfMeasureId`      | No         | Auto-populated from UsageResource             |
 | `RateUnitOfMeasureClassId`    | No         | Auto-populated from RateUnitOfMeasure         |
-| `UsageProductId`              | No         | Auto-populated                                |
+| `RateCardId`                  | No         | Set at insert (createable, not updateable)    |
 
 They stay in the query for **extraction** (they give meaningful values in exported CSVs); SFDMU is expected to skip them on Upsert/Update [inferred] [Open: check the SFDMU log of a `prepare_rating` or qb-rates load for these fields].
 

@@ -97,7 +97,7 @@ change you expect lives in a procedure only the plan runs (for example
 `RLM_PRM_DISTI_Pricing_Procedure`). Measured on 264, a
 discounted quote line still priced correctly with the plan off, but produced 3
 `PricingProcessExecution` rows instead of 9. A failed expression-set import
-used to leave the plan in this state (pack 170). By contrast, an active plan
+used to leave the plan in this state (todo 170). By contrast, an active plan
 whose expression-set version is inactive fails loudly: "Ensure that this
 procedure has at least one active version."
 

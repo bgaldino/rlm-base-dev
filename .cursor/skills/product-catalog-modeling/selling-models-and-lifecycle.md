@@ -41,7 +41,7 @@ model". [Dev guide: sforce-api-objects-productsellingmodeloption.md]
 [Dev guide: sforce-api-objects-productsellingmodeloption.md] [Help: ind.product_catalog_assign_a_product_selling_model_to_a_product.htm]
 
 `ProrationPolicyId` is create-only: an option first inserted without its policy keeps it
-blank on reload. [Repo: sfdmu-data-plans/reload-and-status-objects.md → *Reloading a Plan Into a Live Org*]
+blank on reload. [Repo: [sfdmu-data-plans/reload-and-status-objects.md](../sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org) → *Reloading a Plan Into a Live Org*]
 
 ## Selling models inside bundles
 

@@ -336,7 +336,17 @@ class LaunchChecks(unittest.TestCase):
         self.write("README.md", "[ok](docs/a.md#heading)\n")
         self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
         self.write("README.md", "[bad](docs/a.md#Heading)\n")
-        self.assertFalse(analyzer.check_skill_navigation_links(self.root).ok)
+        result = analyzer.check_skill_navigation_links(self.root)
+        self.assertFalse(result.ok)
+        self.assertIn("(repo requires lowercase)", result.detail)
+
+    def test_removed_heading_fragment_says_no_anchor_exists(self):
+        self.write("docs/a.md", "# Reference\n\n## Heading")
+        self.write("README.md", "[gone](docs/a.md#removed-heading)\n")
+        result = analyzer.check_skill_navigation_links(self.root)
+        self.assertFalse(result.ok)
+        self.assertIn("no heading or anchor '#removed-heading' exists in docs/a.md", result.detail)
+        self.assertNotIn("repo requires lowercase", result.detail)
 
     def test_unbalanced_backtick_in_list_item(self):
         # Original defect: a label meant as inline code lost its closing backtick.
