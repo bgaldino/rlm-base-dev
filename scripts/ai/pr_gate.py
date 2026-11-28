@@ -824,6 +824,8 @@ CHECKS = [
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
                   "scripts/expression_sets/", "scripts/recycle_bin/", "tasks/rlm_empty_recycle_bin.py",
                   "scripts/sf_token.py",
+                  # pack 504: the shared sf --json error helper and its two copies.
+                  "tasks/sf_cli.py", "scripts/sf_errors.py", "tests/test_sf_cli.py",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
