@@ -46,7 +46,7 @@ placeholders or explicitly labeled QB example data.
 - `[verify]` **Every contract in this directory was captured at API v67.0; the
   request examples now read v68.0.** The 264 cutover retargeted the endpoint
   paths to `v68.0` (Release 264). Nothing in these docs has been re-exercised on
-  a 264 org, and the capture org (`rlm-base__jun17_1`, R262) had a **maximum API
+  a 264 org, and the capture org (a Release 262 scratch org) had a **maximum API
   version of 67.0** — so the v68.0 requests shown were not merely untried there,
   they were impossible to issue. The banners in
   `contracts-sales-txn-quote.md`, `contracts-sales-txn-order.md`, and
@@ -79,8 +79,8 @@ placeholders or explicitly labeled QB example data.
     `contracts-invoice-ingestion.md`). Those are evidence, not instructions —
     leave them alone. If 264 returns a `v68.0` `statusURL`, that is a finding to
     record here, not a value to pre-emptively edit.
-  - Partial evidence (2026-11-25, `rlm-base__apexcov-ac1125-r1`, a 264 scratch
-    org, API v68.0): while verifying the settlement stages, `sales_txn_quote`,
+  - Partial evidence [Measured: 2026-11-25, 264, scratch org, Line Level]
+    (API v68.0): while verifying the settlement stages, `sales_txn_quote`,
     `sales_txn_order` and `invoice_ingestion` (Posted, non-taxable) each reached
     a Posted invoice through the harness at `v68.0` (runs in
     [`contracts-billing-settlement.md`](contracts-billing-settlement.md#live-runs-2026-11-25-line-level)).
@@ -90,7 +90,7 @@ placeholders or explicitly labeled QB example data.
 ### Standalone-billing Posted ingestion
 
 Posted ingestion is live-verified end-to-end against both non-taxable
-and tax-on payloads (2026-06-25, `rlm-base__jun17_1`). Remaining gaps
+and tax-on payloads [Measured: 2026-06-25, 262, scratch org]. Remaining gaps
 below.
 
 - `[probe]` **Composite Batch / multi-invoice per request.** The ingest action
@@ -219,7 +219,7 @@ below.
   exposes `discount:` and we've live-verified it flows through to
   net price + posted invoice — but the `Discount` field readback
   has **not** been re-probed since the original entry. Worth
-  re-confirming on R262 / `rlm-base__jun17_1`.
+  re-confirming on a Release 262 org.
   - `[probe]` Place a single-line QB-API-FLEX with 25% discount
     via the harness, then via the UI on the same org, and diff
     the `QuoteLineItem` rows + captured UI network call. (This is
@@ -450,9 +450,9 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   Contract anchor: `contracts-billing-settlement.md` → *Invoice write-off*.
 
 - **Order activation does not require `BillToContactId` / `Billing*`
-  address fields on the current R262 org.** Live re-probe on
-  `rlm-base__jun17_1` (2026-06-25, run `DEMO-20260625T205734Z`,
-  order `00000246`, invoice `INV-US-06-2026-000096`) reached Posted
+  address fields on the current R262 org.** Live re-probe
+  [Measured: 2026-06-25, 262, scratch org]
+  (order `00000246`, invoice `INV-US-06-2026-000096`) reached Posted
   with `Order.BillToContactId` and every `Order.Billing*` address field
   still null. Contract anchor:
   `contracts-sales-txn-quote.md` → *Activate Order* and
@@ -460,8 +460,8 @@ Line Level and Header Level are live-verified on 264; everything below is not.
 
 - **`poll_assets` stable-count convergence was hardened and bundle
   re-probed.** The default now requires two stable comparisons (three
-  identical observations total). Live bundle re-probe on `rlm-base__jun17_1`
-  (2026-06-25, run `DEMO-20260625T205948Z`, order `00000247`) returned all
+  identical observations total). Live bundle re-probe
+  [Measured: 2026-06-25, 262, scratch org] (order `00000247`) returned all
   five `QB-COMPLETE` component assets; all five `AssetActionSource` rows had
   the same `CreatedDate` second. Contract anchor:
   `contracts-sales-txn-quote.md` → *Asset attribution*.
@@ -483,7 +483,7 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   `contracts-sales-txn-quote.md` → *Asset attribution*.
 
 - **Tax-on Posted ingestion via `InvoiceLineTax` graph records.** Live-verified
-  on `rlm-base__jun17_1` (2026-06-25, run `DEMO-20260625T224050Z`): 4 Posted
+  [Measured: 2026-06-25, 262, scratch org]: 4 Posted
   invoices, 7 related `InvoiceLineTax` rows, taxable + exempt + mixed +
   per-line override shapes. Three API-shape surprises uncovered and pinned:
   (1) the dev-guide Table 3 field name `invoiceLine` is wrong on the wire --
