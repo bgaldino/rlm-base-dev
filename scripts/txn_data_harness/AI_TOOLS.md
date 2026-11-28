@@ -221,8 +221,10 @@ finds the memo by its description (`WO-<time> <reason>`), waits for it to be
 Posted and applied and for `WriteOffStatus` Completed, then runs the `verify`
 checks on the invoice and the memo. Prints `REQUESTED:` and `WRITTEN OFF:`
 lines with the ids. `--reason-code` must be a value of the Credit Memo Reason
-Code picklist, empty on a fresh build: add one first (Setup, or deploy the
-`CreditMemoReasonCode` standard value set). Refused before any write when the
+Code picklist. A build with `collections` on (the default) ships "Bad Debt"; on
+an org built earlier, or without collections, the picklist is empty: add a
+value first (Setup, or deploy the `CreditMemoReasonCode` standard value set
+from `unpackaged/post_collections`). Refused before any write when the
 invoice is not Posted or has no balance above 0; the platform also refuses an
 invoice already written off. There is no partial amount. Exit 0 when the
 write-off completed and the `invoice_write_off` check passed with none

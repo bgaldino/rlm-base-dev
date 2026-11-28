@@ -415,8 +415,10 @@ a fresh batch with a new run id (by design).
   checks only a negative line converted whole with no tax part.
 - **Write-off: measured at Line Level; needs a reason code value.** `cli
   write-off` needs a value of the Credit Memo Reason Code picklist (default
-  "Bad Debt"), which is empty on a fresh build; add it in Setup or deploy the
-  `CreditMemoReasonCode` standard value set. It writes off the whole open
+  "Bad Debt"). A build with `collections` on (the default) ships "Bad Debt" in
+  the `CreditMemoReasonCode` standard value set; an org built earlier, or
+  without collections, has the picklist empty: add the value in Setup or deploy
+  that value set. It writes off the whole open
   balance (the platform offers no partial amount). A payment unapplied after a
   write-off reopens the invoice, and a second write-off then succeeds;
   `cli verify` skips an invoice with two write-off memos. Header Level was not

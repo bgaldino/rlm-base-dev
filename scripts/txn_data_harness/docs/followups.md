@@ -395,10 +395,6 @@ Line Level and Header Level are live-verified on 264; everything below is not.
     does the converted memo's rest go?
 - `[gap]` **Write-off beyond the measured shapes.** `cli write-off` (todo 521)
   was measured at Line Level ([contract](contracts-billing-settlement.md#invoice-write-off)).
-  - `[gap]` The Credit Memo Reason Code picklist ships empty, so a fresh build
-    cannot write off (the repo's `RLM_WriteOffInvoices` flow included) until a
-    value is added. The `CreditMemoReasonCode` standard value set deploys
-    through the Metadata API; the build does not ship it.
   - `[probe]` Header Level: does the memo apply at the invoice
     (`CreditMemoInvApplication`), and do the write-off fields read the same?
   - `[probe]` A payment unapplied after a write-off reopened the invoice and a
@@ -427,6 +423,15 @@ Line Level and Header Level are live-verified on 264; everything below is not.
 > Move entries here when the contract docs get the live-verified answer.
 > Keep the one-line summary + contract anchor so future readers
 > can trace the lineage.
+
+- **The build ships the write-off reason code.** The Credit Memo Reason Code
+  picklist is empty on a fresh org, so a write-off (the repo's
+  `RLM_WriteOffInvoices` flow included) failed until a value was added. With
+  `collections` on, the build now deploys the `CreditMemoReasonCode` standard
+  value set with "Bad Debt" (todo 527; on a fresh 264 build, deploying it let a
+  "Bad Debt" write-off succeed, 2026-11-28).
+  An org built earlier, or without collections, still needs the value added.
+  Contract anchor: `contracts-billing-settlement.md` → *Invoice write-off*.
 
 - **Order activation does not require `BillToContactId` / `Billing*`
   address fields on the current R262 org.** Live re-probe on

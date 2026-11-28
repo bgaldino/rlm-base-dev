@@ -802,8 +802,10 @@ line. Todo 521. The repo's `RLM_WriteOffInvoices` screen flow
   answered `success` false, `errors.errorCode` INVALID_API_INPUT "The invoice
   couldn't be written off because an invalid reasonCode is specified." The
   values are the `StandardValueSet` `CreditMemoReasonCode`: deploying it with a
-  "Bad Debt" value through the Metadata API made the call succeed. The
-  dev-guide example's `description` field is refused (HTTP 400
+  "Bad Debt" value through the Metadata API made the call succeed. A build
+  with `collections` on now ships that value set with "Bad Debt"
+  (`unpackaged/post_collections`, todo 527); an org built earlier, or without
+  collections, still needs the value added. The dev-guide example's `description` field is refused (HTTP 400
   JSON_PARSER_ERROR "Unrecognized field"); the field is `reason`.
 - **Async.** The answer carries no record id. `WriteOffStatus` read
   InProgress and the memo Pending within about a second, the memo Posted next,

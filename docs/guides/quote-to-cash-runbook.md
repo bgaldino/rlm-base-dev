@@ -231,9 +231,11 @@ It sends the write-off action that `RLM_WriteOffInvoices` calls. The platform
 writes off the whole open balance, tax included, with a credit memo it posts
 and applies to the open lines; the command waits for that and runs the
 `verify` checks, including `invoice_write_off` (the invoice's write-off amount
-matches the memo). First add a value such as "Bad Debt" to the Credit Memo
-Reason Code picklist: it is empty on a fresh build, and the platform refuses
-the write-off without one. Measured on 264 at Line Level: the platform refuses
+matches the memo). The write-off needs a value of the Credit Memo Reason Code
+picklist (the command sends "Bad Debt"). A build with `collections` on (the
+default) ships "Bad Debt"; on an org built earlier, or without collections, the
+picklist is empty and the platform refuses the write-off until you add the
+value. Measured on 264 at Line Level: the platform refuses
 a Draft invoice, an invoice with no balance and one already written off, and
 credit rows on a written-off invoice cannot be unapplied.
 Details: [`contracts-billing-settlement.md` → Invoice write-off](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-write-off).
