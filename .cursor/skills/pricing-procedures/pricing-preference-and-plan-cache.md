@@ -32,7 +32,7 @@ sf data query -o <sf_alias> -q "SELECT Id, IsActive, Rank, ProcedurePlanDefiniti
 
 [Open: that an IsActive cycle is both necessary and sufficient to evict the cache is not measured. Activating the
 shipped plan version and forcing a reprice changed nothing visible, because the plan runs the same pricing procedure as
-the default (21 waterfall elements before and after) [Measured: 2026-11-28, 264, scratch], so that comparison cannot
+the default (21 waterfall elements before and after, counted on the pricing run made for that comparison) [Measured: 2026-11-28, 264, scratch], so that comparison cannot
 tell a cached plan from a fresh one. Settle by giving the plan a procedure whose output differs (a step that sets a
 visible value): price a quote line, change that step with the plan version deactivated for the deploy, price again
 before reactivating and record whether the old result persists, then reactivate and price again.]
@@ -86,8 +86,8 @@ they take the same three values: `Force`, `Skip` and `System`.
 
 The waterfall stored for a priced line is not a queryable object: it is not reachable by SOQL or a report. Two
 surfaces read it [Measured: 2026-11-11, 264, fresh scratch org; see runtime-and-observability.md]
-(repeated on a 264 org built from main: the call returned the 22-element waterfall of a freshly placed quote line
-[Measured: 2026-11-28, 264, scratch]):
+(repeated on a 264 org built from main: the call returned a 22-element waterfall for a freshly placed quote line; this count comes from a separate run from
+the 21 in section 1 and the two are not compared [Measured: 2026-11-28, 264, scratch]):
 
 - **API.** Split `QuoteLineItem.PriceWaterfallIdentifier` at the last colon and call
   `GET /connect/core-pricing/waterfall/<ref>/<executionId>` (the record id of the line, or an execution key, returns an

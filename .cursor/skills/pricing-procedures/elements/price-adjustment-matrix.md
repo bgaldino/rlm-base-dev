@@ -138,12 +138,16 @@ partner procedure does this: its two lookup steps (`LookupPartnerProgramDiscount
 Pattern:
 
 1. **Zero adjustment.** Every row of the table carries adjustment type `Percentage` and adjustment value `0`, so the
-   element applies a 0% change to the price [Repo: datasets/sfdmu/qb/en-US/qb-prm-pricing/ChannelProgramLevel.csv].
+   element applies a 0% change to the price. The table's source object is `ChannelProgramMember`, and its adjustment
+   and rate columns are plain Text and Number fields on that object, not formulas from the level
+   [Repo: unpackaged/post_prm_pricing/decisionTables/RLM_Channel_Program_Level_Partner.decisionTable-meta.xml]. The rows
+   (Percentage, 0, rates 10 and 5) are in
+   [Repo: datasets/sfdmu/qb/en-US/qb-prm-pricing/ChannelProgramMember.csv].
 2. **The value rides in a custom column.** The real rate sits in a separate output column on the table (here
-   `RLM_Discount_Rate__c`) that the step maps to a procedure variable (tag `PartnerDiscountPercent`) with the Get
-   function, and a later element or formula uses that variable
-   [Repo: unpackaged/post_prm_pricing/decisionTables/RLM_Channel_Program_Level_Partner.decisionTable-meta.xml]. The
-   table's adjustment columns are what the matrix reads; the extra column is just another output.
+   `RLM_Discount_Rate__c`) that the step maps to a procedure variable, and a later element or formula uses that
+   variable. `LookupPartnerProgramDiscount` maps the column to `PartnerDiscountPercent`;
+   `LookupDistributorProgramDiscount` maps the same column to `RLM_Transient_Distributor_Discount_Percent__c`
+   [Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml]. The table's adjustment columns are what the matrix reads; the extra column is just another output.
 3. **Refresh the table** after loading rows and confirm Fresh before pricing
    (`../../decision-tables/SKILL.md`).
 

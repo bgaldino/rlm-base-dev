@@ -12,9 +12,10 @@ cloning the flow. Setup of policies and treatments is in `SKILL.md`; how schedul
 - The shipped flow is a record-triggered after-save flow on Order, run on update. Its start filters are
   `StatusCode` equal to Activated and `OrchestrationSbmsStatus` equal to Submitted, and it requires the record to
   have changed to meet them [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].
-- After the start, an asynchronous path (after commit) looks up the order's `AppUsageAssignment` and a Decision
-  continues only when its `AppUsageType` is `RevenueLifecycleManagement`; otherwise the flow does nothing, then it calls
-  the action that creates billing schedules from the billing transaction [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml]. The assignment check is that
+- After the start, an asynchronous path (after commit) looks up the order's `AppUsageAssignment`. The flow continues
+  only when its `AppUsageType` is `RevenueLifecycleManagement`, and then calls the action that creates billing
+  schedules from the billing transaction; otherwise it does nothing
+  [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml]. The assignment check is that
   Decision, not an entry condition.
 - Save a copy to customise, name it with Custom in the name, activate it, and keep **one** active flow: two active
   flows create duplicate schedules for the same order [Help: ind.billing_setup_clone_order_to_schedule_flow].
@@ -30,11 +31,11 @@ the orchestration status empty has the same effect.
 ## Check it
 
 ```bash
-sf data query -o <sf_alias> -q "SELECT ApiName, ProcessType, TriggerType, IsActive FROM FlowDefinitionView WHERE ApiName = 'RLM_Order_to_Billing_Schedule_Flow'"
+sf data query -o <sf_alias> -q "SELECT ApiName, Label, ProcessType, TriggerType, IsActive FROM FlowDefinitionView WHERE IsActive = true AND TriggerType = 'RecordAfterSave' AND Label LIKE '%Billing Schedule%'"
 sf data query -o <sf_alias> -q "SELECT COUNT(Id) FROM BillingSchedule WHERE ReferenceEntityId = '<order id>'"
 ```
 
-Expect one active Order to Billing Schedule flow and at least one schedule per billable order item after activation.
+Expect exactly one row (a cloned Custom flow shows here too, so two rows mean duplicate schedules) and one active Order to Billing Schedule flow and at least one schedule per billable order item after activation.
 A count of zero with an Activated order means read the flow's start criteria first, then the Flow interviews in the
 paused or failed list in Setup.
 

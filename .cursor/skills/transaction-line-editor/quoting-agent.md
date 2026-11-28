@@ -80,9 +80,11 @@ Recipe, following the shipped attribute-save service
 4. Read `isSuccess` and `errorResponse` from the response and return a short, user-safe message; the shipped agent
    instructions forbid exposing raw platform errors, stack traces or record ids
    [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent].
-5. Wrap the class in an autolaunched flow and point the agent action at `flow://<FlowApiName>`; deploy the class, flow
-   and permission set before publishing the agent, because publish compiles the action targets
-   [Repo: unpackaged/post_agents/README.md].
+5. Wrap the class in an autolaunched flow and point the agent action at `flow://<FlowApiName>`. Deploy the class and
+   flow before publishing the agent, as the shipped order does (classes, then flows, then the authoring bundles, then
+   publish and activate). Deploy and assign the agent permission set after publish and activate, because its
+   `agentAccesses` compile to a `botDefinition` reference [Repo: unpackaged/post_agents/README.md]. That publish needs
+   the action targets to exist is [inferred].
 
 Two shipped details worth copying. The attribute-save service sends Number attributes in a first PST call and Picklist
 attributes in a second, because the bundle configurator can derive the number from an existing component and override

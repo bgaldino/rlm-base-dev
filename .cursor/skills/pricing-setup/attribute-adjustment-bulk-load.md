@@ -16,8 +16,10 @@ value, and an `AttributeAdjConditionsHash` that the platform derives from the ru
 ## Runbook
 
 1. **Prepare the schedule.** Use the single Attribute schedule (do not create one per currency)
-   [Repo: datasets/sfdmu/qb/en-US/qb-pricing/README.md]. Make each attribute price-impacting and active, and write
-   numeric values with a decimal (`10.0`) [Help: ind.pricing_attribute_based_pricing_limits].
+   [Repo: datasets/sfdmu/qb/en-US/qb-pricing/README.md]. Write numeric values with a decimal (`10.0`), use no Boolean-type
+   picklists, use only attributes that belong directly to the product's classification (not inherited ones), and
+   avoid attributes with an overridden bundle context [Help: ind.pricing_attribute_based_pricing_limits]. Marking
+   each attribute price-impacting and active is [inferred].
 2. **Load in this order, each as its own step:** rules, then conditions, then adjustments
    [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments].
 3. **Keep every condition of one rule in one batch.** Never split a rule's conditions across parallel batches; parallel
