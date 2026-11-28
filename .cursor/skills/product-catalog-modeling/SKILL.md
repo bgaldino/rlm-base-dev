@@ -314,7 +314,7 @@ configure one bundle in the configurator with rules on.
 The main open items marked `[Open: ...]` in this skill and its sub-files; each sub-file keeps the full list of its own:
 
 - **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes, which mixed root and child
-  shapes ramp deals support, and bundle-based adjustments under a new static bundle (parent selling model None).
+  shapes ramp deals support, and whether a blank-model bundle-based adjustment row matches under a component row whose parent selling model is a real model.
   See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
 - **Static kits and locked configurable bundles.** Invoices and billing of each child, how a locked bundle's children
   amend and whether the lock holds on its renewal, a static kit child with several selling-model options, and which `bundlevalidation` messages block an order beyond a
