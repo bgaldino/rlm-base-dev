@@ -155,35 +155,44 @@ class RequestTests(unittest.TestCase):
         self.assertIn("500", str(cm.exception))
         self.assertEqual([c for c in requests.request.call_args_list if c.args[0] == "put"], [])
 
-    def test_put_timeout_is_not_resent(self):
-        def effect(method, url, **kw):
-            if method == "get":
-                return resp(body={"records": []})
-            raise TimeoutError("read timed out")
-        task, requests, sleep = self.run_with(effect)
-        with mock.patch.object(mod, "requests", requests), mock.patch.object(mod.time, "sleep", sleep), \
-                mock.patch.object(mod, "project_api_version", return_value="68.0"):
-            with self.assertRaises(TimeoutError):
-                task._run_task()
-        self.assertEqual(len([c for c in requests.request.call_args_list if c.args[0] == "put"]), 1)
-
-    def test_put_connection_error_is_retried(self):
-        calls = {"put": 0}
+    def _put_drops(self, exc, get_bodies):
         active = [{"DeveloperName": n, "Status": "Active"} for n in (FALLOUT, JEOPARDY)]
-        gets = iter([resp(body={"records": []}), resp(body={"records": active})])
+        gets = iter([resp(body={"records": r}) for r in get_bodies(active)])
+        puts = []
 
         def effect(method, url, **kw):
             if method == "get":
                 return next(gets)
-            calls["put"] += 1
-            if calls["put"] == 1:
-                raise ConnectionError("drop")
-            return resp()
+            puts.append(1)
+            raise exc
         task, requests, sleep = self.run_with(effect)
+        clock = iter(range(0, 1000))
         with mock.patch.object(mod, "requests", requests), mock.patch.object(mod.time, "sleep", sleep), \
+                mock.patch.object(mod.time, "time", side_effect=lambda: next(clock)), \
                 mock.patch.object(mod, "project_api_version", return_value="68.0"):
-            task._run_task()
-        self.assertEqual(calls["put"], 2)
+            try:
+                task._run_task()
+                error = None
+            except Exception as e:  # noqa: BLE001
+                error = e
+        return task, puts, error
+
+    def test_put_timeout_is_not_resent_and_poll_decides_success(self):
+        task, puts, error = self._put_drops(TimeoutError("read timed out"), lambda a: [[], a])
+        self.assertEqual(len(puts), 1)
+        self.assertIsNone(error)
+        task.logger.warning.assert_called_once()
+
+    def test_put_connection_drop_is_not_resent_and_poll_decides_success(self):
+        task, puts, error = self._put_drops(ConnectionError("Connection aborted."), lambda a: [[], a])
+        self.assertEqual(len(puts), 1)
+        self.assertIsNone(error)
+
+    def test_put_drop_with_tables_never_active_raises_timeout_error(self):
+        task, puts, error = self._put_drops(ConnectionError("Connection aborted."), lambda a: [[]] * 30)
+        self.assertEqual(len(puts), 1)
+        self.assertIn("not Active within", str(error))
+        self.assertIn(FALLOUT, str(error))
 
 
 if __name__ == "__main__":

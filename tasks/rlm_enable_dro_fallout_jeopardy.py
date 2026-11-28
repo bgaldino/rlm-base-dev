@@ -62,24 +62,23 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
             "Content-Type": "application/json",
         }
 
-    def _request(self, method: str, url: str, retry_timeout: bool = True, **kwargs):
+    def _request(self, method: str, url: str, retry: bool = True, **kwargs):
         """requests.request with the refresh task's timeout and retry on dropped connections.
 
-        A PUT is retried on ConnectionError only (retry_timeout=False): a request that reached the
-        server and timed out client-side may still be running, and the handler replaces an existing
-        table, so a resend could race the first deploy.
+        retry=False sends once. The PUT uses it: when the server took the request and the socket
+        drops before the answer, requests raises ConnectionError although the handler may still be
+        deploying, and a resend would reach a handler that deactivates, deletes and redeploys an
+        existing table. The caller decides success by polling the tables instead.
         """
-        retry_on = (requests.exceptions.ConnectionError,)
-        if retry_timeout:
-            retry_on += (requests.exceptions.Timeout,)
-        for attempt in range(1, CONNECTION_ATTEMPTS + 1):
+        attempts = CONNECTION_ATTEMPTS if retry else 1
+        for attempt in range(1, attempts + 1):
             try:
                 return requests.request(method, url, headers=self._headers(), timeout=REQUEST_TIMEOUT, **kwargs)
-            except retry_on as exc:
-                if attempt == CONNECTION_ATTEMPTS:
+            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
+                if attempt == attempts:
                     raise
                 self.logger.warning(
-                    f"{method.upper()} {url} failed ({exc}); retrying ({attempt}/{CONNECTION_ATTEMPTS - 1})"
+                    f"{method.upper()} {url} failed ({exc}); retrying ({attempt}/{attempts - 1})"
                 )
                 time.sleep(2 * attempt)
 
@@ -114,14 +113,23 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
         if not missing:
             return
         values = {key: "true" for _, key in missing}
-        resp = self._request(
-            "put",
-            f"{self.org_config.instance_url}/services/data/v{api_version}{CONFIG_PATH}",
-            retry_timeout=False,
-            json={"values": values},
-        )
-        if not resp.ok:
-            raise CommandException(f"PUT {CONFIG_PATH} failed ({resp.status_code}): {resp.text}")
+        dropped = None
+        try:
+            resp = self._request(
+                "put",
+                f"{self.org_config.instance_url}/services/data/v{api_version}{CONFIG_PATH}",
+                retry=False,
+                json={"values": values},
+            )
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
+            # Never resent: the handler may have taken the request. The poll below decides.
+            dropped = exc
+            self.logger.warning(
+                f"PUT {CONFIG_PATH} got no answer ({exc}); not resending, checking whether the tables appear"
+            )
+        else:
+            if not resp.ok:
+                raise CommandException(f"PUT {CONFIG_PATH} failed ({resp.status_code}): {resp.text}")
         created = [n for n, _ in missing]
         deadline = time.time() + wait
         while True:
@@ -132,7 +140,7 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
             if time.time() >= deadline:
                 detail = ", ".join(f"{n} ({st})" for n, st in pending.items())
                 raise CommandException(
-                    f"The configuration call succeeded but these tables were not Active within {wait}s: "
+                    f"The configuration call {'got no answer' if dropped else 'succeeded'} but these tables were not Active within {wait}s: "
                     f"{detail}. Refresh skips a table that is not Active. Check that the Fallout and "
                     "Jeopardy org preferences are on (unpackaged/pre/2_settings "
                     "DynamicFulfillmentOrchestrator settings)."

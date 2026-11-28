@@ -52,8 +52,8 @@ a Task to the step's source record [Help: ind.dro_turn_on_feature_to_link_task_t
 On a 264 full build of this repo, with the DRO task-source setting deployed on
 (`enableDROTaskSource`), manual-step Tasks had the step name as `Subject`, the **Order** as
 `WhatId`, `ActivityDate` equal to the creation date, and the fulfillment user as owner; none of the
-build's Tasks pointed at a `FulfillmentStep` [Measured: 2026-11-28, 264, scratch (full build), one org]. That
-the setting name maps to Link Task to Source Step is [inferred from the names]. So every Task of a
+build's Tasks pointed at a `FulfillmentStep` [Measured: 2026-11-28, 264, scratch (full build), one org]. The
+`enableDROTaskSource` setting links a manual task to a fulfillment step source [Dev guide: meta-dynamicfulfillmentorchestratorsettings]. So every Task of a
 step carries the same title, and a Task on an order with several lines does not say which line it is
 for. If the subject must show the product, a record-triggered Flow on Task insert is the candidate
 route, reading the order's lines; whether a step's source rows are visible to it at insert, and what
