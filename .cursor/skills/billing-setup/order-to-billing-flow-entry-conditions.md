@@ -23,10 +23,9 @@ cloning the flow. Setup of policies and treatments is in `SKILL.md`; how schedul
 ## Why this matters
 
 Any entry condition you add to the flow is a billing gate. An order that fails the condition activates, creates assets,
-and never gets a billing schedule, with no error [inferred: record-triggered flows skip silently when their entry
-criteria are false]. Typical gates a project adds: an order type, a custom checkbox, an account segment, or a status
+and is expected never to get a billing schedule, with no error (not measured; see the [Open] below). Typical gates a project adds: an order type, a custom checkbox, an account segment, or a status
 value that differs from the shipped one. A renamed status or an order that reaches Activated through a path that leaves
-the orchestration status empty has the same effect.
+the orchestration status empty would have the same effect [inferred].
 
 ## Check it
 
@@ -35,13 +34,13 @@ sf data query -o <sf_alias> -q "SELECT ApiName, Label, ProcessType, TriggerType,
 sf data query -o <sf_alias> -q "SELECT COUNT(Id) FROM BillingSchedule WHERE ReferenceEntityId = '<order id>'"
 ```
 
-The first query returns exactly one row (a cloned Custom flow shows here too, so two rows mean duplicate schedules).
-The second returns at least one schedule per billable order item
+The first query should return one row (a cloned Custom flow shows here too, so two rows mean duplicate schedules).
+The second returns one schedule per order item in `ReadyForInvoicing`
 [Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md] once the flow's asynchronous after-commit path has
 finished, so a count taken right after activation can read zero on a healthy order: wait and query again
 [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].
-A count of zero with an Activated order means read the flow's start criteria first, then the Flow interviews in the
-paused or failed list in Setup.
+A count of zero with an Activated order: check the order's `AppUsageAssignment` and its assets first (the measured
+cause below), then the flow's start criteria, then the Flow interviews in the paused or failed list in Setup.
 
 Measured: an order placed directly (no quote) and then activated by setting its status, with no
 `AppUsageAssignment` on the order, ended Activated with no billing schedule and no asset source, and no error; the

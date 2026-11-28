@@ -37,7 +37,7 @@ hash [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments
    In a multicurrency org load one adjustment row per currency (`price-adjustment-schedules.md`, Troubleshooting).
 5. **Refresh the adjustment decision tables** after the load and wait until they read Fresh
    ([refresh rule](import-export-and-bulk-data.md#after-load-refresh-rule)).
-6. **Validate.** There is no single check across all migrated records; validate in the Pricing Operations Console, then
+6. **Validate.** No single check across all migrated records was found [inferred]; validate in the Pricing Operations Console, then
    price one product that each rule covers and confirm the Attribute Based step in the waterfall.
    Help says to validate migrated records in the Pricing Operations Console and run a validation transaction
    [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]; the per-rule waterfall check is
@@ -52,7 +52,7 @@ the parent hash, then price again [Help: ind.pricing_considerations_for_migratin
 On a 264 org built from main the shipped plan's stored `AttributeAdjConditionsHash` for a rule is the same on every currency row of that rule, and a rerun that
 leaves the conditions intact leaves it unchanged [Measured: 2026-11-28, 264, scratch]. The qb-pricing CSV has no hash
 column: 264 derives the field [Repo: datasets/sfdmu/qb/en-US/qb-pricing/README.md].
-Other causes in order of likelihood: a numeric value without a decimal, an inherited or Boolean-picklist attribute, a
+Other causes: a numeric value without a decimal, an inherited or Boolean-picklist attribute, a
 date outside the effective range, a stale table (`price-adjustment-schedules.md`, Troubleshooting).
 
 [Open: whether a load that follows the order but splits one rule's conditions over several batches always yields a

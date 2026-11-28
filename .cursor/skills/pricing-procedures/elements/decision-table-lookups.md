@@ -115,8 +115,8 @@ and similar. Discover with
 
 ## Plan cache after a deploy
 
-After deploying a procedure, cycle the plan version's `IsActive` and then refresh the decision tables; the full
-recipe and its open measurement are in
+After deploying a procedure, cycling the plan version's `IsActive` and then refreshing the decision tables is a
+precaution, not a measured requirement; the full recipe and its open measurement are in
 [`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
 Wiring order: [`../../pricing-wiring/SKILL.md`](../../pricing-wiring/SKILL.md).
 

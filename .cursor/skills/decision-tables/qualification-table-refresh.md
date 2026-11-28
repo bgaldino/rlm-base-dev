@@ -16,18 +16,19 @@ those tables yourself.
 ## Recipe
 
 1. Edit the qualification rule (record or Setup UI).
-2. Open the Decision Table Manager and use **Refresh stale only**. The edit turns Stale only the qualification table
-   that reads the edited object (a product rule: `RLM_ProductQualification`; a category rule:
-   `RLM_ProductCategoryQualification`), so that table is the one that refreshes
-   [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md] [Measured: 2026-11-28, 264, scratch].
+2. Open the Decision Table Manager and use **Refresh stale only**. The edit turns Stale the tables that read the edited object and could change because of it
+   [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. For a product rule that was measured to be
+   `RLM_ProductQualification` alone [Measured: 2026-11-28, 264, scratch]; a category rule is expected to turn
+   `RLM_ProductCategoryQualification` Stale [inferred].
 3. If a table reads Not comparable or Unknown, or the edit is outside what the running user can read, clear the other
    filters, pick `ProductQualification` or `ProductCategoryQualification` in the **Reads object** filter and choose
    **Refresh all shown** [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md].
 4. Wait until the tables read Fresh; queued refreshes finish later than the action returns
    (`lifecycle-and-refresh.md`, *Queued is not refreshed*).
 5. Test with the Help pattern: quote for an account that matches the rule's condition and confirm the product is
-   unavailable, then one that does not match and confirm it is available. If the rule does not seem to work, Sync Pricing
-   Data and try again [Help: ind.product_catalog_qual_rules_example].
+   unavailable, then one that does not match and confirm it is available. Help also says to Sync Pricing Data and try again if the rule does not seem to work
+   [Help: ind.product_catalog_qual_rules_example], but the repo's table lists put the two qualification tables outside
+   Sync Pricing Data (see the [Open] below); the remedy here is the step 3 Reads-object refresh.
 6. The refresh action needs the permissions in [`refresh-permissions.md`](refresh-permissions.md); a refusal there is a
    permission problem, not a table problem.
 

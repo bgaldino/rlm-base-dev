@@ -64,8 +64,10 @@ Two ways to reach Place Sales Transaction (PST) from an agent, with one rule bet
 - **Invoke Place Sales Transaction API** (a Flow action in the Revenue Cloud category) is for **Agentforce Quoting
   flows only**; it is designed for agentic invocation, is not compatible with other flow types, and does not support
   ramp deals or automated processes. From any other flow, use a custom Apex action that calls the API directly
-  [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. Its Catalog Rates Preferences input (Help describes it as how the quote or order is priced) takes Force, Skip or System;
-  the default is System [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow].
+  [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. Its input that Help labels Catalog Rates Preferences (described as how the quote or order is priced) takes Force, Skip or System;
+  the default is System [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. The label looks swapped with the next
+  input, Configuration Method, which Help describes as fetching rate card entries (Fetch or Skip)
+  [Open: set the input in an Agentforce Quoting flow and read which behaviour changes].
 - **A custom Apex invocable over `RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graphRequest,
   pricingPreferenceEnum, configurationExecutionEnum, configuratorOptions, contextId)`**; further overloads add catalog
   rates, tax preference, persist preference and group ramp action [Dev guide: apex-class-revsalestrxn-placesalestransactionexecutor].
