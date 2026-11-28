@@ -87,8 +87,8 @@ they take the same three values: `Force`, `Skip` and `System`.
 
 ## 3. Reading a saved line's waterfall
 
-The waterfall stored for a priced line is not reachable by SOQL or a report [inferred] [Open: describe the org for a
-waterfall object and query it; none was found]. Three surfaces read it:
+The waterfall stored for a priced line is not reachable by SOQL or a report [Open: describe the org for a
+waterfall object and query it]. Three surfaces read it:
 
 - **API.** Split `QuoteLineItem.PriceWaterfallIdentifier` at the last colon and call
   `GET /connect/core-pricing/waterfall/<ref>/<executionId>` (the record id of the line, or an execution key, returns an
@@ -100,9 +100,8 @@ waterfall object and query it; none was found]. Three surfaces read it:
   the log record leaves the API execution details in the Price Waterfall view of the pricing procedure
   [Help: ind.pricing_view_pricing_api_execution_logs].
 - **Rep view.** On an order, hover over Net Unit Price in the line editor to see the waterfall (bundles, tiers,
-  attributes, derived and contract prices) [Help: ind.qocal_view_and_edit_orders]. The same hover on a quote line is
-  [Open: not found in the 264 Help for quotes; settle by hovering Net Unit Price on a priced quote line in the Sales
-  Transaction Line Editor].
+  attributes, derived and contract prices) [Help: ind.qocal_view_and_edit_orders]. The same hover works on a quote line
+  [Help: ind.qocal_view_and_edit_quotes].
 
 Reporting across many lines is not possible from the waterfall; for a reportable margin or term value, write the
 number to a line field in the procedure instead (`../pricing-setup/scenarios/full-term-value.md`).

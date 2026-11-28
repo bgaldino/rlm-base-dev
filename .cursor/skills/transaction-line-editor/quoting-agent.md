@@ -3,11 +3,13 @@
 Read this when someone asks what the Revenue Quote Management agent can do to a quote, why it stops at ten lines,
 how to add a product or discount through an agent, or how to write your own action that prices a quote. Line editor
 behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales Transaction call shapes are in
-[`rlm-business-apis`](../rlm-business-apis/SKILL.md). Source tags are defined in SKILL.md.
+[`rlm-business-apis`](../rlm-business-apis/SKILL.md). Source tags are defined in `.cursor/skills/skill-authoring/SKILL.md`.
 
 ## 1. What the agent is
 
-- **Revenue Quote Management** is an Agentforce Employee Agent template; the topic API name is `quoteManagement` (the shipped bundle's subagent is `QuoteManagement`).
+- **Revenue Quote Management** is an Agentforce Employee Agent template [Help: ind.rev_agent_setup]. Help names its
+  subagent API name `quoteManagement` [Help: ind.rev_agent_qocal_topic_quote_management]; the shipped bundle's subagent
+  is `QuoteManagement` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent].
   It needs Revenue Cloud Advanced plus the Agentforce Employee Agent add-on
   [Help: ind.rev_agent_qocal_topic_quote_management]. It is available to authenticated Lightning Experience users;
   Experience Cloud customers and partners have no external digital agent yet
@@ -23,7 +25,7 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
   [`unpackaged/post_agents/README.md`](../../../unpackaged/post_agents/README.md) for the deploy, publish and activate
   flow [Repo: unpackaged/post_agents/README.md].
 
-## 2. Actions in the topic
+## 2. Actions in the subagent
 
 | Revenue action | Does | Shipped target in this repo's bundle |
 |---|---|---|
@@ -33,7 +35,7 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
 | Update Quote Details, Update Quote Line Item Details | Field edits on header or line | `quotingAI__updateQuoteDetails`, `quotingAI__updateQuoteLineItemDetails` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 | Query Quote Line Items (Beta) | Reads lines | `quotingAI__queryQuoteLineRecords` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 | Get Product Selling Model for Products | Resolves the default selling model | `quotingAI__getProdtSellModelForPrdct` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
-| Create Amendment Quote, Create Renewal Quote, Get Account Assets | Lifecycle quotes from assets (these belong to the `QuoteLifecycleManagement` subagent, not `QuoteManagement`) | `quotingAI__createAmendmentQuote`, `quotingAI__createRenewalQuote`, `quotingAI__getAccountAssets` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Create Amendment Quote, Create Renewal Quote, Get Account Assets | Lifecycle quotes from assets (Help lists these among the Quote Management subagent's actions; the shipped bundle moves them to a separate `QuoteLifecycleManagement` subagent [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent]) | `quotingAI__createAmendmentQuote`, `quotingAI__createRenewalQuote`, `quotingAI__getAccountAssets` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 
 The Help list adds platform actions (Get Record Details, Identify Record by Name, Identify Object by Name, Query
 Records, Summarize Record, Update Record) [Help: ind.rev_agent_qocal_topic_quote_management]. The shipped bundle never
@@ -96,6 +98,7 @@ an existing flow through `Invocable.Action.createCustomAction('flow', name)` and
 
 - Ask the agent for the 10-line request in section 3 and the eleventh-line case; record both outcomes in the Open tag.
 - After a custom action, query the quote: `SELECT ValidationResult, CalculationStatus FROM Quote WHERE Id = '<quote id>'`.
-  A Skip call leaving the quote needing a Force reprice before an order is [inferred] [Open: the Skip measurement was on
-  direct orders; settle by placing a quote with `pricingPref` Skip, then reading `ValidationResult` and the line totals]
+  A Skip call leaving the quote needing a Force reprice before an order is [Open: the Skip
+  measurement was on direct orders; settle by placing a quote with `pricingPref` Skip, then reading `ValidationResult`
+  and the line totals]
   (see `pricing-procedures/pricing-preference-and-plan-cache.md`).

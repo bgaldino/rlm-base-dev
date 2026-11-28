@@ -164,6 +164,7 @@ foundations:
         - .cursor/skills/transaction-line-editor/import-lines-and-refresh.md
         - .cursor/skills/transaction-line-editor/page-configuration.md
         - .cursor/skills/transaction-line-editor/runtime-behavior.md
+        - .cursor/skills/transaction-line-editor/quoting-agent.md
       provenance: grounded in the 264 Help, dev-guide and release-notes snapshots plus the repo's page templates; demo traps measured on 264 orgs 2026-11; header actions, group fields and the refresh banner measured on scratch orgs 2026-11-26
       caveats:
         - "Whether the run-time cap of 10 header actions applies needs an org where 11 or more actions apply; settle it before writing a large action layout into a template"
@@ -194,6 +195,8 @@ foundations:
       sub_skills:
         - .cursor/skills/billing-setup/shipped-billing.md
         - .cursor/skills/billing-setup/measured-264.md
+        - .cursor/skills/billing-setup/order-to-billing-flow-entry-conditions.md
+        - .cursor/skills/billing-setup/payment-terms.md
 
     - id: implementation-planning
       path: .cursor/skills/implementation-planning/SKILL.md
@@ -326,6 +329,7 @@ foundations:
         - .cursor/skills/pricing-procedures/discovery-procedures.md
         - .cursor/skills/pricing-procedures/operations-and-troubleshooting.md
         - .cursor/skills/pricing-procedures/runtime-and-observability.md
+        - .cursor/skills/pricing-procedures/pricing-preference-and-plan-cache.md
         - .cursor/skills/pricing-procedures/elements/aggregate-price.md
         - .cursor/skills/pricing-procedures/elements/assignment.md
         - .cursor/skills/pricing-procedures/elements/attribute-adjustment-matrix.md
@@ -371,6 +375,7 @@ foundations:
         - .cursor/skills/pricing-setup/proration-and-selling-models.md
         - .cursor/skills/pricing-setup/price-revision-policies.md
         - .cursor/skills/pricing-setup/pricing-actions.md
+        - .cursor/skills/pricing-setup/attribute-adjustment-bulk-load.md
         - .cursor/skills/pricing-setup/multicurrency.md
         - .cursor/skills/pricing-setup/elevated-data-access.md
         - .cursor/skills/pricing-setup/contract-pricing.md
@@ -396,6 +401,7 @@ foundations:
         - .cursor/skills/decision-tables/lifecycle-and-refresh.md
         - .cursor/skills/decision-tables/discovery.md
         - .cursor/skills/decision-tables/refresh-permissions.md
+        - .cursor/skills/decision-tables/qualification-table-refresh.md
         - .cursor/skills/decision-tables/examples-and-platform-facts.md
         - docs/references/decision-table-api-reference.md
       tooling:

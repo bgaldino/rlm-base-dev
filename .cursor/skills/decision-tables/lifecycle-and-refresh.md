@@ -202,8 +202,9 @@ refresh queued [Measured: 2026-11-18, 264, scratch, one org].
 2 qualification tables are in the 14 that nothing refreshes (above), so after editing qualification
 rules refresh them from the Manager. A record-triggered refresh on the qualification rule object
 would follow the timing rule in SKILL.md (fire when the row reaches the state the table's source
-criteria need, and keep a fault from rolling back the save) [Open: recipe not built or run; no
-org here carried qualification rules].
+criteria need, and keep a fault from rolling back the save) [Open: the record-triggered recipe
+is not built]. The manual edit and refresh was measured in
+[`qualification-table-refresh.md`](qualification-table-refresh.md).
 
 ### Release 264 chooses the refresh type (`AutoSelectRefreshDT`)
 

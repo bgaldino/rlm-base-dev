@@ -27,7 +27,7 @@ hash [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments
    inserts can produce hash conflicts that stop the adjustment applying
    [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]. With SFDMU the plan runs the objects
    in array order, parent first [Repo: datasets/sfdmu/qb/en-US/qb-pricing/export.json]. Array order fixes load order;
-   that one rule's conditions land in a single Bulk API batch is [inferred] [Open: SFDMU Bulk API batching for a large
+   that one rule's conditions land in a single Bulk API batch is [Open: SFDMU Bulk API batching for a large
    condition set; settle by loading a rule with more conditions than one batch holds and comparing the stored hash on
    every condition's parent adjustment].
 4. **Key the records by name, not by Id.** The shipped plan upserts rules on `Name`, conditions on
