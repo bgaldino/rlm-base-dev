@@ -17,7 +17,11 @@
  * validation query names WITH SYSTEM_MODE explicitly. The one display query (Asset records
  * returned to the Flow datatable) is WITH USER_MODE instead, so names and dates of assets
  * the running user cannot see are never returned; those assets still block the action and
- * are reported only as a count (hiddenBlockedAssetCount) and in the blocked message.
+ * are reported only as a count (hiddenBlockedAssetCount) and in the blocked message. If the
+ * user lacks read access to Asset or a displayed field, the query throws and every blocker is
+ * treated as hidden. The ID lists (ramped, usage-based, expired, derived-price) still carry
+ * hidden asset IDs from the system-mode reads: IDs and counts are returned, names and dates
+ * are not.
  * Returns boolean flags, ID lists, error messages, and queried Asset SObject
  * records for display in flow datatables.
  */
@@ -56,10 +60,16 @@ public without sharing class RLM_ARC_AssetValidator {
         if (!allBlockedIds.isEmpty()) {
             // USER_MODE: display only what the running user may see (sharing + FLS).
             // Validation above stays system mode; hidden blockers are counted, not shown.
-            blockedAssetMap = new Map<Id, Asset>([
-                SELECT Id, Name, Product2.Name, LifecycleStartDate, LifecycleEndDate
-                FROM Asset WHERE Id IN :allBlockedIds WITH USER_MODE
-            ]);
+            // A user without read on Asset or one of these fields makes USER_MODE throw; the
+            // Flow has no handler for that, so treat every blocker as hidden instead.
+            try {
+                blockedAssetMap = new Map<Id, Asset>([
+                    SELECT Id, Name, Product2.Name, LifecycleStartDate, LifecycleEndDate
+                    FROM Asset WHERE Id IN :allBlockedIds WITH USER_MODE
+                ]);
+            } catch (QueryException e) {
+                blockedAssetMap = new Map<Id, Asset>();
+            }
         }
 
         // 5. Map results back to each request
@@ -84,24 +94,22 @@ public without sharing class RLM_ARC_AssetValidator {
             }
 
             // Blocking assets the user cannot see: counted, never named
-            Set<Id> blockedForRequest = new Set<Id>();
-            blockedForRequest.addAll(res.rampedAssetIds);
-            blockedForRequest.addAll(res.usageBasedAssetIds);
-            blockedForRequest.addAll(res.expiredAssetIds);
-            blockedForRequest.addAll(res.derivedPriceAssetIds);
-            blockedForRequest.removeAll(blockedAssetMap.keySet());
-            res.hiddenBlockedAssetCount = blockedForRequest.size();
+            Set<Id> hidden = new Set<Id>(); // ramped + usage
+            hidden.addAll(res.rampedAssetIds);
+            hidden.addAll(res.usageBasedAssetIds);
+            Set<Id> withExpired = hidden.clone();
+            withExpired.addAll(res.expiredAssetIds);
+            Set<Id> all = withExpired.clone();
+            all.addAll(res.derivedPriceAssetIds);
+            res.hiddenBlockedAssetCount = countHidden(all, blockedAssetMap);
 
             // Build action-specific error messages listing the exact blocking conditions
-            res.swapBlockedMessage = buildBlockedMessage(res, 'swap, upgrade, or downgrade', true, true);
-            res.transferBlockedMessage = buildBlockedMessage(res, 'transfer', true, false);
-            res.rollbackBlockedMessage = buildBlockedMessage(res, 'rollback', false, false);
-            if (res.hiddenBlockedAssetCount > 0) {
-                String note = ' ' + res.hiddenBlockedAssetCount + ' related asset(s) you do not have access to also block this action.';
-                if (res.swapBlockedMessage != null) { res.swapBlockedMessage += note; }
-                if (res.transferBlockedMessage != null) { res.transferBlockedMessage += note; }
-                if (res.rollbackBlockedMessage != null) { res.rollbackBlockedMessage += note; }
-            }
+            res.swapBlockedMessage = withHiddenNote(
+                buildBlockedMessage(res, 'swap, upgrade, or downgrade', true, true), countHidden(all, blockedAssetMap));
+            res.transferBlockedMessage = withHiddenNote(
+                buildBlockedMessage(res, 'transfer', true, false), countHidden(withExpired, blockedAssetMap));
+            res.rollbackBlockedMessage = withHiddenNote(
+                buildBlockedMessage(res, 'rollback', false, false), countHidden(hidden, blockedAssetMap));
             results.add(res);
         }
 
@@ -255,6 +263,19 @@ public without sharing class RLM_ARC_AssetValidator {
             derived.addAll(assetIdsByProductId.get(pbe.Product2Id));
         }
         return derived;
+    }
+
+    private static Integer countHidden(Set<Id> blockers, Map<Id, Asset> visible) {
+        Set<Id> hidden = blockers.clone();
+        hidden.removeAll(visible.keySet());
+        return hidden.size();
+    }
+
+    private static String withHiddenNote(String message, Integer hiddenCount) {
+        if (message == null || hiddenCount == 0) {
+            return message;
+        }
+        return message + ' ' + hiddenCount + ' of these are assets you do not have access to.';
     }
 
     private static String buildBlockedMessage(Result res, String action, Boolean includeExpired, Boolean includeDerived) {

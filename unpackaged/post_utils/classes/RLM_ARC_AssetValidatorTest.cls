@@ -268,6 +268,36 @@ private with sharing class RLM_ARC_AssetValidatorTest {
     // ─── Usage-based ────────────────────────────────────────────────────
 
     @IsTest
+    static void usageBlockerIsCountedHiddenWhenUserCannotReadAsset() {
+        Asset usage = assetNamed(USAGE_ASSET);
+        Profile p = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
+        String uname = 'arcmin' + System.currentTimeMillis() + '@example.com';
+        User u = new User(
+            Alias = 'arcmin', Email = uname, Username = uname, LastName = 'ArcMin',
+            ProfileId = p.Id, TimeZoneSidKey = 'GMT', LocaleSidKey = 'en_US',
+            EmailEncodingKey = 'UTF-8', LanguageLocaleKey = 'en_US'
+        );
+        insert u;
+
+        RLM_ARC_AssetValidator.Result res;
+        Test.startTest();
+        System.runAs(u) {
+            res = validateOne(new List<Id>{ usage.Id });
+        }
+        Test.stopTest();
+
+        Assert.isTrue(res.hasUsageBasedAssets, 'Validation reads in system mode, so the blocker is still found');
+        Assert.areEqual(new List<Asset>(), res.blockedAssets, 'No names or dates are returned to a user without Asset read');
+        Assert.areEqual(1, res.hiddenBlockedAssetCount, 'The blocker is counted as hidden; no QueryException escapes');
+        Assert.areEqual(
+            expectedMessage('usage-based (1)', 'swap, upgrade, or downgrade') + ' 1 of these are assets you do not have access to.',
+            res.swapBlockedMessage,
+            'The note is appended with the per-action hidden count'
+        );
+        Assert.isTrue(res.rollbackBlockedMessage.endsWith('1 of these are assets you do not have access to.'), 'Rollback note');
+    }
+
+    @IsTest
     static void usageBasedAssetBlocksSwapTransferAndRollback() {
         Asset usage = assetNamed(USAGE_ASSET);
 
@@ -298,9 +328,9 @@ private with sharing class RLM_ARC_AssetValidatorTest {
         );
 
         Assert.areEqual(1, res.blockedAssets.size(), 'The blocked asset is returned for the datatable');
-        // A sharing-hidden blocker cannot be built here: Asset visibility follows the Account
-        // sharing model, which is Public Read/Write on a standard build, so a runAs user sees
-        // every asset. The count logic is exercised on the visible side only.
+        // A record-sharing-hidden blocker is not built here: it depends on the org-wide default,
+        // which a test cannot set [Inferred: not measured for Asset]. The hidden path is
+        // covered by usageBlockerIsCountedHiddenWhenUserCannotReadAsset.
         Assert.areEqual(0, res.hiddenBlockedAssetCount, 'Every blocker is visible to the admin, so none is hidden');
         Asset blocked = res.blockedAssets[0];
         Assert.areEqual(usage.Id, blocked.Id, 'The blocked asset is the usage-based one');
