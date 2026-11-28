@@ -231,6 +231,11 @@ Read the one your decision needs:
 - [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs.
 - [`catalogs-and-loading.md`](catalogs-and-loading.md) — read when organizing catalogs and
   categories, coding them, using `Family`, or turning the model into a plan.
+- [`discovery-and-clone.md`](discovery-and-clone.md) — read when deciding how reps find products:
+  Product Discovery properties, Browse Catalogs prices and selling-model choice, uncategorized products,
+  indexed search and guided selection, qualification rules, recommendations, product deep clone.
+- [`commercial-patterns.md`](commercial-patterns.md) — read when a commercial rule has no single
+  setting: tier as attribute or products, temporary price, early-termination fee, one-time charges on renewal.
 
 ## Examples
 
