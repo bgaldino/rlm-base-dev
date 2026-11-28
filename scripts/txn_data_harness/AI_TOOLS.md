@@ -240,11 +240,12 @@ credit memos likewise, or with `--credit-memo-ids` (each memo's rows on any
 invoice are read for its check).
 `--latest` checks only the newest manifest: after a batch of several
 scenarios, pass each manifest (`--manifest` repeats) or the ids. Balance checks run only on records
-inside one allow-list of measured cases (Line Level: Posted invoices, taxed
+inside one allow-list of measured cases (Line Level and Header Level; the
+invoice-line check skips at Header Level: Posted invoices, taxed
 ones included, without write-off or other unmeasured totals, separate Tax lines
 or header-captured tax; Charge lines, a negative one converted whole with no
-tax part included; Applied rows, and a line-level
-Applied/Unapplied pair from an unapply; Processed
+tax part included; Applied rows, and an
+Applied/Unapplied pair from an unapply at either level; Processed
 payments with applications or Canceled ones without; Posted credit memos, or
 Draft ones without applications, with no refunds applied), and
 an invoice and a payment or credit memo joined by a row are measured only
