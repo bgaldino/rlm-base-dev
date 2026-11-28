@@ -125,7 +125,7 @@ def sf_dml_insert(org, sobject, fields):
     except json.JSONDecodeError:
         raise InsertError(f"insert {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
     if rc != 0 or d.get("status", 0) != 0:
-        raise InsertError(f"insert {sobject} failed: {d.get('message') or sf_error_text(out, err, rc, limit=400)}")
+        raise InsertError(f"insert {sobject} failed: {(d.get('message') or sf_error_text(out, err, rc))[:400]}")
     try:
         return d["result"]["id"]
     except KeyError:
@@ -150,7 +150,7 @@ def sf_dml_update(org, sobject, record_id, fields):
     except json.JSONDecodeError:
         raise InsertError(f"update {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
     if rc != 0 or d.get("status", 0) != 0:
-        raise InsertError(f"update {sobject} failed: {d.get('message') or sf_error_text(out, err, rc, limit=400)}")
+        raise InsertError(f"update {sobject} failed: {(d.get('message') or sf_error_text(out, err, rc))[:400]}")
 
 
 # ----------------------------------------------------------------------

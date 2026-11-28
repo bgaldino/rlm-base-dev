@@ -327,6 +327,19 @@ def check_more_sites():
         ta.logger = _Log()
         raised("test_agents _run_and_evaluate", lambda: ta._run_and_evaluate("s.yaml", "Spec", "o"))
 
+        # status-0 payload without testCases keeps a redacted stdout slice, not "no error text"
+        tok = "00D" + "A" * 15 + "!" + "b" * 40
+        ok0 = json.dumps({"status": 0, "result": {"summary": "x"}, "note": f"Access Token {tok}"})
+        with mock.patch.object(subprocess, "run", lambda *a, **k: done(ok0, "", 0)):
+            try:
+                ta._run_and_evaluate("s.yaml", "Spec", "o")
+            except BaseException as exc:  # noqa: BLE001
+                text = str(exc)
+                if "no error text" in text or "summary" not in text or tok in text:
+                    problems.append(f"test_agents exit-0 payload: reported {text!r}")
+            else:
+                problems.append("test_agents exit-0 payload: did not fail")
+
         sfdmu = _task_module("rlm_sfdmu")
         raised("rlm_sfdmu target_org_user_name", lambda: sfdmu.target_org_user_name("u@x.com"))
         idem = sfdmu.TestSFDMUIdempotency.__new__(sfdmu.TestSFDMUIdempotency)

@@ -668,6 +668,31 @@ def test_list_labels_a_leftover_custom_server_when_custom_is_off():
     assert row and "not removed" in row[0] and "UNMANAGED" not in row[0], lines
 
 
+def test_list_labels_the_pre_264_record_on_a_264_org():
+    class T(FakeTask):
+        api_version = "68.0"
+
+        def _tooling_query(self, soql):
+            if "FROM McpServerAccess" in soql:
+                return [{"DeveloperName": "industries_revenue_cloud",
+                         "MasterLabel": "Old RC", "Active": True}]
+            return []
+
+    for version, want in (("68.0", True), ("67.0", False)):
+        t = T()
+        t.api_version = version
+        lines = []
+        t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                                  "warning": lambda self, m: lines.append(m)})()
+        t._list_surface(list(rlm_mcp.core_hosted(version)), want_custom=False)
+        row = [m for m in lines if "Old RC" in m]
+        assert row, lines
+        if want:
+            assert "superseded by revenue_revenue_cloud" in row[0] and "UNMANAGED" not in row[0], row
+        else:
+            assert "managed" in row[0] and "superseded" not in row[0], row
+
+
 def test_core_hosted_domain_follows_the_api_version():
     names = lambda v: [n for n, _ in rlm_mcp.core_hosted(v)]
     for v in ("68.0", "68", "69.0", " 68.0 "):

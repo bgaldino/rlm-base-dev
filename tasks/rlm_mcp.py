@@ -568,6 +568,10 @@ class ConfigureMcpServers(BaseTask):
                     note = "opt-in — pass platform_servers True to manage it"
                 elif developer_name == CUSTOM_SERVER_DEVELOPER_NAME:
                     note = "custom server (custom_server off; not removed)"
+                elif developer_name in {n for n, _ in CORE_HOSTED_PRE_264} - {
+                    n for n, _ in CORE_HOSTED
+                } and core_hosted(self.api_version) is CORE_HOSTED:
+                    note = "pre-264 name; superseded by revenue_revenue_cloud"
                 else:
                     note = "UNMANAGED — activated by hand; will not survive a rebuild"
                 self.logger.info(
