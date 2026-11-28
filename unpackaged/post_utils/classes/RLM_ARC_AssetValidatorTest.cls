@@ -270,6 +270,9 @@ private with sharing class RLM_ARC_AssetValidatorTest {
     @IsTest
     static void usageBlockerIsCountedHiddenWhenUserCannotReadAsset() {
         Asset usage = assetNamed(USAGE_ASSET);
+        // Derived-price blocks swap only, so the hidden count differs per action: swap 2,
+        // transfer and rollback 1. A single union for every action would fail here.
+        Asset derived = createDerivedPriceAsset('RLM ARC Hidden Derived Product', 'RLM ARC Hidden Derived Asset', false);
         Profile p = [SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
         String uname = 'arcmin' + System.currentTimeMillis() + '@example.com';
         User u = new User(
@@ -282,19 +285,31 @@ private with sharing class RLM_ARC_AssetValidatorTest {
         RLM_ARC_AssetValidator.Result res;
         Test.startTest();
         System.runAs(u) {
-            res = validateOne(new List<Id>{ usage.Id });
+            res = validateOne(new List<Id>{ usage.Id, derived.Id });
         }
         Test.stopTest();
 
-        Assert.isTrue(res.hasUsageBasedAssets, 'Validation reads in system mode, so the blocker is still found');
+        Assert.isTrue(res.hasUsageBasedAssets, 'Validation reads in system mode, so the usage blocker is still found');
+        Assert.isTrue(res.hasDerivedPriceAssets, 'Validation reads in system mode, so the derived-price blocker is still found');
         Assert.areEqual(new List<Asset>(), res.blockedAssets, 'No names or dates are returned to a user without Asset read');
-        Assert.areEqual(1, res.hiddenBlockedAssetCount, 'The blocker is counted as hidden; no QueryException escapes');
+        Assert.areEqual(2, res.hiddenBlockedAssetCount, 'Both blockers are counted as hidden; no QueryException escapes');
+        String hiddenTwo = ' 2 of these are assets you do not have access to.';
+        String hiddenOne = ' 1 of these are assets you do not have access to.';
         Assert.areEqual(
-            expectedMessage('usage-based (1)', 'swap, upgrade, or downgrade') + ' 1 of these are assets you do not have access to.',
+            expectedMessage('usage-based (1), derived-price (1)', 'swap, upgrade, or downgrade') + hiddenTwo,
             res.swapBlockedMessage,
-            'The note is appended with the per-action hidden count'
+            'Swap counts the usage and derived-price blockers as hidden'
         );
-        Assert.isTrue(res.rollbackBlockedMessage.endsWith('1 of these are assets you do not have access to.'), 'Rollback note');
+        Assert.areEqual(
+            expectedMessage('usage-based (1)', 'transfer') + hiddenOne,
+            res.transferBlockedMessage,
+            'Transfer counts only the usage blocker; derived price does not block transfer'
+        );
+        Assert.areEqual(
+            expectedMessage('usage-based (1)', 'rollback') + hiddenOne,
+            res.rollbackBlockedMessage,
+            'Rollback counts only the usage blocker; derived price does not block rollback'
+        );
     }
 
     @IsTest

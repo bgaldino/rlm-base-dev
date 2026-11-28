@@ -68,6 +68,9 @@ public without sharing class RLM_ARC_AssetValidator {
                     FROM Asset WHERE Id IN :allBlockedIds WITH USER_MODE
                 ]);
             } catch (QueryException e) {
+                // The message names the inaccessible object or field, not record data.
+                System.debug(LoggingLevel.WARN, 'RLM_ARC_AssetValidator: blocked-asset display query failed, '
+                    + 'every blocker is reported as hidden: ' + e.getMessage());
                 blockedAssetMap = new Map<Id, Asset>();
             }
         }
