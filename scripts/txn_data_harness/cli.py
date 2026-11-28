@@ -1078,6 +1078,131 @@ def _cmd_write_off(args: argparse.Namespace) -> int:
     return 0
 
 
+def _refund_source(client: SfRestClient, args: argparse.Namespace) -> dict:
+    """Read and check what ``cli refund`` refunds; nothing is written.
+
+    Returns ``{kind, id, account_id, currency, balance, amount, lines}``; ``lines``
+    (credit memo only) are ``(line id, amount)`` allocations in Id order.
+    """
+    flag = "--payment" if args.payment else "--credit-memo"
+    ids = billing_verify.split_ids([args.payment or args.credit_memo], flag)
+    if len(ids) != 1:
+        raise billing_verify.VerifyError(f"{flag} takes one id")
+    if args.payment:
+        kind, obj, status_ok, account_field = "payment", "Payment", "Processed", "AccountId"
+    else:
+        kind, obj, status_ok, account_field = ("credit memo", "CreditMemo", "Posted",
+                                               "BillingAccountId")
+    row = lifecycle.fetch_with_currency(client, obj, f"Id, Status, Balance, {account_field}",
+                                        ids[0])
+    if row is None:
+        raise SettlementError("refund", f"{kind} {ids[0]} not found or not readable")
+    if row.get("Status") != status_ok:
+        raise SettlementError("refund", f"{kind} {row['Id']} is {row.get('Status')}, "
+                              f"not {status_ok}")
+    currency = row.get("CurrencyIsoCode")
+    places = lifecycle.currency_decimal_places(client, currency)
+    balance = row.get("Balance") or 0
+    amount = round(args.amount if args.amount is not None else balance, places)
+    if not 0 < amount <= balance:
+        raise SettlementError("refund", f"amount {amount} must be above 0 and at most the "
+                              f"{kind} balance {balance}")
+    source = {"kind": kind, "id": row["Id"], "account_id": row[account_field],
+              "currency": currency, "balance": balance, "amount": amount, "lines": []}
+    if kind == "credit memo":
+        level, _ = lifecycle.read_application_level(client)
+        if level != lifecycle.LEVEL_LINE:
+            raise SettlementError("refund", "a credit memo refund is measured at Line Level "
+                                  "only; this org is at Header Level")
+        left = amount
+        for line in lifecycle.refundable_memo_lines(client, row["Id"]):
+            take = round(min(left, line["Balance"]), places)
+            if take > 0:
+                source["lines"].append((line["Id"], take))
+                left = round(left - take, places)
+        if left > 0:
+            raise SettlementError("refund", f"the memo's lines hold less than {amount}")
+    return source
+
+
+def _cmd_refund(args: argparse.Namespace) -> int:
+    """Refund a payment's or a credit memo's open balance without a gateway, verify.
+
+    Records a Processed, External refund (Referenced to the payment, or NonReferenced
+    for a credit memo) tagged ``RF-<time>`` in ``GatewayRefNumber``, applies it (the
+    refund apply action on the payment; ``CreditMemoLineRefund`` rows on the memo's
+    lines in Id order), then runs the verify checks. Exit 0 when it was applied and
+    the payment or memo balance and the refund balance checks passed with nothing
+    failing; 1 when the apply failed (the refund is named and keeps its balance) or a
+    check failed or did not run; 2 when nothing was written (bad input, a refused
+    create, a record not Processed or Posted, an amount not above 0 and up to the
+    balance, a Header Level org for a memo), when the create had no answer (look for
+    the printed tag first), or when the verify could not report.
+    """
+    try:
+        client = SfRestClient.from_alias(
+            args.org, api_version=args.api_version, transport=args.transport
+        )
+        src = _refund_source(client, args)
+    except Exception as exc:  # noqa: BLE001 - nothing was written yet
+        print(f"ERROR: refund: {_error_message(exc)}", file=sys.stderr)
+        return 2
+    kind, sid, amount = src["kind"], src["id"], src["amount"]
+    tag = f"RF-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}"
+    try:
+        refund_id = lifecycle.create_refund(
+            client, src["account_id"], amount, tag, src["currency"],
+            payment_id=sid if kind == "payment" else None)
+    except SfApiError as exc:
+        if lifecycle.is_api_refusal(exc):
+            print(f"ERROR: refund: create refused: {_error_message(exc)}", file=sys.stderr)
+        else:
+            print(f"ERROR: refund: create: {_error_message(exc)}; before running again, "
+                  f"look for a refund with GatewayRefNumber {tag!r}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001 - no answer: it may exist
+        print(f"ERROR: refund: create: {_error_message(exc)}; before running again, look "
+              f"for a refund with GatewayRefNumber {tag!r}", file=sys.stderr)
+        return 2
+    _emit(f"REFUND: {refund_id} ({'Referenced' if kind == 'payment' else 'NonReferenced'}, "
+          f"External, {amount}) tagged {tag!r}")
+    try:
+        if kind == "payment":
+            row = lifecycle.apply_refund_to_payment(client, refund_id, sid, amount)
+            _emit(f"APPLIED: refund {refund_id} -> payment {sid} ({amount}, row {row})")
+        else:
+            for line_id, part in src["lines"]:
+                row = lifecycle.apply_refund_to_memo_line(client, refund_id, line_id, part,
+                                                          src["currency"])
+                _emit(f"APPLIED: refund {refund_id} -> credit memo line {line_id} "
+                      f"({part}, row {row})")
+    except Exception as exc:  # noqa: BLE001 - the refund exists; report it and stop
+        _emit(f"FAIL: {_error_message(exc)}; refund {refund_id} keeps its open balance "
+              "(apply it, or set its Status Canceled while nothing is applied)")
+        _emit(f"REFUND: fail ({kind} {sid})")
+        return 1
+    try:
+        records = billing_verify.fetch_records(
+            client, [], [sid] if kind == "payment" else None,
+            [sid] if kind == "credit memo" else None)
+        report = billing_verify.run_checks(records)
+    except Exception as exc:  # noqa: BLE001 - verify could not report
+        print(f"ERROR: refund verify: {_error_message(exc)} (refund {refund_id} was "
+              "applied; verify it again)", file=sys.stderr)
+        return 2
+    _emit(billing_verify.render_text(report))
+    wanted = {("payment_balance" if kind == "payment" else "credit_memo_balance", sid),
+              ("refund_balance", refund_id)}
+    passed = {(r["check"], r["subject"]) for r in report["checks"] if r["status"] == "pass"}
+    if not report["ok"] or not wanted <= passed:
+        reason = ("a check failed" if not report["ok"]
+                  else f"the {kind} or refund balance check did not run")
+        _emit(f"REFUND: fail ({kind} {sid}: {reason})")
+        return 1
+    _emit(f"REFUND: pass ({amount} refunded from {kind} {sid} by refund {refund_id})")
+    return 0
+
+
 def _positive_amount(value: str) -> float:
     """argparse type: a finite number above 0."""
     import math
@@ -1311,6 +1436,21 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
                            help="Reason text; the memo's Description is a WO-<time> tag "
                                 "and this text.")
     write_off.set_defaults(func=_cmd_write_off)
+
+    refund = sub.add_parser(
+        "refund",
+        help="Refund a payment's or a Posted credit memo's open balance without a payment "
+             "gateway (an External refund, applied), then verify (writes; exit 1 on a "
+             "failed step or check).",
+    )
+    add_connection_args(refund)
+    source = refund.add_mutually_exclusive_group(required=True)
+    source.add_argument("--payment", help="Processed Payment Id (a referenced refund).")
+    source.add_argument("--credit-memo", help="Posted CreditMemo Id (an unreferenced "
+                                              "refund; Line Level only).")
+    refund.add_argument("--amount", type=_positive_amount,
+                        help="Refund amount, at most the open balance (default: all of it).")
+    refund.set_defaults(func=_cmd_refund)
 
     prune = sub.add_parser("prune", help="Delete old manifests by retention age.")
     prune.add_argument("--older-than", required=True,

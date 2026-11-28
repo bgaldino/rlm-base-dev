@@ -247,9 +247,11 @@ python -m scripts.txn_data_harness.cli prune --older-than 7d --yes     # delete
 
 `verify` is read-only. It checks, by id, that each invoice, invoice line,
 payment and credit memo balance agrees with its payment and credit applications, that the
-applications are all at one level (line or header), and that a written-off
+applications are all at one level (line or header), that a written-off
 invoice matches its write-off memo
-([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)). Ids may be 15 or 18
+([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)), and that
+refunds agree with the payments and memos they were applied to
+([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)). Ids may be 15 or 18
 characters. It exits 1 if any check fails, and 2 if the input or a
 Salesforce request is bad. Balance checks run only on what was measured (a
 Line Level and Header Level allow-list); anything outside it is skipped with a reason, and a
@@ -364,6 +366,8 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
   conversion ([Credit with a standalone credit memo](quote-to-cash-runbook.md#credit-with-a-standalone-credit-memo)).
   A write-off from `cli write-off` is final for its credit: its rows cannot be
   unapplied ([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)).
+  A refund from `cli refund` stays once applied; the harness does not unapply it
+  ([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)).
 
 ## Troubleshooting
 

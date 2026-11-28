@@ -2192,6 +2192,120 @@ def wait_write_off(client: SfRestClient, invoice_id: str,
                           record_id=memo["Id"] if memo else invoice_id)
 
 
+# Refunds without a payment gateway (todo 522). Measured 2026-11-28 (264, Line
+# Level): see contracts-billing-settlement.md -> Refunds without a gateway. The
+# gateway routes (RLM_RefundController's ConnectApi.Payments.refund, and the
+# unreferenced-refunds process action, which needs a SavedPaymentMethod) refuse a
+# payment or account with no gateway, so the harness records an External refund and
+# applies it. Every call is sent once (no transport retry).
+
+def create_refund(client: SfRestClient, account_id: str, amount: float, tag: str,
+                  currency: Optional[str] = None, payment_id: Optional[str] = None) -> str:
+    """Insert a Processed, External Refund; return its id.
+
+    Referenced (``PaymentId`` set, required for that type) or NonReferenced. The
+    platform sets ``Balance`` to ``Amount`` and leaves it until a row applies it.
+    ``tag`` goes in ``GatewayRefNumber`` so a lost answer can be looked up.
+    """
+    body: dict[str, Any] = {
+        "AccountId": account_id,
+        "Amount": amount,
+        "Type": "Referenced" if payment_id else "NonReferenced",
+        "ProcessingMode": "External",
+        "Status": "Processed",
+        "GatewayRefNumber": tag,
+        "Comments": f"Transaction Data Harness refund ({tag})",
+        "EffectiveDate": f"{_iso_today()}T00:00:00.000Z",
+    }
+    if payment_id:
+        body["PaymentId"] = payment_id
+    if currency:
+        body["CurrencyIsoCode"] = currency
+    result = client.post(_sobject_path(client, "Refund"), body, retry=False)
+    if not isinstance(result, dict) or not result.get("success") or not result.get("id"):
+        raise SettlementError("refund", f"refund create answered without an id: "
+                              f"{describe_response(result)}")
+    return result["id"]
+
+
+def fetch_with_currency(client: SfRestClient, obj: str, fields: str,
+                        record_id: str) -> Optional[dict]:
+    """One record's ``fields`` plus ``CurrencyIsoCode`` when the org has it, or None.
+
+    As :func:`fetch_invoice_header`: retried without the currency only when the
+    org says the column does not exist.
+    """
+    from .auth import SfApiError
+
+    try:
+        rows = client.query(f"SELECT {fields}, CurrencyIsoCode FROM {obj} "
+                            f"WHERE Id = '{record_id}'")
+    except SfApiError as exc:
+        if not is_missing_column(exc, "CurrencyIsoCode"):
+            raise
+        rows = client.query(f"SELECT {fields} FROM {obj} WHERE Id = '{record_id}'")
+    return rows[0] if rows else None
+
+
+def apply_refund_to_payment(client: SfRestClient, refund_id: str, payment_id: str,
+                            amount: float) -> str:
+    """Apply ``amount`` of the refund to the payment; return the RefundLinePayment id.
+
+    Synchronous; measured answer ``{appliedDate, id}``. A refusal (more than the
+    payment's or the refund's balance, a refund not Processed) raises with the
+    platform's message.
+    """
+    from .auth import SfApiError
+
+    try:
+        result = client.post(
+            f"/services/data/v{client.api_version}/commerce/billing/refunds/"
+            f"{refund_id}/actions/apply",
+            {"appliedToId": payment_id, "amount": amount,
+             "comments": "Transaction Data Harness refund"},
+            retry=False,
+        )
+    except SfApiError as exc:
+        if not is_api_refusal(exc):
+            raise
+        raise SettlementError("refund", f"apply refused: {exc.detail}",
+                              record_id=refund_id) from exc
+    if not isinstance(result, dict) or not result.get("id"):
+        raise SettlementError("refund", f"apply answered {describe_response(result)}",
+                              record_id=refund_id)
+    return result["id"]
+
+
+def refundable_memo_lines(client: SfRestClient, memo_id: str) -> list[dict]:
+    """The memo's lines with a balance above 0, in Id order."""
+    return client.query(
+        f"SELECT Id, Balance FROM CreditMemoLine WHERE CreditMemoId = '{memo_id}' "
+        "AND Balance > 0 ORDER BY Id"
+    )
+
+
+def apply_refund_to_memo_line(client: SfRestClient, refund_id: str, line_id: str,
+                              amount: float, currency: Optional[str] = None) -> str:
+    """Insert a CreditMemoLineRefund (Applied) for ``amount``; return its id.
+
+    The Line Level row (measured); the platform refuses more than the line's or the
+    refund's balance, a memo not Posted, a refund not Processed, and a Referenced
+    refund (those apply to payments only).
+    """
+    body: dict[str, Any] = {
+        "CreditMemoLineId": line_id, "RefundId": refund_id, "Amount": amount,
+        "Type": "Applied", "UnappliedStatus": "No",
+        "AppliedDateTime": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+    }
+    if currency:
+        body["CurrencyIsoCode"] = currency
+    result = client.post(_sobject_path(client, "CreditMemoLineRefund"), body, retry=False)
+    if not isinstance(result, dict) or not result.get("success") or not result.get("id"):
+        raise SettlementError("refund", f"credit memo line refund answered "
+                              f"{describe_response(result)}", record_id=refund_id)
+    return result["id"]
+
+
 def build_payment_record(
     account_id: str,
     amount: float,

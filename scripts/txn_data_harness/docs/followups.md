@@ -400,6 +400,22 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   - `[probe]` A payment unapplied after a write-off reopened the invoice and a
     second write-off overwrote `WriteOffTotalChargeAmount`: is that intended,
     and what do journals record? `cli verify` skips such an invoice.
+- `[gap]` **Refunds beyond the measured shapes.** `cli refund` (todo 522)
+  records External refunds at Line Level
+  ([contract](contracts-billing-settlement.md#refunds-without-a-gateway)).
+  - `[gap]` Gateway refunds (the Refund button's `ConnectApi.Payments.refund`,
+    and the unreferenced-refunds process action, which needs a
+    `SavedPaymentMethod`) wait for a payment gateway (pack 255).
+  - `[probe]` Header Level: does a `CreditMemoRefund` row move the memo's
+    `NetRefundsApplied` the same way? `cli refund --credit-memo` refuses there and
+    `cli verify` skips a memo with one.
+  - `[probe]` Unapply a `CreditMemoLineRefund` (`RelatedCreditMemoLineRefundId`),
+    as measured for `RefundLinePayment`.
+  - `[probe]` A taxed credit memo line: does a refund reduce charge and tax
+    balances in proportion?
+  - `[gap]` The platform accepts a 0 refund, a 0 apply, and a Referenced refund
+    applied to another payment; `cli refund` avoids them but `cli verify` does
+    not flag them.
 - `[gap]` **Settlement cleanup.** No delete, payment cancel or credit memo
   void was probed (unapply is measured: see above); settlement records are
   treated as leftovers like Posted invoices.
