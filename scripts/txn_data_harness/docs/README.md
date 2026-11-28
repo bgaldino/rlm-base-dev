@@ -13,10 +13,10 @@
 > new answer (write the verified contract here, move the open entry there
 > into *Resolved*).
 >
-> **Evidence notebook.** Unlike the user-facing README and guide, these files may
-> include observed org aliases, run ids, invoice numbers, dates, and record
-> identifiers as proof of a probe. Treat those values as evidence only, never as
-> reusable inputs.
+> **Evidence notebook.** These files record what was measured, with neutral
+> `[Measured: date, release, scratch org, Level]` tags. The repo is public, so real
+> org aliases, run ids and record ids stay in the private tracker; order and
+> invoice numbers may appear as evidence, never as reusable inputs.
 
 ## Document index
 

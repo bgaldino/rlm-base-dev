@@ -1,6 +1,6 @@
 # Billing Settlement (credit_applied / payment_applied) — Contracts
 
-> ✅ VERIFIED LIVE at **Line Level** (2026-11-25, `rlm-base__apexcov-ac1125-r1` —
+> ✅ VERIFIED LIVE at **Line Level** (2026-11-25, a
 > Release 264 scratch org, API v68.0, account Infinitech, Credit, Payment and
 > Refund Application Level = Line Level). Every request below was sent at
 > `v68.0`.
@@ -49,10 +49,10 @@ Other BillingSettings values on the verification org that shape settlement:
 
 | Observation | Evidence |
 | ----------- | -------- |
-| **Posting a Draft invoice through the post action applied the account's unapplied payment and credit balances to it.** A payment with 40 unapplied and a credit memo with 10 unapplied were both applied to the next quote-path invoice at post, before the settlement stages ran. | Run `DEMO-20261125T142256Z`, invoice `3ttWt000002lgVhIAI`: `PaymentLineInvoiceLine` `1AlWt000000fk0TKAQ` (40, payment `0aQWt000000XOefMAG`) and `CreditMemoLineInvoiceLine` `4sGWt0000000tqvMAA` (10, memo `50gWt000001BElRIAW`), both created 14:23:46Z, the post time. The manifest's `settlement_baseline` recorded both. |
-| Same effect reported earlier on this org: a Processed payment created before a Draft invoice was posted was applied to it at post (invoice `NetPaymentsApplied` 1000, payment `Balance` 0). | Payment `0aQWt000000XOLJMA4`, invoice `3ttWt000002lg4HIAQ`, `PaymentLineInvoiceLine` `1AlWt000000fjafKAA`. |
-| **Ingesting an invoice directly as Posted did not apply open balances.** | Run `DEMO-20261125T142132Z` (40 + 10 available) and runs `DEMO-20261125T142843Z`, `DEMO-20261125T143052Z` (99 available): baseline `net_payments_applied` and `net_credits_applied` both 0. |
-| **A payment created after the invoice posts was not applied on its own** within 60 s, with several open Posted invoices on the account. | Payment `0aQWt000000XOefMAG`: `Balance` 100, no application rows at 0–60 s. |
+| **Posting a Draft invoice through the post action applied the account's unapplied payment and credit balances to it.** A payment with 40 unapplied and a credit memo with 10 unapplied were both applied to the next quote-path invoice at post, before the settlement stages ran. | [Measured: 2026-11-25, 264, scratch org, Line Level] Query of the application rows after post on a quote-path run's invoice: one `PaymentLineInvoiceLine` (40, from an earlier probe payment) and one `CreditMemoLineInvoiceLine` (10, from an earlier probe memo), both created 14:23:46Z, the post time. The manifest's `settlement_baseline` recorded both. |
+| Same effect reported earlier on this org: a Processed payment created before a Draft invoice was posted was applied to it at post (invoice `NetPaymentsApplied` 1000, payment `Balance` 0). | [Measured: 2026-11-25, 264, scratch org, Line Level] Query of the payment, the invoice and its one `PaymentLineInvoiceLine`. |
+| **Ingesting an invoice directly as Posted did not apply open balances.** | [Measured: 2026-11-25, 264, scratch org, Line Level] One ingestion run with 40 + 10 available and two with 99 available: baseline `net_payments_applied` and `net_credits_applied` both 0. |
+| **A payment created after the invoice posts was not applied on its own** within 60 s, with several open Posted invoices on the account. | [Measured: 2026-11-25, 264, scratch org, Line Level] Query of the payment: `Balance` 100, no application rows at 0–60 s. |
 
 How the harness designs around it:
 
@@ -70,8 +70,8 @@ How the harness designs around it:
    post action.
 5. What was applied is read back from the application records **on this
    invoice**, not assumed: an over-payment's rest applied to another invoice is
-   not counted (measured: the 99 left on `0aQWt000000XOtBMAW` was applied to
-   the next posted invoice, `3ttWt000002lgx7IAA`, row `1AlWt000000fkDNKAY`).
+   not counted (measured: the 99 left on an over-payment was applied to
+   the next posted invoice by one `PaymentLineInvoiceLine` row).
 6. **Serial runs per account.** A payment is open between its create and apply
    calls, so a sibling scenario posting an invoice for the same account in that
    gap would absorb it. `cli run` refuses `--concurrency > 1` when a batch has a
@@ -80,16 +80,16 @@ How the harness designs around it:
 
 ## Credit — `POST /commerce/invoicing/invoices/{invoiceId}/actions/credit`
 
-Async. Measured request and response (invoice `3ttWt000002lgQrIAI`):
+Async. Measured request and response (an ingested Posted invoice) [Measured: 2026-11-25, 264, scratch org, Line Level]:
 
 ```jsonc
-POST /services/data/v68.0/commerce/invoicing/invoices/3ttWt000002lgQrIAI/actions/credit
+POST /services/data/v68.0/commerce/invoicing/invoices/<invoiceId>/actions/credit
 {
   "type": "POSTED",
   "taxStrategy": "CopyFromInvoiceLine",
   "effectiveDate": "2026-11-25",
   "description": "PROBE-275 credit",
-  "invoiceLines": [{ "invoiceLineId": "5TVWt000002HH1hOAG", "amountToCredit": 40 }]
+  "invoiceLines": [{ "invoiceLineId": "<invoiceLineId>", "amountToCredit": 40 }]
 }
 → 201 (0.59 s)
 { "errors": [], "referenceLineErrorResults": null, "referenceLineType": null,
@@ -110,14 +110,16 @@ POST /services/data/v68.0/commerce/invoicing/invoices/3ttWt000002lgQrIAI/actions
 
 ### Tax strategy (per line; the top-level value is required)
 
+[Measured: 2026-11-25, 264, scratch org, Line Level]
+
 | `taxStrategy` | Line | `amountToCredit` | Memo `TotalAmount` / `TotalTaxAmount` / `TotalAmountWithTax` |
 | ------------- | ---- | ---------------- | ------------------------------------------------------------ |
-| `CopyFromInvoiceLine` | taxed (charge 450, tax 45) | 45 | 45 / **45** / 90 — the line's **whole** tax was copied onto a partial credit (run `DEMO-20261125T142256Z`, memo `50gWt000001BEofIAG`) |
-| `Calculate` | same taxed line | 10 | 10 / 1 / 11 — tax in proportion (memo `50gWt000001BErtIAG`) |
-| `Calculate` (per line, top-level also `Calculate`) | taxed | 45 | 45 / 4.5 / 49.5 (run `DEMO-20261125T142717Z`, memo `50gWt000001BEv7IAG`) |
-| `Ignore` | same taxed line | 10 | 10 / 0 / 10 (memo `50gWt000001BEqHIAW`) |
-| `CopyFromInvoiceLine` | untaxed ingested line | 20 | 20 / 0 / 20 (run `DEMO-20261125T142132Z`, memo `50gWt000001BEn3IAG`) |
-| `Ignore` (per line) | untaxed ingested line | 30 | 30 / 0 / 30 (runs `DEMO-20261125T142843Z`, `DEMO-20261125T143052Z`) |
+| `CopyFromInvoiceLine` | taxed (charge 450, tax 45) | 45 | 45 / **45** / 90 — the line's **whole** tax was copied onto a partial credit ([live run 2](#live-runs-2026-11-25-line-level)) |
+| `Calculate` | same taxed line | 10 | 10 / 1 / 11 — tax in proportion (probe memo) |
+| `Calculate` (per line, top-level also `Calculate`) | taxed | 45 | 45 / 4.5 / 49.5 (live run 3) |
+| `Ignore` | same taxed line | 10 | 10 / 0 / 10 (probe memo) |
+| `CopyFromInvoiceLine` | untaxed ingested line | 20 | 20 / 0 / 20 (live run 1) |
+| `Ignore` (per line) | untaxed ingested line | 30 | 30 / 0 / 30 (live runs 4 and 6) |
 | `Calculate` | untaxed ingested line | 5 | **refused** (below) |
 
 The harness default `tax_strategy: auto` sends `Calculate` on lines with
@@ -128,7 +130,7 @@ The harness default `tax_strategy: auto` sends `Calculate` on lines with
 
 | Case | Response |
 | ---- | -------- |
-| `amountToCredit` 200 > line charge 100 | `{"enhancedErrorType":"RecordError","message":"Can't complete request because one or more invoice lines contained an invalid value.","output":{"errors":[],"referenceLineErrorResults":[{"errors":[{"errorCode":"INVALID_API_INPUT","message":"Couldn't credit invoice line 5TVWt000002HH1hOAG because the credit line amount exceeds the invoice line amount"}],"referenceLineId":"5TVWt000002HH1hOAG"}],"referenceLineType":"Invoice Line","requestIdentifier":null,"statusURL":"","success":false}}` |
+| `amountToCredit` 200 > line charge 100 | `{"enhancedErrorType":"RecordError","message":"Can't complete request because one or more invoice lines contained an invalid value.","output":{"errors":[],"referenceLineErrorResults":[{"errors":[{"errorCode":"INVALID_API_INPUT","message":"Couldn't credit invoice line <invoiceLineId> because the credit line amount exceeds the invoice line amount"}],"referenceLineId":"<invoiceLineId>"}],"referenceLineType":"Invoice Line","requestIdentifier":null,"statusURL":"","success":false}}` |
 | `invoiceLines: []` | `{"enhancedErrorType":"RecordError","message":"Provide at least one invoice line","output":{"errors":[{"errorCode":"INVALID_API_INPUT","message":"Provide at least one invoice line"}],...,"success":false}}` |
 | `Calculate` on a line with no tax line | `{"enhancedErrorType":"RecordError","message":"Couldn't create credit memo.","output":{"errors":[{"errorCode":"INVALID_API_INPUT","message":"To calculate tax, the invoice line must have a tax line."}],...,"success":false}}` |
 
@@ -137,7 +139,7 @@ The harness default `tax_strategy: auto` sends `Calculate` on lines with
 ### Over the balance but within the charge: accepted, leaves a credit balance
 
 `amountToCredit` 70 on a line with charge 100 and balance 60 was **accepted**:
-memo `50gWt000001BElRIAW` posted at 70, applied 60, and kept `Balance` 10. That
+a probe memo posted at 70, applied 60, and kept `Balance` 10. That
 10 was later applied by the platform to the next invoice posted through the post
 action (above). The harness caps each line's credit so the memo, tax included,
 fits the line's open balance: `Ignore` → balance; `Calculate` → balance ×
@@ -151,7 +153,7 @@ less the line's tax; every case also capped at the charge amount.
 ```jsonc
 POST /services/data/v68.0/sobjects/Payment
 {
-  "AccountId": "001Wt00001rcnYbIAI",
+  "AccountId": "<accountId>",
   "Amount": 230.0,
   "Status": "Processed",
   "Type": "Sale",
@@ -161,7 +163,7 @@ POST /services/data/v68.0/sobjects/Payment
   "EffectiveDate": "2026-11-25T00:00:00.000Z",
   "CurrencyIsoCode": "USD"          // the invoice's currency; omitted on single-currency orgs
 }
-→ { "id": "0aQWt000000XOl7MAG", "success": true, "errors": [] }
+→ { "id": "<paymentId>", "success": true, "errors": [] }
 ```
 
 No gateway is involved. `GatewayRefNumber` is the retry key (`Comments` is a
@@ -171,11 +173,11 @@ textarea and cannot be filtered). The org is multi-currency; the harness copies
 ### Apply (synchronous)
 
 ```jsonc
-POST /services/data/v68.0/commerce/billing/payments/0aQWt000000XOefMAG/actions/apply
-{ "appliedToId": "5TVWt000002HH1iOAG", "amount": 60,
+POST /services/data/v68.0/commerce/billing/payments/<paymentId>/actions/apply
+{ "appliedToId": "<invoiceLineId>", "amount": 60,
   "comments": "PROBE-275 apply", "effectiveDate": "2026-11-25T00:00:00.000Z" }
 → 201 (1.25 s)
-{ "appliedDate": "2026-11-25T14:14:38.273Z", "id": "1AlWt000000fjvdKAA" }
+{ "appliedDate": "2026-11-25T14:14:38.273Z", "id": "<paymentLineInvoiceLineId>" }
 ```
 
 - The returned `id` is the `PaymentLineInvoiceLine` (`Type` Applied,
@@ -362,8 +364,8 @@ POST /services/data/v68.0/commerce/billing/payments/0aQWt000000XOefMAG/actions/a
   again); only if a rerun still finds it short, start a new run: the rest
   then stayed on the memo (e.g. the platform's tax on a `Calculate` credit
   above what was applied; it would settle the account's next posted
-  invoice) or was absorbed by another invoice (measured: memo
-  `50gWt000001BElRIAW` has a second row on another invoice).
+  invoice) or was absorbed by another invoice (measured: the probe
+  memo of 70 above has a second row on another invoice).
 - A refused payment apply reports the refusal itself (nothing is read after
   it) and says the payment may be partly applied (an earlier line may have
   applied at Line Level): check its applications in the org, then apply the
@@ -430,19 +432,19 @@ are recorded and raise a warning (they would mean the level read was wrong).
 
 ## Live runs (2026-11-25, Line Level)
 
-Each ran `cli plan` first, then `cli run --concurrency 1`, count 1. Balances
+[Measured: 2026-11-25, 264, scratch org, Line Level] Each ran `cli plan` first, then `cli run --concurrency 1`, count 1. Balances
 are from SOQL on the invoice, payment and credit memo by manifest id.
 
 | Run | Kind | Settlement | Invoice (total) | Credit memo (applied) | Payment (amount / applied / mode) | Invoice balance after |
 | --- | ---- | ---------- | --------------- | --------------------- | --------------------------------- | --------------------- |
-| `DEMO-20261125T142132Z` | `invoice_ingestion` | credit 20% of line 0 (`CopyFromInvoiceLine`, before `auto`), payment exact | `3ttWt000002lgU5IAI` (250) | `50gWt000001BEn3IAG` (20) | `0aQWt000000XOl7MAG` 230 / 230 / exact (2 line applications) | 0, Settled |
-| `DEMO-20261125T142256Z` | `sales_txn_quote` | credit 45 (`CopyFromInvoiceLine`), payment 100 | `3ttWt000002lgVhIAI` (495) | `50gWt000001BEofIAG` (90: 45 + 45 copied tax) | `0aQWt000000XOmjMAG` 100 / 100 / partial | 255 (40 + 10 applied by the platform at post) |
-| `DEMO-20261125T142717Z` | `sales_txn_quote` | credit 10% (`auto` → `Calculate`), payment exact | `3ttWt000002lgXJIAY` (495) | `50gWt000001BEv7IAG` (49.5) | `0aQWt000000XOpxMAG` 445.5 / 445.5 / exact | 0, Settled |
-| `DEMO-20261125T142843Z` | `invoice_ingestion` | credit 30 on line "Partial Line B" (`auto` → `Ignore`), payment 50% | `3ttWt000002lgYvIAI` (300) | `50gWt000001BEwjIAG` (30) | `0aQWt000000XOrZMAW` 135 / 135 / partial (2 line applications) | 135 |
-| `DEMO-20261125T142934Z` | `sales_txn_order` | payment 120% | `3ttWt000002lgaXIAQ` (495) | — | `0aQWt000000XOtBMAW` 594 / 495 / over (payment keeps 99) | 0, Settled |
-| `DEMO-20261125T143052Z` | `invoice_ingestion` | run to `invoice_posted`, then `cli step --to-stage payment_applied --config ...` (credit 30 on "Partial Line B", payment 50%) | `3ttWt000002lgc9IAA` (300) | `50gWt000001BEyLIAW` (30) | `0aQWt000000XOunMAG` 135 / 135 / partial | 135 |
-| `DEMO-20261125T145514Z-001` | `sales_txn_quote` | `scenarios/sales_txn_quote/17-settlement.yaml` #1: credit 10% (`auto`), payment exact; `--concurrency 1` | `3ttWt000002lgx7IAA` (495) | `50gWt000001BFBFIA4` (39.6: 36 + 3.6 tax) | `0aQWt000000XPPRMA4` 356.4 / 356.4 / exact | 0, Settled (99 applied by the platform at post) |
-| `DEMO-20261125T145514Z-002` | `sales_txn_quote` | same file #2: credit 50, payment 300 | `3ttWt000002lgyjIAA` (990) | `50gWt000001BFCrIAO` (55: 50 + 5 tax) | `0aQWt000000XPR3MAO` 300 / 300 / partial | 635 |
+| 1 | `invoice_ingestion` | credit 20% of line 0 (`CopyFromInvoiceLine`, before `auto`), payment exact | 250 | 20 | 230 / 230 / exact (2 line applications) | 0, Settled |
+| 2 | `sales_txn_quote` | credit 45 (`CopyFromInvoiceLine`), payment 100 | 495 | 90 (45 + 45 copied tax) | 100 / 100 / partial | 255 (40 + 10 applied by the platform at post) |
+| 3 | `sales_txn_quote` | credit 10% (`auto` → `Calculate`), payment exact | 495 | 49.5 | 445.5 / 445.5 / exact | 0, Settled |
+| 4 | `invoice_ingestion` | credit 30 on line "Partial Line B" (`auto` → `Ignore`), payment 50% | 300 | 30 | 135 / 135 / partial (2 line applications) | 135 |
+| 5 | `sales_txn_order` | payment 120% | 495 | — | 594 / 495 / over (payment keeps 99) | 0, Settled |
+| 6 | `invoice_ingestion` | run to `invoice_posted`, then `cli step --to-stage payment_applied --config ...` (credit 30 on "Partial Line B", payment 50%) | 300 | 30 | 135 / 135 / partial | 135 |
+| 7 | `sales_txn_quote` | `scenarios/sales_txn_quote/17-settlement.yaml` #1: credit 10% (`auto`), payment exact; `--concurrency 1` | 495 | 39.6 (36 + 3.6 tax) | 356.4 / 356.4 / exact | 0, Settled (99 applied by the platform at post) |
+| 8 | `sales_txn_quote` | same file #2: credit 50, payment 300 | 990 | 55 (50 + 5 tax) | 300 / 300 / partial | 635 |
 
 Every application row landed in `CreditMemoLineInvoiceLine` /
 `PaymentLineInvoiceLine`; `PaymentLineInvoice` and `CreditMemoInvApplication`
@@ -450,12 +452,11 @@ were empty for all eight invoices (re-checked by SOQL on 2026-11-26:
 0 `PaymentLineInvoice` and 0 `CreditMemoInvApplication` rows on them). The `cli step` resume without `--config` (no
 settlement on the manifest) failed before any write, as designed.
 
-Probe records left on the org (not from a harness run): invoice
-`3ttWt000002lgQrIAI` (ingested Posted, balance 90 after probes), memos
-`50gWt000001BEiDIAW`, `50gWt000001BElRIAW`, payment `0aQWt000000XOefMAG`;
-probe memos `50gWt000001BEqHIAW`, `50gWt000001BErtIAG` on `3ttWt000002lgVhIAI`
-(its balance is 234 after them). Payment `0aQWt000000XOtBMAW` still holds 99
-unapplied after its run; the next Infinitech post (`DEMO-20261125T145514Z-001`)
+Probe records left on the org (not from a harness run): an ingested Posted
+invoice (balance 90 after probes), two memos and a payment;
+two probe memos on run 2's invoice
+(its balance is 234 after them). Run 5's payment still held 99
+unapplied after its run; the next Infinitech post (run 7)
 absorbed it, as the baseline of that run shows. The same file run at the
 default `--concurrency 4` was refused before any write (and `cli plan`
 warned).
@@ -492,7 +493,7 @@ unapply` (todo 490) is built on it.
   balances, and posting the account's next invoice applied both to it (the
   same rule as above): that run's credit and payment steps found no open
   balance and wrote nothing. `cli verify` on that invoice with the reversed
-  payment (run DEMO-20261126T040031Z) passed: the payment's pair nets to 0, its
+  payment (one run) passed: the payment's pair nets to 0, its
   new Applied row on the next invoice is 445.50, and `NetApplied` 445.50,
   `Balance` 0.
 - Header-level unapply: [Header Level](#header-level). Not measured: reapplying with the explicit apply action after an
@@ -500,7 +501,7 @@ unapply` (todo 490) is built on it.
   application](#rule-based-application)), voiding a credit
   memo.
 - **Either order.** Unapplying the credit while the payment stays applied
-  (`--only credit`, run DEMO-20261126T041707Z) left invoice and line `Balance`
+  (`--only credit`, one run) left invoice and line `Balance`
   49.50 = 495.00 − 445.50 with the payment untouched; the payment's unapply
   after it restored 495.00, as in the first order.
 
@@ -542,8 +543,8 @@ Each then called:
   `CreditMemoLineInvoiceLine`, `Type` Applied, `UnappliedStatus` No; the
   invoice's `SettlementLevel` became InvoiceLine. Probe 5 ran through an
   earlier `cli apply-rules` that read rows by payment and memo Id. The current
-  one, which reads every row on the account, ran end to end at 07:38Z: run
-  DEMO-20261126T073706Z through `quote-to-cash`, `unapply`, then `apply-rules`
+  one, which reads every row on the account, ran end to end at 07:38Z [Measured: 2026-11-26, 264, scratch org, Line Level]:
+  one run through `quote-to-cash`, `unapply`, then `apply-rules`
   listed both new rows (the 445.50 payment and 49.50 credit, both on DOC-35,
   posted that day with 495.00 open before the call, as its verify line shows:
   0.0 = 495.0 - 49.5 - 445.5; not on the run's own DOC-37, also posted that day
