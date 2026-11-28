@@ -115,8 +115,9 @@ and similar. Discover with
 
 ## Plan cache after a deploy
 
-After deploying a procedure, the plan version must be deactivated for the deploy and reactivated afterwards
-[Repo: .cursor/skills/pricing-wiring/SKILL.md]; then refresh the decision tables. Only whether a plan cache also
+After deploying a procedure: deactivate the plan version, deploy with `cci task run deploy_expression_sets` (or
+`activate_and_deploy_expression_sets`), which handles the expression-set version and the `__LOOKUPID_*__` placeholders, then
+reactivate the plan version [Repo: .cursor/skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml]; then refresh the decision tables. Only whether a plan cache also
 exists is open. The full recipe is in
 [`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
 Wiring order: [`../../pricing-wiring/SKILL.md`](../../pricing-wiring/SKILL.md).

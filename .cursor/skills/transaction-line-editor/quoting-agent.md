@@ -35,7 +35,7 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
 | Update Quote Details, Update Quote Line Item Details | Field edits on header or line | `quotingAI__updateQuoteDetails`, `quotingAI__updateQuoteLineItemDetails` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 | Query Quote Line Items (Beta) | Reads lines | `quotingAI__queryQuoteLineRecords` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 | Get Product Selling Model for Products | Resolves the default selling model | `quotingAI__getProdtSellModelForPrdct` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
-| Create Amendment Quote, Create Renewal Quote, Get Account Assets | Lifecycle quotes from assets (Help lists these among the Quote Management subagent's actions; the shipped bundle moves them to a separate `QuoteLifecycleManagement` subagent [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent]) | `quotingAI__createAmendmentQuote`, `quotingAI__createRenewalQuote`, `quotingAI__getAccountAssets` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Create Amendment Quote, Create Renewal Quote, Get Account Assets | Lifecycle quotes from assets (Help lists these among the Quote Management subagent's actions [Help: ind.rev_agent_qocal_topic_quote_management]; the shipped bundle moves them to a separate `QuoteLifecycleManagement` subagent [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent]) | `quotingAI__createAmendmentQuote`, `quotingAI__createRenewalQuote`, `quotingAI__getAccountAssets` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 
 The Help list adds platform actions (Get Record Details, Identify Record by Name, Identify Object by Name, Query
 Records, Summarize Record, Update Record) [Help: ind.rev_agent_qocal_topic_quote_management]. The shipped bundle never
@@ -67,7 +67,7 @@ Two ways to reach Place Sales Transaction (PST) from an agent, with one rule bet
   [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. Its input that Help labels Catalog Rates Preferences (described as how the quote or order is priced) takes Force, Skip or System;
   the default is System [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. The label looks swapped with the next
   input, Configuration Method, which Help describes as fetching rate card entries (Fetch or Skip)
-  [Open: set the input in an Agentforce Quoting flow and read which behaviour changes].
+  [Open: set the input to Skip in an Agentforce Quoting flow and place a line; if `NetUnitPrice` and `TotalPrice` stay null the input skips pricing, if only rate-card entries are missing it skips catalog rates].
 - **A custom Apex invocable over `RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graphRequest,
   pricingPreferenceEnum, configurationExecutionEnum, configuratorOptions, contextId)`**; further overloads add catalog
   rates, tax preference, persist preference and group ramp action [Dev guide: apex-class-revsalestrxn-placesalestransactionexecutor].
@@ -100,7 +100,7 @@ an existing flow through `Invocable.Action.createCustomAction('flow', name)` and
 
 - Ask the agent for the 10-line request in section 3 and the eleventh-line case; record both outcomes in the Open tag.
 - After a custom action, query the quote: `SELECT ValidationResult, CalculationStatus FROM Quote WHERE Id = '<quote id>'`.
-  A Skip call leaving the quote needing a Force reprice before an order is [Open: the Skip
-  measurement was on direct orders; settle by placing a quote with `pricingPref` Skip, then reading `ValidationResult`
-  and the line totals]
+  The Skip measurement was on direct orders, not quotes [Measured: 2026-11-28, 264, scratch]. Whether a Skip call leaves the
+  quote needing a Force reprice before an order is [Open: place a quote with `pricingPref` Skip and read `ValidationResult`
+  and the line totals; `TransactionIncomplete` or null totals mean a Force reprice is needed, `Complete` with totals means not]
   (see `pricing-procedures/pricing-preference-and-plan-cache.md`).

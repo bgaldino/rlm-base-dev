@@ -47,14 +47,19 @@ hash [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments
 
 ## When an adjustment does not apply
 
-If the record looks right and the table is Fresh, suspect a hash mismatch. Compare the hash the Operations Console shows
-with the stored `AttributeAdjConditionsHash` on the rule's `AttributeBasedAdjustment` records [Open: confirm which object carries the hash the Help compares, by describing `AttributeBasedAdjRuleCondition` and `AttributeBasedAdjustment` for the field]; if they differ, open any affected condition and save it unchanged, which regenerates
-the parent hash, then price again [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments].
+If the record looks right and the table is Fresh, suspect a hash mismatch. Help says to compare the hash the Operations Console
+shows with the hash value of the Attribute Adjustment Conditions record
+[Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]; this repo stores `AttributeAdjConditionsHash` on the
+rule's `AttributeBasedAdjustment` records [Repo: datasets/sfdmu/qb/en-US/qb-pricing/README.md]. [Open: describe
+`AttributeAdjustmentCondition` and `AttributeBasedAdjustment` for a hash field, query each with the Console value, and read which
+record's value matches: a match on the adjustment means the repo location is the one to compare; a match only on the condition means
+the Help location is.] If they differ, open any affected condition and save it unchanged, which regenerates the parent hash, then price
+again [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments].
 On a 264 org built from main the shipped plan's stored `AttributeAdjConditionsHash` for a rule is the same on every currency row of that rule, and a rerun that
-leaves the conditions intact leaves it unchanged [Measured: 2026-11-28, 264, scratch]. The qb-pricing CSV has no hash
-column: 264 derives the field [Repo: datasets/sfdmu/qb/en-US/qb-pricing/README.md].
+leaves the conditions intact leaves it unchanged [Measured: 2026-11-28, 264, scratch]. The qb-pricing adjustment CSV has no hash
+column [Repo: datasets/sfdmu/qb/en-US/qb-pricing/AttributeBasedAdjustment.csv], so 264 derives the field [inferred].
 Other causes: a numeric value without a decimal, an inherited or Boolean-picklist attribute, a
-date outside the effective range, a stale table (`price-adjustment-schedules.md`, Troubleshooting).
+date outside the effective range, a stale table (decimal rule: [Help: ind.pricing_attribute_based_pricing_limits]; others: `price-adjustment-schedules.md`, Troubleshooting).
 
 [Open: whether a load that follows the order but splits one rule's conditions over several batches always yields a
 hash mismatch, and whether a single-row condition edit after the load is enough to repair a whole rule. Settle on a

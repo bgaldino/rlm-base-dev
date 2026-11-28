@@ -30,12 +30,12 @@ the orchestration status empty would have the same effect [inferred].
 ## Check it
 
 ```bash
-sf data query -o <sf_alias> -q "SELECT ApiName, Label, ProcessType, TriggerType, IsActive FROM FlowDefinitionView WHERE IsActive = true AND TriggerType = 'RecordAfterSave' AND Label LIKE '%Billing Schedule%'"
-sf data query -o <sf_alias> -q "SELECT COUNT(Id) FROM BillingSchedule WHERE ReferenceEntityId = '<order id>'"
+sf data query -o <sf_alias> -q "SELECT ApiName, Label, ProcessType, TriggerType, IsActive FROM FlowDefinitionView WHERE IsActive = true AND TriggerType = 'RecordAfterSave'"
+sf data query -o <sf_alias> -q "SELECT COUNT(Id) FROM BillingSchedule WHERE ReferenceEntityId = '<order id>' AND Status = 'ReadyForInvoicing'"
 ```
 
-The first query should return one row (a cloned Custom flow shows here too, so two rows mean duplicate schedules).
-The second returns one schedule per order item in `ReadyForInvoicing`
+The first query lists every active record-after-save flow, with no label filter because a clone may be renamed with only "Custom"; read the rows that run on Order and are billing-schedule flows: one row is expected, and a cloned Custom flow shows here too, so two rows mean duplicate schedules. `FlowDefinitionView.TriggerType` is used nowhere else in this repo [Open: confirm on an org that the query runs; an invalid-field error means drop the filter and list active flows by `ApiName`].
+The second returns one schedule per order item, here limited to `ReadyForInvoicing`
 [Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md] once the flow's asynchronous after-commit path has
 finished, so a count taken right after activation can read zero on a healthy order: wait and query again
 [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].

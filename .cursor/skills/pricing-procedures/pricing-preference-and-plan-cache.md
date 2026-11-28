@@ -15,9 +15,11 @@ snapshot for this release, so none of that is stated here; only its existence is
 
 Recipe after deploying or editing a procedure that an active plan version runs:
 
-1. Deactivate the `ProcedurePlanDefinitionVersion` (`IsActive = false`), deploy, then set `IsActive = true` again; the
-   deploy needs the version inactive, and without it fails with a generic "unexpected error"
-   [Repo: .cursor/skills/pricing-wiring/SKILL.md].
+1. Deactivate the `ProcedurePlanDefinitionVersion` (`IsActive = false`), deploy with `cci task run deploy_expression_sets` (or
+   `activate_and_deploy_expression_sets`), then set `IsActive = true` again. The deploy needs the plan version inactive, and without it
+   fails with a generic "unexpected error"; the expression-set version gate (`deactivate_expression_sets`) is a second gate, and the
+   task also substitutes the `__LOOKUPID_*__` placeholders a raw deploy of a shipped procedure fails on
+   [Repo: .cursor/skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml].
 2. Refresh the decision tables the procedure reads after the activation rather than before, so the refreshed lookups
    are read by the plan version that is live [inferred]. (The decision-tables timing rule concerns source data, not
    plan activation: `../decision-tables/SKILL.md`.)
@@ -33,10 +35,11 @@ Activating the shipped plan version and forcing a reprice changed nothing visibl
 pricing procedure as the default (21 waterfall elements before and after, counted on the pricing run made for that
 comparison) [Measured: 2026-11-28, 264, scratch], so that comparison cannot tell a cached plan from a fresh one.
 
-[Open: whether a plan cache exists and whether reactivating the plan version evicts it. Give the plan a procedure whose
-output differs (a step that sets a visible value), price a quote line, deactivate the plan version, deploy a visible
-change to that step, price again before reactivating and record whether the old result persists, then reactivate and
-price again.]
+[Open: whether a plan cache exists and whether cycling the plan version evicts it. (1) Give the plan a procedure whose output
+differs (a step that sets a visible value) and price a quote line with the plan version active as the baseline. (2) Deactivate the plan
+version, deploy a visible change to that step, reactivate. (3) Price once with Force: the new value means no cache survived the cycle; the
+old value means a cache survived it. (4) To test eviction separately, change only data the procedure reads (a decision-table row, then a
+refresh) without cycling the plan, and price with Force: the old value means data changes do not evict it.]
 
 A related cache is documented for a pricing procedure with parallel execution on: custom tag mappings are cached when
 the procedure is activated, so deactivate and reactivate the procedure after modifying a custom tag mapping in a rule library version
@@ -64,8 +67,7 @@ they take the same three values: `Force`, `Skip` and `System`.
   separate type with the same three values [Dev guide: apex-enum-commerceorders-pricingpreferenceenum]. The Help label
   looks swapped: the next input, Configuration Method (Fetch or Skip), is described as fetching rate card entries, and
   the executor has a separate catalog-rates enum, since its execute overload adds `catalogRatesPreferenceEnum`
-  [Dev guide: apex-class-revsalestrxn-placesalestransactionexecutor] [Open: set the input in an Agentforce Quoting flow and read which
-  behaviour changes].
+  [Dev guide: apex-class-revsalestrxn-placesalestransactionexecutor] [Open: set the input to Skip in an Agentforce Quoting flow and place a line; if `NetUnitPrice` and `TotalPrice` stay null the input skips pricing, if only rate-card entries are missing it skips catalog rates].
 - **On the transaction type.** `TransactionProcessingType.PricingPreference` (Tooling API, API version 65.0 and later;
   `TaxPreference` Skip, also 65.0 and later, and `RatingPreference` Fetch, 66.0 and later and only when Rate Management
   is enabled, sit beside it) sets the default for a type, for example
@@ -77,7 +79,7 @@ they take the same three values: `Force`, `Skip` and `System`.
   place call failed with `FIELD_INTEGRITY_EXCEPTION` ("Order Products must have a unit price or total product amount")
   [Measured: 2026-11-28, 264, scratch]. The `TransactionProcessingType` default was not measured, only the call
   parameter [Open: set `PricingPreference` Skip on a transaction type, place an order under it and read
-  `OrderItem.EndDate`]. When an order must be repriced after the fact, send one Force call [inferred].
+  `OrderItem.EndDate`: null means the type default skips pricing, populated means it does not]. When an order must be repriced after the fact, send one Force call [inferred].
 - **Force clears an incomplete flag.** After Create Contract From Quote, `Quote.ValidationResult` is
   `TransactionIncomplete`, and one Force reprice (Place Sales Transaction, `pricingPref` Force,
   `configurationMethod` Skip) clears it. A reprice request needs the Quote record in its graph (a graph with only a
@@ -91,8 +93,8 @@ they take the same three values: `Force`, `Skip` and `System`.
 
 ## 3. Reading a saved line's waterfall
 
-The waterfall stored for a priced line may not be reachable by SOQL or a report; no queryable object was found
-[Open: describe the org for a waterfall object and query it]. Three surfaces read it:
+The waterfall stored for a priced line may not be reachable by SOQL or a report; no queryable object was found in this repo's searches of the Help and developer-guide snapshots [inferred]
+[Open: run `sf sobject list -o <sf_alias> | rg -i waterfall` and describe each hit; a queryable object with line-level rows means SOQL works, no hit means the API is the only read]. Three surfaces read it:
 
 - **API.** Split `QuoteLineItem.PriceWaterfallIdentifier` at the last colon and call
   `GET /connect/core-pricing/waterfall/<ref>/<executionId>` (the record id of the line, or an execution key, returns an

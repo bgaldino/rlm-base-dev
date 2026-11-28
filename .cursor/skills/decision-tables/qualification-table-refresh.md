@@ -46,6 +46,8 @@ Measured on a 264 org built from main: creating a `ProductQualification` record 
 Stale and left `RLM_ProductCategoryQualification` Fresh; the refresh above queued one table and the freshness check
 then read Fresh [Measured: 2026-11-28, 264, scratch]. Freshness is the later of `LastSyncDate` and `LastIncrementalSyncDate` [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. The table you edited must not read Stale after step 4.
 
-[Open: Sync Pricing Data refreshing the qualification tables is stated by the Help example but the repo's table lists
-put them outside its 13 tables, and the refresh measured above did not use it. Settle on a fresh 264 org: edit a qualification rule, run Sync Pricing Data, and read
-whether the two qualification tables moved from Stale to Fresh.]
+The Help example states that Sync Pricing Data refreshes the qualification tables [Help: ind.product_catalog_qual_rules_example].
+The repo's table lists put them outside its 13 tables [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md], and the refresh
+measured above did not use Sync Pricing Data [Measured: 2026-11-28, 264, scratch].
+[Open: on a fresh 264 org edit a qualification rule, run Sync Pricing Data and read the two qualification tables; Fresh means Help is
+right, still Stale means the repo list is.]

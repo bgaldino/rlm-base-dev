@@ -148,7 +148,7 @@ Pattern:
    `RLM_Discount_Rate__c`) that the step maps to a procedure variable, and a later element or formula uses that
    variable. `LookupPartnerProgramDiscount` maps the column to `PartnerDiscountPercent`;
    `LookupDistributorProgramDiscount` maps the same column to `RLM_Transient_Distributor_Discount_Percent__c`
-   [Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml]. The table's adjustment columns are what the matrix reads; the extra column is just another output.
+   [Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml]. The table's adjustment columns are what the matrix reads; the extra column is just another output [inferred].
 3. **Refresh the table** after loading rows and confirm Fresh before pricing
    (`../../decision-tables/SKILL.md`).
 
@@ -156,12 +156,12 @@ Use it when the price must stay as the earlier steps left it but a downstream st
 keyed on the same attributes the matrix matches on.
 
 **List Price-type variant.** A lookup for a value that is the price itself (a cost, a contract or program price) is
-the List Price element, not a zero-adjustment matrix: see the cost-book use in
+the List Price element, not a zero-adjustment matrix [inferred]: see the cost-book use in
 [cost-books.md](../../pricing-setup/cost-books.md) and [list-price.md](./list-price.md). The recipe mapping that binds a table to a procedure step has a pricing component type
 (`PricingRecipeTableMapping.PricingComponentType`). The shipped PRM mapping file binds `RLM_CostBookEntries` under
 `pricingComponentType` `ListPrice` and `RLM_Channel_Program_Level_Partner` under `PriceAdjustmentMatrix`, so a table
 read by a matrix step carries the matrix type and a price-valued table carries the list price type
-[Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json].
+[Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json] [inferred].
 
 The matrix route to a term discount applied nothing when built live: see the Open note in
 [commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).
