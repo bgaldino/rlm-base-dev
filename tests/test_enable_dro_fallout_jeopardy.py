@@ -93,6 +93,7 @@ class EnableTests(unittest.TestCase):
         with self.assertRaises(Exception) as cm:
             self.run_task([[]] + [draft] * 20)
         msg = str(cm.exception)
+        self.assertIn("succeeded", msg)
         self.assertIn(f"{FALLOUT} (Draft)", msg)
         self.assertIn(f"{JEOPARDY} (Draft)", msg)
 
@@ -192,6 +193,7 @@ class RequestTests(unittest.TestCase):
         task, puts, error = self._put_drops(ConnectionError("Connection aborted."), lambda a: [[]] * 30)
         self.assertEqual(len(puts), 1)
         self.assertIn("not Active within", str(error))
+        self.assertIn("got no answer", str(error))
         self.assertIn(FALLOUT, str(error))
 
 

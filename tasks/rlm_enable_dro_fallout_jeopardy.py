@@ -32,7 +32,8 @@ except ImportError:  # pragma: no cover - offline test environment
     CommandException = Exception
     TaskOptionsError = Exception
 
-# Same connection policy as RefreshDecisionTable._make_request: 120 s timeout, 3 attempts.
+# Same connection policy as RefreshDecisionTable._make_request: 120 s timeout; GETs try 3 times,
+# the PUT once (see _request).
 CONNECTION_ATTEMPTS = 3
 REQUEST_TIMEOUT = 120
 
