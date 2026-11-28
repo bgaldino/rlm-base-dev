@@ -261,6 +261,49 @@ create had no answer (look for the printed tag first) or the verify could not
 report. It writes no manifest. Measurements:
 `docs/contracts-billing-settlement.md` → *Refunds without a gateway*.
 
+### Run an invoice scheduler now for one account (writes records)
+
+```bash
+python -m scripts.txn_data_harness.cli invoice-run --org <sf-alias> --account "<account-name>"
+python -m scripts.txn_data_harness.cli invoice-run --org <sf-alias> --account <accountId> --target-date 2027-01-01 --post
+```
+
+Prints a `CANDIDATE:` line per billing schedule of the account that is ready for
+invoicing, due by the target date (default: today) and has a period amount above
+0, and writes nothing when there is none. Otherwise creates an Active, Once
+invoice scheduler that starts now (on the next minute), filtered to the account,
+named `TDH IR-<time>`, making Draft invoices (`--post`: Posted); waits for its
+invoice batch run (`--timeout`, default 300 s); prints `SCHEDULER:`, `RUN:` and
+one `INVOICE:` line per invoice; and checks the run (Completed, no failures,
+counts equal to the invoices, every invoice the account's and in the asked
+status). Posted invoices then get the `verify` checks. Schedulers can't be
+deleted: each call that gets past the candidates leaves one (Inactive after its
+run). Exit 0 when all passed (a run that invoiced nothing included), 1 when the
+run was not done in time or a check failed, 2 when nothing was written, the
+create had no answer (look for the printed name first) or the verify could not
+report. It writes no manifest. Measurements:
+`docs/contracts-billing-settlement.md` → *Invoice scheduler runs*.
+
+### Give an invoice a payment schedule (writes records)
+
+```bash
+python -m scripts.txn_data_harness.cli payment-schedule --org <sf-alias> --invoice <invoiceId>
+python -m scripts.txn_data_harness.cli payment-schedule --org <sf-alias> --invoice <invoiceId> --amount 500 --date 2026-12-28
+```
+
+For a Posted invoice: when it already has a Draft or Open payment schedule (with
+automatic creation on, posting makes one), prints `EXISTING:` and checks it,
+writing nothing (the platform refuses a second). Otherwise inserts a Draft
+`PaymentSchedule` for `--amount` (default: the open balance) and one Draft
+`PaymentScheduleItem` on `--date` (default: the due date), tagged `PS-<time>` in
+`Comments`, then runs the `payment_schedule` check. The item stays Draft: Ready
+for Processing needs a saved payment method, which needs a payment gateway, so the
+harness runs no payment batch. Exit 0 when the check passed, 1 when the item
+create failed (the schedule is named) or the check failed or skipped, 2 when
+nothing was written, the create had no answer (look for the printed tag first)
+or the verify could not report. Measurements:
+`docs/contracts-billing-settlement.md` → *Payment schedules*.
+
 ### Verify billing (read-only)
 
 ```bash
@@ -295,7 +338,10 @@ characters. A manifest's payment ids are read when it has them (the
 through the invoices' application rows, or passed with `--payment-ids`;
 credit memos likewise, or with `--credit-memo-ids` (each memo's rows on any
 invoice are read for its check); refunds through the refund rows on those
-payments and memos.
+payments and memos. `--payment-schedule-ids` adds the `payment_schedule` check
+on those schedules (rollups against their items; Draft, Open or Canceled
+schedules with Draft or Canceled items that name no payment; anything else
+skips); schedules are read only when asked for.
 `--latest` checks only the newest manifest: after a batch of several
 scenarios, pass each manifest (`--manifest` repeats) or the ids. Balance checks run only on records
 inside one allow-list of measured cases (Line Level and Header Level; the

@@ -2306,6 +2306,160 @@ def apply_refund_to_memo_line(client: SfRestClient, refund_id: str, line_id: str
     return result["id"]
 
 
+# Invoice scheduler runs and payment schedules (todo 523). Measured 2026-11-28
+# (264, Line Level): see contracts-billing-settlement.md -> Invoice scheduler runs
+# and Payment schedules. A scheduler can't be deleted, so the harness creates one
+# only for an account that has a billing schedule to invoice. Every write is sent
+# once (no transport retry).
+
+INVOICE_RUN_DONE = ("Completed", "Failed", "Stopped", "Canceled")
+
+
+def invoice_run_candidates(client: SfRestClient, account_id: str,
+                           target_date: str) -> list[dict]:
+    """The account's billing schedules a run up to ``target_date`` may invoice.
+
+    Ready for invoicing, a next billing date on or before the target date, and a
+    period amount above 0 (a run skipped the 0 ones, measured). A run also skips a
+    schedule whose period a Draft invoice already holds (measured), so this is the
+    most it can invoice.
+    """
+    return client.query(
+        "SELECT Id, BillingScheduleNumber, NextBillingDate, BillingPeriodAmount "
+        f"FROM BillingSchedule WHERE BillingAccountId = '{account_id}' "
+        f"AND Status = 'ReadyForInvoicing' AND NextBillingDate <= {target_date} "
+        "AND BillingPeriodAmount > 0 ORDER BY BillingScheduleNumber"
+    )
+
+
+def start_invoice_run(client: SfRestClient, name: str, account_id: str, target_date: str,
+                      invoice_date: str, posted: bool) -> str:
+    """Create an Active, Once invoice scheduler that starts now, for one account.
+
+    The only filter is ``BillingSchedule.BillingAccount`` equal to the account. The
+    platform sets the start to the next minute in the user's time zone; the
+    scheduler goes Inactive after its run. Return the BillingBatchScheduler id.
+    """
+    from .auth import SfApiError
+
+    body = {
+        "schedulerName": name,
+        "status": "Active",
+        "invoiceStatus": "Posted" if posted else "Draft",
+        "frequencyCadence": "Once",
+        "frequencyCadenceOptions": {"shouldStartRunImmediately": True},
+        "targetDate": target_date,
+        "invoiceDate": invoice_date,
+        "filterCriteria": [{
+            "objectName": "BillingSchedule", "fieldName": "BillingAccount",
+            "operation": "Equals", "value": account_id, "criteriaSequence": 1,
+        }],
+    }
+    try:
+        result = client.post(
+            f"/services/data/v{client.api_version}/commerce/invoicing/invoice-schedulers",
+            body, retry=False)
+    except SfApiError as exc:
+        if not is_api_refusal(exc):
+            raise
+        raise SettlementError("invoice-run", f"scheduler create refused: {exc.detail}") from exc
+    scheduler = result.get("billingBatchScheduler") if isinstance(result, dict) else None
+    if not isinstance(scheduler, dict) or not scheduler.get("id"):
+        raise SettlementError("invoice-run", f"scheduler create answered "
+                              f"{describe_response(result)}")
+    return scheduler["id"]
+
+
+def wait_invoice_run(client: SfRestClient, scheduler_id: str, timeout: int = 300) -> dict:
+    """Poll the scheduler's InvoiceBatchRun until it is done; return it.
+
+    The run appears when it starts (measured within about a minute) and was
+    Completed within seconds. A run not done in time raises.
+    """
+    soql = ("SELECT Id, Status, StatusSubtype, TotalFilteredBillingSchedules, "
+            "TotalBillingSchedulesFailed, TotalInvoicesGenerated, TotalInvoicesFailed, "
+            "TotalPostedInvoices, TotalDraftInvoices FROM InvoiceBatchRun "
+            f"WHERE BillingBatchSchedulerId = '{scheduler_id}' ORDER BY CreatedDate")
+    deadline = time.monotonic() + timeout
+    run = None
+    while True:
+        rows = client.query(soql)
+        run = rows[-1] if rows else None
+        if run is not None and run.get("Status") in INVOICE_RUN_DONE:
+            return run
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(_POLL_INTERVAL)
+    seen = f"run {run['Id']} {run.get('Status')}" if run else "no run yet"
+    raise SettlementError("invoice-run", f"the run was not done within {timeout}s ({seen})",
+                          record_id=scheduler_id)
+
+
+def read_run_invoices(client: SfRestClient, run_id: str) -> list[dict]:
+    """The invoices an invoice batch run made, in Id order."""
+    return client.query(
+        "SELECT Id, Status, BillingAccountId, TotalAmountWithTax, Balance FROM Invoice "
+        f"WHERE InvoiceBatchRunId = '{run_id}' ORDER BY Id"
+    )
+
+
+def read_invoice_payment_schedules(client: SfRestClient, invoice: dict) -> list[dict]:
+    """The invoice's Draft or Open payment schedules: the one it names
+    (``PaymentScheduleId``, the automatic schedule) or one whose
+    ``ReferenceEntityId`` is the invoice (a hand-made schedule)."""
+    named = invoice.get("PaymentScheduleId")
+    where = f"ReferenceEntityId = '{invoice['Id']}'"
+    if named:
+        where = f"(Id = '{named}' OR {where})"
+    return client.query(
+        "SELECT Id, Status, TotalRequestedAmount FROM PaymentSchedule "
+        f"WHERE {where} AND Status IN ('Draft', 'Open') ORDER BY Id"
+    )
+
+
+def create_payment_schedule(client: SfRestClient, invoice_id: str, account_id: str,
+                            amount: float, tag: str, currency: Optional[str] = None) -> str:
+    """Insert a Draft PaymentSchedule for the invoice; return its id.
+
+    Refused (measured) when the invoice already has a Draft or Open schedule, or for
+    more than the invoice balance.
+    """
+    body: dict[str, Any] = {
+        "ReferenceEntityId": invoice_id, "TotalRequestedAmount": amount, "Status": "Draft",
+        "DefaultPaymentAccountId": account_id,
+        "Comments": f"Transaction Data Harness payment schedule ({tag})",
+    }
+    if currency:
+        body["CurrencyIsoCode"] = currency
+    result = client.post(_sobject_path(client, "PaymentSchedule"), body, retry=False)
+    if not isinstance(result, dict) or not result.get("success") or not result.get("id"):
+        raise SettlementError("payment-schedule", f"payment schedule create answered "
+                              f"{describe_response(result)}", record_id=invoice_id)
+    return result["id"]
+
+
+def create_payment_schedule_item(client: SfRestClient, schedule_id: str, amount: float,
+                                 target_date: str, tag: str,
+                                 currency: Optional[str] = None) -> str:
+    """Insert one Draft PaymentScheduleItem; return its id.
+
+    It stays Draft: Ready for Processing needs an Open schedule and a saved payment
+    method, which needs a payment gateway (measured).
+    """
+    body: dict[str, Any] = {
+        "PaymentScheduleId": schedule_id, "RequestedAmount": amount,
+        "TargetPaymentProcessingDate": target_date, "Status": "Draft",
+        "Comments": f"Transaction Data Harness payment schedule item ({tag})",
+    }
+    if currency:
+        body["CurrencyIsoCode"] = currency
+    result = client.post(_sobject_path(client, "PaymentScheduleItem"), body, retry=False)
+    if not isinstance(result, dict) or not result.get("success") or not result.get("id"):
+        raise SettlementError("payment-schedule", f"payment schedule item create answered "
+                              f"{describe_response(result)}", record_id=schedule_id)
+    return result["id"]
+
+
 def build_payment_record(
     account_id: str,
     amount: float,

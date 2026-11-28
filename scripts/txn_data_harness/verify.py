@@ -50,6 +50,15 @@ Checks (formulas are documented in
     the net of the memo's rows on the invoice are equal (todo 521). The write-off memo's
     rows count in ``NetCreditsApplied``, so the balance formulas above are unchanged.
     Skipped at Header Level (not measured).
+``payment_schedule``
+    Only for the payment schedules asked for (``--payment-schedule-ids``; todo 523):
+    ``TotalPaymentScheduleItemAmount`` equals the net of its items' ``RequestedAmount``
+    (Canceled items out), ``TotalCanceledAmount`` the Canceled items' (null when none),
+    ``AvailableRequestedAmount = TotalRequestedAmount - TotalPaymentScheduleItemAmount``
+    and ``RemainingAmountToBeProcessed = TotalPaymentScheduleItemAmount -
+    TotalProcessedAmount``. Measured only for a schedule in Draft, Open or Canceled
+    whose items are Draft or Canceled and name no payment (no payment run ran: that
+    needs a payment gateway); anything else skips.
 
 The balance checks run only on what was measured (Line Level and Header Level, 264),
 defined once as an allow-list in ``_unmeasured_causes``:
@@ -94,7 +103,8 @@ The report counts the balance-check results that ran (``checked``) and were skip
 ``invoice_line_balance`` runs and one per invoice when it skips (or fails because no
 lines could be read, counted as checked), one per payment for ``payment_balance``,
 one per credit memo for ``credit_memo_balance``, one per written-off invoice for
-``invoice_write_off``, and one per refund for ``refund_balance``. Exit 0 means nothing
+``invoice_write_off``, one per refund for ``refund_balance``, and one per payment
+schedule for ``payment_schedule``. Exit 0 means nothing
 failed, which includes a run where every balance check skipped. Amounts compare exactly as Decimals; ids may be 15
 or 18 characters and are normalized to 18 before querying; an 18-character id's
 case is restored from its suffix, as Salesforce does.
@@ -126,6 +136,7 @@ CHECK_NAMES = (
     "credit_memo_balance",
     "invoice_write_off",
     "refund_balance",
+    "payment_schedule",
 )
 
 LEVELS = ("line", "header")
@@ -169,8 +180,19 @@ CREDIT_MEMO_LINE_FIELDS = ("Id", "CreditMemoId")
 CREDIT_MEMO_FIELDS = ("Id", "Status", "TotalAmountWithTax", "NetCreditsApplied", "Balance",
                       "NetRefundsApplied", "SourceAction", "ReferenceEntityId")
 REFUND_FIELDS = ("Id", "Status", "Type", "Amount", "NetApplied", "Balance")
+PAYMENT_SCHEDULE_FIELDS = ("Id", "Status", "TotalRequestedAmount",
+                           "TotalPaymentScheduleItemAmount", "TotalCanceledAmount",
+                           "AvailableRequestedAmount", "TotalProcessedAmount",
+                           "RemainingAmountToBeProcessed")
+PAYMENT_SCHEDULE_ITEM_FIELDS = ("Id", "PaymentScheduleId", "Status", "RequestedAmount",
+                                "PaymentId")
 BALANCE_CHECKS = ("invoice_balance", "invoice_line_balance", "payment_balance",
-                  "credit_memo_balance", "invoice_write_off", "refund_balance")
+                  "credit_memo_balance", "invoice_write_off", "refund_balance",
+                  "payment_schedule")
+# Payment schedules (todo 523): the statuses measured without a payment run.
+_CHECKED_SCHEDULE_STATUSES = ("Draft", "Open", "Canceled")
+_CHECKED_SCHEDULE_ITEM_STATUSES = ("Draft", "Canceled")
+_CANCELED_SCHEDULE_ITEM_STATUS = "Canceled"
 # Payment fields whose effect on Balance has not been measured.
 _UNMEASURED_PAYMENT_FIELDS = ("NetPaymentCreditApplied",)
 
@@ -382,7 +404,8 @@ def _merge(rows: list[dict], more: list[dict]) -> list[dict]:
 
 def fetch_records(client, invoice_ids: list[str],
                   payment_ids: Optional[list[str]] = None,
-                  credit_memo_ids: Optional[list[str]] = None) -> dict[str, list[dict]]:
+                  credit_memo_ids: Optional[list[str]] = None,
+                  payment_schedule_ids: Optional[list[str]] = None) -> dict[str, list[dict]]:
     """Read everything the checks need, by id. SOQL reads only.
 
     Returns ``{object name: rows}`` for Invoice, InvoiceLine, Payment, CreditMemoLine,
@@ -394,13 +417,15 @@ def fetch_records(client, invoice_ids: list[str],
     for plus every memo applied to these invoices, with all of their lines and
     application rows, so ``NetCreditsApplied`` can be checked. Refunds: the refund
     rows on these payments and credit memos (lines), the refunds they name, and every
-    row of those refunds.
+    row of those refunds. Payment schedules (todo 523): only the ones asked for, with
+    their items.
     """
     invoice_ids = _check_ids(invoice_ids, "invoice id")
     payment_ids = _check_ids(payment_ids or [], "payment id")
     asked_memos = _check_ids(credit_memo_ids or [], "credit memo id")
-    if not invoice_ids and not payment_ids and not asked_memos:
-        raise VerifyError("no invoice, payment or credit memo ids to verify")
+    schedule_ids = _check_ids(payment_schedule_ids or [], "payment schedule id")
+    if not invoice_ids and not payment_ids and not asked_memos and not schedule_ids:
+        raise VerifyError("no invoice, payment, credit memo or payment schedule ids to verify")
 
     records: dict[str, list[dict]] = {}
     invoices = _query_in(client, "Invoice", INVOICE_FIELDS, "Id", invoice_ids)
@@ -483,6 +508,18 @@ def fetch_records(client, invoice_ids: list[str],
         for obj in REFUND_OBJECTS:
             more = _query_in(client, obj.name, obj.fields, "RefundId", refund_ids)
             records[obj.name] = _merge(records[obj.name], more)
+
+    # Payment schedules (todo 523): the ones asked for and all of their items.
+    schedules = (_query_in(client, "PaymentSchedule", PAYMENT_SCHEDULE_FIELDS, "Id",
+                           schedule_ids) if schedule_ids else [])
+    missing = sorted(set(schedule_ids) - {r["Id"] for r in schedules})
+    if missing:
+        raise VerifyError(f"payment schedule ids not found or not readable: "
+                          f"{', '.join(missing)}")
+    records["PaymentSchedule"] = schedules
+    records["PaymentScheduleItem"] = (
+        _query_in(client, "PaymentScheduleItem", PAYMENT_SCHEDULE_ITEM_FIELDS,
+                  "PaymentScheduleId", schedule_ids) if schedule_ids else [])
     return records
 
 
@@ -1202,6 +1239,76 @@ def _check_write_off(idx: _Index, causes: dict[str, str]) -> list[dict]:
     return out
 
 
+def _schedule_cause(schedule: dict, items: list[dict]) -> Optional[str]:
+    """Why a payment schedule is unmeasured, or None (todo 523)."""
+    status = schedule.get("Status") or "null"
+    if status not in _CHECKED_SCHEDULE_STATUSES:
+        return (f"Status {status}; only {', '.join(_CHECKED_SCHEDULE_STATUSES)} payment "
+                "schedules are measured (a payment run needs a payment gateway)")
+    for item in items:
+        item_status = item.get("Status") or "null"
+        if item_status not in _CHECKED_SCHEDULE_ITEM_STATUSES:
+            return (f"item {item['Id']} Status {item_status}; only "
+                    f"{' and '.join(_CHECKED_SCHEDULE_ITEM_STATUSES)} items are measured")
+        if item.get("PaymentId"):
+            return (f"item {item['Id']} names payment {item['PaymentId']}; its effect on "
+                    "the schedule is not measured")
+    return None
+
+
+def _check_payment_schedules(records: dict[str, list[dict]]) -> list[dict]:
+    """One result per payment schedule asked for: its rollups against its items."""
+    items_by_schedule: dict[str, list[dict]] = {}
+    for item in records.get("PaymentScheduleItem", []):
+        items_by_schedule.setdefault(item.get("PaymentScheduleId"), []).append(item)
+    out = []
+    for schedule in records.get("PaymentSchedule", []):
+        sid = schedule["Id"]
+        items = items_by_schedule.get(sid, [])
+        cause = _schedule_cause(schedule, items)
+        if cause:
+            out.append(_result("payment_schedule", sid, "skip", cause))
+            continue
+        live = sum((_zero(i.get("RequestedAmount")) for i in items
+                    if i.get("Status") != _CANCELED_SCHEDULE_ITEM_STATUS), Decimal(0))
+        canceled = sum((_zero(i.get("RequestedAmount")) for i in items
+                        if i.get("Status") == _CANCELED_SCHEDULE_ITEM_STATUS), Decimal(0))
+        total = _dec(schedule.get("TotalRequestedAmount"))
+        item_amount = _zero(schedule.get("TotalPaymentScheduleItemAmount"))
+        canceled_amount = _zero(schedule.get("TotalCanceledAmount"))
+        available = _dec(schedule.get("AvailableRequestedAmount"))
+        remaining = _zero(schedule.get("RemainingAmountToBeProcessed"))
+        processed = _zero(schedule.get("TotalProcessedAmount"))
+        expected_available = None if total is None else total - item_amount
+        problems = []
+        if not _eq(item_amount, live):
+            problems.append(f"TotalPaymentScheduleItemAmount {_fmt(item_amount)} != items "
+                            f"{_fmt(live)}")
+        if not _eq(canceled_amount, canceled):
+            problems.append(f"TotalCanceledAmount {_fmt(canceled_amount)} != Canceled items "
+                            f"{_fmt(canceled)}")
+        if not _eq(available, expected_available):
+            problems.append(f"AvailableRequestedAmount {_fmt(available)} != "
+                            f"TotalRequestedAmount {_fmt(total)} - {_fmt(item_amount)} = "
+                            f"{_fmt(expected_available)}")
+        if not _eq(remaining, item_amount - processed):
+            problems.append(f"RemainingAmountToBeProcessed {_fmt(remaining)} != "
+                            f"{_fmt(item_amount)} - TotalProcessedAmount {_fmt(processed)}")
+        if total is not None and item_amount > total:
+            problems.append(f"items {_fmt(item_amount)} exceed TotalRequestedAmount "
+                            f"{_fmt(total)}")
+        status = schedule.get("Status")
+        if problems:
+            out.append(_result("payment_schedule", sid, "fail",
+                               f"Status {status}; " + "; ".join(problems)))
+        else:
+            out.append(_result("payment_schedule", sid, "pass",
+                               f"Status {status}; {len(items)} item(s); requested "
+                               f"{_fmt(total)}, in items {_fmt(item_amount)}, canceled "
+                               f"{_fmt(canceled_amount)}, to process {_fmt(remaining)}"))
+    return out
+
+
 def run_checks(records: dict[str, list[dict]], expect_level: str = "auto") -> dict:
     """Run every check on fetched (or recorded) rows. Pure: no org access."""
     if expect_level not in ("auto",) + LEVELS:
@@ -1220,6 +1327,7 @@ def run_checks(records: dict[str, list[dict]], expect_level: str = "auto") -> di
         + _check_memo_balance(records, idx, causes)
         + _check_write_off(idx, causes)
         + _check_refund_balance(records, idx, causes)
+        + _check_payment_schedules(records)
     )
     failed = sorted({r["check"] for r in results if r["status"] == "fail"},
                     key=CHECK_NAMES.index)
@@ -1234,6 +1342,7 @@ def run_checks(records: dict[str, list[dict]], expect_level: str = "auto") -> di
         "payment_ids": [r["Id"] for r in records.get("Payment", [])],
         "credit_memo_ids": [r["Id"] for r in records.get("CreditMemo", [])],
         "refund_ids": [r["Id"] for r in records.get("Refund", [])],
+        "payment_schedule_ids": [r["Id"] for r in records.get("PaymentSchedule", [])],
         "failed_checks": failed,
         "checks": results,
     }

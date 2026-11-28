@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -526,11 +526,15 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
-def _verify_ids(args: argparse.Namespace) -> tuple[list[str], list[str], list[str]]:
-    """Collect invoice, payment and credit memo ids from manifests and/or explicit flags."""
+def _verify_ids(args: argparse.Namespace) -> tuple[list[str], list[str], list[str],
+                                                  list[str]]:
+    """Collect invoice, payment, credit memo and payment schedule ids from manifests
+    and/or explicit flags."""
     invoice_ids = billing_verify.split_ids(args.invoice_ids, "--invoice-ids")
     payment_ids = billing_verify.split_ids(args.payment_ids, "--payment-ids")
     memo_ids = billing_verify.split_ids(args.credit_memo_ids, "--credit-memo-ids")
+    schedule_ids = billing_verify.split_ids(args.payment_schedule_ids,
+                                            "--payment-schedule-ids")
     paths = [resolve_manifest_path(m) for m in (args.manifest or [])]
     if args.latest:
         manifests = list_manifests()
@@ -544,19 +548,19 @@ def _verify_ids(args: argparse.Namespace) -> tuple[list[str], list[str], list[st
             empty.append(str(path))
         invoice_ids += [i for i in inv if i not in invoice_ids]
         payment_ids += [p for p in pay if p not in payment_ids]
-    if not invoice_ids and not payment_ids and not memo_ids:
+    if not invoice_ids and not payment_ids and not memo_ids and not schedule_ids:
         if empty:
             raise billing_verify.VerifyError(
                 f"manifest {', '.join(empty)} names no invoice or payment id; "
                 f"pass --invoice-ids instead"
             )
         raise billing_verify.VerifyError(
-            "verify needs --manifest, --latest, --invoice-ids, --payment-ids or "
-            "--credit-memo-ids"
+            "verify needs --manifest, --latest, --invoice-ids, --payment-ids, "
+            "--credit-memo-ids or --payment-schedule-ids"
         )
     for path in empty:
         print(f"WARNING: manifest {path} names no invoice or payment id", file=sys.stderr)
-    return invoice_ids, payment_ids, memo_ids
+    return invoice_ids, payment_ids, memo_ids, schedule_ids
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
@@ -567,11 +571,12 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     ``--json`` an error prints ``{"ok": false, "error": ...}`` on stdout too.
     """
     try:
-        invoice_ids, payment_ids, memo_ids = _verify_ids(args)
+        invoice_ids, payment_ids, memo_ids, schedule_ids = _verify_ids(args)
         client = SfRestClient.from_alias(
             args.org, api_version=args.api_version, transport=args.transport
         )
-        records = billing_verify.fetch_records(client, invoice_ids, payment_ids, memo_ids)
+        records = billing_verify.fetch_records(client, invoice_ids, payment_ids, memo_ids,
+                                               schedule_ids)
         report = billing_verify.run_checks(records, args.expect_level)
     except Exception as exc:  # noqa: BLE001 - read-only command: any error is exit 2
         # Exit 1 means a check failed, so no error may reach main() (which maps
@@ -1203,6 +1208,219 @@ def _cmd_refund(args: argparse.Namespace) -> int:
     return 0
 
 
+def _invoice_run_problems(run: dict, invoices: list[dict], account_id: str,
+                          status: str) -> list[str]:
+    """What is wrong with a finished invoice run scoped to one account, or nothing."""
+    problems = []
+    if run.get("Status") != "Completed":
+        problems.append(f"run {run['Id']} is {run.get('Status')} "
+                        f"({run.get('StatusSubtype')}), not Completed")
+    for field in ("TotalBillingSchedulesFailed", "TotalInvoicesFailed"):
+        if run.get(field):
+            problems.append(f"{field} {run[field]}")
+    if (run.get("TotalInvoicesGenerated") or 0) != len(invoices):
+        problems.append(f"TotalInvoicesGenerated {run.get('TotalInvoicesGenerated')} but "
+                        f"{len(invoices)} invoice(s) name the run")
+    count_field = "TotalPostedInvoices" if status == "Posted" else "TotalDraftInvoices"
+    if (run.get(count_field) or 0) != len(invoices):
+        problems.append(f"{count_field} {run.get(count_field)} but {len(invoices)} "
+                        "invoice(s) name the run")
+    for inv in invoices:
+        if inv.get("BillingAccountId") != account_id:
+            problems.append(f"invoice {inv['Id']} is for account {inv.get('BillingAccountId')}"
+                            f", outside the scope {account_id}")
+        if inv.get("Status") != status:
+            problems.append(f"invoice {inv['Id']} is {inv.get('Status')}, not {status}")
+    return problems
+
+
+def _cmd_invoice_run(args: argparse.Namespace) -> int:
+    """Run an invoice scheduler now for one account's billing schedules, then verify.
+
+    Lists what the run may pick up first and writes nothing when that is empty (a
+    scheduler can't be deleted). Otherwise creates an Active, Once scheduler that
+    starts now, filtered to the account, named ``TDH IR-<time>``, waits for its
+    invoice batch run, lists the invoices it made and checks the run against them
+    (Completed, no failures, counts match, every invoice the account's and in the
+    asked status). Posted invoices then get the ``cli verify`` checks. Exit 0 when
+    all passed (a run that invoiced nothing included); 1 when the run did not finish
+    in time or a check failed; 2 when nothing was written (bad input, nothing to
+    invoice, the create refused) or the create had no answer (look for the printed
+    name before running again), or the verify could not report.
+    """
+    status = "Posted" if args.post else "Draft"
+    target = args.target_date or date.today().isoformat()
+    try:
+        client = SfRestClient.from_alias(
+            args.org, api_version=args.api_version, transport=args.transport
+        )
+        account_id = lifecycle.resolve_account_id(client, args.account)
+        candidates = lifecycle.invoice_run_candidates(client, account_id, target)
+    except Exception as exc:  # noqa: BLE001 - nothing was written yet
+        print(f"ERROR: invoice-run: {_error_message(exc)}", file=sys.stderr)
+        return 2
+    for bs in candidates:
+        _emit(f"CANDIDATE: billing schedule {bs['Id']} ({bs.get('BillingScheduleNumber')}), "
+              f"next billing date {bs.get('NextBillingDate')}, period amount "
+              f"{bs.get('BillingPeriodAmount')}")
+    if not candidates:
+        print(f"ERROR: invoice-run: account {account_id} has no billing schedule ready for "
+              f"invoicing on or before {target}; no scheduler was created", file=sys.stderr)
+        return 2
+    name = f"TDH IR-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}"
+    try:
+        scheduler_id = lifecycle.start_invoice_run(client, name, account_id, target,
+                                                   date.today().isoformat(), args.post)
+    except SettlementError as exc:  # the platform answered and wrote nothing
+        print(f"ERROR: invoice-run: {_error_message(exc)}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # noqa: BLE001 - no answer: it may exist and run
+        print(f"ERROR: invoice-run: create: {_error_message(exc)}; before running again, "
+              f"look for a billing batch scheduler named {name!r}", file=sys.stderr)
+        return 2
+    _emit(f"SCHEDULER: {scheduler_id} {name!r} (Once, starts now, {status} invoices, "
+          f"target date {target}, account {account_id})")
+    label = f"account {account_id}"
+    try:
+        run = lifecycle.wait_invoice_run(client, scheduler_id, args.timeout)
+        invoices = lifecycle.read_run_invoices(client, run["Id"])
+    except Exception as exc:  # noqa: BLE001 - the scheduler exists; report and stop
+        _emit(f"FAIL: {_error_message(exc)}; scheduler {scheduler_id} may still run")
+        _emit(f"INVOICE-RUN: fail ({label})")
+        return 1
+    _emit(f"RUN: {run['Id']} {run.get('Status')}; {run.get('TotalFilteredBillingSchedules')} "
+          f"billing schedule(s) picked, {run.get('TotalInvoicesGenerated')} invoice(s)")
+    for inv in invoices:
+        _emit(f"INVOICE: {inv['Id']} {inv.get('Status')}, {inv.get('TotalAmountWithTax')} "
+              f"(balance {inv.get('Balance')})")
+    problems = _invoice_run_problems(run, invoices, account_id, status)
+    if problems:
+        for problem in problems:
+            _emit(f"FAIL: {problem}")
+        _emit(f"INVOICE-RUN: fail ({label})")
+        return 1
+    if not invoices:
+        _emit(f"INVOICE-RUN: pass ({label}: run {run['Id']} invoiced nothing)")
+        return 0
+    if not args.post:
+        _emit(f"INVOICE-RUN: pass ({label}: {len(invoices)} Draft invoice(s) from run "
+              f"{run['Id']}; Draft invoices are not balance-checked)")
+        return 0
+    try:
+        records = billing_verify.fetch_records(client, [i["Id"] for i in invoices])
+        report = billing_verify.run_checks(records)
+    except Exception as exc:  # noqa: BLE001 - verify could not report
+        print(f"ERROR: invoice-run verify: {_error_message(exc)} (run {run['Id']} made the "
+              "invoices listed above; verify them again)", file=sys.stderr)
+        return 2
+    _emit(billing_verify.render_text(report))
+    if not report["ok"] or not report["checked"]:
+        reason = "a check failed" if not report["ok"] else "no balance was checked"
+        _emit(f"INVOICE-RUN: fail ({label}: {reason})")
+        return 1
+    _emit(f"INVOICE-RUN: pass ({label}: {len(invoices)} Posted invoice(s) from run "
+          f"{run['Id']})")
+    return 0
+
+
+def _cmd_payment_schedule(args: argparse.Namespace) -> int:
+    """Give a Posted invoice a payment schedule, then verify it.
+
+    When the invoice already has a Draft or Open schedule (the platform makes one at
+    post when automatic creation is on), that one is reported and checked, and
+    nothing is written: a second is refused. Otherwise inserts a Draft schedule for
+    ``--amount`` (default: the open balance) with one Draft item due on ``--date``
+    (default: the invoice's due date), tagged ``PS-<time>``. Exit 0 when the
+    ``payment_schedule`` check passed; 1 when the item create failed (the schedule is
+    named) or the check failed or skipped; 2 when nothing was written (bad input, the
+    invoice not Posted or with no balance, an amount out of range, the create
+    refused or unanswered), or the verify could not report.
+    """
+    tag = f"PS-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}"
+    schedule_id = None
+    try:
+        ids = billing_verify.split_ids([args.invoice], "--invoice")
+        if len(ids) != 1:
+            raise billing_verify.VerifyError("--invoice takes one invoice id")
+        client = SfRestClient.from_alias(
+            args.org, api_version=args.api_version, transport=args.transport
+        )
+        invoice = lifecycle.fetch_with_currency(
+            client, "Invoice", "Id, Status, Balance, BillingAccountId, DueDate, "
+            "PaymentScheduleId", ids[0])
+        if invoice is None:
+            raise SettlementError("payment-schedule", f"invoice {ids[0]} not found or "
+                                  "not readable")
+        if invoice.get("Status") != "Posted":
+            raise SettlementError("payment-schedule", f"invoice {invoice['Id']} is "
+                                  f"{invoice.get('Status')}, not Posted")
+        existing = lifecycle.read_invoice_payment_schedules(client, invoice)
+        if existing:
+            schedule_id = existing[0]["Id"]
+            _emit(f"EXISTING: payment schedule {schedule_id} ({existing[0].get('Status')}, "
+                  f"{existing[0].get('TotalRequestedAmount')}); an invoice takes one Draft "
+                  "or Open schedule, so nothing was created")
+            if args.amount is not None or args.date:
+                _emit("WARNING: --amount and --date apply only to a new schedule")
+        else:
+            currency = invoice.get("CurrencyIsoCode")
+            places = lifecycle.currency_decimal_places(client, currency)
+            balance = invoice.get("Balance") or 0
+            amount = round(args.amount if args.amount is not None else balance, places)
+            if not 0 < amount <= balance:
+                raise SettlementError("payment-schedule", f"amount {amount} must be above 0 "
+                                      f"and at most the invoice balance {balance}")
+            due = args.date or invoice.get("DueDate") or date.today().isoformat()
+    except Exception as exc:  # noqa: BLE001 - nothing was written yet
+        print(f"ERROR: payment-schedule: {_error_message(exc)}", file=sys.stderr)
+        return 2
+    if schedule_id is None:
+        try:
+            schedule_id = lifecycle.create_payment_schedule(
+                client, invoice["Id"], invoice["BillingAccountId"], amount, tag, currency)
+        except SfApiError as exc:
+            if lifecycle.is_api_refusal(exc):
+                print(f"ERROR: payment-schedule: create refused: {_error_message(exc)}",
+                      file=sys.stderr)
+            else:
+                print(f"ERROR: payment-schedule: create: {_error_message(exc)}; before "
+                      f"running again, look for a payment schedule commented {tag!r}",
+                      file=sys.stderr)
+            return 2
+        except Exception as exc:  # noqa: BLE001 - no answer: it may exist
+            print(f"ERROR: payment-schedule: create: {_error_message(exc)}; before running "
+                  f"again, look for a payment schedule commented {tag!r}", file=sys.stderr)
+            return 2
+        _emit(f"SCHEDULE: {schedule_id} (Draft, {amount}) for invoice {invoice['Id']}, "
+              f"tagged {tag!r}")
+        try:
+            item_id = lifecycle.create_payment_schedule_item(client, schedule_id, amount,
+                                                             due, tag, currency)
+        except Exception as exc:  # noqa: BLE001 - the schedule exists; report it and stop
+            _emit(f"FAIL: {_error_message(exc)}; payment schedule {schedule_id} has no item "
+                  "(add one, or set the schedule Canceled)")
+            _emit(f"PAYMENT-SCHEDULE: fail (invoice {invoice['Id']})")
+            return 1
+        _emit(f"ITEM: {item_id} (Draft, {amount}, target date {due})")
+    try:
+        records = billing_verify.fetch_records(client, [], payment_schedule_ids=[schedule_id])
+        report = billing_verify.run_checks(records)
+    except Exception as exc:  # noqa: BLE001 - verify could not report
+        print(f"ERROR: payment-schedule verify: {_error_message(exc)} (payment schedule "
+              f"{schedule_id}; verify it again)", file=sys.stderr)
+        return 2
+    _emit(billing_verify.render_text(report))
+    passed = any(r["check"] == "payment_schedule" and r["subject"] == schedule_id
+                 and r["status"] == "pass" for r in report["checks"])
+    if not report["ok"] or not passed:
+        reason = "a check failed" if not report["ok"] else "the schedule check did not run"
+        _emit(f"PAYMENT-SCHEDULE: fail (invoice {invoice['Id']}: {reason})")
+        return 1
+    _emit(f"PAYMENT-SCHEDULE: pass (payment schedule {schedule_id} for invoice "
+          f"{invoice['Id']})")
+    return 0
+
+
 def _positive_amount(value: str) -> float:
     """argparse type: a finite number above 0."""
     import math
@@ -1354,6 +1572,9 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     verify.add_argument("--credit-memo-ids", action="append",
                         help="Extra credit memo ids to check, such as one with no "
                              "applications (repeatable).")
+    verify.add_argument("--payment-schedule-ids", action="append",
+                        help="Payment schedule ids to check against their items "
+                             "(repeatable).")
     verify.add_argument("--expect-level", choices=["auto", "line", "header"],
                         default="auto",
                         help="Application level to expect (default: detect from the "
@@ -1451,6 +1672,40 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     refund.add_argument("--amount", type=_positive_amount,
                         help="Refund amount, at most the open balance (default: all of it).")
     refund.set_defaults(func=_cmd_refund)
+
+    invoice_run = sub.add_parser(
+        "invoice-run",
+        help="Run an invoice scheduler now for one account's billing schedules (an "
+             "Active, Once scheduler filtered to the account), then verify the invoices "
+             "it made (writes; schedulers can't be deleted; exit 1 on a failed check).",
+    )
+    add_connection_args(invoice_run)
+    invoice_run.add_argument("--account", required=True,
+                             help="Account name, or Account Id when the name is not "
+                                  "unique.")
+    invoice_run.add_argument("--target-date", type=_target_date,
+                             help="Invoice billing schedules whose next billing date is on "
+                                  "or before this date (YYYY-MM-DD; default: today).")
+    invoice_run.add_argument("--post", action="store_true",
+                             help="Make Posted invoices (default: Draft).")
+    invoice_run.add_argument("--timeout", type=int, default=300,
+                             help="Seconds to wait for the run (default: 300).")
+    invoice_run.set_defaults(func=_cmd_invoice_run)
+
+    payment_schedule = sub.add_parser(
+        "payment-schedule",
+        help="Give a Posted invoice a Draft payment schedule and item (or report the one "
+             "it has), then verify it (writes; exit 1 on a failed step or check).",
+    )
+    add_connection_args(payment_schedule)
+    payment_schedule.add_argument("--invoice", required=True, help="Posted Invoice Id.")
+    payment_schedule.add_argument("--amount", type=_positive_amount,
+                                  help="Requested amount, at most the open balance "
+                                       "(default: all of it).")
+    payment_schedule.add_argument("--date", type=_target_date,
+                                  help="The item's target payment processing date "
+                                       "(YYYY-MM-DD; default: the invoice's due date).")
+    payment_schedule.set_defaults(func=_cmd_payment_schedule)
 
     prune = sub.add_parser("prune", help="Delete old manifests by retention age.")
     prune.add_argument("--older-than", required=True,
