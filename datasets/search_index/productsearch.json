@@ -1,0 +1,6 @@
+{
+  "indexConfigurations": [
+    {"name": "ProductCode", "isSearchable": true, "isFacetable": false},
+    {"name": "StockKeepingUnit", "isSearchable": true, "isFacetable": false}
+  ]
+}

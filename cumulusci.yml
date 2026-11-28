@@ -139,6 +139,7 @@ project:
     constraints_data: true    # Constraint Builder sample data
     breconfig: false          # Business Rules Engine configuration
     guidedselling: true      # Guided Selling
+    index_and_search: false   # Product search (needs qb): Index and Search and Partial Search on, Product Code and SKU searchable, before the step 34 index rebuild. Opt-in: products loaded or edited after step 34 don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
     mcp: false                # MCP servers (post_mcp): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the RevMCP pilot permission, which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature.
@@ -2549,7 +2550,7 @@ tasks:
 
   configure_product_discovery_settings:
     group: Revenue Lifecycle Management
-    description: "Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test). Must run after QB product catalog data is loaded. Only relevant when qb=true."
+    description: "Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). Must run after QB product catalog data is loaded. Only relevant when qb=true."
     class_path: tasks.rlm_configure_product_discovery_settings.ConfigureProductDiscoverySettings
     options:
       suite: robot/rlm-base/tests/setup/configure_product_discovery_settings.robot
@@ -4817,6 +4818,15 @@ flows:
       2:
         task: configure_product_discovery_settings
         when: project_config.project__custom__qb
+        options:
+          index_and_search: $project_config.project__custom__index_and_search
+      3:
+        # Product Code and SKU searchable, so Partial Search can match them after the
+        # step 34 rebuild. Gated like step 2, which turns on Index and Search.
+        task: configure_search_index
+        when: project_config.project__custom__qb and project_config.project__custom__index_and_search
+        options:
+          path: datasets/search_index/productsearch.json
 
 
   prepare_ux:

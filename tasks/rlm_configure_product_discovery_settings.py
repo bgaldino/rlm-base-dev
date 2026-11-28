@@ -6,6 +6,7 @@ Must run after QB product catalog data has been loaded so the catalog record exi
 Optionally turns on four toggles that no Settings metadata type exposes (todo 250):
 Partial Search, Price Book Filtering, Product Catalog Management Cache and List Price
 from Cache. Each is off unless its option is true, and the task never turns one off.
+index_and_search (todo 519) turns on Index and Search, and Partial Search with it.
 
 Follows the same pattern as rlm_configure_revenue_settings.py.
 """
@@ -30,6 +31,7 @@ DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
 DEFAULT_CATALOG = "QuantumBit Software"
 # Task option -> suite variable for the optional toggles (all off by default).
 OPTIONAL_TOGGLES = {
+    "index_and_search": "INDEX_AND_SEARCH",
     "partial_search": "PARTIAL_SEARCH",
     "price_book_filtering": "PRICE_BOOK_FILTERING",
     "pcm_cache": "PCM_CACHE",
@@ -56,6 +58,12 @@ class ConfigureProductDiscoverySettings(BaseSalesforceTask):
         },
         "default_catalog": {
             "description": "Name of the Default Catalog to select in ProductDiscoverySettings.",
+            "required": False,
+        },
+        "index_and_search": {
+            "description": "Turn on Index and Search in Product Discovery Settings, and Partial "
+            "Search with it. prepare_rlm_org passes the index_and_search flag, which also makes "
+            "Product Code and SKU searchable before the step 34 index rebuild. Default false.",
             "required": False,
         },
         "partial_search": {

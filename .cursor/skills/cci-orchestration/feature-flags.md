@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**44 feature flags**, **84 configuration values**, **43 YAML anchors** under `project.custom`.
+**45 feature flags**, **84 configuration values**, **43 YAML anchors** under `project.custom`.
 
 ---
 
@@ -32,6 +32,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `dro` | `True` | 8 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
+| `index_and_search` | `False` | 1 flow step(s) |
 | `large_stx` | `False` | 5 flow step(s) |
 | `mcp` | `False` | 4 flow step(s) |
 | `mcp_custom_server` | `True` | 2 flow step(s) |
@@ -45,7 +46,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 14 flow step(s) |
-| `qb` | `True` | 40 flow step(s) |
+| `qb` | `True` | 41 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 28 flow step(s) |
 | `quote_est_tax` | `False` | — |
@@ -231,6 +232,10 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_guidedselling` step 5 → `configure_search_index`
 
+### `index_and_search` (default: `False`)
+
+- `prepare_pricing_discovery` step 3 → `configure_search_index`
+
 ### `large_stx` (default: `False`)
 
 - `prepare_large_stx` step 1 → `deploy_post_large_stx_settings`
@@ -396,6 +401,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
+- `prepare_pricing_discovery` step 3 → `configure_search_index`
 - `run_qb_extracts` step 10 → `extract_qb_tax_data`
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_extracts` step 12 → `extract_qb_prm_data`
