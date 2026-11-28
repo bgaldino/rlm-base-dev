@@ -96,9 +96,9 @@ def describe_with(script, name, attempts=3):
             return None, fake, sleeps, e
 
 
-def run_main(argv, script):
+def run_main(argv, script, fake=None):
     """main(argv) with mocked describes; returns (exit code, stdout, save mock, patch_erd mock)."""
-    fake = FakeRun(script)
+    fake = fake or FakeRun(script)
     out = io.StringIO()
     with mock.patch.object(v.subprocess, "run", fake), mock.patch.object(sf_describe, "_sleep", lambda s: None), \
             mock.patch.object(v.erd_shards, "save") as save, \
@@ -215,10 +215,13 @@ def main():
         sf_describe.check_org("org")  # a new scan starts clean
     check("fatal_mid_scan_stops_later_sf_calls", len(errs) == 3 and fake.calls == ["Product2", "Account"]
           and "INVALID_SESSION_ID" in errs[1], f"calls={fake.calls} errs={errs}")
-    code, out, save, _ = run_main(["--org", "o", "--objects", "Product2,Pricebook2,Pricebook2"],
-                                  {"Product2": [proc(1, SESSION_ENV)]})
+    fake = FakeRun({"Product2": [proc(1, SESSION_ENV)],
+                    "Pricebook2": [proc(0, ok_env("Pricebook2", [field("Name")]))]})
+    code, out, save, _ = run_main(["--org", "o", "--objects", "Product2,Pricebook2,Pricebook2",
+                                   "--concurrency", "1"], None, fake=fake)
     check("validator_fatal_mid_scan_makes_one_call_and_fails", code == 1 and not save.called
-          and "could not be described" in out, f"code={code} {out[-400:]}")
+          and "could not be described" in out and fake.calls == ["Account", "Product2"],
+          f"code={code} calls={fake.calls} {out[-400:]}")
     allnf = {"Account": [proc(1, NOT_FOUND_ENV)]}
     code, out, save, _ = run_main(["--org", "o", "--objects", "Product2"], dict(allnf))
     check("validator_aborts_when_canary_not_found", code == 1 and "reads Account as not found" in out
