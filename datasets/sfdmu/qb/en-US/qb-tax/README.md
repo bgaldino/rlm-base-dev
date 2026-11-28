@@ -196,7 +196,7 @@ Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`)
 | TaxEngineProvider     | This plan       | Upsert (also created via REST API by script) |
 | TaxEngine             | This plan       | Upsert (also a safety-net upsert in script)  |
 | LegalEntity           | This plan       | Upsert                                       |
-| TaxPolicy             | This plan       | Upsert                                       |
+| TaxPolicy             | This plan       | Upsert, then Update                          |
 | TaxTreatment          | This plan       | Upsert, then Update                          |
 | NamedCredential       | Metadata deploy | Readonly (lookup for TaxEngine)              |
 | EmailTemplate         | Metadata deploy | Not in plan (`LegalEntity.EmailTemplateId` is not loaded) |

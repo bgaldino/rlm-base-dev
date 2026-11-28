@@ -368,8 +368,8 @@ Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`)
 | LegalEntity             | qb-tax        | Readonly (qb-tax authoritative) |
 | AccountingPeriod        | This plan     | Upsert                          |
 | PaymentTerm             | This plan     | Upsert                          |
-| BillingPolicy           | This plan     | Upsert                          |
-| BillingTreatment        | This plan     | Upsert                          |
+| BillingPolicy           | This plan     | Upsert, then Update             |
+| BillingTreatment        | This plan     | Upsert, then Update             |
 | GeneralLedgerAccount    | This plan     | Upsert                          |
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)

@@ -627,9 +627,9 @@ Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`)
 |----------------------------|----------------|------------|
 | Product2                   | qb-pcm         | Update only (`UsageModelType`) |
 | UnitOfMeasure              | qb-pcm/this    | Upsert     |
-| UnitOfMeasureClass         | qb-pcm/this    | Upsert     |
+| UnitOfMeasureClass         | qb-pcm/this    | Upsert, then Update |
 | UsageResourceBillingPolicy | This plan      | Upsert     |
-| UsageResource              | This plan      | Upsert     |
+| UsageResource              | This plan      | Upsert, then Update |
 | UsageGrantRenewalPolicy    | This plan      | Upsert     |
 | UsageGrantRolloverPolicy   | This plan      | Upsert     |
 | UsageOveragePolicy         | This plan      | Upsert     |

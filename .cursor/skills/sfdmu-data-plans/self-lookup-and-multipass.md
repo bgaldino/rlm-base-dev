@@ -1,6 +1,6 @@
 # Self-Lookup Edge Case and Multi-Pass Architecture
 
-Moved from `SKILL.md`; text unchanged. Generic self-referencing lookups and the multi-pass layering pattern.
+Moved from `SKILL.md`; text unchanged except links and todo references. Generic self-referencing lookups and the multi-pass layering pattern.
 
 ## Self-Lookup Edge Case (Generic)
 

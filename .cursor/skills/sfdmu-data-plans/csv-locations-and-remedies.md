@@ -1,6 +1,6 @@
 # Where a Plan's CSVs Live, Empty-CSV Remedies and the Scratch Area
 
-Moved from `SKILL.md`; text unchanged. Which CSV set a plan reads, how to choose an empty-CSV remedy, and the gitignored developer scratch area.
+Moved from `SKILL.md`; text unchanged except links and todo references. Which CSV set a plan reads, how to choose an empty-CSV remedy, and the gitignored developer scratch area.
 
 ## Where a plan's CSVs live
 

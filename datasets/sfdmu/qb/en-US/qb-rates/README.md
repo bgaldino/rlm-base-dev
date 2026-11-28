@@ -399,7 +399,7 @@ This plan depends on the following having been loaded first:
 | UsageResource        | qb-rating                                     | Lookup CSV  |
 | Pricebook2           | qb-pricing                                    | Lookup CSV  |
 | RateCard             | This plan                                     | Upsert      |
-| RateCardEntry        | This plan                                     | Upsert      |
+| RateCardEntry        | This plan                                     | Upsert, then Update |
 | RateAdjustmentByTier | This plan                                     | Upsert      |
 | PriceBookRateCard    | This plan                                     | Upsert      |
 

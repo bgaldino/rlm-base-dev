@@ -1,6 +1,6 @@
 # Decision Table, Expression Set and Rating Errors
 
-Moved from `SKILL.md`; text unchanged. Pricing-runtime, activation and rating/rates failures (steps 2-3, 17, 33). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+Moved from `SKILL.md`; text unchanged except links and todo references. Pricing-runtime, activation and rating/rates failures (steps 2-3, 17, 33). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
 
 ## Decision Table Errors
 

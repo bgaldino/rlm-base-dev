@@ -64,7 +64,7 @@ above resolve inside it.
 | `pricing-and-rating-errors.md` | Decision tables, expression sets, PURs or rate cards fail or look stale (steps 2-3, 17, 33) |
 | `usage-and-billing-errors.md` | Rated usage reads zero, journals stay pending, billing or tax records will not delete or activate (steps 12-13) |
 | `feature-and-transaction-errors.md` | DocGen, UX assembly, PRM, constraints, DRO, or the place, quote-to-order and order APIs fail (steps 10, 22, 24, 30) |
-| `large-deal-preprocess-reference.md` | A large-deal Prepare for Activation flow fails |
+| [`large-deal-preprocess-reference.md`](large-deal-preprocess-reference.md) | A large-deal Prepare for Activation flow fails |
 
 ---
 

@@ -1,6 +1,6 @@
 # Reloading a Plan and Reload-Safe Status Objects
 
-Moved from `SKILL.md`; text unchanged. Reload behavior for a plan already loaded into a live org, and the qb-rating status-object pattern.
+Moved from `SKILL.md`; text unchanged except links and todo references. Reload behavior for a plan already loaded into a live org, and the qb-rating status-object pattern.
 
 ## Reloading a Plan Into a Live Org
 
