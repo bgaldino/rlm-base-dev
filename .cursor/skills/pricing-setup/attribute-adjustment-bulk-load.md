@@ -28,9 +28,7 @@ hash [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments
    [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]. The plan lists rules, then
    conditions, then adjustments [Repo: datasets/sfdmu/qb/en-US/qb-pricing/export.json], following the parent-to-child
    array rule in `.cursor/skills/sfdmu-data-plans/SKILL.md`. Array order does not by itself place a rule's conditions in one batch;
-   that one rule's conditions land in a single Bulk API batch is [Open: SFDMU Bulk API batching for a large
-   condition set; settle by loading a rule with more conditions than one batch holds and comparing
-   `AttributeAdjConditionsHash` on every `AttributeBasedAdjustment` of that rule].
+   that one rule's conditions land in a single Bulk API batch is unsettled.
 4. **Key the records by name, not by Id.** The shipped plan upserts rules on `Name`, conditions on
    `AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit` and adjustments on
    `AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode`,
@@ -61,7 +59,4 @@ column [Repo: datasets/sfdmu/qb/en-US/qb-pricing/AttributeBasedAdjustment.csv], 
 Other causes: a numeric value without a decimal, an inherited or Boolean-picklist attribute, a
 date outside the effective range, a stale table (decimal rule: [Help: ind.pricing_attribute_based_pricing_limits]; others: `price-adjustment-schedules.md`, Troubleshooting).
 
-[Open: whether a load that follows the order but splits one rule's conditions over several batches always yields a
-hash mismatch, and whether a single-row condition edit after the load is enough to repair a whole rule. Settle on a
-fresh 264 org: load a rule with three conditions in three separate API calls, compare the adjustment hash and price a
-matching line, then save one condition unchanged and price again.]
+[Open: does inserting one rule's conditions in concurrent (parallel) requests leave a hash mismatch, and does saving one condition unchanged repair it? Sequential separate calls settle nothing; compare the adjustment hash and price a matching line.]

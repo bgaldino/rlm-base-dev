@@ -203,7 +203,7 @@ refresh queued [Measured: 2026-11-18, 264, scratch, one org].
 rules refresh them from the Manager. A record-triggered refresh on the qualification rule object
 would follow the timing rule in SKILL.md (fire when the row reaches the state the table's source
 criteria need, and keep a fault from rolling back the save). No record-triggered recipe for it is built in this repo [inferred]. [Open: build a record-triggered flow on
-`ProductQualification` that refreshes `RLM_ProductQualification`, edit a rule, run `check_decision_table_freshness`; Fresh means the
+`ProductQualification` that refreshes `RLM_ProductQualification`, edit a rule, wait until queued refreshes finish, then run `check_decision_table_freshness`; Fresh means the
 recipe works, Stale means the flow did not fire or the refresh did not run.] The manual edit and refresh was measured in
 [`qualification-table-refresh.md`](qualification-table-refresh.md).
 

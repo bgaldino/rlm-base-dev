@@ -15,10 +15,10 @@ snapshot for this release, so none of that is stated here; only its existence is
 
 Recipe after deploying or editing a procedure that an active plan version runs:
 
-1. Deactivate the `ProcedurePlanDefinitionVersion` (`IsActive = false`), deploy with `cci task run deploy_expression_sets` (or
-   `activate_and_deploy_expression_sets`), then set `IsActive = true` again. The deploy needs the plan version inactive, and without it
-   fails with a generic "unexpected error"; the expression-set version gate (`deactivate_expression_sets`) is a second gate, and the
-   task also substitutes the `__LOOKUPID_*__` placeholders a raw deploy of a shipped procedure fails on
+1. Deactivate the `ProcedurePlanDefinitionVersion` (`IsActive = false`), run `deactivate_expression_sets`, deploy, then set `IsActive = true` again. The deploy needs the plan version inactive, and without it
+   fails with a generic "unexpected error"; the expression-set version gate (`deactivate_expression_sets`) is a second gate.
+   `deploy_expression_sets` covers `force-app` only and substitutes the `__LOOKUPID_*__` placeholders a raw deploy of a shipped procedure fails on
+   through its find_replace transforms; deploy a feature-bundle procedure with that bundle's own task
    [Repo: .cursor/skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml].
 2. Refresh the decision tables the procedure reads after the activation rather than before, so the refreshed lookups
    are read by the plan version that is live [inferred]. (The decision-tables timing rule concerns source data, not

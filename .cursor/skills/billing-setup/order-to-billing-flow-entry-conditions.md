@@ -30,16 +30,16 @@ the orchestration status empty would have the same effect [inferred].
 ## Check it
 
 ```bash
-sf data query -o <sf_alias> -q "SELECT ApiName, Label, ProcessType, TriggerType, IsActive FROM FlowDefinitionView WHERE IsActive = true AND TriggerType = 'RecordAfterSave'"
-sf data query -o <sf_alias> -q "SELECT COUNT(Id) FROM BillingSchedule WHERE ReferenceEntityId = '<order id>' AND Status = 'ReadyForInvoicing'"
+sf data query -o <sf_alias> -q "SELECT ApiName, Label, ProcessType, TriggerType, TriggerObjectOrEventLabel, IsActive FROM FlowDefinitionView WHERE IsActive = true AND TriggerType = 'RecordAfterSave'"
+sf data query -o <sf_alias> -q "SELECT Status, COUNT(Id) FROM BillingSchedule WHERE ReferenceEntityId = '<order id>' GROUP BY Status"
 ```
 
-The first query lists every active record-after-save flow, with no label filter because a clone may be renamed with only "Custom"; read the rows that run on Order and are billing-schedule flows: one row is expected, and a cloned Custom flow shows here too, so two rows mean duplicate schedules. `FlowDefinitionView.TriggerType` is used nowhere else in this repo [Open: confirm on an org that the query runs; an invalid-field error means drop the filter and list active flows by `ApiName`].
-The second returns one schedule per order item, here limited to `ReadyForInvoicing`
-[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md] once the flow's asynchronous after-commit path has
-finished, so a count taken right after activation can read zero on a healthy order: wait and query again
-[Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].
-A count of zero with an Activated order: check the order's `AppUsageAssignment` and its assets first (the measured
+The first query lists every active record-after-save flow, with no label filter because a clone may be renamed with only "Custom"; read the rows whose `TriggerObjectOrEventLabel` is Order and that are billing-schedule flows: one row is expected, and a cloned Custom flow shows here too, so two rows mean duplicate schedules. The `FlowDefinitionView` fields are named in [Help: ind.billing_invoice_run_sync_process].
+The second returns the order's schedules by status (`BillingSchedule.ReferenceEntityId` points at the order
+[Repo: .cursor/skills/revenue-cloud-data-model/cross-domain-relationships.md]), so an invoiced or milestone-waiting order still shows rows. The schedules appear once the flow's asynchronous
+after-commit path has finished, so a read right after activation can show nothing on a healthy order: wait and query again
+[Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml]. No rows at all is the signal.
+No rows with an Activated order: check the order's `AppUsageAssignment` and its assets first (the measured
 cause below), then the flow's start criteria, then the Flow interviews in the paused or failed list in Setup.
 
 Measured: an order placed directly (no quote) and then activated by setting its status, with no
