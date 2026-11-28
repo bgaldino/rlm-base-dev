@@ -167,7 +167,9 @@
       "TotalAmountWithTax": 40,
       "NetCreditsApplied": 40,
       "Balance": 0,
-      "NetRefundsApplied": 0
+      "NetRefundsApplied": 0,
+      "SourceAction": null,
+      "ReferenceEntityId": null
     },
     {
       "Id": "50g000000000012AAA",
@@ -175,7 +177,9 @@
       "TotalAmountWithTax": 60,
       "NetCreditsApplied": 60,
       "Balance": 0,
-      "NetRefundsApplied": 0
+      "NetRefundsApplied": 0,
+      "SourceAction": null,
+      "ReferenceEntityId": null
     }
   ]
 }

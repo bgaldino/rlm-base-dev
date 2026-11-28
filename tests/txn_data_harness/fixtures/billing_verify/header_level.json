@@ -137,7 +137,9 @@
       "TotalAmountWithTax": 100,
       "NetCreditsApplied": 100,
       "Balance": 0,
-      "NetRefundsApplied": 0
+      "NetRefundsApplied": 0,
+      "SourceAction": null,
+      "ReferenceEntityId": null
     }
   ]
 }

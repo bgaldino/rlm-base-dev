@@ -383,8 +383,9 @@ def test_invoice_with_unmeasured_field_skips_both_invoice_checks(field):
         assert result["status"] == "skip" and field in result["detail"], check
 
 
-@pytest.mark.parametrize("write_off", ["Completed", "InProgress", "Failed"])
+@pytest.mark.parametrize("write_off", ["InProgress", "Failed"])
 def test_invoice_with_write_off_status_skips_both_invoice_checks(write_off):
+    # Completed is measured (todo 521): tests/txn_data_harness/test_write_off.py.
     report = _line(mutate=lambda d: _row(d, "Invoice", "3tt000000000001AAA").update(
         WriteOffStatus=write_off, Balance=0))
     assert report["ok"] is True, report["failed_checks"]
@@ -480,7 +481,8 @@ def test_more_ids_than_one_chunk_are_all_read():
     n = 450
     invoices, lines, payments, rows = [], [], [], []
     unmeasured_invoice = dict.fromkeys(verify_mod._UNMEASURED_INVOICE_FIELDS
-                                 + verify_mod._CONVERTED_INVOICE_FIELDS)
+                                 + verify_mod._CONVERTED_INVOICE_FIELDS
+                                 + verify_mod._WRITE_OFF_INVOICE_FIELDS)
     unmeasured_line = dict.fromkeys(verify_mod._UNMEASURED_LINE_FIELDS
                               + verify_mod._CONVERTED_LINE_FIELDS)
     for i in range(n):
@@ -797,7 +799,8 @@ def test_credit_rows_alone_are_evidence_of_the_wrong_level():
             "HasBeenUnapplied": "No", "AssociatedLineId": None})
         data["CreditMemo"].append({"Id": "50g000000000099AAA", "Status": "Posted",
                                    "TotalAmountWithTax": 0, "NetCreditsApplied": 0,
-                                   "Balance": 0, "NetRefundsApplied": None})
+                                   "Balance": 0, "NetRefundsApplied": None,
+                                   "SourceAction": None, "ReferenceEntityId": None})
     report = _line(level="line", mutate=mutate)
     result = next(r for r in report["checks"] if r["check"] == "application_level"
                   and r["subject"] == "3tt000000000002AAA")
@@ -935,7 +938,8 @@ def _chain(invoices: dict, payments: dict, memos: dict = None) -> dict:
     ids.update({name: _id18(f"0aQ0000000{i:05d}") for i, name in enumerate(payments)})
     ids.update({name: _id18(f"50g0000000{i:05d}") for i, name in enumerate(memos)})
     blank_inv = dict.fromkeys(verify_mod._UNMEASURED_INVOICE_FIELDS
-                                 + verify_mod._CONVERTED_INVOICE_FIELDS)
+                                 + verify_mod._CONVERTED_INVOICE_FIELDS
+                                 + verify_mod._WRITE_OFF_INVOICE_FIELDS)
     blank_line = dict.fromkeys(verify_mod._UNMEASURED_LINE_FIELDS
                               + verify_mod._CONVERTED_LINE_FIELDS)
     data = {k: [] for k in ("Invoice", "InvoiceLine", "Payment", "PaymentLineInvoiceLine",
@@ -970,7 +974,8 @@ def _chain(invoices: dict, payments: dict, memos: dict = None) -> dict:
         amount = 5 * len(targets)
         data["CreditMemo"].append({"Id": ids[name], "Status": status,
                                    "TotalAmountWithTax": amount, "NetCreditsApplied": amount,
-                                   "Balance": 0, "NetRefundsApplied": None})
+                                   "Balance": 0, "NetRefundsApplied": None,
+                                   "SourceAction": None, "ReferenceEntityId": None})
         memo_line = f"9yx{i:012d}AAA"
         data["CreditMemoLine"].append({"Id": memo_line, "CreditMemoId": ids[name]})
         for j, target in enumerate(targets):
@@ -1479,7 +1484,8 @@ def test_fetch_with_no_ids_is_an_error():
 def test_failed_checks_follow_the_check_order():
     def mutate(data):
         _row(data, "Payment", "0aQ000000000002EAA")["Balance"] = 1
-        _row(data, "Invoice", "3tt000000000002AAA")["Balance"] = 1
+        _row(data, "Invoice", "3tt000000000002AAA").update(Balance=1,
+                                                           WriteOffStatus="Completed")
         _row(data, "InvoiceLine", "5TV000000000031GAA")["Balance"] = 1
         _row(data, "CreditMemo", "50g000000000011AAA")["Balance"] = 1
     report = _line(level="header", mutate=mutate)
