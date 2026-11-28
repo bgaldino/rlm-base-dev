@@ -289,6 +289,8 @@ Checklist:
 - [`runtime-and-observability.md`](runtime-and-observability.md) — headless API check,
   waterfall/logs/decision explainer, Operations Console, batch jobs, execution messages,
   Place Sales Transaction order, parallel execution, Apex hooks, runtime guardrails, limits.
+- [`pricing-preference-and-plan-cache.md`](pricing-preference-and-plan-cache.md) — cycling the plan version after a
+  deploy, PricingPreference Force/System/Skip, and reading a saved line's waterfall.
 - [`discovery-procedures.md`](discovery-procedures.md) — Product Discovery pricing
   procedures and the discovery-only elements.
 - `elements/*.md` — one file per pricing element (see the [Element catalog](#element-catalog)):

@@ -190,6 +190,8 @@ worktree, `.venv` lives in the main checkout):
   cost-based pricing.
 - [`price-adjustment-schedules.md`](price-adjustment-schedules.md) — volume, tier,
   attribute and bundle adjustment schedules, tiers, and migration.
+- [`attribute-adjustment-bulk-load.md`](attribute-adjustment-bulk-load.md) — runbook for bulk-creating
+  attribute-based adjustments: load order, one batch per rule, hash mismatch repair.
 - [`import-export-and-bulk-data.md`](import-export-and-bulk-data.md) — viewing and syncing
   pricing data, the after-load refresh rule, packaged export/import, bulk loads and edits.
 - [`pricing-recipes.md`](pricing-recipes.md) — recipe concept, the active recipe, subtype,

@@ -130,17 +130,40 @@ and waterfall. Refresh the custom decision table first (`../../decision-tables/S
 
 ## Lookup without a price change
 
-The shipped partner-procedure bundle carries a matrix whose adjustment is zero: it reads a
-decision table to put a value on the line without changing the price, and a List Price-type
-recipe variant exists [Measured: 2026-11-26, 264, ent-sb0 harness build, read-only export of the shipped
-partner procedure: the lookup steps `LookupPartnerProgramDiscount` and
-`LookupDistributorProgramDiscount` are Price Adjustment Matrix elements that read
-`RLM_Adjustment_Type__c` / `RLM_Adjustment_Value__c` and write the custom `RLM_Discount_Rate__c`
-(tag `PartnerDiscountPercent`) plus `NetUnitPrice`. [Open: that a given row's adjustment is
-zero was not checked, as the decision table rows were not read; the List Price-type recipe
-variant is also unchecked]]. The matrix route to a term discount
-built live applied nothing: see the Open note in
+A matrix can be used to read a value from a decision table onto the line while leaving the price alone. The shipped
+partner procedure does this: its two lookup steps (`LookupPartnerProgramDiscount`,
+`LookupDistributorProgramDiscount`) are Price Adjustment Matrix elements over a custom table
+[Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml].
+
+Pattern:
+
+1. **Zero adjustment.** Every row of the table carries adjustment type `Percentage` and adjustment value `0`, so the
+   element applies a 0% change to the price [Repo: datasets/sfdmu/qb/en-US/qb-prm-pricing/ChannelProgramLevel.csv].
+2. **The value rides in a custom column.** The real rate sits in a separate output column on the table (here
+   `RLM_Discount_Rate__c`) that the step maps to a procedure variable (tag `PartnerDiscountPercent`) with the Get
+   function, and a later element or formula uses that variable
+   [Repo: unpackaged/post_prm_pricing/decisionTables/RLM_Channel_Program_Level_Partner.decisionTable-meta.xml]. The
+   table's adjustment columns are what the matrix reads; the extra column is just another output.
+3. **Refresh the table** after loading rows and confirm Fresh before pricing
+   (`../../decision-tables/SKILL.md`).
+
+Use it when the price must stay as the earlier steps left it but a downstream step needs a rate, tier code or flag
+keyed on the same attributes the matrix matches on. [Measured: 2026-11-28, 264, scratch org built from main; read of the
+shipped procedure, table definition and data; not a priced run]
+
+**List Price-type variant.** A lookup for a value that is the price itself (a cost, a contract or program price) is
+the List Price element, not a zero-adjustment matrix: see the cost-book variant in
+[list-price.md](./list-price.md). The recipe mapping that binds a table to a procedure step has a pricing component type
+(`PricingRecipeTableMapping.PricingComponentType`, for example `ListPrice`); the shipped mapping data shows which table
+each type binds [Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json].
+[Open: whether a table read by a Price Adjustment Matrix step can be mapped under the `ListPrice` component type, or
+needs its own type. Settle on a fresh 264 org: map the partner table with each type in turn, refresh, price a line and
+read the step in the waterfall.]
+
+The matrix route to a term discount applied nothing when built live: see the Open note in
 [commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).
+Plan-cache and refresh steps after changing the procedure:
+[`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
 
 ## Troubleshooting
 | Symptom | Cause | Fix |

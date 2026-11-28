@@ -122,6 +122,7 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
 | Map a source's billing rules (cadence, advance or arrears, milestones, payment terms) onto Revenue Cloud | This skill |
 | Place quote lines headlessly and they are refused for `BillingFrequency` or billing treatment | This skill → [measured-264.md](measured-264.md) |
 | What billing records, settings and flows this repo deploys | This skill → [shipped-billing.md](shipped-billing.md) |
+| An activated order has no billing schedules, or billing must be gated per order: the flow's entry conditions | [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md) |
 | Billing object fields and relationships | `revenue-cloud-data-model` → `domains/billing.md` |
 | Selling models and proration (how a line is priced) | `pricing-setup`; catalog design: `product-catalog-modeling` |
 | Payment terms as an approval dimension, the Finance chain | `advanced-approvals` |
