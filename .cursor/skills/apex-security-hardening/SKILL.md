@@ -76,8 +76,12 @@ default sharing Private]. So the class keyword alone no longer states the intent
   `RLM_AccountUtilities` (every query explicit; the two `UserPermissionAccess` reads stay plain because they
   describe the running user) [Repo: unpackaged/post_utils/classes]. Sweep with `rg -n "without sharing" force-app unpackaged`.
 - Test seam: a `runAs` test can only reproduce this on an object whose org-wide default is Private, which is
-  an org setting a test cannot set, so the repo's unit tests do not pin it; prove it live with an anonymous
-  Apex count of the same query as a plain read, `WITH SYSTEM_MODE`, and as a restricted user.
+  an org setting a test cannot set, so the repo's unit tests do not pin it. Reproduced in a throwaway test:
+  a Standard User holding the billing permission set license and permission set, one BillingAccount owned by
+  another user. In a `without sharing` class at API 68 the plain count was 0, `WITH SYSTEM_MODE` was 1,
+  `Database.countQuery(..., AccessLevel.SYSTEM_MODE)` was 1, and a `with sharing` plain count was 0
+  [Measured: 2026-11-28, 264, scratch org]. The user needs the billing permission set license, or the query
+  fails with "Access to entity denied" before sharing is reached.
 
 ## Admin and back-office raw diagnostics (owner decision, 2026-11-25)
 
