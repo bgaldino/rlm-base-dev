@@ -1218,12 +1218,40 @@ def _inline_link_matches(text: str, destination: re.Pattern):
         index += 1
 
 
+def _markdown_anchors(text: str) -> set[str]:
+    """Fragments a Markdown file offers: GitHub heading slugs and explicit name/id anchors."""
+    anchors: set[str] = set()
+    seen: dict[str, int] = {}
+    fence = None
+    for line in text.splitlines():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            if fence is None:
+                fence = marker[1]
+            elif marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+                fence = None
+            continue
+        if fence:
+            continue
+        anchors.update(re.findall(r"""<a\s[^>]*?(?:name|id)=["']([^"']+)["']""", line))
+        heading = re.match(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line)
+        if heading:
+            label = re.sub(r"<[^>]+>", "", re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading[1]))
+            slug = re.sub(r"[^\w\- ]", "", re.sub(r"[`*]", "", label).lower()).replace(" ", "-")
+            count = seen.get(slug, 0)
+            seen[slug] = count + 1
+            anchors.add(slug if not count else f"{slug}-{count}")
+    return anchors
+
+
 def check_skill_navigation_links(root: Path) -> CheckResult:
     """Check local file targets in inline links and reference definitions.
 
     Scope is the public entry points plus canonical skill Markdown, not the whole
-    reference corpus. Fragments, external URLs and private artifact targets are
-    explicitly excluded; this is not a general Markdown renderer/link crawler.
+    reference corpus. A fragment on a Markdown target must match one of its headings
+    (GitHub slug rules, duplicates numbered) or an explicit name/id anchor. External
+    URLs and private artifact targets are excluded; this is not a general Markdown
+    renderer/link crawler.
     """
     from urllib.parse import unquote, urlsplit
 
@@ -1231,6 +1259,7 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
     sources.update((root / SKILLS_ROOT).rglob("*.md"))
     failures = []
     checked = private = 0
+    anchor_cache: dict[Path, set[str]] = {}
     # Angle-bracket paths may contain spaces; bare paths allow balanced parentheses
     # one level deep. Optional titles are separate from the destination.
     destination = r"(<(?:\\[^\n]|[^<>\\\n])*?>|(?!<)(?:[^\s()\\]|\\.|\([^()\n]*\))+)"
@@ -1251,10 +1280,10 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
             target = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", raw_target)
             try:
                 parts = urlsplit(target)
-                if parts.scheme or parts.netloc or not parts.path:
+                if parts.scheme or parts.netloc or not (parts.path or parts.fragment):
                     continue
                 local = unquote(parts.path)
-                resolved = (root / local.lstrip("/") if local.startswith("/") else path.parent / local).resolve()
+                resolved = (root / local.lstrip("/") if local.startswith("/") else path.parent / local).resolve() if local else path.resolve()
             except (OSError, RuntimeError, ValueError) as exc:
                 failures.append(f"{rel(path, root)}: invalid link {target}: {exc}")
                 continue
@@ -1267,8 +1296,17 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
             checked += 1
             if not resolved.exists():
                 failures.append(f"{rel(path, root)}: missing local link target {target}")
+            elif parts.fragment and resolved.suffix == ".md" and resolved.is_file():
+                if resolved not in anchor_cache:
+                    try:
+                        anchor_cache[resolved] = _markdown_anchors(resolved.read_text(encoding="utf-8"))
+                    except (OSError, UnicodeError):
+                        anchor_cache[resolved] = set()
+                fragment = unquote(parts.fragment)
+                if fragment not in anchor_cache[resolved] and fragment.lower() not in anchor_cache[resolved]:
+                    failures.append(f"{rel(path, root)}: no heading or anchor '{fragment}' in {target}")
     return CheckResult("skill navigation links", not failures,
-                       "; ".join(failures) if failures else f"{checked} local file targets resolve; {private} private artifact links excluded; fragments/external URLs not checked")
+                       "; ".join(failures) if failures else f"{checked} local link targets and their fragments resolve; {private} private artifact links excluded; external URLs not checked")
 
 
 def run_baseline_checks(root: Path) -> list[CheckResult]:

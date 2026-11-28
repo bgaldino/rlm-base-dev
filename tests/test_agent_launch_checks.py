@@ -320,7 +320,7 @@ class LaunchChecks(unittest.TestCase):
         self.assertFalse(analyzer.check_native_skill_links(self.root).ok)
 
     def test_local_link_variants_and_deleted_target(self):
-        self.write("docs/a b.md", "# Reference")
+        self.write("docs/a b.md", "# Reference\n\n## Heading")
         self.write("docs/one(two).md", "# Reference")
         self.write("README.md", '[inline](docs/a%20b.md#heading) [angle](<docs/a b.md> "title")\n'
                    '[balanced](docs/one(two).md)\n[ref]: docs/a%20b.md "title"\n')
@@ -396,8 +396,23 @@ class LaunchChecks(unittest.TestCase):
             self.write("README.md", content)
             self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
 
+    def test_fragments_resolve_against_headings_and_anchors(self):
+        self.write("docs/guide.md", "# Guide\n\n## Step 1 — Install `x` (beta)\n\n## Step\n\n## Step\n\n"
+                   "   #### Indented\n\n<a name=\"explicit\"></a>\n\n```\n## In a fence\n```\n")
+        good = ("step-1--install-x-beta", "step", "step-1", "indented", "explicit", "Guide")
+        self.write("README.md", "# Home\n" + " ".join(f"[g](docs/guide.md#{a})" for a in good) + " [self](#home)\n")
+        self.assertTrue(analyzer.check_skill_navigation_links(self.root).ok)
+        for bad in ("in-a-fence", "missing", "step-2"):
+            self.write("README.md", f"[g](docs/guide.md#{bad})\n")
+            result = analyzer.check_skill_navigation_links(self.root)
+            self.assertFalse(result.ok, bad)
+            self.assertIn(bad, result.detail)
+        self.write("README.md", "[self](#nowhere)\n")
+        self.assertFalse(analyzer.check_skill_navigation_links(self.root).ok)
+
     def test_example_and_optional_links_do_not_fail(self):
-        self.write("README.md", '''[external](https://example.com/not-fetched) [anchor](#not-checked)
+        self.write("README.md", '''# Present
+[external](https://example.com/not-fetched) [anchor](#present)
 [private](.agents/artifacts/inbox/not-present.md)
 <!-- [comment](missing.md) -->
 `[code](missing.md)`
