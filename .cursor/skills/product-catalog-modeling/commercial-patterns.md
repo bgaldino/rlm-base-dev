@@ -52,7 +52,9 @@ state periods, billing schedules and the next invoice revert, and whether a chan
 
 ## Early-termination fee
 
-264 has no penalty or early-termination-fee feature for pricing, promotions or cancellation; Help has no such page (a search of the 264 snapshot for penalty and termination fee finds only billing memo and contracts pages). [inferred]
+A case-insensitive search of the 264 snapshot under docs/salesforce/264 finds no page for "penalty" or "termination fee". [Repo: docs/salesforce/264]
+Searching "early termination" and "cancellation fee" finds only debit memo pages, which name cancellation fees as an example of an extra charge [Help: ind.billing_debit_memo; ind.billing_debit_memo_explain], and contracts AI pages that extract or summarize early termination terms from contract documents [Help: ind.sf_contracts_use_case_extract_key_terms_from_contracts_using_ai; ind.sf_contracts_use_case_customize_the_contract_agent_experience].
+None of those configures a fee in pricing, promotions or cancellation, so 264 appears to have no early-termination-fee feature; this rests on absence from the snapshot. [inferred]
 Standard cancellation credits the remainder (see [cancel-swap-and-linking.md](../asset-lifecycle-changes/cancel-swap-and-linking.md)); it does not charge a remaining obligation. [inferred]
 The 264 Help snapshot does not describe a commitment end date on promotions for this use. [inferred]
 

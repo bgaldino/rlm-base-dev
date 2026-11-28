@@ -80,8 +80,8 @@ Measured results [Measured: 2026-11-26, 264, scratch]:
   The configurator has its own `showPrices` setting. [Help: `ind.product_configurator_flow_header`]
 - Restoring the original flow selection restored prices, after clearing cached page data.
 - Trade-offs: the setting is org-wide; a product with several selling models is added on its default
-  model and changed later in Configure or the line editor; the copied flow must be kept in step with
-  the shipped one.
+  model and changed later in Configure or the line editor. The copied flow must be kept in step with
+  the shipped one. [inferred]
 - [Open: product details and variations views with the toggle off, in a flow layout that opens them;
   search results; per-audience hiding by branching the copied flow on a custom permission]
 
@@ -110,16 +110,16 @@ rep-facing surfaces are catalog-based: Browse Catalogs starts from a catalog. [H
 The same measurement found Product Discovery search and Quick Add returned "Not found" for such a
 product, but that product also had **Sell only with other products** set, so that run left category absence
 and the flag confounded. [Repo: `selling-models-and-lifecycle.md`] Later runs separated them: a missing category
-link alone is enough to hide the product (below), and the Sell-only flag blocks category assignment itself.
-[Measured: 2026-11-28, 264, scratch]
+link alone is enough to hide the product (below). [Measured: 2026-11-28, 264, scratch] Separately, the Sell-only
+flag blocks category assignment itself (refusal message in `selling-models-and-lifecycle.md`). [Measured: 2026-11-11, 264, scratch]
 
 - The list and search APIs only add a catalog filter when `catalogId` is passed. Whether a product with
   no category link is then listed was not traced. [Core: CorePCMProductListAdapterImpl]
 - Price Book Filtering (264) narrows listing, search and guided selection to the transaction's price
   book, but still lists from catalogs. [Help: `ind.product_catalog_turn_on_price_book_filtering`]
 - To give reps "any active product on this price book", put every product in a catch-all category and
-  turn on Price Book Filtering; products flagged **Sell only with other products** cannot be assigned
-  to a category (measured refusal in `selling-models-and-lifecycle.md`). [inferred]
+  turn on Price Book Filtering. [inferred] Products flagged **Sell only with other products** cannot be
+  assigned to a category, so this route does not reach them. [Measured: 2026-11-11, 264, scratch]
 
 - With **Sell only with other products** off, an active product with a standard price book entry and no
   category link was not returned by `POST /connect/cpq/products/search` (searched by shared prefix and by
@@ -222,8 +222,8 @@ Deep clone copies a product with its attributes, child components and selling mo
   `ProductDeepCloneContext` or one extended from it) and an expression set. Extend the context definition to carry
   custom fields or related objects, map them to SObject fields, define context tags on relationship nodes (not canonical
   nodes), and use expression set rules to transform values (for example a date set to today plus ten days). [Help: `ind.product_catalog_set_up_product_deep_clone`]
-- **Limits:** record-count limits apply to a clone (including nested bundles). The size is not stated in the 264
-  Help or dev guide. [Open: clone a bundle with many components and record the refusal point and message]
+- **Limits:** whether a record-count limit applies (including nested bundles) is not stated in the 264 Help or dev
+  guide. [Open: clone a bundle with many components, including a nested bundle, and record whether it is refused, at what size and with what message]
 - **Other changes after cloning** (product code, active flag, dates) need a follow-up update, since only `Name` is overridable. [Dev guide: `connect-requests-deep-clone-input`]
 - Not the same as quote cloning; see [quote-negotiation-rounds](../quote-negotiation-rounds/SKILL.md) for sales transactions.
 - [Open: loop `POST /connect/pcm/deep-clone` over several products, including a bundle with components and attributes,
