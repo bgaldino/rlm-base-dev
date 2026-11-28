@@ -35,7 +35,10 @@ sf data query -o <sf_alias> -q "SELECT ApiName, Label, ProcessType, TriggerType,
 sf data query -o <sf_alias> -q "SELECT COUNT(Id) FROM BillingSchedule WHERE ReferenceEntityId = '<order id>'"
 ```
 
-Expect exactly one row (a cloned Custom flow shows here too, so two rows mean duplicate schedules) and one active Order to Billing Schedule flow and at least one schedule per billable order item after activation.
+The first query returns exactly one row (a cloned Custom flow shows here too, so two rows mean duplicate schedules).
+The second returns at least one schedule per billable order item once the flow's asynchronous after-commit path has
+finished, so a count taken right after activation can read zero on a healthy order: wait and query again
+[Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].
 A count of zero with an Activated order means read the flow's start criteria first, then the Flow interviews in the
 paused or failed list in Setup.
 
@@ -43,7 +46,9 @@ Measured: an order placed directly (no quote) and then activated by setting its 
 `AppUsageAssignment` on the order, ended Activated with no billing schedule and no asset source, and no error; the
 same product through the quote path (the order gets its assignment) produced one schedule
 [Measured: 2026-11-28, 264, scratch]. The harness contract attributes the no-op to the missing assignment row
-[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md]; that matches the flow's Decision
+[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md]. By that contract the missing assignment stops the
+whole activation pipeline (assets and billing schedules alike). The flow's Decision is a second, billing-only check on
+the same assignment row
 [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].
 
 [Open: a custom entry condition on a cloned flow was not tried. Settle on a 264 org: clone the flow with a start

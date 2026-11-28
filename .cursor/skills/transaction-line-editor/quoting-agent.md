@@ -7,7 +7,7 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
 
 ## 1. What the agent is
 
-- **Revenue Quote Management** is an Agentforce Employee Agent template; the topic API name is `quoteManagement`.
+- **Revenue Quote Management** is an Agentforce Employee Agent template; the topic API name is `quoteManagement` (the shipped bundle's subagent is `QuoteManagement`).
   It needs Revenue Cloud Advanced plus the Agentforce Employee Agent add-on
   [Help: ind.rev_agent_qocal_topic_quote_management]. It is available to authenticated Lightning Experience users;
   Experience Cloud customers and partners have no external digital agent yet

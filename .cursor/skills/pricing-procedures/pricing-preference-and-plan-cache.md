@@ -10,8 +10,9 @@ repricing on a transaction type, and where the stored waterfall can be read. Com
 
 A procedure plan is read through a cache. The cached object holds the plan definition and its versions, is keyed by the
 plan name, process type and subtype, is filled by the first run that reads it, and lives in the shared cache layer for
-30 days unless something evicts it [Core: ProcedurePlanCacheAdapter]. The adapter has an evict call; the call sites
-were not found in the public core tree [Core: PricingCacheAdapter]. The working rule from field reports is that the
+30 days unless something evicts it [Core: ProcedurePlanCacheAdapter] [inferred: the core source could not be re-read in
+this revision]. The adapter has an evict call; the call sites were not found in the public core tree
+[Core: PricingCacheAdapter] [inferred: not re-read in this revision]. The working rule from field reports is that the
 plan cache is evicted by an `IsActive` change on the plan version and by nothing else a deploy does [inferred].
 
 Recipe after deploying or editing a procedure that an active plan version runs:
@@ -62,7 +63,8 @@ they take the same three values: `Force`, `Skip` and `System`.
   [Repo: unpackaged/post_agents/classes/RLM_AI_ProductAttributeSaveService.cls]. The Order ingestion enum is a
   separate type with the same three values [Dev guide: apex-enum-commerceorders-pricingpreferenceenum].
 - **On the transaction type.** `TransactionProcessingType.PricingPreference` (Tooling API, API version 65.0 and later;
-  `TaxPreference` Skip and `RatingPreference` Fetch sit beside it) sets the default for a type, for example
+  `TaxPreference` Skip, also 65.0 and later, and `RatingPreference` Fetch, 66.0 and later and only when Rate Management
+  is enabled, sit beside it) sets the default for a type, for example
   `PricingPreference` Skip for an order type that must keep the quoted prices
   [Dev guide: tooling-api-objects-transactionprocessingtype].
 - **Skip leaves the dates and totals unset.** A direct order placed with `pricingPref` Skip and a 12-month
@@ -75,7 +77,8 @@ they take the same three values: `Force`, `Skip` and `System`.
 - **Force clears an incomplete flag.** After Create Contract From Quote, `Quote.ValidationResult` is
   `TransactionIncomplete`, and one Force reprice (Place Sales Transaction, `pricingPref` Force,
   `configurationMethod` Skip) clears it. A reprice request needs the Quote record in its graph (a graph with only a
-  line PATCH returns "No quote found in the record list") [Measured: 2026-11-28, 264, scratch]; the measured steps are in
+  line PATCH returns "No quote found in the record list") [Measured: 2026-11-28, 264, scratch]
+  [Repo: .cursor/skills/rlm-business-apis/SKILL.md]; the Force and `TransactionIncomplete` steps are in
   [`../salesforce-contracts/contract-record-behaviors.md`](../salesforce-contracts/contract-record-behaviors.md)
   [Repo: .cursor/skills/salesforce-contracts/contract-record-behaviors.md].
 - **System is not Force.** A System reprice of a changed line can price only the delta, which is why cloned ramp
@@ -84,7 +87,7 @@ they take the same three values: `Force`, `Skip` and `System`.
 
 ## 3. Reading a saved line's waterfall
 
-The waterfall stored for a priced line is not a queryable object: it is not reachable by SOQL or a report. Two
+The waterfall stored for a priced line is not a queryable object: it is not reachable by SOQL or a report. Three
 surfaces read it [Measured: 2026-11-11, 264, fresh scratch org; see runtime-and-observability.md]
 (repeated on a 264 org built from main: the call returned a 22-element waterfall for a freshly placed quote line; this count comes from a separate run from
 the 21 in section 1 and the two are not compared [Measured: 2026-11-28, 264, scratch]):

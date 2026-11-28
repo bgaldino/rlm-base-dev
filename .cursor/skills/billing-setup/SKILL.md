@@ -136,6 +136,8 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
 - [shipped-billing.md](shipped-billing.md): read before reusing or changing what the repo
   builds. It has the `prepare_billing` steps, the policies, treatments and payment terms the
   data plan loads, the billing settings, and the queries that show what an org actually has.
+- [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md): read when an activated order has
+  no billing schedules or before cloning the Order to Billing Schedule flow.
 - [payment-terms.md](payment-terms.md): read before choosing payment terms, explaining an invoice due date, or
   wiring the quote approval's payment-term picklist to billing.
 - [measured-264.md](measured-264.md): read before placing lines headlessly or before

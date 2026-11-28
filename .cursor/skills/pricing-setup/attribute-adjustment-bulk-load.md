@@ -11,7 +11,8 @@ attribute discounts, a data plan) rather than one by one in the UI. The records 
 An `AttributeBasedAdjRule` groups conditions. Each `AttributeAdjustmentCondition` names an attribute, an operator and a
 value on a product. Each `AttributeBasedAdjustment` belongs to a rule and a schedule and carries the adjustment type and
 value, and an `AttributeAdjConditionsHash` that the platform derives from the rule's conditions
-[Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]. The hash is why order and batching matter.
+[Repo: datasets/sfdmu/qb/en-US/qb-pricing/README.md]. Help describes saving a condition as regenerating the parent
+hash [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]. The hash is why order and batching matter.
 
 ## Runbook
 

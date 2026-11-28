@@ -16,9 +16,10 @@ those tables yourself.
 ## Recipe
 
 1. Edit the qualification rule (record or Setup UI).
-2. Open the Decision Table Manager and use **Refresh stale only**. The edit turns the tables that read the edited object
-   Stale, so the two qualification tables are the ones that refresh
-   [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md].
+2. Open the Decision Table Manager and use **Refresh stale only**. The edit turns Stale only the qualification table
+   that reads the edited object (a product rule: `RLM_ProductQualification`; a category rule:
+   `RLM_ProductCategoryQualification`), so that table is the one that refreshes
+   [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md] [Measured: 2026-11-28, 264, scratch].
 3. If a table reads Not comparable or Unknown, or the edit is outside what the running user can read, clear the other
    filters, pick `ProductQualification` or `ProductCategoryQualification` in the **Reads object** filter and choose
    **Refresh all shown** [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md].
@@ -30,17 +31,18 @@ those tables yourself.
 6. The refresh action needs the permissions in [`refresh-permissions.md`](refresh-permissions.md); a refusal there is a
    permission problem, not a table problem.
 
-From the shell, the same recipe is:
+From the shell, the same recipe is below; replace `<table>` with the table that reads the edited object (or list both,
+comma-separated):
 
 ```bash
-sf data query -o <sf_alias> -q "SELECT DeveloperName, Status, LastSyncDate FROM DecisionTable WHERE UsageType IN ('ProductQualification','ProductCategoryQualification')"
+sf data query -o <sf_alias> -q "SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE UsageType IN ('ProductQualification','ProductCategoryQualification')"
 cci task run check_decision_table_freshness --org <cci_alias>
-cci task run manage_decision_tables --org <cci_alias> -o operation refresh -o developer_names RLM_ProductQualification
+cci task run manage_decision_tables --org <cci_alias> -o operation refresh -o developer_names <table>
 ```
 
 Measured on a 264 org built from main: creating a `ProductQualification` record turned `RLM_ProductQualification`
 Stale and left `RLM_ProductCategoryQualification` Fresh; the refresh above queued one table and the freshness check
-then read Fresh [Measured: 2026-11-28, 264, scratch]. The two qualification tables must not read Stale after step 4.
+then read Fresh [Measured: 2026-11-28, 264, scratch]. Freshness is the later of `LastSyncDate` and `LastIncrementalSyncDate` [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. The table you edited must not read Stale after step 4.
 
 [Open: Sync Pricing Data refreshing the qualification tables is stated by the Help example but the repo's table lists
 put them outside its 13 tables, and the refresh measured above did not use it. Settle on a fresh 264 org: edit a qualification rule, run Sync Pricing Data, and read
