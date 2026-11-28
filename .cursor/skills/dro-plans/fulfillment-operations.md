@@ -39,9 +39,9 @@ For one table of every line's attributes, or of steps per line, a custom report 
 configuration route. The objects join by lookups: `FulfillmentLineAttribute` has
 `FulfillmentOrderLineItemId` and `AttributeDefinitionId`, and `AttributeDefinition` carries `Label`
 and `Code`; `FulfillmentStepSource` has `StepId` and a polymorphic `SourceLineItemId` (OrderItem,
-FulfillmentOrderLineItem or DisputeItem) [Measured: 2026-11-28, 264, full build, describe]. So the
+FulfillmentOrderLineItem or DisputeItem) [Measured: 2026-11-28, 264, scratch (full build), describe]. So the
 label is one hop from the attribute row, while `AttributeName` on the row holds the code
-[Measured: 2026-11-28, 264, full build, describe]. Whether the report builder accepts these joins
+[Measured: 2026-11-28, 264, scratch (full build), describe]. Whether the report builder accepts these joins
 as a report type is [Open: build the report type on a 264 org and group by order].
 
 ## Manual-step tasks
@@ -52,7 +52,7 @@ a Task to the step's source record [Help: ind.dro_turn_on_feature_to_link_task_t
 On a 264 full build of this repo, with the DRO task-source setting deployed on
 (`enableDROTaskSource`), manual-step Tasks had the step name as `Subject`, the **Order** as
 `WhatId`, `ActivityDate` equal to the creation date, and the fulfillment user as owner; none of the
-build's Tasks pointed at a `FulfillmentStep` [Measured: 2026-11-28, 264, full build, one org]. That
+build's Tasks pointed at a `FulfillmentStep` [Measured: 2026-11-28, 264, scratch (full build), one org]. That
 the setting name maps to Link Task to Source Step is [inferred from the names]. So every Task of a
 step carries the same title, and a Task on an order with several lines does not say which line it is
 for. If the subject must show the product, a record-triggered Flow on Task insert is the candidate

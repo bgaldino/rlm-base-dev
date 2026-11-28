@@ -51,7 +51,7 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
 
     task_options = {
         "wait_seconds": {
-            "description": f"How long to wait for each created table to appear. Default {WAIT_SECONDS}.",
+            "description": f"How long to wait for the created tables to become Active (one budget for all). Default {WAIT_SECONDS}.",
             "required": False,
         },
     }
@@ -62,12 +62,20 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
             "Content-Type": "application/json",
         }
 
-    def _request(self, method: str, url: str, **kwargs):
-        """requests.request with the refresh task's timeout and retry on dropped connections."""
+    def _request(self, method: str, url: str, retry_timeout: bool = True, **kwargs):
+        """requests.request with the refresh task's timeout and retry on dropped connections.
+
+        A PUT is retried on ConnectionError only (retry_timeout=False): a request that reached the
+        server and timed out client-side may still be running, and the handler replaces an existing
+        table, so a resend could race the first deploy.
+        """
+        retry_on = (requests.exceptions.ConnectionError,)
+        if retry_timeout:
+            retry_on += (requests.exceptions.Timeout,)
         for attempt in range(1, CONNECTION_ATTEMPTS + 1):
             try:
                 return requests.request(method, url, headers=self._headers(), timeout=REQUEST_TIMEOUT, **kwargs)
-            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
+            except retry_on as exc:
                 if attempt == CONNECTION_ATTEMPTS:
                     raise
                 self.logger.warning(
@@ -109,6 +117,7 @@ class EnableDroFalloutJeopardy(BaseSalesforceTask):
         resp = self._request(
             "put",
             f"{self.org_config.instance_url}/services/data/v{api_version}{CONFIG_PATH}",
+            retry_timeout=False,
             json={"values": values},
         )
         if not resp.ok:

@@ -114,5 +114,77 @@ class EnableTests(unittest.TestCase):
         self.assertIn("wait_seconds", str(cm.exception))
 
 
+class RequestTests(unittest.TestCase):
+    def run_with(self, side_effect, put_side_effect=None):
+        requests = mock.Mock()
+        requests.exceptions.ConnectionError = ConnectionError
+        requests.exceptions.Timeout = TimeoutError
+        requests.request.side_effect = side_effect
+        task = make_task()
+        sleep = mock.Mock()
+        with mock.patch.object(mod, "requests", requests), \
+                mock.patch.object(mod, "project_api_version", return_value="68.0"), \
+                mock.patch.object(mod.time, "sleep", sleep):
+            return task, requests, sleep
+
+    def test_connection_error_once_then_success(self):
+        task, requests, sleep = self.run_with(
+            [ConnectionError("drop"), resp(body={"records": [{"DeveloperName": n, "Status": "Active"} for n in (FALLOUT, JEOPARDY)]})])
+        with mock.patch.object(mod, "requests", requests), mock.patch.object(mod.time, "sleep", sleep), \
+                mock.patch.object(mod, "project_api_version", return_value="68.0"):
+            task._run_task()
+        self.assertEqual(requests.request.call_count, 2)
+        sleep.assert_called_once()
+        task.logger.warning.assert_called_once()
+        self.assertIn("retrying", task.logger.warning.call_args.args[0])
+
+    def test_connection_error_three_times_propagates(self):
+        task, requests, sleep = self.run_with([ConnectionError("drop")] * 3)
+        with mock.patch.object(mod, "requests", requests), mock.patch.object(mod.time, "sleep", sleep), \
+                mock.patch.object(mod, "project_api_version", return_value="68.0"):
+            with self.assertRaises(ConnectionError):
+                task._run_task()
+        self.assertEqual(requests.request.call_count, mod.CONNECTION_ATTEMPTS)
+
+    def test_failed_query_raises_and_makes_no_put(self):
+        task, requests, sleep = self.run_with([resp(ok=False, status=500, text="boom")])
+        with mock.patch.object(mod, "requests", requests), mock.patch.object(mod.time, "sleep", sleep), \
+                mock.patch.object(mod, "project_api_version", return_value="68.0"):
+            with self.assertRaises(Exception) as cm:
+                task._run_task()
+        self.assertIn("500", str(cm.exception))
+        self.assertEqual([c for c in requests.request.call_args_list if c.args[0] == "put"], [])
+
+    def test_put_timeout_is_not_resent(self):
+        def effect(method, url, **kw):
+            if method == "get":
+                return resp(body={"records": []})
+            raise TimeoutError("read timed out")
+        task, requests, sleep = self.run_with(effect)
+        with mock.patch.object(mod, "requests", requests), mock.patch.object(mod.time, "sleep", sleep), \
+                mock.patch.object(mod, "project_api_version", return_value="68.0"):
+            with self.assertRaises(TimeoutError):
+                task._run_task()
+        self.assertEqual(len([c for c in requests.request.call_args_list if c.args[0] == "put"]), 1)
+
+    def test_put_connection_error_is_retried(self):
+        calls = {"put": 0}
+        active = [{"DeveloperName": n, "Status": "Active"} for n in (FALLOUT, JEOPARDY)]
+        gets = iter([resp(body={"records": []}), resp(body={"records": active})])
+
+        def effect(method, url, **kw):
+            if method == "get":
+                return next(gets)
+            calls["put"] += 1
+            if calls["put"] == 1:
+                raise ConnectionError("drop")
+            return resp()
+        task, requests, sleep = self.run_with(effect)
+        with mock.patch.object(mod, "requests", requests), mock.patch.object(mod.time, "sleep", sleep), \
+                mock.patch.object(mod, "project_api_version", return_value="68.0"):
+            task._run_task()
+        self.assertEqual(calls["put"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

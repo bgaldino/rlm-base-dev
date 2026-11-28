@@ -43,7 +43,7 @@ Settings checklist (copy, mark each on, off or n/a for the target):
   definition and activates it, replacing a table that already exists [Core: DRO configuration resource handler, 264]. The build makes that call: `prepare_dro` runs `enable_dro_fallout_jeopardy`
   (skips a table that exists, so a rerun keeps it) then `refresh_dt_dro`. On a manual org, run the task, or switch
   each feature off and on in Setup > Dynamic Revenue Orchestrator > Fallout and SLA Settings, then check that both
-  tables exist and are Active (step 5 below) [Measured: 2026-11-28, 264, full build: both tables absent before the task, Active after it, and
+  tables exist and are Active (step 5 below) [Measured: 2026-11-28, 264, scratch (full build): both tables absent before the task, Active after it, and
   a rerun skipped both]. Without the tables a failing auto step went Fatally Failed with no retry and manual steps had a null
   jeopardy threshold [Measured: 2026-11-16, 264, scratch, one org]. Whether the step's own error shows once the tables exist is
   [Open: run an order that reaches a Callout step on a build with the tables]
