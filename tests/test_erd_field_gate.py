@@ -230,6 +230,27 @@ def main():
             os.unlink(tmp.name)
         check(f"verify_{label}_{'fails' if should_fail else 'passes'}", bool(problems) == should_fail, str(problems))
 
+    print("reconcile: idempotent notes, reference -> scalar clears relationship attributes")
+    f = {"type": "boolean", "properties": "Create, Nillable", "propertyNotes": {"Nillable": "Available in API version 64.0 and later"}}
+    org = rec.org_view({"type": "boolean", "nillable": True, "createable": True, "updateable": False})
+    want = rec.desired(f, org)
+    check("reconcile_keeps_existing_property_notes", "propertyNotes" not in want, str(want))
+    g = {"type": "string", "properties": "Create (new in 64.0), Update"}
+    rec.apply(g, rec.desired(g, rec.org_view({"type": "string", "createable": True, "updateable": True})))
+    check("reconcile_second_pass_is_noop",
+          not rec.desired(g, rec.org_view({"type": "string", "createable": True, "updateable": True})), str(g))
+    h = {"type": "reference", "refersTo": "Product2", "relationshipName": "Product", "relationshipType": "Lookup"}
+    e2 = {"objects": {"A": {"fields": {"ProductId": h}}, "Product2": {"fields": {}}},
+          "relationships": [{"source": "A", "target": "Product2", "field": "ProductId", "type": "lookup"}]}
+    d2 = rec.reconcile(e2, {"A": {"fields": {"ProductId": {"type": "string", "referenceTo": []}}}})
+    rec.apply_drift(e2, d2)
+    check("reference_to_scalar_clears_relationship_attributes",
+          h == {"type": "string"} and not e2["relationships"], f"{h} {e2['relationships']}")
+
+    check("api_version_annotations_survive_in_data",
+          bool(erd["objects"]["FulfillmentPlan"]["fields"]["SourceIdentifier"].get("propertyNotes"))
+          and bool(erd["objects"]["ProductFulfillmentScenario"]["fields"]["ProductId"].get("propertyNotes")))
+
     print("=" * 100)
     print(f"{_passed}/{_total} checks passed")
     return 0 if _passed == _total else 1

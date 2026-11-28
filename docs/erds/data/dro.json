@@ -859,7 +859,10 @@
           "relationshipName": "Product",
           "relationshipType": "Lookup",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "propertyNotes": {
+            "Nillable": "Available in API version 64.0 and later"
+          }
         },
         "SourceClassIdentifier": {
           "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
@@ -1682,7 +1685,10 @@
         "SourceIdentifier": {
           "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
           "description": "For internal use only.",
-          "type": "string"
+          "type": "string",
+          "propertyNotes": {
+            "idLookup": "Available in API version 64.0 and later"
+          }
         },
         "SourceType": {
           "type": "string"

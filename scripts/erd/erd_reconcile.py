@@ -31,6 +31,7 @@ TOKEN_ALIASES = {"createable": "Create", "creatable": "Create", "create": "Creat
                  "updateable": "Update", "update": "Update", "nillable": "Nillable"}
 ADJUDICATED = (("Create", "createable"), ("Update", "updateable"), ("Nillable", "nillable"))
 NOTE_RE = re.compile(r"^(.*?)\s*\((.+)\)$")
+REFERENCE_ATTRS = ("refersTo", "relationshipName", "relationshipType")  # meaningful only on a reference
 REL_TYPES = {"lookup": "Lookup", "master-detail": "Master-Detail", "parent-child": "Parent-child"}
 
 
@@ -92,6 +93,9 @@ def desired(field: dict, org: dict) -> dict:
         want["type"] = t
     if "properties" in field or "propertyNotes" in field:
         tokens, notes = split_properties(field.get("properties", ""))
+        # Notes already moved to `propertyNotes` by an earlier normalize must survive: the clean
+        # `properties` no longer carries them, so merge (a note newly found in prose wins).
+        notes = {**(field.get("propertyNotes") or {}), **notes}
         for tok, key in ADJUDICATED:
             if org[key] and tok not in tokens:
                 tokens.append(tok)
@@ -118,12 +122,17 @@ def desired(field: dict, org: dict) -> dict:
             new = cur  # unknown to this source: keep what is there, never invent one
         if new is not None and new != field.get("relationshipType"):
             want["relationshipType"] = new
+    elif (org["type"] or "").lower() != "reference" and org["type"]:
+        # Describe positively says this is not a reference: relationship attributes are obsolete.
+        for attr in REFERENCE_ATTRS:
+            if attr in field:
+                want[attr] = None
     return want
 
 
 def apply(field: dict, want: dict) -> None:
     for k, v in want.items():
-        if k == "propertyNotes" and not v:
+        if (k == "propertyNotes" and not v) or (k in REFERENCE_ATTRS and v is None):
             field.pop(k, None)
         else:
             field[k] = v
