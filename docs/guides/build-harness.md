@@ -79,11 +79,20 @@ isolated yet.
 python scripts/build_harness/harness.py run
 ```
 
+This creates one scratch org per scenario and, after each successful build, deletes it
+with `cci org scratch_delete`. Pass `--keep-orgs` (to `resume` as well) to keep the orgs of
+successful builds. Each shipped scenario creates a 1-day org, and `--keep-orgs` does not
+lengthen it.
+
 ### Run a subset
 
 ```bash
-python scripts/build_harness/harness.py run --scenario dev-default --scenario ent-default
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ```
+
+Pass `--scenario` more than once to run several. To build one org you intend to use, run a
+single scenario with `--keep-orgs`, and give it a larger `days` through a copy of the
+scenario file passed as `--scenarios-file <copy>`.
 
 ### Resume from checkpoint
 

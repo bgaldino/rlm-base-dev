@@ -25,13 +25,28 @@ flow definitions, and flag conditions.
 
 ### Create a Scratch Org
 
+Authenticate a Dev Hub first ([local installation, Step 10](local-installation.md#step-10--authenticate-with-salesforce)).
+The scratch definitions in `orgs/` request Revenue Cloud features, so the Dev Hub must be
+allowed to create orgs with them. A scratch org takes the release of its Dev Hub, and this
+repository targets Release 264 (API v68.0): confirm the Dev Hub is on 264 first, with
+`sf org display --target-org <devhub-alias>` (look at the API version). An earlier release is not
+supported by this branch.
+
 ```bash
-# Create a basic dev scratch org
+# Create an enterprise scratch org with the full Revenue Cloud feature set
+# (the shape for a full build)
+cci org scratch ent <org-alias>
+
+# Or a Developer Edition scratch org
 cci org scratch dev <org-alias>
 
-# Create an enterprise scratch org (with additional features like SalesCloudEinstein)
-cci org scratch ent <org-alias>
+# Then build it (about 45-75 minutes for the default configuration)
+cci flow run prepare_rlm_org --org <org-alias>
 ```
+
+Use `ent` unless you need Developer Edition; [`orgs/README.md`](../../orgs/README.md) compares
+the shapes. The `orgs/internal/` shapes pin a Salesforce instance that only Salesforce staff
+Dev Hubs can reach; do not use them. After the flow ends, [verify the org](#verify-your-org).
 
 ### Deploy to an Existing Org
 
@@ -64,6 +79,57 @@ cci flow run prepare_rlm_org --org <org-alias>
 
 Decision tables under `unpackaged/pre/5_decisiontables` are deployed by this flow. When a table is already Active and the repo carries a structural change to it, `deactivate_changed_decision_tables` (run just before `deploy_pre`) deactivates that table and deploys the change, which reactivates it; unchanged and non-structural redeploys apply in place. Permission set groups are recalculated only when they are in **Outdated** state; if all are already **Updated**, the recalc step exits without waiting.
 
+### Use an org spun from a Trialforce template
+
+A Trialforce-spun org already carries a finished build (the template was captured from
+one), so **do not run `prepare_rlm_org` on it**. Connect it, then run the post-spin checks.
+You need its login from whoever provisioned it, and the tools from
+[local installation](local-installation.md) first.
+
+```bash
+sf org login web --alias <sf-alias>                    # add --instance-url https://test.salesforce.com for a sandbox
+cci org connect <cci-alias>                            # separate registry; connect once per alias
+cci org default <cci-alias>
+
+# A spun org keeps the template's last decision-table sync and search index, not its own.
+# Rebuild both, then check them (rerun the check after a few minutes if the index is not ready).
+cci flow run refresh_all_decision_tables --org <cci-alias>
+cci task run rebuild_search_index --org <cci-alias>
+cci flow run check_org_readiness --org <cci-alias>
+```
+
+`check_org_readiness` is read-only. It reports each decision table's freshness and whether the
+Product Catalog search index was built in this org; add `-o check_decision_table_freshness__param1 strict
+-o check_search_index_readiness__strict true` to make a not-ready result fail the command.
+A table that reads Stale with "never built here" needs a full refresh; rerun
+`refresh_all_decision_tables`. Then continue with [Verify your org](#verify-your-org) from
+step 3. A non-admin's first quote with configuration rules can fail on a cold constraint solver
+until an admin has run the rules once; see the
+[troubleshooting skill](../../.cursor/skills/troubleshooting/SKILL.md) entry
+"A non-admin's quote fails: Something went wrong while running configuration rules".
+
+### Verify your org
+
+Run these after a build, or after the post-spin checks above. Use the CCI alias.
+
+1. **The flow finished.** `cci flow run prepare_rlm_org` ends with `Ran prepare_rlm_org in <duration>` and
+   exit code 0. A failure prints the failing step and task; fix the cause (a network error is
+   worth a plain retry) and run the same command again. The flow is built to be re-run, because the data
+   plans upsert on their external keys; the per-plan READMEs name any exception
+   ([data plans](data-plans.md)). A harness build is resumed with
+   `harness.py resume --run-id <run_id> --scenario <scenario> --keep-orgs` instead.
+2. **Decision tables and the search index are ready.**
+   `cci flow run check_org_readiness --org <cci-alias>`. Step 33 of the build queues the
+   decision-table refreshes, which finish on the platform after the flow returns, so a
+   check run straight after the build can show tables as Stale; rerun it until they are all
+   Fresh before you test pricing.
+3. **The org opens and the data is there.** `cci org browser <cci-alias>` opens it. Look at
+   Products, Price Books and Quotes; the default QuantumBit build loads the product catalog
+   and sample accounts.
+4. **A transaction completes (optional, writes records).** For a quote-to-cash check, follow the
+   [quote-to-cash runbook](quote-to-cash-runbook.md), or run `cci task run verify_quote_to_cash --org <cci-alias>`.
+   It leaves a posted invoice, credit memo and payment behind, so use a scratch or demo org.
+
 ### List Available Flows and Tasks
 
 ```bash
@@ -74,12 +140,18 @@ cci task list
 ## Build Harness and TUI
 
 Use the local build harness to profile, resume, and report on `prepare_rlm_org`
-runs across the standard `dev` and `ent` scratch org scenarios:
+runs across the standard `dev` and `ent` scratch org scenarios. A bare `run` builds
+every scenario and, by default, **deletes each org after a successful build**. To build one
+org and keep it, name the scenario and pass `--keep-orgs`:
 
 ```bash
-python scripts/build_harness/harness.py run
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 python scripts/build_harness/harness.py report --run-id <run_id>
 ```
+
+A kept org still expires after its scenario's `days` (1 in the shipped
+`scenarios.json`); for a longer-lived org pass `--scenarios-file` with a copy that sets a
+larger `days`.
 
 For an interactive scratch org build manager, launch the Textual TUI from the
 repo root:
@@ -129,8 +201,8 @@ For detailed examples and usage, see:
 ### Full Org Setup
 
 ```bash
-# 1. Create scratch org using an existing definition
-cci org scratch dev-sb0 my-org
+# 1. Create a scratch org from a definition under orgs/ (needs a connected Dev Hub)
+cci org scratch ent my-org
 
 # 2. Set as default
 cci org default my-org
@@ -142,8 +214,10 @@ cci flow run prepare_rlm_org
 ### Skip UX Assembly
 
 ```bash
-# Run full flow without assembling/deploying any UX metadata (useful for isolated testing)
-cci flow run prepare_rlm_org -o ux false
+# Set ux: false under project.custom in cumulusci.yml first (flags are not -o options;
+# revert the edit afterwards), then run the full flow without assembling/deploying UX
+# metadata (useful for isolated testing)
+cci flow run prepare_rlm_org
 ```
 
 ### Assemble and Deploy UX Metadata
@@ -173,8 +247,8 @@ cci flow run prepare_rlm_org
 ### Prepare Constraints (with Data)
 
 ```bash
-# Run constraints flow with CML data loading enabled
-cci flow run prepare_constraints --org <org> -o constraints_data true
+# Run the constraints flow; constraints_data defaults to true in project.custom
+cci flow run prepare_constraints --org <org>
 ```
 
 This will validate CML files, import both constraint models (Server2 and QuantumBitBundle), then deactivate and reactivate both versions (`Server2_V1` and `QuantumBitBundle_V1`) so the rebuilt models take effect. See [Constraints Setup](../../docs/guides/constraints-setup.md) for flow details.
@@ -253,7 +327,7 @@ then only map the 78 Q3 products onto those policies, so `deploy_billing_id_sett
 qb record names it resolves. Billing on any build needs `tax=true`: qb-billing reads the legal
 entities that qb-tax creates, and `deploy_billing_id_settings` resolves two qb-tax records, the
 'Default Legal Entity - US' entity and the 'Default Tax Policy' treatment. An org built before
-Q3 moved onto the qb tax and billing data (todo 210) carries q3's own tax and billing records
+Q3 moved onto the qb tax and billing data carries q3's own tax and billing records
 (with the Canada entity in USD) and can't be converted in place; build a fresh one.
 
 In `prepare_dro` step 5 → `update_product_fulfillment_decomp_rules`, an Apex

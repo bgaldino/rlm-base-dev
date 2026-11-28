@@ -4,6 +4,12 @@ Standard scratch-org definitions live here (`orgs/*.json`) and in `orgs/internal
 for instance-specific shapes. Trialforce template pointers are separate — see
 [`orgs/tfid/README.md`](tfid/README.md).
 
+**Building your own scratch org?** Use `ent` (`cci org scratch ent <alias>`), or `dev` for a
+Developer Edition org. The files in `orgs/internal/` pin a Salesforce instance, which
+needs a Dev Hub that can create orgs there (Salesforce staff Dev Hubs can; assume yours cannot), and
+the `orgs/tfid/*` files point at Trialforce templates you cannot create orgs from without
+access to them. The instance-pinned and template rows in the tables below are for maintainers.
+
 Most files are wired to a CCI org alias under `orgs:` in `cumulusci.yml`
 (`cci org scratch <alias> <name>`). Three are not: `feature.json` and `release.json` (CumulusCI's
 built-in org names), and `dev-mfg.json`, which is used ad hoc via the `sf` CLI
