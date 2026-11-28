@@ -40,7 +40,7 @@ cci org scratch ent <org-alias>
 # Or a Developer Edition scratch org
 cci org scratch dev <org-alias>
 
-# Then build it (expect roughly 45 to 75 minutes; not a guarantee, see the build guide)
+# Then build it (roughly 45 to 75 minutes [inferred])
 cci flow run prepare_rlm_org --org <org-alias>
 ```
 
@@ -102,13 +102,14 @@ cci flow run check_org_readiness --org <cci-alias>
 Product Catalog search index was built in this org; add `-o check_decision_table_freshness__param1 strict
 -o check_search_index_readiness__strict true` to make a not-ready result fail the command.
 A table that reads Stale because its last full sync predates the org (the check prints "A full
-refresh clears this; an incremental one does not") needs a full refresh. Rerun
-`refresh_all_decision_tables`. In 264 a refresh within a day of the template's last full sync
-can run incremental and leave the table Stale [Platform behaviour, traced]. If it still reads
-Stale, rerun after that day has passed, or turn on the "Auto Select Refresh for Decision Tables"
-opt-out (Setup, Decision Tables, Settings) so the request decides the type; see the
-[decision-tables skill](../../.cursor/skills/decision-tables/lifecycle-and-refresh.md).
-Then continue with [Verify your org](#verify-your-org) from
+refresh clears this; an incremental one does not") needs a full refresh, but nothing shipped here
+can force one: every refresh task sends a non-incremental request and the platform chooses the
+type. In 264 a refresh within a day of the template's last full sync can run incremental and
+leave the table Stale, so if it still reads Stale after the run above, rerun
+`refresh_all_decision_tables` once more than 24 hours after the table's last full sync
+[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. Refreshes draw on hourly pools
+(40 Standard, 60 Advanced), and a refresh response other than Queued fails the task, so do not
+loop the flow. Then continue with [Verify your org](#verify-your-org) from
 step 3. A non-admin's first quote with configuration rules can fail on a cold constraint solver
 until an admin has run the rules once; see the
 [troubleshooting skill](../../.cursor/skills/troubleshooting/SKILL.md) entry

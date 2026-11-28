@@ -107,7 +107,7 @@ In order:
 2. **Get an org.** Either build a scratch org from this repository (log in to a Dev Hub,
    then `cci org scratch ent <alias>`), or connect an org spun from a Trialforce template.
 3. **Build it** (scratch org): `cci flow run prepare_rlm_org --org <alias>`, roughly 45 to 75
-   minutes for a full configuration (an estimate, not a guarantee). A spun org already carries the build; run the
+   minutes for a full configuration [inferred]. A spun org already carries the build; run the
    post-spin checks instead.
 4. **Verify it** with [Verify your org](docs/guides/org-operations.md#verify-your-org).
 5. **Learn, maintain and extend** with the [skills](#start-with-a-skill),
