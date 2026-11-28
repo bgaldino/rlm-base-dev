@@ -323,7 +323,7 @@ def test_payment_net_applied_disagreeing_with_rows_fails():
 
 
 @pytest.mark.parametrize("payment", ["0aQ000000000002EAA", "0aQ000000000001EAA"])
-@pytest.mark.parametrize("field", ["NetRefundApplied", "NetPaymentCreditApplied"])
+@pytest.mark.parametrize("field", ["NetPaymentCreditApplied"])  # NetRefundApplied: todo 522
 def test_payment_with_unmeasured_field_is_skipped_not_failed(field, payment):
     # Canceled (no rows) and Processed (with rows). Balance deliberately inconsistent:
     # a skip must not hide behind a pass or a fail.
@@ -1038,7 +1038,7 @@ def test_credit_memo_that_is_not_posted_skips_its_invoices(status):
     assert skips[ids["A"]] == (f"linked credit memo {ids['M']}; origin credit memo "
                                f"{ids['M']}: Status {status or 'null'} with 2 application "
                                "row(s); only Posted credit memos and Draft ones with no "
-                               "applications are measured")
+                               "applications or refunds are measured")
     assert report["ok"] is True
 
 
@@ -1488,6 +1488,12 @@ def test_failed_checks_follow_the_check_order():
                                                            WriteOffStatus="Completed")
         _row(data, "InvoiceLine", "5TV000000000031GAA")["Balance"] = 1
         _row(data, "CreditMemo", "50g000000000011AAA")["Balance"] = 1
+        data["Refund"] = [{"Id": "0cb000000000001AAA", "Status": "Processed",
+                           "Type": "Referenced", "Amount": 10, "NetApplied": 0, "Balance": 1}]
+        data["RefundLinePayment"] = [{
+            "Id": "0dR000000000001AAA", "PaymentId": "0aQ000000000001EAA",
+            "RefundId": "0cb000000000001AAA", "Amount": 0, "Type": "Applied",
+            "HasBeenUnapplied": "No", "AssociatedRefundLinePaymentId": None}]
     report = _line(level="header", mutate=mutate)
     assert report["failed_checks"] == list(CHECK_NAMES)
 

@@ -240,6 +240,25 @@ a Draft invoice, an invoice with no balance and one already written off, and
 credit rows on a written-off invoice cannot be unapplied.
 Details: [`contracts-billing-settlement.md` → Invoice write-off](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#invoice-write-off).
 
+## Refund without a payment gateway
+
+To show an over-payment or an open credit returned to the customer, on a
+payment or a Posted credit memo with an open balance:
+
+```bash
+python -m scripts.txn_data_harness.cli refund --org $ORG --payment <paymentId>
+python -m scripts.txn_data_harness.cli refund --org $ORG --credit-memo <creditMemoId> --amount 10
+```
+
+It records an External refund and applies it (to the payment, or to the memo's
+lines), then runs the `verify` checks, including `refund_balance`. No money
+moves and no gateway is called: the repo's Refund button (`RLM_RefundController`)
+and the platform's unreferenced refund action need a payment gateway, which a
+scratch build does not have. A settlement config with `payment: {percent: 120}`
+leaves an open balance on the payment to refund. Measured on 264 at Line Level;
+a credit memo refund is refused at Header Level (not measured there).
+Details: [`contracts-billing-settlement.md` → Refunds without a gateway](../../scripts/txn_data_harness/docs/contracts-billing-settlement.md#refunds-without-a-gateway).
+
 ## When a stage fails
 
 1. `inspect --manifest $RUN --json` shows `reached_stage`, `error` and
@@ -272,6 +291,8 @@ Drive any cleanup from the manifest ids
 - **Credit memos, payments and their applications**: no delete, void or
   cancel path was tried; the applications can be reversed
   ([Undo the settlement](#undo-the-settlement)).
+- **Refunds**: one with nothing applied can be set to Canceled; an applied one
+  stays ([Refund without a payment gateway](#refund-without-a-payment-gateway)).
 
 The harness guide's recipes for assets, the order and the quote were written
 for runs that stop before an invoice; deleting them once the order has a

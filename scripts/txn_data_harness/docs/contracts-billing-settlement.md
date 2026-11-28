@@ -864,11 +864,105 @@ invoice equal. An invoice with two write-off memos, a non-zero
 skipped, and so is the write-off check at Header Level (not measured; the
 balance checks still cover the memo as a credit).
 
+## Refunds without a gateway
+
+Measured live on 2026-11-28 (264 scratch org, Line Level, API 68.0, no
+`PaymentGateway` record) on External payments from `cli quote-to-cash` (one
+over-paid, its rest open after applying to the invoice) and a standalone one,
+and on standalone credit memos. Todo 522. Gateway refunds are out of scope
+(pack 255).
+
+**The gateway routes refuse.** The repo's `RLM_RefundController`
+(`unpackaged/post_payments_ext`, the Refund button) calls
+`ConnectApi.Payments.refund` for the payment's whole balance; on an External
+payment it answered `success` false, "Payment gateway error: The payment's
+PaymentGatewayId must have a value.", and `POST
+/commerce/payments/payments/{paymentId}/refunds` answered HTTP 400
+FIELD_INTEGRITY_EXCEPTION with the same message. The unreferenced route, `POST
+/revenue/billing/refunds/unreferenced-refunds/actions/process` (body
+`appliedToId` the credit memo, `refundAmount`, `currencyIsoCode`,
+`refundReason`, `paymentMethodId`), answered `success` false "No Saved Payment
+Method could be resolved from the request, the Credit Memo, or its Billing
+Account." without a `paymentMethodId`, and "the saved payment method wasn't
+found" with an External `AlternativePaymentMethod`'s id: it needs a
+`SavedPaymentMethod`, whose `PaymentGatewayId` and `MerchantAccountId` are
+required. Its documented `refundNotes` field is refused (HTTP 400
+JSON_PARSER_ERROR "Unrecognized field"). Nothing was written by any of these.
+
+**Without a gateway: an External refund, then an application row.**
+
+| Call | Response |
+|---|---|
+| `POST /services/data/v68.0/sobjects/Refund`, `Type` Referenced or NonReferenced, `ProcessingMode` External, `Status` Processed, `AccountId`, `Amount` (+ `PaymentId` for Referenced) | `{"id", "success": true}`; `Balance` = `Amount`, `NetApplied` 0 |
+| `POST /services/data/v68.0/commerce/billing/refunds/{refundId}/actions/apply`, body `{"appliedToId": <payment>, "amount", "comments"}` | HTTP 201 `{"appliedDate", "id": <RefundLinePayment>}`, synchronous |
+| `POST /services/data/v68.0/sobjects/CreditMemoLineRefund`, `CreditMemoLineId`, `RefundId`, `Amount`, `Type` Applied, `UnappliedStatus` No | `{"id", "success": true}`, rollups updated on read |
+
+- **Referenced (a payment).** A Referenced refund needs `PaymentId` ("The
+  payment must be present in the refund"). The apply writes one
+  `RefundLinePayment` (`Type` Applied, `HasBeenUnapplied` No, `ImpactAmount`
+  minus the amount). Payment: `NetRefundApplied` and `TotalRefundApplied` up by
+  the amount, `NetApplied` unchanged, so **`Balance = Amount - NetApplied -
+  NetRefundApplied`**. Refund: `TotalApplied` and `NetApplied` up, **`Balance =
+  Amount - NetApplied`**. A payment applied to an invoice and a payment with no
+  applications were both refunded; a refund can be applied in parts.
+- **Unreferenced (a credit memo, Line Level).** A NonReferenced refund needs no
+  payment. The `CreditMemoLineRefund` row moved the memo's `NetRefundsApplied`
+  (the memo line has `Balance` but no refund rollup), so **`Balance =
+  TotalAmountWithTax - NetCreditsApplied - NetRefundsApplied`**. The refund
+  apply action does not take a credit memo (`appliedToId` a memo answered
+  "Payment ID: id value of incorrect type"). A memo part applied to an invoice
+  was refunded for the rest; the invoice was unchanged. A NonReferenced refund
+  can also be applied to a payment with the apply action.
+- **Refused.** More than the payment's balance ("Amount can't be greater than
+  payment balance"), more than the refund's balance ("Refund Line Payment amount
+  cannot be greater than Refund Balance"; a payment over-ask is reported
+  first), a Draft refund ("The refund's status must be processed"); on a memo
+  line: more than the line's balance, more than the refund's balance, a Draft
+  refund (INVALID_STATUS), a Draft credit memo ("Set the credit memo's status to
+  Posted"), and a Referenced refund ("You can apply a referenced refund only
+  through a refund line payment"). At Line Level a header `CreditMemoRefund`
+  row is refused ("requires header-level settlement").
+- **Accepted, so the harness guards it.** A Refund with `Amount` 0 and an apply
+  of 0 were both accepted; a Referenced refund applied to a payment other than
+  its `PaymentId` was accepted too. `cli refund` refuses an amount not above 0
+  and applies only to the refund's own payment.
+- **Unapply.** As the 264 release note describes, inserting a
+  `RefundLinePayment` with `Type` Unapplied, `HasBeenUnapplied` NA and
+  `AssociatedRefundLinePaymentId` the Applied row (same amount, refund, payment,
+  account, currency and applied date) flagged the original Yes and took the
+  amount back: payment `TotalRefundUnapplied` up, `NetRefundApplied` =
+  `TotalRefundApplied - TotalRefundUnapplied`, refund `TotalUnapplied` up and
+  `NetApplied` down. The harness does not wrap it.
+- **Cancel.** A refund with nothing applied could be set to `Status` Canceled;
+  one partly applied was refused ("Refund cannot be Canceled when Amount is not
+  equal to Balance").
+- Not measured: Header Level (`CreditMemoRefund`), unapplying a
+  `CreditMemoLineRefund`, a taxed memo line, journals and accounting.
+
+`cli refund --org <sf-alias> (--payment <Processed Payment Id> | --credit-memo
+<Posted CreditMemo Id>) [--amount N]` (todo 522) refunds the open balance (or
+`--amount` of it): it inserts a Processed, External refund tagged `RF-<UTC
+timestamp>` in `GatewayRefNumber`, Referenced to the payment or NonReferenced for
+the memo, then applies it (the apply action on the payment; one
+`CreditMemoLineRefund` per memo line with a balance, in Id order), then runs
+the `cli verify` checks on the payment or memo. A memo refund runs at Line Level
+only and reads the level first. Exit 0 when it was applied and the payment or
+memo balance check and the new refund's `refund_balance` check passed with
+nothing failing; 1 when the apply failed (the refund is named and keeps its
+balance) or a check failed or did not run; 2 when nothing was written, the
+create had no answer (the error names the tag to look for), or the verify could
+not report. `cli verify` reads the refund rows on its payments and memos and
+the refunds they name: `payment_balance` and `credit_memo_balance` subtract the
+refunds and match the rollups to the rows, and `refund_balance` checks each
+refund. A header-level refund row, a refund not Processed, or a refund row
+flagged unapplied without its measured Unapplied pair skips.
+
 ## Cleanup
 
 Payments, credit memos and their application records were not deleted, and no
 delete, void or cancel path was probed. That includes the standalone,
-conversion and write-off memos above. A Payment's `Status` picklist includes
+conversion and write-off memos above. A refund with nothing applied can be
+Canceled ([Refunds without a gateway](#refunds-without-a-gateway)). A Payment's `Status` picklist includes
 `Canceled`; voiding credit memos is documented but not exercised here.
 Unapplying is measured ([Unapply](#unapply)). Treat settlement records like Posted
 invoices: leftovers. Tracked in [`followups.md`](followups.md#billing-settlement).

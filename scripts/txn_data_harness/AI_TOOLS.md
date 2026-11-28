@@ -234,6 +234,33 @@ platform's refusal), the call had no answer (look for the printed description
 first) or the verify could not report. It writes no manifest. Measurements:
 `docs/contracts-billing-settlement.md` → *Invoice write-off*.
 
+### Refund a payment or a credit memo without a gateway (writes records)
+
+```bash
+python -m scripts.txn_data_harness.cli refund --org <sf-alias> --payment <paymentId>
+python -m scripts.txn_data_harness.cli refund --org <sf-alias> --payment <paymentId> --amount 10
+python -m scripts.txn_data_harness.cli refund --org <sf-alias> --credit-memo <creditMemoId>
+```
+
+Refunds a Processed payment's or a Posted credit memo's open balance (or
+`--amount` of it) with no payment gateway: inserts a Processed, External
+`Refund` tagged `RF-<time>` in `GatewayRefNumber` (Referenced to the payment,
+NonReferenced for a memo), applies it (the refund apply action on the payment;
+`CreditMemoLineRefund` rows on the memo's lines with a balance, in Id order),
+then runs the `verify` checks on the payment or memo. Prints `REFUND:` and
+`APPLIED:` lines with the ids. No money moves. The gateway routes (the repo's
+Refund button, `RLM_RefundController`, and the unreferenced-refunds process
+action) refuse a payment or account without a gateway. Refused before any write
+when the payment is not Processed, the memo not Posted, the amount not above 0
+and up to the balance, or (memo) the org is at Header Level. Exit 0 when it was
+applied and the payment or memo balance check and the refund's
+`refund_balance` check passed with none failing, 1 when the apply failed (the
+refund is named and keeps its balance; with nothing applied it can be set to
+Canceled) or a check failed or did not run, 2 when nothing was written, the
+create had no answer (look for the printed tag first) or the verify could not
+report. It writes no manifest. Measurements:
+`docs/contracts-billing-settlement.md` → *Refunds without a gateway*.
+
 ### Verify billing (read-only)
 
 ```bash
@@ -247,12 +274,14 @@ python -m scripts.txn_data_harness.cli verify --org <sf-alias> --credit-memo-ids
 Checks, by id and with SOQL only, that each invoice, invoice line, payment
 and credit memo balance agrees with its payment and credit applications, that the
 applications are at one level (line or header), and that a written-off invoice's
-`WriteOffTotalChargeAmount` matches its write-off memo and that memo's rows. Exit 0 when nothing fails,
+`WriteOffTotalChargeAmount` matches its write-off memo and that memo's rows, and
+that each payment's and memo's refunds and each refund's balance agree with the
+refund rows (`refund_balance`). Exit 0 when nothing fails,
 skips included, so read the counts (`RESULT: pass (N checked, M skipped)`, or
 `no balances checked`; `checked` and `skipped` in `--json`, counting one result
 per invoice, per checked line or skipped invoice (an invoice whose lines
 cannot be read is one failed result, counted as checked), per payment, per
-credit memo and per written-off invoice); 1 on any
+credit memo, per written-off invoice and per refund); 1 on any
 failed check, 2 with an `ERROR:` line for bad input (unknown or malformed
 id, missing or malformed manifest, refused query, failed connection, no `sf`
 on `PATH`, any unexpected error); with `--json` an error also prints
@@ -265,7 +294,8 @@ characters. A manifest's payment ids are read when it has them (the
 `payment_applied` stage writes `payment_ids`); other payments are found
 through the invoices' application rows, or passed with `--payment-ids`;
 credit memos likewise, or with `--credit-memo-ids` (each memo's rows on any
-invoice are read for its check).
+invoice are read for its check); refunds through the refund rows on those
+payments and memos.
 `--latest` checks only the newest manifest: after a batch of several
 scenarios, pass each manifest (`--manifest` repeats) or the ids. Balance checks run only on records
 inside one allow-list of measured cases (Line Level and Header Level; the
@@ -274,8 +304,10 @@ ones included, without write-off or with one Completed write-off, and without
 other unmeasured totals, separate Tax lines or header-captured tax; Charge
 lines, a negative one converted whole with no tax part included; Applied rows,
 and an Applied/Unapplied pair from an unapply at either level; Processed
-payments with applications or Canceled ones without; Posted credit memos, or
-Draft ones without applications, with no refunds applied), and
+payments with applications or refunds, or Canceled ones without; Posted credit
+memos, or Draft ones without applications or refunds; Processed refunds; refund
+rows Applied, or a payment refund row's measured Unapplied pair, and none at
+Header Level (`CreditMemoRefund`)), and
 an invoice and a payment or credit memo joined by a row are measured only
 together; anything else skips naming its first cause and origin.
 `--expect-level line|header` forces the level (default: detect from the

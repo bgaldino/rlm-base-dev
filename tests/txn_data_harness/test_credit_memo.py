@@ -352,7 +352,7 @@ def test_a_memo_with_no_applications_is_checked_by_id(status):
     ("Draft", True, {}, "Status Draft with 1 application row(s)"),
     ("Pending", False, {}, "Status Pending with 0"),
     ("Voided", False, {}, "Status Voided"),
-    ("Posted", False, {"NetRefundsApplied": 5}, "NetRefundsApplied 5"),
+    # NetRefundsApplied is measured since todo 522 (test_refund.py).
 ])
 def test_an_unmeasured_memo_is_skipped(status, rows, fields, text):
     result = _memo_only(status, rows, **fields)
