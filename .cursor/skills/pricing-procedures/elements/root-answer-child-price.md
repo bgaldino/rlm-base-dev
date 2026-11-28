@@ -138,9 +138,9 @@ it has no Help article and was never exercised
 
 ## Open questions
 
-- **Open, needs live verification:** routes 2 and 3; neither was built. How the root answer
-  reaches the header for them (a rep enters it on the quote, or automation copies it from the
-  root line) is also open; nothing in the 264 snapshot documents a copy.
+- Routes 2 and 3 were not built. How the root answer reaches the header for them (a rep enters it
+  on the quote, or automation copies it from the root line) is also open; nothing in the 264
+  snapshot documents a copy. A formula reading a mapped header field already worked ([`commitment-term-discount.md`](commitment-term-discount.md)). [Open: on a disposable repo build, build route 2 and route 3 as an [overlay](commitment-term-discount.md#overlay-shape) on a clone of the default pricing procedure, point Revenue Settings at the clone (`cci task run configure_revenue_settings -o pricing_procedure "<label>"`, [`price-propagation.md`](price-propagation.md); note the old value to roll back), put the root answer on the header field, run Reprice All after a header-only change, and read only whether the child line's filter picks it up; the control is the same quote under the original procedure]
 - An uplift through a Price Adjustment Matrix: its Percentage is a discount too (a Percentage
   above 100 may go negative, [`price-adjustment-matrix.md`](price-adjustment-matrix.md) → Rules
   and limits), so an uplift needs a negative value or an Override; whether either is accepted
