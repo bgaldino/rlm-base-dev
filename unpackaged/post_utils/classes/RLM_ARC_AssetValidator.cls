@@ -12,7 +12,11 @@
  * NOTE: These constraints may be lifted in future releases — revisit when upgrading.
  *
  * Uses "without sharing" intentionally — the validator must see all related assets
- * regardless of the running user's record access to produce accurate results.
+ * regardless of the running user's record access to produce accurate results. At API 68
+ * a plain query in a without sharing class no longer sees sharing-hidden records, so every
+ * query here names WITH SYSTEM_MODE explicitly. The Asset records returned for display
+ * still pass through Security.stripInaccessible (field-level security applies to what the
+ * user is shown, not to what the validator checks).
  * Returns boolean flags, ID lists, error messages, and queried Asset SObject
  * records for display in flow datatables.
  */
@@ -52,7 +56,7 @@ public without sharing class RLM_ARC_AssetValidator {
             blockedAssetMap = new Map<Id, Asset>((List<Asset>) Security.stripInaccessible(
                 AccessType.READABLE,
                 [SELECT Id, Name, Product2.Name, LifecycleStartDate, LifecycleEndDate
-                 FROM Asset WHERE Id IN :allBlockedIds]
+                 FROM Asset WHERE Id IN :allBlockedIds WITH SYSTEM_MODE]
             ).getRecords());
         }
 
@@ -116,6 +120,7 @@ public without sharing class RLM_ARC_AssetValidator {
             FROM AssetRelationship
             WHERE AssetId IN :allInputIds
             OR RelatedAssetId IN :allInputIds
+            WITH SYSTEM_MODE
         ]) {
             addRelation(relatedByAssetId, ar.AssetId, ar.RelatedAssetId);
             addRelation(relatedByAssetId, ar.RelatedAssetId, ar.AssetId);
@@ -156,6 +161,7 @@ public without sharing class RLM_ARC_AssetValidator {
             FROM AssetStatePeriod
             WHERE AssetId IN :assetIds
             AND RampIdentifier != NULL
+            WITH SYSTEM_MODE
         ]) {
             ramped.add(asp.AssetId);
         }
@@ -176,6 +182,7 @@ public without sharing class RLM_ARC_AssetValidator {
             SELECT Id, Product2Id, LifecycleEndDate
             FROM Asset
             WHERE Id IN :assetIds
+            WITH SYSTEM_MODE
         ]) {
             if (a.LifecycleEndDate != null && a.LifecycleEndDate < Date.today()) {
                 expiredAssetIds.add(a.Id);
@@ -204,6 +211,7 @@ public without sharing class RLM_ARC_AssetValidator {
             FROM ProductUsageResource
             WHERE ProductId IN :productIds
             AND Status = 'Active'
+            WITH SYSTEM_MODE
         ]) {
             usageBased.addAll(assetIdsByProductId.get(pur.ProductId));
         }
@@ -225,6 +233,7 @@ public without sharing class RLM_ARC_AssetValidator {
             FROM PricebookEntry
             WHERE Product2Id IN :productIds
             AND IsDerived = true
+            WITH SYSTEM_MODE
         ]) {
             derived.addAll(assetIdsByProductId.get(pbe.Product2Id));
         }

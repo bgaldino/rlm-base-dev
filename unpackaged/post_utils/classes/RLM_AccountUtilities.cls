@@ -33,6 +33,10 @@
  * only when phase 1 deleted something; the Result says which (PHASE_TWO_STOPPED_*).
  *
  * ⚠ Sharing: `without sharing`, declared deliberately rather than left implicit.
+ * At API 68 `without sharing` alone no longer lets a plain query see records that sharing hides
+ * from the running user, so every query in this class names WITH SYSTEM_MODE (static SOQL) or
+ * AccessLevel.SYSTEM_MODE (Database.query). The two UserPermissionAccess reads stay as they
+ * are: they describe the running user on purpose.
  * The invocable's job is to clear an account's ENTIRE related graph so a demo
  * account can be rebuilt, and that graph routinely contains records owned by
  * other users — the integration user, an admin, another persona. Under
@@ -357,12 +361,13 @@ public without sharing class RLM_AccountUtilities {
         public List<FulfillmentLineSourceRel> fulfillmentLineSourceRels = new List<FulfillmentLineSourceRel>();
 
         public OrderData(Id accountId, Boolean withFulfillment) {
-            this.orders = [SELECT Id, Status FROM Order WHERE AccountId = :accountId];
+            this.orders = [SELECT Id, Status FROM Order WHERE AccountId = :accountId WITH SYSTEM_MODE];
             this.orderIds = new Map<Id, Order>(this.orders).keySet();
             this.orderItemIds = new Map<Id, OrderItem>(
-                [SELECT Id FROM OrderItem WHERE Order.AccountId = :accountId]).keySet();
+                [SELECT Id FROM OrderItem WHERE Order.AccountId = :accountId WITH SYSTEM_MODE]).keySet();
             this.invoices = [
                 SELECT Id, Status, PaymentScheduleId FROM Invoice WHERE BillingAccountId = :accountId
+                WITH SYSTEM_MODE
             ];
             if (withFulfillment) {
                 loadFulfillment(accountId);
@@ -385,7 +390,7 @@ public without sharing class RLM_AccountUtilities {
             }
             Set<Id> invoiceIds = new Map<Id, Invoice>(this.invoices).keySet();
             Set<Id> summaryIds = new Map<Id, OrderSummary>(
-                [SELECT Id FROM OrderSummary WHERE AccountId = :accountId]).keySet();
+                [SELECT Id FROM OrderSummary WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
 
             this.fulfillmentOrders = [
                 SELECT Id
@@ -394,21 +399,24 @@ public without sharing class RLM_AccountUtilities {
                 OR OrderId IN :this.orderIds
                 OR InvoiceId IN :invoiceIds
                 OR OrderSummaryId IN :summaryIds
+                WITH SYSTEM_MODE
             ];
             this.fulfillmentPlans = [
                 SELECT Id
                 FROM FulfillmentPlan
                 WHERE SourceIdentifier IN :sourceIdentifiers
                 AND (SourceType = 'StandardOrder' OR SourceType = 'OrderItem')
+                WITH SYSTEM_MODE
             ];
             Set<Id> planIds = new Map<Id, FulfillmentPlan>(this.fulfillmentPlans).keySet();
             this.fulfillmentStepIds = new Map<Id, FulfillmentStep>(
-                [SELECT Id FROM FulfillmentStep WHERE FulfillmentPlanId IN :planIds]).keySet();
-            this.fulfillmentAssets = [SELECT Id FROM FulfillmentAsset WHERE AccountId = :accountId];
+                [SELECT Id FROM FulfillmentStep WHERE FulfillmentPlanId IN :planIds WITH SYSTEM_MODE]).keySet();
+            this.fulfillmentAssets = [SELECT Id FROM FulfillmentAsset WHERE AccountId = :accountId WITH SYSTEM_MODE];
             this.fulfillmentAssetIds = new Map<Id, FulfillmentAsset>(this.fulfillmentAssets).keySet();
             Set<Id> fulfillmentOrderIds = new Map<Id, FulfillmentOrder>(this.fulfillmentOrders).keySet();
             this.fulfillmentOrderLineItems = [
                 SELECT Id FROM FulfillmentOrderLineItem WHERE FulfillmentOrderId IN :fulfillmentOrderIds
+                WITH SYSTEM_MODE
             ];
             Set<Id> lineItemIds = new Map<Id, FulfillmentOrderLineItem>(this.fulfillmentOrderLineItems).keySet();
             this.fulfillmentLineSourceRels = [
@@ -416,6 +424,7 @@ public without sharing class RLM_AccountUtilities {
                 FROM FulfillmentLineSourceRel
                 WHERE SourceLineItemId IN :this.orderItemIds
                 OR FulfilmentOrderLineId IN :lineItemIds
+                WITH SYSTEM_MODE
             ];
         }
     }
@@ -476,7 +485,7 @@ public without sharing class RLM_AccountUtilities {
         // thrown exception fails the flow, which rolls back the whole
         // transaction, this progress included.
         try {
-            accountAssetIds = new Map<Id, Asset>([SELECT Id FROM Asset WHERE AccountId = :accountId]).keySet();
+            accountAssetIds = new Map<Id, Asset>([SELECT Id FROM Asset WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
 
             // The account's own policies and rate card entries. Those of a contract or
             // asset go in phase 2 with it, so a rollback keeps them with what stays.
@@ -570,7 +579,7 @@ public without sharing class RLM_AccountUtilities {
                 // whatever it is bound to (measured live 264: "associated with the following
                 // binding object rate card entries"), a contract the run keeps included.
                 if (!accountAssetIds.isEmpty()) {
-                    deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE SourceAssetId IN :accountAssetIds]);
+                    deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE SourceAssetId IN :accountAssetIds WITH SYSTEM_MODE]);
                     // The commitment links (UsageCmtAssetRelatedObj) anchored on the assets.
                     // Here, with the assets, not in phase 1: an anchor cannot be deleted while
                     // one survives ("associated with the following usage commitment asset
@@ -585,6 +594,7 @@ public without sharing class RLM_AccountUtilities {
                     deleteQuietly([
                         SELECT Id FROM UsageCmtAssetRelatedObj
                         WHERE AssetId IN :accountAssetIds OR RelatedObjectId IN :accountAssetIds
+                        WITH SYSTEM_MODE
                     ]);
                 }
 
@@ -595,11 +605,12 @@ public without sharing class RLM_AccountUtilities {
             // account and AccountId its opportunity's; a quote can have either alone.
             List<Quote> accountQuotes = [
                 SELECT Id FROM Quote WHERE QuoteAccountId = :accountId OR AccountId = :accountId
+                WITH SYSTEM_MODE
             ];
             // Delete quote-linked ContentDocuments before quotes are removed
             deleteQuoteDocuments(accountQuotes);
             deleteAll(accountQuotes);
-            deleteAll([SELECT Id FROM Opportunity WHERE AccountId = :accountId]);
+            deleteAll([SELECT Id FROM Opportunity WHERE AccountId = :accountId WITH SYSTEM_MODE]);
 
             if (phaseTwoFailureForTest != null) {
                 throw phaseTwoFailureForTest;
@@ -992,18 +1003,18 @@ public without sharing class RLM_AccountUtilities {
         Map<String, Schema.SObjectType> types = Schema.getGlobalDescribe();
         Set<Id> caseIds = new Set<Id>();
         if (types.containsKey('CollectionPlan')) {
-            List<SObject> plans = Database.query('SELECT Id FROM CollectionPlan WHERE AccountId = :accountId');
+            List<SObject> plans = Database.query('SELECT Id FROM CollectionPlan WHERE AccountId = :accountId', AccessLevel.SYSTEM_MODE);
             Set<Id> planIds = new Map<Id, SObject>(plans).keySet();
             if (!planIds.isEmpty()) {
                 // Bound, not a semi-join: SOQL does not allow a semi-join inside OR.
                 Set<Id> itemIds = new Map<Id, SObject>(Database.query(
-                    'SELECT Id FROM CollectionPlanItem WHERE CollectionPlanId IN :planIds')).keySet();
+                    'SELECT Id FROM CollectionPlanItem WHERE CollectionPlanId IN :planIds', AccessLevel.SYSTEM_MODE)).keySet();
                 deleteQuietly(Database.query('SELECT Id FROM PaymentSchedule WHERE ReferenceEntityId IN :planIds '
-                    + 'OR CollectionPlanItemId IN :itemIds'));
+                    + 'OR CollectionPlanItemId IN :itemIds', AccessLevel.SYSTEM_MODE));
                 Map<Id, Set<Id>> casesByPlan = new Map<Id, Set<Id>>();
                 for (SObject planCase : Database.query(
                     'SELECT Id, SourceId FROM Case WHERE SourceId IN :planIds AND AccountId = :accountId'
-                )) {
+                , AccessLevel.SYSTEM_MODE)) {
                     Id planId = (Id) planCase.get('SourceId');
                     if (!casesByPlan.containsKey(planId)) {
                         casesByPlan.put(planId, new Set<Id>());
@@ -1020,7 +1031,7 @@ public without sharing class RLM_AccountUtilities {
         if (types.containsKey('Dispute')) {
             Set<Id> invoiceIds = new Map<Id, Invoice>(invoices).keySet();
             List<SObject> disputes = Database.query('SELECT Id, CaseId, Case.AccountId FROM Dispute '
-                + 'WHERE AccountId = :accountId OR InvoiceId IN :invoiceIds');
+                + 'WHERE AccountId = :accountId OR InvoiceId IN :invoiceIds', AccessLevel.SYSTEM_MODE);
             Set<Id> gone = deleteRows(disputes, false);
             for (SObject dispute : disputes) {
                 SObject disputeCase = dispute.getSObject('Case');
@@ -1121,7 +1132,7 @@ public without sharing class RLM_AccountUtilities {
         deleteFiles(orphanedFiles);
 
         deleteCreditMemos(accountId, keptInvoiceIds);
-        recordRetained(Payment.SObjectType, [SELECT COUNT() FROM Payment WHERE AccountId = :accountId], PAYMENTS_KEPT);
+        recordRetained(Payment.SObjectType, [SELECT COUNT() FROM Payment WHERE AccountId = :accountId WITH SYSTEM_MODE], PAYMENTS_KEPT);
     }
 
     /**
@@ -1153,6 +1164,7 @@ public without sharing class RLM_AccountUtilities {
         if (!keptInvoiceIds.isEmpty()) {
             for (CreditMemoInvApplication application : [
                 SELECT CreditMemoId FROM CreditMemoInvApplication WHERE InvoiceId IN :keptInvoiceIds
+                WITH SYSTEM_MODE
             ]) {
                 onKeptInvoices.add(application.CreditMemoId);
             }
@@ -1161,7 +1173,7 @@ public without sharing class RLM_AccountUtilities {
         List<CreditMemo> posted = new List<CreditMemo>();
         Map<String, Integer> keptByStatus = new Map<String, Integer>();
         Integer applied = 0;
-        for (CreditMemo memo : [SELECT Id, Status FROM CreditMemo WHERE BillingAccountId = :accountId]) {
+        for (CreditMemo memo : [SELECT Id, Status FROM CreditMemo WHERE BillingAccountId = :accountId WITH SYSTEM_MODE]) {
             if (onKeptInvoices.contains(memo.Id)) {
                 applied++;
             } else if (memo.Status == 'Draft' || memo.Status == 'Canceled') {
@@ -1199,7 +1211,7 @@ public without sharing class RLM_AccountUtilities {
         }
         List<SObject> deletable = new List<SObject>();
         Integer locked = 0;
-        for (SObject memo : Database.query('SELECT Id, Status FROM DebitMemo WHERE AccountId = :accountId')) {
+        for (SObject memo : Database.query('SELECT Id, Status FROM DebitMemo WHERE AccountId = :accountId', AccessLevel.SYSTEM_MODE)) {
             String status = (String) memo.get('Status');
             if (status == 'Posted' || status == 'Void') {
                 locked++;
@@ -1229,6 +1241,7 @@ public without sharing class RLM_AccountUtilities {
         // account could exceed it and end in a LimitException.
         for (ContentDocumentLink cdl : [
             SELECT ContentDocumentId, LinkedEntityId FROM ContentDocumentLink WHERE LinkedEntityId IN :parentIds
+            WITH SYSTEM_MODE
         ]) {
             if (!parentsByFile.containsKey(cdl.ContentDocumentId)) {
                 parentsByFile.put(cdl.ContentDocumentId, new Set<Id>());
@@ -1243,6 +1256,7 @@ public without sharing class RLM_AccountUtilities {
         for (ContentDocumentLink cdl : [
             SELECT ContentDocumentId, LinkedEntityId, ShareType FROM ContentDocumentLink
             WHERE ContentDocumentId IN :fileIds
+            WITH SYSTEM_MODE
         ]) {
             // Skip: linked to one of our records (expected), or a personal-library
             // link (ShareType='I') auto-created by the platform for the file owner --
@@ -1276,7 +1290,7 @@ public without sharing class RLM_AccountUtilities {
         if (recordIds.isEmpty()) {
             return;
         }
-        deleteQuietly([SELECT Id FROM DocumentGenerationProcess WHERE ReferenceObject IN :recordIds]);
+        deleteQuietly([SELECT Id FROM DocumentGenerationProcess WHERE ReferenceObject IN :recordIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1346,6 +1360,7 @@ public without sharing class RLM_AccountUtilities {
             FROM UsageEntitlementBucket
             WHERE ParentId IN :parentIds
             OR TransactionUsageEntitlementId IN :heldByTueIds
+            WITH SYSTEM_MODE
         ]);
         Set<Id> frontier = new Set<Id>(buckets.keySet());
         while (!frontier.isEmpty()) {
@@ -1356,6 +1371,7 @@ public without sharing class RLM_AccountUtilities {
                 FROM UsageEntitlementBucket
                 WHERE ParentId IN :frontier
                 AND Id NOT IN :known
+                WITH SYSTEM_MODE
             ];
             frontier = new Set<Id>();
             for (UsageEntitlementBucket child : children) {
@@ -1387,9 +1403,9 @@ public without sharing class RLM_AccountUtilities {
                 throw new ResetStoppedException(QUERY_LIMIT);
             }
             Set<Id> ueaIds = new Map<Id, UsageEntitlementAccount>(
-                [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId]).keySet();
+                [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
             Set<Id> tueIds = new Map<Id, TransactionUsageEntitlement>(
-                [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId]).keySet();
+                [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
             // The walk may spend `allowance` queries in all (the two lookups above count).
             Map<Id, UsageEntitlementBucket> tree = loadBucketTree(ueaIds, tueIds, left - allowance);
             // A completed run would keep these too, so they are not "rolled back" rows.
@@ -1454,7 +1470,7 @@ public without sharing class RLM_AccountUtilities {
             }
             if (!heldTues.isEmpty()) {
                 requireWalkQueries(RETRY_TAIL);
-                deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :heldTues]);
+                deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :heldTues WITH SYSTEM_MODE]);
             }
             Set<Id> gone = deleteRows(leaves, false);
             if (gone.isEmpty()) {
@@ -1473,14 +1489,14 @@ public without sharing class RLM_AccountUtilities {
     private static void deleteTransactionUsageEntitlement(Id accountId) {
         requireWalkQueries(RETRY_TAIL);
         Set<Id> tueIds = new Map<Id, TransactionUsageEntitlement>(
-            [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId]).keySet();
+            [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
         if (tueIds.isEmpty()) {
             return;
         }
         // Buckets first, bottom-up; that also deletes the TUEs the buckets hold.
         deleteUsageEntitlementBucketsBottomUp(tueIds, true, tueIds);
         requireWalkQueries(RETRY_TAIL);
-        deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :tueIds]);
+        deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :tueIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1492,16 +1508,16 @@ public without sharing class RLM_AccountUtilities {
     private static void deleteUsageEntitlementAccount(Id accountId) {
         requireWalkQueries(RETRY_TAIL);
         Set<Id> ueaIds = new Map<Id, UsageEntitlementAccount>(
-            [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId]).keySet();
+            [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
         if (ueaIds.isEmpty()) {
             return;
         }
         requireWalkQueries(RETRY_TAIL);
         Set<Id> ownTueIds = new Map<Id, TransactionUsageEntitlement>(
-            [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId]).keySet();
+            [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
         deleteUsageEntitlementBucketsBottomUp(ueaIds, false, ownTueIds);
         requireWalkQueries(RETRY_TAIL);
-        deleteQuietly([SELECT Id FROM UsageEntitlementAccount WHERE Id IN :ueaIds]);
+        deleteQuietly([SELECT Id FROM UsageEntitlementAccount WHERE Id IN :ueaIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1515,7 +1531,7 @@ public without sharing class RLM_AccountUtilities {
      */
     private static void deleteTransactionJournal(Id accountId) {
         requireWalkQueries(RETRY_TAIL);
-        List<TransactionJournal> journals = [SELECT Id FROM TransactionJournal WHERE AccountId = :accountId];
+        List<TransactionJournal> journals = [SELECT Id FROM TransactionJournal WHERE AccountId = :accountId WITH SYSTEM_MODE];
         deleteJournalAlerts(new Map<Id, TransactionJournal>(journals).keySet());
         deleteQuietly(journals);
     }
@@ -1532,7 +1548,7 @@ public without sharing class RLM_AccountUtilities {
         if (journalIds.isEmpty() || !Schema.getGlobalDescribe().containsKey('RecordAlert')) {
             return;
         }
-        deleteQuietly(Database.query('SELECT Id FROM RecordAlert WHERE WhatId IN :journalIds OR ParentId IN :journalIds'));
+        deleteQuietly(Database.query('SELECT Id FROM RecordAlert WHERE WhatId IN :journalIds OR ParentId IN :journalIds', AccessLevel.SYSTEM_MODE));
     }
 
     /**
@@ -1588,28 +1604,28 @@ public without sharing class RLM_AccountUtilities {
 
             progress += drain([
                 SELECT Id FROM UsageEntitlementEntry
-                WHERE TransactionUsageEntitlement.Account.Id = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE TransactionUsageEntitlement.Account.Id = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageBillingPeriodItem
-                WHERE AccountId = :accountId OR AssetId IN :assetIds LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageSummary
-                WHERE AccountId = :accountId OR AssetId IN :assetIds LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageRatableSummary
-                WHERE AccountId = :accountId OR AssetId IN :assetIds LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM TransactionJournal
-                WHERE AccountId = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageEntitlementBucket
-                WHERE TransactionUsageEntitlement.Account.Id = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE TransactionUsageEntitlement.Account.Id = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM TransactionUsageEntitlement
-                WHERE AccountId = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageEntitlementAccount
-                WHERE AccountId = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
 
             if (progress == 0) {
                 usageDrained = roundFound == 0;
@@ -1638,7 +1654,7 @@ public without sharing class RLM_AccountUtilities {
         if (accountAssetIds.isEmpty()) {
             return;
         }
-        deleteQuietly([SELECT Id FROM AssetRateCardEntry WHERE AssetId IN :accountAssetIds]);
+        deleteQuietly([SELECT Id FROM AssetRateCardEntry WHERE AssetId IN :accountAssetIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1653,7 +1669,7 @@ public without sharing class RLM_AccountUtilities {
      * @param accountId The ID of the account whose records should be deleted
      */
     private static void deleteBillingScheduleGroups(Id accountId) {
-        deleteQuietly([SELECT Id FROM BillingScheduleGroup WHERE BillingAccountId = :accountId]);
+        deleteQuietly([SELECT Id FROM BillingScheduleGroup WHERE BillingAccountId = :accountId WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1688,8 +1704,8 @@ public without sharing class RLM_AccountUtilities {
         deleteUsageResourcePolicies(null, contractIds);
         // A commitment link anchored on a contract blocks its delete (measured live 264:
         // "associated with the following usage commitment asset related objects").
-        deleteQuietly([SELECT Id FROM UsageCmtAssetRelatedObj WHERE RelatedObjectId IN :contractIds]);
-        deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE BindingObjectId IN :contractIds]);
+        deleteQuietly([SELECT Id FROM UsageCmtAssetRelatedObj WHERE RelatedObjectId IN :contractIds WITH SYSTEM_MODE]);
+        deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE BindingObjectId IN :contractIds WITH SYSTEM_MODE]);
         deleteAll(contracts);
     }
 
@@ -1704,11 +1720,11 @@ public without sharing class RLM_AccountUtilities {
             // deployable on editions where Contract Pricing is unavailable.
             return (List<Contract>) Database.query(
                 'SELECT Id FROM Contract WHERE AccountId = :accountId ' +
-                'AND Id NOT IN (SELECT ContractId FROM ContractItemPrice)');
+                'AND Id NOT IN (SELECT ContractId FROM ContractItemPrice)', AccessLevel.SYSTEM_MODE);
         }
         // Without preserve, or without Contract Pricing (where no contract can
         // have a ContractItemPrice child, so none is priced): every contract.
-        return [SELECT Id FROM Contract WHERE AccountId = :accountId];
+        return [SELECT Id FROM Contract WHERE AccountId = :accountId WITH SYSTEM_MODE];
     }
 
     /**
@@ -1740,23 +1756,24 @@ public without sharing class RLM_AccountUtilities {
         if (!usageDrained) {
             // --- 1-3. Summaries the teardown loop could not delete; they block buckets ---
             requireWalkQueries(ASSET_TAIL);
-            deleteQuietly([SELECT Id FROM UsageSummary WHERE AccountId = :accountId OR AssetId IN :assetIds]);
+            deleteQuietly([SELECT Id FROM UsageSummary WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE]);
             requireWalkQueries(ASSET_TAIL);
-            deleteQuietly([SELECT Id FROM UsageRatableSummary WHERE AssetId IN :assetIds]);
+            deleteQuietly([SELECT Id FROM UsageRatableSummary WHERE AssetId IN :assetIds WITH SYSTEM_MODE]);
             requireWalkQueries(ASSET_TAIL);
-            deleteQuietly([SELECT Id FROM UsageBillingPeriodItem WHERE AccountId = :accountId OR AssetId IN :assetIds]);
+            deleteQuietly([SELECT Id FROM UsageBillingPeriodItem WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE]);
             requireWalkQueries(ASSET_TAIL);
             allTueIds.addAll(new Map<Id, TransactionUsageEntitlement>(
-                [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId]).keySet());
+                [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet());
             requireWalkQueries(ASSET_TAIL);
             allUeaIds.addAll(new Map<Id, UsageEntitlementAccount>(
-                [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId]).keySet());
+                [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet());
         }
         // TUEs bound to the assets themselves; the teardown loop only follows the account.
         requireWalkQueries(ASSET_TAIL);
         allTueIds.addAll(new Map<Id, TransactionUsageEntitlement>([
             SELECT Id FROM TransactionUsageEntitlement
             WHERE AssetId IN :assetIds OR GrantBindingTargetId IN :assetIds
+            WITH SYSTEM_MODE
         ]).keySet());
 
         // --- 4. Delete UsageEntitlementBuckets (UEB) — blocks TUE and UEA ---
@@ -1776,7 +1793,7 @@ public without sharing class RLM_AccountUtilities {
         Integer before = allBucketIds.size();
         while (!allBucketIds.isEmpty()) {
             requireWalkQueries(ASSET_TAIL);
-            List<UsageEntitlementBucket> toDelete = [SELECT Id FROM UsageEntitlementBucket WHERE Id IN :allBucketIds];
+            List<UsageEntitlementBucket> toDelete = [SELECT Id FROM UsageEntitlementBucket WHERE Id IN :allBucketIds WITH SYSTEM_MODE];
             if (toDelete.isEmpty()) {
                 break;
             }
@@ -1791,13 +1808,13 @@ public without sharing class RLM_AccountUtilities {
         // --- 5. Delete TUEs ---
         if (!allTueIds.isEmpty()) {
             requireWalkQueries(ASSET_TAIL);
-            deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :allTueIds]);
+            deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :allTueIds WITH SYSTEM_MODE]);
         }
 
         // --- 6. Delete UEAs ---
         if (!allUeaIds.isEmpty()) {
             requireWalkQueries(ASSET_TAIL);
-            deleteQuietly([SELECT Id FROM UsageEntitlementAccount WHERE Id IN :allUeaIds]);
+            deleteQuietly([SELECT Id FROM UsageEntitlementAccount WHERE Id IN :allUeaIds WITH SYSTEM_MODE]);
         }
 
         // --- 7. Delete other asset references (WorkOrder, Case) ---
@@ -1820,7 +1837,7 @@ public without sharing class RLM_AccountUtilities {
             requireQueries(1);
             List<SObject> referencing;
             try {
-                referencing = Database.query('SELECT Id FROM ' + objectName + ' WHERE AssetId IN :assetIds');
+                referencing = Database.query('SELECT Id FROM ' + objectName + ' WHERE AssetId IN :assetIds', AccessLevel.SYSTEM_MODE);
             } catch (QueryException e) {
                 if (!e.getMessage().contains('No such column')) {
                     throw e;
@@ -1838,8 +1855,8 @@ public without sharing class RLM_AccountUtilities {
         if (accountAssetIds.isEmpty()) {
             return;
         }
-        deleteAll([SELECT Id FROM AssetRelationship WHERE AssetId IN :accountAssetIds]);
-        deleteAll([SELECT Id FROM Asset WHERE Id IN :accountAssetIds]);
+        deleteAll([SELECT Id FROM AssetRelationship WHERE AssetId IN :accountAssetIds WITH SYSTEM_MODE]);
+        deleteAll([SELECT Id FROM Asset WHERE Id IN :accountAssetIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1874,6 +1891,7 @@ public without sharing class RLM_AccountUtilities {
             FROM FulfillmentStepSource
             WHERE StepId IN :orderData.fulfillmentStepIds
             OR SourceLineItemId IN :orderData.orderItemIds
+            WITH SYSTEM_MODE
         ]);
     }
 
@@ -1953,6 +1971,7 @@ public without sharing class RLM_AccountUtilities {
             FROM AssetFulfillmentDecomp
             WHERE FulfillmentSourceAssetId IN :orderData.fulfillmentAssetIds
             OR FulfillmentTargetAssetId IN :orderData.fulfillmentAssetIds
+            WITH SYSTEM_MODE
         ]);
     }
 
@@ -1967,7 +1986,7 @@ public without sharing class RLM_AccountUtilities {
     private static void deleteUsageResourcePolicies(Id accountId, Set<Id> boundTo) {
         Map<Id, BindingObjUsageRsrcPlcy> policies = new Map<Id, BindingObjUsageRsrcPlcy>();
         if (accountId != null) {
-            policies.putAll([SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId = :accountId]);
+            policies.putAll([SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId = :accountId WITH SYSTEM_MODE]);
         }
         // BindingObjectId is POLYMORPHIC (Account / Asset / BindingObjectCustomExt /
         // Contract). A semi-join against a polymorphic lookup does not resolve --
@@ -1975,7 +1994,7 @@ public without sharing class RLM_AccountUtilities {
         // "associated with the following binding object usage resource policies"
         // even though this method reported success. Bind the materialised ids.
         if (!boundTo.isEmpty()) {
-            policies.putAll([SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId IN :boundTo]);
+            policies.putAll([SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId IN :boundTo WITH SYSTEM_MODE]);
         }
         deleteQuietly(policies.values());
     }
@@ -1988,6 +2007,6 @@ public without sharing class RLM_AccountUtilities {
      * asset step deletes it too.
      */
     private static void deleteBindingObjRateCardEntries(Id accountId) {
-        deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE BindingObjectId = :accountId]);
+        deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE BindingObjectId = :accountId WITH SYSTEM_MODE]);
     }
 }
