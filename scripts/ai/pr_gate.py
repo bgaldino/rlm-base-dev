@@ -900,6 +900,8 @@ CHECKS = [
                   "unpackaged/pre/5_decisiontables/",
                   "unpackaged/post_prm_pricing/decisionTables/",
                   "tests/test_fulfillment_scope_tolerance.py",
+                  "tests/test_enable_dro_fallout_jeopardy.py",
+                  "tasks/rlm_enable_dro_fallout_jeopardy.py",
                   "tests/test_skill_manifest_audit.py",
                   "tests/test_prepare_constraints_validation.py",
                   # tasks/rlm_stamp_commit.py imports PyYAML at module level, so its suite
