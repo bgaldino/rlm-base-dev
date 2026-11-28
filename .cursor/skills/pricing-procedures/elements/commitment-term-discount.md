@@ -425,18 +425,16 @@ This route was not measured as a working rule here, because route (b) expressed 
   Time line's null `PricingTermUnit` was not measured. Help says a null compared tag
   returns an error, but what the error looks like, was not measured. The condition logic does not
   short-circuit, so ordering does not keep criterion 2 from being evaluated; it is the unknown-value
-  rule above that decides whether the null matters, on the legacy path; the compiled path may drop the row silently (path undetermined) [Platform behaviour, traced]. Price a One
+  rule above that decides whether the null matters, on the legacy path; the compiled path may drop the row silently (path undetermined) [Platform behaviour, traced].
   [Open: price a One Time line, alone and inside a mixed bundle, with and without criterion 11, and read the error or the skipped row] Until then keep criterion 11, placed before criterion 2.
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the
   line editor writes when a rep adds a line by hand was not measured; check a real quote line
   before relying on one.
-- The amendment and renewal behavior (criterion 9) was not measured. [Open: renew with a +2% uplift one 48-month asset that took the 6% and one shorter asset renewed for 48 months, price the renewal lines through the clone, and read the net prices, whether the starting price includes the original 6%, and whether the second line gets no term discount; repeat with a contract price on the line]
+- The amendment and renewal behavior (criterion 9) was not measured. [Open: renew with a +2% uplift one 48-month asset that took the 6% and one shorter asset renewed for 48 months, price the renewal lines through the clone, and read the net prices, whether the starting price includes the original 6%, and whether the second line gets no term discount (expected, inferred from the filters: no term discount on it; repeat with a contract price on the line, expected to end at the contract price without the uplift)]
   On an as-is renewal the parent `NetUnitPrice` is null and the price sits on `QuoteLineDetail`
   ([`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md)), so
-  read `NetUnitPrice` there, or on the lines of a headless response. The filters imply the second line
-  gets no term discount, and that a line with a contract price ends at the contract price without
-  the uplift [inferred]. Also
+  read `NetUnitPrice` there, or on the lines of a headless response. Also
   open: whether a renewal should earn the 6% at all, and if so how to avoid taking it twice when
   the starting price already includes an earlier 6%. That is a business rule to settle with the
   source; no design for it was built or measured. The headless response did

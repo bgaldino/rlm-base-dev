@@ -140,7 +140,7 @@ it has no Help article and was never exercised
 
 - Routes 2 and 3 were not built. How the root answer reaches the header for them (a rep enters it
   on the quote, or automation copies it from the root line) is also open; nothing in the 264
-  snapshot documents a copy. [Open: build route 2 and route 3 on a scratch org, price a quote through the clone, and read where the root answer sits on the header and whether the child price follows it]
+  snapshot documents a copy. [Open: build route 2 and route 3 on a scratch org, price a quote through a disposable clone of the default pricing procedure that carries the route's element (clone recipe: [`commitment-term-discount.md`](commitment-term-discount.md#overlay-shape)); put the root answer on a mapped header field, by hand or by automation, then read the child price and whether it follows the header value]
 - An uplift through a Price Adjustment Matrix: its Percentage is a discount too (a Percentage
   above 100 may go negative, [`price-adjustment-matrix.md`](price-adjustment-matrix.md) → Rules
   and limits), so an uplift needs a negative value or an Override; whether either is accepted

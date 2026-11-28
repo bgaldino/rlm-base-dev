@@ -160,13 +160,13 @@ patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` add
 
 ## Open items (UI checks)
 
-Each item below needs the quote UI; none can be settled headlessly.
+Each check below runs in the quote UI.
 
 1. The run-time action cap (10 actions, 10 slots or 10 groups): the App Builder UI, stored names and
-   header adjustment name are measured in `page-configuration.md` section 4. [Open: configure 11 or more actions across the groups of the STLE header, save, open a quote and count the visible header buttons]
+   header adjustment name are measured in `page-configuration.md` section 4. [Open: configure at least 11 actions that apply to the quote across the groups of the STLE header, save, open a quote in a window 1033 px wide or more, and count the inline buttons against the More-menu entries]
 2. Whether Reprice All validates configuration on 264. Help says it skips configuration, and its request shape
    is Force pricing with configuration skipped [Platform behaviour, traced]; the success toast read "The prices
-   were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. [Open: on a quote holding a bundle with a violated configuration rule, click Reprice All and read whether the toast and the line messages show a validation result]
+   were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. [Open: on a quote holding a bundle with a violated configuration rule, click Reprice All and read only whether the violated rule's message appears on the lines (the toast always says validated); use Refresh Prices on the same quote as the positive control]
 3. How renewal and cancellation lines display in the STLE (quantities, price columns, detail rows);
    only amendment lines were measured. [Open: open a renewal quote and a cancellation quote built from an asset in the STLE and read the quantity, price and detail columns]
 4. Whether bundle child lines can be moved with **Move Selected Items** (either editor), and whether
