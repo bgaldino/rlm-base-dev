@@ -9,7 +9,7 @@
 SFDMU v5 introduced breaking changes that affect how composite `externalId` definitions
 interact with data plans. The following adjustments document historical migration
 work. They do not guarantee that every shipped plan is safe to rerun in every org;
-read the per-plan README and the [live-org reloading guidance](../../.cursor/skills/sfdmu-data-plans/SKILL.md#reloading-a-plan-into-a-live-org)
+read the per-plan README and the [live-org reloading guidance](../../.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 before reloading existing data.
 
 > **Historical record of pre-floor operation choices, not current authoring guidance.**

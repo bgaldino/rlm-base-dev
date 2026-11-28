@@ -114,7 +114,7 @@ Before concluding the rates are wrong:
 4. **Which overage behaviour was configured?** `Lowest Commitment Rate` vs
    `Bounded Object Rate` is design-time only — **no runtime object records which
    applied**, so you must read the policy.
-5. **Did a batch fail?** `troubleshooting/SKILL.md` → *Async rating/entitlement batch
+5. **Did a batch fail?** `troubleshooting/usage-and-billing-errors.md` → *Async rating/entitlement batch
    failed* for the `BatchJobPartFailedRecord` query.
 
 ## Pre-PR checklist

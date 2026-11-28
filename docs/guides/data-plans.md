@@ -18,7 +18,7 @@ Data plans provide the reference data loaded during org setup. This project uses
 > and the target org's existing data. Read the per-plan README before reloading.
 > `qb-pricing`, `qb-rates`, `qb-rating` and `qb-rating-entitlements` match existing rows
 > and delete nothing, so they reload a built org cleanly. Fields locked on
-> Active records (an Active rate card entry accepts only Status) still need a manual step. See [reloading a plan into a live org](../../.cursor/skills/sfdmu-data-plans/SKILL.md#reloading-a-plan-into-a-live-org)
+> Active records (an Active rate card entry accepts only Status) still need a manual step. See [reloading a plan into a live org](../../.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)
 > for these limitations and [Composite Key Optimizations](../../docs/references/sfdmu-composite-key-optimizations.md)
 > for migration history.
 

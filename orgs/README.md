@@ -56,7 +56,7 @@ carries on, so the gap is easy to miss. Live-verified against a fresh scratch or
 in [PR #516](https://github.com/bgaldino/rlm-base-dev/pull/516) (234/234 rows
 loaded, no depth error). `orgs/tfid/*.json` files are template pointers with no
 `features` array, so the value does not apply there; see
-`.cursor/skills/troubleshooting/SKILL.md` → **SFDMU Data Loading Errors** for the
+`.cursor/skills/troubleshooting/data-and-deploy-errors.md` → **SFDMU Data Loading Errors** for the
 failure mode and `datasets/sfdmu/qb/en-US/qb-pcm/README.md` for the dataset side.
 
 If you add a new scratch org definition under `orgs/`, carry this value forward —

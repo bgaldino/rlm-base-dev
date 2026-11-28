@@ -136,112 +136,19 @@ case; existing plans still carrying Insert+deleteOldData migrate under the gated
 
 ## Reloading a Plan Into a Live Org
 
-Plans are written for a **fresh org**. Re-running one into an org that already has
-assets, entitlements, or other transactional data can duplicate or fail — and the
-failure mode differs by operation. Check before re-running:
+<a name="reloading-a-plan-into-a-live-org"></a>
 
-| Operation | Re-run into a used org |
-|-----------|------------------------|
-| `Upsert` / `Update` | ✅ No duplicates — matches on externalId (qb-pcm, qb-billing, qb-tax). ⚠️ Not the same as "the change applies": objects carrying `skipExistingRecords: true` (all the qb-billing billing objects, and `ProcedurePlanSection` in procedure-plans) skip matched rows entirely, so a **correction** to existing data silently does not land. |
-| `Insert`, **no** `deleteOldData` | ⛔ **Duplicates every row.** No matching happens at all. |
-| `Insert` + `deleteOldData: true` | ⛔ Blocked when live records reference the design-time rows it must delete first |
+Moved to [`reload-and-status-objects.md`](reload-and-status-objects.md#reloading-a-plan-into-a-live-org): re-running a plan into an org that already holds data, by operation, and what to check first.
 
-The QB pricing, rates and rating plans now reload into a built org without deleting
-anything (todo 298). They match existing rows on their externalId, and Status is never
-sent to an Active record:
-
-- **`qb-pricing`**: every object is `Upsert`/`Update`/`Readonly`.
-  `prepare_pricing_data` no longer runs `delete_quantumbit_pricing_data`, which is
-  kept for a manual full teardown only.
-- **`qb-rates`**: two passes, and no `deleteOldData`.
-  - Pass 1 upserts `RateCardEntry` with `skipExistingRecords`, so a missing entry is
-    inserted as Draft (RABT must be inserted under a Draft entry).
-  - Pass 2 updates it without Status.
-  - `prepare_rating` no longer runs `delete_qb_rates_data`.
-  - The platform still locks Active rate data: an Active entry accepts only Status
-    changes, and an RABT under an Active entry can't be edited. A correction to
-    either needs a new Draft entry, or a deactivate/edit/reactivate cycle.
-- **`qb-rating` + `qb-rating-entitlements`**: same pattern (see *Reload-Safe Status
-  Objects and Child Lookups* below).
-- **`UnitOfMeasureClass` in every pcm plan** (qb en-US and ja, q3, mfg): `Upsert` +
-  `skipExistingRecords: true`, so a pcm reload never sends `Status=Draft` to a class that
-  `activate_rating_records` has activated. The class is created Draft because the
-  platform allows nothing else; a correction to an existing class's other fields lands only
-  through qb-rating's or q3-rating's pass 2, for the classes those plans carry. ja and mfg have
-  no such pass: mfg has no rating plan (`datasets/sfdmu/mfg/en-US/` lists none) and no classes.
-
-**A load that fails partway can leave children that no reload repairs** (todo 330). When
-SFDMU rejects a parent row, it still inserts the children that look it up, with that lookup
-blank. A later reload matches those children on their key, but it can't set a lookup the
-platform makes **create-only** (createable, not updateable). The child stays wrong until it
-is deleted and inserted again. Optional (nillable) create-only lookups in the qb and q3 plans
-(264 schema):
-
-| Object.field | Plans |
-|---|---|
-| `ProductAttributeDefinition.AttributeCategoryId`, `.OverriddenProductAttributeDefinitionId` | qb-pcm, q3-pcm |
-| `ProductClassificationAttr.AttributeCategoryId` | qb-pcm, q3-pcm |
-| `ProductClassification.ParentProductClassificationId` | qb-pcm, q3-pcm |
-| `ProductRelatedComponent.ChildProductId`, `.ChildProductClassificationId`, `.ParentSellingModelId` | qb-pcm, q3-pcm |
-| `ProductSellingModelOption.ProrationPolicyId` | qb-pcm, q3-pcm |
-| `AttributeDefinition.PicklistId` | qb-pcm, q3-pcm |
-| `Product2.UnitOfMeasureId` | qb-pcm, q3-pcm |
-| `AttributeBasedAdjustment.ProductSellingModelId`; `BundleBasedAdjustment.ProductSellingModelId`, `.ParentProductSellingModelId`, `.RootProductSellingModelId` | qb-pricing, q3-pricing |
-| `GeneralLedgerAcctAsgntRule.LegalEntityId` | qb-accounting, qb-billing |
-
-(Required create-only lookups, such as a master-detail parent, make the child insert fail outright
-instead.) So when a load reports rejected rows, fix the cause, delete the children inserted in
-that run whose create-only lookup is blank where the plan's CSV has a value, and reload. Then check what users see:
-`python scripts/sfdmu_product_view.py capture --target-org <org> --shape <qb|q3> --out <file>` reads
-the configurator's view (PCM `/connect/pcm/products/bulk`) and list prices. `compare <baseline>
-<candidate>` diffs it against a single-shape build. Run it after any layered load or rename.
-
-**To add one product to a live org, load it surgically** — insert just the new
-records and their relationships (a throwaway script or anonymous Apex), rather than
-re-running the plan. Then:
-
-1. **Still commit the new rows to the plan CSVs** so a *fresh* build picks them up.
-2. Update the plan README and re-run `check_plan_readme_consistency.py --strict`.
-3. **Verify plan-level wiring on the next full `prepare_rlm_org` build** — a
-   surgical load proves the *records* work, not that the *plan* creates them
-   correctly. Track that verification as owed work until it runs.
+---
 
 ## Reload-Safe Status Objects and Child Lookups (qb-rating pattern)
 
-The design behind this pattern (shape ownership, how to add a data shape, the remaining destructive
-operations and their guardrails) is in
-[docs/analysis/sfdmu-data-shape-layering.md](../../../docs/analysis/sfdmu-data-shape-layering.md).
+<a name="reload-safe-status-objects-and-child-lookups-qb-rating-pattern"></a>
 
-Rating records (and many other RLM design-time objects) can't be deleted while Active, and a
-`Status` sent on update either fails (`ProductUsageResource` rejects Active -> Draft) or silently
-demotes the record (`ProductUsageGrant`). `qb-rating` and `qb-rating-entitlements` show the
-pattern that reloads a built org with no deletes and no status changes (live-verified 2026-10-30):
+Moved to [`reload-and-status-objects.md`](reload-and-status-objects.md#reload-safe-status-objects-and-child-lookups-qb-rating-pattern): how status-bearing objects and their child lookups reload (the qb-rating pattern).
 
-1. **Two passes per status object.** Pass 1: `Upsert` + `skipExistingRecords: true` with the full
-   CSV (Status = Draft), which inserts missing rows and never touches existing ones. Pass 2: `Update` with
-   `Status` removed from the query and from `objectset_source/object-set-2/<Object>.csv`, so a
-   correction to another field can land, unless the platform locks that field on an Active
-   record (see below). Activation stays in Apex. Don't use
-   `excludedFromUpdateFields: ["Status"]` instead: in 5.8.0 it strips the field from inserts too,
-   and Status is required on insert.
-2. **Declare every lookup's parent in each pass**, even if only as `Readonly` with no CSV (a single-field
-   lookup resolves from the org; a parent reached through a `$$` composite column provisionally keeps
-   its CSV, see *Where a plan's CSVs live*). An `Update` row whose lookup target object isn't in the pass is sent with that lookup **null**:
-   qb-rating's pass 2 blanked `UnitOfMeasureClass.BaseUnitOfMeasure` until `UnitOfMeasure` was
-   added as `Readonly`.
-3. **A child that can only match on its parent's composite traversal key** fails on 5.8.0
-   (upstream #1218: the child's target query drops the parent prefix, "Didn't understand
-   relationship 'Product'"). Match it on the direct lookup (`ProductUsageResourceId`) in a
-   **separate plan that runs after the parent's**, and add a `parent_id_lookups.json`:
-   `LoadSFDMUData` resolves the target Ids from the CSV's portable key columns into a temp copy
-   (`scripts/sfdmu_id_lookups.py`), and extraction turns the Ids back into keys. Tracked CSVs
-   never carry Ids. The parent is declared `Readonly`, `externalId: Id`, with one field besides
-   `Id` (an Id-only Readonly object is dropped: "Only Id remains").
-
-The platform still locks some fields on Active records: `ProductUsageResource.EffectiveEndDate`
-while its grant is Active, `UsageResource` fields tied to active rate card entries or grants, every field
-but Status on an Active `RateCardEntry`, and an RABT under one. Pass 2 then fails the load with the
-platform's message; it never skips the row silently.
+---
 
 ## Object Ordering
 
@@ -281,68 +188,19 @@ Objects in the `objects` array must be ordered **parent → child**. SFDMU delet
 
 ## Self-Lookup Edge Case (Generic)
 
-For self-referential lookups (`Object.LookupToSameObject__c`), updates may be skipped when
-the plan uses only traversal columns (`LookupToSameObject__r.Name`) in an `Update` pass.
-SFDMU can reduce runtime source columns and treat rows as unchanged.
+<a name="self-lookup-edge-case-generic"></a>
 
-### Proven Working Pattern
+Moved to [`self-lookup-and-multipass.md`](self-lookup-and-multipass.md#self-lookup-edge-case-generic): how a self-referencing lookup loads.
 
-For the update pass, include BOTH:
-- the lookup ID field(s) (`LookupToSameObject__c`)
-- the traversal reference field(s) (`LookupToSameObject__r.<ExternalIdField>`)
-
-This combination helps SFDMU compute deltas and apply updates reliably for
-self-referential lookups.
-
-Example (Account self-lookups):
-- `RLM_Primary_Distributor__c` + `RLM_Primary_Distributor__r.Name`
-- `RLM_Primary_Reseller__c` + `RLM_Primary_Reseller__r.Name`
-
-### Diagnostics
-
-If lookup updates are unexpectedly skipped:
-1. Check `source/*_source.csv` after a run. If expected lookup columns are missing there,
-   SFDMU dropped them before processing.
-2. Run with `simulation: true` to inspect pass-level behavior safely.
-3. Compare SOURCE/TARGET query lines in task logs to confirm the effective field list.
-
-### Related SFDMU Docs
-
-- Basic examples (self-reference / circular references): https://help.sfdmu.com/examples/basic-examples
-- Fields Mapping: https://help.sfdmu.com/full-documentation/advanced-features/fields-mapping
-  - Important: field mapping applies only to direct fields and does not extend to
-    reference-traversal query fields.
+---
 
 ## Multi-Pass Architecture
 
-Prefer one shape: top-level `objects` for a single pass, or `objectSets` for multiple
-passes. If both arrays are nonempty, SFDMU prepends top-level `objects` as a new
-first pass—it does not discard them in favor of `objectSets`. This changes pass
-numbering and override-file selection. Do not declare the same target object twice
-within one effective pass, including case variants; one intentional declaration
-must express that pass's operation and fields. Across-pass repetition is valid as a declaration, but
-not as a data source: without top-level `useSeparatedCSVFiles: true`, every pass reads the plan-root
-CSV of that name (see *Where a plan's CSVs live*).
+<a name="multi-pass-architecture"></a>
 
-Some plans use multiple objectSets (passes) to handle circular dependencies or activation ordering:
-- **Pass 1**: Insert records in Draft/Inactive status
-- **Pass 2**: Update records to Active status (after dependencies exist)
-- **Pass 3**: Set cross-references that require both ends to exist
+Moved to [`self-lookup-and-multipass.md`](self-lookup-and-multipass.md#multi-pass-architecture): the multi-pass layout, with one effective pass per object declaration.
 
-Example: `qb-billing` uses 3 passes: draft insert → activate treatment items → activate treatments and set BillingPolicy.DefaultBillingTreatmentId.
-
-**Splitting one object's rows across passes.** When some rows of an object need others loaded first
-(a FreeTrial ramp segment after its Yearly one; a custom price book's entry after its Standard one),
-declare the object in both passes over the same root CSV, each with a `sourceRecordsFilter` that picks
-its rows. SFDMU 5.8.0 applies the filter to CSV rows with alasql (`SELECT * FROM ? WHERE <filter>`), so
-quote a dotted or `$$` column in brackets: `[Pricebook2.$$Name$IsStandard] LIKE '%;true'`. A `WHERE` in
-the query scopes only the target org, so add one when the passes must not match each other's rows
-(q3-pricing's `Pricebook2.IsStandard`). On an extract the source is the org and SFDMU would merge the
-filter into the SOQL, so `ExtractSFDMUData` drops every `sourceRecordsFilter` and extracts a split
-object once, from its first live pass, with a `WHERE` that ORs each pass's `WHERE` (any pass without
-one makes it unscoped): the extract covers exactly the rows the passes load together
-(`scripts/sfdmu_id_lookups.py`, `strip_source_records_filters`). It refuses a split object whose
-query has a subquery or a string literal in its `WHERE`. A later pass that re-declares parent objects with fewer fields also overwrites pass 1's extracted files, so extract such a plan with `object_sets: "[0]"` (q3-pcm). Examples: q3-pcm ProductRampSegment, q3-pricing PricebookEntry (todo 319).
+---
 
 ## Review Checklist
 
@@ -361,146 +219,27 @@ query has a subquery or a string literal in its `WHERE`. A later pass that re-de
 
 ## Where a plan's CSVs live
 
-Two locations, and which one a plan owes a file in depends on the **pass**, not on the object:
+<a name="where-a-plans-csvs-live"></a>
 
-| Location | Read when |
-|----------|-----------|
-| `<plan>/<Object>.csv` | the default for any pass that writes the object from a file |
-| `<plan>/objectset_source/object-set-N/<Object>.csv` | overrides the root file **for pass N only**, and only when the plan's top-level `useSeparatedCSVFiles` is `true` (`object-set-N` is 1-based; pass indexes are 0-based) |
+Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#where-a-plans-csvs-live): which CSV set a plan reads and where each one lives.
 
-Two prerequisites, not one. `useSeparatedCSVFiles: true` at the plan's top level is what makes SFDMU
-substitute `objectset_source/object-set-N/` at all — without it, every pass reads the plan root
-regardless of what that directory holds, so a plan whose only CSV for an object lives under
-`object-set-2/` and never sets the flag silently never loads it. And even with the flag set, pass 1
-is never substituted: `Script.ts`'s `rawSourceDirectoryPath` returns the plan root whenever
-`objectSetIndex` is falsy (index 0), flag or no flag — `object-set-1/` becomes readable only through
-this repo's opt-in `sync_objectset_source_to_source` step, which copies it onto the root before SFDMU
-runs. `_objects_owing_root_csv` checks the flag before crediting a pass-2+ override as coverage.
-
-This is also the behaviour a plan sees when it repeats an object to get a second load. Seen on a PCM
-plan without the flag: pass 2 re-read the plan-root CSV of the same name, so the repeat gave pass 2 no
-data of its own. [Measured: 2026-11, 264, PCM plan load] Re-measure after a SFDMU upgrade. To run a plan
-twice for a platform reason (for example PCM's classification-attribute second pass, owned by
-`product-catalog-modeling` -> `catalogs-and-loading.md` step 5, which says when to run it; one pass is enough for QuantumBit [Measured: 2026-11-23, 264]), run the whole plan again rather than add a
-second object set.
-
-An object declared in several passes needs a file for **each** writable pass. `BillingPolicy` in
-`qb-billing` is `Upsert` in pass 1 and `Update` in pass 3 with an override for pass 3 only, so it
-needs *both* its root CSV and its per-pass one — 16 objects across 7 plans have that shape. A CSV
-placed in an `object-set-N/` whose pass does not declare the object is **never read**; the validator
-reports it (High) rather than loading it.
-
-Two shapes owe no root CSV at all:
-
-- **no live writable declaration in any pass** — `excluded: true`, plain `Delete`, and `Readonly`
-  (except a `Readonly` anchor reached through a `$$` column, below) are all source-free, for
-  different reasons: an `excluded` declaration is skipped entirely; a `Delete` one is skipped by the exact same runtime gate as `Readonly`
-  (`MigrationJobTask.updateRecordsAsync`'s early return for `operation === Readonly ||
-  === Delete`, verified against the installed `sfdmu@5.8.0` source); and a `Readonly` one is
-  queried from the *target org* instead. None of the three needs a source file for a single-field
-  traversal, and a mix
-  across passes counts too — an object `excluded` in pass 1 and `Delete` in pass 2 still owes
-  nothing. Do not add an empty CSV to satisfy a checker. **The `Readonly` case is verified live,
-  not inferred**,
-  because the inference cuts the other way and a reviewer raised it: every load runs
-  `--sourceusername CSVFILE`, so it looks as though a Readonly object's rows must come from a CSV
-  too. They do not. `procedure-plans` declares `ExpressionSetDefinition` as `Readonly` with **no
-  CSV at either location**, while `ProcedurePlanOption.csv` traverses it
-  (`ExpressionSetDefinition.DeveloperName`) — and `ProcedurePlanOption.ExpressionSetDefinitionId`
-  is populated with real ids in both fresh 264 orgs. The traversal resolved against the target org
-  with no source rows in existence.
-
-  That verification is a single-field traversal. A `$$` composite lookup behaved the other way on a
-  PCM plan: a `Readonly` anchor that children reached through a `$$` column, with no CSV for the
-  anchor, left those lookups silently unresolved. [Measured: 2026-11, 264, PCM plan load]
-  [Open: load a `$$` lookup against a CSV-less `Readonly` parent in a plan with no other change, to
-  settle whether the two results differ by lookup shape.]
-  Until then, keep a CSV with the `$$` column for any `Readonly` anchor reached that way. `product-catalog-modeling` links here for this fact.
-  - Convention (pack 151), because the count column used to mean two different things by sight: a
-    Readonly object's record count is **org records, not file rows** — it is resolved from the target
-    org, and a Readonly CSV that *does* exist is maintained; one is not required for a single-field traversal, and for a `$$` lookup see the open
-    check above. So `generate_plan_readme.py` renders a Readonly row's count as **`—`**:
-    it runs offline with no org access, and labeling the optional CSV's row count as an org count
-    would bake in a number that is never validated and silently wrong whenever the org and the CSV
-    differ. `check_plan_readme_consistency.py` never file-matches a `—` row, so deleting an optional
-    Readonly CSV stays correctly silent. The checker cannot tell a `$$`-reached anchor's CSV (above)
-    from an optional one either, so it stays silent there too, and `generate_plan_readme.py`'s
-    *Required source CSVs* list omits it like any Readonly CSV: keep that CSV by hand. When a human **does** have a real org count and wants to
-    document it, write it **`N (org)`** in the Records column: the checker reads the marker
-    (`ORG_COUNT_RE`) and **skips file-count matching** for that row, and **rejects** an `(org)`
-    marker (numbered or bare) on any row that matches a *live-writable* declaration, whose count
-    genuinely is file rows. The generator never mints `(org)` — it is only ever hand-authored. **Keep
-    the optional CSVs** (they document what the plan expects to find in the org): their presence is
-    *intent, not a load requirement* — except a `$$`-reached anchor's CSV, which is provisionally a
-    load requirement (above). A bare, unmarked count stays accepted for backward
-    compatibility. The same shape is how `procedure-plans/README.md` documents
-    `ExpressionSetDefinition` (`Readonly`, no file).
-- **every writable pass supplied per-pass** — the root path is an alternative location for the same
-  file, not an additional requirement.
-
-`validate_sfdmu_v5_datasets.py` enforces exactly this (`_objects_owing_root_csv`), except the
-provisional CSV for a `$$`-reached `Readonly` anchor (above), which no validator or checker gates, and
-`tests/test_sfdmu_csv_expectation.py` pins both directions. Read the operation from the pass, never
-from the merged config: the validator's own `_parse_object_configs` keeps only the **first**
-declaration, so an object Readonly or `excluded` in pass 1 and `Upsert` in pass 2 looks exempt when
-it is not — SFDMU itself processes each pass independently at runtime.
-
-### Decision record — `excluded`/`deleteOldData` are read with **JS** truthiness, not Python's
-
-`excluded`, `deleteOldData`, and top-level `useSeparatedCSVFiles` are booleans SFDMU reads with a
-plain JS truthiness test (`if (object.excluded) …`). The validator therefore reads them through
-`sfdmu_export.is_js_truthy`, **not** a bare `if cfg.get("excluded")` — the two disagree on
-containers. `[]` and `{}` are *falsy* in Python but *truthy* in JS, so a declaration like
-`"excluded": []` is skipped by SFDMU (JS sees it as live-excluded) while a naive Python read would
-treat the object as still writable and demand a CSV — a false missing-CSV Critical. `is_js_truthy`
-returns `True` for any list/dict and defers to `bool()` otherwise, matching what SFDMU actually does
-at runtime. Do not "simplify" a call site back to a plain Python truthiness check; the divergence is
-the whole point (pinned in `tests/test_sfdmu_export.py`). By the same rule the validator does **not**
-trust value *types* elsewhere either: a present-but-wrong-type `apiVersion` (`null`, a number, a
-list) is reported like a missing one, since SFDMU needs the `"68.0"` **string** to build query URLs.
+---
 
 ## Which empty-CSV remedy
 
-A zero-byte or header-only CSV has three possible fixes, and the validator's own message ("Add
-header row with fields from query") is only one of them. Pick by *why* the file is empty:
+<a name="which-empty-csv-remedy"></a>
 
-| Situation | Remedy |
-|-----------|--------|
-| The object should load, but the CSV lost its header | Add the header row — the validator's advice, and the only one that preserves intent |
-| The object genuinely has no data for this dataset, in a **wired** plan | `excluded: true` — prevents a destructive wipe on a `deleteOldData` plan, and is why rule 4 exists |
-| The whole plan is unwired and unmaintained | Delete the plan — `excluded: true` would make a checker green while leaving a plan nobody loads |
-| The CSV names an object **no pass declares** (validator Medium "Empty tracked CSV names no object…") | Delete the file. An empty file and a missing one both read as zero rows (`Common.readCsvFileAsync` returns `[]` for a missing path), so nothing changes at runtime (todo 386) |
+Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#which-empty-csv-remedy): choosing the remedy when a plan needs an empty CSV.
 
-A **non-empty** CSV for an undeclared object is only Info. SFDMU adds any lookup parent the plan
-doesn't declare to the job by itself (`MigrationJob._collectMissingParentLookupObjects`), so the file
-may be the source rows for that parent; the validator can't tell without an org describe. Keep it if
-a declared object looks up that parent; otherwise it's dead weight. A CSV for an `excluded: true`
-object counts as declared, and SFDMU's fixed-name files (`UserAndGroup.csv`, `ValueMapping.csv`,
-`FieldMapping.csv`) are never reported.
-
-The third row's precedent is `q3-multicurrency`, an unwired plan with zero-byte `CostBook`/
-`CostBookEntry` CSVs, resolved by removal in `dab545ab`. `mfg/en-US/mfg-multicurrency` carried the
-identical finding (zero-byte `Upsert` CSVs, all unwired) and was removed the same way (pack 110)
-rather than `excluded: true`-ing the seven — `excluded: true` **would** have turned the validator
-green in one line and matched rule 4's letter, but it changes load semantics on a plan that may
-later be wired (an excluded object silently does not load), suppressing the signal rather than
-removing its cause.
+---
 
 ## Developer scratch area
 
-`datasets/sfdmu/test/` is a developer-local scratch area for experimental and throwaway plans. It is:
+<a name="developer-scratch-area"></a>
 
-- **Gitignored** — `datasets/sfdmu/test/**` in `.gitignore`; never committed or pushed
-- **Excluded from validation** — `validate_sfdmu_v5_datasets.py` skips `test/` (and
-  `objectset_source/`, `processed/`, `source/`, `logs/`) when *discovering* plans, via
-  `_SKIP_SEGMENTS`, plus `*.bak` via a separate suffix branch in `_is_skippable_export` — named
-  because grepping `_SKIP_SEGMENTS` for the `.bak` behavior does not find it. Note that `objectset_source/` is skipped only as a plan root: within a plan the
-  validator reads it as a first-class CSV location — see *Where a plan's CSVs live*
-- **Not referenced** by any shipped task, flow, CI job, or test
+Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#developer-scratch-area): the gitignored scratch area for plan experiments.
 
-To clean up local scratch plans: `rm -rf datasets/sfdmu/test/`
-
-**Convention:** Never commit anything under `datasets/sfdmu/test/`. Never add a shipped plan there. For real plans, use `datasets/sfdmu/qb/`, `mfg/`, `q3/`, `procedure-plans/`, or `scratch_data/`.
+---
 
 ## Validation Tool
 
@@ -551,6 +290,10 @@ python scripts/audit_data_plans.py audit --target-org <sf_alias> --plans qb/en-U
 
 ## Additional References
 
+- Sub-files moved out of this entry point (each keeps the original headings; stubs above point to them):
+  - [`reload-and-status-objects.md`](reload-and-status-objects.md): reloading a plan into a live org; reload-safe status objects (qb-rating)
+  - [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md): where a plan's CSVs live; which empty-CSV remedy; the developer scratch area
+  - [`self-lookup-and-multipass.md`](self-lookup-and-multipass.md): the self-lookup edge case; multi-pass architecture
 - Plan dependency graph: [plan-dependency-graph.md](plan-dependency-graph.md)
 - Object-to-plan mapping: [object-plan-mapping.md](object-plan-mapping.md)
 - Full v5 migration notes: `docs/references/sfdmu-composite-key-optimizations.md`

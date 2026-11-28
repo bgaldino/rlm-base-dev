@@ -120,7 +120,7 @@ with a `features` array (every `orgs/*.json` and `orgs/internal/*.json`,
 plus `config/project-scratch-def.json` — **not** `orgs/tfid/*.json`, which
 are template pointers with no `features` array; see below) sets
 `MaxBundleDepth:5` so this bundle loads in full; see
-`.cursor/skills/troubleshooting/SKILL.md` → **SFDMU Data Loading Errors** for
+`.cursor/skills/troubleshooting/data-and-deploy-errors.md` → **SFDMU Data Loading Errors** for
 the failure mode and live-verification evidence if it loads short on an org
 not provisioned from this repo. A build from a `tso`/`pde` TFID template is
 **not** covered by this mechanism — whether that template's source org

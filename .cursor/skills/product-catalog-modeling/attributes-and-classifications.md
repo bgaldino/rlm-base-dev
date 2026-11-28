@@ -113,4 +113,4 @@ a second, update pass applied the plan's values. [Measured: 2026-11-26, 264, fre
 
 `ProductAttributeDefinition.AttributeCategoryId` and `ProductClassificationAttr.AttributeCategoryId`
 are create-only: a row first inserted without its category keeps it blank on reload.
-[Repo: sfdmu-data-plans/SKILL.md → *Reloading a Plan Into a Live Org*]
+[Repo: sfdmu-data-plans/reload-and-status-objects.md → *Reloading a Plan Into a Live Org*]

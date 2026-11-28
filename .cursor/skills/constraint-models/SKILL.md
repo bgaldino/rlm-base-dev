@@ -55,7 +55,7 @@ Sets generally — constraint models are Expression Sets with `UsageType=Constra
    criteria sharing rule `ExpressionSet.RLM_Constraint_Models_Read` in `post_constraints`
    shares `UsageType = Constraint` sets Read with all internal users. Without it, every
    non-admin fails with "Something went wrong while running configuration rules" until an
-   admin runs the rules once. See [troubleshooting → Constraints / CML Errors](../troubleshooting/SKILL.md#constraints--cml-errors).
+   admin runs the rules once. See [troubleshooting → Constraints / CML Errors](../troubleshooting/feature-and-transaction-errors.md#constraints--cml-errors).
 
 ---
 
