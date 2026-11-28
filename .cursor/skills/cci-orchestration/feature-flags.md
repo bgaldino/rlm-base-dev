@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**45 feature flags**, **84 configuration values**, **43 YAML anchors** under `project.custom`.
+**45 feature flags**, **84 configuration values**, **44 YAML anchors** under `project.custom`.
 
 ---
 
@@ -29,7 +29,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `constraints` | `True` | 4 flow step(s) |
 | `constraints_data` | `True` | 6 flow step(s) |
 | `docgen` | `True` | 10 flow step(s) |
-| `dro` | `True` | 8 flow step(s) |
+| `dro` | `True` | 10 flow step(s) |
 | `einstein` | `True` | 3 flow step(s) |
 | `guidedselling` | `True` | 5 flow step(s) |
 | `index_and_search` | `False` | 1 flow step(s) |
@@ -217,6 +217,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
 - `prepare_dro` step 4 → `insert_q3_dro_data_prod`
 - `prepare_dro` step 5 → `update_product_fulfillment_decomp_rules`
+- `prepare_dro` step 6 → `enable_dro_fallout_jeopardy`
+- `prepare_dro` step 7 → `refresh_dt_dro`
 
 ### `einstein` (default: `True`)
 
@@ -682,6 +684,13 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 - `Tiered_Adjustment_Tier_Decision_Table`
 - `StandardTax`
 - `Index_Rate_Decision_Table`
+
+### `dt_dro_decision_tables`
+
+*2 items:*
+
+- `FulfillmentFalloutRules`
+- `Fulfillment_Step_Jeopardy_Rule_Decision_Table`
 
 ### `dt_pricing_discovery_decision_tables`
 

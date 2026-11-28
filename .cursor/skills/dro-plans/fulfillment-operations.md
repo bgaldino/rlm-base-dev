@@ -35,23 +35,30 @@ Design consequences:
 | Manual-task activity for the whole order | Setting "Link Task to Source Step" (Setup, Dynamic Revenue Orchestrator Settings) | Shows upcoming and overdue manual-task activities at order level [Help: ind.dro_turn_on_feature_to_link_task_to_step_source] |
 | Analytics | Order Analysis and Order Details dashboards | Need analytics enabled [Help: ind.dro_configure_dynamic_revenue_orchestrator_analytics_dashboards] |
 
-For one table of every line's attributes, or of steps per line, a custom report type over
-`FulfillmentLineAttribute` (with the fulfillment line) or `FulfillmentStep` with
-`FulfillmentStepSource` is the configuration route; whether the attribute label or the polymorphic
-source line is reportable is [Open: report-type reachability not built]. `FulfillmentLineAttribute`
-stores the attribute code in `AttributeName` [Open: object fields not re-checked against a describe], so a report shows
-codes unless it reaches the attribute definition.
+For one table of every line's attributes, or of steps per line, a custom report type is the
+configuration route. The objects join by lookups: `FulfillmentLineAttribute` has
+`FulfillmentOrderLineItemId` and `AttributeDefinitionId`, and `AttributeDefinition` carries `Label`
+and `Code`; `FulfillmentStepSource` has `StepId` and a polymorphic `SourceLineItemId` (OrderItem,
+FulfillmentOrderLineItem or DisputeItem) [Measured: 2026-11-28, 264, full build, describe]. So the
+label is one hop from the attribute row, while `AttributeName` on the row holds the code
+[Measured: 2026-11-28, 264, full build, describe]. Whether the report builder accepts these joins
+as a report type is [Open: build the report type on a 264 org and group by order].
 
 ## Manual-step tasks
 
 Assignment rules route manual tasks to a user or queue by priority and condition
 [Help: ind.dro_create_a_fulfillment_task_assignment_rule]. The Link Task to Source Step setting ties
 a Task to the step's source record [Help: ind.dro_turn_on_feature_to_link_task_to_step_source].
-What the Task's subject, WhatId and ActivityDate hold by default is [Open: read from core code
-during desk research, not measured on an org; build a manual-step plan and read the Task before
-promising a title format]. If the subject must show the product, a record-triggered Flow on Task
-insert is the candidate route; whether the step's source rows are visible to it at insert is
-[Open: not measured].
+On a 264 full build of this repo, with the DRO task-source setting deployed on
+(`enableDROTaskSource`), manual-step Tasks had the step name as `Subject`, the **Order** as
+`WhatId`, `ActivityDate` equal to the creation date, and the fulfillment user as owner; none of the
+build's Tasks pointed at a `FulfillmentStep` [Measured: 2026-11-28, 264, full build, one org]. That
+the setting name maps to Link Task to Source Step is [inferred from the names]. So every Task of a
+step carries the same title, and a Task on an order with several lines does not say which line it is
+for. If the subject must show the product, a record-triggered Flow on Task insert is the candidate
+route, reading the order's lines; whether a step's source rows are visible to it at insert, and what
+`WhatId` is with the setting off, are [Open: build a two-line order with a manual step, once with
+the setting off, and read the Task and `FulfillmentStepSource` at insert].
 
 ## Auto Task errors and retry
 

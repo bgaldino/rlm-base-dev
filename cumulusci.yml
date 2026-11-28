@@ -541,6 +541,12 @@ project:
       - RLM_ProductQualification
       - RLM_CostBookEntries
 
+    dt_dro_decision_tables: &dt_dro_decision_tables
+      # DRO fallout and jeopardy lookups; created by enable_dro_fallout_jeopardy, refreshed after the
+      # qb-dro / q3-dro rules load (the tables read FulfillmentFalloutRule and FulfillmentStepJeopardyRule)
+      - FulfillmentFalloutRules
+      - Fulfillment_Step_Jeopardy_Rule_Decision_Table
+
     dt_commerce_decision_tables: &dt_commerce_decision_tables
       # Commerce decision tables (refresh when project__custom__commerce OR
       # project__custom__tso is true — a TSO template ships these tables whether or
@@ -3332,6 +3338,25 @@ tasks:
       present. Idempotent; warns and continues on failure unless raise_on_failure is set.
     class_path: tasks.rlm_fix_scratch_identity.FixScratchOrgIdentity
 
+  refresh_dt_dro:
+    group: Revenue Lifecycle Management
+    description: Refresh the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table). Run after the DRO rules load or change; prepare_dro does.
+    class_path: tasks.rlm_refresh_decision_table.RefreshDecisionTable
+    options:
+      developerNames: *dt_dro_decision_tables
+
+  enable_dro_fallout_jeopardy:
+    group: Revenue Lifecycle Management
+    description: >
+      Create the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules,
+      Fulfillment_Step_Jeopardy_Rule_Decision_Table) when missing, by the same Connect call the
+      Fallout and SLA Settings page makes. The settings metadata turns the preferences on but does
+      not create the tables; without them a failing auto step reports "Fallout Rule is
+      misconfigured: Specify valid name for Data set Link" instead of its own error and manual steps
+      get no jeopardy threshold. Skips a table that exists (the platform call replaces an existing
+      one), so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
+    class_path: tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy
+
   refresh_dt_prm_pricing:
     group: Revenue Lifecycle Management
     description: Refresh PRM pricing decision tables (RLM_Channel_Program_Level_Partner). Run when prm and prm_pricing flags are both true.
@@ -4145,6 +4170,15 @@ flows:
         when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb
       5:
         task: update_product_fulfillment_decomp_rules
+        when: project_config.project__custom__dro
+      6:
+        # After the settings deploy (prepare_core) turned the preferences on: that deploy alone
+        # creates no decision table, so every failing auto step fell out as "Data set Link".
+        task: enable_dro_fallout_jeopardy
+        when: project_config.project__custom__dro
+      7:
+        # The tables are empty until refreshed, and the rules they read load in steps 2-4.
+        task: refresh_dt_dro
         when: project_config.project__custom__dro
 
   prepare_clm:
