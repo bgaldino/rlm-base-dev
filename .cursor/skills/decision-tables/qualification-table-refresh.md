@@ -39,6 +39,7 @@ comma-separated):
 sf data query -o <sf_alias> -q "SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE UsageType IN ('ProductQualification','ProductCategoryQualification')"
 cci task run check_decision_table_freshness --org <cci_alias>
 cci task run manage_decision_tables --org <cci_alias> -o operation refresh -o developer_names <table>
+cci task run check_decision_table_freshness --org <cci_alias>   # again after the refresh; wait until the table reads Fresh
 ```
 
 Measured on a 264 org built from main: creating a `ProductQualification` record turned `RLM_ProductQualification`

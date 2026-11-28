@@ -8,16 +8,16 @@ repricing on a transaction type, and where the stored waterfall can be read. Com
 
 ## 1. After a deploy: cycle the plan version, then refresh the tables
 
-A deployed procedure may not take effect on a plan version that is already active, so the recipe below cycles the
-version. That a procedure plan is read through a cache, what keys it, how long an entry lives and what evicts it is not
-documented in the Help or developer-guide snapshot for this release, so none of that is stated here; the hypothesis the
-recipe rests on is in the [Open] below.
+An active plan version that references the expression set locks it from Metadata API updates, so the version must be
+deactivated for the deploy [Repo: .cursor/skills/pricing-wiring/SKILL.md]. Whether a procedure plan is also read through
+a cache, what keys it, how long an entry lives and what evicts it is not documented in the Help or developer-guide
+snapshot for this release, so none of that is stated here; only its existence is open (see the [Open] below).
 
 Recipe after deploying or editing a procedure that an active plan version runs:
 
-1. Plan-version deactivation around a deploy is the repo's own mechanic
-   [Repo: .cursor/skills/pricing-wiring/SKILL.md, Active version update failures]. So deactivate the `ProcedurePlanDefinitionVersion`
-   (`IsActive = false`), deploy, then set `IsActive = true` again. A pipeline that leaves the version active may leave the old plan in effect (hypothesis, see the [Open] below).
+1. Deactivate the `ProcedurePlanDefinitionVersion` (`IsActive = false`), deploy, then set `IsActive = true` again; the
+   deploy needs the version inactive, and without it fails with a generic "unexpected error"
+   [Repo: .cursor/skills/pricing-wiring/SKILL.md].
 2. Refresh the decision tables the procedure reads after the activation rather than before, so the refreshed lookups
    are read by the plan version that is live [inferred]. (The decision-tables timing rule concerns source data, not
    plan activation: `../decision-tables/SKILL.md`.)
@@ -29,12 +29,14 @@ Query to find the version to cycle:
 sf data query -o <sf_alias> -q "SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion"
 ```
 
-[Open: the hypothesis that a plan cache exists, that an `IsActive` change on the plan version evicts it and that nothing else a deploy does is not measured, so the cycle in step 1 is a precaution, not a proven requirement. Activating the
-shipped plan version and forcing a reprice changed nothing visible, because the plan runs the same pricing procedure as
-the default (21 waterfall elements before and after, counted on the pricing run made for that comparison) [Measured: 2026-11-28, 264, scratch], so that comparison cannot
-tell a cached plan from a fresh one. Settle by giving the plan a procedure whose output differs (a step that sets a
-visible value): price a quote line, change that step with the plan version deactivated for the deploy, price again
-before reactivating and record whether the old result persists, then reactivate and price again.]
+Activating the shipped plan version and forcing a reprice changed nothing visible, because the plan runs the same
+pricing procedure as the default (21 waterfall elements before and after, counted on the pricing run made for that
+comparison) [Measured: 2026-11-28, 264, scratch], so that comparison cannot tell a cached plan from a fresh one.
+
+[Open: whether a plan cache exists and whether reactivating the plan version evicts it. Give the plan a procedure whose
+output differs (a step that sets a visible value), price a quote line, deactivate the plan version, deploy a visible
+change to that step, price again before reactivating and record whether the old result persists, then reactivate and
+price again.]
 
 A related cache is documented for a pricing procedure with parallel execution on: custom tag mappings are cached when
 the procedure is activated, so deactivate and reactivate the procedure after modifying a custom tag mapping in a rule library version
@@ -61,7 +63,8 @@ they take the same three values: `Force`, `Skip` and `System`.
   [Repo: unpackaged/post_agents/classes/RLM_AI_ProductAttributeSaveService.cls]. The Order ingestion enum is a
   separate type with the same three values [Dev guide: apex-enum-commerceorders-pricingpreferenceenum]. The Help label
   looks swapped: the next input, Configuration Method (Fetch or Skip), is described as fetching rate card entries, and
-  the executor has a separate catalog-rates enum [Open: set the input in an Agentforce Quoting flow and read which
+  the executor has a separate catalog-rates enum, since its execute overload adds `catalogRatesPreferenceEnum`
+  [Dev guide: apex-class-revsalestrxn-placesalestransactionexecutor] [Open: set the input in an Agentforce Quoting flow and read which
   behaviour changes].
 - **On the transaction type.** `TransactionProcessingType.PricingPreference` (Tooling API, API version 65.0 and later;
   `TaxPreference` Skip, also 65.0 and later, and `RatingPreference` Fetch, 66.0 and later and only when Rate Management
