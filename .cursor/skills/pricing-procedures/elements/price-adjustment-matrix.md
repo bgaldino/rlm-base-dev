@@ -154,11 +154,10 @@ shipped procedure, table definition and data; not a priced run]
 **List Price-type variant.** A lookup for a value that is the price itself (a cost, a contract or program price) is
 the List Price element, not a zero-adjustment matrix: see the cost-book variant in
 [list-price.md](./list-price.md). The recipe mapping that binds a table to a procedure step has a pricing component type
-(`PricingRecipeTableMapping.PricingComponentType`, for example `ListPrice`); the shipped mapping data shows which table
-each type binds [Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json].
-[Open: whether a table read by a Price Adjustment Matrix step can be mapped under the `ListPrice` component type, or
-needs its own type. Settle on a fresh 264 org: map the partner table with each type in turn, refresh, price a line and
-read the step in the waterfall.]
+(`PricingRecipeTableMapping.PricingComponentType`). The shipped PRM mapping file binds `RLM_CostBookEntries` under
+`pricingComponentType` `ListPrice` and `RLM_Channel_Program_Level_Partner` under `PriceAdjustmentMatrix`, so a table
+read by a matrix step carries the matrix type and a price-valued table carries the list price type
+[Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json].
 
 The matrix route to a term discount applied nothing when built live: see the Open note in
 [commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).

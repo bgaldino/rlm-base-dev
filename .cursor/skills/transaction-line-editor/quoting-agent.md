@@ -12,10 +12,13 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
   [Help: ind.rev_agent_qocal_topic_quote_management]. It is available to authenticated Lightning Experience users;
   Experience Cloud customers and partners have no external digital agent yet
   [Help: ind.rev_agent_qocal_topic_quote_management].
-- Setup order: Einstein Generative AI, Agentforce, then create the agent from the template, review topics and actions,
-  test, create a custom permission set for users, activate
+- Before creating the agent: set up Einstein Generative AI, turn on Agentforce and set up the required Revenue Cloud
+  solutions. Then create the agent from a template, review its topics and actions, test it if you customised them,
+  create a custom permission set for users, optionally turn on audit trails, and activate
   [Help: ind.rev_agent_setup]. Keep one template's topics out of another template to avoid performance problems
-  [Help: ind.rev_agent_setup].
+  [Help: ind.rev_agent_setup]. Quote-specific extras (product search indexing and semantic search, multiple currencies,
+  rate and usage management for the Consumption Management topic) are in
+  [Help: ind.qocal_agentforce_quote_mgmt_setup].
 - This repo ships the template as a Builder Script bundle plus a custom demo agent; see
   [`unpackaged/post_agents/README.md`](../../../unpackaged/post_agents/README.md) for the deploy, publish and activate
   flow [Repo: unpackaged/post_agents/README.md].
@@ -24,13 +27,13 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
 
 | Revenue action | Does | Shipped target in this repo's bundle |
 |---|---|---|
-| Create Initial Quote | New quote on an opportunity | `quotingAI__createInitialQuoteOnOpp` flow [Repo] |
-| Add Quote Line Item to Quote | Adds a product with a selling model | `quotingAI__addQuoteLineItemToQuote` flow [Repo] |
-| Apply Discount To Quote Line Item | Discount percent or amount on a line | `quotingAI__applyDiscountToQuoteLine` flow [Repo] |
-| Update Quote Details, Update Quote Line Item Details | Field edits on header or line | `quotingAI__updateQuoteDetails`, `quotingAI__updateQuoteLineItemDetails` [Repo] |
-| Query Quote Line Items (Beta) | Reads lines | `quotingAI__queryQuoteLineRecords` [Repo] |
-| Get Product Selling Model for Products | Resolves the default selling model | `quotingAI__getProdtSellModelForPrdct` [Repo] |
-| Create Amendment Quote, Create Renewal Quote, Get Account Assets | Lifecycle quotes from assets | `quotingAI__createAmendmentQuote`, `quotingAI__createRenewalQuote`, `quotingAI__getAccountAssets` [Repo] |
+| Create Initial Quote | New quote on an opportunity | `quotingAI__createInitialQuoteOnOpp` flow [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Add Quote Line Item to Quote | Adds a product with a selling model | `quotingAI__addQuoteLineItemToQuote` flow [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Apply Discount To Quote Line Item | Discount percent or amount on a line | `quotingAI__applyDiscountToQuoteLine` flow [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Update Quote Details, Update Quote Line Item Details | Field edits on header or line | `quotingAI__updateQuoteDetails`, `quotingAI__updateQuoteLineItemDetails` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Query Quote Line Items (Beta) | Reads lines | `quotingAI__queryQuoteLineRecords` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Get Product Selling Model for Products | Resolves the default selling model | `quotingAI__getProdtSellModelForPrdct` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Create Amendment Quote, Create Renewal Quote, Get Account Assets | Lifecycle quotes from assets | `quotingAI__createAmendmentQuote`, `quotingAI__createRenewalQuote`, `quotingAI__getAccountAssets` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 
 The Help list adds platform actions (Get Record Details, Identify Record by Name, Identify Object by Name, Query
 Records, Summarize Record, Update Record) [Help: ind.rev_agent_qocal_topic_quote_management]. The shipped bundle never
@@ -76,14 +79,14 @@ Recipe, following the shipped attribute-save service
    must not (see `pricing-procedures/pricing-preference-and-plan-cache.md` for what each does).
 4. Read `isSuccess` and `errorResponse` from the response and return a short, user-safe message; the shipped agent
    instructions forbid exposing raw platform errors, stack traces or record ids
-   [Repo: RLM_Revenue_Quote_Management.agent].
+   [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent].
 5. Wrap the class in an autolaunched flow and point the agent action at `flow://<FlowApiName>`; deploy the class, flow
    and permission set before publishing the agent, because publish compiles the action targets
    [Repo: unpackaged/post_agents/README.md].
 
 Two shipped details worth copying. The attribute-save service sends Number attributes in a first PST call and Picklist
 attributes in a second, because the bundle configurator can derive the number from an existing component and override
-a value submitted in the same call [Repo: RLM_AI_ProductAttributeSaveService.cls header]. The add-line service calls
+a value submitted in the same call [Repo: unpackaged/post_agents/classes/RLM_AI_ProductAttributeSaveService.cls]. The add-line service calls
 an existing flow through `Invocable.Action.createCustomAction('flow', name)` and treats a missing action
 (`MISSING_RECORD`) as "nothing was added" [Repo: unpackaged/post_agents/classes/RLM_AI_AddProductToQuoteService.cls].
 
@@ -91,4 +94,6 @@ an existing flow through `Invocable.Action.createCustomAction('flow', name)` and
 
 - Ask the agent for the 10-line request in section 3 and the eleventh-line case; record both outcomes in the Open tag.
 - After a custom action, query the quote: `SELECT ValidationResult, CalculationStatus FROM Quote WHERE Id = '<quote id>'`.
-  A Skip call leaves the quote needing a Force reprice before an order (see the pricing-preference file above).
+  A Skip call leaving the quote needing a Force reprice before an order is [inferred] [Open: the Skip measurement was on
+  direct orders; settle by placing a quote with `pricingPref` Skip, then reading `ValidationResult` and the line totals]
+  (see `pricing-procedures/pricing-preference-and-plan-cache.md`).

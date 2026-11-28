@@ -23,8 +23,10 @@ value, and an `AttributeAdjConditionsHash` that the platform derives from the ru
 3. **Keep every condition of one rule in one batch.** Never split a rule's conditions across parallel batches; parallel
    inserts can produce hash conflicts that stop the adjustment applying
    [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]. With SFDMU the plan runs the objects
-   in array order in one pass, so the rule is satisfied by ordering the three objects parent first
-   [Repo: datasets/sfdmu/qb/en-US/qb-pricing/export.json].
+   in array order, parent first [Repo: datasets/sfdmu/qb/en-US/qb-pricing/export.json]. Array order fixes load order;
+   that one rule's conditions land in a single Bulk API batch is [inferred] [Open: SFDMU Bulk API batching for a large
+   condition set; settle by loading a rule with more conditions than one batch holds and comparing the stored hash on
+   every condition's parent adjustment].
 4. **Key the records by name, not by Id.** The shipped plan upserts rules on `Name`, conditions on
    `AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit` and adjustments on
    `AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode`,
@@ -42,9 +44,9 @@ value, and an `AttributeAdjConditionsHash` that the platform derives from the ru
 If the record looks right and the table is Fresh, suspect a hash mismatch. Compare the hash the Operations Console shows
 with the condition record's hash; if they differ, open any affected condition and save it unchanged, which regenerates
 the parent hash, then price again [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments].
-On a 264 org built from main the shipped plan's stored `AttributeAdjConditionsHash` for a rule equals the value in its
-CSV and is the same on every currency row of that rule [Measured: 2026-11-28, 264, scratch], so a reload that keeps
-the conditions intact leaves the hash unchanged.
+On a 264 org built from main the shipped plan's stored `AttributeAdjConditionsHash` for a rule is the same on every currency row of that rule, and a rerun that
+leaves the conditions intact leaves it unchanged [Measured: 2026-11-28, 264, scratch]. The qb-pricing CSV has no hash
+column: 264 derives the field [Repo: datasets/sfdmu/qb/en-US/qb-pricing/README.md].
 Other causes in order of likelihood: a numeric value without a decimal, an inherited or Boolean-picklist attribute, a
 date outside the effective range, a stale table (`price-adjustment-schedules.md`, Troubleshooting).
 

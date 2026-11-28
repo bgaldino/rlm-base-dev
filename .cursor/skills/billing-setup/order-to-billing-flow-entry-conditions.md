@@ -9,10 +9,13 @@ cloning the flow. Setup of policies and treatments is in `SKILL.md`; how schedul
 
 - Activating an order starts two flows, Order to Asset and Order to Billing Schedule; the second creates a billing
   schedule group and billing schedules from the order items [Help: ind.billing_setup_clone_order_to_schedule_flow].
-- The shipped flow is a record-triggered after-save flow on Order. It enters only when the order status is Activated and
-  the orchestration status is Submitted, then checks that the billing app is assigned (an `AppUsageAssignment` for
-  Revenue Lifecycle Management) and calls the action that creates billing schedules from the billing transaction
-  [Measured: 2026-11-28, 264, fresh scratch org; read from the deployed flow definition].
+- The shipped flow is a record-triggered after-save flow on Order, run on update. Its start filters are
+  `StatusCode` equal to Activated and `OrchestrationSbmsStatus` equal to Submitted, and it requires the record to
+  have changed to meet them [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].
+- After the start, an asynchronous path (after commit) looks up the order's `AppUsageAssignment` and a Decision
+  continues only when its `AppUsageType` is `RevenueLifecycleManagement`; otherwise the flow does nothing, then it calls
+  the action that creates billing schedules from the billing transaction [Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml]. The assignment check is that
+  Decision, not an entry condition.
 - Save a copy to customise, name it with Custom in the name, activate it, and keep **one** active flow: two active
   flows create duplicate schedules for the same order [Help: ind.billing_setup_clone_order_to_schedule_flow].
 
@@ -38,14 +41,14 @@ paused or failed list in Setup.
 Measured: an order placed directly (no quote) and then activated by setting its status, with no
 `AppUsageAssignment` on the order, ended Activated with no billing schedule and no asset source, and no error; the
 same product through the quote path (the order gets its assignment) produced one schedule
-[Measured: 2026-11-28, 264, scratch]. The harness contract records the same silent no-op
-[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md]. The org's shipped flow is
-`RLM_Order_to_Billing_Schedule_Flow`, active, record-triggered after save.
+[Measured: 2026-11-28, 264, scratch]. The harness contract attributes the no-op to the missing assignment row
+[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md]; that matches the flow's Decision
+[Repo: unpackaged/post_billing/flows/RLM_Order_to_Billing_Schedule_Flow.flow-meta.xml].
 
-[Open: which entry condition caused it (the missing assignment or the orchestration status) was not isolated, and a
-custom entry condition on a cloned flow was not tried. Settle on a 264 org: place a direct order, create its
-`RevenueLifecycleManagement` assignment before activating, and compare; then clone the flow with a condition the order
-fails.]
+[Open: a custom entry condition on a cloned flow was not tried. Settle on a 264 org: clone the flow with a start
+condition the order fails, activate an order and confirm that no billing schedule is created and no error is raised.]
 
-The API alternative, Create Billing Schedules for Orders, does not depend on the flow's entry conditions and is the repair
-route for orders that were gated out [Help: ind.billing_setup_clone_order_to_schedule_flow].
+Create Billing Schedules for Orders generates schedules from orders through the API, so using it to repair orders the
+flow skipped is [inferred]. Its prerequisite is the context definition and context mapping chosen on the Billing
+settings page, or a custom procedure plan definition with process type Billing
+[Help: ind.billing_setup_clone_order_to_schedule_flow].

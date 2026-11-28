@@ -17,10 +17,11 @@ plan cache is evicted by an `IsActive` change on the plan version and by nothing
 Recipe after deploying or editing a procedure that an active plan version runs:
 
 1. Plan-version deactivation around a deploy is the repo's own mechanic
-   [Repo: .cursor/skills/pricing-wiring/SKILL.md section C]. So deactivate the `ProcedurePlanDefinitionVersion`
+   [Repo: .cursor/skills/pricing-wiring/SKILL.md, Active version update failures]. So deactivate the `ProcedurePlanDefinitionVersion`
    (`IsActive = false`), deploy, then set `IsActive = true` again. A pipeline that leaves the version active can leave the old plan cached [inferred].
-2. Refresh the decision tables the procedure reads, after the activation, not before (`../decision-tables/SKILL.md`,
-   rule on timing).
+2. Refresh the decision tables the procedure reads after the activation rather than before, so the refreshed lookups
+   are read by the plan version that is live [inferred]. (The decision-tables timing rule concerns source data, not
+   plan activation: `../decision-tables/SKILL.md`.)
 3. Price one line and read its waterfall (section 3) to confirm the new step ran.
 
 Query to find the version to cycle:
@@ -45,7 +46,7 @@ lookups in the shipped procedures have a shorter note in
 ## 2. Pricing preference: Force, System, Skip
 
 The preference decides whether Place Sales Transaction runs the price calculation step. It is set in two places and
-they use the same three values.
+they take the same three values: `Force`, `Skip` and `System`.
 
 | Value | Meaning | Source |
 |---|---|---|
@@ -55,8 +56,11 @@ they use the same three values.
 
 - **On the call.** `pricingPref` in a Place Sales Transaction request, `PricingPreferenceEnum` in
   `PlaceSalesTransactionExecutor`, and the pricing input of the Invoke Place Sales Transaction API flow action (default
-  System) [Dev guide: apex-enum-commerceorders-pricingpreferenceenum]
-  [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow].
+  System) [Dev guide: apex-enum-revsalestrxn-pricingpreferenceenum]
+  [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. The enum page lists all three values, with System as the
+  default; shipped code calls System
+  [Repo: unpackaged/post_agents/classes/RLM_AI_ProductAttributeSaveService.cls]. The Order ingestion enum is a
+  separate type with the same three values [Dev guide: apex-enum-commerceorders-pricingpreferenceenum].
 - **On the transaction type.** `TransactionProcessingType.PricingPreference` (Tooling API, API version 65.0 and later;
   `TaxPreference` Skip and `RatingPreference` Fetch sit beside it) sets the default for a type, for example
   `PricingPreference` Skip for an order type that must keep the quoted prices
