@@ -40,13 +40,13 @@ cci org scratch ent <org-alias>
 # Or a Developer Edition scratch org
 cci org scratch dev <org-alias>
 
-# Then build it (about 45-75 minutes for the default configuration)
+# Then build it (expect roughly 45 to 75 minutes; not a guarantee, see the build guide)
 cci flow run prepare_rlm_org --org <org-alias>
 ```
 
 Use `ent` unless you need Developer Edition; [`orgs/README.md`](../../orgs/README.md) compares
-the shapes. The `orgs/internal/` shapes pin a Salesforce instance that only Salesforce staff
-Dev Hubs can reach; do not use them. After the flow ends, [verify the org](#verify-your-org).
+the shapes. The `orgs/internal/` shapes pin a Salesforce instance that a typical
+Dev Hub cannot create orgs on; do not use them. After the flow ends, [verify the org](#verify-your-org).
 
 ### Deploy to an Existing Org
 
@@ -87,7 +87,7 @@ You need its login from whoever provisioned it, and the tools from
 [local installation](local-installation.md) first.
 
 ```bash
-sf org login web --alias <sf-alias>                    # add --instance-url https://test.salesforce.com for a sandbox
+sf org login web --alias <sf-alias>
 cci org connect <cci-alias>                            # separate registry; connect once per alias
 cci org default <cci-alias>
 
@@ -101,8 +101,14 @@ cci flow run check_org_readiness --org <cci-alias>
 `check_org_readiness` is read-only. It reports each decision table's freshness and whether the
 Product Catalog search index was built in this org; add `-o check_decision_table_freshness__param1 strict
 -o check_search_index_readiness__strict true` to make a not-ready result fail the command.
-A table that reads Stale with "never built here" needs a full refresh; rerun
-`refresh_all_decision_tables`. Then continue with [Verify your org](#verify-your-org) from
+A table that reads Stale because its last full sync predates the org (the check prints "A full
+refresh clears this; an incremental one does not") needs a full refresh. Rerun
+`refresh_all_decision_tables`. In 264 a refresh within a day of the template's last full sync
+can run incremental and leave the table Stale [Platform behaviour, traced]. If it still reads
+Stale, rerun after that day has passed, or turn on the "Auto Select Refresh for Decision Tables"
+opt-out (Setup, Decision Tables, Settings) so the request decides the type; see the
+[decision-tables skill](../../.cursor/skills/decision-tables/lifecycle-and-refresh.md).
+Then continue with [Verify your org](#verify-your-org) from
 step 3. A non-admin's first quote with configuration rules can fail on a cold constraint solver
 until an admin has run the rules once; see the
 [troubleshooting skill](../../.cursor/skills/troubleshooting/SKILL.md) entry
@@ -123,8 +129,7 @@ Run these after a build, or after the post-spin checks above. Use the CCI alias.
    `cci flow run check_org_readiness --org <cci-alias>`. Step 33 of the build queues the
    decision-table refreshes, which finish on the platform after the flow returns, so a
    check run straight after the build can show tables as Stale; rerun it until they are all
-   Fresh before you test pricing. A table reported `Not comparable` (the default build has one,
-   Fulfillment Fallout Rules) is not a failure: the check declined to guess, so compare it by hand if it matters.
+   Fresh before you test pricing. A table reported `Not comparable` is not a failure: the check declined to guess, so compare it by hand if it matters.
    The search index line should read `Ready. FULL build completed`.
 3. **The org opens and the data is there.** `cci org browser <cci-alias>` opens it. Look at
    Products, Price Books and Quotes; the default QuantumBit build loads the product catalog

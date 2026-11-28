@@ -1,8 +1,8 @@
 # TFID Org-Shape Templates
 
 > **Workshop and partner users:** you do not create orgs from these files. A template ID is
-> usable only from a Dev Hub with access to that template, so `cci org scratch tfid-*` fails
-> elsewhere. If you were given an org spun from a template, connect it and run the post-spin
+> usable only from a Dev Hub with access to that template, so `cci org scratch tfid-*` is not
+> expected to work elsewhere. If you were given an org spun from a template, connect it and run the post-spin
 > checks in [Org operations](../../docs/guides/org-operations.md#use-an-org-spun-from-a-trialforce-template).
 > To build your own, use the standard scratch shapes in [`orgs/README.md`](../README.md). The
 > rest of this page is the maintainers' reference for how the templates are built and refreshed.

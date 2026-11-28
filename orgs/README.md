@@ -6,7 +6,7 @@ for instance-specific shapes. Trialforce template pointers are separate — see
 
 **Building your own scratch org?** Use `ent` (`cci org scratch ent <alias>`), or `dev` for a
 Developer Edition org. The files in `orgs/internal/` pin a Salesforce instance, which
-needs a Dev Hub that can create orgs there (Salesforce staff Dev Hubs can; assume yours cannot), and
+needs a Dev Hub that can create orgs there (assume yours cannot), and
 the `orgs/tfid/*` files point at Trialforce templates you cannot create orgs from without
 access to them. The instance-pinned and template rows in the tables below are for maintainers.
 
