@@ -19,7 +19,7 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
   [Help: ind.rev_agent_setup]. Quote-specific extras (product search indexing and semantic search, multiple currencies,
   rate and usage management for the Consumption Management topic) are in
   [Help: ind.qocal_agentforce_quote_mgmt_setup].
-- This repo ships the template as a Builder Script bundle plus a custom demo agent; see
+- This repo ships the Quote Management template as one of its Builder Script agent bundles; see
   [`unpackaged/post_agents/README.md`](../../../unpackaged/post_agents/README.md) for the deploy, publish and activate
   flow [Repo: unpackaged/post_agents/README.md].
 
@@ -33,7 +33,7 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
 | Update Quote Details, Update Quote Line Item Details | Field edits on header or line | `quotingAI__updateQuoteDetails`, `quotingAI__updateQuoteLineItemDetails` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 | Query Quote Line Items (Beta) | Reads lines | `quotingAI__queryQuoteLineRecords` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 | Get Product Selling Model for Products | Resolves the default selling model | `quotingAI__getProdtSellModelForPrdct` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
-| Create Amendment Quote, Create Renewal Quote, Get Account Assets | Lifecycle quotes from assets | `quotingAI__createAmendmentQuote`, `quotingAI__createRenewalQuote`, `quotingAI__getAccountAssets` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
+| Create Amendment Quote, Create Renewal Quote, Get Account Assets | Lifecycle quotes from assets (these belong to the `QuoteLifecycleManagement` subagent, not `QuoteManagement`) | `quotingAI__createAmendmentQuote`, `quotingAI__createRenewalQuote`, `quotingAI__getAccountAssets` [Repo: unpackaged/post_agents/aiAuthoringBundles/RLM_Revenue_Quote_Management/RLM_Revenue_Quote_Management.agent] |
 
 The Help list adds platform actions (Get Record Details, Identify Record by Name, Identify Object by Name, Query
 Records, Summarize Record, Update Record) [Help: ind.rev_agent_qocal_topic_quote_management]. The shipped bundle never
@@ -62,8 +62,8 @@ Two ways to reach Place Sales Transaction (PST) from an agent, with one rule bet
 - **Invoke Place Sales Transaction API** (a Flow action in the Revenue Cloud category) is for **Agentforce Quoting
   flows only**; it is designed for agentic invocation, is not compatible with other flow types, and does not support
   ramp deals or automated processes. From any other flow, use a custom Apex action that calls the API directly
-  [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. Its pricing input takes Force, Skip or System; the
-  default is System [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow].
+  [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. Its Catalog Rates Preferences input (Help describes it as how the quote or order is priced) takes Force, Skip or System;
+  the default is System [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow].
 - **A custom Apex invocable over `RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graphRequest,
   pricingPreferenceEnum, configurationExecutionEnum, configuratorOptions, contextId)`**; further overloads add catalog
   rates, tax preference, persist preference and group ramp action [Dev guide: apex-class-revsalestrxn-placesalestransactionexecutor].

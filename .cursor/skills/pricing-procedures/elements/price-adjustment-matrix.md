@@ -156,8 +156,8 @@ Use it when the price must stay as the earlier steps left it but a downstream st
 keyed on the same attributes the matrix matches on.
 
 **List Price-type variant.** A lookup for a value that is the price itself (a cost, a contract or program price) is
-the List Price element, not a zero-adjustment matrix: see the cost-book variant in
-[list-price.md](./list-price.md). The recipe mapping that binds a table to a procedure step has a pricing component type
+the List Price element, not a zero-adjustment matrix: see the cost-book use in
+[cost-books.md](../../pricing-setup/cost-books.md) and [list-price.md](./list-price.md). The recipe mapping that binds a table to a procedure step has a pricing component type
 (`PricingRecipeTableMapping.PricingComponentType`). The shipped PRM mapping file binds `RLM_CostBookEntries` under
 `pricingComponentType` `ListPrice` and `RLM_Channel_Program_Level_Partner` under `PriceAdjustmentMatrix`, so a table
 read by a matrix step carries the matrix type and a price-valued table carries the list price type

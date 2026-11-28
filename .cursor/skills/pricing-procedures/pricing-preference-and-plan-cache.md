@@ -39,7 +39,7 @@ visible value): price a quote line, change that step with the plan version deact
 before reactivating and record whether the old result persists, then reactivate and price again.]
 
 A related cache is documented for a pricing procedure with parallel execution on: custom tag mappings are cached when
-the procedure is activated, so deactivate and reactivate the procedure after editing a rule library version
+the procedure is activated, so deactivate and reactivate the procedure after modifying a custom tag mapping in a rule library version
 [Help: ind.pricing_procedure_plan_limits]. Decision-table
 lookups in the shipped procedures have a shorter note in
 [`elements/decision-table-lookups.md`](elements/decision-table-lookups.md#plan-cache-after-a-deploy).
@@ -56,8 +56,8 @@ they take the same three values: `Force`, `Skip` and `System`.
 | `Skip` | Skips the pricing request on all lines | [Dev guide: tooling-api-objects-transactionprocessingtype] |
 
 - **On the call.** `pricingPref` in a Place Sales Transaction request, `PricingPreferenceEnum` in
-  `PlaceSalesTransactionExecutor`, and the pricing input of the Invoke Place Sales Transaction API flow action (default
-  System) [Dev guide: apex-enum-revsalestrxn-pricingpreferenceenum]
+  `PlaceSalesTransactionExecutor`, and the Catalog Rates Preferences input of the Invoke Place Sales Transaction API flow action, which Help describes
+  as how Revenue Cloud prices the quote or order (default System) [Dev guide: apex-enum-revsalestrxn-pricingpreferenceenum]
   [Help: ind.qocal_invoke_place_sales_transaction_in_a_flow]. The enum page lists all three values, with System as the
   default; shipped code calls System
   [Repo: unpackaged/post_agents/classes/RLM_AI_ProductAttributeSaveService.cls]. The Order ingestion enum is a
@@ -81,23 +81,24 @@ they take the same three values: `Force`, `Skip` and `System`.
   [Repo: .cursor/skills/rlm-business-apis/SKILL.md]; the Force and `TransactionIncomplete` steps are in
   [`../salesforce-contracts/contract-record-behaviors.md`](../salesforce-contracts/contract-record-behaviors.md)
   [Repo: .cursor/skills/salesforce-contracts/contract-record-behaviors.md].
-- **System is not Force.** A System reprice of a changed line can price only the delta, which is why cloned ramp
-  segments and edited lines can keep stale prices; see
+- **System is not Force.** A System reprice of a changed line can price only the delta, which is why a cloned ramp
+  segment's unedited lines can keep their clone-time price (edited lines and their dependents re-run); see
   [`../ramped-quotes/pitfalls.md`](../ramped-quotes/pitfalls.md).
 
 ## 3. Reading a saved line's waterfall
 
-The waterfall stored for a priced line is not a queryable object: it is not reachable by SOQL or a report. Three
-surfaces read it [Measured: 2026-11-11, 264, fresh scratch org; see runtime-and-observability.md]
-(repeated on a 264 org built from main: the call returned a 22-element waterfall for a freshly placed quote line; this count comes from a separate run from
-the 21 in section 1 and the two are not compared [Measured: 2026-11-28, 264, scratch]):
+The waterfall stored for a priced line is not reachable by SOQL or a report [inferred] [Open: describe the org for a
+waterfall object and query it; none was found]. Three surfaces read it:
 
 - **API.** Split `QuoteLineItem.PriceWaterfallIdentifier` at the last colon and call
   `GET /connect/core-pricing/waterfall/<ref>/<executionId>` (the record id of the line, or an execution key, returns an
-  explainability error). Persistence must be on (Salesforce Pricing Setup > Price Waterfall Persistence)
+  explainability error) [Measured: 2026-11-11, 264, fresh scratch org; see runtime-and-observability.md]. A 264 org built
+  from main returned a 22-element waterfall for a freshly placed quote line; this count comes from a separate run from
+  the 21 in section 1 and the two are not compared [Measured: 2026-11-28, 264, scratch]. Persistence must be on (Salesforce Pricing Setup > Price Waterfall Persistence)
   [Help: ind.pricing_set_price_waterfall_persistence].
-- **Operations Console.** A pricing API execution log opens the Price Waterfall view of the procedure; deleting the
-  log record leaves the execution detail in that view [Help: ind.pricing_view_pricing_api_execution_logs].
+- **Operations Console.** A pricing API execution log shows its status on the Details and Debug Details tabs; deleting
+  the log record leaves the API execution details in the Price Waterfall view of the pricing procedure
+  [Help: ind.pricing_view_pricing_api_execution_logs].
 - **Rep view.** On an order, hover over Net Unit Price in the line editor to see the waterfall (bundles, tiers,
   attributes, derived and contract prices) [Help: ind.qocal_view_and_edit_orders]. The same hover on a quote line is
   [Open: not found in the 264 Help for quotes; settle by hovering Net Unit Price on a priced quote line in the Sales

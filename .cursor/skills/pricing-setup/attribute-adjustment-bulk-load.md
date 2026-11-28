@@ -34,12 +34,14 @@ hash [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments
    `AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit` and adjustments on
    `AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode`,
    so a rerun matches rather than duplicates [Repo: datasets/sfdmu/qb/en-US/qb-pricing/README.md].
-   In a multicurrency org load one adjustment row per currency (`price-adjustment-schedules.md`, Data and automation).
+   In a multicurrency org load one adjustment row per currency (`price-adjustment-schedules.md`, Troubleshooting).
 5. **Refresh the adjustment decision tables** after the load and wait until they read Fresh
    ([refresh rule](import-export-and-bulk-data.md#after-load-refresh-rule)).
 6. **Validate.** There is no single check across all migrated records; validate in the Pricing Operations Console, then
-   price one product that each rule covers and confirm the Attribute Based step in the waterfall
-   [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]
+   price one product that each rule covers and confirm the Attribute Based step in the waterfall.
+   Help says to validate migrated records in the Pricing Operations Console and run a validation transaction
+   [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments]; the per-rule waterfall check is
+   repo advice [inferred]
    (`../pricing-procedures/pricing-preference-and-plan-cache.md`, section 3, for reading it).
 
 ## When an adjustment does not apply
