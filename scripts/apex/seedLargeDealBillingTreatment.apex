@@ -1,6 +1,8 @@
 // Seeds the large-deal "Exclude from Billing" billing configuration used by the
 // large_stx Prepare-for-Activation flow. Large deals (IsLargeDeal=true) cannot
-// be billed (billing schedule creation is rejected) and the platform's
+// be billed (billing schedule creation is rejected: "We can't process billing for
+// such large transactions.", measured 2026-11-28, 264, on an org without
+// LargeTransactionPilot) and the platform's
 // LegalEntity treatment-selection resolver is not bulk-safe at large-deal scale.
 // This seed provides a Default-selection policy + a treatment marked
 // ExcludeFromBilling=Yes that the controller pre-stamps onto large-deal order
