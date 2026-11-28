@@ -110,7 +110,7 @@ def test_legacy_sales_transaction_kind_error() -> None:
 
 def test_sales_txn_order_rejects_with_opportunity() -> None:
     """R262 ``Order`` has no ``OpportunityId`` field (live-verified via
-    describe on 2026-06-25 against rlm-base__jun17_1). The direct-Order PST
+    describe on 2026-06-25 against a 262 scratch org). The direct-Order PST
     graph cannot link an Order to an Opportunity, so ``with_opportunity: true``
     is rejected at config-parse time -- surfacing the platform constraint
     immediately rather than waiting for a deterministic PST INVALID_FIELD

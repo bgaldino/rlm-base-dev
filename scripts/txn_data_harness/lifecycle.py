@@ -176,8 +176,8 @@ def place_sales_transaction(
     Term handling is per-line (see ``LineItem.term``). For TermDefined
     products the harness writes the author-input fields ``SubscriptionTerm`` +
     ``SubscriptionTermUnit`` -- the platform derives ``EndDate`` from
-    ``StartDate`` + those two fields (live-verified on R262 against
-    ``rlm-base__jun17_1``: input SubscriptionTerm=1 Annual + StartDate=2026-01-15
+    ``StartDate`` + those two fields (live-verified on a 262
+    scratch org: input SubscriptionTerm=1 Annual + StartDate=2026-01-15
     read back as EndDate=2027-01-14, platform's inclusive ``start + term - 1
     day`` convention). The same input also drives platform recalculation of the
     auto-calc fields ``PricingTerm`` / ``PricingTermCount``; the harness writes
@@ -306,7 +306,7 @@ def place_order_transaction(
     persisted Order row.
 
     Gotchas locked in docs/contracts-sales-txn-order.md (live-verified on
-    rlm-base__jun17_1, R262):
+    a 262 scratch org):
 
       * ``Order.AccountId`` is writable directly (unlike Quote, which uses
         ``QuoteAccountId``).
@@ -353,7 +353,7 @@ def place_order_transaction(
     if account.currency_iso_code:
         order_record["CurrencyIsoCode"] = account.currency_iso_code
     # NOTE: Order has no OpportunityId field on R262 (verified via describe
-    # against rlm-base__jun17_1 on 2026-06-25). The quote path links via
+    # against a 262 scratch org on 2026-06-25). The quote path links via
     # Quote.OpportunityId; the direct-Order path cannot. A scenario can still
     # run with with_opportunity: true on sales_txn_order -- the Opportunity is
     # created and tracked on the manifest -- but the Order is not linked to
@@ -612,8 +612,8 @@ def poll_assets(
       * Bundles: a one-line input like QB-COMPLETE expands server-side into N
         component OrderItems with different Product2Ids. The old SOQL was keyed
         on the input line's Product2Id, so it never saw the component assets.
-        Live: order 801WI00001HsyrdYAB produced 5 assets; the old poll captured
-        1. The AAS path returns all 5.
+        Live (262 scratch org, 2026-06): one order produced 5 assets; the old
+        poll captured 1. The AAS path returns all 5.
       * Concurrency: the old SOQL also matched peer scenarios' assets in the
         same account+product+time window, and a process-global claim registry
         papered over duplicate ids at the cost of greedy over-attribution
@@ -629,7 +629,7 @@ def poll_assets(
     observations (default 2 = three identical observations total). The extra
     tick protects against a staggered wave that briefly appears stable before
     the final AAS rows land.
-    Live timing measured against rlm-base__jun17_1 (2026-06-23): Asset created
+    Live timing measured on a 262 scratch org (2026-06-23): Asset created
     01:28:44, AAS created 01:28:45 (1s lag, simple case); same-second for the
     bundle case -- both well within one tick.
 
@@ -2704,7 +2704,7 @@ def ingest_invoice(
     (``actions/post`` on the saved Draft id) inherits the same id and the
     post succeeds; an unstamped Draft that later gets posted would have the
     default taxable policy applied silently by ``actions/post`` (verified
-    live 2026-06-25 on rlm-base__jun17_1).
+    live 2026-06-25 on a 262 scratch org).
 
     ``taxable_tax_treatment_id`` mirrors that for taxable lines: every line
     with ``taxable=True`` and an ``InvoiceLineTax`` record stamps this id.
@@ -2790,7 +2790,7 @@ def ingest_invoice(
     # at docs/salesforce/262/dev-guide/articles/connect_requests_invoice_ingestion_input.htm.md
     # ``BillToContactId`` is Required by the ingest API. The dev guide marks
     # it Required in the Invoice graph record table and a live POST without it
-    # returns INVALID_API_INPUT (verified 2026-06-25, rlm-base__jun17_1).
+    # returns INVALID_API_INPUT (verified 2026-06-25 on a 262 scratch org).
     if not account.bill_to_contact_id:
         raise LifecycleError(
             "ingest_invoice",
@@ -2811,7 +2811,7 @@ def ingest_invoice(
         invoice_fields["postedDate"] = (spec.posted_date or date.today()).isoformat()
         # The dev guide marks ``invoiceNumber`` Optional, but the live ingest
         # API rejects Posted payloads that omit it (verified 2026-06-25 on
-        # rlm-base__jun17_1: INVALID_API_INPUT "You must specify an invoice
+        # a 262 scratch org: INVALID_API_INPUT "You must specify an invoice
         # number for all posted invoices."). Default to the ``run_id`` so the
         # number is deterministic and idempotency-safe; a scenario can
         # override later via ``invoice.number`` once that knob lands.
@@ -2835,7 +2835,7 @@ def ingest_invoice(
     }
 
     # InvoiceLine.billingAddressId / shippingAddressId are both Required by the
-    # ingest API (verified live 2026-06-25 on rlm-base__jun17_1: a payload
+    # ingest API (verified live 2026-06-25 on a 262 scratch org: a payload
     # without them returns INVALID_API_INPUT "The BillingAddressId field of
     # the InvoiceLine record is required"). We materialise the account's
     # billing + shipping addresses as ``InvoiceAddressGroup`` graph records
@@ -2970,7 +2970,7 @@ def ingest_invoice(
                 },
             })
 
-    # ``taxCalculationStatus`` rules verified live (rlm-base__jun17_1):
+    # ``taxCalculationStatus`` rules verified live (262 scratch org, 2026-06):
     #   * Draft invoices accept ``Pending`` (the harness default).
     #   * Posted invoices REJECT ``Pending`` / ``Estimated`` with
     #     INVALID_API_INPUT "You can't specify a posted invoice with the

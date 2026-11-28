@@ -391,7 +391,7 @@ def test_resolve_per_line_tax_overrides_scenario_defaults(fake_client) -> None:
     Three shapes:
     * Line 1 pins a flat ``amount`` -- scenario ``rate`` still wins (both
       non-None after merge, so no back-derive). This matches the live shape
-      verified on `rlm-base__jun17_1` (run `DEMO-20260625T224050Z`, invoice
+      verified on a 262 scratch org (2026-06-25, invoice
       004 line 1: TaxAmount=75, TaxRate=0.08).
     * Line 2 overrides only ``rate`` (different jurisdiction) and inherits
       ``name`` from defaults (per-field merge, not whole-block override).
