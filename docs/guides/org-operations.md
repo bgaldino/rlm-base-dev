@@ -29,8 +29,9 @@ Authenticate a Dev Hub first ([local installation, Step 10](local-installation.m
 The scratch definitions in `orgs/` request Revenue Cloud features, so the Dev Hub must be
 allowed to create orgs with them. A scratch org takes the release of its Dev Hub, and this
 repository targets Release 264 (API v68.0): confirm the Dev Hub is on 264 first, with
-`sf org display --target-org <devhub-alias>` (look at the API version). An earlier release is not
-supported by this branch.
+`sf org display --target-org <devhub-alias>` (look at the API version; it shows the version your sf
+config requests when `org-api-version` is set, so unset it for this check) [inferred]. An earlier
+release is not supported by this branch.
 
 ```bash
 # Create an enterprise scratch org with the full Revenue Cloud feature set
@@ -111,9 +112,9 @@ request then run full on a spun org? Settle it by turning the toggle on in a spu
 `refresh_all_decision_tables`, then `check_decision_table_freshness`.] In 264 a refresh within a day of the template's last full sync can run incremental and
 leave the table Stale, so if it still reads Stale after the run above, rerun
 `refresh_all_decision_tables` once more than 24 hours after the table's last full sync
-[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. Refreshes draw on hourly pools
-(40 Standard, 60 Advanced), and a refresh response other than Queued fails the task, so do not
-loop the flow. Then continue with [Verify your org](#verify-your-org) from
+[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. Full refreshes draw on hourly pools
+(40 Standard, 60 Advanced), and a refresh response other than Queued fails the task once every
+table has been tried, so do not loop the flow. Then continue with [Verify your org](#verify-your-org) from
 step 3. A non-admin's first quote with configuration rules can fail on a cold constraint solver
 until an admin has run the rules once; see the
 [troubleshooting skill](../../.cursor/skills/troubleshooting/SKILL.md) entry
