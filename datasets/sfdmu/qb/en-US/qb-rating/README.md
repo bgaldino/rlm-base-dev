@@ -610,61 +610,22 @@ This plan is a prerequisite for:
 
 **Teardown order:** rates first is the usual order, but `delete_qb_rating_data` does not need it. Measured live on a 264 org (2026-11-24): `delete_qb_rating_data` succeeds with qb-rates data present and leaves every rate record in place. No rates record references anything `deleteQbRatingData.apex` deletes, since UsageResource stays in place.
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-### Polymorphic Fields
-
-**None found** (excluding standard OwnerId on UsageResource). All reference fields on rating objects are single-target lookups.
-
-### Self-Referencing Fields
-
-| Object         | Field             | Notes                                                    |
-|----------------|-------------------|----------------------------------------------------------|
-| **UsageResource** | `TokenResourceId` | Self-ref to UsageResource — already handled in plan     |
-
-This self-reference is well-understood and documented in the API 260 Known Issues section above. SFDMU handles it correctly because the token UsageResource records (QB-TOKEN) are inserted first (no parent ref), then usage resources that reference QB-TOKEN are inserted. The Apex activation script handles the complex TokenResourceId pre-population and clear+activate sequence.
-
-### New Fields Found in 260 (Not in Current SOQL)
-
-| Object                       | Field                    | Type      | Updateable | Notes                                                |
-|------------------------------|--------------------------|-----------|------------|-------------------------------------------------------|
-| **ProductUsageGrant**        | `ProductSellingModelId`  | REFERENCE | Yes        | Lookup to ProductSellingModel — selling model context for grant |
-| **ProductUsageResourcePolicy** | `ProductSellingModelId`| REFERENCE | Yes        | Lookup to ProductSellingModel — selling model context for policy |
-| **RatingFrequencyPolicy**    | `RatingDelayDurationUnit`| PICKLIST  | Yes        | Unit for rating delay (currently `RatingDelayDuration` is in SOQL without its unit) |
-| **UsageCommitmentPolicy**    | `CommitmentRate`         | PICKLIST  | Yes        | Commitment fulfilled rate — controls overage behavior  |
-
-### Field Coverage Audit
-
-| Object                       | Status | Notes                                                        |
-|------------------------------|--------|--------------------------------------------------------------|
-| UnitOfMeasure                | ✅     | All updateable fields present                                |
-| UnitOfMeasureClass           | ✅     | All updateable fields present                                |
-| UsageResourceBillingPolicy   | ✅     | All fields present (Code, Name, Status, methods, period)     |
-| UsageResource                | ✅     | All fields present including TokenResourceId self-ref        |
-| Product2                     | ✅     | Update only (UsageModelType) — correct                       |
-| UsageGrantRenewalPolicy      | ✅     | All fields present                                           |
-| UsageGrantRolloverPolicy     | ✅     | All fields present                                           |
-| UsageOveragePolicy           | ✅     | All fields present (Name, OverageChargeable)                 |
-| UsageCommitmentPolicy        | ✅     | `CommitmentRate` now in SOQL (`SELECT Name, CommitmentRate`) |
-| ProductUsageResource         | ✅     | All fields present                                           |
-| UsagePrdGrantBindingPolicy   | ✅     | All fields present                                           |
-| RatingFrequencyPolicy        | ⚠️     | Missing `RatingDelayDurationUnit` (unit for delay duration)  |
-| ProductUsageResourcePolicy   | ⚠️     | Missing `ProductSellingModelId` (new lookup)                 |
-| ProductUsageGrant            | ⚠️     | Missing `ProductSellingModelId` (new lookup)                 |
-
-### Impact Assessment
-
-- **`ProductUsageGrant.ProductSellingModelId`** and **`ProductUsageResourcePolicy.ProductSellingModelId`**: These new lookups allow associating grants and policies with specific selling models. **High priority** — enables selling-model-specific usage grant configuration, which is a key 260 rating feature.
-- **`RatingFrequencyPolicy.RatingDelayDurationUnit`**: Complements the existing `RatingDelayDuration` field with its unit (currently only duration value is captured). **Medium priority** — incomplete without the unit.
-- **`UsageCommitmentPolicy.CommitmentRate`**: Controls commitment fulfillment rate behavior. **Resolved** — the SOQL now captures `CommitmentRate` alongside `Name`.
+- **Polymorphic fields:** none, other than the standard `OwnerId` on `UsageResource`. Every other reference field on the plan's objects is a single-target lookup.
+- **Self-referencing field:** `UsageResource.TokenResourceId` (self-reference, in the query). SFDMU handles it because the token `UsageResource` records (QB-TOKEN) are inserted first with no parent reference, then the usage resources that reference QB-TOKEN. The Apex activation script does the `TokenResourceId` pre-population and the clear-then-activate sequence (see the API 260 Known Issues section above).
+- **`UsageCommitmentPolicy.CommitmentRate`** (picklist) is loaded: the query is `SELECT Name, CommitmentRate`.
+- **Fields that exist in 264 but are not loaded:**
+  - `RatingFrequencyPolicy.RatingDelayDurationUnit` (picklist): the query has `RatingDelayDuration` without its unit.
+  - `ProductSellingModelId` on `ProductUsageGrant` and `ProductUsageResourcePolicy` (lookups to `ProductSellingModel`). The plan has no query for either object. If they are ever loaded, add a Readonly `ProductSellingModel` entry for lookup resolution.
 
 ### Cross-Object Dependencies
 
 | Lookup Target              | Source         | Status     |
 |----------------------------|----------------|------------|
-| Product2                   | qb-pcm         | Update only|
+| Product2                   | qb-pcm         | Update only (`UsageModelType`) |
 | UnitOfMeasure              | qb-pcm/this    | Upsert     |
 | UnitOfMeasureClass         | qb-pcm/this    | Upsert     |
 | UsageResourceBillingPolicy | This plan      | Upsert     |
@@ -673,10 +634,10 @@ This self-reference is well-understood and documented in the API 260 Known Issue
 | UsageGrantRolloverPolicy   | This plan      | Upsert     |
 | UsageOveragePolicy         | This plan      | Upsert     |
 | UsageCommitmentPolicy      | This plan      | Upsert     |
+| UsagePrdGrantBindingPolicy | This plan      | Upsert     |
 | RatingFrequencyPolicy      | This plan      | Upsert     |
-| ProductSellingModel        | qb-pcm         | Not in plan (new ref) |
-
-**Note:** The new `ProductSellingModelId` lookup on ProductUsageGrant and ProductUsageResourcePolicy references ProductSellingModel from qb-pcm. If these fields are populated, a Readonly ProductSellingModel entry may need to be added to this plan for lookup resolution.
+| ProductUsageResource       | This plan      | Upsert, then Update |
+| ProductSellingModel        | qb-pcm         | Not in plan |
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 
@@ -731,7 +692,7 @@ All schema-unique fields are already correctly used as externalIds.
 
 ## Optimization Opportunities
 
-1. **Add `ProductSellingModelId` to PUG and PURP SOQL**: New 260 field for selling-model-specific usage grants and policies. May require adding ProductSellingModel as Readonly in this plan.
+1. **Add `ProductSellingModelId` to PUG and PURP SOQL**: lookup for selling-model-specific usage grants and policies (see Schema Notes; the plan has no query for these objects today). Would require adding ProductSellingModel as Readonly in this plan.
 2. ~~**Add `CommitmentRate` to UsageCommitmentPolicy SOQL**~~: Resolved — `CommitmentRate` is now in the query
 3. **Add `RatingDelayDurationUnit` to RatingFrequencyPolicy SOQL**: Completes the delay duration configuration
 4. **Investigate RatingFrequencyPolicy externalId**: If more policies per period are expected, switch to a composite key

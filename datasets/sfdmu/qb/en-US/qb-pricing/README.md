@@ -254,52 +254,19 @@ rule above and previously had none.
 
 **Note on `PriceAdjustmentSchedule`:** Uses `Upsert` on the direct-field `Name` externalId, ordered **before** the child adjustments. There is **one schedule per type** (Attribute / Bundle / Volume), USD (corporate) — matching what the platform seeds, so Upsert matches the seeded rows (no duplicates). All currencies' tiers/adjustments reference this single schedule by `Name` and are disambiguated by their own `CurrencyIsoCode` at pricing time. Do **not** create per-currency schedule variants — the pricing procedure pins each adjustment step to one schedule Id (`find_replace … LIMIT 1`), so per-currency schedules make non-USD adjustment lookups resolve nothing.
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not. `PricebookEntryDerivedPrice` is not in that snapshot, so its fields were not re-checked here.
 
-### Polymorphic Fields
-
-**None found.** All reference fields on pricing objects are single-target lookups.
-
-### Self-Referencing Fields
-
-**None found.** No pricing objects reference themselves.
-
-### New Fields Found in 260 (Not in Current SOQL)
-
-| Object                | Field              | Type     | Updateable | Notes                                               |
-|-----------------------|--------------------|----------|------------|------------------------------------------------------|
-| **AttributeBasedAdjRule** | `UsageType`    | PICKLIST | Yes        | Usage type categorization — likely needed for usage-rated pricing |
-
-### Field Coverage Audit
-
-All other objects have **complete field coverage** — every updateable, non-system field in the 260 schema is included in the current SOQL queries:
-
-| Object                       | Status | Notes                                              |
-|------------------------------|--------|----------------------------------------------------|
-| CurrencyType                 | ✅     | All 4 updateable fields present                    |
-| ProrationPolicy              | ✅     | All 4 fields present (all read-only after create)  |
-| Pricebook2                   | ✅     | All updateable fields; `IsArchived` correctly omitted (read-only) |
-| CostBook                     | ✅     | All 4 updateable fields present                    |
-| PriceAdjustmentTier          | ✅     | All updateable fields; read-only derived fields dropped (todo 345) |
-| PriceAdjustmentSchedule      | ✅     | All updateable fields; `ContractId` correctly filtered |
-| AttributeBasedAdjRule        | ⚠️     | Missing `UsageType` (see above)                    |
-| AttributeAdjustmentCondition | ✅     | All fields present; `UsageType` is read-only here   |
-| AttributeBasedAdjustment     | ✅     | All writable fields; read-only derived fields dropped (todo 345) |
-| BundleBasedAdjustment        | ✅     | All writable fields; read-only derived fields and auto-number `Name` dropped (todo 345) |
-| PricebookEntry               | ✅     | `UseStandardPrice` omitted (typically false, minor); read-only `Name` dropped (todo 345) |
-| PricebookEntryDerivedPrice   | ✅     | All fields present                                  |
-| CostBookEntry                | ✅     | All fields present                                  |
-
-Not carried, because 264 describes them as neither createable nor updateable and the platform
-derives them (todo 345): `PricingTerm`, `PricingTermUnit`, `ScheduleType` and `SellingModelType` on
-the adjustments and tiers, `AttributeAdjConditionsHash` and `AttributeCount`,
-`PriceAdjustmentTier.AdjustmentType`, `BundleBasedAdjustment.Name` and `PricebookEntry.Name`.
+- **Polymorphic fields:** none. Every reference field on the plan's objects is a single-target lookup.
+- **Self-referencing fields:** none.
+- **Field not loaded:** `AttributeBasedAdjRule.UsageType` (picklist, updateable) is not in the query. It is read-only on `AttributeAdjustmentCondition`.
+- **Omitted on purpose:** `Pricebook2.IsArchived` (read-only), `PriceAdjustmentSchedule.ContractId` (the query filters `WHERE ContractId = NULL`), `PricebookEntry.UseStandardPrice`.
+- **Derived fields not carried (todo 345):** 264 describes them as neither createable nor updateable and the platform derives them: `PricingTerm`, `PricingTermUnit`, `ScheduleType` and `SellingModelType` on the adjustments and tiers, `AttributeAdjConditionsHash` and `AttributeCount`, `PriceAdjustmentTier.AdjustmentType`, `BundleBasedAdjustment.Name` and `PricebookEntry.Name`. `PriceAdjustmentSchedule.ScheduleType` is updateable and is loaded.
 
 ### Cross-Object Dependencies
 
-All lookup targets are either included in the plan (as Upsert or Readonly) or exist from upstream plans:
+Every lookup target is either in this plan (Upsert) or comes from an upstream plan:
 
 | Lookup Target          | Source Plan | Status     |
 |------------------------|-------------|------------|
@@ -334,7 +301,7 @@ No pricing-specific objects have schema-enforced unique fields (`isUnique=true`)
 
 `AttributeBasedAdjRule.Name` is **not auto-numbered** but contains **timestamp-based values** (e.g., `Rule_1724814105445`). The schema confirms:
 - `Name`: `autoNum=false`, `unique=false`, `idLookup=true`, `updateable=true`
-- `UsageType`: only other non-system field (new in 260)
+- `UsageType`: only other non-system field
 
 There is **no alternative unique field** — `AttributeBasedAdjRule` has no `Code`, `DeveloperName`, or other candidate. The only fix is to **rename the Name values** to something human-readable and portable (e.g., `GPU-Memory-Size-Rule`, `Storage-Type-Rule`).
 
@@ -363,7 +330,7 @@ This timestamp Name cascades to 2 dependent objects:
 ## Optimization Opportunities
 
 1. **Fix `AttributeBasedAdjRule` portability**: Rename timestamp-based `Name` values to human-readable names — no alternative unique field exists
-2. **Add `UsageType` to `AttributeBasedAdjRule` SOQL**: New 260 field not in current query
+2. **Add `UsageType` to `AttributeBasedAdjRule` SOQL**: Field exists in 264 but is not in the current query
 3. **Investigate PriceAdjustmentTier key simplification**: Test whether a 4-5 field subset of the 9-field key is sufficient for uniqueness
 4. **Investigate PricebookEntryDerivedPrice key simplification**: Test whether fewer fields uniquely identify derived prices
 5. **Extraction available**: Use `extract_qb_pricing_data` (Data Management - Extract). Run all extracts: `cci flow run run_qb_extracts --org <org>`. Idempotency: `test_qb_pricing_idempotency` / `cci flow run run_qb_idempotency_tests --org <org>`.

@@ -314,79 +314,59 @@ This plan is idempotent — re-running on an org that already has the data produ
 
 - **FulfillmentStepDefinition**: All 10 records insert successfully when `User.csv` and `UserAndGroup.csv` are present with the resolved user Name (via `dynamic_assigned_to_user: true`). The CSV must use `AssignedTo.Name` (not `AssignedToId$User.Name`) for SFDMU to resolve the lookup correctly. Two steps (Create Project, Start Project) have empty AssignedTo — these are Milestones with no manual assignee.
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`) and this plan's `export.json` and CSVs. Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
 ### Polymorphic Fields
 
-5 polymorphic fields found across DRO objects (excluding standard OwnerId):
+Excluding the standard `OwnerId`, these reference fields on the plan's objects accept more than one target type:
 
-| Object                        | Field                   | Label                       | Polymorphic Targets                   | In Current SOQL? |
-|-------------------------------|-------------------------|-----------------------------|---------------------------------------|-------------------|
-| **FulfillmentStepDefinition** | `AssignedToId`          | Assigned To ID              | **Group, User**                       | Yes (dynamic user)|
-| **FulfillmentStepDefinition** | `ExecuteOnRuleId`       | Execute On Rule ID          | **ExpressionSet, Ruleset**            | No (not in query) |
-| **FulfillmentStepDefinition** | `ResumeOnRuleId`        | Resume On Rule ID           | **ExpressionSet, Ruleset**            | Yes (in query)    |
-| **FulfillmentTaskAssignmentRule** | `DestinationId`     | Assignment Destination ID   | **Group, User**                       | Yes (in query)    |
-| **FulfillmentTaskAssignmentRule** | `ConditionId`       | Assignment Condition ID     | **ExpressionSet, Ruleset**            | Yes (in query)    |
-| **ProductDecompEnrichmentRule** | `CalculationDefinitionId` | Calculation Definition ID | **DecisionMatrixDefinition, ExpressionSet** | No (not in query) |
+| Object                          | Field                     | Polymorphic Targets                         | In the query? |
+|---------------------------------|---------------------------|---------------------------------------------|---------------|
+| **FulfillmentStepDefinition**   | `AssignedToId`            | Group, User                                 | Yes (dynamic user) |
+| **FulfillmentStepDefinition**   | `ExecuteOnRuleId`         | ExpressionSet, Ruleset                      | No            |
+| **FulfillmentStepDefinition**   | `ResumeOnRuleId`          | ExpressionSet, Ruleset                      | Yes (as `ResumeOnRule.Name`) |
+| **FulfillmentTaskAssignmentRule** | `DestinationId`         | Group, User                                 | Yes           |
+| **FulfillmentTaskAssignmentRule** | `ConditionId`           | ExpressionSet, Ruleset                      | Yes           |
+| **ProductDecompEnrichmentRule** | `CalculationDefinitionId` | DecisionMatrixDefinition, ExpressionSet     | No            |
+| **ProductFulfillmentScenario**  | `FulfillmentProcessId`    | FlowOrchestration, FlowRecord               | Yes           |
 
-**Notes:**
-- `AssignedToId` is already handled via `dynamic_assigned_to_user: true` (runtime placeholder substitution)
-- `ExecuteOnRuleId` exists in the 260 schema but is **not in the current SOQL query** — if used, needs `$ExpressionSet` or `$Ruleset` suffix
-- `ResumeOnRuleId` is in the current SOQL but the polymorphic targets are not handled — currently the field is always null in the data
-- `DestinationId` and `ConditionId` on FulfillmentTaskAssignmentRule are polymorphic but the CSV is empty (0 records)
-- `CalculationDefinitionId` on ProductDecompEnrichmentRule is polymorphic but the CSV is empty (0 records)
+- `AssignedToId` is handled by `dynamic_assigned_to_user: true` (runtime placeholder substitution).
+- `ResumeOnRule.Name` is empty in every row of `FulfillmentStepDefinition.csv`, so no polymorphic target is resolved today.
+- `DestinationId` and `ConditionId` are in the query, but `FulfillmentTaskAssignmentRule.csv` has no rows.
+- `ProductDecompEnrichmentRule` has no CSV in the plan directory.
+- Loading a populated polymorphic reference needs a polymorphic-aware lookup for the actual target type. That has not been tried in this plan.
 
-### New Fields Found in 260 (Not in Current SOQL)
+### Fields not in the plan's queries
 
-| Object                        | Field                    | Type        | Notes                                           |
-|-------------------------------|--------------------------|-------------|--------------------------------------------------|
-| **FulfillmentStepDefinition** | `RunAsUserId`            | REFERENCE   | Lookup to User — run-as user for step execution  |
-| **FulfillmentStepDefinition** | `ExecuteOnConditionData` | TEXTAREA    | JSON condition data for execution rules          |
-| **FulfillmentStepDefinition** | `ResumeOnConditionData`  | TEXTAREA    | JSON condition data for resume rules             |
-| **FulfillmentStepDefinition** | `ExecuteOnRuleId`        | POLY REF    | ExpressionSet or Ruleset (see above)             |
-| **FulfillmentTaskAssignmentRule** | `ConditionData`     | TEXTAREA    | JSON condition data                              |
-| **FulfillmentTaskAssignmentRule** | `UsageType`          | PICKLIST    | Usage type categorization                        |
-| **ProductFulfillmentScenario** | `ScenarioRuleId`        | REFERENCE   | Lookup to Ruleset — scenario execution rules     |
-| **ProductFulfillmentDecompRule** | `ExecuteOnRuleId`     | REFERENCE   | Lookup to Ruleset — conditional decomposition    |
+| Object                            | Field                    | Type      | Notes                                        |
+|-----------------------------------|--------------------------|-----------|----------------------------------------------|
+| **FulfillmentStepDefinition**     | `RunAsUserId`            | REFERENCE | Lookup to User                               |
+| **FulfillmentStepDefinition**     | `ExecuteOnConditionData` | TEXTAREA  | JSON condition data for the execute rule     |
+| **FulfillmentStepDefinition**     | `ResumeOnConditionData`  | TEXTAREA  | JSON condition data for the resume rule      |
+| **FulfillmentStepDefinition**     | `ExecuteOnRuleId`        | REFERENCE | Polymorphic, see above                       |
+| **FulfillmentTaskAssignmentRule** | `ConditionData`          | TEXTAREA  | JSON condition data                          |
+| **FulfillmentTaskAssignmentRule** | `UsageType`              | PICKLIST  | Usage type categorization                    |
+| **ProductFulfillmentScenario**    | `ScenarioRuleId`         | REFERENCE | Lookup to Ruleset                            |
+| **ProductFulfillmentDecompRule**  | `ExecuteOnRuleId`        | REFERENCE | Lookup to Ruleset                            |
 
 ### Self-Referencing Fields
 
-| Object          | Field             | Notes                                         |
-|-----------------|-------------------|-----------------------------------------------|
-| UsageResource   | `TokenResourceId` | Self-ref to UsageResource (in qb-rating plan) |
-
-No self-references in DRO-specific objects.
+None on the DRO objects in this plan.
 
 ### Cross-Object References to Non-Plan Objects
 
-Several DRO objects reference objects that are **not in the current export.json**:
+Several DRO objects reference objects that are not Upsert targets in `export.json`:
 
 | Referenced Object           | Referenced By                                              | Notes                            |
 |-----------------------------|------------------------------------------------------------|----------------------------------|
 | `IntegrationProviderDef`    | FulfillmentStepDefinition, FulfillmentFalloutRule, FulfillmentStepJeopardyRule | In export.json as ReadOnly lookup |
-| `ExpressionSet`             | FulfillmentStepDefinition (ExecuteOnRuleId, ResumeOnRuleId), FulfillmentTaskAssignmentRule (ConditionId), ProductDecompEnrichmentRule (CalculationDefinitionId) | Not referenced anywhere in plan  |
-| `Ruleset`                   | FulfillmentStepDefinition (ExecuteOnRuleId, ResumeOnRuleId), FulfillmentTaskAssignmentRule (ConditionId), ProductFulfillmentScenario (ScenarioRuleId), ProductFulfillmentDecompRule (ExecuteOnRuleId) | Not referenced anywhere in plan  |
-| `DecisionMatrixDefinition`  | ProductDecompEnrichmentRule (CalculationDefinitionId)      | Not referenced anywhere in plan  |
-| `AttributePicklistValue`    | ValTfrm (InputPicklistValueId, OutputPicklistValueId)      | Not referenced anywhere in plan  |
-| `Group`                     | FulfillmentFalloutRule (FalloutQueueId), FulfillmentTaskAssignmentRule (SourceId, DestinationId) | In export.json as ReadOnly lookup (Queue references) |
-
-### Plan for Polymorphic Field Support
-
-When DRO features are enhanced for 260, the following polymorphic handling will be needed:
-
-**FulfillmentStepDefinition:**
-- `AssignedToId` — already handled via `__DRO_ASSIGNED_TO_USER__` dynamic resolution. For Group assignment, would need `AssignedToId$Group` with Group.Name lookup.
-- `ExecuteOnRuleId` — if used, needs separate handling: `ExecuteOnRuleId$ExpressionSet` (by DeveloperName) or `ExecuteOnRuleId$Ruleset` (by Name/DeveloperName). May need polymorphic `$` suffix in SOQL.
-- `ResumeOnRuleId` — same pattern as ExecuteOnRuleId.
-
-**FulfillmentTaskAssignmentRule:**
-- `DestinationId` — `DestinationId$User` (by Name) or `DestinationId$Group` (by Name). Similar to AssignedTo handling.
-- `ConditionId` — `ConditionId$ExpressionSet` or `ConditionId$Ruleset`.
-
-**ProductDecompEnrichmentRule:**
-- `CalculationDefinitionId` — `CalculationDefinitionId$DecisionMatrixDefinition` or `CalculationDefinitionId$ExpressionSet`.
+| `Group`                     | FulfillmentFalloutRule (FalloutQueueId), FulfillmentTaskAssignmentRule (SourceId, DestinationId) | In export.json as ReadOnly lookup (queue references) |
+| `ExpressionSet`             | FulfillmentStepDefinition (ExecuteOnRuleId, ResumeOnRuleId), FulfillmentTaskAssignmentRule (ConditionId), ProductDecompEnrichmentRule (CalculationDefinitionId) | Not loaded by the plan |
+| `Ruleset`                   | FulfillmentStepDefinition (ExecuteOnRuleId, ResumeOnRuleId), FulfillmentTaskAssignmentRule (ConditionId), ProductFulfillmentScenario (ScenarioRuleId), ProductFulfillmentDecompRule (ExecuteOnRuleId) | Not loaded by the plan |
+| `DecisionMatrixDefinition`  | ProductDecompEnrichmentRule (CalculationDefinitionId)      | Not loaded by the plan |
+| `AttributePicklistValue`    | ValTfrm (InputPicklistValueId, OutputPicklistValueId)      | Not loaded by the plan |
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 
@@ -437,7 +417,7 @@ Similarly, `ProductFulfillmentScenario` has `SourceIdentifier` and `SourceClassI
 ## Optimization Opportunities
 
 1. **Fix auto-num Name externalIds**: Replace `Name` on FulfillmentFalloutRule, FulfillmentStepJeopardyRule, ValTfrm, and ProductDecompEnrichmentRule with portable composite keys or human-readable Names
-2. **Add missing 260 fields to SOQL**: Add `RunAsUserId`, `ExecuteOnConditionData`, `ResumeOnConditionData`, `ExecuteOnRuleId` to FulfillmentStepDefinition; `ConditionData`, `UsageType` to FulfillmentTaskAssignmentRule; `ScenarioRuleId` to ProductFulfillmentScenario; `ExecuteOnRuleId` to ProductFulfillmentDecompRule
+2. **Add unloaded fields to SOQL** (see Schema Notes): Add `RunAsUserId`, `ExecuteOnConditionData`, `ResumeOnConditionData`, `ExecuteOnRuleId` to FulfillmentStepDefinition; `ConditionData`, `UsageType` to FulfillmentTaskAssignmentRule; `ScenarioRuleId` to ProductFulfillmentScenario; `ExecuteOnRuleId` to ProductFulfillmentDecompRule
 3. **Handle polymorphic fields**: Implement `$ObjectType` suffix handling for ExpressionSet/Ruleset/DecisionMatrixDefinition polymorphic targets when these features are used
 4. **IntegrationProviderDef in export.json**: Already present as a `ReadOnly` lookup (4 records, `DeveloperName`) — referenced by FSD/FFR/FSJR
 5. **Extraction available**: Use `extract_qb_dro_data` (Data Management - Extract). Run all extracts: `cci flow run run_qb_extracts --org <org>`. Idempotency: `test_qb_dro_idempotency` / `cci flow run run_qb_idempotency_tests --org <org>`.

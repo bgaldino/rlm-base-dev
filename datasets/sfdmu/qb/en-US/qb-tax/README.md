@@ -174,94 +174,33 @@ Pass 1 uses `skipExistingRecords: true` on TaxTreatment and TaxPolicy, so re-run
 
 `test_qb_tax_idempotency` passes on a fresh ent-sb0 build and on a Commerce-enabled `tfid-cdo` build (2026-11-03).
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-### Polymorphic Fields
+- **Polymorphic fields:** none. Every reference field on the plan's objects is a single-target lookup.
+- **Self-referencing fields:** none.
+- **Fields that exist in 264 but are not in the plan's queries** (all updateable):
+  - `LegalEntity`: `EmailTemplateId`, `ShouldAttachInvoiceDocToEmail`, `LegalEntityLatitude`, `LegalEntityLongitude`, `LegalEntityGeocodeAccuracy`.
+  - `TaxEngineProvider`: `ApexAdapterId` (set by the Apex script), `CustomMetadataTypeApiName`.
+  - `TaxEngine`: `ExternalReference`, `TaxEngineStreet`, `TaxEngineCity`, `TaxEngineState`, `TaxEnginePostalCode`, `TaxEngineLatitude`, `TaxEngineLongitude`, `Type`, `TaxPrvdAccountIdentifier`, `ShouldCaptureTaxesAtHeader`.
+  - `TaxTreatment`: `ProductId`, `ShouldUseTaxTreatmentItems`.
 
-**None found.** All reference fields on tax objects are single-target lookups.
-
-### Self-Referencing Fields
-
-**None found.** No tax objects reference themselves.
-
-### New Fields Found in 260 (Not in Current SOQL)
-
-Significant schema additions across multiple objects:
-
-**LegalEntity** — 5 new fields:
-
-| Field                           | Type      | Updateable | Notes                                        |
-|---------------------------------|-----------|------------|----------------------------------------------|
-| `EmailTemplateId`               | REFERENCE | Yes        | Lookup to EmailTemplate — invoice email template |
-| `ShouldAttachInvoiceDocToEmail` | BOOLEAN   | Yes        | Controls invoice PDF attachment on emails    |
-| `LegalEntityLatitude`           | DOUBLE    | Yes        | Geo-location latitude                         |
-| `LegalEntityLongitude`          | DOUBLE    | Yes        | Geo-location longitude                        |
-| `LegalEntityGeocodeAccuracy`    | PICKLIST  | Yes        | Geo-coding accuracy level                     |
-
-**TaxEngineProvider** — 2 new fields:
-
-| Field                        | Type      | Updateable | Notes                                           |
-|------------------------------|-----------|------------|--------------------------------------------------|
-| `ApexAdapterId`              | REFERENCE | Yes        | Lookup to ApexClass — created by Apex script     |
-| `CustomMetadataTypeApiName`  | STRING    | Yes        | Custom metadata type for engine configuration    |
-
-**TaxEngine** — 10 new fields:
-
-| Field                        | Type     | Updateable | Notes                                         |
-|------------------------------|----------|------------|------------------------------------------------|
-| `ExternalReference`          | STRING   | Yes        | External system reference identifier           |
-| `TaxEngineStreet`            | TEXTAREA | Yes        | Address component                              |
-| `TaxEngineCity`              | STRING   | Yes        | Address component                              |
-| `TaxEngineState`             | STRING   | Yes        | Address component                              |
-| `TaxEnginePostalCode`        | STRING   | Yes        | Address component                              |
-| `TaxEngineLatitude`          | DOUBLE   | Yes        | Geo-location latitude                          |
-| `TaxEngineLongitude`         | DOUBLE   | Yes        | Geo-location longitude                         |
-| `Type`                       | PICKLIST | Yes        | Tax engine type classification                 |
-| `TaxPrvdAccountIdentifier`   | STRING   | Yes        | Tax provider account identifier                |
-| `ShouldCaptureTaxesAtHeader` | BOOLEAN  | Yes        | Controls header-level tax capture              |
-
-**TaxTreatment** — 2 new fields:
-
-| Field                       | Type      | Updateable | Notes                                        |
-|-----------------------------|-----------|------------|----------------------------------------------|
-| `ProductId`                 | REFERENCE | Yes        | Lookup to Product2 — product-specific tax treatment |
-| `ShouldUseTaxTreatmentItems`| BOOLEAN   | Yes        | Enables tax treatment item sub-records        |
-
-### Field Coverage Audit
-
-| Object           | Status | Missing Fields                                                         |
-|------------------|--------|------------------------------------------------------------------------|
-| LegalEntity      | ⚠️     | 5 fields (email, invoice, geo — see above)                             |
-| TaxEngineProvider| ⚠️     | 2 fields (ApexAdapterId created by script, CustomMetadataTypeApiName)  |
-| TaxEngine        | ⚠️     | 10 fields (address, geo, type, provider ID, header tax capture)        |
-| TaxTreatment     | ⚠️     | 2 fields (ProductId, ShouldUseTaxTreatmentItems)                       |
-| TaxPolicy        | ✅     | All fields present (Name, Status, TreatmentSelection, Description, DefaultTaxTreatmentId) |
-| Product2         | ✅     | Only updates TaxPolicyId — correct for this plan                       |
-
-### Impact Assessment
-
-The missing fields fall into three categories:
-
-1. **Geo-location fields** (LegalEntity, TaxEngine): Address coordinates and geocode accuracy. Low priority — mainly needed for location-based tax calculation, not currently used by QB mock tax adapter.
-
-2. **Email/Invoice fields** (LegalEntity): `EmailTemplateId` and `ShouldAttachInvoiceDocToEmail` control billing invoice email behavior. Medium priority — needed when billing email automation is configured.
-
-3. **Functional fields** (TaxTreatment, TaxEngine): `ProductId` (product-specific tax treatment), `ShouldUseTaxTreatmentItems` (enables sub-records), `Type` and `ShouldCaptureTaxesAtHeader` (engine configuration). **High priority** — these enable new 260 tax features that may be required for advanced tax scenarios.
+  Extracting from an org that sets any of them loses those values; add the field to the query and CSV if a scenario needs it.
 
 ### Cross-Object Dependencies
 
-| Lookup Target         | Source          | Status     |
-|-----------------------|-----------------|------------|
-| Product2              | qb-pcm          | Update only|
-| TaxEngineProvider     | Apex script     | Created via REST API |
-| TaxEngine             | Apex script     | Safety net upsert |
-| LegalEntity           | This plan       | Upsert     |
-| TaxPolicy             | This plan       | Upsert     |
-| EmailTemplate         | Metadata deploy | Not in plan (new) |
-| ApexClass             | Metadata deploy | Not in plan (set by script) |
-| NamedCredential       | Metadata deploy | Readonly (lookup for TaxEngine) |
+| Lookup Target         | Source          | Status                                       |
+|-----------------------|-----------------|----------------------------------------------|
+| Product2              | qb-pcm          | Update only (`TaxPolicyId`)                  |
+| TaxEngineProvider     | This plan       | Upsert (also created via REST API by script) |
+| TaxEngine             | This plan       | Upsert (also a safety-net upsert in script)  |
+| LegalEntity           | This plan       | Upsert                                       |
+| TaxPolicy             | This plan       | Upsert                                       |
+| TaxTreatment          | This plan       | Upsert, then Update                          |
+| NamedCredential       | Metadata deploy | Readonly (lookup for TaxEngine)              |
+| EmailTemplate         | Metadata deploy | Not in plan (`LegalEntity.EmailTemplateId` is not loaded) |
+| ApexClass             | Metadata deploy | Not in plan (`ApexAdapterId` is set by script) |
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 
@@ -294,7 +233,6 @@ All declared externalIds are simple single-field keys. `export.json` declares `e
 ## Optimization Opportunities
 
 1. **Fix `excludeIdsFromCSVFiles`**: Change from `"false"` to `"true"` for portability — ensure all lookups use relationship traversal fields
-2. **Add missing 260 fields to SOQL**: Prioritize `TaxTreatment.ProductId`, `TaxTreatment.ShouldUseTaxTreatmentItems`, `TaxEngine.Type`, `TaxEngine.ShouldCaptureTaxesAtHeader` for functional completeness
-3. **Add geo and email fields**: Lower priority — add LegalEntity geo/email fields and TaxEngine address/geo fields for full schema coverage
-4. **Consider retiring the activation script for qb**: pass 2 now sets `DefaultTaxTreatmentId` and activates both objects, so `activateTaxRecords.apex` is only a safety net (q3 builds load this plan too since todo 210).
-5. **API version management**: `createTaxEngine.apex` has a hardcoded `v68.0` — consider making this dynamic
+2. **Add unloaded fields if a scenario needs them**: see Schema Notes. `TaxTreatment.ProductId`, `TaxTreatment.ShouldUseTaxTreatmentItems`, `TaxEngine.Type` and `TaxEngine.ShouldCaptureTaxesAtHeader` are the functional ones; the geo, address and email fields are the rest.
+3. **Consider retiring the activation script for qb**: pass 2 now sets `DefaultTaxTreatmentId` and activates both objects, so `activateTaxRecords.apex` is only a safety net (q3 builds load this plan too since todo 210).
+4. **API version management**: `createTaxEngine.apex` has a hardcoded `v68.0` — consider making this dynamic

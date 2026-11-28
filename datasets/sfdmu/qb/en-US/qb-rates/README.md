@@ -398,54 +398,26 @@ This plan depends on the following having been loaded first:
 
 **Key requirement (SFDMU v5):** Objects with multi-component composite `externalId` definitions require a `$$` column in the source CSV for SFDMU to correctly match records during Upsert. The column name uses `$` between field names (e.g., `$$Field1$Field2`), and values use `;` between component values. Without this column, pre-5.6.4 SFDMU inserted duplicates on re-runs. A `$$` value omits empty parts, the way SFDMU builds the target key. See [Composite Key Optimizations](../../../../../docs/references/sfdmu-composite-key-optimizations.md) for the full v5 migration guide.
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-### Polymorphic Fields
+- **Polymorphic fields:** none. Every reference field on the plan's objects is a single-target lookup.
+- **Self-referencing fields:** none.
 
-**None found.** All reference fields on rate objects are single-target lookups.
+### RateCard has no Status
 
-### Self-Referencing Fields
+`RateCard` has no `Status` field, so its query and `RateCard.csv` carry none. `RateCardEntry` does have `Status`; the two objects are easy to confuse. The query is:
 
-**None found.**
-
-### Schema Concerns
-
-**`RateCard.Status` — RESOLVED.**
-
-The `RateCard` SOQL query no longer includes `Status` (the field does not exist on `RateCard` in 260). The current query is:
 ```sql
 SELECT Description, EffectiveFrom, EffectiveTo, Name, Type FROM RateCard
 ```
 
-The 260 schema describe for `RateCard` returns only:
+The other updateable field on `RateCard` is `OwnerId`, which the plan does not load.
 
-| Field          | Type     | Updateable | In Current SOQL? |
-|----------------|----------|------------|-------------------|
-| `Name`         | STRING   | Yes        | Yes               |
-| `Description`  | STRING   | Yes        | Yes               |
-| `Type`         | PICKLIST | Yes        | Yes               |
-| `EffectiveFrom`| DATETIME | Yes        | Yes               |
-| `EffectiveTo`  | DATETIME | Yes        | Yes               |
+### RateCardEntry: read-only fields
 
-`Status` has been removed from the query and `RateCard.csv` has no `Status` column.
-
-**Note:** `RateCardEntry` *does* have a `Status` field (confirmed in schema), so the prior confusion was between the two objects.
-
-### Field Coverage Audit
-
-| Object               | Status | Notes                                                    |
-|----------------------|--------|----------------------------------------------------------|
-| Product2             | ✅     | Update only (UsageModelType) — correct                   |
-| RateCard             | ✅     | `Status` removed from SOQL/CSV (not a 260 field) — correct |
-| PriceBookRateCard    | ✅     | All fields present (Name auto-generated, read-only)      |
-| RateCardEntry        | ✅     | All fields present including Status, RateNegotiation     |
-| RateAdjustmentByTier | ✅     | All updateable fields present (4: AdjType, AdjValue, LB, UB) |
-
-### RateCardEntry — Read-Only Field Analysis
-
-RateCardEntry SOQL includes several fields that are **read-only** (`updateable=false`) in the schema:
+The `RateCardEntry` query includes four fields that are not updateable:
 
 | Field                         | Updateable | Notes                                        |
 |-------------------------------|------------|----------------------------------------------|
@@ -454,11 +426,11 @@ RateCardEntry SOQL includes several fields that are **read-only** (`updateable=f
 | `RateUnitOfMeasureClassId`    | No         | Auto-populated from RateUnitOfMeasure         |
 | `UsageProductId`              | No         | Auto-populated                                |
 
-These read-only fields are correctly included in the SOQL for **extraction** purposes (they produce meaningful values in exported CSVs) but SFDMU will skip them during Upsert/Update operations.
+They stay in the query for **extraction** (they give meaningful values in exported CSVs); SFDMU skips them on Upsert/Update.
 
-### RateAdjustmentByTier — Read-Only Field Analysis
+### RateAdjustmentByTier: read-only fields
 
-Most RABT fields are **read-only** — auto-populated from the parent RateCardEntry:
+Most `RateAdjustmentByTier` fields are not updateable; they are auto-populated from the parent `RateCardEntry`:
 
 | Field                  | Updateable | Notes                                        |
 |------------------------|------------|----------------------------------------------|
@@ -473,20 +445,7 @@ Most RABT fields are **read-only** — auto-populated from the parent RateCardEn
 | `RateUnitOfMeasureName`| No         | Auto-populated                                |
 | `ProductSellingModelId`| No         | Auto-populated from parent RCE               |
 
-Only 4 fields are updateable: `AdjustmentType`, `AdjustmentValue`, `LowerBound`, `UpperBound`. All are in the current SOQL.
-
-### Cross-Object Dependencies
-
-| Lookup Target        | Source       | Status     |
-|----------------------|--------------|------------|
-| Product2             | qb-pcm       | Update only|
-| UnitOfMeasure        | qb-pcm; qb-rating (non-USD currencies) | Lookup CSV |
-| UnitOfMeasureClass   | qb-pcm       | Lookup CSV |
-| ProductSellingModel  | qb-pcm       | Lookup CSV |
-| UsageResource        | qb-rating    | Lookup CSV |
-| Pricebook2           | qb-pricing   | Lookup CSV |
-| RateCard             | This plan    | Upsert     |
-| RateCardEntry        | This plan    | Upsert     |
+Only four fields are updateable: `AdjustmentType`, `AdjustmentValue`, `LowerBound`, `UpperBound`. All are in the query.
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 

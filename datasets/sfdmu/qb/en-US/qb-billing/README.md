@@ -351,59 +351,26 @@ The Apex activation scripts filter on `Status != 'Active'`, making them idempote
 
 **Validated** — `test_qb_billing_idempotency` passes on Release 260. Pass 1 has 13 objects (12 idempotent; LegalEntity is Readonly).
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-### Polymorphic Fields
-
-**None found.** All reference fields on billing objects are single-target lookups.
-
-### Self-Referencing Fields
-
-**None found.** No billing objects reference themselves.
-
-### New Fields Found in 260 (Not in Current SOQL)
-
-| Object                     | Field                       | Type     | Updateable | Notes                                           |
-|----------------------------|-----------------------------|----------|------------|--------------------------------------------------|
-| **BillingTreatment**       | `CanChangeBillingFrequency` | BOOLEAN  | Yes        | Allows billing frequency changes post-creation — **added to plan** |
-| **LegalEntyAccountingPeriod** | `ClosureStage`           | PICKLIST | Yes        | Accounting period closure tracking               |
-
-### Field Coverage Audit
-
-| Object                     | Status | Notes                                                        |
-|----------------------------|--------|--------------------------------------------------------------|
-| AccountingPeriod           | ✅     | All 5 key fields present; `Total*Amount` fields omitted (zero for new orgs) |
-| LegalEntity                | ⚠️     | Same missing fields as qb-tax (email, geo) — see qb-tax README |
-| LegalEntyAccountingPeriod  | ⚠️     | Minor: `ClosureStage` not in SOQL (low priority)             |
-| PaymentTerm                | ✅     | All 4 fields present                                         |
-| PaymentTermItem            | ✅     | All fields present                                           |
-| BillingPolicy              | ✅     | All fields present (including DefaultBillingTreatmentId in Pass 3) |
-| BillingTreatment           | ✅     | `CanChangeBillingFrequency` added                            |
-| BillingTreatmentItem       | ✅     | All fields present; `Handling0Amount` confirmed valid in 260  |
-| Product2                   | ✅     | Only updates BillingPolicyId — correct for this plan         |
-| GeneralLedgerAccount       | ✅     | All fields present                                           |
-| GeneralLedgerAcctAsgntRule | ✅     | All fields present                                           |
-
-### Impact Assessment
-
-- **`BillingTreatment.CanChangeBillingFrequency`**: New boolean controlling whether the billing frequency can be changed after creation. **Medium priority** — affects billing flexibility configuration. Default is likely `false`, so existing data loads may work without it, but extractions from orgs where this is `true` would lose the value.
-- **`LegalEntyAccountingPeriod.ClosureStage`**: Controls the closure tracking stage for legal entity accounting periods. **Low priority** — only relevant when period-end close processes are configured.
-- **`LegalEntity` geo/email fields**: Same as qb-tax — 5 missing fields (see qb-tax analysis).
+- **Polymorphic fields:** none. Every reference field on the plan's objects is a single-target lookup.
+- **Self-referencing fields:** none.
+- **`BillingTreatment.CanChangeBillingFrequency`** (boolean, updateable) is loaded in pass 1.
+- **Fields the plan does not load:** `LegalEntyAccountingPeriod.ClosureStage`, and the `LegalEntity` email and geo fields (see the qb-tax README; qb-tax owns `LegalEntity`, this plan reads it `Readonly`). `AccountingPeriod` `Total*Amount` fields are omitted because they are zero in a new org.
 
 ### Cross-Object Dependencies
 
-| Lookup Target           | Source        | Status                       |
-|-------------------------|---------------|------------------------------|
-| Product2                | qb-pcm        | Update only                  |
+| Lookup Target           | Source        | Operation here                  |
+|-------------------------|---------------|---------------------------------|
+| Product2                | qb-pcm        | Update only (`BillingPolicyId`) |
 | LegalEntity             | qb-tax        | Readonly (qb-tax authoritative) |
-| AccountingPeriod        | This plan     | Upsert                       |
-| PaymentTerm             | This plan     | Upsert                       |
-| BillingPolicy           | This plan     | Upsert                       |
-| BillingTreatment        | This plan     | Upsert                       |
-| GeneralLedgerAccount    | This plan     | Upsert                       |
-| SequencePolicy          | This plan     | Upsert                       |
+| AccountingPeriod        | This plan     | Upsert                          |
+| PaymentTerm             | This plan     | Upsert                          |
+| BillingPolicy           | This plan     | Upsert                          |
+| BillingTreatment        | This plan     | Upsert                          |
+| GeneralLedgerAccount    | This plan     | Upsert                          |
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 
