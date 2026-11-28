@@ -67,7 +67,7 @@ Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
    the flag off does not delete a custom server an earlier build created.
 9. **A rebuilt org keeps only what is in source.** Activations are org records. A server
    switched on by hand in Setup is gone at the next rebuild unless it is in
-   `CORE_HOSTED` or `PLATFORM_HOSTED` in `tasks/rlm_mcp.py`.
+   `CORE_HOSTED`, `CORE_HOSTED_PRE_264` or `PLATFORM_HOSTED` in `tasks/rlm_mcp.py`.
 
 ## DO NOT
 
@@ -274,12 +274,16 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   rejects all three registered names with FUNCTIONALITY_NOT_ENABLED "This MCP server doesn't
   exist or isn't available to your org" (the org-access gates, for example
   `orgHasRevMCP` and `orgHasBillingMCP`), and a wrong name with "McpServerId is required".
-  [Measured: 2026-11-28, 264, fresh scratch org] The 264 Help and developer-guide snapshots
-  carry no MCP content. [Open: which org permission or preference opens `orgHasRevMCP` and
+  [Measured: 2026-11-28, 264, fresh scratch org] The 264 Help, developer-guide and
+  release-note snapshots carry no MCP content. [Measured: 2026-11-28, case-insensitive
+  `rg "mcp|model context protocol" docs/salesforce/264/`, 0 matches] [Open: which org permission or preference opens `orgHasRevMCP` and
   `orgHasBillingMCP`; settle by reading those checks in core and enabling it on a scratch org]
 - Pre-264 orgs: the `_preflight_custom` check refuses before any write, `dry_run`
   included, because the 68.0 class cannot exist there. Pass `-o custom_server False`
-  to configure only the hosted servers.
+  to configure only the hosted servers, and `-o api_version <n>` for the org's release:
+  the task registers `industries_revenue_cloud` below 68.0 and `revenue_revenue_cloud` at
+  68.0 and above (`core_hosted` in `tasks/rlm_mcp.py`). [Core: RevCloudServer.java]
+  The pre-264 name is **inferred** from that source, not measured on a pre-264 org.
 
 The class does not compile until `RevenueManagementSettings.enableCoreCPQ` and
 `enableTransactionCloning` are **on** — `ConnectApi.CloneSalesTransactionConnect` is

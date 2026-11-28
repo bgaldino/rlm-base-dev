@@ -7,8 +7,8 @@ stderr often holds nothing but a warning such as
 `stderr or stdout` shows the warning in place of the cause. Use `sf_error_detail`
 for the text of any failed `sf` call.
 
-This file is the scripts-side copy of `tasks/sf_cli.py` (scripts run without the
-`tasks` package on the path); `tests/test_sf_cli.py` fails when the two differ.
+Scripts import it as `sf_errors` (they put `scripts/` on the path); CCI tasks import
+`scripts.sf_errors` from the repo root.
 """
 import json
 import re
@@ -71,12 +71,28 @@ def _failures(payload: Dict[str, Any]) -> List[str]:
     return found
 
 
+_SECRET = re.compile(
+    r'("?(?:access_?token|refresh_?token|sfdx_?auth_?url|client_?secret|password)"?\s*[:=]\s*)"?[^",\s}]+"?',
+    re.IGNORECASE,
+)
+
+
+def _redact(text: str) -> str:
+    return _SECRET.sub(r"\1<redacted>", text)
+
+
+def _has_text(payload: Dict[str, Any]) -> bool:
+    return bool(str(payload.get("message") or "").strip() or _failures(payload))
+
+
 def sf_error_detail(result: Any, *, limit: int = _MAX_CHARS) -> str:
     """The cause of a failed `sf --json` call, from a `CompletedProcess`-like object.
 
-    Order: the JSON `message` plus any `componentFailures` on stdout (or on stderr
-    for a CLI that writes the error there); then stderr and stdout with CLI
-    notices removed; then the exit code. Never empty.
+    Order: the JSON `message` plus any `componentFailures` of a payload on stdout (or on
+    stderr for a CLI that writes the error there); then the cleaned text of any stream that
+    holds no JSON payload; then the exit code. Never empty. A stream that parsed as a JSON
+    payload is never echoed as text: a status 0 payload (`sf org display`) carries the access
+    token. Credential-looking fields in the remaining text are redacted as a second guard.
     """
     stdout = getattr(result, "stdout", "") or ""
     stderr = getattr(result, "stderr", "") or ""
@@ -84,17 +100,24 @@ def sf_error_detail(result: Any, *, limit: int = _MAX_CHARS) -> str:
         stdout = stdout.decode("utf-8", "replace")
     if isinstance(stderr, bytes):
         stderr = stderr.decode("utf-8", "replace")
-    for stream in (stdout, stderr):
+    plain: Dict[str, str] = {}
+    for name, stream in (("stdout", stdout), ("stderr", stderr)):
         payload = parse_sf_json(stream)
-        if payload is None:
+        if payload is None or payload.get("status") not in (None, 0) and not _has_text(payload):
+            # not JSON, or a failure payload with nothing to quote: its own text is the
+            # evidence (a failure carries no `result` token; `_redact` backs that up)
+            plain[name] = stream
             continue
+        if payload.get("status") in (None, 0) and not _has_text(payload):
+            continue  # a success payload: never echoed
         parts = [str(payload.get("message") or "").strip()] + _failures(payload)
         text = "; ".join(p for p in parts if p)
         if text:
-            return text[:limit]
-    text = _clean(stderr) or _clean(stdout)
-    if text:
-        return text[:limit]
+            return _redact(text)[:limit]
+    for name in ("stderr", "stdout"):  # a payload stream is absent from `plain`
+        text = _clean(plain.get(name, ""))
+        if text:
+            return _redact(text)[:limit]
     return f"exit {getattr(result, 'returncode', '?')} with no error text"
 
 

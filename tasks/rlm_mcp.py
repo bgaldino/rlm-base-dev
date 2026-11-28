@@ -62,6 +62,21 @@ CORE_HOSTED: Tuple[Tuple[str, str], ...] = (
     ("industries_revenue_cloud_billing", "revenue-cloud-billing"),
     ("industries_revenue_configurator", "revenue-configurator"),
 )
+# The same list with the pre-264 domain: API version 68.0 is 264, so below it revenue-cloud
+# registers as industries_revenue_cloud. [Core: RevCloudServer.java]
+CORE_HOSTED_PRE_264: Tuple[Tuple[str, str], ...] = (
+    ("industries_revenue_cloud", "revenue-cloud"),
+) + CORE_HOSTED[1:]
+
+
+def core_hosted(api_version: Any) -> Tuple[Tuple[str, str], ...]:
+    """The Revenue Cloud hosted servers as registered at `api_version` (68.0 and above is 264)."""
+    try:
+        major = float(str(api_version).strip())
+    except ValueError:
+        raise TaskOptionsError(f"api_version must be a number such as 68.0, got {api_version!r}")
+    return CORE_HOSTED if major >= 68.0 else CORE_HOSTED_PRE_264
+
 
 # Broad platform servers, opt-in via `-o platform_servers True`. Off by default:
 # sobject-all exposes read/write across every object in the org, which is a wider
@@ -76,11 +91,10 @@ PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
 # identifier reads "found for identifier", so it stays a failure.)
 # Rejections that say a registered hosted server is not offered to this org. A name the
 # platform does not register is NOT here: it reads as a custom server ("McpServerId is
-# required"), which means CORE_HOSTED is wrong and must fail. [Core: McpServerAccessFunctions,
+# required"), which means the core_hosted list is wrong and must fail. [Core: McpServerAccessFunctions,
 # McpServiceImpl] [Measured: 2026-11-28, 264, fresh scratch org]
 HOSTED_UNAVAILABLE_MARKS: Tuple[str, ...] = (
     "FUNCTIONALITY_NOT_ENABLED",
-    "FUNCTIONALITY_DISABLED",
     "isn't available to your org",
 )
 
@@ -154,7 +168,10 @@ class ConfigureMcpServers(BaseTask):
             "required": False,
         },
         "api_version": {
-            "description": "Salesforce API version override.",
+            "description": (
+                "Salesforce API version override. Below 68.0 (pre-264) the revenue-cloud server is "
+                "registered as industries_revenue_cloud instead of revenue_revenue_cloud."
+            ),
             "required": False,
         },
         "dry_run": {
@@ -187,7 +204,7 @@ class ConfigureMcpServers(BaseTask):
         self.unavailable: List[str] = []
         self.warnings: List[str] = []
 
-        wanted_hosted = list(CORE_HOSTED)
+        wanted_hosted = list(core_hosted(self.api_version))
         if option_flag(self.options.get("platform_servers"), "platform_servers", TaskOptionsError):
             wanted_hosted.extend(PLATFORM_HOSTED)
 

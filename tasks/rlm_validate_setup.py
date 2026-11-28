@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag
-from tasks.sf_cli import sf_error_detail
+from scripts.sf_errors import sf_error_detail
 
 try:
     from cumulusci.core.exceptions import TaskOptionsError

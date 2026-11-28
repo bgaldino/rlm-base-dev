@@ -348,8 +348,6 @@ def test_real_create_success_resets_the_soft_flag():
 
 
 def test_hosted_server_the_org_does_not_offer_is_reported_and_the_rest_continue():
-    custom = ('[{"message":"McpServerId is required for custom server access records",'
-              '"errorCode":"FIELD_INTEGRITY_EXCEPTION"}]')
     disabled = '[{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"}]'
     t = HttpTask(None)
     replies = {"revenue_revenue_cloud": _Resp(400, disabled),
@@ -613,6 +611,40 @@ def test_list_labels_a_leftover_custom_server_when_custom_is_off():
     t._list_surface([], want_custom=False)
     row = [m for m in lines if rlm_mcp.CUSTOM_SERVER_LABEL in m]
     assert row and "not removed" in row[0] and "UNMANAGED" not in row[0], lines
+
+
+def test_core_hosted_domain_follows_the_api_version():
+    names = lambda v: [n for n, _ in rlm_mcp.core_hosted(v)]
+    for v in ("68.0", "68", "69.0", " 68.0 "):
+        assert names(v)[0] == "revenue_revenue_cloud", v
+    for v in ("66.0", "67.0", "67.9"):
+        assert names(v)[0] == "industries_revenue_cloud", v
+    assert names("66.0")[1:] == names("68.0")[1:]
+    try:
+        rlm_mcp.core_hosted("sixty-eight")
+    except Exception as exc:
+        assert "api_version" in str(exc)
+    else:
+        raise AssertionError("a non-numeric api_version was accepted")
+
+
+def test_run_task_wants_the_server_name_of_its_api_version():
+    for version, first in (("68.0", "revenue_revenue_cloud"), ("66.0", "industries_revenue_cloud")):
+        seen = []
+
+        class T(FakeTask):
+            def _preflight(self):
+                pass
+
+            def _ensure_hosted(self, wanted):
+                seen.append(wanted[0][0])
+
+        t = T()
+        t.options = {"api_version": version, "custom_server": "False"}
+        t.org_config = type("O", (), {"access_token": "x", "instance_url": "https://i"})()
+        t._report = lambda: None
+        t._run_task()
+        assert seen == [first], (version, seen)
 
 
 def test_no_overlay_class_remains():

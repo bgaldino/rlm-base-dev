@@ -1,4 +1,4 @@
-"""sf --json failures are reported from the JSON message, not from a stderr update notice (pack 504).
+"""sf --json failures are reported from the JSON message, not from a stderr update notice (todo 504).
 
 Offline: `subprocess.run` is stubbed, no org, no CLI. Run: python tests/test_sf_cli.py
 """
@@ -13,8 +13,8 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
 
-from tasks import sf_cli  # noqa: E402
 import sf_errors  # noqa: E402
+from tasks import rlm_sfdmu  # noqa: E402,F401  (tasks import scripts.sf_errors)
 
 WARNING = "›   Warning: @salesforce/cli update available from 2.158.5 to 2.160.0."
 REAL = "No such column 'Bogus__c' on entity 'Account'"
@@ -26,7 +26,7 @@ def done(stdout="", stderr=WARNING, rc=1):
 
 
 def check_helper(mod):
-    """Both copies: JSON message first, component failures appended, notices never the cause."""
+    """JSON message first, component failures appended, notices never the cause."""
     problems = []
     deploy = json.dumps({"status": 1, "message": "Deploy failed.", "result": {"details": {"componentFailures": [
         {"fullName": "A", "problem": "x"}, {"fullName": "B", "problem": "y"}]}}})
@@ -70,14 +70,41 @@ def check_message_never_returns_stdout(mod):
     return problems
 
 
-def check_copies_match():
-    """scripts/sf_errors.py is the scripts-side copy of tasks/sf_cli.py: identical past the docstring."""
-    def body(path):
-        text = path.read_text()
-        return text.split('"""', 2)[2]
-    if body(REPO / "tasks" / "sf_cli.py") != body(REPO / "scripts" / "sf_errors.py"):
-        return ["tasks/sf_cli.py and scripts/sf_errors.py differ; change both"]
-    return []
+def check_tasks_share_the_helper():
+    """CCI tasks use the one helper in scripts/sf_errors.py; no second copy exists."""
+    problems = []
+    if (REPO / "tasks" / "sf_cli.py").exists():
+        problems.append("tasks/sf_cli.py is a second copy; import scripts.sf_errors")
+    import tasks.rlm_sfdmu as sfdmu
+    import scripts.sf_errors as shared
+    if sfdmu.sf_error_detail.__module__ != shared.__name__:
+        problems.append("rlm_sfdmu does not use scripts.sf_errors.sf_error_detail")
+    return problems
+
+
+def check_no_success_payload_echo():
+    """A token in a success payload never reaches the failure detail."""
+    token = "00DAB0000000001!AQEAQ.secret"
+    success = json.dumps({"status": 0, "result": {"accessToken": token, "username": "u@x.com"}}, indent=2)
+    cases = [
+        ("status 0 payload on stdout", done(success, WARNING, 1)),
+        ("leading text plus status 0 payload", done("Warning: x\n" + success, "", 1)),
+        ("warning-only stderr, status 0 payload", done(success, WARNING, 1)),
+        ("status 0 payload on stderr", done("", success, 1)),
+        ("payload without message or failures", done(json.dumps({"status": 1, "result": {"accessToken": token}}), "", 1)),
+        ("non-JSON text with a token field", done(f'accessToken: {token}', "", 1)),
+        ("truncated JSON with a token field", done('{"result": {"accessToken": "' + token + '"', "", 1)),
+    ]
+    problems = []
+    for label, result in cases:
+        got = sf_errors.sf_error_detail(result)
+        if token in got or "accessToken" in got and "<redacted>" not in got:
+            problems.append(f"{label}: leaked {got!r}")
+        if sf_errors.sf_error_text(result.stdout, result.stderr, 1) != got:
+            problems.append(f"{label}: sf_error_text differs")
+    if sf_errors.sf_error_detail(done(success, WARNING, 1)) != "exit 1 with no error text":
+        problems.append("success payload did not fall through to the exit code")
+    return problems
 
 
 def load(path, name):
@@ -102,6 +129,9 @@ def check_sites():
             problems.append(f"{label}: did not fail")
 
     run = mock.patch.object(subprocess, "run", lambda *a, **k: done(ENVELOPE))
+    # Text before the JSON makes json.loads raise: this reaches each site's JSONDecodeError branch,
+    # which the old `(err or out)` code answered with the update notice.
+    run_notice = mock.patch.object(subprocess, "run", lambda *a, **k: done("Warning: x\n" + ENVELOPE))
 
     import sync_appmenu_from_user as sync
     with run:
@@ -113,7 +143,7 @@ def check_sites():
         expect("sf_token _run_json", lambda: sf_token._run_json(["org", "display"], "a", 5))
 
     import qb_usage
-    with run, mock.patch("builtins.print") as printed:
+    with run_notice, mock.patch("builtins.print") as printed:
         qb_usage.sf_query("o", "SELECT 1")
         shown = " ".join(str(c.args[0]) for c in printed.call_args_list)
         if REAL not in shown or "update available" in shown:
@@ -124,21 +154,20 @@ def check_sites():
         expect("rlm_sfdmu sf_query_records", lambda: sfdmu.sf_query_records("o", "SELECT 1"))
 
     import build_quote_to_asset as bqa
-    with run:
+    with run_notice:
         expect("build_quote_to_asset query", lambda: bqa.sf_query("o", "SELECT 1"))
 
     from scripts.df_workshop import insert_workshop_quotes as ins
-    with run:
+    with run_notice:
         expect("insert_workshop_quotes query", lambda: ins.sf_query("o", "SELECT 1"))
     return problems
 
 
 CASES = [
-    ("tasks/sf_cli helper", lambda: check_helper(sf_cli)),
-    ("scripts/sf_errors helper", lambda: check_helper(sf_errors)),
-    ("sf_error_message never returns raw stdout (tasks copy)", lambda: check_message_never_returns_stdout(sf_cli)),
-    ("sf_error_message never returns raw stdout (scripts copy)", lambda: check_message_never_returns_stdout(sf_errors)),
-    ("the two copies are identical", check_copies_match),
+    ("sf_errors helper", lambda: check_helper(sf_errors)),
+    ("sf_error_message never returns raw stdout", lambda: check_message_never_returns_stdout(sf_errors)),
+    ("tasks share the one helper", check_tasks_share_the_helper),
+    ("a success payload is never echoed", check_no_success_payload_echo),
     ("fixed sites report the JSON message", check_sites),
 ]
 

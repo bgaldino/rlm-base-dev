@@ -24,7 +24,7 @@ ANSI_ESCAPE_PATTERN = re.compile(r'\x1b\[[0-9;]*m')
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag, project_api_version, require_identifier, soql_quote
-from tasks.sf_cli import sf_error_detail
+from scripts.sf_errors import sf_error_detail
 
 # Note: If CumulusCI is not installed, you'll need to install it or mock these imports for development.
 try:
