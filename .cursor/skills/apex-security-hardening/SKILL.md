@@ -72,9 +72,10 @@ default sharing Private]. So the class keyword alone no longer states the intent
   query is meant to enforce the caller (rule 1); do not convert those.
 - Return only what the caller needs (a boolean, a count, ids for a delete), as the billing modal's existence check does.
 - Repo state: the `without sharing` classes are `RLM_DFOTenantProvisioningCallout` and
-  `RLM_BillingScheduleGroupService.HiddenBillingAccounts` (already explicit), `RLM_ARC_AssetValidator` and
-  `RLM_AccountUtilities` (every query explicit; the two `UserPermissionAccess` reads stay plain because they
-  describe the running user) [Repo: unpackaged/post_utils/classes]. Sweep with `rg -n "without sharing" force-app unpackaged`.
+  `RLM_BillingScheduleGroupService.HiddenBillingAccounts` (already explicit), `RLM_ARC_AssetValidator`
+  (five validation reads `WITH SYSTEM_MODE`; the one display query is `WITH USER_MODE`, and blockers the user
+  cannot see are returned only as `hiddenBlockedAssetCount`) and `RLM_AccountUtilities` (every query explicit;
+  the two `UserPermissionAccess` reads stay plain because they describe the running user) [Repo: unpackaged/post_utils/classes]. Sweep with `rg -n "without sharing" force-app unpackaged`.
 - Test seam: a `runAs` test can only reproduce this on an object whose org-wide default is Private, which is
   an org setting a test cannot set, so the repo's unit tests do not pin it. Reproduced in a throwaway test:
   a Standard User holding the billing permission set license and permission set, one BillingAccount owned by

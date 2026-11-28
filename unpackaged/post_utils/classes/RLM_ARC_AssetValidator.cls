@@ -14,9 +14,10 @@
  * Uses "without sharing" intentionally — the validator must see all related assets
  * regardless of the running user's record access to produce accurate results. At API 68
  * a plain query in a without sharing class no longer sees sharing-hidden records, so every
- * query here names WITH SYSTEM_MODE explicitly. The Asset records returned for display
- * still pass through Security.stripInaccessible (field-level security applies to what the
- * user is shown, not to what the validator checks).
+ * validation query names WITH SYSTEM_MODE explicitly. The one display query (Asset records
+ * returned to the Flow datatable) is WITH USER_MODE instead, so names and dates of assets
+ * the running user cannot see are never returned; those assets still block the action and
+ * are reported only as a count (hiddenBlockedAssetCount) and in the blocked message.
  * Returns boolean flags, ID lists, error messages, and queried Asset SObject
  * records for display in flow datatables.
  */
@@ -53,11 +54,12 @@ public without sharing class RLM_ARC_AssetValidator {
 
         Map<Id, Asset> blockedAssetMap = new Map<Id, Asset>();
         if (!allBlockedIds.isEmpty()) {
-            blockedAssetMap = new Map<Id, Asset>((List<Asset>) Security.stripInaccessible(
-                AccessType.READABLE,
-                [SELECT Id, Name, Product2.Name, LifecycleStartDate, LifecycleEndDate
-                 FROM Asset WHERE Id IN :allBlockedIds WITH SYSTEM_MODE]
-            ).getRecords());
+            // USER_MODE: display only what the running user may see (sharing + FLS).
+            // Validation above stays system mode; hidden blockers are counted, not shown.
+            blockedAssetMap = new Map<Id, Asset>([
+                SELECT Id, Name, Product2.Name, LifecycleStartDate, LifecycleEndDate
+                FROM Asset WHERE Id IN :allBlockedIds WITH USER_MODE
+            ]);
         }
 
         // 5. Map results back to each request
@@ -81,10 +83,25 @@ public without sharing class RLM_ARC_AssetValidator {
                 }
             }
 
+            // Blocking assets the user cannot see: counted, never named
+            Set<Id> blockedForRequest = new Set<Id>();
+            blockedForRequest.addAll(res.rampedAssetIds);
+            blockedForRequest.addAll(res.usageBasedAssetIds);
+            blockedForRequest.addAll(res.expiredAssetIds);
+            blockedForRequest.addAll(res.derivedPriceAssetIds);
+            blockedForRequest.removeAll(blockedAssetMap.keySet());
+            res.hiddenBlockedAssetCount = blockedForRequest.size();
+
             // Build action-specific error messages listing the exact blocking conditions
             res.swapBlockedMessage = buildBlockedMessage(res, 'swap, upgrade, or downgrade', true, true);
             res.transferBlockedMessage = buildBlockedMessage(res, 'transfer', true, false);
             res.rollbackBlockedMessage = buildBlockedMessage(res, 'rollback', false, false);
+            if (res.hiddenBlockedAssetCount > 0) {
+                String note = ' ' + res.hiddenBlockedAssetCount + ' related asset(s) you do not have access to also block this action.';
+                if (res.swapBlockedMessage != null) { res.swapBlockedMessage += note; }
+                if (res.transferBlockedMessage != null) { res.transferBlockedMessage += note; }
+                if (res.rollbackBlockedMessage != null) { res.rollbackBlockedMessage += note; }
+            }
             results.add(res);
         }
 
@@ -313,5 +330,8 @@ public without sharing class RLM_ARC_AssetValidator {
 
         @InvocableVariable(label='Blocked Assets')
         public List<Asset> blockedAssets;
+
+        @InvocableVariable(label='Hidden Blocked Asset Count')
+        public Integer hiddenBlockedAssetCount;
     }
 }

@@ -36,7 +36,10 @@
  * At API 68 `without sharing` alone no longer lets a plain query see records that sharing hides
  * from the running user, so every query in this class names WITH SYSTEM_MODE (static SOQL) or
  * AccessLevel.SYSTEM_MODE (Database.query). The two UserPermissionAccess reads stay as they
- * are: they describe the running user on purpose.
+ * are: they describe the running user on purpose. The explicit mode is behaviour-neutral
+ * today, because the ADMIN_ONLY gate (Modify All Data and View All Data) already lets only
+ * users who see every record reach these queries. It is stated anyway so the intent
+ * survives if that gate is ever widened.
  * The invocable's job is to clear an account's ENTIRE related graph so a demo
  * account can be rebuilt, and that graph routinely contains records owned by
  * other users — the integration user, an admin, another persona. Under

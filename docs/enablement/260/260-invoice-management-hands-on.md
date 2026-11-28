@@ -190,7 +190,7 @@ Order records now display the All Invoices related list with all invoices linked
 
 ### Business Objective
 
-Customers with **simple tax use cases** previously had to integrate a third-party tax engine or implement custom tax calculation logic. Spring '26 introduces a **native configurable Standard Tax Engine** that captures tax calculation tables natively and integrates seamlessly with Invoice Management for tax calculations.
+Customers with **simple tax use cases** previously had to integrate a third-party tax engine (Avalara, Vertex, etc.) or implement custom tax calculation logic. Spring '26 introduces a **native configurable Standard Tax Engine** that captures tax calculation tables natively and integrates seamlessly with Invoice Management for tax calculations.
 
 ### Use Cases
 

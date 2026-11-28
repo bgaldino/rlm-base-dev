@@ -186,6 +186,7 @@ private with sharing class RLM_ARC_AssetValidatorTest {
         Assert.areEqual(new List<Id>(), res.expiredAssetIds, 'Expired id list is empty, not null');
         Assert.areEqual(new List<Id>(), res.derivedPriceAssetIds, 'Derived-price id list is empty, not null');
         Assert.areEqual(new List<Asset>(), res.blockedAssets, 'No blocked assets to display, and the list is not null');
+        Assert.areEqual(0, res.hiddenBlockedAssetCount, 'Nothing hidden when nothing blocks');
         Assert.isNull(res.swapBlockedMessage, 'Swap is allowed');
         Assert.isNull(res.transferBlockedMessage, 'Transfer is allowed');
         Assert.isNull(res.rollbackBlockedMessage, 'Rollback is allowed');
@@ -297,6 +298,10 @@ private with sharing class RLM_ARC_AssetValidatorTest {
         );
 
         Assert.areEqual(1, res.blockedAssets.size(), 'The blocked asset is returned for the datatable');
+        // A sharing-hidden blocker cannot be built here: Asset visibility follows the Account
+        // sharing model, which is Public Read/Write on a standard build, so a runAs user sees
+        // every asset. The count logic is exercised on the visible side only.
+        Assert.areEqual(0, res.hiddenBlockedAssetCount, 'Every blocker is visible to the admin, so none is hidden');
         Asset blocked = res.blockedAssets[0];
         Assert.areEqual(usage.Id, blocked.Id, 'The blocked asset is the usage-based one');
         Assert.areEqual(USAGE_ASSET, blocked.Name, 'Asset name is queried for display');
