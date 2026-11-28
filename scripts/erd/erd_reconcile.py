@@ -137,8 +137,9 @@ def reconcile(erd: dict, org_objects: Dict[str, dict], names=None) -> List[tuple
         if (names is not None and name not in names) or name not in org_objects:
             continue
         org_fields = org_objects[name]["fields"]
+        by_lower = {k.lower(): v for k, v in org_fields.items()}
         for fname, field in obj.get("fields", {}).items():
-            raw = org_fields.get(fname)
+            raw = by_lower.get(fname.lower())
             if raw is None:
                 continue
             want = desired(field, org_view(raw))
@@ -151,17 +152,43 @@ def apply_drift(erd: dict, drift: List[tuple]) -> int:
     """Correct every drifted field in place, then bring `relationships` in line with the corrected
     `refersTo` / `relationshipType` (rows for targets a field no longer names are dropped, new
     ERD-node targets are linked, row types follow the field)."""
-    touched = set()
     for name, fname, changes in drift:
-        field = erd["objects"][name]["fields"][fname]
-        apply(field, {k: v for k, (_, v) in changes.items()})
-        if "refersTo" in changes or "relationshipType" in changes:
-            touched.add((name, fname))
-    sync_relationships(erd, touched)
+        apply(erd["objects"][name]["fields"][fname], {k: v for k, (_, v) in changes.items()})
+    sync_relationships(erd)
     return len(drift)
 
 
-def sync_relationships(erd: dict, touched=None) -> None:
+def field_casing(erd: dict, org_objects: Dict[str, dict], names=None) -> List[tuple]:
+    """Fields whose ERD key differs from the platform spelling: [(object, erd key, platform name)].
+    Describe matching is case-insensitive, so a wrong-cased key reads as present everywhere else and
+    a SOQL path built from it fails."""
+    out = []
+    for name, obj in erd["objects"].items():
+        if (names is not None and name not in names) or name not in org_objects:
+            continue
+        by_lower = {k.lower(): k for k in org_objects[name]["fields"]}
+        for fname in obj.get("fields", {}):
+            real = by_lower.get(fname.lower())
+            if real and real != fname:
+                out.append((name, fname, real))
+    return out
+
+
+def rename_fields(erd: dict, casing: List[tuple]) -> int:
+    """Rename each `(object, old, new)` field key in place (order kept) and follow it in `relationships`."""
+    for name, old, new in casing:
+        fields = erd["objects"][name]["fields"]
+        if old not in fields:
+            continue
+        erd["objects"][name]["fields"] = {(new if k == old else k): v for k, v in fields.items()}
+        for r in erd["relationships"]:
+            if r["source"] == name and r.get("field") == old:
+                r["field"] = new
+    return len(casing)
+
+
+def sync_relationships(erd: dict) -> None:
+    """Resync every relationship row against the fields (the whole ERD, not only changed fields)."""
     objects, rels = erd["objects"], erd["relationships"]
     # A row is evidence of a reference only while its source field exists and names its target
     # (placeholder fields such as "Field" and fields that no longer point there are dropped).

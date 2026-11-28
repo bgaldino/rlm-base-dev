@@ -221,18 +221,21 @@ assuming:
   run, which left about 1,100 `type` contradictions). `erd_reconcile.py` now corrects
   `type`, the adjudicable `properties` flags (Create, Update, Nillable), `refersTo`,
   `relationshipName` and `relationshipType`, then re-syncs the `relationships` rows
-  (a row survives only while its source field names its target). A master-detail is
-  never flattened without `cascadeDelete` evidence: a source that lacks it can only
-  turn a nillable master-detail into Lookup. `description` is not reconciled. The
+  (a row survives only while its source field names its target; the resync covers the whole
+  ERD) [Repo: scripts/erd/erd_reconcile.py]. A master-detail is never flattened without
+  `cascadeDelete` evidence: a source that lacks it can only turn a nillable
+  master-detail into Lookup [Repo: scripts/erd/erd_reconcile.py]. That a master-detail
+  field is never nillable is the rule the code relies on [inferred]. `description` is not reconciled. The
   offline form is `--snapshot scripts/erd/schema_diff/264-schema.json --patch`;
   `tests/test_erd_field_gate.py` fails when any covered field disagrees with the
   snapshot. The 11 ERD objects the snapshot lacks are listed in
   `264-uncovered-objects.txt`; their PDF-derived metadata cannot be adjudicated
-  offline (a describe from an org where they exist settles it). The snapshot does not
-  carry `cascadeDelete`; re-capture with the current `extract_schema.py` to adjudicate
-  master-detail offline.
+  offline (a describe from an org where they exist settles it). The committed snapshot does not
+  carry `cascadeDelete` [Repo: scripts/erd/schema_diff/264-schema.json]; re-capture with the current `extract_schema.py`, which records it
+  [Repo: scripts/erd/schema_diff/extract_schema.py], to adjudicate master-detail offline.
 - **The Mermaid files are generated**, not maintained: `build_mermaid.py` writes them
-  from `erd-data.json` (run by `build_erds.py`), and the gate fails on a stale file.
+  from `erd-data.json` (run by `build_erds.py`), and the gate fails on a stale file or an invalid comment line. A field key whose casing
+  differs from the platform name is a gate failure and `--patch` renames it.
 - **Casing is now checked.** Object describe is case-insensitive, so a wrong-cased
   ERD key used to read as present. `validate_erd_against_org.py` now reports a key whose
   describe name differs and exits non-zero; the three keys the 264 refresh carried

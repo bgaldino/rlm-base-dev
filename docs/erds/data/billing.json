@@ -5586,7 +5586,7 @@
       "domain": "Billing (Core Object)",
       "fields": {
         "SavedPaymentMethod": {},
-        "AccountID": {
+        "AccountId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Specifies the account that's related to the billing account. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "Account",

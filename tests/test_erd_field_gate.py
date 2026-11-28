@@ -56,10 +56,14 @@ def main():
     check("no_field_disagrees_with_the_snapshot", not drift,
           f"{len(drift)} fields, e.g. {drift[:2]}; run validate_erd_against_org.py --snapshot "
           f"scripts/erd/schema_diff/264-schema.json --patch")
+    lowered = {n: {k.lower(): v for k, v in objs[n]["fields"].items()} for n in objs}
     type_wrong = [(n, f) for n, o in erd["objects"].items() if n in objs
                   for f, x in o["fields"].items()
-                  if f in objs[n]["fields"] and x.get("type") != objs[n]["fields"][f]["type"]]
+                  if f.lower() in lowered[n] and x.get("type") != lowered[n][f.lower()]["type"]]
     check("zero_type_contradictions_on_covered_objects", not type_wrong, f"{len(type_wrong)}: {type_wrong[:3]}")
+    casing = rec.field_casing(erd, objs)
+    check("no_field_key_is_miscased_against_the_snapshot", not casing,
+          f"{casing[:3]}; run validate_erd_against_org.py --snapshot ... --patch")
     check("no_vocabulary_variants_left", not rec.vocabulary_problems(erd), "; ".join(rec.vocabulary_problems(erd)[:3]))
     listed = open(os.path.join(SD, "264-uncovered-objects.txt"), encoding="utf-8").read().split()
     check("uncovered_objects_file_lists_every_object_the_snapshot_lacks",
@@ -109,6 +113,14 @@ def main():
     check("control_reconcile_flags_a_scratch_copy", len(rec.reconcile(copy_erd, objs)) == 1)
     fixed = copy.deepcopy(copy_erd)
     rec.apply_drift(fixed, rec.reconcile(fixed, objs))
+    miscased = copy.deepcopy(erd)
+    miscased["objects"]["BillingAccount"]["fields"] = {
+        ("AccountID" if k == "AccountId" else k): v for k, v in erd["objects"]["BillingAccount"]["fields"].items()}
+    found = rec.field_casing(miscased, objs)
+    check("control_miscased_field_key_is_reported_and_renamed",
+          found == [("BillingAccount", "AccountID", "AccountId")]
+          and rec.rename_fields(miscased, found) == 1 and not rec.field_casing(miscased, objs)
+          and "AccountId" in miscased["objects"]["BillingAccount"]["fields"])
     check("control_apply_repairs_and_is_idempotent", not rec.reconcile(fixed, objs)
           and fixed["objects"][name]["fields"][fname]["type"] == "reference")
 
@@ -176,9 +188,23 @@ def main():
               for s, f, t in edge_fields))
     check("mermaid_edge_counts_stay_under_the_renderer_limit",
           all(c.count("}o--||") <= 500 and len(c) <= 50000 for c in generated.values()))
-    tampered = dict(generated)
-    tampered["pcm.mermaid"] += "    Product2 }o--|| Product2 : NoSuchField\n"
-    check("control_a_hand_added_edge_is_stale", tampered["pcm.mermaid"] != generated["pcm.mermaid"])
+    with tempfile.TemporaryDirectory() as tmp:
+        tdir = type(build_mermaid.ERD_DIR)(tmp)
+        for f, c in generated.items():
+            (tdir / f).write_text(c, encoding="utf-8")
+        check("stale_files_is_empty_for_the_generated_output", not build_mermaid.stale_files(erd, tdir))
+        (tdir / "pcm.mermaid").write_text(generated["pcm.mermaid"] + "    Product2 }o--|| Product2 : NoSuchField\n",
+                                          encoding="utf-8")
+        check("control_a_hand_added_edge_is_reported_stale", build_mermaid.stale_files(erd, tdir) == ["pcm.mermaid"])
+        (tdir / "pcm.mermaid").write_text(generated["pcm.mermaid"], encoding="utf-8")
+        (tdir / "billing.mermaid").unlink()
+        check("control_a_missing_file_is_reported_stale", build_mermaid.stale_files(erd, tdir) == ["billing.mermaid"])
+    check("every_generated_comment_line_is_a_valid_mermaid_comment",
+          not any(build_mermaid.invalid_comments(c) for c in generated.values())
+          and not any(build_mermaid.invalid_comments(open(os.path.join(ERD_DIR, f), encoding="utf-8").read())
+                      for f in generated))
+    check("control_a_single_percent_comment_is_invalid",
+          build_mermaid.invalid_comments("erDiagram\n    % x\n    %% y\n") == [2])
 
     print("build_erds --verify fails on a malformed viewer payload")
     html = open(os.path.join(ERD_DIR, "revenue-cloud-erd.html"), encoding="utf-8").read()

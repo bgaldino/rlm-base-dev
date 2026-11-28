@@ -109,6 +109,8 @@ class ObjectDiff:
     rels_in_erd_not_org: List[Tuple[str, str]] = field(default_factory=list)
     # [(field, {attr: (erd value, org value)})] for fields the ERD already has (erd_reconcile)
     field_drift: List[Tuple[str, dict]] = field(default_factory=list)
+    # [(ERD key, platform spelling)] for field keys whose casing differs
+    field_case: List[Tuple[str, str]] = field(default_factory=list)
     erd_field_count: int = 0
     org_field_count: int = 0
     error: Optional[str] = None
@@ -229,6 +231,8 @@ def diff_object(
     for fname in erd_fields:
         raw = raw_fields.get(fname.lower())
         if raw is not None:
+            if raw["name"] != fname:
+                diff.field_case.append((fname, raw["name"]))
             want = erd_reconcile.desired(erd_fields[fname], erd_reconcile.org_view(raw))
             if want:
                 diff.field_drift.append(
@@ -364,6 +368,10 @@ def patch_drift(erd_data: dict, diffs: List[ObjectDiff]) -> int:
              if d.org_exists and not d.error and d.object_name in erd_data["objects"]
              for fname, changes in d.field_drift]
     n = erd_reconcile.apply_drift(erd_data, drift)
+    n += erd_reconcile.rename_fields(erd_data, [(d.object_name, old, new) for d in diffs
+                                                if d.org_exists and not d.error
+                                                and d.object_name in erd_data["objects"]
+                                                for old, new in d.field_case])
     erd_data["stats"] = erd_shards.stats_for(erd_data)
     return n
 
@@ -504,6 +512,8 @@ def main():
     args = parser.parse_args()
     if not args.org and not args.snapshot:
         parser.error("--org is required unless --snapshot is given")
+    if args.uncovered_file and not args.snapshot:
+        parser.error("--uncovered-file only applies with --snapshot (a live org is asked about each object)")
     if args.snapshot and (args.add_objects or args.org):
         parser.error("--snapshot reads a committed file: it takes neither --org nor --add-objects")
     skip_custom = not args.include_custom
@@ -614,12 +624,14 @@ def main():
     new_rels = sum(len(d.rels_in_org_not_erd) for d in diffs)
     extra_erd = sum(len(d.fields_in_erd_not_org) for d in diffs)
 
-    drifted = sum(len(d.field_drift) for d in diffs)
+    drifted = sum(len(d.field_drift) + len(d.field_case) for d in diffs)
     print(f"  Objects not in {'snapshot' if args.snapshot else 'org'}: {missing}")
     print(f"  Fields whose type/flags/relationship metadata disagree with the source: {drifted}")
     print(f"  Objects with gaps: {with_gaps}")
     miscased = [d for d in diffs if d.canonical_name]
-    print(f"  ERD keys whose casing differs from the platform name: {len(miscased)}")
+    print(f"  ERD field keys whose casing differs from the platform name: "
+          f"{sum(len(d.field_case) for d in diffs)}")
+    print(f"  ERD object keys whose casing differs from the platform name: {len(miscased)}")
     for d in miscased:
         print(f"    {d.object_name} -> {d.canonical_name}")
     print(f"  Fields in org missing from ERD: {new_fields}")
