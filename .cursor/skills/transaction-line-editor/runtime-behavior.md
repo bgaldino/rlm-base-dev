@@ -240,7 +240,7 @@ Discount Distribution Service (DDS) element in the pricing procedure to support 
 
 In this repo, `RLM_DefaultPricingProcedure` has the header-discount list groups (seq 36–38) and a DDS
 step (seq 39), followed by the aggregates. That is the Revenue Settings procedure, so header adjustments
-work with the procedure plan inactive (a header discount worked on a fresh 264 build with the plan inactive). `RLM_Price_Distribution_Procedure` (`unpackaged/post_procedureplans`)
+work with the procedure plan inactive (a header discount worked on a fresh 264 build with the plan inactive [Repo: datasets/sfdmu/procedure-plans/README.md]). `RLM_Price_Distribution_Procedure` (`unpackaged/post_procedureplans`)
 has a second DDS, and the plan's Header Distribution section runs it after the default procedure
 [Repo: .cursor/skills/pricing-procedures/elements/discount-distribution-service.md,
 datasets/sfdmu/procedure-plans/README.md].
