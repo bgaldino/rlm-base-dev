@@ -71,14 +71,27 @@ def _failures(payload: Dict[str, Any]) -> List[str]:
     return found
 
 
+# A credential named by its key: `key: value`, `key=value`, `"key": "value"`, or a table row
+# (`Access Token   00D...`, `│ Access Token │ 00D... │`). A table separator is a box bar or two
+# or more spaces, so prose such as "password is wrong" is left alone.
 _SECRET = re.compile(
-    r'("?(?:access_?token|refresh_?token|sfdx_?auth_?url|client_?secret|password)"?\s*[:=]\s*)"?[^",\s}]+"?',
+    r'("?(?:access[ _]?token|refresh[ _]?token|sfdx[ _]?auth[ _]?url|client[ _]?secret|password)"?'
+    r'(?:\s*[:=]\s*|\s*[│|]\s*|[ \t]{2,}))"?[^",\s}│|]+"?',
     re.IGNORECASE,
+)
+# A credential by its value alone: an sfdx auth URL, or an access token (an org id, `!`,
+# then the session secret). A bare org id has no `!` and is not a token, so it is kept.
+_SECRET_VALUES = (
+    re.compile(r"force://\S+"),
+    re.compile(r"\b00D[A-Za-z0-9]{12,15}![A-Za-z0-9._-]+"),
 )
 
 
 def _redact(text: str) -> str:
-    return _SECRET.sub(r"\1<redacted>", text)
+    text = _SECRET.sub(r"\1<redacted>", text)
+    for pattern in _SECRET_VALUES:
+        text = pattern.sub("<redacted>", text)
+    return text
 
 
 def _has_text(payload: Dict[str, Any]) -> bool:
@@ -131,13 +144,14 @@ def sf_error_message(result: Any, *, limit: int = 500) -> str:
 
     Reads only the JSON `message` of a failure payload and the cleaned stderr; raw stdout is
     never returned (a successful-looking `sf org display` or `show-access-token` prints the
-    token there). A failure payload carries no `result`, so its `message` cannot hold one.
+    token there). A failure payload carries no `result`, so its `message` should not hold one;
+    the message and stderr are still redacted as a second guard.
     """
     stdout = getattr(result, "stdout", "") or ""
     payload = parse_sf_json(stdout)
     if payload is not None and payload.get("status") not in (None, 0):
         message = str(payload.get("message") or "").strip()
         if message:
-            return message[:limit]
-    text = _clean(getattr(result, "stderr", "") or "")
+            return _redact(message)[:limit]
+    text = _redact(_clean(getattr(result, "stderr", "") or ""))
     return text[:limit] if text else f"exit {getattr(result, 'returncode', '?')} with no error text"

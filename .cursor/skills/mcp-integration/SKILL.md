@@ -266,11 +266,17 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   to your org") and reads a `McpServerAccess` name it does not register as a custom server
   (`McpServerId is required for custom server access records`), which fails the task.
   `configure_mcp_servers` lists those under "NOT OFFERED on this org", configures the
-  others and exits 0; any other rejection still fails. [Core: McpServerAccessFunctions,
+  others and exits 0; any other rejection still fails. Reactivating a disabled record
+  treats the same marks the same way. [Repo: tasks/rlm_mcp.py] Whether the platform refuses
+  a reactivation with those marks is not measured. [inferred] `-o operation list` writes nothing, so it cannot tell a refused
+  server from one not yet created: it names a missing hosted server as possibly not
+  offered, and the default run settles which. [Repo: tasks/rlm_mcp.py] [Core: McpServerAccessFunctions,
   McpServiceImpl, ServerKey, core-264-public] The registered standard names are
-  `<apiDomainName>_<serverName>`: `revenue_revenue_cloud` (domain `revenue` on 264,
-  `industries` on 262), `industries_revenue_cloud_billing`, `industries_revenue_configurator`.
-  [Core: RevCloudServer.java, RevCloudBillingMcpServer.java] A fresh 264 scratch org
+  `<apiDomainName>_<serverName>`: `revenue_revenue_cloud` (domain `revenue` on 264),
+  `industries_revenue_cloud_billing`, `industries_revenue_configurator`.
+  [Core: RevCloudServer.java, RevCloudBillingMcpServer.java] On 262 revenue-cloud is taken
+  to register under domain `industries`. [inferred] [Open: create the industries_revenue_cloud
+  access record on a 262 org and confirm it is accepted, not read as a custom server] A fresh 264 scratch org
   rejects all three registered names with FUNCTIONALITY_NOT_ENABLED "This MCP server doesn't
   exist or isn't available to your org" (the org-access gates, for example
   `orgHasRevMCP` and `orgHasBillingMCP`), and a wrong name with "McpServerId is required".
@@ -282,8 +288,8 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   included, because the 68.0 class cannot exist there. Pass `-o custom_server False`
   to configure only the hosted servers, and `-o api_version <n>` for the org's release:
   the task registers `industries_revenue_cloud` below 68.0 and `revenue_revenue_cloud` at
-  68.0 and above (`core_hosted` in `tasks/rlm_mcp.py`). [Core: RevCloudServer.java]
-  The pre-264 name is **inferred** from that source, not measured on a pre-264 org.
+  68.0 and above (`core_hosted` in `tasks/rlm_mcp.py`). [Repo: tasks/rlm_mcp.py] The
+  pre-264 name is not read from 262 source or measured on a pre-264 org. [inferred]
 
 The class does not compile until `RevenueManagementSettings.enableCoreCPQ` and
 `enableTransactionCloning` are **on** — `ConnectApi.CloneSalesTransactionConnect` is

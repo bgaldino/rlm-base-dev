@@ -53,9 +53,11 @@ except ImportError:  # pragma: no cover - offline import path
 
 # Hosted servers the Revenue Cloud MCP path needs. DeveloperName is the registered
 # standard-server name, `<apiDomainName>_<serverName>` with `-` as `_`. revenue-cloud
-# registers under domain "revenue" on 264 ("industries" on 262); the other two stay on
-# "industries". An unregistered name is read as a custom server and fails with
-# "McpServerId is required". [Core: RevCloudServer.java, RevCloudBillingMcpServer.java]
+# registers under domain "revenue" on 264; the other two stay on "industries". An
+# unregistered name is read as a custom server and fails with "McpServerId is required".
+# [Core: RevCloudServer.java, RevCloudBillingMcpServer.java] The pre-264 domain
+# ("industries" on 262) is inferred, not read from 262 source or measured on a 262 org.
+# [inferred]
 # MasterLabel is what Setup shows.
 CORE_HOSTED: Tuple[Tuple[str, str], ...] = (
     ("revenue_revenue_cloud", "revenue-cloud"),
@@ -63,7 +65,7 @@ CORE_HOSTED: Tuple[Tuple[str, str], ...] = (
     ("industries_revenue_configurator", "revenue-configurator"),
 )
 # The same list with the pre-264 domain: API version 68.0 is 264, so below it revenue-cloud
-# registers as industries_revenue_cloud. [Core: RevCloudServer.java]
+# is taken to register as industries_revenue_cloud. [inferred]
 CORE_HOSTED_PRE_264: Tuple[Tuple[str, str], ...] = (
     ("industries_revenue_cloud", "revenue-cloud"),
 ) + CORE_HOSTED[1:]
@@ -86,9 +88,6 @@ PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
     ("platform_headless_360", "headless-360"),
 )
 
-# From the Tooling API rejection `No "<id>" identifier found for source "CONNECT"`:
-# the org's Connect catalog has no such identifier. (A bad operation on a known
-# identifier reads "found for identifier", so it stays a failure.)
 # Rejections that say a registered hosted server is not offered to this org. A name the
 # platform does not register is NOT here: it reads as a custom server ("McpServerId is
 # required"), which means the core_hosted list is wrong and must fail. [Core: McpServerAccessFunctions,
@@ -98,6 +97,9 @@ HOSTED_UNAVAILABLE_MARKS: Tuple[str, ...] = (
     "isn't available to your org",
 )
 
+# From the Tooling API rejection `No "<id>" identifier found for source "CONNECT"`:
+# the org's Connect catalog has no such identifier. (A bad operation on a known
+# identifier reads "found for identifier", so it stays a failure.)
 UNRESOLVED_IDENTIFIER_MARK = "identifier found for source"
 
 CUSTOM_SERVER_DEVELOPER_NAME = "RLMSalesTransactions"
@@ -323,9 +325,19 @@ class ConfigureMcpServers(BaseTask):
             self.skipped.append(label)
             self.logger.info(f"  already   {label}")
         else:
+            # A refusal carrying the same not-offered marks as a create is NOT OFFERED here
+            # too; any other rejection still fails. That the platform refuses a reactivation
+            # with those marks is not measured: no disabled access record to a refused server
+            # has been seen. [inferred]
             self._tooling_update(
-                "McpServerAccess", current["Id"], {"Active": True}, f"reactivate {label}"
+                "McpServerAccess",
+                current["Id"],
+                {"Active": True},
+                f"reactivate {label}",
+                soft_error=soft_error,
             )
+            if self._last_soft_error:
+                self.unavailable.append(label)
 
     # ─── Custom server ──────────────────────────────────────────────────────
 
@@ -563,9 +575,20 @@ class ConfigureMcpServers(BaseTask):
                 )
 
         missing = expected - {record["DeveloperName"] for record in records}
-        if missing:
+        hosted_missing = sorted(missing & {name for name, _ in wanted})
+        other_missing = sorted(missing - set(hosted_missing))
+        if hosted_missing:
+            # list does not write, so it cannot tell a server the org refuses from one
+            # not yet created; ensure tries the create and reports a refusal as NOT OFFERED.
             self.logger.warning(
-                f"Missing {len(missing)} expected server(s): {', '.join(sorted(missing))}"
+                f"Missing {len(hosted_missing)} expected hosted server(s): "
+                f"{', '.join(hosted_missing)} — a hosted server may not be offered to "
+                "this org. Run this task without -o operation list to create them; a "
+                "server the org refuses is reported NOT OFFERED and skipped."
+            )
+        if other_missing:
+            self.logger.warning(
+                f"Missing {len(other_missing)} expected server(s): {', '.join(other_missing)}"
                 " — run this task without -o operation list to create them."
             )
 
@@ -668,8 +691,15 @@ class ConfigureMcpServers(BaseTask):
         self.logger.info(f"  would create  {label}")
 
     def _tooling_update(
-        self, sobject: str, record_id: str, body: Dict[str, Any], label: str
+        self,
+        sobject: str,
+        record_id: str,
+        body: Dict[str, Any],
+        label: str,
+        soft_error: Optional[Any] = None,
     ) -> bool:
+        """Update a record; ``soft_error`` behaves as in ``_tooling_create``."""
+        self._last_soft_error = False
         if self.dry_run:
             self.skipped.append(f"{label} (would update)")
             self.logger.info(f"  would update  {label}")
@@ -682,6 +712,10 @@ class ConfigureMcpServers(BaseTask):
         response = requests.patch(url, headers=self._headers, json=body)
         if response.status_code >= 400:
             message = response.text[:200].replace("\n", " ")
+            if self._is_soft_error(response.text, soft_error):
+                self._last_soft_error = True
+                self._warn(f"{label}: {message}")
+                return False
             self.failed.append(f"{label}: {message}")
             self.logger.error(f"  FAILED    {label}: {message}")
             return False
@@ -711,6 +745,12 @@ class ConfigureMcpServers(BaseTask):
         self.logger.warning(f"  deleted   {label}  {record_id}")
         return True
 
+    @staticmethod
+    def _is_soft_error(text: str, soft_error: Optional[Any]) -> bool:
+        """True when ``text`` contains ``soft_error`` (a string or a tuple of strings)."""
+        markers = (soft_error,) if isinstance(soft_error, str) else tuple(soft_error or ())
+        return any(marker in text for marker in markers)
+
     def _warn(self, message: str):
         self.warnings.append(message)
         self.logger.warning(f"  WARNING   {message}")
@@ -737,8 +777,7 @@ class ConfigureMcpServers(BaseTask):
         response = requests.post(url, headers=self._headers, json=body)
         if response.status_code >= 400:
             message = response.text[:200].replace("\n", " ")
-            markers = (soft_error,) if isinstance(soft_error, str) else tuple(soft_error or ())
-            if any(marker in response.text for marker in markers):
+            if self._is_soft_error(response.text, soft_error):
                 self._last_soft_error = True
                 self._warn(f"{label}: {message}")
                 return None

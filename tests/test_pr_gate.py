@@ -334,6 +334,12 @@ check("a permission set selects the Account/Contact dependency check via the suf
           ["unpackaged/post_billing_ui/permissionsets/RLM_BillingUI.permissionset-meta.xml"]))
 check("a harness change selects the harness suites",
       "harness_suites" in selected_names(["scripts/txn_data_harness/cli.py"]))
+# scripts/sf_errors.py is imported by the docgen scripts, the harness probe and the tasks, so an
+# edit to it must run every suite that exercises one of its callers.
+check("the shared sf error helper selects every suite whose code imports it",
+      {"docgen_suite", "harness_suites", "requests_offline_suites", "stdlib_offline_suites"}
+      <= selected_names(["scripts/sf_errors.py"]),
+      selected_names(["scripts/sf_errors.py"]))
 check("an empty change set selects nothing", selected_names([]) == set())
 # Triggers are path prefixes, not substrings: a vendored or nested lookalike must not
 # select a check that has no authority over it.
@@ -6214,7 +6220,7 @@ if FAILED:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 882
+EXPECTED = 883
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

@@ -169,7 +169,21 @@ def test_probe_org_other_failure_is_error_not_missing(tmp_path, monkeypatch) -> 
 
 def test_probe_org_unparseable_output_is_error(tmp_path, monkeypatch) -> None:
     _fake_sf(monkeypatch, stdout="not json", stderr="boom", returncode=1)
-    assert probe_org(tmp_path, "rlm-base__demo")["state"] == "error"
+    result = probe_org(tmp_path, "rlm-base__demo")
+    assert result["state"] == "error"
+    assert "boom" in result["detail"], result
+
+
+def test_probe_org_unparseable_output_reports_the_json_message_not_the_update_notice(tmp_path, monkeypatch) -> None:
+    # A notice ahead of the JSON makes stdout unparseable; stderr holds only the update notice,
+    # which the old `stderr or stdout` tail reported in place of the cause.
+    envelope = json.dumps({"status": 1, "name": "INVALID_FIELD", "message": "No such column 'Bogus__c'"})
+    _fake_sf(monkeypatch, stdout="Warning: x\n" + envelope,
+             stderr="›   Warning: @salesforce/cli update available from 2.158.5 to 2.160.0.", returncode=1)
+    result = probe_org(tmp_path, "rlm-base__demo")
+    assert result["state"] == "error"
+    assert "No such column 'Bogus__c'" in result["detail"], result
+    assert "update available" not in result["detail"], result
 
 
 def test_probe_org_missing_sf_binary_is_error(tmp_path, monkeypatch) -> None:

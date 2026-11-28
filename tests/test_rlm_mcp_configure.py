@@ -13,7 +13,9 @@ binding cannot be created is deleted, because one unbound tool makes the gateway
 fail the whole server, (6) an identifier the org does not resolve warns and skips
 the tools that depend on it, (7) a binding to a legacy identifier is rebound,
 (8) a tool the task does not define is removed if unbound and reported if bound,
-and (9) the real create/delete/report paths, run against a stubbed requests.
+(9) the real create/update/delete/report paths, run against a stubbed requests,
+including a hosted server the org refuses on create or on reactivation (NOT
+OFFERED, not FAILED), and (10) `list` wording for a missing hosted server.
 """
 import logging
 import sys
@@ -68,7 +70,8 @@ class FakeTask(ConfigureMcpServers):
         self.created.append(label)
         return f"NEW{len(self.creates)}"
 
-    def _tooling_update(self, sobject, record_id, body, label):
+    def _tooling_update(self, sobject, record_id, body, label, soft_error=None):
+        self._last_soft_error = False
         self.updates.append((sobject, record_id, body))
         self.created.append(label)
         return True
@@ -298,6 +301,7 @@ class _Resp:
 class HttpTask(FakeTask):
     """Runs the REAL _tooling_create/_tooling_delete/_report against a stubbed requests."""
     _tooling_create = ConfigureMcpServers._tooling_create
+    _tooling_update = ConfigureMcpServers._tooling_update
     _tooling_delete = ConfigureMcpServers._tooling_delete
 
     def __init__(self, post_response, **kw):
@@ -362,6 +366,57 @@ def test_hosted_server_the_org_does_not_offer_is_reported_and_the_rest_continue(
     assert t.unavailable == ["revenue-cloud", "revenue-cloud-billing"], t.unavailable
     assert t.created == ["revenue-configurator"] and t.failed == [], (t.created, t.failed)
     t._report()  # unavailable servers do not fail the build
+
+
+def _patching(response, fn):
+    real_patch = rlm_mcp.requests.patch
+    rlm_mcp.requests.patch = lambda url, headers=None, json=None: response
+    try:
+        return fn()
+    finally:
+        rlm_mcp.requests.patch = real_patch
+
+
+def test_hosted_server_refused_on_reactivation_is_not_offered():
+    disabled = '[{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"}]'
+    t = HttpTask(None, access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud", "Active": False}])
+    _patching(_Resp(400, disabled), lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]))
+    assert t.unavailable == ["revenue-cloud"] and t.failed == [], (t.unavailable, t.failed)
+    assert len(t.warnings) == 1 and "reactivate revenue-cloud" in t.warnings[0], t.warnings
+    t._report()  # NOT OFFERED does not fail the build
+
+
+def test_other_reactivation_rejection_still_fails():
+    t = HttpTask(None, access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud", "Active": False}])
+    _patching(_Resp(400, '[{"message":"INVALID_FIELD x","errorCode":"INVALID_FIELD"}]'),
+              lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]))
+    assert t.unavailable == [] and len(t.failed) == 1, (t.unavailable, t.failed)
+    # A custom server's reactivation passes no soft marks, so the same refusal fails it.
+    t = HttpTask(None, access=[{"Id": "A9", "DeveloperName": rlm_mcp.CUSTOM_SERVER_DEVELOPER_NAME,
+                                "McpServerId": SERVER_ID, "Active": False}])
+    disabled = '[{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"}]'
+    _patching(_Resp(400, disabled), lambda: t._ensure_custom_access(SERVER_ID))
+    assert t.unavailable == [] and len(t.failed) == 1, (t.unavailable, t.failed)
+
+
+def test_real_reactivation_success_is_counted():
+    t = HttpTask(None, access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud", "Active": False}])
+    t._last_soft_error = True
+    _patching(_Resp(204, ""), lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]))
+    assert t.created == ["reactivate revenue-cloud"] and t.unavailable == [] and not t._last_soft_error
+
+
+def test_list_says_a_missing_hosted_server_may_not_be_offered():
+    t = FakeTask(access=[])
+    lines = []
+    t.logger = type("L", (), {"info": lambda self, m: lines.append(m),
+                              "warning": lambda self, m: lines.append(m)})()
+    t._custom_server_id = lambda: None
+    t._list_surface([("revenue_revenue_cloud", "revenue-cloud")], want_custom=True)
+    hosted = [m for m in lines if "revenue_revenue_cloud" in m]
+    assert hosted and "may not be offered" in hosted[0] and "NOT OFFERED" in hosted[0], lines
+    custom = [m for m in lines if rlm_mcp.CUSTOM_SERVER_DEVELOPER_NAME in m and "Missing" in m]
+    assert custom and "may not be offered" not in custom[0], lines
 
 
 def test_unregistered_hosted_name_fails_rather_than_reading_as_unavailable():

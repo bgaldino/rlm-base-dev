@@ -1,5 +1,9 @@
 """sf --json failures are reported from the JSON message, not from a stderr update notice (todo 504).
 
+check_sites and check_more_sites drive every changed call site except
+scripts/build_harness/harness/execution.py probe_org (tests/build_harness/test_execution.py
+covers it) and the sync_appmenu/sf_token sites, which check_sites drives with clean JSON.
+
 Offline: `subprocess.run` is stubbed, no org, no CLI. Run: python tests/test_sf_cli.py
 """
 import importlib.util
@@ -107,6 +111,42 @@ def check_no_success_payload_echo():
     return problems
 
 
+def check_redaction():
+    """Credentials are redacted by value as well as by key; an ordinary org id is kept."""
+    token = "00DAB0000000001EAA!AQEAQ.sessionsecret"
+    auth_url = "force://PlatformCLI::5Aep861secret@example.my.salesforce.com"
+    problems = []
+    for label, text, secret in [
+        ("key: value", f"accessToken: {token}", token),
+        ("raw force:// auth URL", f"cannot use {auth_url} here", auth_url),
+        ("bare access token in prose", f"session {token} rejected", token),
+        ("spaced table key", f"Access Token     {token}", token),
+        ("box table key", f"│ Access Token │ {token} │", token),
+        ("spaced sfdx auth url key", f"Sfdx Auth Url    {auth_url}", auth_url),
+    ]:
+        got = sf_errors._redact(text)
+        if secret in got or "<redacted>" not in got:
+            problems.append(f"{label}: {got!r}")
+    for label, text in [
+        ("an org id without '!'", "org 00DAB0000000001EAA is not authorized"),
+        ("an 18-char org id in a table", "Org Id           00DAB0000000001EAA"),
+        ("prose naming a password", "the password is wrong"),
+    ]:
+        if sf_errors._redact(text) != text:
+            problems.append(f"{label} was changed: {sf_errors._redact(text)!r}")
+    # sf_error_message redacts the failure message and stderr too.
+    for label, result in [
+        ("stderr", done("", f"ERROR: bad auth url {auth_url}")),
+        ("failure message", done(json.dumps({"status": 1, "message": f"token {token} expired"}))),
+    ]:
+        got = sf_errors.sf_error_message(result)
+        if token in got or auth_url in got or "<redacted>" not in got:
+            problems.append(f"sf_error_message {label}: {got!r}")
+    if sf_errors.sf_error_detail(done("", f"Access Token   {token}")).count(token):
+        problems.append("sf_error_detail kept a spaced table token")
+    return problems
+
+
 def load(path, name):
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
@@ -150,7 +190,8 @@ def check_sites():
             problems.append(f"qb_usage sf_query: printed {shown!r}")
 
     import tasks.rlm_sfdmu as sfdmu
-    with run:
+    # run_notice, not run: on clean JSON the old code already read payload["message"].
+    with run_notice:
         expect("rlm_sfdmu sf_query_records", lambda: sfdmu.sf_query_records("o", "SELECT 1"))
 
     import build_quote_to_asset as bqa
@@ -163,12 +204,128 @@ def check_sites():
     return problems
 
 
+class _Log:
+    """A logger that keeps every message, so a site that logs rather than raises can be checked."""
+
+    def __init__(self):
+        self.lines = []
+
+    def _keep(self, msg, *args, **kwargs):
+        self.lines.append(str(msg) % args if args else str(msg))
+
+    info = warning = error = debug = _keep
+
+
+def _task_module(name):
+    """Import tasks.<name>. cumulusci empties tasks.__path__ on import, so restore it first."""
+    import importlib
+    import tasks as pkg
+    sys.modules["tasks"] = pkg
+    pkg.__path__ = [str(REPO / "tasks")]
+    return importlib.import_module(f"tasks.{name}")
+
+
+def check_more_sites():
+    """The remaining fixed sites, each driven with stdout = a notice line + the JSON failure and
+    stderr = only the update notice. The old code reported the notice (or nothing) at every one,
+    so each case fails with the fix reverted."""
+    import contextlib
+    import io
+    from types import SimpleNamespace
+    problems = []
+    notice = lambda *a, **k: done("Warning: x\n" + ENVELOPE)  # noqa: E731
+
+    def judge(label, text):
+        if REAL not in text or "update available" in text:
+            problems.append(f"{label}: reported {text!r}")
+
+    def raised(label, fn):
+        try:
+            fn()
+        except BaseException as exc:  # noqa: BLE001
+            judge(label, str(exc))
+        else:
+            problems.append(f"{label}: did not fail")
+
+    def printed(label, fn):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            fn()
+        judge(label, err.getvalue())
+
+    def logged(label, log):
+        judge(label, " ".join(log.lines))
+
+    with mock.patch.object(subprocess, "run", notice):
+        # scripts/docgen (5 sites)
+        sys.path.insert(0, str(REPO / "scripts" / "docgen"))
+        odt_create = load(REPO / "scripts/docgen/docgen_odt_create.py", "t_odt_create")
+        printed("docgen_odt_create sf_api", lambda: odt_create.sf_api("POST", "/x", {}, "o"))
+        odt_execute = load(REPO / "scripts/docgen/docgen_odt_execute.py", "t_odt_execute")
+        printed("docgen_odt_execute execute_odt", lambda: odt_execute.execute_odt("n", "001", "o"))
+        tgen = load(REPO / "scripts/docgen/docgen_template_generate.py", "t_tgen")
+        printed("docgen_template_generate sf_api_post", lambda: tgen.sf_api_post("/x", {}, "o"))
+        tman = load(REPO / "scripts/docgen/docgen_template_manage.py", "t_tman")
+        printed("docgen_template_manage _sf_query", lambda: tman._sf_query("SELECT Id FROM X", "o"))
+        printed("docgen_template_manage _sf_update", lambda: tman._sf_update("X", "a01", "A=1", "o"))
+
+        mcp_org = load(REPO / "scripts/mcp/mcp_org.py", "t_mcp_org")
+        raised("mcp_org _retrieve_consumer_key", lambda: mcp_org._retrieve_consumer_key("al"))
+
+        ui = load(REPO / "scripts/ui_check/ui_check.py", "t_ui_check")
+        raised("ui_check _frontdoor_url", lambda: ui._frontdoor_url("o"))
+
+        ext = load(REPO / "scripts/df_workshop/extract_workshop_quotes.py", "t_extract")
+        raised("extract_workshop_quotes sf_query", lambda: ext.sf_query("o", "SELECT 1"))
+        raised("extract_workshop_quotes describe", lambda: ext.describe("o", "Quote"))
+
+        ins = load(REPO / "scripts/df_workshop/insert_workshop_quotes.py", "t_insert")
+        raised("insert_workshop_quotes insert", lambda: ins.sf_dml_insert("o", "Account", {"Name": "a"}))
+        raised("insert_workshop_quotes update", lambda: ins.sf_dml_update("o", "Account", "001", {"Name": "a"}))
+        with mock.patch.object(ins, "sf_query", lambda org, soql: [{"Id": "0Q0"}]):
+            raised("insert_workshop_quotes --replace delete",
+                   lambda: ins.replay_quote("o", {"name": "q"}, {}, {}, {}, False, True))
+
+        persona = _task_module("rlm_create_persona_user")
+        user = persona.CreatePersonaUser.__new__(persona.CreatePersonaUser)
+        user.org_config, user.logger = SimpleNamespace(username="u@x.com", scratch=True), _Log()
+        raised("create_persona_user scratch create", lambda: user._create_scratch_user("d.json", "a", False))
+        raised("create_persona_user profile lookup", lambda: user._resolve_profile_id("Standard User"))
+        raised("create_persona_user existing-user check", lambda: user._find_existing_user({"Username": "u@x.com"}))
+
+        validate = _task_module("rlm_validate_setup")
+        vs = validate.ValidateSetup.__new__(validate.ValidateSetup)
+        vs.logger = _Log()
+        judge("validate_setup sfdmu install", vs._install_or_update_sfdmu("sfdmu")["detail"])
+
+        agents = _task_module("rlm_test_agents")
+        ta = agents.TestAgents.__new__(agents.TestAgents)
+        ta.logger = _Log()
+        raised("test_agents _run_and_evaluate", lambda: ta._run_and_evaluate("s.yaml", "Spec", "o"))
+
+        sfdmu = _task_module("rlm_sfdmu")
+        raised("rlm_sfdmu target_org_user_name", lambda: sfdmu.target_org_user_name("u@x.com"))
+        idem = sfdmu.TestSFDMUIdempotency.__new__(sfdmu.TestSFDMUIdempotency)
+        idem.logger, idem.options = _Log(), {}
+        idem._get_org_for_cli = lambda: "o"
+        idem._get_record_counts(["Account"])
+        logged("rlm_sfdmu idempotency record count", idem.logger)
+        extract = sfdmu.ExtractSFDMUData.__new__(sfdmu.ExtractSFDMUData)
+        extract.logger = _Log()
+        extract._cli_org = lambda: "o"
+        extract._sf_query_records("SELECT Id FROM Product2")
+        logged("rlm_sfdmu code-map query", extract.logger)
+    return problems
+
+
 CASES = [
     ("sf_errors helper", lambda: check_helper(sf_errors)),
     ("sf_error_message never returns raw stdout", lambda: check_message_never_returns_stdout(sf_errors)),
     ("tasks share the one helper", check_tasks_share_the_helper),
     ("a success payload is never echoed", check_no_success_payload_echo),
+    ("credentials are redacted by key and by value", check_redaction),
     ("fixed sites report the JSON message", check_sites),
+    ("remaining fixed sites report the JSON message", check_more_sites),
 ]
 
 
