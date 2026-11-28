@@ -69,6 +69,7 @@ class FakeRun:
     consumed one per describe; `sf --version` always succeeds."""
 
     def __init__(self, script):
+        sf_describe.reset_fatal()  # a fatal recorded by an earlier case must not leak into this one
         self.script = {k: list(vs) for k, vs in script.items()}
         self.calls = []
 
@@ -167,7 +168,7 @@ def main():
     pbe = next(k for k in erd["objects"] if k.lower() == "pricebookentry")
     p2_fields = [field(k, (f.get("type") or "string")) for k, f in erd["objects"]["Product2"]["fields"].items()]
     p2_fields.append(field("BrandNewField__x"))
-    fail3 = [proc(1, SESSION_ENV)] * 3
+    fail3 = [proc(1, SERVER_ENV)] * 3  # a transient error that exhausts the three attempts
     script = {"Product2": [proc(0, ok_env("Product2", p2_fields))], pbe: fail3}
     code, out, save, patch_erd = run_main(["--org", "o", "--objects", f"Product2,{pbe}", "--patch"], script)
     check("patch_refused_exits_nonzero", code == 1, f"code={code}")
@@ -201,6 +202,23 @@ def main():
         res, fake, sleeps, err = describe_with({"X": [proc(1, env)]}, "X")
         check(f"{label}_is_fatal_on_first_attempt", isinstance(err, sf_describe.DescribeFatal)
               and fake.calls == ["X"] and not sleeps, f"err={err} calls={fake.calls}")
+    # A session that expires mid-scan: the first fatal answer stops every later sf call.
+    script = {"Product2": [proc(1, SESSION_ENV)], "Pricebook2": [proc(0, ok_env("Pricebook2", [field("Name")]))]}
+    fake = FakeRun(script)
+    with mock.patch.object(sf_describe.subprocess, "run", fake), mock.patch.object(sf_describe, "_sleep", lambda s: None):
+        errs = []
+        for n in ("Product2", "Pricebook2", "Product2"):
+            try:
+                sf_describe.describe_sobject("org", n)
+            except sf_describe.DescribeFatal as e:
+                errs.append(str(e))
+        sf_describe.check_org("org")  # a new scan starts clean
+    check("fatal_mid_scan_stops_later_sf_calls", len(errs) == 3 and fake.calls == ["Product2", "Account"]
+          and "INVALID_SESSION_ID" in errs[1], f"calls={fake.calls} errs={errs}")
+    code, out, save, _ = run_main(["--org", "o", "--objects", "Product2,Pricebook2,Pricebook2"],
+                                  {"Product2": [proc(1, SESSION_ENV)]})
+    check("validator_fatal_mid_scan_makes_one_call_and_fails", code == 1 and not save.called
+          and "could not be described" in out, f"code={code} {out[-400:]}")
     allnf = {"Account": [proc(1, NOT_FOUND_ENV)]}
     code, out, save, _ = run_main(["--org", "o", "--objects", "Product2"], dict(allnf))
     check("validator_aborts_when_canary_not_found", code == 1 and "reads Account as not found" in out

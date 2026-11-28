@@ -10,6 +10,7 @@ Used by validate_erd_against_org.py, cleanup_orphan_erd_fields.py and schema_dif
 
 import json
 import subprocess
+import threading
 import time
 from typing import Optional, Tuple
 
@@ -22,7 +23,9 @@ NOT_FOUND_NAMES = frozenset({"NOT_FOUND", "INVALID_TYPE"})
 NOT_FOUND_MESSAGES = ("The requested resource does not exist",)
 
 # Failures that retrying cannot fix: the CLI has no usable login for the alias. Every object would
-# fail the same way, so the first attempt aborts the run instead of retrying each object.
+# fail the same way, so such a failure is not retried, and once one is seen for an alias every later
+# describe against it raises the same DescribeFatal without calling sf (see _fatal_seen), so a
+# session that expires mid-scan stops the dispatch instead of costing one sf call per object.
 FATAL_NAMES = frozenset({"INVALID_SESSION_ID", "NamedOrgNotFound", "NoOrgFound", "NoAuthInfoFound"})
 # An object every org has: a describe that cannot find it means the run cannot read the org at all.
 CANARY_OBJECT = "Account"
@@ -36,6 +39,19 @@ _sleep = time.sleep  # replaced in tests
 # Classification results (validate_erd_against_org.py also uses them as ObjectDiff.status)
 OK, NOT_FOUND, EXPECTED_ABSENT, ERRORED = "ok", "not_found", "expected_absent", "errored"
 FATAL = "fatal"  # classify_describe only: never an ObjectDiff status
+
+
+_fatal_seen = {}  # org alias -> the DescribeFatal that ended its reads; check_org clears it
+_fatal_lock = threading.Lock()
+
+
+def reset_fatal(org_alias: Optional[str] = None) -> None:
+    """Forget a recorded fatal for one alias (or all): a new scan starts clean."""
+    with _fatal_lock:
+        if org_alias is None:
+            _fatal_seen.clear()
+        else:
+            _fatal_seen.pop(org_alias, None)
 
 
 class DescribeError(Exception):
@@ -87,9 +103,15 @@ def describe_sobject(org_alias: str, object_name: str, attempts: int = DEFAULT_A
                      timeout: int = DEFAULT_TIMEOUT) -> Optional[dict]:
     """The describe of `object_name`, or None when the org says the type does not exist.
 
-    Raises DescribeError when no attempt got an answer either way: every failure except a
-    not-found is retried, `attempts` times in all, sleeping BACKOFF_SECONDS * 2**n in between.
+    Raises DescribeFatal at once, with no sf call, once a describe against this alias has failed
+    fatally (FATAL_NAMES; check_org starts a scan clean). Raises DescribeError when no attempt got
+    an answer either way: every other failure except a not-found is retried,
+    `attempts` times in all, sleeping BACKOFF_SECONDS * 2**n in between.
     """
+    with _fatal_lock:
+        seen = _fatal_seen.get(org_alias)
+    if seen is not None:
+        raise DescribeFatal(f"{seen} (earlier describe against this org; not retried)")
     detail = ""
     for attempt in range(1, attempts + 1):
         try:
@@ -107,7 +129,10 @@ def describe_sobject(org_alias: str, object_name: str, attempts: int = DEFAULT_A
         if status == NOT_FOUND:
             return None
         if status == FATAL:
-            raise DescribeFatal(f"org '{org_alias}' cannot be read: {value}")
+            fatal = DescribeFatal(f"org '{org_alias}' cannot be read: {value}")
+            with _fatal_lock:
+                _fatal_seen.setdefault(org_alias, fatal)
+            raise fatal
         detail = value
         if attempt < attempts:
             _sleep(BACKOFF_SECONDS * 2 ** (attempt - 1))
@@ -117,7 +142,9 @@ def describe_sobject(org_alias: str, object_name: str, attempts: int = DEFAULT_A
 def check_org(org_alias: str, attempts: int = DEFAULT_ATTEMPTS, timeout: int = DEFAULT_TIMEOUT) -> None:
     """Describe CANARY_OBJECT once before a scan. Raises DescribeFatal when the org cannot be read:
     an expired or unknown login, or an sf apiVersion above the org's or a user without read access,
-    which make REST answer not-found for every object and so read as "every object is absent"."""
+    which make REST answer not-found for every object and so read as "every object is absent".
+    Starts the scan clean: a fatal recorded for this alias by an earlier scan is forgotten."""
+    reset_fatal(org_alias)
     if describe_sobject(org_alias, CANARY_OBJECT, attempts, timeout) is None:
         raise DescribeFatal(
             f"org '{org_alias}' reads {CANARY_OBJECT} as not found, so every object would read as "
