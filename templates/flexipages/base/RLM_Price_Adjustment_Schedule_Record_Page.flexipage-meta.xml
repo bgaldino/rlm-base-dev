@@ -47,7 +47,6 @@
                 <identifier>force_highlightsPanel</identifier>
             </componentInstance>
         </itemInstances>
-        <mode>Replace</mode>
         <name>header</name>
         <type>Region</type>
     </flexiPageRegions>
@@ -278,7 +277,6 @@
                 <identifier>force_recordDetailPanelMobile</identifier>
             </componentInstance>
         </itemInstances>
-        <mode>Replace</mode>
         <name>detailTabContent</name>
         <type>Facet</type>
     </flexiPageRegions>
@@ -451,7 +449,6 @@
                 <identifier>force_relatedListContainer</identifier>
             </componentInstance>
         </itemInstances>
-        <mode>Replace</mode>
         <name>relatedTabContent</name>
         <type>Facet</type>
     </flexiPageRegions>
@@ -478,7 +475,6 @@
                 <identifier>runtime_industries_pricing_listView_pat</identifier>
             </componentInstance>
         </itemInstances>
-        <mode>Replace</mode>
         <name>priceAdjustmentTiersEntriesTab</name>
         <type>Facet</type>
     </flexiPageRegions>
@@ -537,7 +533,6 @@
                 <identifier>runtime_industries_pricing_listView_a</identifier>
             </componentInstance>
         </itemInstances>
-        <mode>Replace</mode>
         <name>attributeBasedAdjustmentTab</name>
         <type>Facet</type>
     </flexiPageRegions>
@@ -590,7 +585,6 @@
                 <identifier>runtime_industries_pricing_listView_b</identifier>
             </componentInstance>
         </itemInstances>
-        <mode>Replace</mode>
         <name>bundleBasedAdjustmentTab</name>
         <type>Facet</type>
     </flexiPageRegions>
@@ -677,7 +671,6 @@
                 <identifier>bundleBasedAdjustmentTab</identifier>
             </componentInstance>
         </itemInstances>
-        <mode>Replace</mode>
         <name>maintabs</name>
         <type>Facet</type>
     </flexiPageRegions>
@@ -692,12 +685,10 @@
                 <identifier>flexipage_tabset</identifier>
             </componentInstance>
         </itemInstances>
-        <mode>Replace</mode>
         <name>main</name>
         <type>Region</type>
     </flexiPageRegions>
     <masterLabel>RLM Price Adjustment Schedule Record Page</masterLabel>
-    <parentFlexiPage>runtime_industries_pricing__PriceAdjustmentSchedule_rec_L</parentFlexiPage>
     <sobjectType>PriceAdjustmentSchedule</sobjectType>
     <template>
         <name>flexipage:recordHomeSingleColTemplateDesktop</name>
