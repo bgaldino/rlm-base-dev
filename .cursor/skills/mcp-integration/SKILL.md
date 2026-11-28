@@ -261,19 +261,22 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   `.mcp.json` HTTP entry is tested; Claude Code's own OAuth (metadata discovery, the
   `mcp_api` scope, a public client) against the gateway has not been run. The verified
   client path is the proxy, with the custom server on.
-- **A hosted server the org is not offered is reported, not fatal.** The platform treats a
-  `McpServerAccess` name that is not a registered standard server as a custom server
-  (`McpServerId is required for custom server access records`) and refuses a registered one
-  the org is not entitled to (`FUNCTIONALITY_NOT_ENABLED`, "isn't available to your org").
+- **A hosted server the org is not offered is reported, not fatal.** The platform refuses a
+  registered one the org is not entitled to (`FUNCTIONALITY_NOT_ENABLED`, "isn't available
+  to your org") and reads a `McpServerAccess` name it does not register as a custom server
+  (`McpServerId is required for custom server access records`), which fails the task.
   `configure_mcp_servers` lists those under "NOT OFFERED on this org", configures the
   others and exits 0; any other rejection still fails. [Core: McpServerAccessFunctions,
   McpServiceImpl, ServerKey, core-264-public] The registered standard names are
-  `<apiDomainName>.<serverName>` with `industries` as the domain
-  (`industries/revenue-cloud`, `-billing`, `revenue-configurator`), which `CORE_HOSTED`
-  matches by form. [Core: McpServersGoldFile.txt] The 264 Help and developer-guide
-  snapshots carry no MCP content. [Open: which of the three a fresh 264 scratch org is
-  offered, and which gate refuses the rest; settle by running `configure_mcp_servers` on a
-  fresh build and reading the NOT OFFERED line]
+  `<apiDomainName>_<serverName>`: `revenue_revenue_cloud` (domain `revenue` on 264,
+  `industries` on 262), `industries_revenue_cloud_billing`, `industries_revenue_configurator`.
+  [Core: RevCloudServer.java, RevCloudBillingMcpServer.java] A fresh 264 scratch org
+  rejects all three registered names with FUNCTIONALITY_NOT_ENABLED "This MCP server doesn't
+  exist or isn't available to your org" (the org-access gates, for example
+  `orgHasRevMCP` and `orgHasBillingMCP`), and a wrong name with "McpServerId is required".
+  [Measured: 2026-11-28, 264, fresh scratch org] The 264 Help and developer-guide snapshots
+  carry no MCP content. [Open: which org permission or preference opens `orgHasRevMCP` and
+  `orgHasBillingMCP`; settle by reading those checks in core and enabling it on a scratch org]
 - Pre-264 orgs: the `_preflight_custom` check refuses before any write, `dry_run`
   included, because the 68.0 class cannot exist there. Pass `-o custom_server False`
   to configure only the hosted servers.

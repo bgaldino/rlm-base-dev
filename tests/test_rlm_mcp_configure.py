@@ -84,16 +84,16 @@ class FakeTask(ConfigureMcpServers):
 
 
 def test_inactive_hosted_access_is_reactivated():
-    t = FakeTask(access=[{"Id": "A1", "DeveloperName": "industries_revenue_cloud", "Active": False}])
-    t._ensure_hosted([("industries_revenue_cloud", "revenue-cloud")])
+    t = FakeTask(access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud", "Active": False}])
+    t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")])
     assert t.updates == [("McpServerAccess", "A1", {"Active": True})], t.updates
     assert t.creates == []
 
 
 def test_active_hosted_access_is_skipped_and_missing_is_created():
-    t = FakeTask(access=[{"Id": "A1", "DeveloperName": "industries_revenue_cloud", "Active": True}])
+    t = FakeTask(access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud", "Active": True}])
     t._ensure_hosted(
-        [("industries_revenue_cloud", "revenue-cloud"), ("industries_revenue_cloud_billing", "rcb")]
+        [("revenue_revenue_cloud", "revenue-cloud"), ("industries_revenue_cloud_billing", "rcb")]
     )
     assert t.updates == []
     assert [c[1]["DeveloperName"] for c in t.creates] == ["industries_revenue_cloud_billing"]
@@ -352,7 +352,7 @@ def test_hosted_server_the_org_does_not_offer_is_reported_and_the_rest_continue(
               '"errorCode":"FIELD_INTEGRITY_EXCEPTION"}]')
     disabled = '[{"message":"This feature is not enabled","errorCode":"FUNCTIONALITY_NOT_ENABLED"}]'
     t = HttpTask(None)
-    replies = {"industries_revenue_cloud": _Resp(400, custom),
+    replies = {"revenue_revenue_cloud": _Resp(400, disabled),
                "industries_revenue_cloud_billing": _Resp(400, disabled),
                "industries_revenue_configurator": _Resp(201, '{"id": "NEW"}')}
     real_post = rlm_mcp.requests.post
@@ -366,9 +366,16 @@ def test_hosted_server_the_org_does_not_offer_is_reported_and_the_rest_continue(
     t._report()  # unavailable servers do not fail the build
 
 
+def test_unregistered_hosted_name_fails_rather_than_reading_as_unavailable():
+    custom = '[{"message":"McpServerId is required for custom server access records"}]'
+    t = HttpTask(_Resp(400, custom))
+    _with_requests(t, lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]))
+    assert t.unavailable == [] and len(t.failed) == 1
+
+
 def test_other_hosted_rejection_still_fails():
     t = HttpTask(_Resp(400, '[{"message":"INVALID_FIELD x","errorCode":"INVALID_FIELD"}]'))
-    _with_requests(t, lambda: t._ensure_hosted([("industries_revenue_cloud", "revenue-cloud")]))
+    _with_requests(t, lambda: t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")]))
     assert t.unavailable == [] and len(t.failed) == 1
 
 
@@ -394,9 +401,9 @@ def test_real_dry_run_create_and_delete_touch_nothing():
 
 
 def test_hosted_access_linked_to_a_custom_server_fails():
-    t = FakeTask(access=[{"Id": "A1", "DeveloperName": "industries_revenue_cloud",
+    t = FakeTask(access=[{"Id": "A1", "DeveloperName": "revenue_revenue_cloud",
                           "McpServerId": "SRV9", "Active": True}])
-    t._ensure_hosted([("industries_revenue_cloud", "revenue-cloud")])
+    t._ensure_hosted([("revenue_revenue_cloud", "revenue-cloud")])
     assert len(t.failed) == 1 and "SRV9" in t.failed[0], t.failed
     assert t.creates == [] and t.updates == []
 

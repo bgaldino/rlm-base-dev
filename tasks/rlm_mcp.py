@@ -51,10 +51,14 @@ except ImportError:  # pragma: no cover - offline import path
     CommandException = Exception
 
 
-# Hosted servers the Revenue Cloud MCP path needs. DeveloperName is the
-# namespaced platform form; MasterLabel is what Setup shows.
+# Hosted servers the Revenue Cloud MCP path needs. DeveloperName is the registered
+# standard-server name, `<apiDomainName>_<serverName>` with `-` as `_`. revenue-cloud
+# registers under domain "revenue" on 264 ("industries" on 262); the other two stay on
+# "industries". An unregistered name is read as a custom server and fails with
+# "McpServerId is required". [Core: RevCloudServer.java, RevCloudBillingMcpServer.java]
+# MasterLabel is what Setup shows.
 CORE_HOSTED: Tuple[Tuple[str, str], ...] = (
-    ("industries_revenue_cloud", "revenue-cloud"),
+    ("revenue_revenue_cloud", "revenue-cloud"),
     ("industries_revenue_cloud_billing", "revenue-cloud-billing"),
     ("industries_revenue_configurator", "revenue-configurator"),
 )
@@ -70,12 +74,11 @@ PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
 # From the Tooling API rejection `No "<id>" identifier found for source "CONNECT"`:
 # the org's Connect catalog has no such identifier. (A bad operation on a known
 # identifier reads "found for identifier", so it stays a failure.)
-# Rejections that say a hosted server is not offered to this org, as opposed to a
-# request fault: the platform treats a name that is not a registered standard server
-# as a custom server (which needs McpServerId), and refuses a registered one the org
-# is not entitled to. [Core: McpServerAccessFunctions, McpServiceImpl]
+# Rejections that say a registered hosted server is not offered to this org. A name the
+# platform does not register is NOT here: it reads as a custom server ("McpServerId is
+# required"), which means CORE_HOSTED is wrong and must fail. [Core: McpServerAccessFunctions,
+# McpServiceImpl] [Measured: 2026-11-28, 264, fresh scratch org]
 HOSTED_UNAVAILABLE_MARKS: Tuple[str, ...] = (
-    "McpServerId is required for custom server access",
     "FUNCTIONALITY_NOT_ENABLED",
     "FUNCTIONALITY_DISABLED",
     "isn't available to your org",
