@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-26",
+    "verifiedOn": "2026-11-28",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -10,11 +10,13 @@
     "QuotLineItmUsageRsrcPlcy": {
       "domain": "Transaction Management",
       "fields": {
-        "DrawdownOrder": {},
+        "DrawdownOrder": {
+          "type": "picklist"
+        },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -37,7 +39,7 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The quote line item associated with the usage product. This field is a relationship field.",
           "relationshipName": "QuoteLineItem",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "QuoteLineItem",
           "type": "reference"
         },
@@ -93,20 +95,20 @@
           "type": "string"
         },
         "AdjustmentType": {
-          "properties": "Filter, Group, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
           "description": "The type of rate adjustment. Valid values are: • Amount—Adjusts rate by using a specific amount. • Override—Adjusts rate by using the override rate. • Percentage—Adjusts rate by using a percentage.",
-          "type": "double"
+          "type": "picklist"
         },
         "AdjustmentValue": {
-          "properties": "Filter, Sort",
+          "properties": "Create, Filter, Sort, Update",
           "description": "The value of the adjustment.",
           "type": "double"
         },
         "AssetRateCardEntryId": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The ID of the parent asset rate card entry record associated with the asset rate adjustment. This field is a relationship field.",
           "relationshipName": "AssetRateCardEntry",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "AssetRateCardEntry",
           "type": "reference"
         },
@@ -132,7 +134,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last accessed this record indirectly, for example, through a list view or related record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -147,7 +149,7 @@
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "ISO code of the currency. Use only one of the valid alphabetic, three-letter currency ISO codes defined by the ISO 4217 standard, such as USD, GBP, or JPY. Must be unique within your organization. Label is Currency ISO Code. The default value is USD. See Supported Currencies (ICU) for a list of currency codes Salesforce supports. This field is available in Revenue Cloud in API version 66.0 and later.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "QuoteId": {
           "properties": "Create, Filter, Group, Sort",
@@ -167,7 +169,8 @@
         },
         "Subtype": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
-          "description": "The subtype of the action on the quote line item. Valid values are: • DowngradeFrom—Available in API version 66.0 and later."
+          "description": "The subtype of the action on the quote line item. Valid values are: • DowngradeFrom—Available in API version 66.0 and later.",
+          "type": "picklist"
         },
         "Type": {
           "description": "Type",
@@ -216,7 +219,8 @@
           "description": "Quote Line Item ID",
           "type": "reference",
           "refersTo": "QuoteLineItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuoteLineItem"
         },
         "IsPriceImpacting": {
           "description": "Is Price Impacting",
@@ -240,30 +244,30 @@
         "AssetRelationshipNumber": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "An auto-generated number identifying the asset relationship.",
-          "type": "picklist"
+          "type": "string"
         },
         "AssetRole": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Describes the position of the main asset relative to the other assets in the relationship. This field is available in API version 58.0 and later. This field is available in orgs with Revenue Cloud. Possible values are: • Add-on—The main asset is an add-on. • Bundle—The main asset is the bundle parent. • Set—The asset is the main asset in the set.",
           "type": "picklist"
         },
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Three-letter ISO 4217 currency code associated with the asset. The default value is USD. Field Name",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "FromDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date when the new asset was installed.",
-          "type": "string"
+          "type": "datetime"
         },
         "GroupingKey": {
-          "properties": "Filter, Group, idLookup, Nillable, Sort",
+          "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
           "description": "Read-only field used to indicate the bundle that an asset belongs to. For example, if two assets have the same GroupingKey value, then it means that the assets are bundled together. This field is available in API v.60.0 and later. This field is available in orgs with Revenue Cloud.",
           "type": "string"
         },
         "ProductRelationshipTypeId": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The unique identifier of the record that describes the relationship between the main and associated assets. This field is available in API version 58.0 and later. This field is available in orgs with Revenue Cloud. This field is a relationship field.",
           "relationshipName": "ProductRelationshipType",
           "relationshipType": "Lookup",
@@ -287,17 +291,17 @@
           "type": "reference"
         },
         "RelatedAssetPricing": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Specifies whether the price of the related asset is included in the bundle price. Valid values are: • IncludedInBundlePrice • NotIncludedInBundlePrice This field is available in API version 59.0 and later in Revenue Cloud.",
           "type": "picklist"
         },
         "RelatedAssetQtyScaleMethod": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Specifies how the quantity of the related asset changes relative to the quantity of the parent asset. Valid values are: Field Name • Constant • Proportional This field is available in API version 59.0 and later in Revenue Cloud.",
           "type": "picklist"
         },
         "RelatedAssetRole": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Describes the position of the associated asset relative to other assets in the relationship. This field is available in API version 58.0 and later. This field is available in orgs with Revenue Cloud. Valid values are: • Add-on—The main asset is an add-on. • Bundle—The main asset is the bundle parent. • Set—The asset is the main asset in the set. • Simple—The asset is purchased individually and isn’t associated with variations. • Variation Parent——The main asset is the variation parent.",
           "type": "picklist"
         },
@@ -310,7 +314,8 @@
           "description": "Product Related Component ID",
           "type": "reference",
           "refersTo": "ProductRelatedComponent",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ProductRelatedComponent"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -343,17 +348,17 @@
         "ClassOfService": {
           "properties": "Create, Nillable, Update",
           "description": "Description of the delivery method.",
-          "type": "boolean"
+          "type": "picklist"
         },
         "IsActive": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Assign new delivery groups to active delivery methods.",
-          "type": "dateTime"
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -369,13 +374,15 @@
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "The user who owns an order delivery method record.",
           "type": "reference",
-          "refersTo": "Group, User"
+          "refersTo": "Group, User",
+          "relationshipName": "Owner"
         },
         "ProductId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Optional. This product represents a delivery charge order product for a delivery using this delivery method. For example, you could create a product that represents an overnight express charge and assign it to an overnight express delivery method.",
           "type": "reference",
-          "refersTo": "Product2"
+          "refersTo": "Product2",
+          "relationshipName": "Product"
         },
         "ReferenceNumber": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -386,7 +393,8 @@
           "description": "Shipping Carrier Method ID",
           "type": "reference",
           "refersTo": "ShippingCarrierMethod",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ShippingCarrierMethod"
         },
         "Description": {
           "description": "Description",
@@ -406,12 +414,12 @@
         "IsChosenRate": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether this rate is the chosen rate for the associated binding target and usage resource (true) or not (false). The default value is false. Available in API version 64.0 and later.",
-          "type": "string"
+          "type": "boolean"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "An auto-generated number assigned to the quote line rate card entry record.",
-          "type": "double"
+          "type": "string"
         },
         "NegotiatedRate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -422,13 +430,14 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The quote line item that the quote line rate card entry belongs to. This field is a relationship field.",
           "relationshipName": "QuoteLineItem",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "QuoteLineItem",
           "type": "reference"
         },
         "RateCardEntryId": {
           "type": "reference",
-          "refersTo": "RateCardEntry"
+          "refersTo": "RateCardEntry",
+          "relationshipName": "RateCardEntry"
         },
         "RateCardId": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -447,7 +456,8 @@
         "UsageResourceId": {
           "properties": "Filter, Group, Nillable, Sort",
           "type": "reference",
-          "refersTo": "UsageResource"
+          "refersTo": "UsageResource",
+          "relationshipName": "UsageResource"
         }
       },
       "domainShort": "Transactions",
@@ -464,17 +474,17 @@
         "IsExcluded": {
           "properties": "Defaulted on create, Filter, Group, Sort",
           "description": "Whether this asset downtime period is excluded from the calculation of accumulated downtime and accumulated unplanned downtime, and therefore not included in availability and reliability calculations.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, this record might only have been referenced (LastReferencedDate) and not viewed.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "StartTime": {
           "properties": "Create, Filter, Sort, Update",
@@ -530,7 +540,7 @@
         "ToDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date when the modified asset is uninstalled.",
-          "type": "dateTime"
+          "type": "datetime"
         }
       },
       "domainShort": "Transactions",
@@ -541,7 +551,8 @@
       "fields": {
         "DrawdownOrder": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
-          "description": "Specifies the order that's used to debit consumption of entitlements related to the usage resource from the usage entitlement bucket. Valid values are: • ExpiringFirst • GrantedFirst"
+          "description": "Specifies the order that's used to debit consumption of entitlements related to the usage resource from the usage entitlement bucket. Valid values are: • ExpiringFirst • GrantedFirst",
+          "type": "picklist"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -552,7 +563,7 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The order item associated with the usage product. This field is a relationship field.",
           "relationshipName": "OrderItem",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "OrderItem",
           "type": "reference"
         },
@@ -580,19 +591,22 @@
         "UsageCommitmentPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
-          "refersTo": "UsageCommitmentPolicy"
+          "refersTo": "UsageCommitmentPolicy",
+          "relationshipName": "UsageCommitmentPolicy"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         },
         "UsageOveragePolicyId": {
           "description": "Usage Overage Policy ID",
           "type": "reference",
           "refersTo": "UsageOveragePolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageOveragePolicy"
         }
       },
       "pages": [
@@ -608,27 +622,27 @@
         "Discount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The optional discount percentage, specified by the sales representative at the group level. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "percent"
         },
         "DiscountAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Specifies the fixed amount discount to apply to the quote line item.",
-          "type": "date"
+          "type": "currency"
         },
         "EndDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The end date of the group. If the IsRamped field is set to true, Transaction Management sets this date as the end date of all the line items in the group that have the Term-Defined product selling model. Available in API version 65.0 and later.",
-          "type": "boolean"
+          "type": "date"
         },
         "IsRamped": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the group is a group ramp segment, which is a period in a group ramp schedule with specific products, quantities, and discounts. You can use this field from Revenue Cloud only when the Ramp Deals for Groups in Quotes and Orders setting is turned on. The default value is false. Available in API version 65.0 and later. 1263 Transaction Management Fields on Quote Line Group Transaction Management",
-          "type": "percent"
+          "type": "boolean"
         },
         "Margin": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The optional margin percentage, specified by the sales representative at the line item level. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "percent"
         },
         "MarginAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -638,27 +652,28 @@
         "ParentOrderItemGroupId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
-          "refersTo": "OrderItemGroup"
+          "refersTo": "OrderItemGroup",
+          "relationshipName": "ParentOrderItemGroup"
         },
         "SegmentType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The duration type of the segment. You can use this field from Revenue Cloud only when the Ramp Deals for Groups in Quotes and Orders setting is turned on. Valid values are: • Custom • Yearly Available in API version 65.0 and later. 1264 Transaction Management Fields on Quote Line Group Transaction Management",
-          "type": "date"
+          "type": "picklist"
         },
         "StartDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The start date of the group. If the IsRamped field is set to true, Transaction Management sets this date as the start date of all the line items in the group. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "date"
         },
         "SummaryTotalAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The aggregated total amount of nested group lines before any discounts are applied. Available in API version 65.0 and later.",
-          "type": "percent"
+          "type": "currency"
         },
         "TotalAdjustment": {
           "properties": "Filter, Nillable, Sort",
           "description": "The total discount percentage applied at the line item level. This percentage is calculated by using the formula: (Total Line Amount - Net Total Price) / Total Line Amount. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "percent"
         },
         "TotalAdjustmentAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -668,12 +683,12 @@
         "TotalCost": {
           "properties": "Filter, Nillable, Sort",
           "description": "The total cost of all products sold in the order, calculated by multiplying the quantity by the unit cost. Available in API version 65.0 and later.",
-          "type": "percent"
+          "type": "currency"
         },
         "TotalMargin": {
           "properties": "Filter, Nillable, Sort",
           "description": "The summary margin percentage at the line item level. This percentage is calculated by using the formula: (Summary Subtotal - Total Cost) / Summary Subtotal. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "percent"
         },
         "TotalMarginAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -684,7 +699,8 @@
           "description": "Order ID",
           "type": "reference",
           "refersTo": "Order",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Order"
         },
         "Name": {
           "description": "Order Product Group Name",
@@ -732,13 +748,15 @@
           "description": "Attribute Picklist Value ID",
           "type": "reference",
           "refersTo": "AttributePicklistValue",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "AttributePicklistValue"
         },
         "OrderItemId": {
           "description": "Order Product ID",
           "type": "reference",
           "refersTo": "OrderItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OrderItem"
         },
         "ExternalId": {
           "description": "External ID",
@@ -780,14 +798,14 @@
           "type": "reference"
         },
         "EndDate": {
-          "properties": "Create, Filter, Sort, Update",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The end date and time of the relationship between contract and asset.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last accessed this record, a record related to this record, or a list view. The associated UI label is Last Modified Date.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -797,12 +815,12 @@
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "The auto-generated number assigned to AssetContractRelationship. (Read Only)",
-          "type": "dateTime"
+          "type": "string"
         },
         "StartDate": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The start date and time of the relationship between contract and asset.",
-          "type": "dateTime"
+          "type": "datetime"
         }
       },
       "pages": [
@@ -828,7 +846,7 @@
         "LowerBound": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The minimum quantity for the adjustment to be applicable.",
-          "type": "string"
+          "type": "double"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -837,7 +855,8 @@
         },
         "OrderItemRateCardEntryId": {
           "type": "reference",
-          "refersTo": "OrderItemRateCardEntry"
+          "refersTo": "OrderItemRateCardEntry",
+          "relationshipName": "OrderItemRateCardEntry"
         },
         "UpperBound": {
           "description": "Upper Bound",
@@ -856,12 +875,13 @@
       "fields": {
         "AssetId": {
           "type": "reference",
-          "refersTo": "Asset"
+          "refersTo": "Asset",
+          "relationshipName": "Asset"
         },
         "Name": {
           "description": "An auto-generated number assigned to the asset rate card entry. Read-only.",
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
-          "type": "double"
+          "type": "string"
         },
         "BindingObjectFormula": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -869,34 +889,34 @@
           "type": "string"
         },
         "BindingObjectId": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the binding object associated with the asset rate card entry. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "BindingObject",
           "refersTo": "Asset",
           "type": "reference"
         },
         "BindingObjectRateOrder": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The order that determines the applicable binding object rate when multiple rates are defined for an Anchor binding object within a effective period. Available in API version 65.0 and later.",
-          "type": "picklist"
+          "type": "double"
         },
         "CurrencyIsoCode": {
-          "properties": "Defaulted on create, Filter, Group, Restricted picklist, Sort",
+          "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The ID of the binding object associated with the asset rate card entry. Possible values are: • AED - UAE Dirham • AUD - Australian Dollar • BRL - Brazilian Real • CAD - Canadian Dollar • EUR - Euro • GBP - British Pound • INR - Indian Rupee • JPY - Japanese Yen • SEK - Swedish Krona • USD - U.S. Dollar The default value is USD. Available in API version 65.0 and later.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "EndDate": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date when the rate card's time period becomes inactive. The rate card becomes inactive at 11:59:00 PM on the end date.",
-          "type": "string"
+          "type": "datetime"
         },
         "NegotiatedRate": {
-          "properties": "Filter, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The base negotiated rate used to charge overage consumption.",
           "type": "double"
         },
         "RateCardEntryId": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the rate card entry record containing the catalog rates that's associated with the asset rate card entry. This field is a relationship field.",
           "relationshipName": "RateCardEntry",
           "refersTo": "RateCardEntry",
@@ -917,14 +937,15 @@
           "type": "reference"
         },
         "StartDate": {
-          "properties": "Filter, Sort",
-          "type": "dateTime"
+          "properties": "Create, Filter, Sort, Update",
+          "type": "datetime"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         }
       },
       "pages": [
@@ -940,37 +961,37 @@
         "BillingReference": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "Reference to the original order item for which this amend or cancel record is created.",
-          "type": "dateTime"
+          "type": "string"
         },
         "EffectiveFrom": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when the transaction becomes effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when the transaction ends.",
-          "type": "int"
+          "type": "datetime"
         },
         "LineNumber": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The line number of the detail record.",
-          "type": "string"
+          "type": "int"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "The name of the record.",
-          "type": "currency"
+          "type": "string"
         },
         "NetUnitPrice": {
           "properties": "Filter, Sort",
           "description": "The unit price of the item that's calculated after applying any discounts and before tax calculation.",
-          "type": "string"
+          "type": "currency"
         },
         "PriceWaterfallIdentifier": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The price waterfall identifier generated by Salesforce Pricing that's associated with the pricing of the detail record.",
-          "type": "double"
+          "type": "string"
         },
         "Quantity": {
           "properties": "Filter, Sort",
@@ -988,7 +1009,7 @@
         "ReferenceDate": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The reference date of the item. For example, the start date of the subscription that's associated with the detail record.",
-          "type": "dateTime"
+          "type": "date"
         },
         "UnitPrice": {
           "description": "Sales Price",
@@ -1020,22 +1041,22 @@
         "GrantQuantity": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The granted or negotiated quantity of a usage resource associated with the usage product.",
-          "type": "picklist"
+          "type": "double"
         },
         "GrantType": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
           "description": "Specifies the type of model that defines how the usage resource is consumed. Valid values are: • Commit • Grant The default value is Grant.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "The auto-generated identifier for the quote line item usage resource grant record. For example, QLIURG-00004 or QLIURG-4567.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Name": {
           "type": "string"
@@ -1044,7 +1065,7 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The quote line item associated with the usage product. This field is a relationship field.",
           "relationshipName": "QuoteLineItem",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "QuoteLineItem",
           "type": "reference"
         },
@@ -1132,22 +1153,22 @@
           "description": "Specifies the order that's used to debit consumption of entitlements related to the usage resource from the usage entitlement bucket. Valid values are: • ExpiringFirst • GrantedFirst"
         },
         "GrantedLast": {
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveEndDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time until when the policy remains effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveStartDate": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the policy becomes effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when the asset warranty term was last modified. Its label in the user interface is Last Modified Date.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1223,7 +1244,7 @@
         "LaborCovered": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The date on which cover for labor ends.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "PartsCovered": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -1233,7 +1254,7 @@
         "PartsCoveredEndDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The date on which cover for parts ends.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Pricebook2Id": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1270,17 +1291,17 @@
         "IsExcluded": {
           "properties": "Defaulted on create, Filter, Group, Sort",
           "description": "Whether this asset downtime period is excluded from the calculation of accumulated downtime and accumulated unplanned downtime, and therefore not included in availability and reliability calculations.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, this record might only have been referenced (LastReferencedDate) and not viewed.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "StartTime": {
           "properties": "Create, Filter, Sort, Update",
@@ -1383,28 +1404,32 @@
       "domain": "Transaction Management",
       "fields": {
         "AssetId": {
-          "properties": "Create, Filter, Group, Sort",
+          "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the asset this warranty term applies to.",
           "type": "reference",
-          "refersTo": "Asset"
+          "refersTo": "Asset",
+          "relationshipName": "Asset"
         },
         "ConnectedAppId": {
           "description": "Connected App ID",
           "type": "reference",
           "refersTo": "ConnectedApplication",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ConnectedApp"
         },
         "UserId": {
           "description": "User ID",
           "type": "reference",
           "refersTo": "User",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "User"
         },
         "ExternalClientApplicationId": {
           "description": "External Client Application ID",
           "type": "reference",
           "refersTo": "ExternalClientApplication",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ExternalClientApplication"
         },
         "ReplayId": {
           "description": "Replay ID",
@@ -1472,11 +1497,12 @@
         },
         "OldValue": {
           "properties": "Nillable, Sort",
-          "description": "Latest value of the field before it was changed. OrderDeliveryMethod Shows the customizations and options that a buyer selected for their delivery method. This object is available in API version 48.0 and later. Supported Calls create(), delete(), describeLayout(), describeSObjects(), getDeleted(), getUpdated(), query(), retrieve(), search(), undelete(), update(), upsert()"
+          "description": "Latest value of the field before it was changed. OrderDeliveryMethod Shows the customizations and options that a buyer selected for their delivery method. This object is available in API version 48.0 and later. Supported Calls create(), delete(), describeLayout(), describeSObjects(), getDeleted(), getUpdated(), query(), retrieve(), search(), undelete(), update(), upsert()",
+          "type": "anyType"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Field": {
           "description": "Changed Field",
@@ -1492,7 +1518,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last accessed this record indirectly, for example, through a list view or related record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1500,14 +1526,14 @@
           "type": "string"
         },
         "Name": {
-          "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
+          "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
           "description": "The name of the sales transaction type. QuoteAction Indicates the type of sales transaction that’s being quoted; for example, a renewal sale. This object is available in API version 59.0 and later. If a quote doesn't have a quote action, Salesforce treats it as a quote of the Add type. When such a quote is used to create an order, Salesforce automatically creates an order action of the Add type.",
           "type": "string"
         },
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "ISO code of the currency. Use only one of the valid alphabetic, three-letter currency ISO codes defined by the ISO 4217 standard, such as USD, GBP, or JPY. Must be unique within your organization. Label is Currency ISO Code. The default value is USD. See Supported Currencies (ICU) for a list of currency codes Salesforce supports. This field is available in Revenue Cloud in API version 66.0 and later.",
-          "type": "dateTime"
+          "type": "picklist"
         }
       },
       "domainShort": "Transactions",
@@ -1517,29 +1543,29 @@
       "domain": "Transaction Management",
       "fields": {
         "BillingReference": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "Reference to the original order item for which this amend or cancel record is created.",
-          "type": "dateTime"
+          "type": "string"
         },
         "EffectiveFrom": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when the transaction becomes effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when the transaction ends.",
-          "type": "int"
+          "type": "datetime"
         },
         "LineNumber": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The line number of the detail record.",
-          "type": "string"
+          "type": "int"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "The name of the record.",
-          "type": "currency"
+          "type": "string"
         },
         "NetUnitPrice": {
           "properties": "Filter, Sort",
@@ -1557,17 +1583,17 @@
         "PriceWaterfallIdentifier": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The price waterfall identifier generated by Salesforce Pricing that's associated with the pricing of the detail record.",
-          "type": "double"
+          "type": "string"
         },
         "Quantity": {
           "properties": "Filter, Sort",
           "description": "The quantity specified for the item in the detail record.",
-          "type": "date"
+          "type": "double"
         },
         "ReferenceDate": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The reference date of the item. For example, the start date of the subscription that's associated with the detail record.",
-          "type": "dateTime"
+          "type": "date"
         },
         "UnitPrice": {
           "description": "Unit Price",
@@ -1609,7 +1635,7 @@
         "LowerBound": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The minimum quantity for the adjustment to be applicable.",
-          "type": "string"
+          "type": "double"
         },
         "Name": {
           "type": "string"
@@ -1618,7 +1644,8 @@
           "description": "Quote Line Rate Card Entry ID",
           "type": "reference",
           "refersTo": "QuoteLineRateCardEntry",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuoteLineRateCardEntry"
         },
         "UpperBound": {
           "description": "Upper Bound",
@@ -1632,15 +1659,15 @@
       "domain": "Transaction Management",
       "fields": {
         "AssetStatePeriodId": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The asset state period that's associated with the asset attribute. This field is a relationship field.",
           "relationshipName": "AssetStatePeriod",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "AssetStatePeriod",
           "type": "reference"
         },
         "AttributeDefinitionId": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort, Update",
           "description": "The attribute definition that's associated with the asset state period attribute. This field is a relationship field.",
           "relationshipName": "AttributeDefinition",
           "relationshipType": "Lookup",
@@ -1653,15 +1680,16 @@
           "type": "string"
         },
         "AttributePicklistValueId": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The value specified in the picklist type field that corresponds to the attribute in the AttributePicklistValue object. This field is a relationship field.",
           "relationshipName": "AttributePicklistValue",
           "type": "reference",
           "refersTo": "AttributePicklistValue"
         },
         "AttributeValue": {
-          "properties": "Filter, Group, Nillable, Sort",
-          "description": "The value of the asset state period attribute. For example, a shirt can have the value of blue, which indicates the shirt's color, or it can have the value of small, which indicates the shirt's size. You can use this field to filter records only if the DataType value in the related AttributeDefinitionId record is Text. If the DataType value is Picklist, use the value in the AttributePicklistValueId field for filtering. You can’t use this field to filter records if the DataType value is Checkbox, Currency, Date, Datetime, Multipicklist, Number, or Percent. Usage This object doesn’t support custom fields, validation rules, or triggers. In SOQL queries, you can filter records by using Id and AttributeDefinition. You can’t use AttributeValue in the WHERE clause. AssetTag Associates a word or short phrase with an Asset. Supported Calls create(), delete(), describeSObjects(), query(), retrieve()"
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
+          "description": "The value of the asset state period attribute. For example, a shirt can have the value of blue, which indicates the shirt's color, or it can have the value of small, which indicates the shirt's size. You can use this field to filter records only if the DataType value in the related AttributeDefinitionId record is Text. If the DataType value is Picklist, use the value in the AttributePicklistValueId field for filtering. You can’t use this field to filter records if the DataType value is Checkbox, Currency, Date, Datetime, Multipicklist, Number, or Percent. Usage This object doesn’t support custom fields, validation rules, or triggers. In SOQL queries, you can filter records by using Id and AttributeDefinition. You can’t use AttributeValue in the WHERE clause. AssetTag Associates a word or short phrase with an Asset. Supported Calls create(), delete(), describeSObjects(), query(), retrieve()",
+          "type": "string"
         },
         "ExternalId": {
           "description": "External ID",
@@ -1677,7 +1705,7 @@
         "GrantQuantity": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The granted or negotiated quantity of a usage resource associated with the usage product.",
-          "type": "picklist"
+          "type": "double"
         },
         "GrantType": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
@@ -1693,7 +1721,7 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The order item associated with the usage product. This field is a relationship field.",
           "relationshipName": "OrderItem",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "OrderItem",
           "type": "reference"
         },
@@ -1729,7 +1757,8 @@
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The usage resource associated with the usage product that's added in the order item.",
           "type": "reference",
-          "refersTo": "UsageResource"
+          "refersTo": "UsageResource",
+          "relationshipName": "UsageResource"
         },
         "ValidityPeriodTerm": {
           "description": "Validity Period Term",
@@ -1752,18 +1781,19 @@
       "fields": {
         "AdjustmentValue": {
           "properties": "Create, Filter, Nillable, Sort",
-          "description": "The value of the price adjustment that was applied to the asset."
+          "description": "The value of the price adjustment that was applied to the asset.",
+          "type": "double"
         },
         "AppliedPriceAdjustmentDate": {
-          "properties": "Create, Filter, Sort",
+          "properties": "Filter, Sort",
           "description": "The date and time on which the price adjustment was applied to the asset.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "AssetActionSourceId": {
-          "properties": "Create, Filter, Group, Sort",
+          "properties": "Filter, Group, Sort",
           "description": "The ID of the asset action source related to the asset for which the price adjustment was applied. This field is a relationship field.",
           "relationshipName": "AssetActionSource",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "AssetActionSource",
           "type": "reference"
         },
@@ -1777,28 +1807,29 @@
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "The auto-generated number assigned to AssetContractRelationship. (Read Only)",
-          "type": "dateTime"
+          "type": "string"
         },
         "PriceAdjustmentCauseId": {
-          "properties": "Create, Filter, Group, Sort",
+          "properties": "Filter, Group, Sort",
           "description": "The ID of the record that caused the price adjustment. This field is a polymorphic relationship field.",
           "relationshipName": "PriceAdjustmentCause",
           "refersTo": "Promotion",
           "type": "reference"
         },
         "PriceAdjustmentSource": {
-          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
+          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
           "description": "Specifies the source of price adjustment. Possible values are: • Discretionary—Reserved for future use. • Promotion • Rule—Reserved for future use. • System—Reserved for future use.",
-          "type": "int"
+          "type": "picklist"
         },
         "PrioritySequence": {
-          "properties": "Create, Filter, Group, Nillable, Sort",
-          "description": "The priority sequence of the applied price adjustment. AssetContractRelationship Represents a relationship between an asset and a contract. This object is available in API version 60.0 and later. Supported Calls create(), delete(), describeLayout(), describeSObjects(), getDeleted(), getUpdated(), query(), retrieve(), update(), upsert()"
+          "properties": "Filter, Group, Nillable, Sort",
+          "description": "The priority sequence of the applied price adjustment. AssetContractRelationship Represents a relationship between an asset and a contract. This object is available in API version 60.0 and later. Supported Calls create(), delete(), describeLayout(), describeSObjects(), getDeleted(), getUpdated(), query(), retrieve(), update(), upsert()",
+          "type": "int"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last accessed this record, a record related to this record, or a list view. The associated UI label is Last Modified Date.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1823,17 +1854,17 @@
         "AdjustmentDistributionLogic": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Specifies how the overall discount amount distributes among all the order line items that have prices associated with them. The amount distributed is either the value specified in the AppliedDiscountAmount field or the difference between the values in the calculated TotalAmount and the user-specified TotalAmountOverride fields. Valid values are: • Equal—Distributes the discount amount equally among all the order items. • Proportionate—Distributes the discount amount in proportion to the ListPriceTotal values of the order items. Available in API version 65.0 and later.",
-          "type": "percent"
+          "type": "picklist"
         },
         "AppliedDiscount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The discount amount that’s distributed among all the order items that have prices associated with them. This amount is distributed based on the logic specified in the AdjustmentDistributionLogic field. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "percent"
         },
         "AppliedDiscountAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The percent discount applied to each order item. Available in API version 65.0 and later.",
-          "type": "picklist"
+          "type": "currency"
         },
         "CalculationStatus": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -1848,7 +1879,7 @@
         "LastPricedDate": {
           "description": "The date when the order price was last calculated. Available in API version 60.0 and later.",
           "properties": "Filter, Nillable, Sort",
-          "type": "picklist"
+          "type": "datetime"
         },
         "OrchestrationSbmsStatus": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -1884,16 +1915,17 @@
           "type": "picklist"
         },
         "ValidationResult": {
-          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update"
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
+          "type": "picklist"
         },
         "Status": {
-          "properties": "Create, Filter, Group, Nillable, Sort, Update",
+          "properties": "Create, Filter, Group, Sort, Update",
           "description": "The status of the order item. Available in API version 60.0 and later.",
-          "type": "int"
+          "type": "picklist"
         },
         "EndDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
-          "type": "dateTime"
+          "type": "date"
         },
         "TotalAdjustmentAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -1904,91 +1936,106 @@
           "description": "Contract ID",
           "type": "reference",
           "refersTo": "Contract",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Contract"
         },
         "AccountId": {
           "description": "Account ID",
           "type": "reference",
           "refersTo": "Account",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Account"
         },
         "Pricebook2Id": {
           "description": "Price Book ID",
           "type": "reference",
           "refersTo": "Pricebook2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Pricebook2"
         },
         "OriginalOrderId": {
           "description": "Order ID",
           "type": "reference",
           "refersTo": "Order",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OriginalOrder"
         },
         "QuoteId": {
           "description": "Quote ID",
           "type": "reference",
           "refersTo": "Quote",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Quote"
         },
         "CustomerAuthorizedById": {
           "description": "Customer Authorized By ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CustomerAuthorizedBy"
         },
         "CompanyAuthorizedById": {
           "description": "Company Authorized By ID",
           "type": "reference",
           "refersTo": "User",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CompanyAuthorizedBy"
         },
         "BillToContactId": {
           "description": "Bill To Contact ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "BillToContact"
         },
         "ShipToContactId": {
           "description": "Ship To Contact ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ShipToContact"
         },
         "ActivatedById": {
           "description": "Activated By ID",
           "type": "reference",
           "refersTo": "User",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ActivatedBy"
         },
         "LegalEntityId": {
           "description": "Legal Entity ID",
           "type": "reference",
           "refersTo": "LegalEntity",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "LegalEntity"
         },
         "RelatedOrderId": {
           "description": "Order ID",
           "type": "reference",
           "refersTo": "Order",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RelatedOrder"
         },
         "SalesChannelId": {
           "description": "Sales Channel ID",
           "type": "reference",
           "refersTo": "SalesChannel",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "SalesChannel"
         },
         "PaymentTermId": {
           "description": "Payment Term ID",
           "type": "reference",
           "refersTo": "PaymentTerm",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PaymentTerm"
         },
         "FulfillmentPlanId": {
           "description": "Fulfillment Plan ID",
           "type": "reference",
           "refersTo": "FulfillmentPlan",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "FulfillmentPlan"
         },
         "EffectiveDate": {
           "description": "Order Start Date",
@@ -2209,7 +2256,7 @@
         "Address": {
           "properties": "Filter, Nillable",
           "description": "Represents the physical address or geolocation of the asset.",
-          "type": "int"
+          "type": "address"
         },
         "AssetLevel": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -2253,11 +2300,12 @@
         "City": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The city detail for the address.",
-          "type": "picklist"
+          "type": "string"
         },
         "ConsequenceOfFailure": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
-          "description": "The business impact associated with the asset’s failure. Using this field, you can address the asset’s health and take action using Flows. To enable this field, use Object Manager to update the field availability. Make sure that the field is visible for field-level security and for page layout. To learn more, see What Determines Field Access. The picklist values aren’t predefined in orgs created before Winter ’22 that aren’t Field Service enabled. This field is available in API version 53.0 and later. Possible values are: • Insignificant • Minor • Moderate • Major"
+          "description": "The business impact associated with the asset’s failure. Using this field, you can address the asset’s health and take action using Flows. To enable this field, use Object Manager to update the field availability. Make sure that the field is visible for field-level security and for page layout. To learn more, see What Determines Field Access. The picklist values aren’t predefined in orgs created before Winter ’22 that aren’t Field Service enabled. This field is available in API version 53.0 and later. Possible values are: • Insignificant • Minor • Moderate • Major",
+          "type": "picklist"
         },
         "ContactId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -2270,32 +2318,32 @@
         "Country": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The country detail for the address.",
-          "type": "picklist"
+          "type": "string"
         },
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Three-letter ISO 4217 currency code associated with the invoice. The default value is USD. This field is available in API version 55.0 and later. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
-          "type": "currency"
+          "type": "picklist"
         },
         "CurrentAmount": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Reserved for future use. This field is available in API version 50.0 and later. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
-          "type": "dateTime"
-        },
-        "CurrentLifecycleEndDate": {
-          "properties": "Filter, Nillable, Sort",
-          "description": "Represents the end of the period shown as current. System-populated field inherited from the end date of the current asset state period. If that field is empty, as with an evergreen subscription, the Current Lifecycle End Date field is also empty. This field is available in API version 50.0 and later. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
           "type": "currency"
         },
+        "CurrentLifecycleEndDate": {
+          "properties": "Create, Filter, Nillable, Sort, Update",
+          "description": "Represents the end of the period shown as current. System-populated field inherited from the end date of the current asset state period. If that field is empty, as with an evergreen subscription, the Current Lifecycle End Date field is also empty. This field is available in API version 50.0 and later. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
+          "type": "datetime"
+        },
         "CurrentMrr": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The asset’s monthly recurring revenue during the current asset state period. System-populated field inherited from the monthly recurring revenue on the current asset state period. If no asset state period is current, the value is 0. Label is Current Monthly Recurring Revenue. This field is available in API version 50.0 and later. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
-          "type": "double"
+          "type": "currency"
         },
         "CurrentQuantity": {
           "properties": "Create, Nillable, Update",
           "description": "Description of the asset.",
-          "type": "picklist"
+          "type": "double"
         },
         "DigitalAssetStatus": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -2305,22 +2353,22 @@
         "ExternalIdentifier": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the matching record in an external system. This field is available in API version 49.0 and later.",
-          "type": "picklist"
+          "type": "string"
         },
         "GeocodeAccuracy": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Accuracy level of the geocode for the address.",
-          "type": "boolean"
+          "type": "picklist"
         },
         "HasLifecycleManagement": {
-          "properties": "Defaulted on create, Filter, Group, Sort",
+          "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "True if this asset is a lifecycle-managed asset, otherwise false. You can’t switch an asset to a lifecycle-managed asset or the reverse. This field is system populated. The default value is false. This field is available in API version 50.0 and later. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
-          "type": "date"
+          "type": "boolean"
         },
         "InstallDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Date when the asset was installed.",
-          "type": "boolean"
+          "type": "date"
         },
         "IsCompetitorProduct": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -2330,12 +2378,12 @@
         "IsInternal": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates that the asset is produced or used internally (true) or not (false). The default value is false. Its UI label is Internal Asset.",
-          "type": "dateTime"
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date and time that the asset was last modified. Its UI label is Last Modified Date.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -2345,28 +2393,29 @@
         "Latitude": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Used with Longitude to specify the precise geolocation of the address.",
-          "type": "dateTime"
+          "type": "double"
         },
         "LifecycleEndDate": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Represents the end of the asset’s lifecycle. System-populated field inherited from the end date of the final asset state period. If that field is empty, as with an evergreen subscription, the lifecycle has no end date. This field is available in API version 50.0 and later. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LifecycleStartDate": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Represents the beginning of the asset’s lifecycle. System-populated field inherited from the start date of the earliest asset state period. This field can’t be edited. When a new asset action affects the start date of an asset state period, the period is deleted and a new one is generated. This field is available in API version 50.0 and later. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LocationId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The asset’s location. Typically, this location is the place where the asset is stored, such as a warehouse or van. If you have access to the location entity, it doesn’t necessarily mean you can access the location id field. To access the location, you must have userHasLocation user access.",
           "type": "reference",
-          "refersTo": "Location"
+          "refersTo": "Location",
+          "relationshipName": "Location"
         },
         "Longitude": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The date when the asset was manufactured. This field is available from API version 49.0 and later.",
-          "type": "string"
+          "type": "double"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -2392,12 +2441,12 @@
         "PostalCode": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The postal code for the address.",
-          "type": "currency"
+          "type": "string"
         },
         "Price": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Price paid for this asset.",
-          "type": "picklist"
+          "type": "currency"
         },
         "PricingSource": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -2418,24 +2467,24 @@
           "type": "string"
         },
         "ProductDescription": {
-          "properties": "Filter, Sort, Nillable",
+          "properties": "Filter, Nillable, Sort",
           "description": "The product description of the related product.",
-          "type": "picklist"
+          "type": "string"
         },
         "ProductFamily": {
-          "properties": "Filter, Group, Sort, Nillable",
+          "properties": "Filter, Group, Nillable, Sort",
           "description": "The product family of the related product.",
-          "type": "date"
+          "type": "picklist"
         },
         "PurchaseDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Date on which this asset was purchased.",
-          "type": "double"
+          "type": "date"
         },
         "Quantity": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Quantity purchased or installed. The Quantity field value isn’t set by Customer Asset Lifecycle Management. Instead, you can populate the field as you need.",
-          "type": "picklist"
+          "type": "double"
         },
         "QuantityIncreasePricingType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -2463,11 +2512,12 @@
         "RenewalTerm": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "With Renewal Term Unit, defines the default subscription term for renewal quotes. This field is available in API version 55.0 and later. This field is available when Revenue Cloud is enabled.",
-          "type": "picklist"
+          "type": "double"
         },
         "RenewalTermUnit": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
-          "description": "The unit of time for a subscription term. This field is available in API version 55.0 and later. This field is available when Revenue Cloud is enabled. Possible values are: • Annual—Available in API version 58.0 and later. —UI label is Years."
+          "description": "The unit of time for a subscription term. This field is available in API version 55.0 and later. This field is available when Revenue Cloud is enabled. Possible values are: • Annual—Available in API version 58.0 and later. —UI label is Years.",
+          "type": "picklist"
         },
         "RootAssetId": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -2482,7 +2532,7 @@
           "description": "ID of the RetailStore or WebStore associated with this Asset. This field is a polymorphic relationship field. To access this field, your org must have a Salesforce Order Management license or a B2B Commerce License. This field is available in API v60.0 and later.",
           "relationshipName": "SalesStore",
           "relationshipType": "Lookup",
-          "refersTo": "RetailStore, WebStore",
+          "refersTo": "WebStore",
           "type": "reference"
         },
         "SerialNumber": {
@@ -2493,7 +2543,7 @@
         "State": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The state detail for the address.",
-          "type": "picklist"
+          "type": "string"
         },
         "Status": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -2502,17 +2552,18 @@
         },
         "StatusReason": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
-          "description": "The explanation of the device status. This field is available from API version 49.0 and later. Possible values are: • Not Ready • Off • Offline • Online • Paused"
+          "description": "The explanation of the device status. This field is available from API version 49.0 and later. Possible values are: • Not Ready • Off • Offline • Online • Paused",
+          "type": "picklist"
         },
         "StockKeepingUnit": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The SKU assigned to the related product.",
-          "type": "textarea"
+          "type": "string"
         },
         "Street": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The street detail for the address.",
-          "type": "double"
+          "type": "textarea"
         },
         "SumDowntime": {
           "properties": "Filter, Nillable, Sort",
@@ -2525,14 +2576,14 @@
           "type": "currency"
         },
         "TotalLifecycleAmount": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The total amount of revenue for the asset, including revenue from each stage in the asset lifecycle. This field is available when CPQ Plus, Salesforce Billing, or Revenue Cloud is enabled.",
-          "type": "dateTime"
+          "type": "currency"
         },
         "UptimeRecordEnd": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date until which SumDowntime and SumUnplannedDowntime are accumulated.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "UptimeRecordStart": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -2542,22 +2593,25 @@
         "UsageEndDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Date when usage for this asset ends or expires.",
-          "type": "string"
+          "type": "date"
         },
         "Uuid": {
-          "properties": "Create, Filter, Group, Nillable, Sort, Update"
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
+          "type": "string"
         },
         "CurrentQuantityUnitId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CurrentQuantityUnit"
         },
         "BindingInstanceTargetId": {
           "description": "BindingInstanceTarget ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
+          "relationshipType": "Lookup",
+          "relationshipName": "BindingInstanceTarget"
         },
         "ManufactureDate": {
           "description": "Manufacture Date",
@@ -2589,22 +2643,23 @@
         "Account": {},
         "AdjustmentDistributionLogic": {
           "description": "Specifies how the overall discount amount is distributed among all the quote line items that have prices associated with them. The amount distributed is either the value specified in the AppliedDiscountAmount field or the difference between the values in the calculated TotalPrice and the user-specified TotalPriceOverride fields. Valid values are: • Equal—Distributes the discount amount equally among all the quote line items. • Proportionate—Distributes the discount amount in proportion to the ListPriceTotal values of the quote line items. Available in API version 65.0 and later.",
-          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update"
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
+          "type": "picklist"
         },
         "AppliedDiscount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The percent discount applied to each quote line item. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "percent"
         },
         "AppliedDiscountAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The discount amount that’s distributed among all the quote line items that have prices associated with them. This amount is distributed based on the logic specified in the AdjustmentDistributionLogic field. Available in API version 65.0 and later.",
-          "type": "dateTime"
+          "type": "currency"
         },
         "LastPricedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when the quote is last priced.",
-          "type": "picklist"
+          "type": "datetime"
         },
         "OriginalActionType": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -2614,7 +2669,8 @@
         "PartnerAccountId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
-          "refersTo": "Account"
+          "refersTo": "Account",
+          "relationshipName": "PartnerAccount"
         },
         "TotalPriceOverride": {
           "description": "The value that the TotalPrice field must be set to by applying overall discounts. Transaction Management calculates the overall discount amount by finding the difference between the value in the calculated TotalPrice field and the value in this field. It then uses the logic specified in the AdjustmentDistributionLogic field to distribute the discount amount among all the quote line items that have prices associated with them. Available in API version 65.0 and later.",
@@ -2638,12 +2694,13 @@
         },
         "ValidationResult": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
-          "description": "Specifies whether the quote line item is configured and priced. A quote can be activated only after all its quote line items are configured and priced. Valid value is: • Warning—Indicates that the quote line item isn’t configured and priced. Available in API version 60.0 and later. Transaction Management Fields on Quote Document Standard and custom fields extend the standard Quote Document object for use in Transaction Management to represent information about quote documents. This object is available in API version 61.0 and later."
+          "description": "Specifies whether the quote line item is configured and priced. A quote can be activated only after all its quote line items are configured and priced. Valid value is: • Warning—Indicates that the quote line item isn’t configured and priced. Available in API version 60.0 and later. Transaction Management Fields on Quote Document Standard and custom fields extend the standard Quote Document object for use in Transaction Management to represent information about quote documents. This object is available in API version 61.0 and later.",
+          "type": "picklist"
         },
         "Discount": {
-          "properties": "Create, Filter, Nillable, Sort, Update",
+          "properties": "Filter, Nillable, Sort",
           "description": "The optional discount percentage, specified by the sales representative at the group level. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "percent"
         },
         "EndDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -2653,7 +2710,7 @@
         "StartDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The start date of the group. If the IsRamped field is set to true, Transaction Management sets this date as the start date of all the line items in the group. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "date"
         },
         "TotalAdjustmentAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -2669,67 +2726,78 @@
           "description": "Opportunity ID",
           "type": "reference",
           "refersTo": "Opportunity",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Opportunity"
         },
         "Pricebook2Id": {
           "description": "Price Book ID",
           "type": "reference",
           "refersTo": "Pricebook2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Pricebook2"
         },
         "ContactId": {
           "description": "Contact ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Contact"
         },
         "ContractId": {
           "description": "Contract ID",
           "type": "reference",
           "refersTo": "Contract",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Contract"
         },
         "SalesTransactionTypeId": {
           "description": "Sales Transaction Type ID",
           "type": "reference",
           "refersTo": "SalesTransactionType",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "SalesTransactionType"
         },
         "PricingContractId": {
           "description": "Contract ID",
           "type": "reference",
           "refersTo": "Contract",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PricingContract"
         },
         "AccountId": {
           "description": "Account ID",
           "type": "reference",
           "refersTo": "Account",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Account"
         },
         "QuoteAccountId": {
           "description": "Account ID",
           "type": "reference",
           "refersTo": "Account",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuoteAccount"
         },
         "BillToContactId": {
           "description": "Contact ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "BillToContact"
         },
         "LegalEntityId": {
           "description": "Legal Entity ID",
           "type": "reference",
           "refersTo": "LegalEntity",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "LegalEntity"
         },
         "RelatedQuoteId": {
           "description": "Quote ID",
           "type": "reference",
           "refersTo": "Quote",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RelatedQuote"
         },
         "Name": {
           "description": "Quote Name",
@@ -2990,38 +3058,44 @@
         "BindingObjectId": {
           "description": "Binding Object ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
+          "relationshipType": "Lookup",
+          "relationshipName": "BindingObject"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         },
         "RatingFrequencyPolicyId": {
           "description": "Rating Frequency Policy ID",
           "type": "reference",
           "refersTo": "RatingFrequencyPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RatingFrequencyPolicy"
         },
         "UsageOveragePolicyId": {
           "description": "Usage Overage Policy ID",
           "type": "reference",
           "refersTo": "UsageOveragePolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageOveragePolicy"
         },
         "UsageAggregationPolicyId": {
           "description": "Usage Aggregation Policy ID",
           "type": "reference",
           "refersTo": "UsageResourceBillingPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageAggregationPolicy"
         },
         "UsageCommitmentPolicyId": {
           "description": "Usage Commitment Policy ID",
           "type": "reference",
           "refersTo": "UsageCommitmentPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageCommitmentPolicy"
         },
         "Name": {
           "description": "Name",
@@ -3061,28 +3135,30 @@
         "Discount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The optional discount percentage, specified by the sales representative at the group level.",
-          "type": "currency"
+          "type": "percent"
         },
         "DiscountAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The optional discount amount, specified by the sales representative at the group level.",
-          "type": "date"
+          "type": "currency"
         },
         "EndDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The end date of the group ramp segment.",
-          "type": "boolean"
+          "type": "date"
         },
         "IsRamped": {
-          "properties": "Defaulted on create, Filter, Group, Sort",
+          "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the group is a group ramp segment, which is a period in a group ramp deal with specific prices and volume. The default value is false.",
+          "type": "boolean"
+        },
+        "Margin": {
           "type": "percent"
         },
-        "Margin": {},
         "MarginAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The optional margin amount, specified by the sales representative at the group level. This amount can also be considered as the summary margin amount calculated by subtracting the total cost from the summary subtotal.",
-          "type": "string"
+          "type": "currency"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -3100,23 +3176,23 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The ID of the related quote. This field is a relationship field.",
           "relationshipName": "Quote",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "Quote",
           "type": "reference"
         },
         "SegmentType": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The duration type of the segment. Possible values are: • Custom",
           "type": "picklist"
         },
         "SortOrder": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
-          "type": "date"
+          "type": "int"
         },
         "StartDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The start date of the group ramp segment.",
-          "type": "currency"
+          "type": "date"
         },
         "SummarySubtotal": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -3126,12 +3202,12 @@
         "SummaryTotalAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The aggregated total amount of nested group lines before any discounts are applied.",
-          "type": "percent"
+          "type": "currency"
         },
         "TotalAdjustment": {
           "properties": "Filter, Nillable, Sort",
           "description": "The total discount percentage applied at the group level. This percentage is calculated by using the formula: (Summary Total Amount - Summary Subtotal) / Summary Total Amount.",
-          "type": "currency"
+          "type": "percent"
         },
         "TotalAdjustmentAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -3141,12 +3217,12 @@
         "TotalCost": {
           "properties": "Filter, Nillable, Sort",
           "description": "The aggregated total cost of nested group lines.",
-          "type": "percent"
+          "type": "currency"
         },
         "TotalMargin": {
           "properties": "Filter, Nillable, Sort",
           "description": "The summary margin percentage at the line item level. This percentage is calculated by using the formula: (Summary Subtotal - Total Cost) / Summary Subtotal.",
-          "type": "currency"
+          "type": "percent"
         },
         "TotalMarginAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -3205,8 +3281,7 @@
         },
         "TagDefinitionId": {
           "properties": "Filter",
-          "description": "Defines the visibility of a tag. Valid values: • Public—The tag can be viewed and manipulated by all users in an organization. • Personal—The tag can be viewed or manipulated only by a user with a matching OwnerId.",
-          "type": "Properties"
+          "description": "Defines the visibility of a tag. Valid values: • Public—The tag can be viewed and manipulated by all users in an organization. • Personal—The tag can be viewed or manipulated only by a user with a matching OwnerId."
         }
       },
       "pages": [
@@ -3220,9 +3295,9 @@
       "domain": "Transaction Management",
       "fields": {
         "ActionDate": {
-          "properties": "Filter, Sort",
+          "properties": "Create, Filter, Sort, Update",
           "description": "The date when an asset action change is recorded. This date can differ from the start date of the related asset state period. For example, suppose that a customer cancels a subscription in June, and the subscription expires in October. The date the customer cancels the subscription (June) is the action date of the asset action. The cancellation's effective date (October) is the start date of the asset state period.",
-          "type": "currency"
+          "type": "datetime"
         },
         "ActualTaxChange": {
           "properties": "Filter, Nillable, Sort",
@@ -3235,7 +3310,7 @@
           "type": "currency"
         },
         "Amount": {
-          "properties": "Filter, Sort",
+          "properties": "Create, Filter, Sort, Update",
           "description": "The delta in the total asset amount resulting from an asset action.",
           "type": "currency"
         },
@@ -3245,20 +3320,21 @@
           "type": "string"
         },
         "AssetId": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The ID of the related lifecycle-managed asset. Label is Asset. This field is a relationship field.",
           "relationshipName": "Asset",
           "type": "reference",
           "refersTo": "Asset"
         },
         "CanRollBack": {
-          "properties": "Defaulted on create, Filter, Group, Sort",
+          "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the last asset action can be rolled back (true). If this property is set to false, the asset and the last asset action can’t be rolled back. The default value is false. This field is available in API version 65.0 and later.",
-          "type": "picklist"
+          "type": "boolean"
         },
         "CategoryEnum": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
-          "description": "The business category of the asset action, for use in reporting. Asset action totals are broken out by the picklist values on this required field, and those totals are in turn reflected on assets. These categories are available and aren’t customizable. Label is Business Category. Possible values are: • Cancellations • Cross-Sells"
+          "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
+          "description": "The business category of the asset action, for use in reporting. Asset action totals are broken out by the picklist values on this required field, and those totals are in turn reflected on assets. These categories are available and aren’t customizable. Label is Business Category. Possible values are: • Cancellations • Cross-Sells",
+          "type": "picklist"
         },
         "EstimatedTaxChange": {
           "properties": "Filter, Nillable, Sort",
@@ -3266,27 +3342,29 @@
           "type": "currency"
         },
         "MrrChange": {
-          "properties": "Filter, Sort",
+          "properties": "Create, Filter, Sort, Update",
           "description": "The delta in the asset’s monthly recurring revenue resulting from an asset action. For example, suppose that the MRR during an asset state period is $200 and the next asset action adds $100. Then this field’s value is $100. Label is Change in Monthly Recurring Revenue.",
           "type": "currency"
         },
         "ProductAmountChange": {
           "properties": "Filter, Nillable, Sort",
-          "description": "The rollup of product amount from all asset action sources. This field is populated by the system. Label is Change in Product Amount. This field is a calculated field."
+          "description": "The rollup of product amount from all asset action sources. This field is populated by the system. Label is Change in Product Amount. This field is a calculated field.",
+          "type": "currency"
         },
         "QuantityChange": {
-          "properties": "Filter, Sort",
+          "properties": "Create, Filter, Sort, Update",
           "description": "The delta in the asset quantity resulting from an asset action. For example, suppose that the asset quantity during an asset state period is 20 and the next asset action adds 10. Then this field’s value is 10. Label is Change in Quantity.",
           "type": "double"
         },
         "SubtotalChange": {
           "properties": "Filter, Nillable, Sort",
           "description": "The rollup of subtotal from all asset action sources. This field is populated by the system. Label is Change in Subtotal. This field is a calculated field.",
-          "type": "picklist"
+          "type": "currency"
         },
         "Subtype": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
-          "description": "The subtype of the action on the asset. Valid values are: • DowngradeFrom—Available in API version 66.0 and later. • DowngradeTo—Available in API version 66.0 and later. • FieldAmendment • Rollback • StartDateAdjustment • SwapIn—Available in API version 66.0 and later. • SwapOut—Available in API version 66.0 and later. • TransferFrom"
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
+          "description": "The subtype of the action on the asset. Valid values are: • DowngradeFrom—Available in API version 66.0 and later. • DowngradeTo—Available in API version 66.0 and later. • FieldAmendment • Rollback • StartDateAdjustment • SwapIn—Available in API version 66.0 and later. • SwapOut—Available in API version 66.0 and later. • TransferFrom",
+          "type": "picklist"
         },
         "TotalAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -3294,22 +3372,22 @@
           "type": "currency"
         },
         "TotalCancellationsAmount": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The sum of current and previous asset action amounts categorized as Cancellations. This field is populated by the system.",
           "type": "currency"
         },
         "TotalCrossSellsAmount": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The sum of current and previous asset action amounts categorized as Cross-Sells. This field is populated by the system.",
           "type": "currency"
         },
         "TotalDowngradesAmount": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The sum of current and previous asset action amounts categorized as Downgrades. This field is populated by the system and is available in API version 66.0 and later.",
           "type": "currency"
         },
         "TotalDownsellsAmount": {
-          "properties": "Filter, Nillable, Sort",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "type": "currency"
         },
         "Type": {
@@ -3364,7 +3442,8 @@
           "description": "Asset Action ID",
           "type": "reference",
           "refersTo": "AssetAction",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RolledBackAssetAction"
         }
       },
       "domainShort": "Transactions",
@@ -3376,12 +3455,12 @@
         "IsChosenRate": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether this rate is the chosen rate for the associated binding target and usage resource (true) or not (false). The default value is false. Available in API version 64.0 and later.",
-          "type": "string"
+          "type": "boolean"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "An auto-generated number assigned to the order item rate card entry record.",
-          "type": "double"
+          "type": "string"
         },
         "NegotiatedRate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -3392,13 +3471,14 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The order product that the order item rate card entry belongs to. This field is a relationship field.",
           "relationshipName": "OrderItem",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "OrderItem",
           "type": "reference"
         },
         "RateCardEntryId": {
           "type": "reference",
-          "refersTo": "RateCardEntry"
+          "refersTo": "RateCardEntry",
+          "relationshipName": "RateCardEntry"
         },
         "RateCardId": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -3417,7 +3497,8 @@
         "UsageResourceId": {
           "properties": "Filter, Group, Nillable, Sort",
           "type": "reference",
-          "refersTo": "UsageResource"
+          "refersTo": "UsageResource",
+          "relationshipName": "UsageResource"
         }
       },
       "pages": [
@@ -3431,12 +3512,12 @@
       "domain": "Transaction Management",
       "fields": {
         "Amount": {
-          "properties": "Createable, Filter, Sort, Updateable",
+          "properties": "Create, Filter, Sort, Update",
           "description": "An asset’s total amount during an asset state period. Revenue Cloud doesn't set or use this field's value currently.",
           "type": "currency"
         },
         "AssetId": {
-          "properties": "Createable, Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The asset related to an asset state period. Label is Asset. This field is a relationship field.",
           "relationshipName": "Asset",
           "relationshipType": "Lookup",
@@ -3449,46 +3530,46 @@
           "type": "string"
         },
         "BillingFrequency": {
-          "properties": "Createable, Filter, Group, Nillable, Restricted picklist, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The time period that indicates how often the line item is billed. Possible values are: • Annual • Monthly • Quarterly • Semi-Annual Available in API version 65.0 and later.",
           "type": "picklist"
         },
         "BindingInstanceTargetId": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of a custom product target for a usage-based quote line item, order Item, or asset allocation. This field is a polymorphic relationship field.",
           "relationshipName": "BindingInstanceTarget",
           "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
           "type": "reference"
         },
         "Discount": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Editable number from 0 to 100. Available in API version 65.0 and later.",
-          "type": "currency"
+          "type": "percent"
         },
         "DiscountAmount": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The fixed amount discount to apply to the line item. Available in API version 65.0 and later.",
           "type": "currency"
         },
         "EndDate": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The end date and time of an asset state period. On an asset that is an evergreen subscription, the last asset state period has no end date.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LegalEntityId": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the related legal entity. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
           "type": "reference"
         },
         "Mrr": {
-          "properties": "Createable, Filter, Sort, Updateable",
+          "properties": "Create, Filter, Sort, Update",
           "description": "An asset’s monthly recurring revenue during an asset state period.",
           "type": "currency"
         },
         "PriceRevisionPolicy": {
-          "properties": "Createable, Filter, Group, Sort, Updateable",
+          "properties": "Create, Filter, Group, Sort, Update",
           "description": "Specifies the price uplift policy associated with this asset state period. This field is a relationship field. This field is available in API version 65.0 and later.",
           "relationshipName": "Price Revision Policy",
           "relationshipType": "Lookup",
@@ -3496,27 +3577,27 @@
           "type": "double"
         },
         "Quantity": {
-          "properties": "Createable, Filter, Sort, Updateable",
+          "properties": "Create, Filter, Sort, Update",
           "description": "The total quantity of an asset during an asset state period.",
-          "type": "string"
+          "type": "double"
         },
         "RampIdentifier": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ramp record used to group order item segments for this asset state period. This field is available in orgs that have Revenue Cloud when the Ramp Deals setting is enabled. This field is available in API version 62.0 and later.",
           "type": "string"
         },
         "SegmentIdentifier": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The order item segment for this asset state period. This field is available in orgs that have Revenue Cloud when the Ramp Deals setting is enabled. This field is available in API version 62.0 and later.",
           "type": "string"
         },
         "SegmentName": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The name of the order item segment for this asset state period. This field is available in orgs that have Revenue Cloud when the Ramp Deals setting is enabled. This field is available in API version 62.0 and later.",
-          "type": "picklist"
+          "type": "string"
         },
         "SegmentType": {
-          "properties": "Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Updateable",
+          "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The period for the order item segment for this asset state period. Valid values are:",
           "type": "picklist"
         },
@@ -3524,7 +3605,8 @@
           "description": "Price Revision Policy ID",
           "type": "reference",
           "refersTo": "PriceRevisionPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PriceRevisionPolicy"
         },
         "StartDate": {
           "description": "Start Date",
@@ -3542,7 +3624,8 @@
           "description": "Contract ID",
           "type": "reference",
           "refersTo": "Contract",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PricingContract"
         },
         "RampUpliftType": {
           "description": "Ramp Uplift Type",
@@ -3565,16 +3648,16 @@
       "fields": {
         "ActualTax": {
           "description": "The region-specific tax amount determined at time of the order. This field is not used for price and tax calculations.",
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "type": "currency"
         },
         "AdjustmentAmount": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "An adjustment to the product amount, such as a discount.",
           "type": "currency"
         },
         "AssetActionId": {
-          "properties": "Createable, Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The related asset action, that is, the change caused by an asset action source transaction. This field is a relationship field.",
           "relationshipName": "AssetAction",
           "relationshipType": "Lookup",
@@ -3587,43 +3670,45 @@
           "type": "string"
         },
         "BillingReference": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The discount, expressed as a percentage, that's applied to the asset. This field is available in API version 62.0 and later.",
-          "type": "currency"
-        },
-        "Discount": {},
-        "DiscountAmount": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
-          "description": "The discount, expressed as currency, that's applied to the asset. This field is available in API version 62.0 and later.",
-          "type": "dateTime"
-        },
-        "EffectiveGrantDate": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
-          "description": "The date when the resources associated with the asset were granted. This field is available in orgs that have Revenue Cloud when Rate Management is enabled. This field is available in API version 62.0 and later.",
-          "type": "dateTime"
-        },
-        "EndDate": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
-          "description": "The end date of the service or change.",
-          "type": "currency"
-        },
-        "EstimatedTax": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
-          "description": "The estimate of the region-specific tax amount made at time of the transaction.",
           "type": "string"
         },
+        "Discount": {
+          "type": "percent"
+        },
+        "DiscountAmount": {
+          "properties": "Create, Filter, Nillable, Sort, Update",
+          "description": "The discount, expressed as currency, that's applied to the asset. This field is available in API version 62.0 and later.",
+          "type": "currency"
+        },
+        "EffectiveGrantDate": {
+          "properties": "Create, Filter, Nillable, Sort, Update",
+          "description": "The date when the resources associated with the asset were granted. This field is available in orgs that have Revenue Cloud when Rate Management is enabled. This field is available in API version 62.0 and later.",
+          "type": "datetime"
+        },
+        "EndDate": {
+          "properties": "Create, Filter, Nillable, Sort, Update",
+          "description": "The end date of the service or change.",
+          "type": "datetime"
+        },
+        "EstimatedTax": {
+          "properties": "Create, Filter, Nillable, Sort, Update",
+          "description": "The estimate of the region-specific tax amount made at time of the transaction.",
+          "type": "currency"
+        },
         "ExternalReference": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of an asset action source transaction originating in a system outside of Salesforce.",
           "type": "string"
         },
         "ExternalReferenceDataSource": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "A system outside of Salesforce that contains asset action source transactions.",
           "type": "string"
         },
         "LegalEntityId": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the legal entity record associated with the asset action source transaction. This field is a relationship field. This field is available in API version 62.0 and later.",
           "relationshipName": "LegalEntity",
           "relationshipType": "Lookup",
@@ -3631,89 +3716,93 @@
           "type": "reference"
         },
         "ListPrice": {
-          "properties": "Creatable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "List price for the order product. Value is inherited from the associated PricebookEntry upon order product creation.",
           "type": "currency"
         },
         "NetUnitPrice": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The final adjusted unit price, inclusive of all adjustments, but exclusive of tax. The unit price after all price adjustments are applied.",
           "type": "currency"
         },
         "ObligatedAmount": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "When a line amount is prorated, this amount shows the service amount that’s been consumed.",
-          "type": "int"
+          "type": "currency"
         },
         "OriginalLineNumber": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The number of the original order item detail line. Salesforce uses this information to create a record to amend, renew, or cancel an order. This field is available in API version 64.0 and later.",
-          "type": "picklist"
+          "type": "int"
         },
         "PeriodBoundary": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
-          "description": "Boundary delimiters for periods. It determines when a period starts and/or ends. Valid values are: • AlignToCalendar • Anniversary • DayOfPeriod"
-        },
-        "PeriodBoundaryDay": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
-          "description": "The number specifying the day number when Period Boundary is a specific day in a week/month/year. It only applies when PeriodBoundary is set to \"day of period.”",
+          "properties": "Create, Filter, Nillable, Sort, Update",
+          "description": "Boundary delimiters for periods. It determines when a period starts and/or ends. Valid values are: • AlignToCalendar • Anniversary • DayOfPeriod",
           "type": "picklist"
         },
+        "PeriodBoundaryDay": {
+          "properties": "Create, Filter, Nillable, Sort, Update",
+          "description": "The number specifying the day number when Period Boundary is a specific day in a week/month/year. It only applies when PeriodBoundary is set to \"day of period.”",
+          "type": "int"
+        },
         "PeriodBoundaryStartMonth": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Field is populated based on input in the StartDate, PeriodBoundary, and PeriodBoundaryDay when BillingFrequency2 is Annual or by manual user entry. Possible values are: 1-January 2-February 3-March 4-April 5-May 6-June 7-July 8-August 9-September 10-October 11-November 12-December",
           "type": "picklist"
         },
         "PricebookEntryId": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "PricebookEntry is used as a lookup for price information in order to pre-populate OrderItem's ListPrice and UnitPrice.",
           "type": "reference",
-          "refersTo": "PricebookEntry"
+          "refersTo": "PricebookEntry",
+          "relationshipName": "PricebookEntry"
         },
         "PricingTermCount": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Number of pricing terms is this subscription product.",
-          "type": "currency"
+          "type": "double"
         },
         "ProductAmount": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The product amount after the asset action source transaction.",
           "type": "currency"
         },
         "ProductSellingModelId": {
-          "properties": "Creatable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Specifies the product selling model type. Foreignkey to ProductSellingModel entity.",
           "type": "reference",
-          "refersTo": "ProductSellingModel"
+          "refersTo": "ProductSellingModel",
+          "relationshipName": "ProductSellingModel"
         },
         "ProrationPolicyId": {
-          "properties": "Creatable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the ProrationPolicy used for pricing.",
           "type": "reference",
-          "refersTo": "ProrationPolicy"
+          "refersTo": "ProrationPolicy",
+          "relationshipName": "ProrationPolicy"
         },
         "Quantity": {
-          "properties": "Creatable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The product quantity or the change in product quantity after the asset action source transaction.",
           "type": "double"
         },
         "ReferenceEntityItemId": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of an asset action source transaction originating in Salesforce. The transaction can be an order product or a work order line item. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceEntityItem",
           "relationshipType": "Lookup",
-          "refersTo": "OrderItem, WorkOrderLineItem",
+          "refersTo": "OrderItem, OrderItemDetail, WorkOrderLineItem",
           "type": "reference"
         },
         "SegmentIdentifier": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the ramp segment associated with the asset action source transaction. This field is available in API version 62.0 and later.",
-          "type": "dateTime"
+          "type": "string"
         },
         "StartDate": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The start date of the service or change.",
-          "type": "currency"
+          "type": "datetime"
         },
         "Subtotal": {
           "properties": "Filter, Nillable, Sort",
@@ -3721,13 +3810,14 @@
           "type": "currency"
         },
         "TaxTreatmentId": {
-          "properties": "Createable, Filter, Group, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Lookup to Tax Treatment entity. It's used to calculate tax.",
           "type": "reference",
-          "refersTo": "TaxTreatment"
+          "refersTo": "TaxTreatment",
+          "relationshipName": "TaxTreatment"
         },
         "TotalLineAmount": {
-          "properties": "Createable, Filter, Nillable, Sort, Updateable",
+          "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The price of the line before any price adjustments were applied. SalesTransactionItem: ProratedStartingTotal / StartingPriceTotal. Note: TotalPrice is computed using the UnitPrice, which includes discounts (price adjustments), while TotalLineAmount doesn’t include price adjustments.",
           "type": "currency"
         },
@@ -3805,7 +3895,7 @@
         },
         "Description": {
           "description": "Text description of the quote line item.",
-          "type": "textarea"
+          "type": "string"
         },
         "LineNumber": {
           "description": "Line number of this item in the parent quote.",
@@ -3876,85 +3966,99 @@
           "description": "Line Item ID",
           "type": "reference",
           "refersTo": "OpportunityLineItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OpportunityLineItem"
         },
         "TaxTreatmentId": {
           "description": "Tax Treatment ID",
           "type": "reference",
           "refersTo": "TaxTreatment",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "TaxTreatment"
         },
         "QuoteActionId": {
           "description": "Quote Action ID",
           "type": "reference",
           "refersTo": "QuoteAction",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuoteAction"
         },
         "ParentQuoteLineItemId": {
           "description": "Quote Line Item ID",
           "type": "reference",
           "refersTo": "QuoteLineItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ParentQuoteLineItem"
         },
         "LegalEntityId": {
           "description": "Legal Entity ID",
           "type": "reference",
           "refersTo": "LegalEntity",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "LegalEntity"
         },
         "BillingTreatmentId": {
           "description": "Billing Treatment ID",
           "type": "reference",
           "refersTo": "BillingTreatment",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "BillingTreatment"
         },
         "QuoteLineItemRecipientId": {
           "description": "Quote Line Item Recipient ID",
           "type": "reference",
           "refersTo": "QuoteLineItemRecipient",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuoteLineItemRecipient"
         },
         "QuoteRecipientGroupId": {
           "description": "Quote Recipient Group ID",
           "type": "reference",
           "refersTo": "QuoteRecipientGroup",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuoteRecipientGroup"
         },
         "BindingInstanceTargetId": {
           "description": "BindingInstanceTarget ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract, QuoteLineItem",
+          "relationshipType": "Lookup",
+          "relationshipName": "BindingInstanceTarget"
         },
         "QuantityUnitOfMeasureId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuantityUnitOfMeasure"
         },
         "PricingContractId": {
           "description": "Contract ID",
           "type": "reference",
           "refersTo": "Contract",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PricingContract"
         },
         "RelatedQuoteLineItemId": {
           "description": "Quote Line Item ID",
           "type": "reference",
           "refersTo": "QuoteLineItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RelatedQuoteLineItem"
         },
         "PriceRevisionPolicyId": {
           "description": "Price Revision Policy ID",
           "type": "reference",
           "refersTo": "PriceRevisionPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PriceRevisionPolicy"
         },
         "ReplacementGroupId": {
           "description": "Quote Line Group ID",
           "type": "reference",
           "refersTo": "QuoteLineGroup",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ReplacementGroup"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -4214,7 +4318,7 @@
         },
         "Description": {
           "description": "Text description of the order product.",
-          "type": "textarea"
+          "type": "string"
         },
         "OrderItemNumber": {
           "description": "Auto-generated number identifying the order item.",
@@ -4295,73 +4399,83 @@
           "description": "Order Delivery Group ID",
           "type": "reference",
           "refersTo": "OrderDeliveryGroup",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OrderDeliveryGroup"
         },
         "RelatedOrderItemId": {
           "description": "Order Product ID",
           "type": "reference",
           "refersTo": "OrderItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RelatedOrderItem"
         },
         "TaxTreatmentId": {
           "description": "Tax Treatment ID",
           "type": "reference",
           "refersTo": "TaxTreatment",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "TaxTreatment"
         },
         "LegalEntityId": {
           "description": "Legal Entity ID",
           "type": "reference",
           "refersTo": "LegalEntity",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "LegalEntity"
         },
         "BillingTreatmentId": {
           "description": "Billing Treatment ID",
           "type": "reference",
           "refersTo": "BillingTreatment",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "BillingTreatment"
         },
         "OrderActionId": {
           "description": "Order Action ID",
           "type": "reference",
           "refersTo": "OrderAction",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OrderAction"
         },
         "ParentOrderItemId": {
           "description": "Order Product ID",
           "type": "reference",
           "refersTo": "OrderItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup"
         },
         "OrderItemRecipientId": {
           "description": "Order Product Recipient ID",
           "type": "reference",
           "refersTo": "OrderItemRecipient",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OrderItemRecipient"
         },
         "QuantityUnitOfMeasureId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuantityUnitOfMeasure"
         },
         "BindingInstanceTargetId": {
           "description": "BindingInstanceTarget ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract, OrderItem",
+          "relationshipType": "Lookup",
+          "relationshipName": "BindingInstanceTarget"
         },
         "PriceRevisionPolicyId": {
           "description": "Price Revision Policy ID",
           "type": "reference",
           "refersTo": "PriceRevisionPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PriceRevisionPolicy"
         },
         "ReplacementGroupId": {
           "description": "Order Product Group ID",
           "type": "reference",
           "refersTo": "OrderItemGroup",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup"
         },
         "AvailableQuantity": {
           "description": "Available Quantity",
@@ -4633,7 +4747,8 @@
         "OwnerId": {
           "description": "ID of the User who owns the account.",
           "type": "reference",
-          "refersTo": "User"
+          "refersTo": "User",
+          "relationshipName": "Owner"
         },
         "ParentId": {
           "description": "ID of the parent Account.",
@@ -4644,7 +4759,7 @@
         },
         "CurrencyIsoCode": {
           "description": "ISO currency code.",
-          "type": "string"
+          "type": "picklist"
         },
         "IsPartner": {
           "description": "",
@@ -4652,7 +4767,7 @@
         },
         "Phone": {
           "description": "",
-          "type": "string"
+          "type": "phone"
         },
         "BillingCity": {
           "description": "",
@@ -4670,7 +4785,8 @@
           "description": "Master Record ID",
           "type": "reference",
           "refersTo": "Account",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "MasterRecord"
         },
         "BillingStreet": {
           "description": "Billing Street",
@@ -4830,19 +4946,22 @@
           "description": "Master Record ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "MasterRecord"
         },
         "ReportsToId": {
           "description": "Reports To ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ReportsTo"
         },
         "IndividualId": {
           "description": "Individual ID",
           "type": "reference",
           "refersTo": "Individual",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Individual"
         },
         "Salutation": {
           "description": "Salutation",
@@ -5082,49 +5201,57 @@
           "description": "Price Book ID",
           "type": "reference",
           "refersTo": "Pricebook2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Pricebook2"
         },
         "CompanySignedId": {
           "description": "Company Signed By ID",
           "type": "reference",
           "refersTo": "User",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CompanySigned"
         },
         "CustomerSignedId": {
           "description": "Customer Signed By ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CustomerSigned"
         },
         "ActivatedById": {
           "description": "Activated By ID",
           "type": "reference",
           "refersTo": "User",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ActivatedBy"
         },
         "SourceOpportunityId": {
           "description": "Opportunity ID",
           "type": "reference",
           "refersTo": "Opportunity",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "SourceOpportunity"
         },
         "SourceOrderId": {
           "description": "Order ID",
           "type": "reference",
           "refersTo": "Order",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "SourceOrder"
         },
         "SourceQuoteId": {
           "description": "Quote ID",
           "type": "reference",
           "refersTo": "Quote",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "SourceQuote"
         },
         "ContractDocumentVersionId": {
           "description": "Contract Document Version ID",
           "type": "reference",
           "refersTo": "ContractDocumentVersion",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ContractDocumentVersion"
         },
         "BillingStreet": {
           "description": "Billing Street",
@@ -5276,7 +5403,8 @@
         "ServiceContractId": {
           "description": "ID of the parent ServiceContract.",
           "type": "reference",
-          "refersTo": "ServiceContract"
+          "refersTo": "ServiceContract",
+          "relationshipName": "ServiceContract"
         },
         "Product2Id": {
           "description": "ID of the Product.",
@@ -5312,25 +5440,29 @@
           "description": "Price Book Entry ID",
           "type": "reference",
           "refersTo": "PricebookEntry",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PricebookEntry"
         },
         "ParentContractLineItemId": {
           "description": "Contract Line Item ID",
           "type": "reference",
           "refersTo": "ContractLineItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ParentContractLineItem"
         },
         "RootContractLineItemId": {
           "description": "Contract Line Item ID",
           "type": "reference",
           "refersTo": "ContractLineItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RootContractLineItem"
         },
         "LocationId": {
           "description": "Location ID",
           "type": "reference",
           "refersTo": "Location",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Location"
         },
         "LineItemNumber": {
           "description": "Line Item Number",
@@ -5377,7 +5509,7 @@
       "fields": {
         "Description": {
           "description": "",
-          "type": "textarea"
+          "type": "string"
         },
         "DeveloperName": {
           "description": "",
@@ -5385,7 +5517,7 @@
         },
         "Language": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "MasterLabel": {
           "description": "",
@@ -5393,23 +5525,23 @@
         },
         "PricingPreference": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "RatingPreference": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "RuleEngine": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "SaveType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "TaxPreference": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "NamespacePrefix": {
           "description": "Namespace Prefix",
@@ -5440,15 +5572,15 @@
         },
         "ReferenceField": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "ReferenceObject": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "VersionNumber": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "Name": {
           "description": "Name",
@@ -5475,7 +5607,7 @@
       "fields": {
         "Description": {
           "description": "",
-          "type": "textarea"
+          "type": "string"
         },
         "RefRecordLayoutFieldValue": {
           "description": "",
@@ -5483,19 +5615,21 @@
         },
         "ReferenceRecordAccessType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "ObjectStateDefinitionId": {
           "description": "Reference to ObjectStateDefinition",
           "type": "reference",
           "refersTo": "ObjectStateDefinition",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ObjectStateDefinition"
         },
         "CustomPermissionId": {
           "description": "Custom Permission ID",
           "type": "reference",
           "refersTo": "CustomPermission",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CustomPermission"
         },
         "Name": {
           "description": "Name",
@@ -5518,31 +5652,35 @@
       "fields": {
         "Description": {
           "description": "",
-          "type": "textarea"
+          "type": "string"
         },
         "CustomPermissionId": {
           "description": "Reference to CustomPermission",
           "type": "reference",
           "refersTo": "CustomPermission",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CustomPermission"
         },
         "FromStateId": {
           "description": "Reference to ObjectStateValue",
           "type": "reference",
           "refersTo": "ObjectStateValue",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "FromState"
         },
         "ObjectStateDefinitionId": {
           "description": "Reference to ObjectStateDefinition",
           "type": "reference",
           "refersTo": "ObjectStateDefinition",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ObjectStateDefinition"
         },
         "ToStateId": {
           "description": "Reference to ObjectStateValue",
           "type": "reference",
           "refersTo": "ObjectStateValue",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ToState"
         },
         "Name": {
           "description": "Name",
@@ -5565,7 +5703,7 @@
       "fields": {
         "DisplaySequence": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "IsActive": {
           "description": "",
@@ -5575,19 +5713,22 @@
           "description": "Reference to ObjectStateActionDefinition",
           "type": "reference",
           "refersTo": "ObjectStateActionDefinition",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ObjectStateActionDefinition"
         },
         "ObjectStateDefinitionId": {
           "description": "Reference to ObjectStateDefinition",
           "type": "reference",
           "refersTo": "ObjectStateDefinition",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ObjectStateDefinition"
         },
         "ObjectStateTransitionId": {
           "description": "Reference to ObjectStateTransition",
           "type": "reference",
           "refersTo": "ObjectStateTransition",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ObjectStateTransition"
         },
         "Name": {
           "description": "Name",
@@ -5610,7 +5751,7 @@
       "fields": {
         "ActionType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "DisplayLabel": {
           "description": "",
@@ -5628,7 +5769,8 @@
           "description": "Reference to ReferenceObject",
           "type": "reference",
           "refersTo": "OmniProcess",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ReferenceObject"
         },
         "Name": {
           "description": "API Name",
@@ -5686,7 +5828,7 @@
       "fields": {
         "BenefitsInformation": {
           "description": "",
-          "type": "string"
+          "type": "textarea"
         },
         "Description": {
           "description": "",
@@ -5694,13 +5836,14 @@
         },
         "Rank": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "ProgramId": {
           "description": "Reference to ChannelProgram",
           "type": "reference",
           "refersTo": "ChannelProgram",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Program"
         },
         "Name": {
           "description": "Name",
@@ -5725,19 +5868,22 @@
           "description": "Reference to ChannelProgramLevel",
           "type": "reference",
           "refersTo": "ChannelProgramLevel",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Level"
         },
         "PartnerId": {
           "description": "Reference to Account",
           "type": "reference",
           "refersTo": "Account",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Partner"
         },
         "ProgramId": {
           "description": "Reference to ChannelProgram",
           "type": "reference",
           "refersTo": "ChannelProgram",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Program"
         },
         "Name": {
           "description": "Name",
@@ -5760,7 +5906,7 @@
       "fields": {
         "Description": {
           "description": "",
-          "type": "textarea"
+          "type": "string"
         },
         "DeveloperName": {
           "description": "",
@@ -5768,7 +5914,7 @@
         },
         "Language": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "MasterLabel": {
           "description": "",
@@ -5780,7 +5926,7 @@
         },
         "UsageType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         }
       },
       "relationships": [],
@@ -5791,7 +5937,7 @@
       "fields": {
         "DefaultLanguage": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "Status": {
           "description": "",
@@ -5801,7 +5947,8 @@
           "description": "Reference to ClauseCatgConfiguration",
           "type": "reference",
           "refersTo": "ClauseCatgConfiguration",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CategoryReference"
         },
         "Name": {
           "description": "Name",
@@ -5830,7 +5977,8 @@
           "description": "ExpressionSetDefinition ID",
           "type": "reference",
           "refersTo": "ExpressionSetDefinition",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ExpressionSetDefinition"
         },
         "Name": {
           "description": "Name",
@@ -5891,7 +6039,8 @@
           "description": "External Client Application ID",
           "type": "reference",
           "refersTo": "ExternalClientApplication",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ExternalClientApplication"
         },
         "DeveloperName": {
           "description": "Name",
@@ -5930,11 +6079,11 @@
       "fields": {
         "ConversionRate": {
           "description": "",
-          "type": "string"
+          "type": "double"
         },
         "DecimalPlaces": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "IsActive": {
           "description": "",
@@ -5946,7 +6095,7 @@
         },
         "IsoCode": {
           "description": "",
-          "type": "boolean"
+          "type": "picklist"
         }
       },
       "relationships": [],

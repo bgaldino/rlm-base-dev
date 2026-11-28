@@ -139,12 +139,6 @@
       "type": "lookup"
     },
     {
-      "source": "InvoiceLineTax",
-      "target": "InvoiceAddressGroup",
-      "field": "Field",
-      "type": "lookup"
-    },
-    {
       "source": "TransactionJournal",
       "target": "UsageResource",
       "field": "UsageResourceId",
@@ -178,12 +172,6 @@
       "source": "QuoteAction",
       "target": "Asset",
       "field": "SourceAssetId",
-      "type": "lookup"
-    },
-    {
-      "source": "QuoteLineItemAttribute",
-      "target": "AttributeDefinition",
-      "field": "Field",
       "type": "lookup"
     },
     {
@@ -316,12 +304,6 @@
       "source": "FulfillmentAssetRelationship",
       "target": "ProductRelationshipType",
       "field": "ProductRelationshipTypeId",
-      "type": "lookup"
-    },
-    {
-      "source": "QuoteLineRateCardEntry",
-      "target": "OrderItemGroup",
-      "field": "Field",
       "type": "lookup"
     },
     {
@@ -553,12 +535,6 @@
       "type": "lookup"
     },
     {
-      "source": "OrderItemGroup",
-      "target": "OrderItemGroup",
-      "field": "Field",
-      "type": "lookup"
-    },
-    {
       "source": "RateAdjustmentByAttribute",
       "target": "AttributeBasedAdjRule",
       "field": "AttributeBasedAdjRuleId",
@@ -609,12 +585,6 @@
     {
       "source": "BillingBatchScheduler",
       "target": "InvoiceBatchRunCriteria",
-      "field": "Field",
-      "type": "lookup"
-    },
-    {
-      "source": "BillingBatchScheduler",
-      "target": "InvoiceBatchRunCriteria",
       "field": "RunCriteriaId",
       "type": "lookup"
     },
@@ -634,12 +604,6 @@
       "source": "PaymentLineInvoice",
       "target": "LegalEntity",
       "field": "LegalEntityId",
-      "type": "lookup"
-    },
-    {
-      "source": "TaxPolicy",
-      "target": "LegalEntity",
-      "field": "Field",
       "type": "lookup"
     },
     {
@@ -854,12 +818,6 @@
     },
     {
       "source": "AssetWarranty",
-      "target": "RatingFrequencyPolicy",
-      "field": "Field",
-      "type": "lookup"
-    },
-    {
-      "source": "AssetWarranty",
       "target": "Asset",
       "field": "BindingObjectId",
       "type": "lookup"
@@ -898,12 +856,6 @@
       "source": "UsagePrdGrantBindingPolicy",
       "target": "Product2",
       "field": "Product2Id",
-      "type": "lookup"
-    },
-    {
-      "source": "FulfillmentStepDependency",
-      "target": "FulfillmentStep",
-      "field": "Field",
       "type": "lookup"
     },
     {
@@ -1173,12 +1125,6 @@
     {
       "source": "CreditMemoLineInvoiceLine",
       "target": "CreditMemoLine",
-      "field": "Field",
-      "type": "lookup"
-    },
-    {
-      "source": "CreditMemoLineInvoiceLine",
-      "target": "CreditMemoLine",
       "field": "CreditMemoLineId",
       "type": "lookup"
     },
@@ -1351,12 +1297,6 @@
       "type": "lookup"
     },
     {
-      "source": "BillingMilestonePlan",
-      "target": "BillingTreatment",
-      "field": "Field",
-      "type": "lookup"
-    },
-    {
       "source": "ProductDecompEnrichmentRule",
       "target": "AttributeDefinition",
       "field": "DestinationAttributeDefinitionId",
@@ -1485,12 +1425,6 @@
     {
       "source": "ProductUsageResourcePolicy",
       "target": "ProductSellingModel",
-      "field": "Field",
-      "type": "lookup"
-    },
-    {
-      "source": "ProductUsageResourcePolicy",
-      "target": "ProductSellingModel",
       "field": "ProductSellingModelId",
       "type": "lookup"
     },
@@ -1570,12 +1504,6 @@
       "source": "CreditMemoInvApplication",
       "target": "CreditMemo",
       "field": "CreditMemoId",
-      "type": "lookup"
-    },
-    {
-      "source": "UsageSummary",
-      "target": "UsageSummary",
-      "field": "Field",
       "type": "lookup"
     },
     {
@@ -1831,12 +1759,6 @@
       "type": "lookup"
     },
     {
-      "source": "BillingAccount",
-      "target": "Account",
-      "field": "AccountId",
-      "type": "lookup"
-    },
-    {
       "source": "FulfillmentOrder",
       "target": "Account",
       "field": "AccountId",
@@ -1906,19 +1828,13 @@
       "source": "QuoteLineItemAttribute",
       "target": "QuoteLineItem",
       "field": "QuoteLineItemId",
-      "type": "master-detail"
+      "type": "lookup"
     },
     {
       "source": "QuoteLineDetail",
       "target": "QuoteLineItem",
       "field": "QuoteLineItemId",
-      "type": "master-detail"
-    },
-    {
-      "source": "QuoteLineRateAdjustment",
-      "target": "QuoteLineItem",
-      "field": "QuoteLineItemId",
-      "type": "master-detail"
+      "type": "lookup"
     },
     {
       "source": "QuotLineItmUsageRsrcPlcy",
@@ -1936,19 +1852,13 @@
       "source": "OrderItemAttribute",
       "target": "OrderItem",
       "field": "OrderItemId",
-      "type": "master-detail"
+      "type": "lookup"
     },
     {
       "source": "OrderItemDetail",
       "target": "OrderItem",
       "field": "OrderItemId",
-      "type": "master-detail"
-    },
-    {
-      "source": "OrderItemRateAdjustment",
-      "target": "OrderItem",
-      "field": "OrderItemId",
-      "type": "master-detail"
+      "type": "lookup"
     },
     {
       "source": "OrderItemUsageRsrcPlcy",
@@ -1975,40 +1885,16 @@
       "type": "master-detail"
     },
     {
-      "source": "AssetActionSource",
-      "target": "OrderItem",
-      "field": "OrderItemId",
-      "type": "lookup"
-    },
-    {
-      "source": "BillingSchedule",
-      "target": "Account",
-      "field": "AccountId",
-      "type": "lookup"
-    },
-    {
-      "source": "Invoice",
-      "target": "Account",
-      "field": "AccountId",
-      "type": "lookup"
-    },
-    {
       "source": "InvoiceLine",
       "target": "Invoice",
       "field": "InvoiceId",
       "type": "master-detail"
     },
     {
-      "source": "CreditMemo",
-      "target": "Account",
-      "field": "AccountId",
-      "type": "lookup"
-    },
-    {
       "source": "CreditMemoLine",
       "target": "CreditMemo",
       "field": "CreditMemoId",
-      "type": "master-detail"
+      "type": "lookup"
     },
     {
       "source": "Payment",
@@ -2030,12 +1916,6 @@
     },
     {
       "source": "ContractLineItem",
-      "target": "Asset",
-      "field": "AssetId",
-      "type": "lookup"
-    },
-    {
-      "source": "ProductUsageGrant",
       "target": "Asset",
       "field": "AssetId",
       "type": "lookup"
@@ -2092,7 +1972,7 @@
       "source": "PaymentTermItem",
       "target": "PaymentTerm",
       "field": "PaymentTermId",
-      "type": "lookup"
+      "type": "master-detail"
     },
     {
       "source": "BillingTreatment",
@@ -2188,7 +2068,7 @@
       "source": "FulfillmentStepDependencyDef",
       "target": "FulfillmentStepDefinition",
       "field": "FulfillmentStepDefinitionId",
-      "type": "lookup"
+      "type": "master-detail"
     },
     {
       "source": "ProductFulfillmentScenario",
@@ -2584,7 +2464,7 @@
       "source": "RateAdjustmentByTier",
       "target": "RateCardEntry",
       "field": "RateCardEntryId",
-      "type": "lookup"
+      "type": "master-detail"
     },
     {
       "source": "RateAdjustmentByTier",
@@ -2602,7 +2482,7 @@
       "source": "ProductUsageResourcePolicy",
       "target": "ProductUsageResource",
       "field": "ProductUsageResourceId",
-      "type": "lookup"
+      "type": "master-detail"
     },
     {
       "source": "ProductUsageResourcePolicy",
@@ -4018,7 +3898,7 @@
       "source": "OrderItemRateCardEntry",
       "target": "OrderItem",
       "field": "OrderItemId",
-      "type": "lookup"
+      "type": "master-detail"
     },
     {
       "source": "ProductUsageGrant",
@@ -6298,6 +6178,486 @@
       "source": "AssetActionSource",
       "target": "OrderItem",
       "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "Account",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "CreditMemoInvApplication",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "CreditMemoLine",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "CreditMemoLineInvoiceLine",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "CreditMemoLineTax",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "DebitMemo",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "DebitMemoLine",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "InvoiceLine",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "InvoiceLineTax",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "Order",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "PaymentLineInvoice",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "PaymentLineInvoiceLine",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "RefundLinePayment",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "CreditMemoInvApplication",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "CreditMemoLine",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "CreditMemoLineInvoiceLine",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "CreditMemoLineTax",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "DebitMemoLine",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "DebitMemoLineTax",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "Invoice",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "InvoiceLine",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "InvoiceLineTax",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "Payment",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "PaymentLineInvoice",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "PaymentLineInvoiceLine",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "Refund",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionJournal",
+      "target": "RefundLinePayment",
+      "field": "ReferenceTransactionRecordId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageCmtAssetRelatedObj",
+      "target": "Asset",
+      "field": "RelatedObjectId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageCmtAssetRelatedObj",
+      "target": "BindingObjectCustomExt",
+      "field": "RelatedObjectId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageCmtAssetRelatedObj",
+      "target": "Contract",
+      "field": "RelatedObjectId",
+      "type": "lookup"
+    },
+    {
+      "source": "Invoice",
+      "target": "Quote",
+      "field": "ReferenceEntityId",
+      "type": "lookup"
+    },
+    {
+      "source": "CreditMemoLine",
+      "target": "OrderItem",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingBatchScheduler",
+      "target": "GeneralLedgerAcctAsgntRule",
+      "field": "RunCriteriaId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingScheduleGroup",
+      "target": "Account",
+      "field": "BindingInstanceId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingScheduleGroup",
+      "target": "BindingObjectCustomExt",
+      "field": "BindingInstanceId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingScheduleGroup",
+      "target": "Contract",
+      "field": "BindingInstanceId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageBillingPeriodItem",
+      "target": "Asset",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageBillingPeriodItem",
+      "target": "BindingObjectCustomExt",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageBillingPeriodItem",
+      "target": "Contract",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "ExpressionSetConstraintObj",
+      "target": "ProductComponentGroup",
+      "field": "ReferenceObjectId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionUsageEntitlement",
+      "target": "Asset",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionUsageEntitlement",
+      "target": "BindingObjectCustomExt",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "TransactionUsageEntitlement",
+      "target": "Contract",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageRatableSummary",
+      "target": "Asset",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageRatableSummary",
+      "target": "BindingObjectCustomExt",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageRatableSummary",
+      "target": "Contract",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "ProductConfigurationFlow",
+      "target": "IntegrationProviderDef",
+      "field": "AssociatedProcessId",
+      "type": "lookup"
+    },
+    {
+      "source": "ProductConfigurationFlow",
+      "target": "OmniScriptConfig",
+      "field": "AssociatedProcessId",
+      "type": "lookup"
+    },
+    {
+      "source": "Asset",
+      "target": "Asset",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "Asset",
+      "target": "BindingObjectCustomExt",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "Asset",
+      "target": "Contract",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "BindingObjUsageRsrcPlcy",
+      "target": "Asset",
+      "field": "BindingObjectId",
+      "type": "lookup"
+    },
+    {
+      "source": "BindingObjUsageRsrcPlcy",
+      "target": "BindingObjectCustomExt",
+      "field": "BindingObjectId",
+      "type": "lookup"
+    },
+    {
+      "source": "BindingObjUsageRsrcPlcy",
+      "target": "Contract",
+      "field": "BindingObjectId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingMilestonePlan",
+      "target": "OrderItem",
+      "field": "ReferenceItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingMilestonePlan",
+      "target": "QuoteLineItem",
+      "field": "ReferenceItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "InvoiceLine",
+      "target": "DebitMemoLine",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "InvoiceLine",
+      "target": "OrderItemDetail",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "InvoiceLine",
+      "target": "QuoteLineDetail",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "InvoiceLine",
+      "target": "QuoteLineItem",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "SalesTransactionFulfillReq",
+      "target": "Quote",
+      "field": "ReferenceObjectId",
+      "type": "lookup"
+    },
+    {
+      "source": "DebitMemo",
+      "target": "Product2",
+      "field": "InvoiceMatchingRefKeyId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageSummary",
+      "target": "Asset",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageSummary",
+      "target": "BindingObjectCustomExt",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageSummary",
+      "target": "Contract",
+      "field": "GrantBindingTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "UsageEntitlementBucket",
+      "target": "UsageEntitlementBucket",
+      "field": "ParentId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingSchedule",
+      "target": "Quote",
+      "field": "ReferenceEntityId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingSchedule",
+      "target": "DebitMemoLine",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingSchedule",
+      "target": "OrderItemDetail",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingSchedule",
+      "target": "QuoteLineDetail",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "BillingSchedule",
+      "target": "QuoteLineItem",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "AssetActionSource",
+      "target": "OrderItemDetail",
+      "field": "ReferenceEntityItemId",
+      "type": "lookup"
+    },
+    {
+      "source": "QuoteLineItem",
+      "target": "Asset",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "QuoteLineItem",
+      "target": "BindingObjectCustomExt",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "QuoteLineItem",
+      "target": "Contract",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "QuoteLineItem",
+      "target": "QuoteLineItem",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "OrderItem",
+      "target": "Asset",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "OrderItem",
+      "target": "BindingObjectCustomExt",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "OrderItem",
+      "target": "Contract",
+      "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "OrderItem",
+      "target": "OrderItem",
+      "field": "BindingInstanceTargetId",
       "type": "lookup"
     }
   ]

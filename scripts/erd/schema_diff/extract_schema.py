@@ -141,6 +141,8 @@ def extract_field_info(field_data: dict) -> dict:
         "createable": field_data.get("createable", False),
         "referenceTo": field_data.get("referenceTo", []),
         "relationshipName": field_data.get("relationshipName"),
+        # True for master-detail; lets the ERD gate tell it from a required lookup.
+        "cascadeDelete": field_data.get("cascadeDelete"),
         "picklistValues": [
             v["value"] for v in field_data.get("picklistValues", [])
             if v.get("active", True)

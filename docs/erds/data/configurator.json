@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-08-15",
+    "verifiedOn": "2026-11-28",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -11,7 +11,8 @@
       "domain": "Product Configurator",
       "fields": {
         "ConstraintModelTag": {
-          "properties": "Create, Filter, Group, Sort, Update"
+          "properties": "Create, Filter, Group, Sort, Update",
+          "type": "string"
         },
         "ConstraintModelTagType": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
@@ -28,12 +29,12 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last accessed this record, a record related to this record, or a list view.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view (LastReferencedDate) but didn’t view it.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -51,7 +52,7 @@
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The object associated with the expression set constraint object. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceObject",
-          "refersTo": "Product2, ProductClassification, ProductRelatedComponent",
+          "refersTo": "Product2, ProductClassification, ProductComponentGroup, ProductRelatedComponent",
           "type": "reference"
         }
       },
@@ -86,7 +87,8 @@
           "description": "Product ID",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Product"
         },
         "Name": {
           "description": "Name",
@@ -112,9 +114,9 @@
       "domain": "Product Configurator",
       "fields": {
         "FlowIdentifier": {
-          "properties": "Create, Filter, Group, Sort, Update",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Stores the flow API name.",
-          "type": "Boolean"
+          "type": "string"
         },
         "IsDefault": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -149,8 +151,9 @@
         "AssociatedProcessId": {
           "description": "Associated Process ID",
           "type": "reference",
-          "refersTo": "ApexClass",
-          "relationshipType": "lookup"
+          "refersTo": "ApexClass, FlowRecord, GenAiFunctionDefinition, IntegrationProviderDef, OmniScriptConfig",
+          "relationshipType": "Lookup",
+          "relationshipName": "AssociatedProcess"
         },
         "Type": {
           "description": "Type",
@@ -186,27 +189,27 @@
         "ApiName": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "",
-          "type": "textarea"
+          "type": "string"
         },
         "ConfigurationRuleDefinition": {
-          "properties": "Create, Filter, Group, Nillable, Sort, Update",
+          "properties": "Filter, Group, Nillable, Sort",
           "description": "The description of the configuration rule.",
-          "type": "dateTime"
+          "type": "textarea"
         },
         "EffectiveFromDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date and time from which the configuration rules comes into effect.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveToDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date and time to which the configuration rules ceases to be in effect.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the configuration rule record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -214,12 +217,12 @@
           "type": "string"
         },
         "Name": {
-          "properties": "Create, Filter, Group, idLookup, Sort, Update",
+          "properties": "Filter, Group, idLookup, Sort",
           "description": "The name of the configuration rule.",
           "type": "string"
         },
         "OwnerId": {
-          "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
+          "properties": "Defaulted on create, Filter, Group, Sort",
           "description": "The ID of the configuraion rule owner. This field is a polymorphic relationship field.",
           "relationshipName": "Owner",
           "relationshipType": "Lookup",
@@ -227,12 +230,12 @@
           "type": "reference"
         },
         "ProcessScope": {
-          "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
+          "properties": "Defaulted on create, Filter, Group, Restricted picklist, Sort",
           "description": "The scope of the configuration rule. Possible values are: • Bundle • Product The default value is Product.",
           "type": "picklist"
         },
         "RuleSubType": {
-          "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
+          "properties": "Defaulted on create, Filter, Group, Restricted picklist, Sort",
           "description": "The segregation of products into subsets such that the configuration rules only apply to the products that fall under the ambit of the selected rule subtype. Possible values are: • BundleProduct • BundleProductClassification • Product • ProductClassification",
           "type": "picklist"
         },

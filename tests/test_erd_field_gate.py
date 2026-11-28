@@ -1,0 +1,213 @@
+"""Mechanical gate for an ERD refresh: field metadata, shard schemas, generated diagrams, viewer build.
+
+`docs/erds/erd-data.json` carries a `type`, flags, `refersTo`, `relationshipName` and
+`relationshipType` for every field. `validate_erd_against_org.py --patch` was add-only, so a wrong value
+on a field the ERD already had survived every refresh; about 1,100 types contradicted the org describe.
+This suite fails when any of that disagrees with the committed 264 describe snapshot
+(`scripts/erd/schema_diff/264-schema.json`), and carries a negative control for each gate so a gate that
+stopped firing is itself a failure.
+
+    python tests/test_erd_field_gate.py
+
+Offline: it reads committed files only.
+"""
+
+import copy
+import json
+import os
+import re
+import sys
+import tempfile
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ERD_DIR = os.path.join(REPO, "docs", "erds")
+SD = os.path.join(REPO, "scripts", "erd", "schema_diff")
+sys.path.insert(0, os.path.join(REPO, "scripts", "erd"))
+
+import build_erds  # noqa: E402
+import build_mermaid  # noqa: E402
+import erd_reconcile as rec  # noqa: E402
+import erd_schema  # noqa: E402
+import erd_shards  # noqa: E402
+import validate_erd_against_org as validator  # noqa: E402
+
+_passed = _total = 0
+
+
+def check(label, cond, detail=""):
+    global _passed, _total
+    _total += 1
+    _passed += bool(cond)
+    print(f"  [{'PASS' if cond else 'FAIL'}] {label}  {'' if cond else detail}")
+
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def main():
+    erd = load(os.path.join(ERD_DIR, "erd-data.json"))
+    snap = load(os.path.join(SD, "264-schema.json"))
+    objs = snap["objects"]
+
+    print("field metadata agrees with the 264 describe snapshot")
+    drift = rec.reconcile(erd, objs)
+    check("no_field_disagrees_with_the_snapshot", not drift,
+          f"{len(drift)} fields, e.g. {drift[:2]}; run validate_erd_against_org.py --snapshot "
+          f"scripts/erd/schema_diff/264-schema.json --patch")
+    type_wrong = [(n, f) for n, o in erd["objects"].items() if n in objs
+                  for f, x in o["fields"].items()
+                  if f in objs[n]["fields"] and x.get("type") != objs[n]["fields"][f]["type"]]
+    check("zero_type_contradictions_on_covered_objects", not type_wrong, f"{len(type_wrong)}: {type_wrong[:3]}")
+    check("no_vocabulary_variants_left", not rec.vocabulary_problems(erd), "; ".join(rec.vocabulary_problems(erd)[:3]))
+    listed = open(os.path.join(SD, "264-uncovered-objects.txt"), encoding="utf-8").read().split()
+    check("uncovered_objects_file_lists_every_object_the_snapshot_lacks",
+          listed == rec.uncovered(erd, objs), f"file {len(listed)} vs computed {len(rec.uncovered(erd, objs))}")
+    note = erd["metadata"]["note"]
+    m = re.search(r"\((\d+) objects / (\d+) fields each\)", note)
+    check("metadata_note_org_pair_counts_match_the_snapshot",
+          bool(m) and (int(m.group(1)), int(m.group(2))) == (
+              snap["metadata"]["object_count"], snap["metadata"]["total_fields"]),
+          f"note {m.groups() if m else None}, snapshot {snap['metadata']['object_count']}/{snap['metadata']['total_fields']}")
+    blind = validator.SNAPSHOT_BLIND_FIELDS
+    absent = sum(1 for n, o in erd["objects"].items() if n in objs for f in o["fields"]
+                 if f.lower() not in {k.lower() for k in objs[n]["fields"]} and f not in validator.SYSTEM_FIELDS
+                 and f not in blind)
+    m = re.search(r"(\d+) ERD fields remain absent from the 264 describe snapshot", note)
+    check("metadata_note_absent_field_count_matches_the_snapshot", bool(m) and int(m.group(1)) == absent,
+          f"note says {m.group(1) if m else None}, snapshot comparison finds {absent}")
+
+    print("negative controls: each mutation is reported")
+    name, fname = "Invoice", "BillingAccountId"
+    base = erd["objects"][name]["fields"][fname]
+    check("control_clean_field_has_no_drift", not rec.desired(base, rec.org_view(objs[name]["fields"][fname])))
+    for label, mutate in (
+        ("wrong_type", lambda f: f.update(type="string")),
+        ("wrong_relationshipName", lambda f: f.update(relationshipName="Wrong")),
+        ("wrong_refersTo", lambda f: f.update(refersTo="Contact")),
+        ("wrong_flag", lambda f: f.update(properties="Filter, Group, Nillable, Sort, Update")),
+    ):
+        broken = copy.deepcopy(base)
+        mutate(broken)
+        check(f"control_{label}", bool(rec.desired(broken, rec.org_view(objs[name]["fields"][fname]))))
+    md = {"type": "reference", "refersTo": "Account", "relationshipType": "Master-Detail"}
+    nillable = dict(rec.org_view(objs[name]["fields"][fname]), nillable=True, referenceTo=["Account"],
+                    relationshipName="Account")
+    check("control_nillable_master_detail_is_a_contradiction",
+          rec.desired(md, nillable).get("relationshipType") == "Lookup")
+    live = dict(nillable, cascadeDelete=True)
+    check("control_org_cascadeDelete_decides_master_detail_and_never_flattens",
+          rec.desired({"type": "reference", "refersTo": "Account", "relationshipType": "Lookup"}, live)
+          .get("relationshipType") == "Master-Detail"
+          and "relationshipType" not in rec.desired(md, live))
+    check("control_properties_prose_and_spellings_normalize",
+          rec.split_properties("Createable, Nillable (Available in API version 64.0 and later), Updateable")
+          == (["Create", "Nillable", "Update"], {"Nillable": "Available in API version 64.0 and later"}))
+    copy_erd = copy.deepcopy(erd)
+    copy_erd["objects"][name]["fields"][fname]["type"] = "date"
+    check("control_reconcile_flags_a_scratch_copy", len(rec.reconcile(copy_erd, objs)) == 1)
+    fixed = copy.deepcopy(copy_erd)
+    rec.apply_drift(fixed, rec.reconcile(fixed, objs))
+    check("control_apply_repairs_and_is_idempotent", not rec.reconcile(fixed, objs)
+          and fixed["objects"][name]["fields"][fname]["type"] == "reference")
+
+    print("validator: existing fields are compared, not only added")
+    fake = {"name": "Invoice", "fields": [dict(objs[name]["fields"][fname], type="string")]}
+    d = validator.diff_object("Invoice", {"domain": "x", "fields": {fname: dict(base)}}, "o", [],
+                              describe_fn=lambda org, n: fake)
+    check("diff_object_reports_drift_on_an_existing_field",
+          [f for f, _ in d.field_drift] == [fname] and "type" in d.field_drift[0][1])
+    out = copy.deepcopy(erd)
+    validator.patch_drift(out, [validator.ObjectDiff("Invoice", "x", field_drift=d.field_drift)])
+    check("patch_drift_corrects_it", out["objects"]["Invoice"]["fields"][fname]["type"] == "string")
+
+    print("shard JSON Schemas")
+    shards = erd_shards.read_shards()
+    check("shards_validate_against_their_schemas", not erd_shards.shape_problems(shards),
+          "; ".join(erd_shards.shape_problems(shards)[:3]))
+    dom = next(n for n in shards if n not in erd_shards.RESERVED)
+    first = next(iter(shards[dom]["objects"]))
+    some = next(iter(shards[dom]["objects"][first]["fields"]))
+    for label, mutate in (
+        ("bad_type", lambda s: s[dom]["objects"][first]["fields"][some].update(type="Properties")),
+        ("prose_in_properties", lambda s: s[dom]["objects"][first]["fields"][some].update(
+            properties="Nillable (Available in API version 64.0 and later)")),
+        ("unknown_field_key", lambda s: s[dom]["objects"][first]["fields"][some].update(bogus=1)),
+        ("bad_stamp_date", lambda s: s[dom]["provenance"].update(verifiedOn="yesterday")),
+    ):
+        broken = copy.deepcopy(shards)
+        mutate(broken)
+        check(f"schema_rejects_{label}", bool(erd_shards.shape_problems(broken)))
+    try:
+        erd_schema.validate({}, {"type": "object", "oneOf": []})
+        unsupported = False
+    except ValueError:
+        unsupported = True
+    check("unsupported_schema_keyword_raises_instead_of_passing", unsupported)
+    other = next(n for n in shards if n not in erd_shards.RESERVED and n != dom)
+    clash = copy.deepcopy(shards)
+    clash[other]["objects"][first] = clash[dom]["objects"][first]
+    try:
+        erd_shards.compose(clash)
+        composed = True
+    except ValueError:
+        composed = False
+    check("compose_fails_when_a_shard_redefines_another_shards_object", not composed)
+
+    print("generated Mermaid diagrams")
+    generated = build_mermaid.build(erd)
+    stale = [f for f, c in generated.items()
+             if not os.path.exists(os.path.join(ERD_DIR, f))
+             or open(os.path.join(ERD_DIR, f), encoding="utf-8").read() != c]
+    check("mermaid_files_equal_the_generated_output", not stale, f"stale: {stale}; run build_mermaid.py")
+    rels = {(r["source"], r["target"], r["field"]) for r in erd["relationships"]}
+    bad = []
+    for fname_, content in generated.items():
+        for line in content.splitlines():
+            m = re.match(r"^\s+(\w+) \}o--\|\| (\w+) : (\w+)$", line)
+            if m and (m.group(1), m.group(2), m.group(3)) not in rels:
+                bad.append((fname_, m.groups()))
+    check("every_mermaid_edge_is_a_relationship_row_of_the_data", not bad, str(bad[:3]))
+    edge_fields = [(s, f, t) for c in generated.values() for s, t, f in
+                   re.findall(r"^\s+(\w+) \}o--\|\| (\w+) : (\w+)$", c, re.M)]
+    check("every_mermaid_edge_names_a_field_the_source_has_pointing_at_the_target",
+          all(f in erd["objects"][s]["fields"] and t in rec.split_refers(erd["objects"][s]["fields"][f].get("refersTo"))
+              for s, f, t in edge_fields))
+    check("mermaid_edge_counts_stay_under_the_renderer_limit",
+          all(c.count("}o--||") <= 500 and len(c) <= 50000 for c in generated.values()))
+    tampered = dict(generated)
+    tampered["pcm.mermaid"] += "    Product2 }o--|| Product2 : NoSuchField\n"
+    check("control_a_hand_added_edge_is_stale", tampered["pcm.mermaid"] != generated["pcm.mermaid"])
+
+    print("build_erds --verify fails on a malformed viewer payload")
+    html = open(os.path.join(ERD_DIR, "revenue-cloud-erd.html"), encoding="utf-8").read()
+    at = html.index("const D=") + len("const D=")
+    payload, end = json.JSONDecoder().raw_decode(html[at:])
+    cases = {
+        "clean": (html, False),
+        "concatenated_payloads": (html[:at + end] + json.dumps(payload) + html[at + end:], True),
+        "missing_terminator": (html[:at + end] + html[at + end:].replace(";", "", 1), True),
+        "missing_critical_object": (html[:at] + json.dumps(dict(payload, nodes=[
+            n for n in payload["nodes"] if n["id"] != "Invoice"])) + html[at + end:], True),
+        "no_assignment": (html.replace("const D=", "const E="), True),
+    }
+    for label, (text, should_fail) in cases.items():
+        with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tmp:
+            tmp.write(text)
+        try:
+            import contextlib
+            import io
+            with contextlib.redirect_stdout(io.StringIO()):
+                problems = build_erds.verify(tmp.name)
+        finally:
+            os.unlink(tmp.name)
+        check(f"verify_{label}_{'fails' if should_fail else 'passes'}", bool(problems) == should_fail, str(problems))
+
+    print("=" * 100)
+    print(f"{_passed}/{_total} checks passed")
+    return 0 if _passed == _total else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

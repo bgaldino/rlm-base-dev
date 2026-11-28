@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""erd_reconcile.py - reconcile ERD field metadata with an org describe (live or committed snapshot).
+
+`validate_erd_against_org.py --patch` used to be add-only: a field the ERD already had was never
+corrected, so a wrong `type`, `relationshipName`, `refersTo` or flag survived every refresh. This
+module is the one place that decides, per field present on both sides, what the org says and what the
+ERD must say. The live validator and the offline snapshot check both call it, so the gate and the
+repair cannot disagree.
+
+Reconciled from the org (describe vocabulary, one spelling each):
+    type              the describe `type` (`dateTime` -> `datetime`, `Boolean` -> `boolean`, ...)
+    properties        only the tokens a describe can adjudicate: Create, Update, Nillable. Other tokens
+                      (Filter, Group, Sort, idLookup, Autonumber, picklist tokens) have no describe
+                      counterpart and are kept as written. Fields with no `properties` stay without.
+    refersTo          the org `referenceTo`, comma-joined (polymorphic targets included)
+    relationshipName  the org `relationshipName` of a reference field
+    relationshipType  `Lookup` / `Master-Detail`. An org that reports `cascadeDelete` decides it; an
+                      org that does not (the committed snapshot) can only contradict a master-detail
+                      that is nillable. A master-detail is never flattened to a lookup without evidence.
+Not reconciled: `description` is documentation prose and no describe field adjudicates it.
+
+    python scripts/erd/erd_reconcile.py normalize   # vocabulary only (no org); rewrites erd-data.json + shards
+"""
+
+import re
+import sys
+from typing import Dict, List, Optional, Tuple
+
+# Spelling variants found in the PDF-derived data -> the one canonical token.
+TOKEN_ALIASES = {"createable": "Create", "creatable": "Create", "create": "Create",
+                 "updateable": "Update", "update": "Update", "nillable": "Nillable"}
+ADJUDICATED = (("Create", "createable"), ("Update", "updateable"), ("Nillable", "nillable"))
+NOTE_RE = re.compile(r"^(.*?)\s*\((.+)\)$")
+REL_TYPES = {"lookup": "Lookup", "master-detail": "Master-Detail", "parent-child": "Parent-child"}
+
+
+# Describe `type` vocabulary: one canonical spelling each (`anyType` is the only camel-case one).
+DESCRIBE_TYPES = {t.lower(): t for t in (
+    "reference", "string", "picklist", "currency", "datetime", "double", "boolean", "textarea", "int",
+    "date", "percent", "address", "phone", "email", "time", "long", "url", "base64", "multipicklist",
+    "anyType", "id", "combobox", "encryptedstring", "location", "complexvalue", "json")}
+
+
+def normalize_type(t):
+    """`dateTime` -> `datetime`, `Boolean` -> `boolean`; a value outside the vocabulary is returned unchanged."""
+    return DESCRIBE_TYPES.get(t.lower(), t) if isinstance(t, str) else t
+
+
+def split_properties(text: str) -> Tuple[List[str], Dict[str, str]]:
+    """`'Create, Nillable (Available in API version 64.0 and later)'` -> (['Create', 'Nillable'],
+    {'Nillable': 'Available in API version 64.0 and later'}): one spelling per flag, prose moved out."""
+    tokens, notes = [], {}
+    for raw in (text or "").split(","):
+        raw = raw.strip()
+        if not raw:
+            continue
+        m = NOTE_RE.match(raw)
+        base, note = (m.group(1).strip(), m.group(2).strip()) if m else (raw, None)
+        base = TOKEN_ALIASES.get(base.lower(), base)
+        if base not in tokens:
+            tokens.append(base)
+        if note:
+            notes[base] = note
+    return tokens, notes
+
+
+def join_properties(tokens: List[str]) -> str:
+    return ", ".join(sorted(tokens, key=str.lower))
+
+
+def org_view(raw: dict) -> dict:
+    """The attributes reconciled, from a describe field or a snapshot field (same keys)."""
+    return {"type": raw.get("type"), "nillable": bool(raw.get("nillable", True)),
+            "updateable": bool(raw.get("updateable", True)), "createable": bool(raw.get("createable", True)),
+            "referenceTo": list(raw.get("referenceTo") or []),
+            "relationshipName": raw.get("relationshipName"),
+            "cascadeDelete": raw.get("cascadeDelete")}  # None when the source does not carry it
+
+
+def split_refers(value) -> List[str]:
+    if not value:
+        return []
+    items = value if isinstance(value, list) else value.split(",")
+    return [t.strip().rstrip(",") for t in items if t.strip().rstrip(",")]
+
+
+def desired(field: dict, org: dict) -> dict:
+    """The field as it must read for `org`: returns the attributes that differ, {attr: new_value}."""
+    want = {}
+    t = org["type"]
+    if t and field.get("type") != t:
+        want["type"] = t
+    if "properties" in field or "propertyNotes" in field:
+        tokens, notes = split_properties(field.get("properties", ""))
+        for tok, key in ADJUDICATED:
+            if org[key] and tok not in tokens:
+                tokens.append(tok)
+            if not org[key] and tok in tokens:
+                tokens.remove(tok)
+        props = join_properties(tokens)
+        if props != field.get("properties"):
+            want["properties"] = props
+        notes = {k: v for k, v in notes.items() if k in tokens}
+        if notes != (field.get("propertyNotes") or {}):
+            want["propertyNotes"] = notes
+    if org["referenceTo"]:
+        refers = ", ".join(org["referenceTo"])
+        if refers != field.get("refersTo"):
+            want["refersTo"] = refers
+        if org["relationshipName"] and field.get("relationshipName") != org["relationshipName"]:
+            want["relationshipName"] = org["relationshipName"]
+        cur = REL_TYPES.get(str(field.get("relationshipType", "")).lower(), field.get("relationshipType"))
+        if org["cascadeDelete"] is not None:
+            new = "Master-Detail" if org["cascadeDelete"] else "Lookup"
+        elif cur == "Master-Detail" and org["nillable"]:
+            new = "Lookup"  # a master-detail field is never nillable
+        else:
+            new = cur  # unknown to this source: keep what is there, never invent one
+        if new is not None and new != field.get("relationshipType"):
+            want["relationshipType"] = new
+    return want
+
+
+def apply(field: dict, want: dict) -> None:
+    for k, v in want.items():
+        if k == "propertyNotes" and not v:
+            field.pop(k, None)
+        else:
+            field[k] = v
+
+
+def reconcile(erd: dict, org_objects: Dict[str, dict], names=None) -> List[tuple]:
+    """Find drift on every field present in both. Returns [(object, field, {attr: (erd, org-wanted)})].
+    `org_objects` maps object -> {"fields": {name: raw describe field}}."""
+    out = []
+    for name, obj in erd["objects"].items():
+        if (names is not None and name not in names) or name not in org_objects:
+            continue
+        org_fields = org_objects[name]["fields"]
+        for fname, field in obj.get("fields", {}).items():
+            raw = org_fields.get(fname)
+            if raw is None:
+                continue
+            want = desired(field, org_view(raw))
+            if want:
+                out.append((name, fname, {k: (field.get(k), v) for k, v in want.items()}))
+    return out
+
+
+def apply_drift(erd: dict, drift: List[tuple]) -> int:
+    """Correct every drifted field in place, then bring `relationships` in line with the corrected
+    `refersTo` / `relationshipType` (rows for targets a field no longer names are dropped, new
+    ERD-node targets are linked, row types follow the field)."""
+    touched = set()
+    for name, fname, changes in drift:
+        field = erd["objects"][name]["fields"][fname]
+        apply(field, {k: v for k, (_, v) in changes.items()})
+        if "refersTo" in changes or "relationshipType" in changes:
+            touched.add((name, fname))
+    sync_relationships(erd, touched)
+    return len(drift)
+
+
+def sync_relationships(erd: dict, touched=None) -> None:
+    objects, rels = erd["objects"], erd["relationships"]
+    # A row is evidence of a reference only while its source field exists and names its target
+    # (placeholder fields such as "Field" and fields that no longer point there are dropped).
+    rels[:] = [r for r in rels
+               if r["target"] in split_refers(
+                   objects.get(r["source"], {}).get("fields", {}).get(r.get("field"), {}).get("refersTo"))]
+    seen = {(r["source"], r["target"], r.get("field", "")) for r in rels}
+    for name, obj in objects.items():
+        for fname, f in obj["fields"].items():
+            for target in split_refers(f.get("refersTo")):
+                if target in objects and (name, target, fname) not in seen:
+                    seen.add((name, target, fname))
+                    rels.append({"source": name, "target": target, "field": fname,
+                                 "type": str(f.get("relationshipType", "lookup")).lower()})
+    for r in rels:
+        f = objects.get(r["source"], {}).get("fields", {}).get(r.get("field"))
+        if f and f.get("relationshipType"):
+            r["type"] = str(f["relationshipType"]).lower()
+
+
+def normalize_vocabulary(erd: dict) -> int:
+    """Vocabulary only, no org: one type spelling, one spelling per property flag with prose moved
+    to `propertyNotes`, one `relationshipType` spelling, `refersTo` always a comma-joined string.
+    Returns how many fields changed."""
+    changed = 0
+    for obj in erd["objects"].values():
+        for f in obj.get("fields", {}).values():
+            before = dict(f)
+            if f.get("type"):
+                f["type"] = normalize_type(f["type"])
+                if f["type"] not in DESCRIBE_TYPES.values():
+                    del f["type"]  # not a type (a misread neighbouring column); unknown beats wrong
+            if "properties" in f:
+                tokens, notes = split_properties(f["properties"])
+                f["properties"] = join_properties(tokens)
+                if notes:
+                    f["propertyNotes"] = notes
+            if f.get("relationshipType"):
+                f["relationshipType"] = REL_TYPES.get(f["relationshipType"].lower(), f["relationshipType"])
+            if isinstance(f.get("refersTo"), list):
+                f["refersTo"] = ", ".join(split_refers(f["refersTo"]))
+            changed += f != before
+    sync_relationships(erd)
+    return changed
+
+
+def uncovered(erd: dict, org_objects: Dict[str, dict]) -> List[str]:
+    """ERD objects the org source has no describe for: their field metadata cannot be adjudicated."""
+    return sorted(set(erd["objects"]) - set(org_objects))
+
+
+def vocabulary_problems(erd: dict) -> List[str]:
+    """Offline checks that need no org: spelling variants and prose left in `properties`."""
+    out = []
+    for oname, obj in erd["objects"].items():
+        for fname, f in obj.get("fields", {}).items():
+            where = f"{oname}.{fname}"
+            props = f.get("properties", "")
+            for raw in props.split(","):
+                raw = raw.strip()
+                if "(" in raw or raw.lower() in ("createable", "creatable", "updateable"):
+                    out.append(f"{where}: properties token {raw!r} is not canonical")
+            if f.get("type") and f["type"] not in DESCRIBE_TYPES.values():
+                out.append(f"{where}: type {f['type']!r} is not describe vocabulary")
+            if isinstance(f.get("refersTo"), list):
+                out.append(f"{where}: refersTo is a list")
+            rt = f.get("relationshipType")
+            if rt and rt not in REL_TYPES.values():
+                out.append(f"{where}: relationshipType {rt!r} is not canonical")
+    return out
+
+
+def main(argv=None) -> int:
+    import json
+    from pathlib import Path
+    import erd_shards
+    cmd = (argv or sys.argv[1:] or [""])[0]
+    if cmd != "normalize":
+        print(__doc__)
+        return 2
+    erd = json.loads(Path(erd_shards.ERD_PATH).read_text(encoding="utf-8"))
+    n = normalize_vocabulary(erd)
+    erd_shards.save(erd, verified=None)
+    print(f"normalized {n} fields")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+    sys.exit(main())

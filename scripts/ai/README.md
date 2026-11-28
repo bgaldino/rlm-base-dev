@@ -16,7 +16,7 @@ pipeline and work with any AI coding agent.
 CLI tool for querying the integrated Revenue Cloud and Contracts CLM model.
 It combines `docs/erds/erd-data.json` with the separately sourced
 `docs/erds/contracts-erd-data.json` — Release 264 (Winter '27, API v68.0):
-305 objects, 4,738 platform fields, 1,103 verified relationship edges across
+305 objects, 4,738 platform fields, 1,163 verified relationship edges across
 10 domains (custom fields excluded). The combined view also exposes 1,028
 reference fields — see the "Reference Fields" line in `query_erd.py stats`.
 Avoids loading the schema JSON files directly into AI context.
@@ -388,7 +388,7 @@ Output is `path:line: rule: message`; exit 0 clean, 1 findings, 2 tool error. Te
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of forty validators a given diff should have run.
+of forty-one validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -642,7 +642,7 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 40 checks in about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 41 checks in about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
@@ -653,7 +653,7 @@ The three always-run checks added since: `private_refs` (one `git grep` of the p
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10), and
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24).
 
-Verified by `tests/test_pr_gate.py` (882 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (885 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
@@ -672,7 +672,7 @@ empty stdout, indistinguishable from a clean tree, so it would drop uncommitted 
 the selection and, in the CCI-reference check, report "no drift" and pass — `--untracked-files=all`
 dropped, the setuptools co-requirement dropped or emitted after the package that needs it,
 a directory claim swallowing shell suites again, `pyproject.toml` removed from either
-pytest-driven check's triggers, each of the forty trigger lists narrowed back off an input its
+pytest-driven check's triggers, each of the forty-one trigger lists narrowed back off an input its
 check reads or a script it runs, and each of the four read-enumeration shapes stopped being recognised (directory
 arguments unexpanded, rooted single segments unseen, chain prefixes unfiltered, a root
 directory counted as a read). The rest of the corpus — the figure given below, counted

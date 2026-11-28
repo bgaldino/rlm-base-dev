@@ -2,7 +2,7 @@
 
 This directory contains the canonical Revenue Cloud ERD dataset and its domain diagrams. The interactive viewer combines that baseline with a separately sourced Contracts CLM extension.
 
-**Current baseline:** Release 264 (Winter '27, API v68.0) — **265 objects, 4,292 platform fields, 1,050 relationships** across 9 domains.
+**Current baseline:** Release 264 (Winter '27, API v68.0) — **265 objects, 4,292 platform fields, 1,110 relationships** across 9 domains.
 
 The release/apiVersion values here and in `erd-data.json` are *provenance*: they
 record which orgs the schema was extracted from, not a version the file is pinned
@@ -47,10 +47,10 @@ object count see the Domain Overview table in
 `.cursor/skills/revenue-cloud-data-model/SKILL.md`. Both are gated by
 `tests/test_erd_doc_counts.py`; the numbers below are counted from the files.
 
-- **pcm.mermaid** — Product Catalog Management (11 entities)
+- **pcm.mermaid** — Product Catalog Management (33 entities)
   - Product hierarchy, attributes, classifications, and qualifications
 
-- **pricing.mermaid** — Salesforce Pricing (26 entities)
+- **pricing.mermaid** — Salesforce Pricing (27 entities)
   - Price books, price book entries, and adjustment logic
 
 - **rate-management.mermaid** — Rate Management (11 entities)
@@ -59,26 +59,22 @@ object count see the Domain Overview table in
 - **configurator.mermaid** — Product Configurator (4 entities)
   - Product configuration flows, rules, and assignments
 
-- **transaction-management.mermaid** — Transaction Management (44 entities)
+- **transaction-management.mermaid** — Transaction Management (60 entities)
   - Assets, asset state periods, orders, order items, quotes, approvals
   - Contract items, pricing details, and related transaction records
 
-- **dro.mermaid** — Dynamic Revenue Orchestrator (29 entities)
+- **dro.mermaid** — Dynamic Revenue Orchestrator (32 entities)
   - DRO transactions, message sets, outbound messages, and orchestration rules
 
-- **usage-management.mermaid** — Usage Management (24 entities)
+- **usage-management.mermaid** — Usage Management (23 entities)
   - Product usage grants, usage resources, usage records, and policies
-  - Draws `RatingFrequencyPolicy`, which the data tags **Rate Management** — the one
-    cross-domain node in any of these files, and why this count exceeds the domain's
-    own object count in the Domain Overview table
 
 - **billing.mermaid** — Billing (72 entities)
   - Billing accounts, schedules, treatments, invoices, credit/debit memos
   - Payment schedules, tax treatment, and general ledger integration
 
-- **approvals.mermaid** — Approvals (1 entity)
-  - `ApprovalSubmission`; the domain's other two objects (`EmailTemplate`,
-    `ApprovalAlertContentDef`) are not drawn
+- **approvals.mermaid** — Approvals (3 entities)
+  - `ApprovalSubmission`, `EmailTemplate`, `ApprovalAlertContentDef`
 
 ### Master Diagram
 
@@ -90,7 +86,7 @@ object count see the Domain Overview table in
 ### Interactive HTML Viewer
 
 - **revenue-cloud-erd.html** — Force-directed graph with full field detail
-  - Combines the core Revenue Cloud baseline (265 objects) with the Contracts CLM extension (40 new objects). The integrated viewer displays 305 nodes, 4,738 fields, and 1,103 relationship edges across 10 domains.
+  - Combines the core Revenue Cloud baseline (265 objects) with the Contracts CLM extension (40 new objects). The integrated viewer displays 305 nodes, 4,738 fields, and 1,163 relationship edges across 10 domains.
   - **Features:**
     - Click any object node to see all fields (type, description, refersTo links)
     - Fields grouped into Relationship Fields, Data Fields, and Related Objects sections
@@ -111,10 +107,11 @@ object count see the Domain Overview table in
   - `scripts/erd/schema_diff/clm-object-list.txt` preserves the explicit selection for future release-aligned extracts
   - Four Developer Guide object pages were absent from the primary org's object inventory and failed direct describe in all four prepared orgs; two included generation status-event objects are marked not SOQL-queryable
 
-- **erd-data.json** — Complete machine-readable schema (265 objects, 4,292 fields, 1,050 relationships)
+- **erd-data.json** — Complete machine-readable schema (265 objects, 4,292 fields, 1,110 relationships)
   - Custom fields excluded by design (project-deployed `RLM_*__c` and managed-package fields)
   - Fields include type, description, and refersTo metadata
-  - Regenerate via `scripts/erd/validate_erd_against_org.py --org <alias> --patch` after schema changes
+  - Regenerate via `scripts/erd/validate_erd_against_org.py --org <alias> --patch` after schema changes (offline against the committed describe snapshot: `--snapshot scripts/erd/schema_diff/264-schema.json --patch`)
+  - Field metadata is validated by `data/*.json` against the JSON Schemas in `schema/`; `python tests/test_erd_field_gate.py` fails when any field disagrees with the snapshot
 
 The viewer build merges `erd-data.json` with `contracts-erd-data.json`; the base
 Revenue Cloud statistics below intentionally describe only the first dataset.
@@ -163,7 +160,7 @@ Mermaid files can be viewed in several ways:
 
 - **Total Objects:** 265
 - **Total Fields:** 4,292 (canonical platform fields only; custom fields excluded)
-- **Total Relationships:** 1,050 (unique cross-object lookups)
+- **Total Relationships:** 1,110 (unique cross-object lookups)
 - **Total Domains:** 9 (PCM, Pricing, Rates, Configurator, Transactions, Approvals, DRO, Usage, Billing)
 - **Last verified:** 2026-08-15 (two 264 orgs cross-validated; 127-entity Core UDD check carried forward from the 262 pass)
 
@@ -199,14 +196,14 @@ Mermaid files can be viewed in several ways:
 
 ## Maintenance
 
-The current ERD was built by combining the original v260 Developer Guide PDF extraction with org-introspection cross-validation against fresh `prepare_rlm_org`-built scratch orgs (260, 262, then **264**), then individually verifying 127 entities against canonical Core UDD source. Mermaid domain files are relationship-focused summaries — they are **hand-maintained, not generated**, so treat `erd-data.json` as canonical when the two disagree.
+The current ERD was built by combining the original v260 Developer Guide PDF extraction with org-introspection cross-validation against fresh `prepare_rlm_org`-built scratch orgs (260, 262, then **264**), then individually verifying 127 entities against canonical Core UDD source. The Mermaid domain files are **generated** from `erd-data.json` by `scripts/erd/build_mermaid.py` (every object of the domain plus every relationship whose two ends are both drawn; the master file draws a fixed list of core objects) and are checked for staleness by `tests/test_erd_field_gate.py`. Do not edit them by hand.
 
 To refresh after a schema change or new release:
 
 1. Build a fresh scratch org from the target release branch
-2. Run `python scripts/erd/validate_erd_against_org.py --org <alias> --patch` to add new fields and relationships. `--patch` is **add-only at field granularity** — for a field the ERD already carries it writes nothing, so a wrong `refersTo`, `relationshipName`, `description`, or `type` on an existing field survives the run. Re-check those four against the org describe yourself; see `.cursor/skills/schema-validation/SKILL.md`
+2. Run `python scripts/erd/validate_erd_against_org.py --org <alias> --patch` to add new fields and relationships **and** to correct `type`, the adjudicable `properties` flags (Create, Update, Nillable), `refersTo`, `relationshipName` and `relationshipType` on fields the ERD already carries (shared logic in `scripts/erd/erd_reconcile.py`). `description` is documentation prose that no describe field settles, so it is still re-checked by hand. The same repair runs offline with `--snapshot <snapshot.json> --patch` (no org); objects the snapshot does not cover are listed by `--uncovered-file` (`scripts/erd/schema_diff/264-uncovered-objects.txt`) and keep their prior metadata. A master-detail is only contradicted by a source that reports `cascadeDelete` (a live org, or a snapshot re-captured with the current `extract_schema.py`); see `.cursor/skills/schema-validation/SKILL.md`
 3. Run `python scripts/erd/cleanup_orphan_erd_fields.py --orgs <alias>,<alias2> --dry-run` to identify candidates for cleanup. Pass **two distinct orgs on the target release with complementary shapes**. Orphans are unioned across orgs, so a second org can only rescue a feature-gated field from deletion — which makes a differently shaped org useful and an identically shaped one inert. Either way, absence from every org is a candidate filter, not proof of removal: confirm each against the release diff or Core source before removing. The 264 pass used two Enterprise orgs and so removed only the 8 fields the 262→264 diff independently showed gone
-4. Run `python scripts/erd/build_erds.py` to regenerate the HTML viewer
+4. Run `python scripts/erd/build_erds.py` to regenerate the HTML viewer and the Mermaid files (`--verify` fails on a malformed viewer payload; `build_mermaid.py --check` fails on stale diagrams), then `python tests/test_erd_field_gate.py`
 5. Run `python tests/test_erd_doc_counts.py` and fix whatever it names. Updating the headline triple is not enough: the **per-domain** counts in `.cursor/skills/revenue-cloud-data-model/SKILL.md` and its `domains/*.md` are separate hand-maintained numbers that this repo had never swept, and 8 of that table's 9 rows disagreed with `erd-data.json`, summing to 185 against an actual 263 — under a correct "263 objects" headline. A refresh is when to run it, but not what breaks it: the per-domain counts in `erd-data.json` are byte-identical at `release/262`, so those 15 numbers were wrong before the refresh and would have stayed wrong after it. It also gates the `- **Total Objects:** …` bullets below, which the headline sweep does not read. If you *add* a citation the check will fail on its pinned check count — raise `EXPECTED_CHECKS` deliberately rather than reflexively
 6. Re-validate: `python scripts/erd/validate_erd_against_org.py --org <alias> --report docs/erds/validation-report.md` and confirm only the **expected feature-gated gaps** remain (diff against the committed `validation-report.md`; the current expected baseline is 9 feature-gated objects unfindable in a default RLM scratch profile — `AssetDowntimePeriod`, `AssetOwnerSharingRule`, `AssetShare`, `AssetTag`, `AssetWarranty`, `PricingProcedureResolution`, `ProductPriceHistoryLog`, `ProductPriceRange`, `ProductSellingModelDataTranslation` — plus **0** objects with field gaps and **58** ERD-side fields that don't surface in a stock org, which are the feature-gated / cross-cloud set carried forward from the 262 pass). A clean refresh produces **zero NEW gaps** vs the committed baseline, not zero gaps absolute.
 

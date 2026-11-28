@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-08-15",
+    "verifiedOn": "2026-11-28",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -14,7 +14,7 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "ID of the contract. This field is a relationship field.",
           "relationshipName": "Contract",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "Contract",
           "type": "reference"
         },
@@ -31,12 +31,12 @@
         "DiscountValue": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The value of the discount applied, based on the discount type.",
-          "type": "dateTime"
+          "type": "double"
         },
         "EndDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "End date and time of the relationship between the contract and contract item price.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "ItemId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -54,7 +54,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp when the current user last accessed this record, a record related to this record, or a list view.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -62,14 +62,14 @@
           "type": "currency"
         },
         "ListPrice": {
-          "properties": "Filter, Nillable",
+          "properties": "Create, Filter, Nillable",
           "description": "The list price of the product. This value is read-only and inherited from the price book related to the contract when the contract item price is created. Use the list price to compare the advertised price to prices that customers receive during contract negotiations. This field is available in API version 66.0 and later.",
-          "type": "string"
+          "type": "currency"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "The name of the contract item price record.",
-          "type": "currency"
+          "type": "string"
         },
         "Price": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -87,7 +87,7 @@
         "SellingModelType": {
           "properties": "Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort",
           "description": "Selling mode type to specify whether the product sold is a one-time sale, an evergreen subscription, or a subscription with a defined term. Valid values are: • Evergreen • OneTime • TermDefined The value derived from the product selling model.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "StartDate": {
           "description": "Start Date",
@@ -107,7 +107,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates when the user last referred to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -117,16 +117,17 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "The name given to the product selling model.",
-          "type": "int"
+          "type": "string"
         },
         "PricingTerm": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The number of pricing term units in the pricing term. Used with PricingTermUnit to define the length of the pricing term. For example, if PricingTermUnit is Months and this field is 1, the subscription is priced monthly.If the selling model is one-time, this field must be null.",
-          "type": "picklist"
+          "type": "int"
         },
         "PricingTermUnit": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
-          "description": "The unit of time used to define the pricing term. Used with PricingTerm to define the length of the pricing term. For example, if this field is Months and PricingTerm is 1, the subscription is priced monthly. If the selling model is one-time, this field must be null. Possible values are: • Months"
+          "description": "The unit of time used to define the pricing term. Used with PricingTerm to define the length of the pricing term. For example, if this field is Months and PricingTerm is 1, the subscription is priced monthly. If the selling model is one-time, this field must be null. Possible values are: • Months",
+          "type": "picklist"
         },
         "SellingModelType": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
@@ -150,7 +151,8 @@
       "domain": "Salesforce Pricing",
       "fields": {
         "ApiEndpoint": {
-          "properties": "Create, Filter, Group, Nillable, Sort, Update"
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
+          "type": "string"
         },
         "Name": {
           "description": "Name",
@@ -190,12 +192,12 @@
         "AttributeCount": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The number of attributes.",
-          "type": "dateTime"
+          "type": "int"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the attribute based adjustment rule was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -211,10 +213,11 @@
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "ID of the owner of the attribute based adjustment rule. This field is a polymorphic relationship field.",
           "type": "reference",
-          "refersTo": "Group, User"
+          "refersTo": "Group, User",
+          "relationshipName": "Owner"
         },
         "UsageType": {
-          "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The type of record where the attribute-based adjustment rule is used. Possible values are: • Pricing • Rating",
           "type": "picklist"
         }
@@ -228,7 +231,7 @@
         "ActualValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The user-defined value that is compared to the value of the SObject field value.",
-          "type": "picklist"
+          "type": "string"
         },
         "DataType": {
           "type": "picklist"
@@ -241,17 +244,19 @@
         "ObjectField": {
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The object field value used to resolve the procedure plan option.",
-          "type": "picklist"
+          "type": "string"
         },
         "Operator": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
-          "description": "Specifies the operator used by the procedure plan criterion. Possible values are: • Equals • GreaterThan • GreaterThanOrEquals • In • IsNotNull • IsNull • LessThan • LessThanOrEquals • NotEquals"
+          "description": "Specifies the operator used by the procedure plan criterion. Possible values are: • Equals • GreaterThan • GreaterThanOrEquals • In • IsNotNull • IsNull • LessThan • LessThanOrEquals • NotEquals",
+          "type": "picklist"
         },
         "ProcedurePlanOptionId": {
           "description": "Procedure Plan Option ID",
           "type": "reference",
           "refersTo": "ProcedurePlanOption",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ProcedurePlanOption"
         },
         "Sequence": {
           "description": "Sequence",
@@ -276,12 +281,12 @@
         "IsDefault": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indcates the default product selling model for a product. Setting a default is optional. A product can only have one default product selling model. The default value is false. This field requires Industries EPC.",
-          "type": "dateTime"
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last accessed this record, a record related to this record, or a list view.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -321,16 +326,14 @@
         "OwnerId": {
           "type": "reference",
           "description": "The owner of the record.",
-          "refersTo": [
-            "Group",
-            "User"
-          ]
+          "refersTo": "Group, User"
         },
         "ProrationPolicyId": {
           "description": "Reference to ProrationPolicy",
           "type": "reference",
           "refersTo": "ProrationPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ProrationPolicy"
         }
       },
       "pages": [
@@ -351,26 +354,27 @@
         "AdjustmentValue": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The type of pricing adjustment being made.",
-          "type": "picklist"
+          "type": "double"
         },
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "ISO code of the currency. Must be one of the valid alphabetic, three-letter currency ISO codes defined by the ISO 4217 standard, such as USD, GBP, or JPY. Must be unique within your organization. Possible values are: • BHD—Bahraini Dinar • JPY—Japanese Yen • USD—U.S. Dollar The default value is USD.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "EffectiveFrom": {
           "properties": "Create, Filter, Sort, Update",
-          "description": "The date and time when the bundle based adjustment comes into effect."
+          "description": "The date and time when the bundle based adjustment comes into effect.",
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time till when the bundle based adjustment remains effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the bundle based adjustment was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -391,11 +395,11 @@
         },
         "ScheduleType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "PricingTermUnit": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "SellingModelType": {
           "description": "",
@@ -403,43 +407,49 @@
         },
         "PricingTerm": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "ParentProductSellingModelId": {
           "description": "Reference to ProductSellingModel",
           "type": "reference",
           "refersTo": "ProductSellingModel",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ParentProductSellingModel"
         },
         "PriceAdjustmentScheduleId": {
           "description": "Reference to PriceAdjustmentSchedule",
           "type": "reference",
           "refersTo": "PriceAdjustmentSchedule",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PriceAdjustmentSchedule"
         },
         "ProductId": {
           "description": "Reference to Product2",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Product"
         },
         "ProductSellingModelId": {
           "description": "Reference to ProductSellingModel",
           "type": "reference",
           "refersTo": "ProductSellingModel",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ProductSellingModel"
         },
         "RootBundleId": {
           "description": "Reference to Product2",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RootBundle"
         },
         "RootProductSellingModelId": {
           "description": "Reference to ProductSellingModel",
           "type": "reference",
           "refersTo": "ProductSellingModel",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RootProductSellingModel"
         }
       },
       "domainShort": "Pricing",
@@ -473,27 +483,27 @@
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "ISO code of the currency. Must be one of the valid alphabetic, three-letter currency ISO codes defined by the ISO 4217 standard, such as USD, GBP, or JPY. Must be unique within your organization. Possible values are: • BHD—Bahraini Dinar • JPY—Japanese Yen • USD—U.S. Dollar The default value is USD.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "EffectiveFrom": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the price list entry comes into effect.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time till when the price list entry remains effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the attribute based adjustment was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -510,11 +520,12 @@
         "PricingTerm": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The number of pricing term units in the pricing term. Used with PricingTermUnit to define the length of the pricing term. For example, if PricingTermUnit is Months and this field is 1, the subscription is priced monthly.If the selling model is one-time, this field must be null.",
-          "type": "picklist"
+          "type": "int"
         },
         "PricingTermUnit": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
-          "description": "The unit of time used to define the pricing term. Used with PricingTerm to define the length of the pricing term. For example, if this field is Months and PricingTerm is 1, the subscription is priced monthly. If the selling model is one-time, this field must be null. Possible values are: • Annual—Years • Months"
+          "description": "The unit of time used to define the pricing term. Used with PricingTerm to define the length of the pricing term. For example, if this field is Months and PricingTerm is 1, the subscription is priced monthly. If the selling model is one-time, this field must be null. Possible values are: • Annual—Years • Months",
+          "type": "picklist"
         },
         "ProductId": {
           "properties": "Create, Filter, Group, Sort",
@@ -537,7 +548,7 @@
         },
         "ScheduleType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "AttributeAdjConditionsHash": {
           "description": "",
@@ -570,7 +581,8 @@
         "OwnerId": {
           "type": "reference",
           "refersTo": "Group, User",
-          "description": "ID of the user who created the record."
+          "description": "ID of the user who created the record.",
+          "relationshipName": "Owner"
         },
         "PolicyType": {
           "type": "picklist",
@@ -598,32 +610,32 @@
         "AdjustedValue": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The adjusted value of a record. The stored value is used even if another pricing adjustment batch job is triggered again.",
-          "type": "dateTime"
+          "type": "double"
         },
         "EffectiveFrom": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the failed versioned record is generated. This is only applicable for Price Adjustment records.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time until when the failed versioned record is available. This is applicable only for Price Adjustment records.",
-          "type": "string"
+          "type": "datetime"
         },
         "ErrorCode": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The error code for the failure during the record update process.",
-          "type": "textarea"
+          "type": "string"
         },
         "ErrorMessage": {
           "properties": "Create, Update",
           "description": "The error message that’s generated for the failure during the record update process.",
-          "type": "dateTime"
+          "type": "textarea"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates whether the pricing adjustment batch job has been archived (true) or not (false). This field is read-only.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -639,7 +651,8 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The pricing adjustment batch job associated with the pricing adjustment batch job log. This field is a relationship field.",
           "type": "reference",
-          "refersTo": "PricingAdjBatchJob"
+          "refersTo": "PricingAdjBatchJob",
+          "relationshipName": "PricingAdjBatchJob"
         },
         "TargetRecord": {
           "description": "Target Record",
@@ -704,12 +717,12 @@
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "ISO code for any currency allowed by the organization. Available only for organizations with the multicurrency feature enabled. Valid values are: • BHD—Bahraini Dinar • JPY—Japanese Yen • USD—U.S. Dollar The default value is USD.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates whether the product price range has been archived (true) or not (false). This field is read-only.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -769,12 +782,14 @@
         "Pricebook2Id": {
           "type": "reference",
           "refersTo": "Pricebook2",
-          "description": "Required. ID of the Pricebook2 record with which this record is associated."
+          "description": "Required. ID of the Pricebook2 record with which this record is associated.",
+          "relationshipName": "Pricebook2"
         },
         "Product2Id": {
           "type": "reference",
           "refersTo": "Product2",
-          "description": "Required. ID of the Product2 record with which this record is associated."
+          "description": "Required. ID of the Product2 record with which this record is associated.",
+          "relationshipName": "Product2"
         },
         "ProductCode": {
           "type": "string",
@@ -783,7 +798,8 @@
         "ProductSellingModelId": {
           "type": "reference",
           "refersTo": "ProductSellingModel",
-          "description": "The ID of the related product selling model."
+          "description": "The ID of the related product selling model.",
+          "relationshipName": "ProductSellingModel"
         },
         "UnitPrice": {
           "type": "currency",
@@ -807,27 +823,27 @@
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Available only if the multicurrency feature is enabled. Contains the ISO code for any currency allowed by the organization. Possible values are: • BHD—Bahraini Dinar • JPY—Japanese Yen • USD—U.S. Dollar The default value is USD.",
-          "type": "string"
+          "type": "picklist"
         },
         "ExecutionKey": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "The unique execution ID generated each time a pricing API runs.",
-          "type": "picklist"
+          "type": "string"
         },
         "ExecutionType": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
           "description": "The type of execution defined internally within the pricing API. Possible values are: • Api_Execution—Api Execution • Discovery • Discovery_Line—Discovery Line • Pricing • Pricing_Line—Pricing Line The default value is Pricing.",
-          "type": "string"
+          "type": "picklist"
         },
         "ExecutionTypeKey": {
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The unique execution type ID generated internally for procedure executions, such as pricing or discovery procedures.",
-          "type": "dateTime"
+          "type": "string"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -837,7 +853,7 @@
         "Message": {
           "properties": "Create, Nillable, Update",
           "description": "The message generated upon running a pricing process.",
-          "type": "string"
+          "type": "textarea"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -882,7 +898,7 @@
         "CurrencyIsoCode": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "",
-          "type": "textarea"
+          "type": "picklist"
         },
         "Description": {
           "description": "",
@@ -891,15 +907,16 @@
         "ProductId": {
           "description": "",
           "type": "reference",
-          "refersTo": "Product2"
+          "refersTo": "Product2",
+          "relationshipName": "Product"
         },
         "EffectiveTo": {
           "description": "",
-          "type": "string"
+          "type": "datetime"
         },
         "EffectiveFrom": {
           "description": "",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "description": "Name",
@@ -929,38 +946,40 @@
           "type": "reference"
         },
         "AttributeDefinitionId": {
-          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
+          "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
           "description": "Specifies the boolean value of the operator. Possible values are: • False",
           "relationshipName": "AttributeDefinition",
           "relationshipType": "Lookup",
           "refersTo": "AttributeDefinition",
           "type": "reference"
         },
-        "BooleanValue": {},
+        "BooleanValue": {
+          "type": "picklist"
+        },
         "DateTimeValue": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date time value of the attribute.",
-          "type": "date"
+          "type": "datetime"
         },
         "DateValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The date value of the attribute.",
-          "type": "double"
+          "type": "date"
         },
         "DoubleValue": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The double value of the attribute.",
-          "type": "int"
+          "type": "double"
         },
         "IntegerValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The integer value of the attribute.",
-          "type": "dateTime"
+          "type": "int"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last referred to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -970,7 +989,7 @@
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "Name of the attribute adjustment condition.",
-          "type": "picklist"
+          "type": "string"
         },
         "Operator": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
@@ -980,7 +999,8 @@
         "ProductId": {
           "properties": "Create, Filter, Group, Sort, Update",
           "type": "reference",
-          "refersTo": "Product2"
+          "refersTo": "Product2",
+          "relationshipName": "Product"
         },
         "StringValue": {
           "description": "",
@@ -1005,7 +1025,8 @@
         "ContributingProductId": {
           "type": "reference",
           "refersTo": "Product2",
-          "description": "Source product from which the derived price is calculated."
+          "description": "Source product from which the derived price is calculated.",
+          "relationshipName": "ContributingProduct"
         },
         "CurrencyIsoCode": {
           "type": "picklist",
@@ -1016,11 +1037,11 @@
           "description": "Scope of the product based on which the derived price is calculated."
         },
         "EffectiveFrom": {
-          "type": "dateTime",
+          "type": "datetime",
           "description": "Date and time when the derived pricing comes into effect."
         },
         "EffectiveTo": {
-          "type": "dateTime",
+          "type": "datetime",
           "description": "Date and time when the derived pricing is no longer in effect."
         },
         "Formula": {
@@ -1034,17 +1055,20 @@
         "OwnerId": {
           "type": "reference",
           "refersTo": "Group, User",
-          "description": "ID of the user who created the record."
+          "description": "ID of the user who created the record.",
+          "relationshipName": "Owner"
         },
         "PricebookEntryId": {
           "type": "reference",
           "refersTo": "PricebookEntry",
-          "description": "Price book entry associated with the source product."
+          "description": "Price book entry associated with the source product.",
+          "relationshipName": "PricebookEntry"
         },
         "PricebookId": {
           "type": "reference",
           "refersTo": "Pricebook2",
-          "description": "Price book associated with the source product."
+          "description": "Price book associated with the source product.",
+          "relationshipName": "Pricebook"
         },
         "PricingSource": {
           "type": "picklist",
@@ -1053,12 +1077,14 @@
         "ProductId": {
           "type": "reference",
           "refersTo": "Product2",
-          "description": "Product associated with the derived pricing."
+          "description": "Product associated with the derived pricing.",
+          "relationshipName": "Product"
         },
         "ProductSellingModelId": {
           "type": "reference",
           "refersTo": "ProductSellingModel",
-          "description": "Product selling model associated with this record."
+          "description": "Product selling model associated with this record.",
+          "relationshipName": "ProductSellingModel"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -1101,29 +1127,29 @@
       "domain": "Salesforce Pricing",
       "fields": {
         "AdjustmentType": {
-          "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
+          "properties": "Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort",
           "description": "The type of price adjustment.",
           "type": "picklist"
         },
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Available only if the multicurrency feature is enabled. Contains the ISO code for any currency allowed by the organization. Possible values are: • BHD—Bahraini Dinar • JPY—Japanese Yen • USD—U.S. Dollar The default value is USD.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "EffectiveFrom": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the price adjustment tier comes into effect.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the price adjustment tier remains effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates when the user last referred to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1133,7 +1159,7 @@
         "LowerBound": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The minimum quantity the discount can be applied to. It must be a positive integer and less than or equal to the upper bound of the tier.",
-          "type": "string"
+          "type": "double"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1151,11 +1177,12 @@
         "PricingTerm": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The number of pricing term units in the pricing term. Used with PricingTermUnit to define the length of the pricing term. For example, if PricingTermUnit is Months and this field is 1, the subscription is priced monthly.If the selling model is one-time, this field must be null.",
-          "type": "picklist"
+          "type": "int"
         },
         "PricingTermUnit": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
-          "description": "The unit of time used to define the pricing term. Used with PricingTerm to define the length of the pricing term. For example, if this field is Months and PricingTerm is 1, the subscription is priced monthly. If the selling model is one-time, this field must be null. Possible values are: • Annual—Years"
+          "description": "The unit of time used to define the pricing term. Used with PricingTerm to define the length of the pricing term. For example, if this field is Months and PricingTerm is 1, the subscription is priced monthly. If the selling model is one-time, this field must be null. Possible values are: • Annual—Years",
+          "type": "picklist"
         },
         "Product2Id": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1185,15 +1212,15 @@
         },
         "ScheduleType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "TierValue": {
           "description": "",
-          "type": "string"
+          "type": "double"
         },
         "UpperBound": {
           "description": "",
-          "type": "string"
+          "type": "double"
         }
       },
       "pages": [
@@ -1220,11 +1247,11 @@
           "description": "Text description of the price adjustment schedule."
         },
         "EffectiveFrom": {
-          "type": "dateTime",
+          "type": "datetime",
           "description": "The date and time when the price adjustment schedule comes into effect."
         },
         "EffectiveTo": {
-          "type": "dateTime",
+          "type": "datetime",
           "description": "The date and time when the price adjustment schedule remains effective."
         },
         "IsActive": {
@@ -1238,12 +1265,14 @@
         "OwnerId": {
           "type": "reference",
           "refersTo": "Group, User",
-          "description": "The Salesforce ID of the sales representative who owns the price adjustment schedule."
+          "description": "The Salesforce ID of the sales representative who owns the price adjustment schedule.",
+          "relationshipName": "Owner"
         },
         "Pricebook2Id": {
           "type": "reference",
           "refersTo": "Pricebook2",
-          "description": "The price book associated with this price adjustment schedule record."
+          "description": "The price book associated with this price adjustment schedule record.",
+          "relationshipName": "Pricebook2"
         },
         "ScheduleType": {
           "type": "picklist",
@@ -1253,7 +1282,8 @@
           "description": "Contract ID",
           "type": "reference",
           "refersTo": "Contract",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Contract"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -1277,7 +1307,7 @@
         "CurrencyIsoCode": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Text description of the price book.",
-          "type": "boolean"
+          "type": "picklist"
         },
         "IsActive": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -1292,12 +1322,12 @@
         "IsStandard": {
           "properties": "Defaulted on create, Filter, Group, Sort",
           "description": "Indicates whether the price book is the standard price book for the org (true) or not (false). Every org has one standard price book—all other price books are custom price books. The default value is false.",
-          "type": "dateTime"
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1307,23 +1337,26 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "Required. Name of this object. This field is read-only for the standard price book.",
-          "type": "dateTime"
+          "type": "string"
         },
         "ValidFrom": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when a price book is initially valid. If this field is null, the price book is valid immediately when active.",
-          "type": "dateTime"
+          "type": "datetime"
         },
-        "ValidTo": {},
+        "ValidTo": {
+          "type": "datetime"
+        },
         "Description": {
           "description": "",
-          "type": "textarea"
+          "type": "string"
         },
         "CostBookId": {
           "description": "Reference to CostBook",
           "type": "reference",
           "refersTo": "CostBook",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "CostBook"
         },
         "GlobalKey": {
           "description": "Global Key",
@@ -1339,12 +1372,12 @@
         "EffectiveFrom": {
           "properties": "Create, Filter, Sort, Update",
           "description": "Date and time when the cost book comes into effect.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "Date and time till when the cost book is no longer in effect.",
-          "type": "boolean"
+          "type": "datetime"
         },
         "IsDefault": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -1354,7 +1387,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last referred to this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1388,12 +1421,12 @@
         "Date": {
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The date when the product price history log record is created.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates whether the product price history log has been archived (true) or not (false). This field is read-only.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1409,7 +1442,7 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The product price range associated with this product price history log record. This field is a relationship field.",
           "relationshipName": "ProductPriceRange",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "ProductPriceRange",
           "type": "currency"
         },
@@ -1431,12 +1464,13 @@
       "fields": {
         "ArePartialPeriodsAllowed": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort",
-          "description": "Indicates whether partial periods should be allowed for standard time periods. The default value is false."
+          "description": "Indicates whether partial periods should be allowed for standard time periods. The default value is false.",
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the proration policy was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1446,7 +1480,7 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort",
           "description": "The name of the proration policy.",
-          "type": "picklist"
+          "type": "string"
         },
         "ProrationPolicyType": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort",
@@ -1455,7 +1489,8 @@
         },
         "RemainderStrategy": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort",
-          "description": "The type of remainder strategy to be used."
+          "description": "The type of remainder strategy to be used.",
+          "type": "picklist"
         }
       },
       "domainShort": "Pricing",
@@ -1467,27 +1502,27 @@
         "EffectiveFrom": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the updated value can be considered for a pricing adjustment batch job.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time until when the updated value is effective and can be considered for a pricing adjustment batch job.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates whether the pricing adjustment batch job has been archived (true) or not (false). This field is read-only.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastTriggeredDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the pricing adjustment batch job was last triggered.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1509,16 +1544,17 @@
         "RecordCount": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The total number of records that have been processed.",
-          "type": "textarea"
+          "type": "long"
         },
         "RecordList": {
           "properties": "Create",
-          "description": "The list of record IDs eligible for a pricing adjustment batch job."
+          "description": "The list of record IDs eligible for a pricing adjustment batch job.",
+          "type": "textarea"
         },
         "ShouldSkipBulkRetry": {
           "properties": "Create, Filter, Group, Nillable, Sort",
           "description": "For internal use only.",
-          "type": "picklist"
+          "type": "string"
         },
         "Status": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -1527,7 +1563,8 @@
         },
         "TargetObject": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort",
-          "description": "The target object of the pricing adjustment batch job. Valid values are: • AttributeBasedAdjustment • BundleBasedAdjustment • PriceAdjustmentTier"
+          "description": "The target object of the pricing adjustment batch job. Valid values are: • AttributeBasedAdjustment • BundleBasedAdjustment • PriceAdjustmentTier",
+          "type": "picklist"
         },
         "UpdateType": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -1536,7 +1573,8 @@
         },
         "UpdateValue": {
           "properties": "Create, Filter, Sort, Update",
-          "description": "The numerical value of the update. Usage To execute a pricing adjustment batch job through an API request, make a POST request to the /services/data/v66.0/sobjects/PricingAdjBatchJob resource. Here's a sample request payload. { \"TargetObject\": \"PriceAdjustmentTier\", \"UpdateType\": \"Amount\", \"UpdateValue\": \"10\", \"RecordList\": \"84YDU00000010ig2AA,84YDU00000010ig2AB,84YDU00000010ig2AC\", \"EffectiveFrom\": \"2024-08-01T10:07:09.000+0000\", \"EffectiveTo\": \"2024-08-05T10:07:09.000+0000\" } You can specify a comma-separated list of record IDs that are eligible for a pricing adjustment batch job. To rerun a pricing adjustment batch job, make a PATCH request to the /services/data/v66.0/sobjects/PricingAdjBatchJob/pricingAdjBatchJobID resource. Here's a sample request payload."
+          "description": "The numerical value of the update. Usage To execute a pricing adjustment batch job through an API request, make a POST request to the /services/data/v66.0/sobjects/PricingAdjBatchJob resource. Here's a sample request payload. { \"TargetObject\": \"PriceAdjustmentTier\", \"UpdateType\": \"Amount\", \"UpdateValue\": \"10\", \"RecordList\": \"84YDU00000010ig2AA,84YDU00000010ig2AB,84YDU00000010ig2AC\", \"EffectiveFrom\": \"2024-08-01T10:07:09.000+0000\", \"EffectiveTo\": \"2024-08-05T10:07:09.000+0000\" } You can specify a comma-separated list of record IDs that are eligible for a pricing adjustment batch job. To rerun a pricing adjustment batch job, make a PATCH request to the /services/data/v66.0/sobjects/PricingAdjBatchJob/pricingAdjBatchJobID resource. Here's a sample request payload.",
+          "type": "double"
         }
       },
       "domainShort": "Pricing",
@@ -1553,17 +1591,17 @@
         "EffectiveFrom": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the pricing procedure resolution comes into effect.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveTo": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time till when the pricing procedure resolution remains effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates whether the pricing procedure resolution has been archived (true) or not (false). This field is read-only.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1596,27 +1634,29 @@
       "fields": {
         "DurationType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "SegmentType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "TrialDuration": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "ProductId": {
           "description": "Reference to Product2",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Product"
         },
         "ProductSellingModelId": {
           "description": "Reference to ProductSellingModel",
           "type": "reference",
           "refersTo": "ProductSellingModel",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ProductSellingModel"
         },
         "Name": {
           "description": "Name",

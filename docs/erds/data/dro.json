@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-08-15",
+    "verifiedOn": "2026-11-28",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -10,7 +10,9 @@
     "SalesTrxnDeleteEvent": {
       "domain": "Dynamic Revenue Orchestrator",
       "fields": {
-        "ReferenceObjectIdentifier": {},
+        "ReferenceObjectIdentifier": {
+          "type": "string"
+        },
         "ReplayId": {
           "description": "Replay ID",
           "type": "string"
@@ -28,7 +30,8 @@
       "fields": {
         "AssociatedFulfillAssetRole": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
-          "description": "The role of the associated fulfillment asset. Valid values are: • BundleComponent • ClassificationComponent—Product Classification Component"
+          "description": "The role of the associated fulfillment asset. Valid values are: • BundleComponent • ClassificationComponent—Product Classification Component",
+          "type": "picklist"
         },
         "AssociatedFulfillmentAssetId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -41,14 +44,14 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The name of the primary fulfillment asset. This field is a relationship field.",
           "relationshipName": "MainFulfillmentAsset",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "FulfillmentAsset",
           "type": "reference"
         },
         "MainFulfillmentAssetRole": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The role of the primary fulfillment asset. Valid value is Bundle Parent.",
-          "type": "string"
+          "type": "picklist"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -78,19 +81,19 @@
       "domain": "Dynamic Revenue Orchestrator",
       "fields": {
         "AttributeDefinitionId": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The attribute definition the expression set variable is mapped to when creating the enrichment rule. This field is a relationship field.",
           "relationshipName": "AttributeDefinition",
           "refersTo": "AttributeDefinition",
           "type": "reference"
         },
         "ExpressionSetVarName": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort, Update",
           "description": "The name of the variable that's mapped to the expression set defined in the enrichment rule.",
           "type": "string"
         },
         "FieldContextTagName": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The name of the field context tag to which the expression set variable is mapped when creating the enrichment rule.",
           "type": "string"
         },
@@ -101,7 +104,8 @@
         },
         "ProductDecompEnrichmentRuleId": {
           "type": "reference",
-          "refersTo": "ProductDecompEnrichmentRule"
+          "refersTo": "ProductDecompEnrichmentRule",
+          "relationshipName": "ProductDecompEnrichmentRule"
         },
         "Name": {
           "description": "Name",
@@ -133,13 +137,15 @@
           "description": "Fulfillment Asset ID",
           "type": "reference",
           "refersTo": "FulfillmentAsset",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "FulfillmentAsset"
         },
         "AttributePicklistValueId": {
           "description": "Attribute Picklist Value ID",
           "type": "reference",
           "refersTo": "AttributePicklistValue",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "AttributePicklistValue"
         },
         "ExternalId": {
           "description": "External ID",
@@ -163,15 +169,15 @@
         "ActualCompletionDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the fulfillment step state changed to Completed or Skipped.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "ActualStartDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the fulfillment step state changed to Ready.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "AssignedToId": {
-          "properties": "Create, Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The user or group the fulfillment step is assigned to. This field is a relationship field.",
           "relationshipName": "AssignedTo",
           "relationshipType": "Lookup",
@@ -180,16 +186,18 @@
         },
         "CompensatedStepId": {
           "type": "reference",
-          "refersTo": "FulfillmentStep"
+          "refersTo": "FulfillmentStep",
+          "relationshipName": "CompensatedStep"
         },
         "DelayOf": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The value of the delay. This field is available in API version 63.0 and later.",
-          "type": "picklist"
+          "type": "int"
         },
         "DelayUnit": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
-          "description": "The unit for the delay of the fulfillment step. This field is available in API version 63.0 and later. Valid values are: • Days • Hours"
+          "description": "The unit for the delay of the fulfillment step. This field is available in API version 63.0 and later. Valid values are: • Days • Hours",
+          "type": "picklist"
         },
         "ExecuteOn": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -201,7 +209,7 @@
           "description": "The name of the expression set. The fulfillment step is executed only when its corresponding expression set returns the value true. This field is a polymorphic relationship field.",
           "relationshipName": "ExecuteOnRule",
           "relationshipType": "Lookup",
-          "refersTo": "ExpressionSet",
+          "refersTo": "ExpressionSet, Ruleset",
           "type": "reference"
         },
         "ExecutionMessage": {
@@ -261,22 +269,22 @@
         "IsSkipBranch": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the remaining steps in the fulfillment step group are skipped from execution when the Execute On Rule condition is set (true) or not (false). This field is available in API version 62.0 and later. The default value is false.",
-          "type": "string"
+          "type": "boolean"
         },
         "JeopardyStatus": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The jeopardy status of the fulfillment step. This field is a calculated field.",
-          "type": "int"
+          "type": "string"
         },
         "JeopardyThreshold": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The number of days, hours, minutes, or seconds, counting back from the expected duration, before a fulfillment step is in jeopardy.",
-          "type": "picklist"
+          "type": "int"
         },
         "JeopardyThresholdUnit": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The time unit of the jeopardy threshold. Valid values are: • Days • Hours • Minutes • Seconds The default value is Minutes.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -286,12 +294,12 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "The name of the fulfillment step.",
-          "type": "dateTime"
+          "type": "string"
         },
         "NextEarliestRunTime": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The next available time for the process execution. This field is available in API version 62.0 and later.",
-          "type": "string"
+          "type": "datetime"
         },
         "OmniscriptName": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -309,34 +317,34 @@
         "PlannedCompletionDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time Dynamic Revenue Orchestrator estimates that the fulfillment step will complete.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "PlannedStartDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the Dynamic Revenue Orchestrator calculates the fulfillment step state change to Ready.",
-          "type": "multipicklist"
+          "type": "datetime"
         },
         "PointOfNoReturn": {
           "properties": "Create, Filter, Nillable",
           "description": "The type of source change applied to the line item. This field is available in API version 62.0 and later. Valid value is: • Changes Denied",
-          "type": "dateTime"
+          "type": "multipicklist"
         },
         "RequestedCompletionDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The planned completion date and time of the fulfillment step.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "RequestedStartDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The planned start date and time of the fulfillment step.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "ResumeOnRuleId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The rule set or expression set for the fulfillment step. The step is completed only when the corresponding expression set returns the isExecuteStep output as true. This field is a polymorphic relationship field.",
           "relationshipName": "ResumeOnRule",
           "relationshipType": "Lookup",
-          "refersTo": "ExpressionSet",
+          "refersTo": "ExpressionSet, Ruleset",
           "type": "reference"
         },
         "RetryAttempts": {
@@ -354,10 +362,11 @@
         },
         "State": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
-          "description": "The state of the fulfillment step. For example, In Progress or Completed. Valid values are: • Completed • Failed • FatallyFailed • InProgress • Pending • Ready • Scheduled"
+          "description": "The state of the fulfillment step. For example, In Progress or Completed. Valid values are: • Completed • Failed • FatallyFailed • InProgress • Pending • Ready • Scheduled",
+          "type": "picklist"
         },
         "StepType": {
-          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
+          "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
           "description": "The fulfillment step type associated with the fulfillment step. Valid values are: • AutoTask • Callout • ManualTask • Milestone • Pause • StagedAssetize—Available in API version 63.0 and later.",
           "type": "picklist"
         },
@@ -370,7 +379,8 @@
           "description": "Activity ID",
           "type": "reference",
           "refersTo": "Task",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Task"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -414,11 +424,12 @@
         "EstimatedDuration": {
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The estimated time to complete the fulfillment step.",
-          "type": "picklist"
+          "type": "int"
         },
         "EstimatedDurationUnit": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
-          "description": "The unit of measurement that applies to the estimated time to complete the fulfillment step. Valid values are: • Days • Hours • Minutes • Seconds The default value is Minutes."
+          "description": "The unit of measurement that applies to the estimated time to complete the fulfillment step. Valid values are: • Days • Hours • Minutes • Seconds The default value is Minutes.",
+          "type": "picklist"
         },
         "FlowDefinition": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -436,16 +447,17 @@
         "JeopardyThreshold": {
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The value indicating the threshold after which the fulfillment step is in jeopardy.",
-          "type": "picklist"
+          "type": "int"
         },
         "JeopardyThresholdUnit": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
-          "description": "The unit of measurement that applies to the jeopardy threshold value. Valid values are: • Days • Hours • Minutes • Seconds The default value is Minutes."
+          "description": "The unit of measurement that applies to the jeopardy threshold value. Valid values are: • Days • Hours • Minutes • Seconds The default value is Minutes.",
+          "type": "picklist"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "For internal use only.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -505,12 +517,12 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user referenced this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -528,17 +540,19 @@
         "RetriesAllowed": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The maximum number of times a retry policy is run before the fulfillment step is considered failed.",
-          "type": "string"
+          "type": "int"
         },
         "RetryIntervals": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The interval after which the selected retry policy is run when the fulfillment step fails. This field is available in API version 62.0 and later.",
+          "type": "string"
+        },
+        "RetryPolicy": {
           "type": "picklist"
         },
-        "RetryPolicy": {},
         "StepType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         }
       },
       "domainShort": "DRO",
@@ -564,16 +578,17 @@
         "CancelledGroupId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
-          "refersTo": "FulfillmentStepDefinitionGroup"
+          "refersTo": "FulfillmentStepDefinitionGroup",
+          "relationshipName": "CancelledGroup"
         },
         "UsageType": {
           "description": "The details about the business that uses Fulfillment Orchestration. Some examples of UsageBy include Financial Services Cloud and CPQ. Valid values are: • Fulfillment • InsuranceRuleAction • IntegrationOrchestrator • OrderFulfillment • StageManagement",
-          "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "type": "picklist"
         },
         "StepType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "IsSkipBranch": {
           "description": "",
@@ -581,7 +596,7 @@
         },
         "Scope": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "CustomFulfillmentScope": {
           "description": "",
@@ -593,7 +608,7 @@
         },
         "ExecuteOn": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "OmniscriptName": {
           "description": "",
@@ -601,57 +616,62 @@
         },
         "PointOfNoReturn": {
           "description": "",
-          "type": "string"
+          "type": "multipicklist"
         },
         "TaskAllocationType": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "DelayOf": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "DelayUnit": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "CustomBaseExecutionDate": {
           "description": "",
-          "type": "dateTime"
+          "type": "string"
         },
         "ForcePlanFreezeDuringExecution": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "IntegrationDefinitionNameId": {
           "description": "Reference to IntegrationProviderDef",
           "type": "reference",
           "refersTo": "IntegrationProviderDef",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "IntegrationDefinitionName"
         },
         "ResumeOnRuleId": {
           "description": "Reference to FulfillmentFalloutRule",
           "type": "reference",
           "refersTo": "ExpressionSet, Ruleset",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ResumeOnRule"
         },
         "StepDefinitionGroupId": {
           "description": "Reference to FulfillmentStepDefinitionGroup",
           "type": "reference",
           "refersTo": "FulfillmentStepDefinitionGroup",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "StepDefinitionGroup"
         },
         "ExecuteOnRuleId": {
           "description": "Execute On Rule ID",
           "type": "reference",
-          "refersTo": "ExpressionSet",
-          "relationshipType": "lookup"
+          "refersTo": "ExpressionSet, Ruleset",
+          "relationshipType": "Lookup",
+          "relationshipName": "ExecuteOnRule"
         },
         "RunAsUserId": {
           "description": "User ID",
           "type": "reference",
           "refersTo": "User",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RunAsUser"
         },
         "Name": {
           "description": "Fulfillment Step Definition Name",
@@ -699,7 +719,8 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The name of a fulfillment step that depends on this step. This field is a relationship field.",
           "type": "reference",
-          "refersTo": "FulfillmentStep"
+          "refersTo": "FulfillmentStep",
+          "relationshipName": "DependentStep"
         },
         "DependsOnStepId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -761,9 +782,9 @@
           "type": "picklist"
         },
         "SegmentIdentifier": {
-          "properties": "Create, Group, Nillable, Sort,",
+          "properties": "Create, Group, Nillable, Sort, Update",
           "description": "The ID of the ramp segment associated with the asset state period. This field is available in API version 63.0 and later in orgs that have Revenue Cloud when the Ramp Deals setting is enabled.",
-          "type": "picklist"
+          "type": "string"
         },
         "Status": {
           "type": "picklist"
@@ -785,7 +806,8 @@
       "fields": {
         "Action": {
           "properties": "Create, Filter, Nillable, Update",
-          "description": "For internal use only. Valid values are: • Add • Amend • Cancel • NoChange"
+          "description": "For internal use only. Valid values are: • Add • Amend • Cancel • NoChange",
+          "type": "multipicklist"
         },
         "ConditionData": {
           "properties": "Create, Nillable, Update",
@@ -793,7 +815,7 @@
           "type": "textarea"
         },
         "FulfillmentStepDefnGroupId": {
-          "properties": "Create, Filter, Group, Sort, Update",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The fulfillment step definition group associated with the product fulfillment scenario. This field is a relationship field.",
           "relationshipName": "FulfillmentStepDefnGroup",
           "relationshipType": "Lookup",
@@ -803,7 +825,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "For internal use only.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -832,7 +854,7 @@
           "type": "reference"
         },
         "ProductId": {
-          "properties": "Create, Filter, Group, Sort, Update, Nillable (Available in API version 64.0 and later)",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The product associated with the product fulfillment scenario. This field is a relationship field.",
           "relationshipName": "Product",
           "relationshipType": "Lookup",
@@ -845,7 +867,8 @@
           "type": "string"
         },
         "SourceIdentifier": {
-          "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update"
+          "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
+          "type": "string"
         },
         "Type": {
           "description": "",
@@ -854,14 +877,16 @@
         "FulfillmentProcessId": {
           "description": "Reference to FlowOrchestration",
           "type": "reference",
-          "refersTo": "FlowOrchestration",
-          "relationshipType": "lookup"
+          "refersTo": "FlowOrchestration, FlowRecord",
+          "relationshipType": "Lookup",
+          "relationshipName": "FulfillmentProcess"
         },
         "ScenarioRuleId": {
           "description": "ScenarioRule ID",
           "type": "reference",
           "refersTo": "Ruleset",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ScenarioRule"
         },
         "UsageType": {
           "description": "Usage Type",
@@ -887,7 +912,7 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Condition ID that's used to determine the task assignment. This field is a polymorphic relationship field.",
           "relationshipName": "Condition",
-          "refersTo": "ExpressionSet",
+          "refersTo": "ExpressionSet, Ruleset",
           "type": "reference"
         },
         "DestinationId": {
@@ -898,13 +923,14 @@
           "type": "reference"
         },
         "LastReferencedDate": {
-          "type": "dateTime"
+          "type": "datetime"
         },
         "SourceId": {
           "description": "Queue ID",
           "type": "reference",
           "refersTo": "Group",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Source"
         },
         "Name": {
           "description": "Name",
@@ -954,7 +980,8 @@
         },
         "AttributeValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
-          "description": "The value of the attribute."
+          "description": "The value of the attribute.",
+          "type": "string"
         },
         "ExternalId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -978,7 +1005,7 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "The name of the fulfillment step dependency definition.",
-          "type": "picklist"
+          "type": "string"
         },
         "DependencyScope": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
@@ -996,18 +1023,19 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The identifier of the fulfillment step definition. This field is a relationship field.",
           "relationshipName": "FulfillmentStepDefinition",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "FulfillmentStepDefinition",
           "type": "reference"
         },
         "IsCompensateInReverse": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the order to insert the compensated group steps is reversed when a fulfillment step is canceled (true) or not (false). The default value is false. This field is available in API version 63.0 and later.",
-          "type": "string"
+          "type": "boolean"
         },
         "PropagateStateToDependentStep": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
-          "description": "The state that’s propagated to the dependent fulfillment step when the source fulfillment step is amended or canceled in the fulfillment plan. Valid values are: • Amended • Both • Canceled • None This field is available in API version 63.0 and later."
+          "description": "The state that’s propagated to the dependent fulfillment step when the source fulfillment step is amended or canceled in the fulfillment plan. Valid values are: • Amended • Both • Canceled • None This field is available in API version 63.0 and later.",
+          "type": "picklist"
         },
         "CustomScope": {
           "description": "Custom Scope",
@@ -1037,13 +1065,15 @@
         "SourceLineItemId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
-          "refersTo": "DisputeItem, FulfillmentOrderLineItem, OrderItem"
+          "refersTo": "DisputeItem, FulfillmentOrderLineItem, OrderItem",
+          "relationshipName": "SourceLineItem"
         },
         "StepId": {
           "description": "Fulfillment Step ID",
           "type": "reference",
           "refersTo": "FulfillmentStep",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Step"
         },
         "VersionGroupIdentifier": {
           "description": "Version Group Identifier",
@@ -1067,13 +1097,15 @@
           "description": "Product ID",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Product"
         },
         "UnitOfMeasureId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UnitOfMeasure"
         },
         "Name": {
           "description": "Name",
@@ -1121,7 +1153,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user referenced this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1165,12 +1197,12 @@
         "IsSourceEnumerated": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the input is from a list of values (true) or not (false). The default value is false.",
-          "type": "dateTime"
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user referenced this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1180,11 +1212,12 @@
         "Name": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "The ID of the user who owns this record. This field is a polymorphic relationship field.",
-          "type": "picklist"
+          "type": "string"
         },
         "OwnerId": {
           "type": "reference",
-          "refersTo": "Group, User"
+          "refersTo": "Group, User",
+          "relationshipName": "Owner"
         },
         "SourcePrimitiveType": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -1204,7 +1237,7 @@
       "domain": "Dynamic Revenue Orchestrator",
       "fields": {
         "AssociatedFoItemInventory": {
-          "properties": "Filter, Group, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Inventory level for the associated fulfillment order item. Valid values are: • Included in Main Inventory • Not Included in Main Inventory This field is available in API version 63.0 and later.",
           "type": "picklist"
         },
@@ -1221,7 +1254,7 @@
           "type": "picklist"
         },
         "AssociatedQuanScaleMethod": {
-          "properties": "Filter, Group, Restricted picklist, Sort",
+          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
           "description": "Method used to scale the quantity of the associated order item summary relative to the main fulfillment order item. Valid values are: • Constant • Proportional The default value is Proportional. This field is available in API version 63.0 and later.",
           "type": "picklist"
         },
@@ -1241,7 +1274,7 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The ID of the associated fulfillment order line item. This field is a relationship field.",
           "relationshipName": "MainFulfillmentOrderItem",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "FulfillmentOrderLineItem",
           "type": "reference"
         },
@@ -1253,7 +1286,8 @@
           "description": "Product Relationship Type ID",
           "type": "reference",
           "refersTo": "ProductRelationshipType",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ProductRelationshipType"
         }
       },
       "pages": [
@@ -1266,9 +1300,11 @@
     "ProductFulfillmentDecompRule": {
       "domain": "Dynamic Revenue Orchestrator",
       "fields": {
-        "ConditionData": {},
+        "ConditionData": {
+          "type": "textarea"
+        },
         "DestinationProductId": {
-          "properties": "Create, Filter, Group, Sort, Update",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The destination product for the decomposition rule. This field is a relationship field.",
           "relationshipName": "DestinationProduct",
           "relationshipType": "Lookup",
@@ -1278,12 +1314,12 @@
         "DestinationIdentifier": {
           "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
           "description": "The destination entity in the product fulfillment decomposition rule. This field can store a Salesforce product ID or an external identifier. This field is available in API version 65.0 and later.",
-          "type": "dateTime"
+          "type": "string"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user referenced this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1326,7 +1362,7 @@
           "type": "string"
         },
         "SourceProductId": {
-          "properties": "Create, Filter, Group, Sort, Update",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Source product for the decomposition rule. This field is a relationship field.",
           "relationshipName": "SourceProduct",
           "relationshipType": "Lookup",
@@ -1337,7 +1373,8 @@
           "description": "Ruleset ID",
           "type": "reference",
           "refersTo": "Ruleset",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ExecuteOnRule"
         }
       },
       "pages": [
@@ -1352,7 +1389,8 @@
       "fields": {
         "Action": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
-          "description": "Specifies the action to be performed on the asset fulfillment decomposition record. This field is available in API version 66.0 and later. Possible values are: • Add • Cancel • NoChange—No Change"
+          "description": "Specifies the action to be performed on the asset fulfillment decomposition record. This field is available in API version 66.0 and later. Possible values are: • Add • Cancel • NoChange—No Change",
+          "type": "picklist"
         },
         "FulfilmentOrderLineId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -1374,13 +1412,14 @@
           "type": "reference"
         },
         "SourceItemIdentifier": {
-          "properties": "Create, Filter, Group, Sort, Update",
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the source line item. This field is a polymorphic relationship field.",
-          "type": "picklist"
+          "type": "string"
         },
         "SourceLineItemId": {
           "type": "reference",
-          "refersTo": "FulfillmentOrderLineItem, OrderItem, OrderItemSummary"
+          "refersTo": "FulfillmentOrderLineItem, OrderItem, OrderItemSummary",
+          "relationshipName": "SourceLineItem"
         },
         "SourceType": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -1392,11 +1431,13 @@
         },
         "SupplementalAction": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
-          "description": "The supplemental action that's applied to the line item based on the run-time changes made to the original fulfillment request. This field is available in API version 62.0 and later. Valid values are: • Add • Amend • Cancel"
+          "description": "The supplemental action that's applied to the line item based on the run-time changes made to the original fulfillment request. This field is available in API version 62.0 and later. Valid values are: • Add • Amend • Cancel",
+          "type": "picklist"
         },
         "UniqueIdentifier": {
           "properties": "Create, Filter, Group, Nillable, Sort",
-          "description": "For internal use only."
+          "description": "For internal use only.",
+          "type": "string"
         }
       },
       "pages": [
@@ -1449,22 +1490,22 @@
         "DestinationContextTag": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The name of the destination context definition.",
-          "type": "picklist"
+          "type": "string"
         },
         "DestinationType": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
           "description": "The destination type for mapping. Valid values are: • Attribute",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user referenced this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "ListMappingGroupId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1476,12 +1517,12 @@
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "The name of the decomposition rule.",
-          "type": "picklist"
+          "type": "string"
         },
         "RuleEnforcement": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Specifies whether the rule applies to all fulfillment requests or only to specific ones. Valid values are: • AllFulfillmentRequests • InitialFulfillmentRequest This field is available in API version 63.0 and later.",
-          "type": "string"
+          "type": "picklist"
         },
         "SourceApiName": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1492,7 +1533,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "For internal use only. This field is a relationship field.",
           "type": "reference",
-          "refersTo": "AttributeDefinition"
+          "refersTo": "AttributeDefinition",
+          "relationshipName": "SourceAttributeDefinition"
         },
         "SourceType": {
           "description": "Source Type",
@@ -1520,12 +1562,12 @@
         "InputDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The date of value entry.",
-          "type": "dateTime"
+          "type": "date"
         },
         "InputDatetime": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The time of value entry.",
-          "type": "double"
+          "type": "datetime"
         },
         "InputNumber": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -1542,7 +1584,7 @@
         "InputString": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The value of input text.",
-          "type": "boolean"
+          "type": "string"
         },
         "IsInputBoolean": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -1552,17 +1594,17 @@
         "IsOutputBoolean": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates if there was an output value (true) or not (false). The default value is false.",
-          "type": "string"
+          "type": "boolean"
         },
         "Name": {
-          "properties": "Create, Filter, Group, Nillable, Sort, Update",
+          "properties": "Filter, Group, Sort",
           "description": "The date of matched output.",
-          "type": "dateTime"
+          "type": "string"
         },
         "OutputDatetime": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The time of matched output.",
-          "type": "double"
+          "type": "datetime"
         },
         "OutputNumber": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -1585,7 +1627,8 @@
           "description": "Value Transformation Groups ID",
           "type": "reference",
           "refersTo": "ValTfrmGrp",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ValueTransformGroup"
         },
         "OutputDate": {
           "description": "Output Date",
@@ -1612,12 +1655,12 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user referenced this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1633,15 +1676,16 @@
         },
         "Priority": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
-          "description": "The priority of the fulfillment plan execution. This field is available in API version 63.0 and later. Valid values are: • Default • High"
+          "description": "The priority of the fulfillment plan execution. This field is available in API version 63.0 and later. Valid values are: • Default • High",
+          "type": "picklist"
         },
         "SourceIdentifier": {
-          "properties": "Create, Filter, Group, Nillable, Sort, Update, idLookup (Available in API version 64.0 and later)",
+          "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
           "description": "For internal use only.",
           "type": "string"
         },
         "SourceType": {
-          "type": "picklist"
+          "type": "string"
         },
         "State": {
           "description": "State",
@@ -1666,7 +1710,7 @@
         "DecompositionStatus": {
           "properties": "Filter, Group, Restricted picklist, Sort",
           "description": "Specifies the status of the decomposition. Valid values are: • Completed • Failed • InProgress • NotStarted • Rejected • NotApplicable- Available in API version 64.0 and later.",
-          "type": "string"
+          "type": "picklist"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1693,7 +1737,7 @@
         "PlanExecutionStatus": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "Specifies the status of the plan execution. Valid values are: • InProgress • Frozen",
-          "type": "picklist"
+          "type": "string"
         },
         "PlanId": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -1712,7 +1756,7 @@
         "ReferenceObjectIdentifier": {
           "properties": "Filter, Group, idLookup, Nillable, Sort",
           "description": "The ID of the sales transaction record. This field is available in API version 64.0 and later.",
-          "type": "picklist"
+          "type": "string"
         },
         "SalesTransactionType": {
           "properties": "Filter, Group, Restricted picklist, Sort",
@@ -1727,8 +1771,9 @@
         "ReferenceObjectId": {
           "description": "Reference Object ID",
           "type": "reference",
-          "refersTo": "Order",
-          "relationshipType": "lookup"
+          "refersTo": "Order, Quote",
+          "relationshipType": "Lookup",
+          "relationshipName": "ReferenceObject"
         }
       },
       "domainShort": "DRO",
@@ -1754,10 +1799,11 @@
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "The name of the fulfillment workspace item.",
-          "type": "int"
+          "type": "string"
         },
         "ShowOrder": {
-          "properties": "Create, Filter, Group, Nillable, Sort, Update"
+          "properties": "Create, Filter, Group, Nillable, Sort, Update",
+          "type": "int"
         },
         "OwnerId": {
           "description": "The ID of the user who owns this record. This field is a polymorphic relationship field.",
@@ -1776,7 +1822,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user referenced this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1835,31 +1881,36 @@
           "description": "Delivery Method ID",
           "type": "reference",
           "refersTo": "OrderDeliveryMethod",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "DeliveryMethod"
         },
         "FulfilledFromLocationId": {
           "description": "Fulfilled From Location ID",
           "type": "reference",
           "refersTo": "Location",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "FulfilledFromLocation"
         },
         "OrderSummaryId": {
           "description": "Order Summary ID",
           "type": "reference",
           "refersTo": "OrderSummary",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OrderSummary"
         },
         "InvoiceId": {
           "description": "Invoice ID",
           "type": "reference",
           "refersTo": "Invoice",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Invoice"
         },
         "BillToContactId": {
           "description": "Contact ID",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "BillToContact"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -2083,37 +2134,42 @@
         },
         "Description": {
           "description": "Description of the fulfillment line.",
-          "type": "textarea"
+          "type": "string"
         },
         "OrderItemSummaryId": {
           "description": "Order Product Summary ID",
           "type": "reference",
           "refersTo": "OrderItemSummary",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OrderItemSummary"
         },
         "FulfillmentAssetId": {
           "description": "Fulfillment Asset ID",
           "type": "reference",
           "refersTo": "FulfillmentAsset",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "FulfillmentAsset"
         },
         "PrevFulfilOrderLineItemId": {
           "description": "Fulfillment Order Product ID",
           "type": "reference",
           "refersTo": "FulfillmentOrderLineItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PrevFulfilOrderLineItem"
         },
         "MainFulfillmentOrderLineItemId": {
           "description": "Fulfillment Order Product ID",
           "type": "reference",
           "refersTo": "FulfillmentOrderLineItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "MainFulfillmentOrderLineItem"
         },
         "UnitOfMeasureId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UnitOfMeasure"
         },
         "FulfillmentOrderLineItemNumber": {
           "description": "Fulfillment Order Product Number",
@@ -2227,7 +2283,8 @@
           "description": "Invoice ID",
           "type": "reference",
           "refersTo": "Invoice",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Invoice"
         },
         "SubAction": {
           "description": "Sub Action",
@@ -2244,25 +2301,29 @@
           "description": "Orchestration Version ID",
           "type": "reference",
           "refersTo": "FlowOrchestrationVersion",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ActiveVersion"
         },
         "SourceTemplateId": {
           "description": "Orchestration ID",
           "type": "reference",
           "refersTo": "FlowOrchestration",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "SourceTemplate"
         },
         "OverriddenById": {
           "description": "Orchestration ID",
           "type": "reference",
           "refersTo": "FlowOrchestration",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OverriddenBy"
         },
         "OverriddenOrchestrationId": {
           "description": "Orchestration ID",
           "type": "reference",
           "refersTo": "FlowOrchestration",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OverriddenOrchestration"
         },
         "Name": {
           "description": "Orchestration Label",
@@ -2363,25 +2424,29 @@
           "description": "Class ID",
           "type": "reference",
           "refersTo": "ApexClass",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ApexClass"
         },
         "InputDataProcessorId": {
           "description": "Omni Integration Procedure Configuration ID",
           "type": "reference",
           "refersTo": "OmniIntegrationProcConfig",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "InputDataProcessor"
         },
         "OutputDataProcessorId": {
           "description": "Omni Integration Procedure Configuration ID",
           "type": "reference",
           "refersTo": "OmniIntegrationProcConfig",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OutputDataProcessor"
         },
         "OmniUiCardConfigId": {
           "description": "Omni Ui Card Config ID",
           "type": "reference",
           "refersTo": "OmniUiCardConfig",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OmniUiCardConfig"
         },
         "Language": {
           "description": "Master Language",
@@ -2466,7 +2531,8 @@
           "description": "Auth. Provider ID",
           "type": "reference",
           "refersTo": "AuthProvider",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "AuthProvider"
         },
         "Language": {
           "description": "Master Language",

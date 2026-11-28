@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "erd-shard.schema.json",
+  "title": "ERD domain shard",
+  "type": "object",
+  "required": [
+    "provenance",
+    "objects"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "provenance": {
+      "type": "object",
+      "required": [
+        "release",
+        "apiVersion",
+        "verifiedOn",
+        "method",
+        "coreSourceValidated"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "release": {
+          "type": "string",
+          "pattern": "^\\d+$"
+        },
+        "apiVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d$"
+        },
+        "verifiedOn": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "method": {
+          "type": "string"
+        },
+        "coreSourceValidated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "objects": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/object"
+      }
+    }
+  },
+  "$defs": {
+    "object": {
+      "type": "object",
+      "required": [
+        "domain",
+        "fields"
+      ],
+      "properties": {
+        "domain": {
+          "type": "string"
+        },
+        "domainShort": {
+          "type": "string"
+        },
+        "isStandard": {
+          "type": "boolean"
+        },
+        "queryable": {
+          "type": "boolean"
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/field"
+          }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "address",
+            "anyType",
+            "base64",
+            "boolean",
+            "combobox",
+            "complexvalue",
+            "currency",
+            "date",
+            "datetime",
+            "double",
+            "email",
+            "encryptedstring",
+            "id",
+            "int",
+            "json",
+            "location",
+            "long",
+            "multipicklist",
+            "percent",
+            "phone",
+            "picklist",
+            "reference",
+            "string",
+            "textarea",
+            "time",
+            "url"
+          ],
+          "description": "Describe vocabulary, one spelling each."
+        },
+        "description": {
+          "type": "string"
+        },
+        "properties": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z ]*(, [A-Za-z][A-Za-z ]*)*$",
+          "description": "Comma-joined flags, one spelling each, no prose; Create/Update/Nillable are adjudicated against an org describe."
+        },
+        "propertyNotes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "refersTo": {
+          "type": "string",
+          "pattern": "^\\w+(, \\w+)*$"
+        },
+        "relationshipName": {
+          "type": "string"
+        },
+        "relationshipType": {
+          "enum": [
+            "Lookup",
+            "Master-Detail",
+            "Parent-child"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "description": "Composition invariant (enforced by erd_shards.compose): an object name appears in exactly one shard, so a shard can add objects but never redefine another shard's."
+}
