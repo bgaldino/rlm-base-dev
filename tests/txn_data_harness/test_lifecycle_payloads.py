@@ -165,6 +165,15 @@ def test_resolve_bundle_links_rejects_a_line_that_is_not_a_component(
         resolve_bundle_links(fake_client, lines)
 
 
+def test_resolve_bundle_links_rejects_a_root_with_no_children(
+    fake_client, annual_term_product
+) -> None:
+    with pytest.raises(LifecycleError, match="at least one child"):
+        resolve_bundle_links(fake_client, [LineItem(product=annual_term_product)])
+    with pytest.raises(LifecycleError, match="at least one child"):
+        resolve_bundle_links(fake_client, [])
+
+
 def test_place_order_transaction_never_writes_opportunity_id(
     fake_client, billable_account, term_product
 ) -> None:

@@ -161,8 +161,11 @@ def resolve_bundle_links(client: SfRestClient, lines: list[LineItem]) -> list[Bu
 
     Reads the root's ``ProductRelatedComponent`` rows; each later line must be
     one of the root's child products. A relationship's pricing follows the
-    component's ``DoesBundlePriceIncludeChild``.
+    component's ``DoesBundlePriceIncludeChild``. Needs the root and at least one
+    child: a root alone is a plain bundle line, placed without ``bundle_links``.
     """
+    if len(lines) < 2:
+        raise LifecycleError("quote", "a saved composition needs the root and at least one child line")
     root = lines[0].product.id
     rows = client.query(
         "SELECT Id, ChildProductId, ProductRelationshipTypeId, DoesBundlePriceIncludeChild "
