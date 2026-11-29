@@ -60,12 +60,26 @@ SObject — they are loaded from an uploaded CSV and read back through Connect
 sub-resources. `sourceObject` is the literal string `"CSV"` (there is no backing
 object), but it is still **required** on create like every other source type.
 
-> **Pricing lookups:** a CSV table created and filled with the repo toolkit (`create_decision_table.py`, `upload_decision_table_data.py`) did not match at runtime. The BRE decision-table lookup API
-> answered No Match for every such CSV table tried, and a Price Adjustment Matrix step over one returned no
-> adjustments, with no error. SObject-sourced tables answered Single Match. The platform also stored each toolkit-built CSV table
-> as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. A CSV table uploaded through Setup was not tried
-> [Open: price through a Setup-uploaded CSV table]. Other pricing elements were not tested. For a
-> pricing element, prefer a table built on an SObject [inferred]; see `examples-and-platform-facts.md`.
+> **Pricing lookups: load CSV rows through Setup, not the toolkit uploader.** Rows loaded with
+> `upload_decision_table_data.py` never matched at runtime: the BRE decision-table lookup API answered No Match
+> and a Price Adjustment Matrix step returned no adjustments, with no error, though the data endpoint listed
+> the rows and the version was Active and refreshed [Measured: 2026-11-29, 264, fresh scratch, two orgs].
+> A CSV table built and filled through Setup did match. Its rows answered Single Match, and a Price Adjustment Matrix
+> over it priced a bundle child on a saved quote (Percentage −5 applied as × 1.05). It was built in Setup →
+> Decision Tables → New (the four-step wizard below), with rows added through the version page's Upload CSV and
+> Add Data, then that page's Activate.
+> A row appended to that same Setup-built table with the toolkit uploader was listed by the data endpoint but
+> answered No Match, also after a version refresh, while the Setup-uploaded row still matched
+> [Measured: 2026-11-29, 264, fresh scratch, one org]. So the toolkit's upload path is the cause, not the
+> table definition. The Setup-uploaded version read `UploadStatus` Completed, the toolkit-filled one none. Why the
+> toolkit's rows do not reach the lookup is not established. Other pricing elements were not tested.
+>
+> The Setup wizard: Basic Details (Application Usage Pricing; Decision Table Type Advanced, stored as `type`
+> `MediumVolume`, while Standard is `LowVolume`; "Create Decision Table"). Then Condition & Results (source CSV;
+> each condition column with a name, a data type and an operator, each result column with a name and a data type),
+> Behaviours (Filter Result By defaults to Output Order) and Preview & Save (Finish). Finish saves the table with
+> one Draft version. Upload CSV on the version page takes a file whose first row is the column names. Activate
+> starts the refresh [Measured: 2026-11-29, 264, fresh scratch, one org].
 
 **Write — the two-phase upload** (`upload_decision_table_data.py`):
 
@@ -81,6 +95,9 @@ The upload **appends** to the current version and completes asynchronously. The
 loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
 `CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Use
 `dump_decision_table_data.py` when row-level inspection is needed.
+⚠ On 264, rows loaded this way are listed by `/data` but are not returned by a lookup (see **Pricing lookups**
+above) [Measured: 2026-11-29, 264, fresh scratch, one org]. Load rows a lookup must find through Setup's
+Upload CSV.
 
 > ⚠ **Do not use `deleteAllRows:true`.** It can finish with `uploadStatus=Failed`
 > while leaving existing rows intact. Observed on Release 262 / API v67.0 and

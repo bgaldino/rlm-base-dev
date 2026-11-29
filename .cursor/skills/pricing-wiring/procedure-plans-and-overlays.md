@@ -94,8 +94,24 @@ attribute, or an Order mapping rule with no `sObjectField` (shipped Order rules 
 - A malformed filter returns the rule engine's real message instead, so the generic text points to
   hydration.
 
-Rule: a procedure on an active Order plan must not filter on tags the Order context does not hydrate;
-bisect by re-importing variants. The guess is that those tags are not hydrated on the Order path.
-[Open: which of the two term criteria fails, and why; settle by pricing an Order with each criterion alone] A commitment-term group that filters on them
+Rule: a procedure that prices Orders must not filter on a tag the Order context does not hydrate. A tag is
+hydrated on an Order when its attribute is mapped on `OrderEntitiesMapping`. A custom header field mapped on both
+the Quote and Order mappings was read on Orders (`commitment-term-discount.md`, header gate). Read the mapping before
+filtering. `SubscriptionTermUnit` is mapped on `QuoteEntitiesMapping` but not on `OrderEntitiesMapping`, and
+`OrderItem` has no such field. `SubscriptionTerm`, `PricingTermUnit`, `SellingModelType` and `PricingSource` are
+mapped on both [Measured: 2026-11-29, 264, fresh scratch; SOQL on `ContextAttributeMapping`].
+
+Each term criterion was priced alone on a Place Order, through a clone of the default procedure named in Revenue
+Settings (not through an Order plan) [Measured: 2026-11-29, 264, fresh scratch, one org]:
+
+- A group filtering `ItemSubscriptionTermUnit IsNotNull` failed the Order with the same generic "couldn't fetch the
+  data for RLM_SalesTransactionContext", and the Order read `PriceCalculationFailed`. The same clone priced a quote
+  line through that group.
+- A group filtering `ItemSubscriptionTerm IsNotNull` priced the Order through the group.
+
+So the unit criterion is the one that fails, because its tag has no Order mapping. A commitment-term group that
+filters on it
 ([`../pricing-procedures/elements/commitment-term-discount.md`](../pricing-procedures/elements/commitment-term-discount.md))
-therefore needs an Order variant without those criteria.
+needs an Order variant without the unit criteria, keyed on `ItemSubscriptionTerm` and `PricingTermUnit` instead
+[inferred].
+Whether an Order mapping for the unit (none exists on `OrderItem`) would fix it was not tried.
