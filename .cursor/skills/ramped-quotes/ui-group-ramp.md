@@ -41,33 +41,37 @@ These runs changed steps 1, 3 and 4 below and added
    **catalog first**, then **Select Segments to Add Products**; the 2026-10-29 run recorded the segment
    prompt first; the cause of the difference isn't established, so check which comes first before a
    demo. Either way, the segment prompt offers:
-   - Choose **Current and Subsequent Segments** (set the radio with a real pointer click; after a JavaScript click the radio read checked, yet the product landed in the current segment only, unstamped [Measured: 2026-11-29, 264, fresh scratch]; see `robot-testing/patterns.md`). The dialog says it "adds rampable products as
-     ramped line items". One add places a ramp-stamped product in every segment, with ramp identity; some bundles land in every segment without it (see step 4) [Measured: 2026-11-29, 264, fresh scratch].
+   - Choose **Current and Subsequent Segments** (set the radio with a real pointer click; after a JavaScript click the radio read checked, yet the product landed in the current segment only, unstamped [Measured: 2026-11-29, 264, fresh scratch; repeated on a second fresh scratch org]; see `robot-testing/patterns.md`). The dialog says it "adds rampable products as
+     ramped line items". One add places a ramp-stamped product in every segment, with ramp identity; some bundles land in every segment without it (see step 4) [Measured: 2026-11-29, 264, fresh scratch and second fresh scratch].
    - **Current Segment Only** "adds products as non-ramped line items" (dialog text; not tested).
 4. **Pick the product and save.**
    - `Product2.CanRamp` gates the line-ramp path, not group-ramp stamping. A `CanRamp = false` product uplifts in an
      **API-built** group ramp (re-measured 2026-10-28/29). Through this dialog, simple Term Annual products with
      `CanRamp` false (a shipped one and one created by REST) were ramp-stamped in every segment, like a `CanRamp` true
-     one [Measured: 2026-11-29, 264, fresh scratch], as in the 2026-11-05/06 run on another 264 org. A standalone
+     one [Measured: 2026-11-29, 264, second fresh scratch], as in the 2026-11-05/06 run on another 264 org. A standalone
      one-time product landed in every segment unstamped (2026-11-05/06).
-   - **A One-Time child with a non-editable quantity left a Term-root bundle unstamped.** Every bundle landed in
-     every segment, but [Measured: 2026-11-29, 264, fresh scratch, one org]:
+   - **A non-editable One-Time child left a Term-root bundle unstamped; a non-editable Term child did not.** Every
+     bundle landed in every segment, and [Measured: 2026-11-29, 264, second fresh scratch, one org]:
      - stamped, root and every child: a Term Annual root with a Term and a One-Time child, both with editable
        quantities (Quantity Scale Method blank); a Term root whose only child is a Term child with a non-editable
        quantity (stored Proportional); and `QB-COMPLETE`, which a constraint model references, its One-Time default
        child (editable) included;
-     - no line stamped: the same Term root with its One-Time child's quantity not editable (stored Proportional),
-       whether or not the bundle price includes the child, and a Term root whose only child is that One-Time child.
-       One-Time and Evergreen roots were unstamped too, but every child of theirs was non-editable, so whether the
-       root's own selling model matters is not separated.
+     - no line stamped: a Term root whose only child is a One-Time child with a non-editable quantity (stored
+       Proportional); a Term root with a Term and a One-Time child, both non-editable, whether or not the bundle
+       price includes the children; and One-Time and Evergreen roots whose children were all non-editable (also
+       unstamped on the first org [Measured: 2026-11-29, 264, fresh scratch]).
 
-     A REST insert stores Proportional whenever the quantity is not editable, so whether the scale method or the
-     fixed quantity decides was not separable. That an Evergreen child behaves like a One-Time child, and that a
-     non-term root alone leaves a bundle unstamped, are inferred [inferred]. [Open: build a One-Time root and an
-     Evergreen root with editable children, and Term roots with only a non-editable and only an editable Evergreen
-     child, and read the ramp identifiers] The 2026-11-05/06 bundles that stamped had a blank scale method; each
-     Term-root shape that stayed unstamped earlier on 2026-11-29 had a One-Time or Evergreen child with Constant or
-     Proportional, which fits the earlier conflict better than `CanRamp` does [inferred].
+     The two single-child Term roots separate the child's selling model: each had one non-editable child, and only
+     the One-Time one left the bundle unstamped. Whether the editable One-Time child alone stamps (it was measured
+     only beside an editable Term child, and in `QB-COMPLETE`) was not separated, and neither was the root's own
+     selling model. A REST insert stores Proportional whenever the quantity is not editable, so whether the scale
+     method or the fixed quantity decides was not separable. That an Evergreen child behaves like a One-Time child,
+     and that a non-term root alone leaves a bundle unstamped, are inferred [inferred]. [Open: build a One-Time root
+     and an Evergreen root with editable children, a Term root with only an editable One-Time child, and Term roots
+     with only a non-editable and only an editable Evergreen child, and read the ramp identifiers] The 2026-11-05/06
+     bundles that stamped had a blank scale method; each Term-root shape that stayed unstamped on the first
+     2026-11-29 org had a One-Time or Evergreen child with Constant or Proportional, which fits the earlier conflict
+     better than `CanRamp` does [inferred].
    - Bundles with a one-time child, added through Browse Catalogs (measured 2026-11-05/06 on the same org): adds failed with `UNKNOWN_EXCEPTION` until `IsDefault`
      was set true on the `ProductSellingModelOption` rows of the bundle and its children (which row matters wasn't
      isolated). Unticking an optional child in segment 2 or 3's configurator removed it from that segment and later ones

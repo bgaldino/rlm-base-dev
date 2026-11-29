@@ -398,7 +398,7 @@ Billing Frequency error were measured in an exploration session only.
   the radio through the shadow roots, take its center (its label's when the input has no size) as an offset
   from the page center, then `Click Element At Coordinates    css:html    ${dx}    ${dy}`. After a JavaScript
   `.click()` the `true` radio read checked, yet the product landed in the current segment only, with no ramp
-  identity [Measured: 2026-11-29, 264, fresh scratch].
+  identity [Measured: 2026-11-29, 264, fresh scratch; repeated on a second fresh scratch org].
   The dialog steps are in `ramped-quotes/ui-group-ramp.md`, step 3.
 
 ---
