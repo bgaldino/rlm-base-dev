@@ -1139,7 +1139,10 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         try:
             out = json.loads(result.stdout)
             records = out.get("result", {}).get("records") or []
-            return (int(records[0]["cnt"]) if records and "cnt" in records[0] else 0), None
+            if not records or "cnt" not in records[0]:
+                # A COUNT() query always returns one row, so a reply without one is unreadable, not 0.
+                return None, "no count in the reply"
+            return int(records[0]["cnt"]), None
         except (json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError, AttributeError):
             return None, "could not parse the count"
 

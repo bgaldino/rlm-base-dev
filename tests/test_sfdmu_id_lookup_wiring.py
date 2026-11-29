@@ -946,6 +946,9 @@ def counted(replies):
         calls.append(reply)
         if reply == "fail":
             return type("R", (), {"returncode": 1, "stdout": "", "stderr": "fetch failed"})()
+        if reply == "empty":
+            body = json.dumps({"status": 0, "result": {"records": []}})
+            return type("R", (), {"returncode": 0, "stdout": body, "stderr": ""})()
         body = json.dumps({"status": 0, "result": {"records": [{"cnt": reply}]}})
         return type("R", (), {"returncode": 0, "stdout": body, "stderr": ""})()
     saved = rs.subprocess.run
@@ -963,6 +966,8 @@ counts, calls, _ = counted(["fail"])
 check("a count query that keeps failing is tried 3 times and left out, not counted as 0",
       (counts, calls), ({}, 3))
 check("a successful count of 0 is still 0", counted([0])[0], {"Widget": 0})
+counts, calls, _ = counted(["empty"])
+check("a reply with no count row is a failed query, not 0", (counts, calls), ({}, 3))
 
 compare = count_task()._compare_counts
 check("count missing after the first load: unavailable, not a false increase (the 554 case)",

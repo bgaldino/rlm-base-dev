@@ -197,7 +197,7 @@ Unresolved ESC associations (load qb-pcm before the model import), a non-admin's
 | Stamp commit deploy | 300s (5 min) |
 | PSG recalculation (per attempt) | 300s |
 | PSG retry delay between attempts | 120s |
-| SFDMU record count query | 60s per object |
+| SFDMU record count query | 60s per attempt, 3 attempts, 5s apart |
 | Pricing schedule repair | 6 × 10s polls |
 | Row-lock retry backoff | 2s, 4s, 6s |
 | GitHub Actions workflow | 120 min total |
