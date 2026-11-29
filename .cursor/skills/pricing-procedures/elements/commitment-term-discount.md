@@ -428,15 +428,14 @@ the term passed and returned no adjustments, with no error. The decision-table l
 every CSV table tried (Number/Number, String/String and Number/String input and output types, plus an all-String table, after a refresh, rows listed by the data endpoint and the version
 active) and Single Match for the SObject tables; the recipe mapping has no output
 column fields to map, and the column data type did not matter. The
-platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. A later
-run, on a second org, reproduced the toolkit table's No Match and compared upload paths. A CSV table built and
-built and filled in Setup (Upload CSV on the version page) answered Single Match, and its Price Adjustment Matrix priced
-a saved quote line (Place, `pricingPref` System, procedure set in Revenue Settings). A row appended to that same table with the toolkit uploader answered No Match after a version
-refresh [Measured: 2026-11-29, 264, fresh scratch, one org]. So the toolkit's upload path is what fails, not CSV
-tables as such [inferred]. For a matrix, use an SObject-sourced table or a CSV table built and filled in Setup; the term
-bands themselves were measured only over the SObject table.
+platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. Later, toolkit-loaded rows answered No Match again
+on a second org, while a table built and filled in Setup matched; the full account, with its conditions, is in
+[`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables.
+For a matrix, use an SObject-sourced table or a CSV table built and filled in Setup; the term bands themselves were
+measured only over the SObject table.
 
-An Override row set the line's net to the row's value: a matrix row with adjustment type `Override` and value 27,000 priced a line
+An Override row set the line's net to the row's value: a matrix row (a zone + SKU table, not a term-band table) with
+adjustment type `Override` and value 27,000 priced a line
 whose list is 30,000 at 27,000, headless and on a saved quote (Place, `pricingPref` System, procedure set in Revenue
 Settings), beside a Percentage row in the same table that took
 its 10% off [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table]. The line carried no earlier

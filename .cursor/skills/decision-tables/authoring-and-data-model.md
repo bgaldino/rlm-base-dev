@@ -60,27 +60,36 @@ SObject — they are loaded from an uploaded CSV and read back through Connect
 sub-resources. `sourceObject` is the literal string `"CSV"` (there is no backing
 object), but it is still **required** on create like every other source type.
 
-> **Pricing lookups: build and fill a CSV table in Setup, not with the toolkit.** Rows loaded with
-> `upload_decision_table_data.py` did not match in any table tried: the BRE decision-table lookup API answered No Match
-> and a Price Adjustment Matrix step returned no adjustments, with no error, though the data endpoint listed
-> the rows and the version was Active and refreshed [Measured: 2026-11-29, 264, fresh scratch, two orgs].
-> A CSV table built and filled through Setup did match. Its rows answered Single Match, and a Price Adjustment Matrix
-> over it priced a bundle child on a saved quote (Place, `pricingPref` System, the procedure set in Revenue Settings;
-> Percentage −5 applied as × 1.05). It was built in Setup →
-> Decision Tables → New (the four-step wizard below), with rows added through the version page's Upload CSV and
-> Add Data, then that page's Activate.
-> A row appended to that same Setup-built table with the toolkit uploader was listed by the data endpoint but
-> answered No Match, also after a version refresh, while the Setup-uploaded row still matched
-> [Measured: 2026-11-29, 264, fresh scratch, one org]. So the toolkit's upload path is the likely cause, not the
-> table definition [inferred]. The table-level `uploadStatus` the loader waits on read Completed for both tables.
-> The version record (`DecisionTableFileImportVersion.UploadStatus`, `decisionTableFileImportVersions[].uploadStatus`
-> in `Metadata`) read Completed for the Setup-uploaded version and was empty for the toolkit-filled one
-> [Measured: 2026-11-29, 264, fresh scratch, one org]. Why the toolkit's rows do not reach the lookup is not
-> established. Other pricing elements were not tested.
+> **Pricing lookups: build and fill a CSV table in Setup, not with the toolkit.** In short: toolkit-loaded rows
+> answered No Match; a table built and filled in Setup matched. This is the one full account; other files point here.
+>
+> - **Toolkit-only tables** (created with `create_decision_table.py`, filled with `upload_decision_table_data.py`
+>   while the version was Draft, then activated with `activate_decision_table.py`). The BRE decision-table lookup
+>   API answered No Match and a Price Adjustment Matrix step returned no adjustments, with no error, though the data
+>   endpoint listed the rows, the version was Active and a refresh had Completed [Measured: 2026-11-29, 264, fresh
+>   scratch, two orgs]. On the first org every input/output column-type combination tried also answered No Match
+>   [Measured: 2026-11-29, 264, fresh scratch, one org].
+> - **A table built and filled in Setup** (Setup → Decision Tables → New, the wizard below; rows uploaded onto its
+>   Draft version with the version page's Upload CSV and Add Data, then that page's Activate). Its row answered
+>   Single Match, and a Price Adjustment Matrix over it priced a bundle child on a saved quote (Place, `pricingPref`
+>   System, the procedure set in Revenue Settings; Percentage −5 applied as × 1.05) [Measured: 2026-11-29, 264,
+>   fresh scratch, one org].
+> - **A toolkit row appended to that Setup-built table**, onto its already Active version (refreshed, not
+>   re-activated). The data endpoint listed it, and it answered No Match while the Setup-uploaded row still matched
+>   [Measured: 2026-11-29, 264, fresh scratch, one org]. This comparison changes both the upload path and the
+>   activation path, so on its own it does not separate them. What carries the inference is the toolkit-only tables
+>   above, which were uploaded, then activated, and still failed. So the toolkit's upload path is the likely cause,
+>   not the activation path [inferred].
+> - **Other differences.** The Setup table's `filterResultBy` was Output Order and the toolkit tables' First Match.
+>   The table-level `uploadStatus` the loader waits on read Completed for both. The version record
+>   (`DecisionTableFileImportVersion.UploadStatus`, `decisionTableFileImportVersions[].uploadStatus` in `Metadata`)
+>   read Completed for the Setup-uploaded version and was empty for the toolkit-filled one [Measured: 2026-11-29,
+>   264, fresh scratch, one org].
+>
+> Why the toolkit's rows do not reach the lookup is not established, and other pricing elements were not tested.
 > [Open: why rows loaded through the Connect `/file` upload are not returned by a lookup while Setup-uploaded rows are]
-> The only table that matched was both built and filled in Setup; its definition also differed from the toolkit
-> tables in `filterResultBy` (Output Order vs First Match). Setup-uploaded rows in a toolkit-created table were not
-> tried. [Open: upload rows through Setup into a toolkit-created table and look one up]
+> Setup-uploaded rows in a toolkit-created table were not tried. [Open: upload rows through Setup into a
+> toolkit-created table and look one up]
 >
 > The Setup wizard: Basic Details (Application Usage Pricing; Decision Table Type Advanced, stored as `type`
 > `MediumVolume`, while Standard is `LowVolume`; "Create Decision Table"). Then Condition & Results (source CSV;
@@ -103,10 +112,8 @@ The upload **appends** to the current version and completes asynchronously. The
 loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
 `CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Use
 `dump_decision_table_data.py` when row-level inspection is needed.
-⚠ On 264, rows loaded this way were listed by `/data` but were not returned by a lookup in any table tried (see
-**Pricing lookups** above) [Measured: 2026-11-29, 264, fresh scratch, two orgs]. The table-level `uploadStatus` this loader waits
-on read Completed all the same [Measured: 2026-11-29, 264, fresh scratch, one org]. For a table a lookup must read, build
-and fill it in Setup.
+⚠ On 264, toolkit-loaded rows answered No Match; a table built and filled in Setup matched. For a table a lookup
+must read, build and fill it in Setup (see **Pricing lookups** above).
 
 > ⚠ **Do not use `deleteAllRows:true`.** It can finish with `uploadStatus=Failed`
 > while leaving existing rows intact. Observed on Release 262 / API v67.0 and

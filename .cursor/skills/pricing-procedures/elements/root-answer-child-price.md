@@ -178,5 +178,5 @@ it has no Help article and was never exercised
 - An uplift through a Price Adjustment Matrix: a row of type Percentage with value -5 was accepted and applied as
   x 1.05, the same convention as Attribute-Based Price [Measured: 2026-11-29, 264, fresh scratch]. An Override row
   set the net unit price to the row's value (Override 27,000 on a list of 30,000 priced 27,000, headless and on a
-  saved quote placed with `pricingPref` System) [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table].
+  saved quote placed with `pricingPref` System, procedure set in Revenue Settings) [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table].
 - Whether any element reads the root line's attribute directly from a child line.
