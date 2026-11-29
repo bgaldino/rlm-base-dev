@@ -116,8 +116,8 @@ it is mapped on `QuoteEntitiesMapping` and not on `OrderEntitiesMapping`, and `O
     quote line through that group (a new quote by Place, `pricingPref` System).
   - A group filtering `ItemSubscriptionTerm IsNotNull` priced the Order through the group.
 
-A custom header field mapped on both the Quote and Order mappings was read on Orders (`commitment-term-discount.md`,
-header gate). Check a tag's attribute rows on both lenses before filtering on it.
+A custom header field mapped on both the Quote and Order mappings was read on Orders ([`../pricing-procedures/elements/commitment-term-discount.md`](../pricing-procedures/elements/commitment-term-discount.md#line-inputs-on-real-quotes)
+→ the header-level total-term gate). Check a tag's attribute rows on both lenses before filtering on it.
 
 A field-less Order-lens row makes the attribute resolvable but leaves it empty on Orders
 ([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → the Order lens),
