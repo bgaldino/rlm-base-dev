@@ -65,12 +65,12 @@ paths are forceignored.
 Reverse dependency order (children before parents):
 1. Delete rates data (the usual order; `delete_qb_rating_data` does not need it first)
 2. Delete rating data (PUG → PURP → PUR)
-3. Delete billing data
+3. Delete billing data (Draft records only; Active billing treatments cannot be deleted)
 4. Delete tax data (TaxTreatment → TaxPolicy → TaxEngine → LegalEntity; after billing, whose records look up LegalEntity)
 5. Delete pricing data
 6. Delete PCM data (products last)
 
-Nothing in the repo deletes LegalEntity or the other qb-tax records, and `delete_draft_billing_records` removes only Draft billing records, so removing steps 3 and 4 in full is manual. See [the plan dependency graph](../sfdmu-data-plans/plan-dependency-graph.md#deletion-order).
+A build activates qb-billing's treatments, and Active billing treatments can never be deleted, so neither can the LegalEntity they look up: steps 3 and 4 cannot be fully undone on a built org, and a full teardown means a fresh org. Nothing in the repo deletes qb-tax records, and `delete_draft_billing_records` removes only Draft billing records. See [the plan dependency graph](../sfdmu-data-plans/plan-dependency-graph.md#deletion-order).
 
 ---
 

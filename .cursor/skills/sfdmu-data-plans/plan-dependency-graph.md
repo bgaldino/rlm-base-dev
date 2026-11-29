@@ -77,13 +77,13 @@ Delete order (for full teardown; items 1 and 2 are the usual order, not a requir
 1. qb-rates (RateCardEntry, deactivated first; its RateAdjustmentByTier go with it → PriceBookRateCard → RateCard; `deleteQbRatesData.apex`)
 2. qb-rating + qb-rating-entitlements (PUG → PURP → RatingFrequencyPolicy → UsagePrdGrantBindingPolicy → PUR → grant renewal, rollover, overage and commitment policies → UsageResourceBillingPolicy; `deleteQbRatingData.apex`. UsageResource, UnitOfMeasure and UnitOfMeasureClass stay)
 3. qb-pricing (adjustments → PricebookEntry → PriceAdjustmentSchedule → Pricebook2)
-4. qb-billing (treatments → BillingPolicy → PaymentTerm)
-5. qb-tax (TaxTreatment → TaxPolicy → TaxEngine → LegalEntity)
+4. qb-billing (Draft records only; Active BillingTreatment and BillingTreatmentItem records cannot be deleted)
+5. qb-tax (TaxTreatment → TaxPolicy → TaxEngine → LegalEntity; LegalEntity stays while Active billing treatments look it up)
 6. qb-dro (steps → rules → scenarios)
 7. qb-pcm (bundles → products → attributes → classifications → categories)
 ```
 
-LegalEntity sits under qb-tax, its owner, and goes after qb-billing, whose LegalEntyAccountingPeriod, BillingTreatment and GL records look it up. No task or Apex in the repo deletes LegalEntity or any qb-tax record: the one qb-billing delete task, `delete_draft_billing_records`, removes Draft BillingTreatmentItem, BillingTreatment, BillingPolicy, PaymentTermItem and PaymentTerm only. Removing items 4 and 5 in full is manual.
+LegalEntity sits under qb-tax, its owner, and goes after qb-billing, whose LegalEntyAccountingPeriod, BillingTreatment and GL records look it up. The build activates qb-billing's treatments (`activate_billing_records`), and an Active BillingTreatment or BillingTreatmentItem can never be deleted (`deleteDraftBillingRecords.apex`), so neither can the LegalEntity it looks up. Items 4 and 5 therefore cannot be fully removed from a built org: a full teardown means a fresh org. No task or Apex in the repo deletes any qb-tax record, and the one qb-billing delete task, `delete_draft_billing_records`, removes Draft BillingTreatmentItem, BillingTreatment, BillingPolicy, PaymentTermItem and PaymentTerm only.
 
 ## Other Plan Families
 
