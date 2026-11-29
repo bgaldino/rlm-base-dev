@@ -1167,7 +1167,7 @@
             <assignToReference>errorMessage</assignToReference>
             <operator>Assign</operator>
             <value>
-                <stringValue>This change can&apos;t be backdated: the selected assets include usage-based products, and the platform doesn&apos;t support past dates for them. Go back and choose today or a later date.</stringValue>
+                <stringValue>This change can&apos;t be backdated: the selected assets include usage-based products, and the platform doesn&apos;t support past dates for them. Go back and choose today or a later date, or, to renew an expired asset, the day after its end date.</stringValue>
             </value>
         </assignmentItems>
         <connector>
