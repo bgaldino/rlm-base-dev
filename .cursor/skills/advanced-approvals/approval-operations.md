@@ -60,8 +60,17 @@ Setup step: a toast confirms, with no dialog, and the audit trail records `appro
 Before, `ApprovalDelegation` was not describable; after, `ApprovalDelegation` and `ApprovalDelegationHistory`
 appear, with `DelegatedFromUserId`, `DelegatedToId`, `StartDate`, `EndDate` and `Comments` (createable) and an
 `AD-` autonumber name; an admin created one over the API. The toggle stays enabled after saving On, so Setup
-offers Off (not exercised). [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build.] [Open: whether a live
-work item routes to the delegate.]
+offers Off (not exercised). [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build.]
+
+During an active delegation the work item stays assigned to the delegator (`AssignedToId` unchanged, the
+delegate's record access on the item created during the delegation reads None), but the delegate can approve it
+through `reviewApprovalWorkItem`: run as the delegate, an approve went through, `ReviewedById` became the delegate, and the chain moved on. That held for an item created
+during the delegation and one created before it started. The same user was refused on another reviewer's item
+with no delegation ("Looks like you don't have access to review the approval work item record."). The
+delegate held Run Flows and Read on Approval Submission only, so the work item page and its Review button
+weren't tried [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. A delegation start a few minutes in the
+past was refused (INVALID_INPUT "Select a start date that's on or after the current date.") and one a couple
+of minutes ahead was accepted [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. [Open: read the Delegated Approval Work Items list view and delegate emails, and the work item page and Review button as a delegate who has Read on Approval Work Item].
 
 ## Approval screens, notifications and extras
 

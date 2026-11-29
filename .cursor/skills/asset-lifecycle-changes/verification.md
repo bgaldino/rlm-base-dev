@@ -184,11 +184,18 @@ its `GrandTotal` equalled the order's ([Quick Rule 4](prices-renewals-credits.md
 ## Open: measure before promising
 
 - **Measured 2026-11-26, now in [cancel-swap-and-linking.md](cancel-swap-and-linking.md):** the Term Defined top-level cancellation credit, swap values with constraints in force, the evergreen swap and invoice credits, and whether the configurator restores a reset attribute.
-- **Invoice values** for every change: the quote and order values above aren't the
-  invoice. The measured invoice route invoices schedules through today, and a request
-  holding a schedule billed past its target date is refused, so a replay dated in the future
-  has no period due yet: check billing at schedule level (amount, period, start), not invoice
-  level `[inferred]` from that route. Billing verification is in `rlm-business-apis` → `backdated-asset-lifecycle.md`.
+- **Invoice values** for a change: the quote and order values above aren't the
+  invoice. The run covered one swap (Term Defined, billed monthly, dated 2026-12-01); amendments and
+  cancellations were not invoiced with a future target date. The future-dated swap had no period due: invoicing its schedules with a target date
+  of today, before the change date, was refused ("Can't create invoices for these billing schedules
+  because they don't meet the filter criteria for invoice creation. Check the billing schedule's RTEL
+  log.") and wrote a "Core Invoice Generation Failure" error-log row on each schedule. With the
+  target date on the change date a draft was created; a swap's outgoing credit came as one line for the whole
+  remaining term while the incoming line billed one period. The original schedule was not in
+  that request, so how its later periods net against the credit was not seen
+  [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. Until the netting is measured, check a
+  future-dated change (any type) at schedule level (amount, period, start) [inferred]. Billing verification is in
+  `rlm-business-apis` → `backdated-asset-lifecycle.md`.
 - **Changing a bundle component's plan:** a plan held as an attribute on the component's
   line. A swap of the component asset is refused (measured 2026-11-26, [cancel-swap-and-linking.md](cancel-swap-and-linking.md)). A price amendment on a component's line, a plan
   held as a root answer, and a partial move under a one-plan group are measured (above;

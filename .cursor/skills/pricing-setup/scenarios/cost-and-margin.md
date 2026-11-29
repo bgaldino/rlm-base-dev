@@ -132,6 +132,14 @@ entered per line, works with:
 
 Example (neutral numbers): cost 60.00 at a 40% target → 100.00.
 
+A line discount after the target-price step applies on top of the target price: cost 1,066.80 at a
+40% target priced 1,778.00, and a 10% line discount then gave 1,600.20, margin 33.33, below the
+target, so the target is not a floor [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. The
+line's Discount is not a step named Manual Discount on the shipped procedure; that a Manual Discount
+element, which reads the previous `NetUnitPrice` (`../../pricing-procedures/elements/manual-discount.md`),
+behaves the same is [inferred]. To keep the target, re-apply it after the discount steps or guard the
+discount with an approval [inferred].
+
 ## Verify
 
 ```bash
@@ -143,12 +151,7 @@ sf data query -q "SELECT Product2.StockKeepingUnit, Quantity, PricingTermCount, 
 (1 when the count is null or 0) with the overlay. With no header discount, `Margin` equals
 `(TotalPrice − TotalCost) / TotalPrice × 100`. The margin step runs before the header-discount
 groups and Discount Distribution, so a distributed header discount isn't in `Margin`
-[inferred]. Then repeat the query on the order.
-
-## Open questions
-
-- OPEN: how a cost-based target price (unit cost ÷ (1 − target margin), above) interacts
-  with a later Manual Discount in the same procedure. Manual Discount reads the previous
-  `NetUnitPrice` as its input (`../../pricing-procedures/elements/manual-discount.md`), so a
-  rep discount after the target-price step may take the line below its target margin. Whether
-  the target should act as a floor, or be re-applied after discounts, is untested.
+[inferred]. Then repeat the query on the order. On the order the values carried over: a three-year
+line with `TotalPrice` 9,720 and one year's cost 1,066.80 read `TotalCost` 1,066.80 and `Margin`
+89.02 on both the quote line and the order item. For that line, the shipped one-period cost reached the
+order unchanged [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].

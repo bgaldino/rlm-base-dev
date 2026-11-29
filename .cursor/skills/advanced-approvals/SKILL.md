@@ -37,7 +37,7 @@ scratch org built by this repo.
      [Help: `ind.approvals_smart_approval_limitations`]. The traced allow-list is wider
      (datatypes and operators in [limitations.md](limitations.md) → Smart Approvals);
      treat Number and Text as the documented-safe types. A roll-up summary, picklist and
-     percent-formula condition passed with equal values ([limitations.md](limitations.md) → Questions settled by a measured run).
+     percent-formula condition passed with equal values; roll-up and percent followed the range rule when values changed, and picklist went to review on a change ([limitations.md](limitations.md) → Questions settled by a measured run).
 3. **Model "each level also needs the levels below" as one serial chain.** Step N starts
    when the level is at least N and step N−1 was approved. Give each independent
    dimension its own chain name so it runs in parallel. The repo ships this

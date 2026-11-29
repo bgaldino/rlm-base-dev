@@ -110,10 +110,16 @@ maximum, every option the source allows that its worked examples don't use, and 
 the source marks internal-only (for example a round that must never be presented). Billing cases
 cover every order the plan creates (the new sale, each amendment, cancellation and renewal), not
 only the first. The measured invoice routes invoiced through today, sending only schedules due by
-then (`rlm-business-apis` → `backdated-asset-lifecycle.md`, Billing); invoicing to a future date
-isn't measured. So on a future-dated replay, check billing at schedule level, and say which invoice
-values wait for the replay-dates decision ([SKILL.md](SKILL.md), dated replay). The smallest spike
-that would settle it is the measured invoice generate call with a future `targetDate`. Help
+then (`rlm-business-apis` → `backdated-asset-lifecycle.md`, Billing). A future target date is
+measured too, for one swap only (`asset-lifecycle-changes` → `verification.md`, Invoice values;
+Term Defined, billed monthly, dated 2026-12-01): a target before a future-dated swap's date was
+refused, and one on the swap date gave a draft, with the swap's credit as one line for the whole
+remaining term. Amendments and cancellations were not invoiced with a future target date. How the original schedule's later periods net
+against that credit isn't measured. So on a future-dated replay, check billing at schedule level,
+and say which invoice values wait for the replay-dates decision ([SKILL.md](SKILL.md), dated
+replay). The smallest spike that would settle the netting is the same generate call with the
+original schedule in the request; that run needs the existing draft permanently deleted first
+[inferred]. Help
 describes the target date in two places (`billing-operations` → `invoicing.md`): a scheduler picks
 schedules whose next billing date is on or before it, and on-demand generation those before it; for
 milestones it picks which accomplished milestones invoice, and usage schedules whose liable
