@@ -52,7 +52,8 @@ class ActivateAgents(BaseSalesforceTask):
         if skipped:
             self.logger.warning(
                 "Skipping excluded bundle(s), not activated (EXCLUDED_BUNDLES in "
-                "tasks/rlm_agents_common.py): " + ", ".join(skipped)
+                "tasks/rlm_agents_common.py); an active version stays active: "
+                + ", ".join(skipped)
             )
 
         if not all_agents:

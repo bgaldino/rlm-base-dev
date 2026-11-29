@@ -20,6 +20,7 @@ No org, no network, no CLI — `subprocess.run` is stubbed.
 Run:  <cci-venv-python> tests/test_agents_common.py
 """
 
+import importlib
 import os
 import subprocess
 import sys
@@ -241,11 +242,9 @@ def check_bundle_discovery(_):
 
 
 def check_excluded_bundles_are_omitted_from_discovery(_):
-    """Pack 187: an excluded bundle present on disk must be skipped by default
-    (the publish/activate contract) — so nothing tries to publish or activate a
-    bundle v68 cannot compile. But ``include_excluded=True`` must return it, the
-    deactivate_agents contract: an upgraded org may still have it active, and
-    deactivating a missing/inactive agent is a no-op.
+    """An excluded bundle present on disk must be skipped by default (the
+    publish/activate/deactivate contract), while ``include_excluded=True`` still
+    lists it so ``excluded_bundles_on_disk`` can name what was skipped.
 
     Todo 538 pins the production set: both quoting agents are excluded while a
     platform defect fails their publish. Remove this pin with the entries."""
@@ -268,8 +267,6 @@ def _check_excluded_discovery():
         check("excluded_bundles_on_disk_names_exactly_the_skipped_ones",
               common.excluded_bundles_on_disk(root) == sorted(common.EXCLUDED_BUNDLES),
               str(common.excluded_bundles_on_disk(root)))
-        # deactivate_agents must still see the excluded bundle so it can deactivate
-        # a version left active by a 262→264 upgrade.
         with_excluded = common.discover_agent_bundles(root, include_excluded=True)
         check("include_excluded_returns_the_excluded_bundle",
               all(name in with_excluded for name in common.EXCLUDED_BUNDLES),
@@ -287,57 +284,6 @@ class _SilentLogger:
     warning = error = debug = info
 
 
-def check_deactivate_task_actually_requests_the_excluded_bundle(_):
-    """Pins the operation-specific contract at its *call site*, not just in the
-    helper. `check_excluded_bundles_are_omitted_from_discovery` proves
-    `discover_agent_bundles(include_excluded=True)` returns excluded names, but a
-    regression reverting `DeactivateAgents._run_task` to the default call —
-    exactly what would silently re-orphan a 262→264-upgraded org's old RQM
-    version — would still leave that test green. This drives `_run_task` with
-    discovery and the CLI stubbed and asserts the excluded bundle both is
-    requested (`include_excluded=True`) and reaches `sf agent deactivate`.
-    """
-    from tasks import rlm_deactivate_agents as deact
-
-    captured = {}
-    deactivated = []
-
-    def fake_discover(root, **kwargs):
-        captured["kwargs"] = kwargs
-        # Mimic include_excluded semantics so a reverted call site returns a set
-        # missing the excluded bundle — making the regression observable here too.
-        names = ["RLM_Billing_Employee_Assistance"]
-        if kwargs.get("include_excluded"):
-            names += list(common.EXCLUDED_BUNDLES)
-        return sorted(names)
-
-    def fake_run(cmd, **kwargs):
-        deactivated.append(cmd[cmd.index("--api-name") + 1])
-        return {"status": 0}
-
-    orig_discover, orig_run = deact.discover_agent_bundles, deact.run_sf_json
-    orig_excluded = common.EXCLUDED_BUNDLES
-    stand_in = frozenset({"RLM_Excluded_Example"})
-    common.EXCLUDED_BUNDLES = stand_in
-    deact.discover_agent_bundles = fake_discover
-    deact.run_sf_json = fake_run
-    try:
-        inst = deact.DeactivateAgents.__new__(deact.DeactivateAgents)
-        inst.options = {}
-        inst.logger = _SilentLogger()
-        inst.org_config = types.SimpleNamespace(username="u@example.com")
-        inst._run_task()
-    finally:
-        deact.discover_agent_bundles = orig_discover
-        deact.run_sf_json = orig_run
-        common.EXCLUDED_BUNDLES = orig_excluded
-
-    check("deactivate_call_site_passes_include_excluded",
-          captured.get("kwargs", {}).get("include_excluded") is True, str(captured))
-    check("deactivate_actually_targets_the_excluded_bundle",
-          all(name in deactivated for name in stand_in), str(deactivated))
-
-
 class _RecordingLogger(_SilentLogger):
     def __init__(self):
         self.warnings = []
@@ -346,22 +292,30 @@ class _RecordingLogger(_SilentLogger):
         self.warnings.append(msg)
 
 
-def check_publish_and_activate_skip_the_excluded_bundles_and_say_so(_):
-    """Todo 538, at the call sites: run `publish_agents` and `activate_agents`
-    over the repo's real bundle directory with the CLI stubbed. Neither may
-    send an excluded bundle to `sf`, each must still reach every other bundle,
-    and each must log a warning naming what it skipped."""
+def check_publish_activate_and_deactivate_skip_the_excluded_bundles_and_say_so(_):
+    """Todo 538, at the call sites: run `publish_agents`, `activate_agents` and
+    `deactivate_agents` over the repo's real bundle directory with the CLI
+    stubbed. None may send an excluded bundle to `sf`, each must still reach
+    every other bundle, and each must log a warning naming what it skipped.
+    Deactivate matters most: on an org built before the defect, deactivating
+    an excluded agent would leave it off, since it cannot be published again."""
     # cumulusci's project_config empties tasks.__path__ once imported; restore it
-    # so these task modules resolve (as tests/test_project_api_version.py does).
-    sys.modules["tasks"].__path__ = [str(Path(__file__).resolve().parent.parent / "tasks")]
-    from tasks import rlm_activate_agents as act
-    from tasks import rlm_publish_agents as pub
+    # before each import so the task modules resolve (as
+    # tests/test_project_api_version.py does).
+    def _load(name):
+        sys.modules["tasks"].__path__ = [str(Path(__file__).resolve().parent.parent / "tasks")]
+        return importlib.import_module(f"tasks.{name}")
+
+    act = _load("rlm_activate_agents")
+    deact = _load("rlm_deactivate_agents")
+    pub = _load("rlm_publish_agents")
 
     root = Path(__file__).resolve().parent.parent / "unpackaged/post_agents/aiAuthoringBundles"
     on_disk = common.discover_agent_bundles(root, include_excluded=True)
     expected = [n for n in on_disk if n not in common.EXCLUDED_BUNDLES]
     for mod, cls, verb in ((pub, pub.PublishAgents, "published"),
-                           (act, act.ActivateAgents, "activated")):
+                           (act, act.ActivateAgents, "activated"),
+                           (deact, deact.DeactivateAgents, "deactivated")):
         called = []
 
         def fake_run(cmd, **kwargs):
@@ -405,8 +359,7 @@ def main():
         check_a_timeout_is_named,
         check_bundle_discovery,
         check_excluded_bundles_are_omitted_from_discovery,
-        check_deactivate_task_actually_requests_the_excluded_bundle,
-        check_publish_and_activate_skip_the_excluded_bundles_and_say_so,
+        check_publish_activate_and_deactivate_skip_the_excluded_bundles_and_say_so,
     ):
         fn(None)
     print("=" * 100)

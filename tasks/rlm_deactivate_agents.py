@@ -5,13 +5,11 @@ updates to an *active* agent version, so deactivating first lets
 ``publish_agents`` + ``activate_agents`` re-publish and re-activate.
 
 Agents are discovered from ``aiAuthoringBundles`` — the same source as
-``publish_agents`` and ``activate_agents``. This task discovers the *full*
-set (``include_excluded=True``): publish/activate skip ``EXCLUDED_BUNDLES``
-(bundles that cannot compile; currently RLM_Quoting_Assistant and
-RLM_Revenue_Quote_Management, todo 538), but
-deactivation must still reach one that a prior/upgraded org left active — deactivating a
-missing or already-inactive agent is a no-op, so including it is safe.
-This task previously read the ``legacy/bots`` tree, which held the only
+``publish_agents`` and ``activate_agents`` — and like them it skips
+``EXCLUDED_BUNDLES`` (bundles that cannot be published; currently
+RLM_Quoting_Assistant and RLM_Revenue_Quote_Management, todo 538). An
+excluded agent that an earlier build published stays active: deactivating it
+would leave it off, because it cannot be published again. This task previously read the ``legacy/bots`` tree, which held the only
 Bot + BotVersion agent in the repo; Release 264 retired both
 ``BotVersion`` and ``GenAiPlannerBundle`` as metadata types (absent from
 the v68.0 describe), so that tree and its deploy step are gone and every
@@ -28,7 +26,11 @@ try:
 except ImportError:
     BaseSalesforceTask = object
 
-from tasks.rlm_agents_common import discover_agent_bundles, run_sf_json
+from tasks.rlm_agents_common import (
+    discover_agent_bundles,
+    excluded_bundles_on_disk,
+    run_sf_json,
+)
 
 DEFAULT_BUNDLES_PATH = "unpackaged/post_agents/aiAuthoringBundles"
 
@@ -49,10 +51,14 @@ class DeactivateAgents(BaseSalesforceTask):
 
     def _run_task(self):
         bundles_root = Path(self.options.get("bundles_path") or DEFAULT_BUNDLES_PATH)
-        # include_excluded: an EXCLUDED_BUNDLES entry (omitted from publish) may
-        # still be active from a 262→264 upgrade; deactivating it is a no-op if
-        # it is missing/inactive, so it is always safe to include here.
-        agents = discover_agent_bundles(bundles_root, include_excluded=True)
+        agents = discover_agent_bundles(bundles_root)
+        skipped = excluded_bundles_on_disk(bundles_root)
+        if skipped:
+            self.logger.warning(
+                "Skipping excluded bundle(s), not deactivated (EXCLUDED_BUNDLES in "
+                "tasks/rlm_agents_common.py); an active version stays active: "
+                + ", ".join(skipped)
+            )
 
         if not agents:
             self.logger.info(
