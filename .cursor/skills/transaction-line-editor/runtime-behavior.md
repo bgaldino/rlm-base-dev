@@ -97,7 +97,7 @@ Measured traps:
   **TLE only**; not in the STLE, and not on formula fields. Help doesn't list which columns are
   groupable or say how Group By places bundle child lines. Measured in the legacy TLE: it is in a column's header
   menu (of the default columns, only Billing Frequency offered it); on an ungrouped quote it made a group per value
-  ("Billing Frequency: <value>"), saved as group records, with each bundle's children kept under their root in the
+  ("Billing Frequency: <value>"), saved as group records, with the bundle's children kept under their root in the
   root's group; on an already grouped quote it changed nothing visible [Measured: 2026-11-29, 264, fresh scratch].
 - Sort Order on the Quote Line Groups related list sets group order; blank ones go last, by creation date.
 - **Ungroup** returns to a flat list. Groups carry over from quote to order.
@@ -111,7 +111,8 @@ Measured traps:
 A rep may want one discount on every line of one product line, for example all the components of
 one family inside a suite bundle. None of the line editor articles cited here describes a feature
 for this. Help rules out the column filter route; selecting the lines by hand is measured to work in the
-STLE, the filter routes were measured not to single out one product line, and the group route is inferred not to:
+STLE, the filter routes were measured to return a child's whole bundle, and neither the filter nor the group route is
+expected to single out one product line [inferred]:
 
 - **Column filter, then bulk edit:** Help says the column filter leaves bundle children out
   [Help: ind.qocal_view_and_edit_quotes]; measured, a child-name search returns the whole bundle in its group, so
@@ -119,8 +120,8 @@ STLE, the filter routes were measured not to single out one product line, and th
 - **STLE advanced filter, then bulk edit:** advanced filters take up to 5 conditions on line fields or
   fields one relationship away [Help: ind.qocal_filter_line_items_with_standard_and_advanced_filters];
   that article doesn't say whether bundle child lines are included. Measured, a child-only value returns the whole
-  bundle in its group, as the column search does, so it can't narrow the grid to one product line either
-  [Measured: 2026-11-29, 264, fresh scratch].
+  bundle in its group, as the column search does [Measured: 2026-11-29, 264, fresh scratch]; filtering on a
+  product-line field was not tried, so that it can't narrow the grid to one product line is [inferred].
 - **Group By that column, then discount the group:** automatic grouping is TLE only
   [Help: ind.qocal_view_and_edit_quotes], and the STLE is the editor Help recommends
   [Help: ind.qocal_customize_transaction_line_editor]. A group row takes an Adjustment Type field
