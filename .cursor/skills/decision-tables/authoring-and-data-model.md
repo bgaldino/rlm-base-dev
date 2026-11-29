@@ -76,17 +76,18 @@ object), but it is still **required** on create like every other source type.
 >   fresh scratch, one org].
 > - **A toolkit row appended to that Setup-built table**, onto its already Active version (refreshed, not
 >   re-activated). The data endpoint listed it, and it answered No Match while the Setup-uploaded row still matched
->   [Measured: 2026-11-29, 264, fresh scratch, one org]. The row sat in the Setup version, so `filterResultBy`
->   (Output Order) and the version `UploadStatus` (Completed) were the Setup values, and it still answered No Match
+>   [Measured: 2026-11-29, 264, fresh scratch, one org]. The row sat in the Setup table and version, so the Setup
+>   values held for it: `filterResultBy` Output Order, version `UploadStatus` Completed, every column's `fieldPath`
+>   null and the table's `LastSyncDate` null, also after the refresh. It still answered No Match
 >   [Measured: 2026-11-29, 264, fresh scratch, one org].
-> - **Other differences**, between the Setup table and the toolkit tables [Measured: 2026-11-29, 264, fresh scratch,
->   one org]:
->   - `filterResultBy`: Output Order on the Setup table (the wizard default), First Match on the toolkit tables. First
->     Match came from the measurement specs, which both set it, not from the toolkit.
->   - `decisionTableParameters[].fieldPath`: null on every Setup column; equal to the column name on every toolkit
->     column. Toolkit create sets it: it defaults `fieldPath` to `fieldName` [Repo: scripts/decision_tables/_payload.py].
+> - **Other differences**, between the Setup table and the toolkit CSV table [Measured: 2026-11-29, 264, fresh
+>   scratch, one org]; the appended row above already had the Setup values for each of them:
+>   - `filterResultBy`: Output Order on the Setup table (the wizard default), First Match on the toolkit CSV table.
+>     First Match came from its measurement spec, not from the toolkit.
+>   - `decisionTableParameters[].fieldPath`: null on every Setup column; equal to the column name on every column of
+>     the toolkit CSV table. Toolkit create sets it: it defaults `fieldPath` to `fieldName` [Repo: scripts/decision_tables/_payload.py].
 >   - Table-level `DecisionTable.LastSyncDate`: null on the Setup table, even after its refresh; set on the toolkit
->     table.
+>     CSV table.
 >   - Upload status: the table-level `uploadStatus` the loader waits on read Completed for both. The version record
 >     (`DecisionTableFileImportVersion.UploadStatus`, `decisionTableFileImportVersions[].uploadStatus` in
 >     `Metadata`) read Completed for the Setup-uploaded version and was empty for the toolkit-filled one.
@@ -94,7 +95,7 @@ object), but it is still **required** on create like every other source type.
 > Why the toolkit's rows do not reach the lookup is not established, and other pricing elements were not tested.
 > [Open: which toolkit step keeps the rows out of the lookup: activate a toolkit-uploaded Draft version with Setup's
 > Activate, and a Setup-uploaded Draft version with activate_decision_table.py, then look one up]
-> Setup-uploaded rows in a toolkit-created table, whose columns carry a `fieldPath`, were not tried. [Open: upload
+> Setup-uploaded rows in a toolkit-created table (its columns carry a `fieldPath`) were not tried. [Open: upload
 > rows through Setup into a toolkit-created table and look one up]
 >
 > The Setup wizard: Basic Details (Application Usage Pricing; Decision Table Type Advanced, stored as `type`
