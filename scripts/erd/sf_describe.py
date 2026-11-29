@@ -14,11 +14,14 @@ import threading
 import time
 from typing import Optional, Tuple
 
-# What `sf sobject describe --json` reports when the type does not exist. The REST describe
-# (GET .../sobjects/<type>/describe) answers 404 with errorCode NOT_FOUND and that message; jsforce
-# names its error after the errorCode and the sf CLI prints that name in the JSON envelope. Both
-# halves are matched so a CLI that keeps only one of them still classifies. INVALID_TYPE is the
-# same answer from the query side ("sObject type 'X' is not supported").
+# What `sf sobject describe --json` reports when the type does not exist. Observed live on a fresh
+# 264 build (2026-11-29, System Administrator), for a made-up name and for AssetTag (gated off): exit
+# code 1 and a JSON envelope {"name": "NOT_FOUND", "message": "The requested resource does not exist",
+# "context": "SObjectDescribe", "status": 1, "data": {"errorCode": "NOT_FOUND", ...}}. The REST
+# describe answers 404 with that errorCode and message; jsforce names its error after the errorCode and
+# the sf CLI prints that name. Both halves are matched so a CLI that keeps only one of them still
+# classifies. INVALID_TYPE is the same answer from the query side ("sObject type 'X' is not supported");
+# it was not observed on this path and is kept as a harmless alias.
 NOT_FOUND_NAMES = frozenset({"NOT_FOUND", "INVALID_TYPE"})
 NOT_FOUND_MESSAGES = ("The requested resource does not exist",)
 

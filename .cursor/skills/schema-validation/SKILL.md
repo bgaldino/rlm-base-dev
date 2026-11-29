@@ -234,8 +234,18 @@ assuming:
   offline (a describe from an org where they exist settles it). The committed snapshot does not
   carry `cascadeDelete` [Repo: scripts/erd/schema_diff/264-schema.json]; re-capture with the current `extract_schema.py`, which records it
   [Repo: scripts/erd/schema_diff/extract_schema.py], to adjudicate master-detail offline.
+  Describe fields a later fresh build reported differently live in
+  `264-live-overrides.json`, merged over the snapshot by `erd_reconcile.load_snapshot_objects`
+  (polymorphic `refersTo` lists exclude the test org's `__c` objects). A polymorphic field's
+  targets depend on the org's features, so once the ERD lists more than one target the reconcile
+  keeps the sorted union and a narrower describe never drops one, even a describe naming a single
+  target; a single-target reference takes the source's sorted list. Removing a retired target, or
+  narrowing a wrongly polymorphic list, is a hand edit [Repo: scripts/erd/erd_reconcile.py].
 - **Who runs a live reconcile, and how its failures read.** `relationshipType` comes from
-  the describe's `cascadeDelete` (Master-Detail when true, Lookup when false), and the
+  the describe's `cascadeDelete` (Master-Detail when true; Lookup for a nillable reference;
+  a required reference with `cascadeDelete: false` keeps its ERD value, because a fresh 264
+  default build reported false on all 139 reference fields of ten Revenue Cloud objects,
+  master-detail-like ones included [Measured: 2026-11-29, 264]), and the
   Create, Update and Nillable flags from `createable`, `updateable` and `nillable`
   [Repo: scripts/erd/erd_reconcile.py]. Describe reports `createable` and `updateable` for
   the running user, field-level security included [inferred], and a user without read
@@ -345,8 +355,8 @@ The pattern `*CnvAmount` / `*CnvRate` / `*CnvDate` / `*IsoCode` IS canonical RC 
 
 ## What Was Verified
 
-**264 (2026-08-15).** `erd-data.json` is a 264 capture: 265 objects, 4,292 fields,
-1,110 relationships. Cross-validated across two 264 `ent` scratch orgs, which agreed field-for-field — 254 describable
+**264 (2026-08-15).** `erd-data.json` is a 264 capture: 265 objects, 4,291 fields,
+1,111 relationships. Cross-validated across two 264 `ent` scratch orgs, which agreed field-for-field — 254 describable
 objects, 3,913 platform fields each. 264 had no Core UDD branch or Metadata Coverage
 Report at this refresh (a `core-264-public` `p4/264-patch` branch was listed in code
 search on 2026-11-24; its UDD pass is pending), so the Core verification below carries

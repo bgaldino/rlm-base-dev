@@ -2,7 +2,7 @@
 
 This directory contains the canonical Revenue Cloud ERD dataset and its domain diagrams. The interactive viewer combines that baseline with a separately sourced Contracts CLM extension.
 
-**Current baseline:** Release 264 (Winter '27, API v68.0) — **265 objects, 4,292 platform fields, 1,110 relationships** across 9 domains.
+**Current baseline:** Release 264 (Winter '27, API v68.0) — **265 objects, 4,291 platform fields, 1,111 relationships** across 9 domains.
 
 The release/apiVersion values here and in `erd-data.json` are *provenance*: they
 record which orgs the schema was extracted from, not a version the file is pinned
@@ -86,7 +86,7 @@ object count see the Domain Overview table in
 ### Interactive HTML Viewer
 
 - **revenue-cloud-erd.html** — Force-directed graph with full field detail
-  - Combines the core Revenue Cloud baseline (265 objects) with the Contracts CLM extension (40 new objects). The integrated viewer displays 305 nodes, 4,738 fields, and 1,163 relationship edges across 10 domains.
+  - Combines the core Revenue Cloud baseline (265 objects) with the Contracts CLM extension (40 new objects). The integrated viewer displays 305 nodes, 4,737 fields, and 1,164 relationship edges across 10 domains.
   - **Features:**
     - Click any object node to see all fields (type, description, refersTo links)
     - Fields grouped into Relationship Fields, Data Fields, and Related Objects sections
@@ -107,7 +107,7 @@ object count see the Domain Overview table in
   - `scripts/erd/schema_diff/clm-object-list.txt` preserves the explicit selection for future release-aligned extracts
   - Four Developer Guide object pages were absent from the primary org's object inventory and failed direct describe in all four prepared orgs; two included generation status-event objects are marked not SOQL-queryable
 
-- **erd-data.json** — Complete machine-readable schema (265 objects, 4,292 fields, 1,110 relationships)
+- **erd-data.json** — Complete machine-readable schema (265 objects, 4,291 fields, 1,111 relationships)
   - Custom fields excluded by design (project-deployed `RLM_*__c` and managed-package fields)
   - Fields include type, description, and refersTo metadata
   - Regenerate via `scripts/erd/validate_erd_against_org.py --org <alias> --patch` after schema changes (offline against the committed describe snapshot: `--snapshot scripts/erd/schema_diff/264-schema.json --patch`)
@@ -159,10 +159,10 @@ Mermaid files can be viewed in several ways:
 ## Revenue Cloud Baseline Statistics
 
 - **Total Objects:** 265
-- **Total Fields:** 4,292 (canonical platform fields only; custom fields excluded)
-- **Total Relationships:** 1,110 (unique cross-object lookups)
+- **Total Fields:** 4,291 (canonical platform fields only; custom fields excluded)
+- **Total Relationships:** 1,111 (unique cross-object lookups)
 - **Total Domains:** 9 (PCM, Pricing, Rates, Configurator, Transactions, Approvals, DRO, Usage, Billing)
-- **Last verified:** 2026-08-15 (two 264 orgs cross-validated; 127-entity Core UDD check carried forward from the 262 pass)
+- **Last verified:** 2026-11-29 (live reconcile of field metadata on a fresh 264 build; see [validation-report.md](validation-report.md)). Earlier: 2026-08-15 (two 264 orgs cross-validated; 127-entity Core UDD check carried forward from the 262 pass)
 
 ## Diagram Layout Strategy
 

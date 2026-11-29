@@ -57,15 +57,21 @@ Describe failures:
     reports for an expired login is [Open: check by running the validator against an org whose
     login has expired].
     The not-found strings come from the sf CLI's describe path (plugin-schema calls jsforce,
-    which names its error after the REST errorCode) [inferred: read from the installed CLI's
-    source], and a user without read access to an object got NOT_FOUND from
-    `sf sobject describe` [Measured: 2026-11-19, 264, scratch, one org;
-    .cursor/skills/decision-tables/refresh-permissions.md].
+    which names its error after the REST errorCode) [Measured: 2026-11-29, 264, fresh default
+    build: a made-up type and the gated AssetTag both exit 1 with name NOT_FOUND, message "The
+    requested resource does not exist", context SObjectDescribe], and a user without read access
+    to an object got NOT_FOUND from `sf sobject describe` [Measured: 2026-11-19, 264, scratch,
+    one org; .cursor/skills/decision-tables/refresh-permissions.md].
 
 What a live reconcile records, and so who must run it:
-    relationshipType  from the describe's `cascadeDelete`: Master-Detail when true, Lookup when
-                      false [Repo: scripts/erd/erd_reconcile.py desired(); this file's
-                      build_object_entries].
+    relationshipType  Master-Detail from the describe's `cascadeDelete: true`; Lookup for a nillable
+                      reference. A required reference with a field-level `cascadeDelete: false`
+                      keeps the ERD value (the field-level flag was false on every reference,
+                      master-detail-like ones included) [Measured: 2026-11-29, 264, fresh default
+                      build; scripts/erd/erd_reconcile.py desired()]. A new required reference gets
+                      no relationshipType [Repo: erd_reconcile.new_reference_type]; its row in
+                      `relationships` still reads `lookup`, the default for any untyped reference
+                      field.
     Create / Update   from the describe's `createable` / `updateable` / `nillable`
     Nillable          [Repo: scripts/erd/erd_reconcile.py ADJUDICATED]. Describe reports
                       createable and updateable for the running user, field-level security
@@ -333,16 +339,16 @@ def build_object_entries(erd_data: dict, describes: Dict[str, dict], domain: str
         name = describe["name"]
         if name in objects:
             raise ValueError(f"{name} is already in the ERD; use --objects/--patch to refresh it")
-        raw = {f["name"]: f for f in describe.get("fields", [])}
         fields = {}
         for fi in parse_org_fields(describe, skip_custom=skip_custom):
             entry = {"description": fi.label or "", "type": fi.type or "string"}
             if fi.reference_to:
-                entry["refersTo"] = ", ".join(fi.reference_to)
+                entry["refersTo"] = ", ".join(sorted(fi.reference_to))
                 if fi.relationship_name:  # a describe null means no traversal name; the schema wants a string
                     entry["relationshipName"] = fi.relationship_name
-                entry["relationshipType"] = (
-                    "Master-Detail" if raw[fi.name].get("cascadeDelete") else "Lookup")
+                rel = erd_reconcile.new_reference_type(fi.cascade_delete, fi.nillable)
+                if rel:
+                    entry["relationshipType"] = rel
             fields[fi.name] = entry
         entries[name] = {"domain": domain, "domainShort": short,
                          "isStandard": "(Core Object)" in domain, "fields": fields}
@@ -372,14 +378,13 @@ def patch_erd(erd_data: dict, diffs: List[ObjectDiff]) -> Tuple[int, int, int]:
                 obj_fields[f.name] = {
                     "description": f.label or "",
                     "type": "reference",
-                    "refersTo": ", ".join(f.reference_to),
+                    "refersTo": ", ".join(sorted(f.reference_to)),
                 }
                 if f.relationship_name:
                     obj_fields[f.name]["relationshipName"] = f.relationship_name
-                if f.cascade_delete is not None:
-                    obj_fields[f.name]["relationshipType"] = "Master-Detail" if f.cascade_delete else "Lookup"
-                else:  # a source that cannot tell: a nillable field is never a master-detail
-                    obj_fields[f.name]["relationshipType"] = "Lookup"
+                rel = erd_reconcile.new_reference_type(f.cascade_delete, f.nillable)
+                if rel:
+                    obj_fields[f.name]["relationshipType"] = rel
                 fields_added += 1
                 patched.add(diff.object_name)
 
@@ -709,7 +714,7 @@ def main(argv=None):
         return describe_sobject(org, name, args.attempts, args.timeout)
     source = f"org '{args.org}'"
     if args.snapshot:
-        snap = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))["objects"]
+        snap = erd_reconcile.load_snapshot_objects(args.snapshot)
         by_lower = {k.lower(): k for k in snap}
 
         def describe_fn(_org, name):  # a snapshot field dict is a describe field (same keys)

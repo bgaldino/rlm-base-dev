@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-28",
+    "verifiedOn": "2026-11-29",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -35,7 +35,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -82,7 +82,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "double"
+          "type": "datetime"
         },
         "LowerBound": {
           "properties": "Create, Filter, Sort, Update",
@@ -99,14 +99,16 @@
           "description": "ID of the product whose resource is being used as the associated rate card entry. This field is a relationship field.",
           "relationshipName": "Product",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "ID of the product selling model for the associated rate card entry record. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "refersTo": "ProductSellingModel",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateCardEntryId": {
           "properties": "Create, Filter, Group, Sort",
@@ -126,14 +128,16 @@
           "description": "ID of the rate card of the associated rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "ID of the standard unit of measure record of the associated rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureName": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -171,7 +175,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -379,7 +383,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -482,7 +486,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "double"
+          "type": "datetime"
         },
         "LowerBound": {
           "properties": "Create, Filter, Sort",
@@ -623,7 +627,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
