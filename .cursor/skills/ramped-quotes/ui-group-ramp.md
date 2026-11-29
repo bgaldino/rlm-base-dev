@@ -107,7 +107,7 @@ These runs changed steps 1, 3 and 4 below and added
      dialog too, a standalone Evergreen product added with *Current and Subsequent Segments* landed in every
      segment with no `RampIdentifier` and took no uplift (2026-11-11; see
      [What the segment uplift reaches](#what-the-segment-uplift-reaches)). An Evergreen **bundle child** added
-     through it was ramp-stamped in every segment (2026-11-11).
+     through it was ramp-stamped in every segment (2026-11-11, that bundle; other shapes are in the bundle bullets above).
    - **Reprice All** is a toolbar button. Prices were already uplifted before it was clicked.
 
 ## Expected result

@@ -17,8 +17,9 @@ A group-ramped term bundle (root + term child + one-time child). Add the bundle 
   child gets neither** when added with `AddProducts` into already-ramped segments, so no contiguity check applied to it in
   the test, and a segment 2-only delete of it was accepted. (Lines present before EditGroup and then cloned were stamped,
   one-time child included; see [Cloning a segment that holds a bundle](#cloning-a-segment-that-holds-a-bundle). Amend and cancel on that shape were not measured.)
-  Built in the quote UI (Browse Catalogs, *Current and Subsequent Segments*), a one-time child of a term bundle **is**
-  stamped. An API delete of only the segment 2 line of such a stamped child was refused ("You can't delete ramped line items
+  Built in the quote UI (Browse Catalogs, *Current and Subsequent Segments*), a one-time child of a term bundle with an
+  editable component row (as on the 2026-11-05/06 bundles) **was** stamped; other shapes were not, see
+  [ui-group-ramp.md step 4](ui-group-ramp.md#steps). An API delete of only the segment 2 line of such a stamped child was refused ("You can't delete ramped line items
   selectively. Include all related ramped line items from subsequent group ramp segments and try again.").
 - In the quote UI the same result is reachable for an **optional** child: open the bundle's configurator in segment 2, untick the
   child, save. The dialog says "Configuration changes will apply to current and all future segments", and the child stayed
@@ -140,7 +141,8 @@ and were measured on bundles added with `AddProducts`, not on this clone-built s
 |---|---|
 | Ramped bundle, term child | 1 Asset with N AssetStatePeriods |
 | One-time child in N segments, API-built | N separate Assets (1 ASP each, no end date) + N AssetRelationships |
-| One-time child in all 3 segments, quote UI-built | 1 Asset with 3 AssetStatePeriods (quantity 1, 2, 3; the last has no end date) |
+| One-time child in all 3 segments, quote UI-built, ramp-stamped | 1 Asset with 3 AssetStatePeriods (quantity 1, 2, 3; the last has no end date) |
+| Quote UI-built, unstamped (shapes in [ui-group-ramp.md step 4](ui-group-ramp.md#steps)) | One Asset per line per segment, one ASP each; One-Time and Evergreen ones open-ended ([`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)) |
 | One-time child in segment 1 only (either path) | 1 Asset, 1 ASP, no end date |
 | Evergreen child in N segments, API-built | N separate Assets, no end date (ASP and relationship counts not checked) |
 
@@ -236,7 +238,7 @@ tested by flipping it. The four QB simple products that carry it true came from 
 ## Runbook: group-ramped bundle with a one-time or evergreen child
 
 [Measured: 264, scratch, one org; date not recorded] API build path, plus amend and cancel on quote UI-built bundles. Run it on a disposable org. Check each response body, not the status.
-This runbook builds the API (unstamped) shape. Steps 4, 6, 7 and 9 differ on a quote UI-built bundle (see "Limiting a one-time child to segment 1", the matrix and Assetization shape); early-renewal quotes of the UI-built One-Time and Evergreen root shapes were measured (see [Renewal](#renewal)); other renewals of UI-built bundles, and ordering any of those renewals, were not.
+This runbook builds the API (unstamped) shape; some quote UI-built shapes are unstamped too ([ui-group-ramp.md step 4](ui-group-ramp.md#steps)). Steps 4, 6, 7 and 9 differ on a quote UI-built bundle (see "Limiting a one-time child to segment 1", the matrix and Assetization shape); early-renewal quotes of the UI-built One-Time and Evergreen root shapes were measured (see [Renewal](#renewal)); other renewals of UI-built bundles, and ordering any of those renewals, were not.
 
 1. **Create the quote and an empty first-year group.** `placeSalesTransaction` create: Quote with `CurrencyIsoCode` set
    to the account currency, plus one empty `QuoteLineGroup`. Poll `Quote.CalculationStatus` to settled.
