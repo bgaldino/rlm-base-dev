@@ -6,7 +6,7 @@ This document describes the Permission Set Licenses (PSLs), Permission Set Group
 
 ## Permission Set Licenses (PSLs)
 
-PSLs are Salesforce-managed licenses that must be assigned to a user before the corresponding permission sets or PSGs can take effect. They are assigned early in `prepare_core` — step 4, then `assign_feature_psls` (steps 1, 2, 3, 4), i.e. build steps 1.4 and 1.8.1–1.8.4 — before any PSGs or permission sets.
+PSLs are Salesforce-managed licenses that must be assigned to a user before the corresponding permission sets or PSGs can take effect. They are assigned early in `prepare_core` — step 4, then `assign_feature_psls` (steps 1, 2, 3, 4), i.e. build steps 1.4 and 1.8.1–1.8.4 — before any PSGs or permission sets. One exception: the sample billing portal user's `BillingAdvancedExpCloudUserPsl` is assigned to that user inside `prepare_billing` > `prepare_billing_portal` (build step 13.20.7), just before its permission set.
 
 ### Core RLM PSLs (`rlm_psl_api_names`) -- Always Assigned
 
@@ -675,12 +675,13 @@ longer be needed for the batch create; nothing watches for this.
 | `tso` + `constraints` | -- | -- | `RLM_Constraints` |
 | `prm` + `prm_exp_bundle` + `tso` | -- | -- | `RLM_PRM` |
 | `agents` | -- | Copilot (2) | `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` |
+| `billing` + `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` | `BillingAdvancedExpCloudUserPsl` (sample portal user) | -- | `BillingExperienceCloudUser` (sample portal user) |
 
 ---
 
 ## Implementation Notes
 
-1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at steps 10 and 12.
+1. **PSLs before PSGs** -- Salesforce requires the underlying license before any PSG containing those permission sets can take effect. The flow enforces this by assigning PSLs at `prepare_core` steps 4 and 8, then PSGs at steps 10 and 12. The one later PSL, the sample billing portal user's `BillingAdvancedExpCloudUserPsl` (13.20.7), comes just before that user's permission set (13.20.8).
 
 2. **PSG recalculation** -- After deploying PSG metadata (`deploy_pre`), the `recalculate_permission_set_groups` task waits for Salesforce to finish calculating PSG status (`Outdated` -> `Updating` -> `Updated`) before assignment. Without this wait, assignment can fail silently.
 

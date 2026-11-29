@@ -16,9 +16,10 @@ placeholder before publishing. Running the deploy task directly bypasses the req
 
 The portal already carries Posted Invoices, Invoice Line Viewer, Payment Sheet and Payment
 Confirmation. The Release 264 "LWR billing components" are the same components, now also available
-on LWR sites, so this portal does not need an LWR site. When `billing_portal_deploy` is true and the
-sample data is loaded, the flow also creates one sample Customer Community Plus user with the Billing
-Experience Cloud User permission set, so the portal can be shown as a customer right after a build.
+on LWR sites, so this portal does not need an LWR site. When `billing_portal_deploy` is also true and
+the sample accounts are seeded (`qb`, `tax` and `sample_data` on, `refresh` off), the flow also
+creates one sample Customer Community Plus user with the Billing Experience Cloud User permission
+set, so the portal can be shown as a customer right after a build.
 
 See [`unpackaged/post_billing_portal/README.md`](../../unpackaged/post_billing_portal/README.md) for
 contents, the billing components, the sample portal user, known limitations, the naming-derivation rule, PII handling and failure recovery, portability notes, and

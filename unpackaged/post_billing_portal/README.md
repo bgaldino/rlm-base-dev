@@ -143,7 +143,7 @@ project_config:
   project__custom__:
     billing: true                # Required parent feature
     billing_portal: true         # Create the community
-    billing_portal_deploy: true  # Also deploy this bundle, publish with it applied, and create the sample portal user
+    billing_portal_deploy: true  # Also deploy this bundle and publish with it applied; with qb, tax and sample_data on and refresh off, also create the sample portal user
 ```
 
 `prepare_billing_portal` is invoked automatically as step 20 of `prepare_billing`, after the sample accounts (step 19) (see the `prepare_billing` entry in `.cursor/skills/cci-orchestration/flows-reference.md`), so it runs as part of `prepare_rlm_org` whenever `billing` and `billing_portal` are true — no separate wiring is needed. Set `billing_portal_deploy` to false to keep the generated standard-template content instead of deploying this bundle; no sample portal user is created then.
@@ -151,13 +151,13 @@ project_config:
 ## Testing
 
 ```bash
-# Run the full flow (create, patch, deploy, revert, publish, sample portal user)
+# Run the full flow (create, patch, deploy, revert, publish, and the sample portal user when its flags are on)
 cci flow run prepare_billing_portal --org dev
 
-# Verify the Network exists with the expected name and Status Live
+# Verify the Network exists with the expected name (Status Live when billing_portal_deploy is true)
 sf data query --query "SELECT Name, Status, UrlPathPrefix FROM Network WHERE UrlPathPrefix='billing'" --target-org rlm-base__dev
 
-# The sample portal user holds the Billing Experience Cloud User permission set (1 row)
+# The sample portal user holds the Billing Experience Cloud User permission set (1 row; steps 6-8 ran)
 sf data query --query "SELECT Id FROM PermissionSetAssignment WHERE PermissionSet.Name = 'BillingExperienceCloudUser' AND Assignee.Alias = 'billport'" --target-org rlm-base__dev
 
 # Confirm the repo file was reverted to the placeholder (should show no diff)

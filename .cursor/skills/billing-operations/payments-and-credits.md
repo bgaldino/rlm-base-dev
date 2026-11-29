@@ -87,7 +87,8 @@ From Setup, Billing Settings [Help: ind.billing_setup_payments_configure] [Help:
   LWR sites. A portal user needs the `BillingAdvancedExpCloudUserPsl` license before the
   `BillingExperienceCloudUser` permission set, a Customer Community Plus user needs an account
   owner with a role, and Payment Sheet renders nothing until the site has a merchant account.
-  `prepare_billing_portal` builds the site and one sample user; see
+  `prepare_billing_portal` builds the site and, with `billing_portal_deploy`, `qb`, `tax` and
+  `sample_data` on and `refresh` off, one sample user; see
   `unpackaged/post_billing_portal/README.md` [Measured: 2026-11-29, 264, fresh scratch].
 
 ## Application rules
