@@ -152,8 +152,9 @@ Deploy and configure the PRM pricing bundle in dependency order so context resou
 
 **Steps:**
 
-1. **task** `extend_context_definitions_concurrent`
-2. **task** `apply_context_contract_pricing`
+1. **task** `enable_clm_context_service`  `when: project_config.project__custom__clm`
+2. **task** `extend_context_definitions_concurrent`
+3. **task** `apply_context_contract_pricing`
 
 ---
 

@@ -531,17 +531,19 @@ def test_concurrent_builds_real_tasks_each_with_its_own_state():
 
 
 def test_concurrent_flow_wiring_keeps_every_gate():
-    """extend_context_definitions = the coordinator, then apply_context_contract_pricing; the
-    coordinator's steps carry the eleven creates and the when: gates the flow steps had."""
+    """extend_context_definitions = the CLM Context Service toggle (clm only, todo 536), the
+    coordinator, then apply_context_contract_pricing; the coordinator's steps carry the eleven
+    creates and the when: gates the flow steps had."""
     import yaml
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     with open(os.path.join(root, "cumulusci.yml"), encoding="utf-8") as handle:
         config = yaml.safe_load(handle)
     flow = config["flows"]["extend_context_definitions"]["steps"]
-    check("flow step 1 is the coordinator and step 2 is apply_context_contract_pricing",
-          {k: v.get("task") for k, v in flow.items()}
-          == {1: "extend_context_definitions_concurrent", 2: "apply_context_contract_pricing"}
-          and not any(v.get("when") for v in flow.values()))
+    check("flow steps: the clm-gated toggle, the coordinator, apply_context_contract_pricing",
+          {k: (v.get("task"), v.get("when")) for k, v in flow.items()}
+          == {1: ("enable_clm_context_service", "project_config.project__custom__clm"),
+              2: ("extend_context_definitions_concurrent", None),
+              3: ("apply_context_contract_pricing", None)})
     steps = config["tasks"]["extend_context_definitions_concurrent"]["options"]["steps"]
     gate = "project_config.project__custom__"
     expected = [("extend_context_sales_transaction", None), ("extend_context_product_discovery", None),
