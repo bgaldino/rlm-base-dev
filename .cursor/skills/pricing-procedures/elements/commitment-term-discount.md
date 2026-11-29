@@ -459,7 +459,7 @@ exactly one row unless Output Resolution is on
   line error and an unchanged price, alone and beside a Term Defined line that took the discount in the same
   request [Measured: 2026-11-29, 264, fresh scratch]. The pricing result returned the One Time line's
   `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]; a Term
-  Defined line with an empty `ItemPricingSource` likewise passed criterion 9 [Measured: 2026-11-29, 264, fresh scratch]. An unchanged price still cannot tell a silent drop from a non-match.
+  Defined line whose pricing result echoed `ItemPricingSource` as an empty string passed criterion 9 (NotEquals) and took the discount with no error [Measured: 2026-11-29, 264, fresh scratch] [Open: whether ItemPricingSource reaches the filter as null or as empty text; probe with IsNull/IsNotNull groups as for PricingTermUnit]. An unchanged price still cannot tell a silent drop from a non-match.
   A later run compared a saved One Time quote line (Place, `pricingPref` System, procedure set in Revenue Settings)
   with the same line headless, through probe groups keyed
   on the line's SKU [Measured: 2026-11-29, 264, fresh scratch, one org]:
