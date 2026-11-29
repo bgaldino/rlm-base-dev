@@ -392,7 +392,9 @@ Billing Frequency error were measured in an exploration session only.
   term line failed with a row error asking for a Billing Treatment (`billing-setup`). Use a
   product set up for discovery for quantity edits
   (`transaction-line-editor/page-configuration.md`, section 8).
-- **Ramp segment choice (Browse Catalogs from a ramp segment).** *Select Segments to Add Products* is two
+### Ramp segment choice (Browse Catalogs from a ramp segment)
+
+- *Select Segments to Add Products* is two
   `input[type="radio"][name="option-picker"]` in `runtime_revenue_products-prd-ramp-cont`: `false` (Current
   Segment Only, checked on open) and `true` (Current and Subsequent Segments). Set it with a real pointer click: find
   the radio through the shadow roots, take its center (its label's when the input has no size) as an offset
