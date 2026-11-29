@@ -53,5 +53,7 @@ Child row order can vary between runs of the same quote [Open: generate the same
 
 - A blank paragraph left by an empty or false section: [Open: tag placement and paragraph marks not measured; see the page-break
   rules in [architecture-and-tokens.md](architecture-and-tokens.md)].
-- Data true-up and locked sections (`DT_` tokens, add-in edit lists and lock profiles): [Open: not measured on this release; read the
-  release's Help before promising it].
+- Data true-up and locked sections (`DT_` tokens, add-in edit lists and lock profiles): not measured from
+  document generation on this release; the Help summary and its Open are in
+  [salesforce-contracts/content-and-migration.md](../salesforce-contracts/content-and-migration.md) → Data
+  True-Up.

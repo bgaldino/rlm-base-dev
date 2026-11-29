@@ -34,10 +34,13 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
 
 ## Credits, memos and tax
 
-- **Tax-only credits and `ManualOverride`** on the credit invoice API. [Open: credit an invoice
-  for tax only and send the override] [Dev guide: connect-requests-credit-invoice-input]
-- **Credit memo addresses** reported to need tax strategy Calculate, and a change to voiding a
-  zero-amount memo. [Open: void a zero-amount memo and create a memo with a tax strategy other than Calculate, then read the results]
+- **Tax-only credits and `ManualOverride`** on the credit invoice API: the traced path and its two Opens (a
+  tax-only `ManualOverride` credit with a non-zero amount, and a `ManualOverride` line without addresses) are
+  tracked in [payments-and-credits.md](payments-and-credits.md#credit-memos).
+- **Zero-amount memo voids and memo addresses.** Credit memo addresses were reported to need tax strategy
+  Calculate. [Open: void a zero-amount memo, and create a memo with a tax strategy other than Calculate, then
+  read the results; the credit-invoice line's `addresses` note is in
+  [payments-and-credits.md](payments-and-credits.md#credit-memos).]
 - **Card fee as a debit memo** created by a flow on Payment. [Open: build and run the flow]
 - **A platform late-fee action** (not the repo's `RLM_Charge_Late_Fee`, covered in
   [collections](../collections/setup-and-operate.md)). [Open: is a platform late-fee action hidden in 264? Read the CollectionPlan quick actions and layout on a fresh 264 build]

@@ -41,6 +41,38 @@ before building a plan. Do not treat a clause as ordinary mutable text:
 - Keep source and target clause data stable between clause export and template
   migration. Follow the release-matched migration guide if the docs change.
 
+### Where clauses show up after authoring
+
+- **Associated Clauses on a contract version.** After a Microsoft 365 document is checked in, the Associated
+  Clauses window lists all clauses tied to the version. Each row shows its source: Marked Clause, Contracts AI
+  or Clause Library [Help: `ind.sf_contracts_view_associated_clauses_`]. Whether clauses a template inserts
+  through Clause Library tokens are listed there is [Open: build a template with only Clause Library tokens,
+  generate, check out and in, and read Associated Clauses; repeat after inserting one clause during
+  check-out.]
+- **Quote special terms.** Reps search the Document Clause Library and add an active clause to a quote as a
+  Quote Special Term. Only active clauses with placeholder tokens or no tokens can be added
+  [Help: `ind.qocal_add_a_special_term_to_a_quote`]. The same clause cannot be added twice to
+  one quote. A rich-text clause, with default values and HTML tags, is capped at 131,000 characters. The quote
+  document shows the terms through a template with repeating tokens mapped to them
+  [Help: `ind.qocal_add_a_special_term_to_a_quote`].
+
+## Data True-Up
+
+Data True-Up (DT) compares token values in a generated contract document with the record and updates either
+side [Help: `ind.sf_contracts_datatrueup_overview`]. Tokens can read related records one level deep [Help:
+`ind.sf_contracts_datatrueup_nestedtokens`] and line items [Help: `ind.sf_contracts_datatrueup_lineitems`]. DT
+values are locked and can be edited only through Edit Value in the Microsoft 365 add-in. Reviewers must accept
+or reject existing document changes before updating a value, and a locked field cannot be edited in the Edit
+Value window; the copy option syncs the record value instead [Help:
+`ind.sf_contracts_datatrueup_limitations`]. A section lock is the setting that stops users without access from
+editing or deleting a section and the marked or standard clauses in it [Help:
+`ind.sf_contracts_lock_section`]. A user the section lock excludes cannot open Edit Value on a DT token in
+that section; fetching values is not gated [Platform behaviour, traced]. The profiles selected in the lock
+keep edit access to the section, and a contract author with DocGen Designer can unlock and edit a section
+locked for their profile during authoring [Help: `ind.sf_contracts_lock_section`]. [Open: the Help requires
+pending changes to be accepted or rejected first; what the add-in does if a DT value is updated with a tracked
+change left pending (refuses, or discards it); try it in a document.]
+
 ## Document templates
 
 Confirm the template-generation mechanism before editing: Salesforce Contracts

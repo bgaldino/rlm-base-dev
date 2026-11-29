@@ -299,3 +299,39 @@ Options until that is known, none measured:
 [Open: deploy the before-insert stamp, run a bundle new sale and an amendment, and confirm each child source
 row carries its parent order line's Id, including on an attribute-change amendment whose rows are
 detail-sourced; then the same for the after-insert direct link.]
+
+## Managed Asset Viewer: what an admin can change
+
+- **Buttons.** One flow behind all three of Amend, Renew and Cancel is chosen for the org on the Revenue
+  Settings page [Help: `ind.qocal_set_up_flow_for_managing_assets`], in the section named Set Up Flow for
+  Managing Assets [Help: `ind.qocal_backdate_asset_transactions`]. The viewer properties the Help lists are
+  the side panel and display columns [Help: `ind.qocal_set_up_asset_lifecycle_viewer`]; that those are all, so
+  the button labels are fixed and no admin setting hides one, is [inferred]. A button shows only when the user
+  has the matching permission, so withholding it hides the button per user [Platform behaviour, traced]. For
+  cancel the viewer's check is the Cancel Assets permission [Platform behaviour, traced]; that the API and the
+  invocable action are gated the same way, and that the other actions follow the same pattern, is [inferred]
+  [Open: as a user without Cancel Assets, call the cancel Connect API and the invocable and read the error;
+  repeat for Amend and Renew with their permissions withheld]. Swap is in the viewer's actions menu; Upgrade
+  and Downgrade are API-only [Help: `ind.qocal_swap_upgrade_downgrade_amendments`].
+- **Editing.** Users edit data in the viewer or in its side panel
+  [Help: `ind.qocal_set_up_asset_lifecycle_viewer`]. The component properties in
+  [Help: `ind.qocal_set_up_asset_lifecycle_viewer`] include none that makes chosen fields read-only for viewer
+  users only [inferred]. Field-level security and validation rules apply to Asset as to any object [inferred].
+  Whether order-to-asset writes respect field-level security is unproven [Open: set a custom Asset field
+  read-only by field-level security for a standard user; check that inline edit and the side panel refuse it;
+  then activate an order that fills it as that user].
+- **Child rows.** Select the parent of a bundle, not a child [Help: `ind.qocal_amend_assets`]. The header
+  checkbox selects only the assets loaded so far [Help: `ind.qocal_view_and_manage_assets`]. Whether it also
+  ticks a bundle's children when expanded is unproven (see the Open below); ticked child rows are passed to
+  the action unfiltered [Platform behaviour, traced]. Cancelling or renewing a component alone is refused
+  [Measured: 2026-11-05 and 2026-11-26, 264] ([Quick Rule 3](SKILL.md#quick-rules)). The flow can drop child
+  rows before it calls the asset action [inferred] [Open: expand a bundle, tick the header, start Amend, and
+  read what the flow receives and whether the action is refused].
+- **Swap shape.** The swap group input takes a `swapAssets` list going out (`outGroup`) and one graph for what
+  comes in (`inGroup`), whose `records` is a list of QuoteLineItem or OrderItem lines [Dev guide:
+  `connect-requests-swap-group`]; the example swaps one for one, as does the Help example [Help:
+  `ind.qocal_asset_swap_example`]. In the 264 schema `ReplacementGroupId` is on QuoteLineItem and OrderItem, a
+  lookup to `QuoteLineGroup` or `OrderItemGroup` that is neither createable nor updateable [Repo:
+  `scripts/erd/schema_diff/264-schema.json`], so the platform sets it [inferred]. Whether the API accepts many
+  out or many in, and how `ReplacementGroupId` links a swap's lines, are [Open: send a 2-out, 1-in and a
+  1-out, 2-in swap; read the result, each line's `ReplacementGroupId`, then the asset relationship rows].

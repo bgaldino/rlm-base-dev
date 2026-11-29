@@ -23,9 +23,25 @@
 | `AssetStatePeriod` | Time-sliced state of an asset | AssetId, StartDate, EndDate, Quantity, Amount |
 | `AssetAction` | Action performed on an asset; `CategoryEnum` gives its business category (initial sale, upsell, downsell, renewal, cancellation, ...) | AssetId, Type, Subtype, CategoryEnum |
 | `AssetActionSource` | Source transaction for an asset action | AssetActionId, ReferenceEntityItemId (polymorphic: OrderItem, OrderItemDetail, WorkOrderLineItem) |
+| `AssetActionSrcPriceAdjustment` | Asset-to-price-adjustment junction (API 66.0+); no update or delete; API create is an Open, see the note below | AssetId, AssetActionSourceId, PriceAdjustmentCauseId, AdjustmentValue, AppliedPriceAdjustmentDate |
 | `AssetRelationship` | Relationship between assets | AssetId, RelatedAssetId |
-| `AssetContractRelationship` | Links asset to contract | AssetId |
+| `AssetContractRelationship` | Links asset to contract; created automatically under the conditions in the note below, otherwise manually | AssetId |
 | `AssetTokenEvent` | Token consumption events on an asset | — |
+
+`AssetContractRelationship` is created automatically when the Create or Update Asset from Order or Order
+Product API runs for an order linked to a contract that has a Revenue Cloud application usage assignment;
+otherwise a user links the asset to the contract manually
+[Help: ind.qocal_create_asset_contract_relationship].
+
+`AssetActionSrcPriceAdjustment` is create-only: the supported calls are `create`, `query`, `retrieve`,
+`describeLayout`, `describeSObjects`, `getDeleted` and `getUpdated`, with no `update` or `delete`
+[Dev guide: sforce-api-objects-assetactionsrcpriceadjustment]; the 264 describe, captured on a fresh build,
+has the object not updateable and not deletable [Repo: scripts/erd/schema_diff/264-schema.json]. The dev
+guide gives Create on `AssetActionSourceId`, `PriceAdjustmentCauseId` and `AppliedPriceAdjustmentDate`, and
+that describe has all three createable; `AssetId` is not createable in either, so setting it on insert
+should be refused [inferred]. [Open: insert one record as a user with create access,
+setting `AssetActionSourceId`, `PriceAdjustmentCauseId`, `AppliedPriceAdjustmentDate` and `AdjustmentValue`;
+read which fields are refused; then retry with `AssetId` set].
 
 ## Quote Detail Objects
 
