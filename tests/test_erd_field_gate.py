@@ -109,6 +109,23 @@ def main():
     check("control_required_reference_with_cascadeDelete_false_keeps_the_erd_value",
           "relationshipType" not in rec.desired(md, required)
           and "relationshipType" not in rec.desired({"type": "reference", "refersTo": "Account"}, required))
+    poly = dict(nillable, referenceTo=["Account", "Contact"], relationshipName="What")
+    unsorted = {"type": "reference", "refersTo": "Lead, Account", "relationshipName": "What"}
+    want = rec.desired(unsorted, poly)
+    rec.apply(unsorted, want)
+    check("control_polymorphic_union_is_sorted_once_then_stable",
+          want.get("refersTo") == "Account, Contact, Lead" and rec.desired(unsorted, poly) == {})
+    check("control_narrower_polymorphic_describe_keeps_every_erd_target",
+          "refersTo" not in rec.desired({"type": "reference", "refersTo": "Account, Contact, Lead",
+                                         "relationshipName": "What"}, poly)
+          and rec.desired({"type": "reference", "refersTo": "Account, Lead", "relationshipName": "What"},
+                          poly).get("refersTo") == "Account, Contact, Lead"
+          and rec.desired({"type": "reference", "refersTo": "Lead", "relationshipName": "What"},
+                          dict(poly, referenceTo=["Contact", "Account"])).get("refersTo") == "Account, Contact"
+          and "refersTo" not in rec.desired({"type": "reference", "refersTo": "Account, Contact",
+                                             "relationshipName": "What"}, dict(poly, referenceTo=["Account"]))
+          and rec.desired({"type": "reference", "refersTo": "Account, Contact", "relationshipName": "What"},
+                          dict(poly, referenceTo=["Lead"])).get("refersTo") == "Account, Contact, Lead")
     check("control_new_reference_type_follows_the_reconcile_rule",
           rec.new_reference_type(True, False) == "Master-Detail"
           and rec.new_reference_type(False, True) == "Lookup"

@@ -236,7 +236,11 @@ assuming:
   [Repo: scripts/erd/schema_diff/extract_schema.py], to adjudicate master-detail offline.
   Describe fields a later fresh build reported differently live in
   `264-live-overrides.json`, merged over the snapshot by `erd_reconcile.load_snapshot_objects`
-  (polymorphic `refersTo` lists exclude the test org's `__c` objects).
+  (polymorphic `refersTo` lists exclude the test org's `__c` objects). A polymorphic field's
+  targets depend on the org's features, so once the ERD lists more than one target the reconcile
+  keeps the sorted union and a narrower describe never drops one, even a describe naming a single
+  target; a single-target reference takes the source's sorted list. Removing a retired target, or
+  narrowing a wrongly polymorphic list, is a hand edit [Repo: scripts/erd/erd_reconcile.py].
 - **Who runs a live reconcile, and how its failures read.** `relationshipType` comes from
   the describe's `cascadeDelete` (Master-Detail when true; Lookup for a nillable reference;
   a required reference with `cascadeDelete: false` keeps its ERD value, because a fresh 264

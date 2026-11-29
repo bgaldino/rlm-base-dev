@@ -13,7 +13,9 @@ Reconciled from the org (describe vocabulary, one spelling each):
                       (Filter, Group, Sort, idLookup, Autonumber, picklist tokens) have no describe
                       counterpart and are kept as written. Fields with no `properties` stay without, and a
                       field whose last token is removed loses the attribute (never `""`).
-    refersTo          the org `referenceTo`, comma-joined (polymorphic targets included)
+    refersTo          the org `referenceTo`, comma-joined and sorted. A polymorphic ERD field keeps
+                      the union (`refers_targets`): a build without a feature lists fewer targets,
+                      which is not evidence that a target was retired; removal is a hand edit
     relationshipName  the org `relationshipName` of a reference field; an org that reports it null
                       removes the ERD's (no traversal name exists)
     relationshipType  `Lookup` / `Master-Detail`. `cascadeDelete: true` makes a master-detail. A nillable
@@ -129,6 +131,19 @@ def split_refers(value) -> List[str]:
     return [t.strip().rstrip(",") for t in items if t.strip().rstrip(",")]
 
 
+def refers_targets(erd_targets: List[str], org_targets: List[str]) -> List[str]:
+    """The targets `refersTo` must list. A polymorphic field's targets depend on the org's
+    features (a build with tax off omits the tax objects), so once the ERD lists more than one
+    target, a narrower describe never drops one: keep the sorted union, even when the org names
+    a single target (a narrow build can enable just one, which may be new to the ERD). A
+    single-target ERD takes the org's list. So a polymorphic `refersTo` is the union of every
+    source reconciled against; removing a retired target, or narrowing a list that was wrongly
+    polymorphic, is a hand edit. A multi-target list is always sorted, so a rerun is a no-op."""
+    if len(erd_targets) > 1:
+        return sorted(set(erd_targets) | set(org_targets))
+    return sorted(org_targets)
+
+
 def desired(field: dict, org: dict) -> dict:
     """The field as it must read for `org`: returns the attributes that differ, {attr: new_value}."""
     want = {}
@@ -152,7 +167,7 @@ def desired(field: dict, org: dict) -> dict:
         if notes != (field.get("propertyNotes") or {}):
             want["propertyNotes"] = notes
     if org["referenceTo"]:
-        refers = ", ".join(org["referenceTo"])
+        refers = ", ".join(refers_targets(split_refers(field.get("refersTo")), org["referenceTo"]))
         if refers != field.get("refersTo"):
             want["refersTo"] = refers
         if org["relationshipName"] and field.get("relationshipName") != org["relationshipName"]:
@@ -292,7 +307,7 @@ def normalize_vocabulary(erd: dict) -> int:
             if f.get("relationshipType"):
                 f["relationshipType"] = REL_TYPES.get(f["relationshipType"].lower(), f["relationshipType"])
             if isinstance(f.get("refersTo"), list):
-                f["refersTo"] = ", ".join(split_refers(f["refersTo"]))
+                f["refersTo"] = ", ".join(sorted(split_refers(f["refersTo"])))
             changed += f != before
     sync_relationships(erd)
     return changed

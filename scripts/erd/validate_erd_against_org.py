@@ -343,7 +343,7 @@ def build_object_entries(erd_data: dict, describes: Dict[str, dict], domain: str
         for fi in parse_org_fields(describe, skip_custom=skip_custom):
             entry = {"description": fi.label or "", "type": fi.type or "string"}
             if fi.reference_to:
-                entry["refersTo"] = ", ".join(fi.reference_to)
+                entry["refersTo"] = ", ".join(sorted(fi.reference_to))
                 if fi.relationship_name:  # a describe null means no traversal name; the schema wants a string
                     entry["relationshipName"] = fi.relationship_name
                 rel = erd_reconcile.new_reference_type(fi.cascade_delete, fi.nillable)
@@ -378,7 +378,7 @@ def patch_erd(erd_data: dict, diffs: List[ObjectDiff]) -> Tuple[int, int, int]:
                 obj_fields[f.name] = {
                     "description": f.label or "",
                     "type": "reference",
-                    "refersTo": ", ".join(f.reference_to),
+                    "refersTo": ", ".join(sorted(f.reference_to)),
                 }
                 if f.relationship_name:
                     obj_fields[f.name]["relationshipName"] = f.relationship_name

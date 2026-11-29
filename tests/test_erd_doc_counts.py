@@ -419,7 +419,7 @@ def main():
     check("patch_links_every_polymorphic_target_once",
           first == (1, 1, 0) and validator.patch_erd(sample, [diff, absent]) == (0, 0, 0)
           and validator.link_new_objects(sample, {"Quote"}) == 0 and "NotInErd" not in sample["objects"]
-          and sample["objects"]["Quote"]["fields"]["ZzWhatId"]["refersTo"] == "Quote, NotInErd"
+          and sample["objects"]["Quote"]["fields"]["ZzWhatId"]["refersTo"] == "NotInErd, Quote"  # sorted
           and sample["stats"]["totalRelationships"] == 1)
 
     real_describe = validator.describe_sobject
