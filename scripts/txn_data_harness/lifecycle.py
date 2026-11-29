@@ -139,6 +139,50 @@ def create_opportunity(
 # ---------------------------------------------------------------------------
 # Step 2 -- Quote via Place Sales Transaction (PST). Synchronous (no polling).
 # ---------------------------------------------------------------------------
+class BundleLink(NamedTuple):
+    """One parent-child pair of a saved bundle composition.
+
+    ``parent`` and ``child`` index into the ``lines`` passed to
+    :func:`place_sales_transaction`; the other fields come from the
+    ``ProductRelatedComponent`` row that joins the two products.
+    """
+
+    parent: int
+    child: int
+    component_id: str  # ProductRelatedComponent.Id
+    relationship_type_id: str  # ProductRelatedComponent.ProductRelationshipTypeId
+    # AssociatedQuoteLinePricing, required on the relationship: IncludedInBundlePrice
+    # or NotIncludedInBundlePrice, from the component's DoesBundlePriceIncludeChild.
+    pricing: str
+
+
+def resolve_bundle_links(client: SfRestClient, lines: list[LineItem]) -> list[BundleLink]:
+    """Link ``lines[0]`` (the bundle root) to every later line.
+
+    Reads the root's ``ProductRelatedComponent`` rows; each later line must be
+    one of the root's child products. A relationship's pricing follows the
+    component's ``DoesBundlePriceIncludeChild``.
+    """
+    root = lines[0].product.id
+    rows = client.query(
+        "SELECT Id, ChildProductId, ProductRelationshipTypeId, DoesBundlePriceIncludeChild "
+        "FROM ProductRelatedComponent "
+        f"WHERE ParentProductId = '{_sql_escape(root)}' AND ChildProductId != null"
+    )
+    by_child = {r["ChildProductId"]: r for r in rows}
+    links = []
+    for i, line in enumerate(lines[1:], start=1):
+        row = by_child.get(line.product.id)
+        if row is None:
+            raise LifecycleError(
+                "quote", f"{line.product.sku or line.product.name} is not a component of the root"
+            )
+        pricing = ("IncludedInBundlePrice" if row["DoesBundlePriceIncludeChild"]
+                   else "NotIncludedInBundlePrice")
+        links.append(BundleLink(0, i, row["Id"], row["ProductRelationshipTypeId"], pricing))
+    return links
+
+
 def place_sales_transaction(
     client: SfRestClient,
     account: Account,
@@ -147,8 +191,15 @@ def place_sales_transaction(
     run_id: str,
     opportunity_id: Optional[str] = None,
     start_date: Optional[date] = None,
+    bundle_links: Optional[list[BundleLink]] = None,
 ) -> str:
     """Place a quote with one or more lines. Returns the Quote id.
+
+    ``bundle_links`` places a bundle with a saved composition in the same call:
+    one ``QuoteLineRelationship`` per parent-child pair, with configuration
+    ``Skip`` so the configurator neither adds nor removes components (``Force``
+    needs the products in a catalog). Build the links with
+    :func:`resolve_bundle_links`.
 
     Each :class:`LineItem` becomes a QuoteLineItem in the place graph, so a
     scenario can place a **multi-line** quote (one referenceId per line). A
@@ -253,12 +304,23 @@ def place_sales_transaction(
         if line.billing_frequency is not None:
             line_record["BillingFrequency"] = line.billing_frequency
         records.append({"referenceId": f"refQuoteLine{i}", "record": line_record})
+    for j, link in enumerate(bundle_links or []):
+        records.append({"referenceId": f"refQuoteLineRel{j}", "record": {
+            "attributes": {"method": "POST", "type": "QuoteLineRelationship"},
+            "MainQuoteLineId": f"@{{refQuoteLine{link.parent}.id}}",
+            "AssociatedQuoteLineId": f"@{{refQuoteLine{link.child}.id}}",
+            "ProductRelatedComponentId": link.component_id,
+            "ProductRelationshipTypeId": link.relationship_type_id,
+            "AssociatedQuoteLinePricing": link.pricing,
+        }})
 
     body = {
         "pricingPref": "System",
         "taxPref": "Skip",
         "graph": {"graphId": "createQuote", "records": records},
     }
+    if bundle_links:
+        body["configurationPref"] = {"configurationMethod": "Skip"}
     result = client.post(
         f"/services/data/v{client.api_version}/connect/rev/sales-transaction/actions/place",
         body,

@@ -135,6 +135,29 @@ default-configured bundle on your pricebook):
   call — picking any single id (e.g. `[0]`) risks polling the one that never
   yields a row. See *Invoice correlation* below.
 
+#### Bundles with a saved composition — `bundle_links` (✅ VERIFIED LIVE, 264, 2026-11-30)
+
+To place a bundle exactly as composed (chosen children, not the defaults), send
+one line per root and per child plus one `QuoteLineRelationship` per pair, with
+`pricingPref: "System"` and `configurationPref: {"configurationMethod": "Skip"}`.
+`resolve_bundle_links(client, lines)` reads the root's `ProductRelatedComponent`
+rows (`lines[0]` is the root, every later line a child);
+`place_sales_transaction(..., bundle_links=links)` adds the relationships and the
+Skip preference. `Force` configuration needs the products in a catalog.
+
+| Relationship field | Value |
+|--------------------|-------|
+| `MainQuoteLineId` / `AssociatedQuoteLineId` | `@{refQuoteLine<parent>.id}` / `@{refQuoteLine<child>.id}` |
+| `ProductRelatedComponentId`, `ProductRelationshipTypeId` | From the root's `ProductRelatedComponent` row for that child |
+| `AssociatedQuoteLinePricing` | Required (`REQUIRED_FIELD_MISSING` without it): `IncludedInBundlePrice` when the component's `DoesBundlePriceIncludeChild` is true, else `NotIncludedInBundlePrice` |
+
+Live check (fresh default 264 scratch build, `Infinitech`): `QB-BDL-STND` (One-Time
+root) with `QB-SUPP-1000` (Term Annual) and `QB-TRN-ESSNTLS` (One-Time) gave 3
+quote lines, 2 relationships and `CalculationStatus` `CompletedWithPricing`. The
+Term Annual child needs `BillingFrequency` (Annual here; Monthly was refused
+without a billing treatment). Each refused call still committed an empty Quote
+header, as above: delete those too.
+
 #### Selling models — line date rules (✅ VERIFIED LIVE)
 
 The line's date fields are **selling-model-dependent**, and the model is resolved
