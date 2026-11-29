@@ -392,11 +392,12 @@ Billing Frequency error were measured in an exploration session only.
   term line failed with a row error asking for a Billing Treatment (`billing-setup`). Use a
   product set up for discovery for quantity edits
   (`transaction-line-editor/page-configuration.md`, section 8).
-### Ramp segment choice (Browse Catalogs from a ramp segment)
+
+## Ramp segment choice (Browse Catalogs from a ramp segment)
 
 - *Select Segments to Add Products* is two
   `input[type="radio"][name="option-picker"]` in `runtime_revenue_products-prd-ramp-cont`: `false` (Current
-  Segment Only, checked on open) and `true` (Current and Subsequent Segments). Set it with a real pointer click: find
+  Segment Only, checked on open) and `true` (Current and Subsequent Segments) [Measured: 2026-11-29, 264, second fresh scratch]. Set it with a real pointer click: find
   the radio through the shadow roots, take its center (its label's when the input has no size) as an offset
   from the page center, then `Click Element At Coordinates    css:html    ${dx}    ${dy}`. After a JavaScript
   `.click()` the product landed in the current segment only, with no ramp identity [Measured: 2026-11-29, 264, fresh
