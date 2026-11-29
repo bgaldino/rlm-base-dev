@@ -26,7 +26,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <actionCalls>
-        <description>Calls an action that sends an email to the account owner and the user who activated the order if the flow can’t get the order, its account, the account’s existing renewal opportunities, or the renewable assets summary.</description>
+        <description>Calls an action that sends an email to the account owner and the user who activated the order if the flow can’t get the order, its account, the account’s existing renewal opportunities, the order’s lines, or the renewable assets summary.</description>
         <name>SendErrorEmailGetRenewableAssetsSummaryFailed</name>
         <label>Send Error Email If Get Renewable Assets Summary Fails</label>
         <locationX>0</locationX>
@@ -247,7 +247,7 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
-    <description>Cloned from template runtime_revenue_arcflows__RenewalOpp. Customization: TotalPrice assignments removed from all OpportunityLineItem create/update nodes. Salesforce only allows setting UnitPrice OR TotalPrice on OLI, not both. The flow sets UnitPrice (weighted average) and Quantity; Salesforce auto-calculates TotalPrice. Further customizations: new opportunities get a name from RenewalOpportunityNameFormula, Type from RenewalOpportunityType, and ContractId and CurrencyIsoCode from the order. HasRenewalQuantity skips an asset whose renewal price details add up to zero quantity instead of dividing by zero; the quantity is totaled before the flow decides whether to create an opportunity, so a skipped asset doesn’t leave an opportunity without products. Error emails go to the account owner and the user who activated the order (only that user when the account lookup itself faults, since there is no owner to read), include $Flow.FaultMessage, and are sent as rich text. GetOrder and GetContact faults send an error email instead of continuing without an account.</description>
+    <description>Cloned from template runtime_revenue_arcflows__RenewalOpp. Customization: TotalPrice assignments removed from all OpportunityLineItem create/update nodes. Salesforce only allows setting UnitPrice OR TotalPrice on OLI, not both. The flow sets UnitPrice (weighted average) and Quantity; Salesforce auto-calculates TotalPrice. Further customizations: new opportunities get a name from RenewalOpportunityNameFormula, Type from RenewalOpportunityType, and ContractId and CurrencyIsoCode from the order. HasRenewalQuantity skips an asset whose renewal price details add up to zero quantity instead of dividing by zero; the quantity is totaled before the flow decides whether to create an opportunity, so a skipped asset doesn’t leave an opportunity without products. Error emails go to the account owner and the user who activated the order (only that user when the account lookup itself faults, since there is no owner to read), include $Flow.FaultMessage, and are sent as rich text. GetOrder and GetContact faults send an error email instead of continuing without an account. An order with no term line ending today or later (for example a new sale of an already-expired asset) ends quietly before Get Renewable Assets Summary, which would refuse the expired asset, instead of sending an error email.</description>
     <assignments>
         <description>Sets OpportunityLinked to False before the flow looks for the opportunity of the current opportunity product.</description>
         <name>ResetOpportunityLinked</name>
@@ -805,7 +805,7 @@
             </value>
         </assignmentItems>
         <connector>
-            <targetReference>GetRenewableAssetsSummary</targetReference>
+            <targetReference>GetOrderItemNotEnded</targetReference>
         </connector>
     </assignments>
     <assignments>
@@ -1205,6 +1205,29 @@
             </conditions>
             <connector>
                 <targetReference>FilterOpportunityProductsInCollectionWithAssetId</targetReference>
+            </connector>
+            <label>Yes</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>Determines whether the order has a line with an end date of today or later. Without one, its term lines have already ended (one-time and evergreen lines have no end date and nothing to renew): Get Renewable Assets Summary refuses an expired asset (“Select Override Renewal Term to renew expired or future-dated assets.”) and there is no next term to open a renewal opportunity for, so the flow ends without calling it or sending the error email. An order with a term line still running calls it as before, and a failure there still sends the email.</description>
+        <name>HasOrderItemNotEnded</name>
+        <label>Has Order Item Not Ended?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnectorLabel>No (Default)</defaultConnectorLabel>
+        <rules>
+            <name>OrderItemNotEnded</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>GetOrderItemNotEnded</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>GetRenewableAssetsSummary</targetReference>
             </connector>
             <label>Yes</label>
         </rules>
@@ -1774,6 +1797,40 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
+        <description>Gets one line of the order whose end date is today or later. Lines without an end date (one-time and evergreen) don’t count: they have no next term to renew.</description>
+        <name>GetOrderItemNotEnded</name>
+        <label>Get Order Item Not Ended</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>HasOrderItemNotEnded</targetReference>
+        </connector>
+        <faultConnector>
+            <isGoTo>true</isGoTo>
+            <targetReference>SendErrorEmailGetRenewableAssetsSummaryFailed</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>OrderId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.OrderIdentifier</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>EndDate</field>
+            <operator>GreaterThanOrEqualTo</operator>
+            <value>
+                <elementReference>$Flow.CurrentDate</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>OrderItem</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
         <description>Gets the order record with an ID that matches the OrderIdentifier of the event that invokes the flow. Stores the result in the Order from Get Order record variable.</description>
         <name>GetOrder</name>
         <label>Get Order</label>
@@ -1850,7 +1907,7 @@
         <text>&lt;p&gt;The RLM Create and Update Renewal Opportunities flow couldn’t update opportunity products on the renewal opportunities for this order.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Order number: {!OrderNumber}&lt;/li&gt;&lt;li&gt;Order ID: {!$Record.OrderIdentifier}&lt;/li&gt;&lt;li&gt;Account: {!AccountName}&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Error: {!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Opportunity products that weren’t updated: {!OpportunityProductsToUpdate}&lt;/p&gt;&lt;p&gt;Update the quantities and prices of these products manually, or ask your Salesforce admin to check the flow.&lt;/p&gt;</text>
     </textTemplates>
     <textTemplates>
-        <description>Stores the body of the email that notifies the account owner and the user who activated the order if the flow can&apos;t get the order, its account, the account’s existing renewal opportunities, or the renewable assets summary. Includes the order and the error message.</description>
+        <description>Stores the body of the email that notifies the account owner and the user who activated the order if the flow can&apos;t get the order, its account, the account’s existing renewal opportunities, the order’s lines, or the renewable assets summary. Includes the order and the error message.</description>
         <name>RenewalOpportunitiesNotCreatedOrUpdatedErrorBodyTextTemplate</name>
         <isViewedAsPlainText>false</isViewedAsPlainText>
         <text>&lt;p&gt;The RLM Create and Update Renewal Opportunities flow couldn’t create or update the renewal opportunities for this order.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Order number: {!OrderNumber}&lt;/li&gt;&lt;li&gt;Order ID: {!$Record.OrderIdentifier}&lt;/li&gt;&lt;li&gt;Account: {!AccountName}&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Error: {!$Flow.FaultMessage}&lt;/p&gt;&lt;p&gt;Create or update the renewal opportunities manually, or ask your Salesforce admin to check the flow.&lt;/p&gt;</text>
