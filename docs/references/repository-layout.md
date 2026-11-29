@@ -49,7 +49,7 @@ rlm-base-dev/
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
-│   ├── post_payments/          # Payments metadata (flows, quickActions, sites)
+│   ├── post_payments/          # Payments webhook site (prepare_payments)
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
 │   ├── post_tso/               # TSO-specific metadata

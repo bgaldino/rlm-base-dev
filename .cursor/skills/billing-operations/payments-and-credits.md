@@ -152,8 +152,7 @@ and object names may change between patches. Header Level was not measured.
   `RLM_Apply_Payments_on_Invoice`, which calls the subflow `RLM_Apply_Payment_To_Invoice_Lines`.
   The subflow spreads a payment over the invoice's open lines in record Id order, capped at the
   smaller of the payment's balance and the invoice's balance. Copies ship in the
-  billing, payments and collections bundles. [Repo: unpackaged/post_billing/,
-  unpackaged/post_payments/, unpackaged/post_collections/] On the 2026-10-15 harness build the subflow spread a
+  billing and collections bundles. [Repo: unpackaged/post_billing/, unpackaged/post_collections/] On the 2026-10-15 harness build the subflow spread a
   payment over a three-line invoice with no header-level rows. [Measured: 2026-10-15, 264,
   harness build, API 68.0, Line Level] Called directly
   (`/services/data/v68.0/actions/custom/flow/RLM_Apply_Payment_To_Invoice_Lines`, inputs

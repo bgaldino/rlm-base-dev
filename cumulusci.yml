@@ -1907,12 +1907,6 @@ tasks:
       suite: robot/rlm-base/tests/setup/enable_analytics.robot
       outputdir: robot/rlm-base/results
 
-  deploy_post_payments:
-    description: Deploy Payments Metadata
-    class_path: cumulusci.tasks.salesforce.Deploy
-    options:
-      path: unpackaged/post_payments
-
   patch_payments_site_for_deploy:
     group: Revenue Lifecycle Management
     description: >
