@@ -25,10 +25,10 @@ This plan is executed as **step 2** of the `prepare_billing` flow (when `billing
 | 13   | `deploy_post_billing_ui`                | billing_ui         | Deploys Billing UI LWC components, Apex, fields, permset from `unpackaged/post_billing_ui` |
 | 14   | `assign_permission_sets`                | billing_ui         | Assigns the `RLM_BillingUI`, `RLM_BillingUIAssetAttributes` and `RLM_CollectionsDashboard` permission sets to the running user |
 | 15   | `apply_context_billing_order`           | billing+billing_ui | Patches `RLM_BillingContext` Order node — maps `BillingArrangement__std` → `RLM_Billing_Arrangement__c` and `BillingProfile__std` → `RLM_Billing_Profile__c` |
-| 16   | `prepare_billing_portal` (flow)         | see that flow      | Self-Service Billing Portal steps                                                       |
 | 17   | `recalculate_billing_psg_after_settings` | billing           | Recalculates `RLM_RCB` after the billing settings add fields                            |
 | 18   | `create_invoice_schedulers`             | billing+!refresh   | Creates the inactive sample invoice schedulers in `InvoiceSchedulers.json` via the Connect API; see [Sample invoice schedulers](#sample-invoice-schedulers-connect-api) |
 | 19   | `seed_billing_arrangement_sample`       | billing+qb+tax+sample_data+!refresh | Runs `seedBillingArrangementSample.apex`: sample accounts, a 40/30/30 billing arrangement and three standalone schedules with custom invoice group keys; see [Split billing and invoice grouping samples](#split-billing-and-invoice-grouping-samples-apex-seed) |
+| 20   | `prepare_billing_portal` (flow)         | see that flow      | Self-Service Billing Portal steps, after the step 19 sample accounts its sample user needs |
 
 ### Task Definition
 
@@ -145,6 +145,7 @@ The object reference names the two target-date fields `TargetDayOfMonth` and `Ta
 - **Why new accounts.** The shared sample accounts load later in the build (`prepare_scratch`), and the transaction harness relies on Global Media having no billing account.
 - **Idempotent.** Accounts are found by name, contacts and billing accounts by account, the arrangement by name (an existing one is left as it is) and the schedules by their transaction reference (`SAMPLE-POLICY-…`). A rerun created nothing [Measured: 2026-11-28, 264, scratch].
 - **Group key format.** A key may hold only letters, digits, underscores and periods; a hyphen is refused [Measured: 2026-11-28, 264, scratch].
+- **Billing portal user.** With `billing_portal` and `billing_portal_deploy` on, as well as the flags this seed needs, `prepare_billing_portal` (`prepare_billing` step 20) makes the policyholder's bill-to contact a sample Self-Service Billing Portal user; see `unpackaged/post_billing_portal/README.md`.
 
 ### Demo: split billing
 
