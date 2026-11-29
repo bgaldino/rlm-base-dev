@@ -90,6 +90,44 @@ class IndexReadiness(unittest.TestCase):
         self.assertEqual(verdict, mod.READY)
         self.assertIn("Catalog unavailable", detail)
 
+    def test_ready_mentions_a_later_build_that_failed_on_a_snapshot_not_yet_active(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-20T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [
+                log("FAILED", "2026-10-25T10:00:00.000Z", message="Catalog unavailable")]}]},
+        ]}
+        verdict, detail = mod.index_readiness(response, ORG_CREATED)
+        self.assertEqual(verdict, mod.READY)
+        self.assertIn("Catalog unavailable", detail)
+
+    def test_a_failure_on_a_snapshot_not_yet_active_with_no_active_snapshot_is_failed(self):
+        response = snapshots(log("FAILED", "2026-10-25T10:00:00.000Z", message="Catalog unavailable"), status="PENDING")
+        verdict, detail = mod.index_readiness(response, ORG_CREATED)
+        self.assertEqual(verdict, mod.FAILED)
+        self.assertIn("Catalog unavailable", detail)
+        # Completed here but not yet active: activation follows. Failed on an expired snapshot: no index.
+        self.assertEqual(self.verdict(snapshots(log("COMPLETED", "2026-10-25T10:00:00.000Z"), status="PENDING")),
+                         mod.BUILDING)
+        self.assertEqual(self.verdict(snapshots(log("COMPLETED", "2026-09-01T10:00:00.000Z"), status="PENDING")),
+                         mod.NO_INDEX)
+        self.assertEqual(self.verdict(snapshots(log("FAILED", "2026-10-25T10:00:00.000Z"), status="EXPIRED")),
+                         mod.NO_INDEX)
+
+    def test_a_build_completed_here_awaiting_activation_over_an_inherited_one_is_building(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-09-01T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-25T10:00:00.000Z")]}]},
+        ]}
+        self.assertEqual(self.verdict(response), mod.BUILDING)
+
+    def test_an_inherited_failure_on_a_snapshot_not_yet_active_is_not_this_orgs_verdict(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-09-01T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("FAILED", "2026-09-02T10:00:00.000Z")]}]},
+        ]}
+        self.assertEqual(self.verdict(response), mod.NOT_BUILT_HERE)
+        self.assertEqual(self.verdict({"snapshots": [response["snapshots"][1]]}), mod.NO_INDEX)
+
     def test_a_build_running_on_a_snapshot_not_yet_active_is_building(self):
         response = {"snapshots": [
             {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-09-01T10:00:00.000Z")]}]},
@@ -265,9 +303,11 @@ class OptionValues(unittest.TestCase):
     def test_rebuild_blank_is_the_default_and_padded_is_read(self):
         # Every case expects the POST: a run that sends none fails the posts assertion.
         for options, body, raises in (
-            ({}, ("FULL", "IMMEDIATE"), False),
-            ({"build_type": "", "activation_type": "  ", "raise_on_failure": "  "}, ("FULL", "IMMEDIATE"), False),
-            ({"build_type": None, "activation_type": None, "raise_on_failure": None}, ("FULL", "IMMEDIATE"), False),
+            # raise_on_failure defaults to True (todo 312: wait_for_org_readiness needs the build).
+            ({}, ("FULL", "IMMEDIATE"), True),
+            ({"build_type": "", "activation_type": "  ", "raise_on_failure": "  "}, ("FULL", "IMMEDIATE"), True),
+            ({"build_type": None, "activation_type": None, "raise_on_failure": None}, ("FULL", "IMMEDIATE"), True),
+            ({"raise_on_failure": "false"}, ("FULL", "IMMEDIATE"), False),
             ({"build_type": " INCREMENTAL ", "raise_on_failure": " true "}, ("INCREMENTAL", "IMMEDIATE"), True),
             ({"raise_on_failure": "on"}, ("FULL", "IMMEDIATE"), True),
             ({"raise_on_failure": 0}, ("FULL", "IMMEDIATE"), False),

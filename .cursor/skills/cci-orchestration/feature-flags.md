@@ -48,7 +48,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `q3` | `False` | 14 flow step(s) |
 | `qb` | `True` | 44 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 28 flow step(s) |
+| `quantumbit` | `True` | 29 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 13 flow step(s) |
@@ -56,7 +56,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 15 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 19 flow step(s) |
+| `tso` | `False` | 20 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
 ---
@@ -431,6 +431,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `quantumbit` (default: `True`)
 
+- `prepare_rlm_org` step 38 → `wait_for_org_readiness`
 - `prepare_quantumbit` step 1 → `deploy_post_utils`
 - `prepare_quantumbit` step 3 → `deploy_quantumbit`
 - `prepare_quantumbit` step 4 → `assign_permission_sets`
@@ -530,6 +531,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `tso` (default: `False`)
 
+- `prepare_rlm_org` step 38 → `wait_for_org_readiness`
 - `prepare_core` step 11 → `recalculate_permission_set_groups`
 - `prepare_core` step 12 → `assign_permission_set_groups_tolerant`
 - `assign_feature_psls` step 4 → `assign_permission_set_licenses`
