@@ -1164,6 +1164,15 @@ def test_dump_cli_filter_flag(tmp_dummy=None):
     check("dump --version-number exits 0", rc == 0, out[:300])
     check("dump --version-number threads version_number",
           t.csv_data_calls and t.csv_data_calls[-1]["version_number"] == 2, t.csv_data_calls)
+    empty = _FakeTransport(
+        table=_table_row(SourceObject="CSV"),
+        metadata=_sample_metadata(dataSourceType="CsvUpload", sourceObject="CSV"),
+        csv_data={"rows": [], "totalRows": 0})
+    rc, out = _run_cli_with_fake(
+        dump_cli, ["--target-org", "x", "--developer-name", "RLM_CsvUploadTable",
+                   "--version-number", "2", "--json"], empty)
+    check("dump --version-number on an empty version names the version",
+          rc == 0 and "Version 2 has 0 rows" in out and "has 0 uploaded rows" not in out, out[:400])
 
 
 def _all_types_spec(**over):

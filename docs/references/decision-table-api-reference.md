@@ -227,8 +227,8 @@ platform:
 
 Rows that fail coercion can be omitted while the import ends as
 `CompletedWithErrors`. Salesforce does not return per-row rejection details;
-inspect the rows that landed, correct the input, and retry against a fresh table
-when replacement semantics are required.
+inspect the rows that landed in the version (`?versionNumber=N`), correct the input,
+and retry against a fresh table when replacement semantics are required.
 
 ### Read
 
@@ -236,7 +236,11 @@ when replacement semantics are required.
 GET connect/business-rules/decision-table/{id}/data
 GET connect/business-rules/decision-table/{id}/data?filter=Field:Value
 GET connect/business-rules/decision-table/{id}/data?limit=N
+GET connect/business-rules/decision-table/{id}/data?versionNumber=N
 ```
+
+Without `versionNumber` the read also lists rows that belong to no file-import
+version, which the lookup never sees; scope it to the version to check a load.
 
 `filter` is exact and case-sensitive. An unknown field returns no rows rather
 than a validation error. The toolkit omits `limit` when a filter is supplied

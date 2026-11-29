@@ -142,11 +142,12 @@ coercion drops that **row** silently (see below). Confirmed encodings:
 An upload with a mix of valid + invalid rows loads **only the valid rows** and
 finishes `uploadStatus = CompletedWithErrors`. The dropped rows surface **no
 per-row error** — neither the `/data` GET nor the `Metadata` reports which rows
-failed, only the aggregate status. Dump the rows back after the load and compare
-the count against the CSV to detect silent drops.
+failed, only the aggregate status. Dump the version's rows back after the load
+(`--version-number N`) and compare the count against the CSV to detect silent drops;
+the unscoped read also counts rows that belong to no version.
 
 **Read — the data GET** (`dump_decision_table_data.py`):
-`GET connect/business-rules/decision-table/{id}/data[?filter=Field:Value][&limit=N]`
+`GET connect/business-rules/decision-table/{id}/data[?versionNumber=N][&filter=Field:Value][&limit=N]`
 → `{"rows":[{"id":"1FI…","rowData":{…}}], "totalRows":N}`. Row ids are
 `1FI`-prefixed; `rowData` values are typed. The dump CLI exposes `--filter` for
 CSV-backed tables, and `--version-number N` (`?versionNumber=N`) to read one version:

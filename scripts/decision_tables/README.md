@@ -76,7 +76,9 @@ python scripts/decision_tables/dump_decision_table_data.py \
 ```
 
 For a cross-org diff, add `--other-org "other-sf-alias"`. For a CSV data sample,
-`--filter Region:North` performs exact, case-sensitive matching. The command
+`--filter Region:North` performs exact, case-sensitive matching, and
+`--version-number N` reads one version (to check a load: the unscoped read also
+lists rows that belong to no version). The command
 omits `--limit` when a filter is present because the platform rejects some
 filter/limit combinations.
 

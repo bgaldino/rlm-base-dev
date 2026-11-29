@@ -110,6 +110,11 @@ def _dump_csv_upload(transport, table, out, limit, row_filter=None, version_numb
                 "(exact + case-sensitive equality; an unknown field silently "
                 "returns 0 rows — confirm the column name and value case)."
             )
+        elif version_number is not None:
+            out["notes"].append(
+                f"Version {version_number} has 0 rows. Rows that belong to no version are "
+                "not counted; rerun without --version-number to compare."
+            )
         else:
             out["notes"].append(
                 "CsvUpload table has 0 uploaded rows (definition present, CSV data "

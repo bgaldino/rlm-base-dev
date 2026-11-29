@@ -271,7 +271,8 @@ def sobjects_request(
 #      queryable via the data GET within seconds.
 #
 # The ``/data`` **GET** (v62+) reads rows back:
-#   ``.../{0lD…}/data[?filter=Field:Value][&limit=N]``
+#   ``.../{0lD…}/data[?versionNumber=N][&filter=Field:Value][&limit=N]``
+#   (unscoped, it also lists rows that belong to no version; scope it to check a load)
 #   → ``{"rows":[{"id":"1FI…","rowData":{…}}],"totalRows":<count returned>}``.
 # ⚠ ``totalRows`` is the count of rows IN THE RESPONSE (not a grand total) and
 # ``offset`` is unreliable — read once with an optional ``limit``, never page by
