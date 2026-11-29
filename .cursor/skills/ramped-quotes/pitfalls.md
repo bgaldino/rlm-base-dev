@@ -41,7 +41,7 @@
 - **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake — it
   usually means the org's **context definitions are stale**; a Context Definition
   sync fixes it (see `.cursor/skills/context-service/SKILL.md`). Other known causes: a line a
-  group-level CML `require` added (DO NOT above), and a one-time or evergreen bundle child added with
+  group-level CML `require` added (DO NOT above), a one-time or evergreen bundle child added with
   `AddProducts` into ramped segments (Quick Rule 9), a standalone Evergreen line
   ([ui-group-ramp.md](ui-group-ramp.md)), and a quote UI-built bundle of an unstamped shape
   ([ui-group-ramp.md step 4](ui-group-ramp.md#steps)).

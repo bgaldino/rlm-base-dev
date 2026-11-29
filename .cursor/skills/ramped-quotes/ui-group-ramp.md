@@ -198,9 +198,10 @@ September, so there is no like-for-like comparison. A simple explanation would b
 were added with **Current Segment Only**, or from an Evergreen price book entry.
 
 If a quote shows that symptom:
-1. Check which choice was used.
+1. Check which choice was used (a radio that reads checked after a scripted click is not proof; see step 3).
 2. Check the line's selling model is a term model, not Evergreen.
-3. Compare the org's ramp settings with a fresh build.
+3. If the line belongs to a bundle, check the bundle's shape against step 4.
+4. Compare the org's ramp settings with a fresh build.
 
 **Line ramps** (line row → Show Actions → **Ramp**):
 - They had no uplift control in the September measurement.
