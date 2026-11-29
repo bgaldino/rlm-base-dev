@@ -95,8 +95,8 @@ attribute, or an Order mapping rule with no `sObjectField` (shipped Order rules 
   hydration.
 
 Rule: a procedure that prices Orders must not read a declared tag whose attribute has a Quote-lens row and no
-Order-lens row [inferred from the tags found: one on another org, one here, the second not bisected]. On another org
-that combination failed a reprice of an existing Order (Place, System or Force) with the generic "couldn't fetch the
+Order-lens row [inferred from the tags found: one on the 2026-11-12 org, one on the 2026-11-29 org, the second not bisected]. On
+the 2026-11-12 org that combination failed a reprice of an existing Order (Place, System or Force) with the generic "couldn't fetch the
 data" message while `createOrdersFromQuote` priced the same order, a field-less Order-lens row for the tag's attribute cleared it although it leaves the tag empty, and a declared
 tag whose attribute had no row on either lens passed [Measured: 2026-11-12, 264, scratch, one org]
 ([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → the Order lens;
