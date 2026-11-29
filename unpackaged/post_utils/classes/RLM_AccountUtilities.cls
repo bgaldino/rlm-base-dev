@@ -10,8 +10,8 @@
  *
  * Two scopes (todo 048). `full`, the default: everything above. `transactional`: the
  * same, but it keeps the account's opportunities and quotes, except quotes built on its
- * assets (renewals and amendments) and renewal opportunities, so a kept quote can be
- * ordered again without rebuilding the sales cycle. Neither scope keeps an asset, and there
+ * assets (renewals and amendments), renewal opportunities and any opportunity left with
+ * no quote, so a kept quote can be ordered again without rebuilding the sales cycle. Neither scope keeps an asset, and there
  * is no usage-only or rating-only scope (measured live 264): deleting an asset's entitlement
  * entries leaves its buckets' consumed balance as it was, so clearing usage would not give
  * a kept asset its allowance back, and a rated or liable summary cannot be deleted while
@@ -221,7 +221,7 @@ public without sharing class RLM_AccountUtilities {
         public String accountId;
 
         // Optional: blank means full, so callers that don't pass it keep today's reset.
-        @InvocableVariable(required=false label='Scope' description='full (the default) deletes everything the options cover, opportunities and quotes included. transactional deletes the same but keeps the account\'s opportunities and quotes, except quotes built on its assets (renewals and amendments) and renewal opportunities, so a kept quote can be ordered again.')
+        @InvocableVariable(required=false label='Scope' description='full (the default) deletes everything the options cover, opportunities and quotes included. transactional deletes the same but keeps the account\'s opportunities and quotes, except quotes built on its assets (renewals and amendments), renewal opportunities and any opportunity left with no quote, so a kept quote can be ordered again.')
         public String Scope;
 
         @InvocableVariable(required=true)
