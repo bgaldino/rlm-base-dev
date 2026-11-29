@@ -181,10 +181,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "https://developer.salesforce.com/docs/revenue/revenue-management/guide/rlm-get-started.html")
     p.add_argument("--api-version", dest="api_version",
                    help="source=site: the API version the release serves, e.g. 68.0; "
-                        "a capture refuses when the site shows another")
+                        "a capture refuses when a page shows a newer version, or when nothing confirms it")
     p.add_argument("--probe-page", dest="probe_page",
                    help="source=site: slug of a page that shows /services/data/vNN.0, "
-                        "fetched once per run when the fetched pages show neither the preset's API version nor a newer one")
+                        "fetched at most once per run when the fetched pages show neither the preset's API version nor a newer one")
     p.add_argument("--section", dest="sections", action="append", metavar="SECTION",
                    help="TOC section title or page_id; repeat for several "
                         "(replaces the preset's sections)")

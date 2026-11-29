@@ -26,7 +26,7 @@ and refuses, before writing anything, when any of them is NEWER than the preset'
 ``api_version``. It passes when the preset's version is present. Older versions
 are not evidence of an older site: endpoint pages carry "available since" notes
 (``v56.0`` on a page of a 68.0 guide). When only older versions appear the check
-is undecided; it then fetches ``probe_page`` (once per run) and, still undecided,
+is undecided; it then fetches ``probe_page`` (at most once per run) and, still undecided,
 refuses. Every run that saves a manifest is checked, discover-only runs included
 (the saved TOC is version-specific); with no ``probe_page`` an undecided check
 refuses. A single stray newer version string refuses the whole capture, deliberately.
@@ -608,7 +608,6 @@ class SiteGuideSnapshot:
         self._version_verified = False
         self._switching = False
         self._start_votes: Counter = Counter()
-        self._probe: Optional[Dict[str, Any]] = None  # the probe_page fetch, once per run
         self._fetch_once = fetcher or http_fetch
         self._redirect = redirect_resolver or http_redirect_target
         self._sleep = sleep
@@ -956,7 +955,6 @@ class SiteGuideSnapshot:
         self._version_verified = False
         self._switching = "_legacy_ids" in manifest
         self._start_votes = Counter()
-        self._probe = None
         self._toc_ids = None
         self._section_ids = None
         self.refused, self.accepted, self.orphaned = [], [], []
@@ -1165,12 +1163,14 @@ class SiteGuideSnapshot:
         version newer than the preset's refuses; the preset's version present
         passes; otherwise (nothing, or older versions alone, which may be "available
         since" notes) the check is undecided, so the preset's ``probe_page`` is
-        fetched for evidence, once per run. A check still undecided refuses, always:
+        fetched for evidence, at most once per run. A check still undecided refuses, always:
         with no ``probe_page``, or when its fetch fails or shows neither the preset's
         version nor a newer one. A single stray newer version string, such as an
-        example URL, refuses the whole capture, deliberately. Residual risk: pages of
-        a newer release that never mention their own newer version (a sectioned
-        capture showing only the preset's version and older) still pass.
+        example URL, refuses the whole capture, deliberately. Residual risk: the check
+        guards the common case and is not proof. On a guide whose pages keep old
+        example URLs (the contracts manifest has 18 pages on v56.0 and 13 on v68.0),
+        a whole-guide refresh after the next GA can pass while writing newer text
+        into the older release's directory, and the probe cannot catch it.
         """
         o = self.options
         votes = Counter(votes)
@@ -1182,12 +1182,11 @@ class SiteGuideSnapshot:
 
         probe_note = ""
         if not decided() and o.get("probe_page"):
-            if self._probe is None:
-                self._probe = self._fetch_page(str(o["probe_page"]))
-            if "error" in self._probe:
-                probe_note = f" (probe_page {o['probe_page']!r} failed: {self._probe['error']})"
+            probe = self._fetch_page(str(o["probe_page"]))
+            if "error" in probe:
+                probe_note = f" (probe_page {o['probe_page']!r} failed: {probe['error']})"
             else:
-                votes.update(set(api_versions(self._probe["body"])))
+                votes.update(set(api_versions(probe["body"])))
         seen = observed_version(votes)
         manifest["observed_api_version"] = seen
         manifest["api_version_votes"] = dict(votes)
@@ -1233,7 +1232,8 @@ class SiteGuideSnapshot:
             if start + o["concurrency"] < len(queue):
                 self._sleep(o["batch_delay_ms"] / 1000.0)
         # The start page's votes count too (a capture of other sections may show no version).
-        self._verify_version(votes + self._start_votes, manifest)
+        # (Skipped when the start page was fetched here: its vote is already in `votes`.)
+        self._verify_version(votes + (Counter() if self.start_slug in fetched else self._start_votes), manifest)
 
         extra = Counter(t for r in fetched.values() for t in unhandled_tags(r["body"]))
         if extra:

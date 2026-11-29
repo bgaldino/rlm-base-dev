@@ -277,11 +277,6 @@ def main():
         vd = snap(tmp, probe_page=probe, fetcher=make_fetcher(calls=sees))
         vd._verify_version(Counter({"v68.0": 1}), {})
         check("no probe is fetched when the check is already decided", sees == [])
-        vq = snap(tmp, probe_page=probe, fetcher=make_fetcher(calls=sees))
-        vq._verify_version(Counter({"v56.0": 1}), {})
-        vq._verify_version(Counter({"v56.0": 1}), {})
-        check("the probe is fetched once per snapshot object, however many checks",
-              sees == [purl])
         older_probe = make_fetcher()(purl)[1].replace("v68.0", "v60.0")
         mo: dict = {}
         check("a probe that succeeds but shows only older versions still refuses",
@@ -289,7 +284,7 @@ def main():
                      fetcher=make_fetcher({purl: (200, older_probe, purl)}))._verify_version(Counter({"v56.0": 1}), mo))
               and mo["observed_api_version"] == "60.0")
         nover = re.sub(r"/services/data/v\d+\.\d+", "/services/data/x", make_fetcher()(purl)[1])
-        check("a probe that shows no version still refuses, and the refusal names a failed probe",
+        check("a probe that shows no version still refuses",
               raises(SnapshotError, lambda: snap(tmp, probe_page=probe,
                      fetcher=make_fetcher({purl: (200, nover, purl)}))._verify_version(Counter(), {})))
         try:
@@ -893,6 +888,36 @@ def main():
                   )._load_or_init_manifest(Path(tmp) / "manifest.json")
         check("a guide change lists every atlas file of the old corpus still on disk, and survives a hand-edited list",
               mg.get("superseded_files") == ["articles/held.htm.md", "articles/unmapped.htm.md"])
+
+    print("\nversion check: nothing pending, double count, atlas guard")
+    with tempfile.TemporaryDirectory() as tmp:
+        snap(tmp, mode="all").run()
+        rec: list = []
+        purl = BASE + "connect-resources-get-catalogs.html"
+        st = snap(tmp, mode="capture", fetcher=make_fetcher(calls=rec)).run()
+        check("mode capture with nothing pending is confirmed by the probe alone",
+              st is not None and rec == [purl])
+        check("... and refuses without a probe_page",
+              raises(SnapshotError, snap(tmp, mode="capture", probe_page=None).run))
+    with tempfile.TemporaryDirectory() as tmp:
+        snap(tmp, mode="all").run()
+        votes = load(tmp)["api_version_votes"]
+        shows = sum(1 for f in FIX.glob("*.html")
+                    if f.stem != "error-404" and "v68.0" in sg.api_versions(f.read_text(encoding="utf-8"))
+                    and f.stem in {p["page_id"] for p in load(tmp)["pages"]})
+        check("a start page that shows v68.0 counts once, in mode all",
+              votes.get("v68.0") == shows and shows > 0)
+    with tempfile.TemporaryDirectory() as tmp:
+        mp = Path(tmp) / "manifest.json"
+        mp.write_text(json.dumps({"pages": [{"page_id": "a_b.htm", "status": "pending"}]}), encoding="utf-8")
+        before = mp.read_bytes()
+        try:
+            snap(tmp, mode="discover").run()
+            guarded = False
+        except SnapshotError as e:
+            guarded = "needs a confirmed API version" in str(e)
+        check("an atlas manifest with no articles dir is refused by the save guard in discover mode, bytes unchanged",
+              guarded and mp.read_bytes() == before)
 
     print(f"\n{_passed}/{_total} passed")
     return 0 if _passed == _total else 1
