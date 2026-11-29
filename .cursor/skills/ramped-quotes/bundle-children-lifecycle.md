@@ -206,8 +206,9 @@ before any later change even where earlier-dated amends are otherwise allowed [P
   (renewal quote created, not ordered): the root and its One-Time and Evergreen children came in as No Change at
   quantity 0, and the Term child renewed for a year from the renewal start. A ramped renewal of all three segments'
   roots together was refused: "We couldn't renew the asset. Select a renewal term start date that's on or after the
-  Lifecycle Start Date." [Measured: 2026-11-29, 264, second fresh scratch], likely because the later segments'
-  assets began after that start [inferred]. Every child of these roots had a non-editable quantity (stored Proportional).
+  Lifecycle Start Date.", and the refusal listed the later segments' assets [Measured: 2026-11-29, 264, second fresh
+  scratch]. Every child of these roots had a non-editable quantity (stored Proportional) [Measured: 2026-11-29, 264,
+  second fresh scratch].
 - `rampOptionsDetails {segmentType, durationInMonths}`: `durationInMonths` is the **total** ramp duration (12 gave one
   segment on a 24-month span; use 24 for two yearly segments).
 - Dates for `initiateRenewal` use `yyyy-MM-dd'T'HH:mm:ss` (a bare date is `INVALID_DATE_FORMAT`).
