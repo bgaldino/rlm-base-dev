@@ -697,7 +697,6 @@ All schema-unique fields are already correctly used as externalIds.
 3. **Add `RatingDelayDurationUnit` to RatingFrequencyPolicy SOQL**: Completes the delay duration configuration
 4. **Investigate RatingFrequencyPolicy externalId**: If more policies per period are expected, switch to a composite key
 5. **Fix `excludeIdsFromCSVFiles`**: Currently set to `"false"` — change to `"true"` for portability (same concern as qb-tax)
-6. **Coordinate LegalEntity fields**: If qb-billing or qb-tax add LegalEntity geo/email fields, this plan's upstream dependencies should be kept in sync
 
 ## Known Limitations / Future Work
 
