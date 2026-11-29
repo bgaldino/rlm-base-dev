@@ -38,11 +38,12 @@ From *Backdate Asset Transactions* and *Considerations for Assets with Backdated
   org, as is any early renewal; see
   [`asset-lifecycle-changes/amendments-and-attributes.md`](../asset-lifecycle-changes/amendments-and-attributes.md)
   [Measured: 2026-11-29, 264, fresh scratch]. Help's rule about usage products with "both a future-dated and a backdated change"
-  reads as if such changes could exist; the platform doesn't allow them. `RLM_ARC_Assets` now
-  stops a past date for usage-based assets with its own error screen. That includes the one past
-  date the platform accepts, the renewal from the day after an expired asset's end; use
-  `initiateRenewal` for it (the Connect renew resource was not tried for this case). Whether
-  the Managed Assets viewer on a given org routes through `RLM_ARC_Assets` was not established.
+  reads as if such changes could exist; the platform doesn't allow them. `RLM_ARC_Assets` stops
+  a past date for usage-based assets with its own error screen, except a renewal that starts the
+  day after every selected asset's lifecycle end (the renewal of an expired asset with no gap).
+  That one goes to the backdated confirmation and on to the renewal quote. On a default build
+  the Managed Assets viewer's Renew runs `RLM_ARC_Assets` (Revenue Settings > Set Up Flow for
+  Managing Assets) [Measured: 2026-11-29, 264, fresh scratch].
 
 ## UI path: `RLM_ARC_Assets`
 
