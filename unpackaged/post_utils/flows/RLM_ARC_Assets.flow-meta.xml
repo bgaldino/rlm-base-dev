@@ -1543,7 +1543,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Set_Usage_Backdate_Blocked_Error</targetReference>
+                <targetReference>Get_Noncontiguous_Renewal_Asset</targetReference>
             </connector>
             <label>Backdated Usage</label>
         </rules>
@@ -1568,6 +1568,32 @@
                 <targetReference>Confirm_Backdated_Renewal</targetReference>
             </connector>
             <label>Backdated</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>A past renewal start for usage-based assets is let through only when it is the day after every selected asset's lifecycle end date: the contiguous renewal of an expired asset, which the platform accepts (measured on 264, todo 248). Any other past start for usage-based assets stops with the usage backdate error (todo 541).</description>
+        <name>Is_Contiguous_Usage_Renewal</name>
+        <label>Is Contiguous Usage Renewal</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Set_Usage_Backdate_Blocked_Error</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Not contiguous</defaultConnectorLabel>
+        <rules>
+            <name>Is_Contiguous_Usage_Renewal_Yes</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Get_Noncontiguous_Renewal_Asset</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Confirm_Backdated_Renewal</targetReference>
+            </connector>
+            <label>Contiguous</label>
         </rules>
     </decisions>
     <decisions>
@@ -2077,6 +2103,18 @@
     </decisions>
     <environments>Default</environments>
     <formulas>
+        <description>Midnight GMT on the day before the selected renewal start. Asset lifecycle end dates are stored as 23:59:59 GMT on the end day.</description>
+        <name>RenewalDayBeforeStartGmt</name>
+        <dataType>DateTime</dataType>
+        <expression>DATETIMEVALUE(TEXT({!SelectedRenewalStartDate} - 1) &amp; &quot; 00:00:00&quot;)</expression>
+    </formulas>
+    <formulas>
+        <description>Midnight GMT on the selected renewal start.</description>
+        <name>RenewalStartGmt</name>
+        <dataType>DateTime</dataType>
+        <expression>DATETIMEVALUE(TEXT({!SelectedRenewalStartDate}) &amp; &quot; 00:00:00&quot;)</expression>
+    </formulas>
+    <formulas>
         <name>lowercase_actionTypeNoun</name>
         <dataType>String</dataType>
         <expression>LOWER({!actionTypeNoun})</expression>
@@ -2125,6 +2163,54 @@
         </value>
     </processMetadataValues>
     <processType>Flow</processType>
+    <recordLookups>
+        <description>Gets one selected asset whose lifecycle doesn't end on the day before the renewal start. None found means the renewal continues every selected asset without a gap.</description>
+        <name>Get_Noncontiguous_Renewal_Asset</name>
+        <label>Get Noncontiguous Renewal Asset</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Is_Contiguous_Usage_Renewal</targetReference>
+        </connector>
+        <faultConnector>
+            <isGoTo>true</isGoTo>
+            <targetReference>Set_Usage_Backdate_Blocked_Error</targetReference>
+        </faultConnector>
+        <filterLogic>1 AND (2 OR 3 OR 4)</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>In</operator>
+            <value>
+                <elementReference>recordIds</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>LifecycleEndDate</field>
+            <operator>LessThan</operator>
+            <value>
+                <elementReference>RenewalDayBeforeStartGmt</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>LifecycleEndDate</field>
+            <operator>GreaterThanOrEqualTo</operator>
+            <value>
+                <elementReference>RenewalStartGmt</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>LifecycleEndDate</field>
+            <operator>IsNull</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>Asset</object>
+        <queriedFields>Id</queriedFields>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
     <recordLookups>
         <description>Queries all product catalogs for the catalog selection step.</description>
         <name>getProductCatalogs</name>

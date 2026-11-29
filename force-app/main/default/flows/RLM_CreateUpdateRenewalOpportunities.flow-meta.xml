@@ -247,7 +247,7 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
-    <description>Cloned from template runtime_revenue_arcflows__RenewalOpp. Customization: TotalPrice assignments removed from all OpportunityLineItem create/update nodes. Salesforce only allows setting UnitPrice OR TotalPrice on OLI, not both. The flow sets UnitPrice (weighted average) and Quantity; Salesforce auto-calculates TotalPrice. Further customizations: new opportunities get a name from RenewalOpportunityNameFormula, Type from RenewalOpportunityType, and ContractId and CurrencyIsoCode from the order. HasRenewalQuantity skips an asset whose renewal price details add up to zero quantity instead of dividing by zero; the quantity is totaled before the flow decides whether to create an opportunity, so a skipped asset doesn’t leave an opportunity without products. Error emails go to the account owner and the user who activated the order (only that user when the account lookup itself faults, since there is no owner to read), include $Flow.FaultMessage, and are sent as rich text. GetOrder and GetContact faults send an error email instead of continuing without an account.</description>
+    <description>Cloned from template runtime_revenue_arcflows__RenewalOpp. Customization: TotalPrice assignments removed from all OpportunityLineItem create/update nodes. Salesforce only allows setting UnitPrice OR TotalPrice on OLI, not both. The flow sets UnitPrice (weighted average) and Quantity; Salesforce auto-calculates TotalPrice. Further customizations: new opportunities get a name from RenewalOpportunityNameFormula, Type from RenewalOpportunityType, and ContractId and CurrencyIsoCode from the order. HasRenewalQuantity skips an asset whose renewal price details add up to zero quantity instead of dividing by zero; the quantity is totaled before the flow decides whether to create an opportunity, so a skipped asset doesn’t leave an opportunity without products. Error emails go to the account owner and the user who activated the order (only that user when the account lookup itself faults, since there is no owner to read), include $Flow.FaultMessage, and are sent as rich text. GetOrder and GetContact faults send an error email instead of continuing without an account. An order whose lines all ended before today (an already-expired asset) ends quietly before Get Renewable Assets Summary, which would refuse it, instead of sending an error email.</description>
     <assignments>
         <description>Sets OpportunityLinked to False before the flow looks for the opportunity of the current opportunity product.</description>
         <name>ResetOpportunityLinked</name>
@@ -805,7 +805,7 @@
             </value>
         </assignmentItems>
         <connector>
-            <targetReference>GetRenewableAssetsSummary</targetReference>
+            <targetReference>GetOrderItemNotEnded</targetReference>
         </connector>
     </assignments>
     <assignments>
@@ -1205,6 +1205,29 @@
             </conditions>
             <connector>
                 <targetReference>FilterOpportunityProductsInCollectionWithAssetId</targetReference>
+            </connector>
+            <label>Yes</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <description>Determines whether the order has a line that hasn’t ended. When every line ended before today, the order’s assets have already expired: Get Renewable Assets Summary refuses them (“Select Override Renewal Term to renew expired or future-dated assets.”) and there is no next term to open a renewal opportunity for, so the flow ends without calling it or sending the error email. An order with any line still running calls it as before, and a failure there still sends the email.</description>
+        <name>HasOrderItemNotEnded</name>
+        <label>Has Order Item Not Ended?</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnectorLabel>No (Default)</defaultConnectorLabel>
+        <rules>
+            <name>OrderItemNotEnded</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>GetOrderItemNotEnded</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>GetRenewableAssetsSummary</targetReference>
             </connector>
             <label>Yes</label>
         </rules>
@@ -1771,6 +1794,47 @@
         <object>Opportunity</object>
         <sortField>CreatedDate</sortField>
         <sortOrder>Asc</sortOrder>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+    <recordLookups>
+        <description>Gets one line of the order that ends today or later, or has no end date. If none is found, every line ended before today, so the order’s assets have already expired.</description>
+        <name>GetOrderItemNotEnded</name>
+        <label>Get Order Item Not Ended</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>HasOrderItemNotEnded</targetReference>
+        </connector>
+        <faultConnector>
+            <isGoTo>true</isGoTo>
+            <targetReference>SendErrorEmailGetRenewableAssetsSummaryFailed</targetReference>
+        </faultConnector>
+        <filterLogic>1 AND (2 OR 3)</filterLogic>
+        <filters>
+            <field>OrderId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.OrderIdentifier</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>EndDate</field>
+            <operator>GreaterThanOrEqualTo</operator>
+            <value>
+                <elementReference>$Flow.CurrentDate</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>EndDate</field>
+            <operator>IsNull</operator>
+            <value>
+                <booleanValue>true</booleanValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>OrderItem</object>
+        <queriedFields>Id</queriedFields>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
