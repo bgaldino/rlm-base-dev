@@ -247,6 +247,7 @@ releases:
         source: site
         site_url: https://developer.salesforce.com/docs/revenue/clm-developer/guide/clm-intro.html
         api_version: "68.0"
+        probe_page: connect-resources-document-template
         deliverable: clm_developer_guide
         output_dir: docs/salesforce/264/dev-guide-contracts
       industries:

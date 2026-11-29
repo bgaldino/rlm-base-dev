@@ -260,8 +260,25 @@ def main():
         check("only older versions are undecided and refuse (no probe_page)",
               raises(SnapshotError, lambda: snap(tmp, probe_page=None)._verify_version(Counter({"v56.0": 20}), m2))
               and m2["observed_api_version"] == "56.0")
+        vu = snap(tmp, probe_page=None)
         check("only older versions with require=False stay undecided without refusing",
-              snap(tmp, probe_page=None)._verify_version(Counter({"v56.0": 2}), {}, require=False) is None)
+              vu._verify_version(Counter({"v56.0": 2}), {}, require=False) is None
+              and vu._version_verified is False)
+        probe = "connect-resources-get-catalogs"
+        purl = BASE + probe + ".html"
+        mp: dict = {}
+        vp = snap(tmp, probe_page=probe)
+        vp._verify_version(Counter({"v56.0": 20}), mp)
+        check("older-only votes pass when the probe_page shows the preset's version",
+              vp._version_verified and mp["observed_api_version"] == "68.0")
+        newer = make_fetcher()(purl)[1].replace(
+            "</doc-content-layout>", "<p>/services/data/v69.0/x</p></doc-content-layout>")
+        check("older-only votes refuse when the probe_page shows a newer version",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=probe,
+                     fetcher=make_fetcher({purl: (200, newer, purl)}))._verify_version(Counter({"v56.0": 20}), {})))
+        check("older-only votes refuse when the probe_page fetch fails",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=probe,
+                     fetcher=make_fetcher({purl: (404, "", purl)}))._verify_version(Counter({"v56.0": 20}), {})))
     with tempfile.TemporaryDirectory() as tmp:
         mixed = make_fetcher()(START)[1].replace(
             "</doc-content-layout>", "<p>/services/data/v62.0/a /services/data/v68.0/b</p></doc-content-layout>")

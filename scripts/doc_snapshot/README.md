@@ -238,10 +238,15 @@ the site over plain HTTP (no browser) through `site_guide.py`:
   `*-pdf-archive.html` page. The capture collects the `/services/data/vNN.0`
   versions in the fetched pages and **refuses before writing anything** when any is
   newer than the preset's `api_version`; it passes when the preset's version is
-  present. Older versions alone are not evidence (endpoint pages carry "available
-  since" notes, such as `v56.0` in a 68.0 guide): the check is then undecided, so it
-  fetches `probe_page`, and refuses when there is still no page showing the preset's
-  version. The newest version seen (`observed_api_version`) and the per-version page
+  present. A single stray newer version string (an example URL, say) refuses the
+  whole capture, deliberately. Older versions alone are not evidence (endpoint pages
+  carry "available since" notes, such as `v56.0` in a 68.0 guide): the check is then
+  undecided, so it fetches `probe_page`, and refuses when there is still no page
+  showing the preset's version. **With no `probe_page`, an undecided check refuses.**
+  Residual risk: a newer-release page set that never mentions its own newer version
+  (say a sectioned capture whose pages show only the preset's version and older) still
+  passes; the check cannot see what the pages do not say. The newest version seen
+  (`observed_api_version`) and the per-version page
   votes are in the manifest.
   A corpus is never relabelled: a run for a different `api_version`, guide (the
   `/docs/<area>/<guide>/guide/` of `site_url`), `release_version` or `deliverable` over

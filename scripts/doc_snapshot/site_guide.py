@@ -1155,7 +1155,11 @@ class SiteGuideSnapshot:
         version newer than the preset's refuses; the preset's version present
         passes; older versions alone are undecided (they may be "available since"
         notes), so the preset's ``probe_page`` is fetched for evidence, and a
-        still undecided check refuses.
+        still undecided check refuses (always, when there is no ``probe_page`` or
+        its fetch fails). A single stray newer version string, such as an example
+        URL, refuses the whole capture, deliberately. Residual risk: pages of a
+        newer release that never mention their own newer version (a sectioned
+        capture showing only the preset's version and older) still pass.
         """
         o = self.options
         votes = Counter(votes)
