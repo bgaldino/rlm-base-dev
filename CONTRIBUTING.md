@@ -56,7 +56,10 @@ cci task run validate_setup
 
 `main`, `preview/*` and `release/*` accept only **signed, verified** commits. GitHub checks the
 commits on your PR branch when it tests the merge, so unsigned commits there can block it, even a
-squash merge. Set this up once, before your first commit.
+squash merge. The required `Mechanical checks` job also fails a pull request that contains any
+commit GitHub doesn't mark **Verified**, and lists each one with its author and reason. You can
+still push unsigned commits to your branch while you work; re-sign them (below) before the PR can
+pass. Set this up once, before your first commit.
 
 A commit shows as **Verified** only when its committer email (normally your `user.email`) is a
 verified email on your GitHub account, and the signing key is registered on that same account as

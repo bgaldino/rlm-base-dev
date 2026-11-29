@@ -1523,7 +1523,8 @@ if os.path.exists(workflow):
                  "Resolve the base ref": {"name", "id", "env", "run"},
                  "Install only what the selection needs": {"name", "env", "run"},
                  "Run the gate": {"name", "run"},
-                 "Branch scope": {"name", "if", "env", "run"}}
+                 "Branch scope": {"name", "if", "env", "run"},
+                 "Commit signatures": {"name", "if", "env", "run"}}
     for step in gate_job.get("steps") or []:
         name = step.get("name")
         if name not in STEP_KEYS:
@@ -1980,7 +1981,8 @@ if os.path.exists(workflow):
     # not a command in itself.
     ALLOWED_ASSIGN = ("attempt=1", "code=$?", "attempt=$((attempt + 1))",
                       'SEL="--all"', 'SEL="--base ${BASE}"')
-    SCRIPTS = ("scripts/ai/pr_gate.py", "scripts/ai/check_branch_scope.py")
+    SCRIPTS = ("scripts/ai/pr_gate.py", "scripts/ai/check_branch_scope.py",
+               "scripts/ai/check_commit_signatures.py")
     # `set` was in HARMLESS, which is the same mistake this round already fixed for `git` and
     # `python`: a builtin whose *arguments* decide what runs is not harmless. `set --` builds the
     # checker's argv, so appending `set -- --base HEAD --head HEAD --no-fetch` before the retry loop
@@ -2233,7 +2235,7 @@ if os.path.exists(workflow):
     # (−1 check) and joins this one (+1 check), so the total-count invariant sees no change while
     # `JOB_CONTROL` silently stops applying to the step that carries the retry loop. Two commits get
     # you there and the first is the one the rename failure message prescribes.
-    NAMED_SHELL_STEPS = ("Run the gate", "Branch scope")
+    NAMED_SHELL_STEPS = ("Run the gate", "Branch scope", "Commit signatures")
     others = [s for s in (gate_job.get("steps") or [])
               if "run" in s and s.get("name") not in NAMED_SHELL_STEPS]
     for step in others:
@@ -2548,6 +2550,40 @@ if os.path.exists(workflow):
               not foreign_commands(scope_step), foreign_commands(scope_step))
         check("the branch-scope step neither redirects nor substitutes",
               not rewrites(scope_step), rewrites(scope_step))
+    # Commit signatures (todo 264) has branch scope's exposure — an `if:`, an env block and a retry
+    # loop that reads `$?` — so the same properties are pinned here, minus the fork branch it does
+    # not have. Its control flow is pinned in JOB_CONTROL and its keys in STEP_KEYS.
+    SIGS_SCRIPT = "scripts/ai/check_commit_signatures.py"
+    SIGS_CMD = 'python scripts/ai/check_commit_signatures.py --pr "${PR}"'
+    found_sigs = steps_named(gate_job, SIGS_SCRIPT)
+    check("exactly one step checks commit signatures", len(found_sigs) == 1, len(found_sigs))
+    if len(found_sigs) == 1:
+        sig_step = found_sigs[0]
+        check("the signature step runs on pull requests, the only event with a PR number",
+              sig_step.get("if") == "github.event_name == 'pull_request'", sig_step.get("if"))
+        SIGS_ENV = {"PR": "${{ github.event.pull_request.number }}",
+                    "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"}
+        check("its PR number is the event's, per key (SIGS_ENV)",
+              (sig_step.get("env") or {}) == SIGS_ENV, sig_step.get("env"))
+        seq = shell_of(sig_step)
+        called = [i for i, ln in enumerate(seq) if foreground(ln, SIGS_SCRIPT)]
+        check("the signature checker is invoked as a bare command with the event's PR (SIGS_CMD)",
+              called and all(argv_in(invoking_segment(seq[i], SIGS_SCRIPT), (SIGS_CMD,))
+                             for i in called),
+              [invoking_segment(seq[i], SIGS_SCRIPT) for i in called] or seq)
+        captures = [j for j, ln in enumerate(seq) if ln == "code=$?"]
+        check("its real exit code is what the retry loop reads, captured once, right after it",
+              bool(called) and captures == [i + 1 for i in called],
+              f"captures at {captures}, invocations at {called}")
+        check("nothing in the signature step ends the shell before the checker runs",
+              not escapes_early(sig_step, after=SIGS_SCRIPT),
+              escapes_early(sig_step, after=SIGS_SCRIPT))
+        check("every segment of the signature step runs a command the step is meant to run",
+              not foreign_commands(sig_step), foreign_commands(sig_step))
+        check("the signature step neither redirects nor substitutes",
+              not rewrites(sig_step), rewrites(sig_step))
+    check("that pin rejects a hardcoded PR number",
+          not argv_in("python scripts/ai/check_commit_signatures.py --pr 1", (SIGS_CMD,)))
     # Where the flag appears, not merely that it appears in an executed line. Searching the whole
     # shell passed the mutation that removes --pr, because the fork branch *echoes* the words
     # "needs --pr" while explaining its absence. Third instance in this round of the same shape:
@@ -3240,7 +3276,8 @@ if os.path.exists(workflow):
     # job is whitelisted whole: which steps exist, which actions they may use, and what their shell may
     # say. Four of these five shapes survived the round-8 suite.
     JOB_STEPS = ["Checkout repository", "Set up Python", "Set up Node", "Resolve the base ref",
-                 "Install only what the selection needs", "Run the gate", "Branch scope"]
+                 "Install only what the selection needs", "Run the gate", "Branch scope",
+                 "Commit signatures"]
     # setup-node installs a runtime on the runner and touches no file in the checkout; its one input
     # is pinned below to `.nvmrc`, so it cannot be pointed at another Node line.
     JOB_USES = {"Checkout repository": "actions/checkout", "Set up Python": "actions/setup-python",
@@ -3649,7 +3686,8 @@ if os.path.exists(workflow):
            if "env" in s and s.get("name") in JOB_ENV} == JOB_ENV,
           {s.get("name"): s.get("env") for s in job_steps if "env" in s})
     check("with no other step carrying an env block this rule would not read",
-          {s.get("name") for s in job_steps if "env" in s} == set(JOB_ENV) | {"Branch scope"},
+          {s.get("name") for s in job_steps if "env" in s}
+          == set(JOB_ENV) | {"Branch scope", "Commit signatures"},
           # `or "<unnamed>"` for the same reason as the other four sites: an unnamed step carrying an
           # `env:` block puts None in this set, and `sorted()` cannot order it against str — so the
           # rule that exists to notice an unpinned env would crash instead of reporting it.
@@ -3910,6 +3948,9 @@ if os.path.exists(workflow):
         "Branch scope": ['if [ "${CROSS}" = "true" ]; then', "else", "fi", "while :; do",
                          'if [ "$code" -ne N ]; then exit "$code"; fi',
                          'if [ "$attempt" -ge N ]; then', "fi", "done"],
+        # The same retry loop without the fork branch: the API serves a fork PR's commits directly.
+        "Commit signatures": ["while :; do", 'if [ "$code" -ne N ]; then exit "$code"; fi',
+                              'if [ "$attempt" -ge N ]; then', "fi", "done"],
     }
 
     def control_flow(step):
@@ -5255,7 +5296,9 @@ VERDICT_REGIONS = {
     # loop and every return are untouched; CI installs the selection's deps, so it never re-runs.
     # Repinned when the loop began clearing, and main() printing, run()'s non-failing config notes.
     # The bookings and every return are untouched.
-    "the booking loop and main()'s return": ("1223a68cd50e", "which verdicts reach the exit code"),
+    # Repinned for todo 264: one unconditional print after the summary, naming the two per-PR checks
+    # that run only in CI. Display only; the bookings and every return are untouched.
+    "the booking loop and main()'s return": ("a5c6e19360ac", "which verdicts reach the exit code"),
 }
 observed = {
     "run()": fingerprint(body_of(gate_src, "def run(", "the command runner")),
@@ -6220,7 +6263,7 @@ if FAILED:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 889
+EXPECTED = 901
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

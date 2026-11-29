@@ -298,6 +298,38 @@ silently each fail the suite.
 **Used by:** `AGENTS.md` §"Merges and unintended diffs",
 `.cursor/skills/audit-review/SKILL.md` §"Step −1"
 
+### `check_commit_signatures.py`
+
+Fails a pull request that contains a commit GitHub does not mark **Verified**. Anyone
+may push unsigned commits to a work branch; a PR must contain only verified commits
+before it lands (todo 264). The ruleset's signature rule covers only `main`,
+`preview/*` and `release/*`, so this is what flags an unsigned commit on a PR branch.
+
+```bash
+python scripts/ai/check_commit_signatures.py --pr 547                          # repo from $GITHUB_REPOSITORY or the checkout
+python scripts/ai/check_commit_signatures.py --pr 547 --repo bgaldino/rlm-base-dev
+```
+
+GitHub's verdict is the source of truth: `commit.verification.verified` and `.reason`
+from `GET /repos/{owner}/{repo}/pulls/{n}/commits`. It never verifies locally, because a
+local `git verify-commit` cannot judge other contributors' keys. A failure lists each
+unverified commit's SHA, author and reason, then the fix: set up signing, and re-sign
+the PR's commits in place with CONTRIBUTING.md's recipe.
+
+That endpoint lists at most 250 commits. Above that, or when the commits listed do not
+add up to the PR's commit count, the check exits 2 rather than pass on a partial list.
+Exit 0 all verified, 1 at least one unverified, 2 usage or tool error, the same contract
+as `check_branch_scope.py`.
+
+It runs in CI only, as the `Commit signatures` step of `Mechanical checks`, on
+`pull_request` events. The local gate does not run it: it needs a PR number and the
+GitHub API. It judges only commits GitHub already has, so run it by hand *after* pushing.
+
+Verified by `tests/test_commit_signatures.py` (fixture API responses and a stub `gh`,
+no network), part of `stdlib_offline_suites`.
+
+**Used by:** `.github/workflows/pr-checks.yml` (step `Commit signatures`)
+
 ### `audit_data_plans.py` (in `scripts/`)
 
 The release audit for the SFDMU plans (todo 321): every tracked plan's written declarations
@@ -560,14 +592,15 @@ local branches. `None` is never mistaken for an empty answer. A **timeout** deli
 stays a check failure: a check that hangs is a property of the change under test, unlike an
 interpreter that will not start.
 
-What it deliberately does not cover: `check_branch_scope.py --pr <n>` itself. The matrix runs
-that checker's *tests*, which is a path-selectable thing, but the per-PR branch verification
-takes a PR number and talks to GitHub, so it belongs in the workflow (which has
-`github.event.pull_request.number`) rather than in a local, hermetic gate.
+What it deliberately does not cover: `check_branch_scope.py --pr <n>` and
+`check_commit_signatures.py --pr <n>` themselves. The matrix runs those checkers' *tests*, which
+is a path-selectable thing, but each per-PR verdict takes a PR number and talks to GitHub, so it
+belongs in the workflow (which has `github.event.pull_request.number`) rather than in a local,
+hermetic gate. A local run prints a line saying so.
 
 That workflow is `.github/workflows/pr-checks.yml`, and it runs on every pull request: it asks
 `--requirements` what the selection needs, installs exactly that, runs the gate, then runs the
-per-PR branch scope. `Mechanical checks` **is** a required status check, on `main`, `preview/*` and `release/*`, pinned to the GitHub Actions app so no other actor can report a same-named check to
+per-PR branch scope and the commit-signature check. `Mechanical checks` **is** a required status check, on `main`, `preview/*` and `release/*`, pinned to the GitHub Actions app so no other actor can report a same-named check to
 satisfy it. That was a separate act from writing the workflow — repository settings, not a file here —
 and until it happened every guard below was advice.
 
@@ -607,7 +640,8 @@ trusting a green:
   `setup-python` legitimately prepends to `PATH`, which is the same class the `$GITHUB_PATH` rule
   forbids in a `run:` line — permitted only because it arrives through `uses:`.
 * **`merge_group` runs are not equivalent to a PR run.** A merge-queue run has no base ref, so it
-  selects `--all` and skips the branch-scope step: FOREIGN/STACKED do not run there. It is wired
+  selects `--all` and skips the branch-scope and commit-signature steps: FOREIGN/STACKED and
+  unverified commits are not checked there. It is wired
   anyway because a required check that never runs in a merge queue deadlocks the queue, and the
   triggers are now whitelisted (`pull_request` and `merge_group`, nothing else) by a check.
 * **`workflow_dispatch` was removed, and the reason generalises.** A manual run publishes a check
@@ -615,8 +649,9 @@ trusting a green:
   dispatch on a PR's head SHA does not sit beside the PR's verdict, it *replaces* it. Anyone with
   write access could publish that check with no commit and no review. It could not turn a *failing*
   gate green — a dispatch selects `--all`, a superset of any `--base` selection, so whatever failed
-  fails again — but it skips the branch-scope step, which is gated on `pull_request`, so a FOREIGN or
-  STACKED finding or a persistent tool error there is cleared by one button. Convenience for
+  fails again — but it skips the branch-scope and commit-signature steps, which are gated on
+  `pull_request`, so a FOREIGN or STACKED finding, an unverified commit, or a persistent tool error
+  there is cleared by one button. Convenience for
   re-running a check does not buy that. The same argument rules out `push` and any other event that can carry a
   PR head SHA, which is why the trigger list is a whitelist rather than a blacklist.
 
@@ -653,7 +688,7 @@ The three always-run checks added since: `private_refs` (one `git grep` of the p
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10), and
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24).
 
-Verified by `tests/test_pr_gate.py` (889 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (901 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
