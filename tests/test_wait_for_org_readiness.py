@@ -16,6 +16,9 @@ started have both finished. What matters:
   waited on, and so is a rebuild that shows up after an earlier build read done;
 - a refresh counts as running unless its status is a finished one, so the sObject's
   "In Progress" (with a space) and any unknown status keep the wait going;
+- with the time rebuild_search_index requested a build (saved in the org config), only builds
+  finished after it count: on a rerun an earlier COMPLETED build does not pass the wait and an
+  earlier FAILED one does not fail it; with no request time recorded nothing changes;
 - a missing index build fails after a short grace; tables still pending with no refresh
   running fail once nothing has changed for their own grace (any change in what is
   pending, or a check that hit a connection error, restarts it);
@@ -380,6 +383,49 @@ class SearchIndexState(unittest.TestCase):
             mod.search_index_state(snapshots(log("COMPLETED", "2026-10-27T22:18:30.000Z")), "not a date")
 
 
+class SearchIndexStateSinceTheRequest(unittest.TestCase):
+    """A rerun against a built org (todo 545): only builds finished after the request count."""
+
+    REQUESTED = "2026-10-28T10:00:00.000Z"
+
+    def state(self, *logs, requested_at=REQUESTED):
+        return mod.search_index_state(snapshots(*logs), ORG_CREATED, requested_at)
+
+    def test_an_earlier_completed_build_does_not_pass_the_wait(self):
+        state, detail = self.state(log("COMPLETED", "2026-10-27T22:18:30.000Z"))
+        self.assertEqual(state, mod.WAITING)
+        self.assertTrue(detail.startswith("No index build"), detail)
+        self.assertIn(self.REQUESTED, detail)
+
+    def test_an_earlier_failed_build_does_not_fail_the_wait(self):
+        state, _ = self.state(log("COMPLETED", "2026-10-20T10:00:00.000Z"),
+                              log("FAILED", "2026-10-27T22:18:30.000Z", message="Catalog unavailable"))
+        self.assertEqual(state, mod.WAITING)
+
+    def test_a_build_finished_after_the_request_decides(self):
+        earlier = log("COMPLETED", "2026-10-27T22:18:30.000Z")
+        self.assertEqual(self.state(earlier, log("COMPLETED", "2026-10-28T10:03:00.000Z"))[0], mod.DONE)
+        state, detail = self.state(earlier, log("FAILED", "2026-10-28T10:03:00.000Z", message="Catalog unavailable"))
+        self.assertEqual(state, mod.FAILED)
+        self.assertIn("Catalog unavailable", detail)
+        self.assertEqual(self.state(earlier, log("IN_PROGRESS", None))[0], mod.WAITING)
+
+    def test_no_request_time_keeps_the_org_creation_cutoff(self):
+        earlier = log("COMPLETED", "2026-10-27T22:18:30.000Z")
+        for requested_at in (None, "", "not a date"):
+            with self.subTest(requested_at=requested_at):
+                self.assertEqual(self.state(earlier, requested_at=requested_at)[0], mod.DONE)
+
+    def test_a_request_time_before_the_org_was_created_is_ignored(self):
+        # The org config can outlive a scratch org recreated under the same alias.
+        inherited = log("COMPLETED", "2026-09-01T10:00:00.000Z")
+        state, detail = self.state(inherited, requested_at="2026-08-01T10:00:00.000Z")
+        self.assertEqual(state, mod.WAITING)
+        self.assertIn("the org was created", detail)
+        self.assertEqual(self.state(log("COMPLETED", "2026-10-27T22:18:30.000Z"),
+                                    requested_at="2026-08-01T10:00:00.000Z")[0], mod.DONE)
+
+
 class OptionSeconds(unittest.TestCase):
 
     def test_blank_is_the_default_and_numbers_parse(self):
@@ -423,10 +469,10 @@ BUILT = snapshots(log("COMPLETED", "2026-10-27T22:18:30.000Z"))
 class Polling(unittest.TestCase):
     """_run_task against canned responses, with sleep and the clock stubbed."""
 
-    def run_task(self, dt_results, index_results, project=None, **options):
+    def run_task(self, dt_results, index_results, project=None, org_config=None, **options):
         task = object.__new__(mod.WaitForOrgReadiness)
         task.options = options
-        task.org_config = types.SimpleNamespace(instance_url="https://x.example", access_token="t")
+        task.org_config = org_config or types.SimpleNamespace(instance_url="https://x.example", access_token="t")
         task.project_config = project or project_refreshing("Price Book Entries", "Asset Rate")
         task.logger = unittest.mock.Mock()
         self.logger = task.logger
@@ -477,6 +523,31 @@ class Polling(unittest.TestCase):
                                       [earlier, rebuilding, rebuilding, rebuilt])
         self.assertIn("elapsed_seconds", result)
         self.assertEqual(sum(u.endswith("snapshots") for u in calls), 4)
+
+    def test_with_the_request_time_saved_an_earlier_build_waits_for_the_new_one(self):
+        # The rerun race (todo 545): the first polls see only the earlier build, the rebuild shows late.
+        earlier = log("COMPLETED", "2026-10-20T10:00:00.000Z")
+        org = types.SimpleNamespace(instance_url="https://x.example", access_token="t",
+                                    config={mod.REQUESTED_AT_KEY: "2026-10-28T10:00:00.000Z"})
+        result, calls = self.run_task(
+            [DONE_TABLES] * 4,
+            [snapshots(earlier), snapshots(earlier), snapshots(earlier, log("IN_PROGRESS", None)),
+             snapshots(earlier, log("COMPLETED", "2026-10-28T10:03:00.000Z"))], org_config=org)
+        self.assertIn("elapsed_seconds", result)
+        self.assertEqual(sum(u.endswith("snapshots") for u in calls), 4)
+        self.assertTrue(any("2026-10-28T10:00:00.000Z" in str(c) for c in self.logger.info.call_args_list))
+        # Without it, the earlier build passes at the first poll, as before.
+        result, calls = self.run_task([DONE_TABLES] * 4, [snapshots(earlier)])
+        self.assertEqual(sum(u.endswith("snapshots") for u in calls), 1)
+
+    def test_with_the_request_time_saved_an_earlier_failure_does_not_fail_the_wait(self):
+        failed = log("FAILED", "2026-10-20T10:00:00.000Z", message="Catalog unavailable")
+        org = types.SimpleNamespace(instance_url="https://x.example", access_token="t",
+                                    config={mod.REQUESTED_AT_KEY: "2026-10-28T10:00:00.000Z"})
+        result, _ = self.run_task([DONE_TABLES] * 3,
+                                  [snapshots(failed), snapshots(failed, log("COMPLETED", "2026-10-28T10:03:00.000Z"))],
+                                  org_config=org)
+        self.assertIn("elapsed_seconds", result)
 
     def test_a_rebuild_that_fails_after_an_earlier_build_read_done_fails(self):
         earlier = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
