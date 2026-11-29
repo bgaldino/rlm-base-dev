@@ -91,14 +91,23 @@ check("the failure names the offending SHA", "615d93010000" in out, out)
 check("and its author, by name and login", "Tony Example (tonyexample)" in out, out)
 check("and GitHub's reason", "reason: unsigned" in out, out)
 check("and says how to re-sign, against the PR's base",
-      "git merge-base HEAD origin/main" in out and "commit --amend --no-edit --no-verify -S" in out
-      and "gpg.format ssh" in out, out)
+      "base=main\n" in out and 'git merge-base HEAD "upstream/$base"' in out
+      and "commit --amend --no-edit --no-verify -S" in out and "gpg.format ssh" in out, out)
+# CONTRIBUTING.md is the source of the re-sign commands; printing a different form is how the
+# fork case went wrong once (a push aimed at `upstream`).
+contributing = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+resign = [ln.strip() for ln in sigs.REMEDY.splitlines()
+          if ln.strip().startswith(("git fetch", "git rebase", "git push"))]
+check("the printed re-sign commands are CONTRIBUTING.md's, line for line",
+      len(resign) == 3 and all(ln in contributing for ln in resign), resign)
+check("and the push goes to origin, the contributor's own remote",
+      "git push --force-with-lease origin HEAD" in resign, resign)
 check("and does not list the verified commit", "a" * 12 not in out, out)
 
 code, out, _ = run(api([commit("c" * 40, verified=False, reason="unknown_key")], base="preview/266"))
 check("a signed commit GitHub cannot verify is a finding too", code == 1, out)
 check("with the hint for its reason", "signing key" in out and "unknown_key" in out, out)
-check("and the remedy names the PR's own base", "origin/preview/266" in out, out)
+check("and the remedy names the PR's own base", "base=preview/266\n" in out, out)
 
 missing = commit("d" * 40)
 del missing["commit"]["verification"]

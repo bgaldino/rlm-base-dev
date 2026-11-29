@@ -5298,7 +5298,7 @@ VERDICT_REGIONS = {
     # The bookings and every return are untouched.
     # Repinned for todo 264: one unconditional print after the summary, naming the two per-PR checks
     # that run only in CI. Display only; the bookings and every return are untouched.
-    "the booking loop and main()'s return": ("15160720341a", "which verdicts reach the exit code"),
+    "the booking loop and main()'s return": ("f5b80af63832", "which verdicts reach the exit code"),
 }
 observed = {
     "run()": fingerprint(body_of(gate_src, "def run(", "the command runner")),

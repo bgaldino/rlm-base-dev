@@ -770,6 +770,9 @@ CHECKS = [
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
+                  # tests/test_commit_signatures.py asserts the re-sign commands it prints are
+                  # CONTRIBUTING.md's, so an edit to that recipe must run it.
+                  "CONTRIBUTING.md",
                   # Loaded by path (spec loader) from tests/test_robot_salesforce_api_auth.py,
                   # so the import-coverage rule cannot see it; named here so an edit to the
                   # library runs its auth suite. tests/test_validate_setup_chrome.py loads the
@@ -1760,8 +1763,10 @@ def main(reexec=False):
     # Two verdicts live only in pr-checks.yml, as steps of their own: each needs a PR number and the
     # GitHub API. Said on every run, so a local green is not read as covering them.
     print("Not run here: branch scope and commit signatures need a PR number, so CI runs them as "
-          "their own steps. Before pushing: python scripts/ai/check_branch_scope.py --pr <n> and "
-          "python scripts/ai/check_commit_signatures.py --pr <n>.")
+          "their own steps. Before pushing: python scripts/ai/check_branch_scope.py --pr <n>. "
+          "Signatures are GitHub's verdict on pushed commits, so after pushing: "
+          "python scripts/ai/check_commit_signatures.py --pr <n>; before, "
+          "git log --format='%h %G?' <base>..HEAD flags unsigned commits locally (N).")
 
     # Before `failures`, and deliberately: a run with both a real failure and a check that could not
     # run is not a clean verdict on the change, so the tool error is the honest answer. Reporting exit 1

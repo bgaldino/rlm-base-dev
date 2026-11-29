@@ -323,7 +323,10 @@ as `check_branch_scope.py`.
 
 It runs in CI only, as the `Commit signatures` step of `Mechanical checks`, on
 `pull_request` events. The local gate does not run it: it needs a PR number and the
-GitHub API. Run it by hand before pushing if you want the answer early.
+GitHub API. It judges only commits GitHub already has, so run it by hand *after* pushing.
+Before pushing, `git log --format='%h %G?' <base>..HEAD` shows any unsigned commit as
+`N`; GitHub's verdict is still the final word, since it checks the key against the
+committer's account.
 
 Verified by `tests/test_commit_signatures.py` (fixture API responses and a stub `gh`,
 no network), part of `stdlib_offline_suites`.

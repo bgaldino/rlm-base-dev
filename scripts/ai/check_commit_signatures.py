@@ -47,8 +47,10 @@ REASON_HINTS = {
     "expired_key": "the signing key has expired",
 }
 
-# The re-sign recipe is CONTRIBUTING.md's ("Sign your commits"): in place from the merge base, so
-# the branch does not move onto a newer base and pick up the base's commits.
+# The re-sign commands are CONTRIBUTING.md's ("Sign your commits"), verbatim, with `base` filled in:
+# in place from the merge base, so the branch does not move onto a newer base and pick up its
+# commits. They assume the fork layout (`upstream` is this repository, `origin` your fork); the
+# note says which two lines change without a fork, and the push line is the same either way.
 REMEDY = """\
 How to fix: every commit in a pull request must show Verified on GitHub.
   1. Set up commit signing once, as CONTRIBUTING.md -> "Sign your commits" describes: a key
@@ -56,12 +58,14 @@ How to fix: every commit in a pull request must show Verified on GitHub.
        git config --global gpg.format ssh
        git config --global user.signingkey ~/.ssh/id_ed25519.pub
        git config --global commit.gpgsign true
-  2. Re-sign this PR's commits in place and push the work branch (force-pushing it is allowed).
-     Use `upstream` for `origin` if you work from a fork:
-       git fetch origin
-       git rebase --exec 'git commit --amend --no-edit --no-verify -S' "$(git merge-base HEAD origin/{base})"
+  2. Re-sign this PR's commits in place and push your branch (force-pushing a work branch is
+     allowed). Each commit keeps its author and is signed by you as its committer:
+       base={base}
+       git fetch upstream
+       git rebase --exec 'git commit --amend --no-edit --no-verify -S' "$(git merge-base HEAD "upstream/$base")"
        git push --force-with-lease origin HEAD
-     Each commit keeps its author and is signed by you as its committer."""
+     No fork (you push branches to this repository itself)? Read `origin` for `upstream` on the
+     fetch and rebase lines only; the push line stays as it is."""
 
 
 class ToolError(Exception):
