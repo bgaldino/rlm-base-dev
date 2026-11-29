@@ -438,7 +438,7 @@ An Override row set the line's net to the row's value: a matrix row (a zone + SK
 adjustment type `Override` and value 27,000 priced a line
 whose list is 30,000 at 27,000, headless and on a saved quote (Place, `pricingPref` System, procedure set in Revenue
 Settings), beside a Percentage row in the same table that took
-its 10% off [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table]. The line carried no earlier
+its 10% off (one matching row, Output Resolution off; under STACK an Override row errors, see [price-adjustment-matrix.md](./price-adjustment-matrix.md#rules-and-limits)) [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table]. The line carried no earlier
 discount, so whether an Override replaces one was not measured; it likely does [inferred]. Use
 Percentage rows for a discount off a negotiated net. [Open: price a line that carries a manual discount through an
 Override row and read whether the discount survives]
