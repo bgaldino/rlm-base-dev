@@ -2,10 +2,12 @@
 
 > Sub-file of `.cursor/skills/ramped-quotes/SKILL.md`. Measured 2026-11-05/06 on one 264 scratch org
 > (Enterprise, API 68.0), **Quote** output; sections and bullets dated 2026-11-11 come from fresh 264 `ent-sb0`
-> scratch orgs. Rows say whether the bundle was built by API or in the quote UI;
-> the two paths gave different amend results (see the matrix). "API-built" means the bundle was added with
+> scratch orgs. Rows say whether the bundle was built by API or in the quote UI (the quote UI-built rows of the amend
+> matrix are ramp-stamped bundles); the two paths gave different amend results (see the matrix). Unstamped quote UI-built
+> bundles amended per segment instead; see [`../product-catalog-modeling/selling-models-and-lifecycle.md`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root). "API-built" means the bundle was added with
 > `AddProducts` into already-ramped segments; the EditGroup-then-clone shape is covered separately below. Treat
 > each row as a measurement, not a root cause. Re-verify on the target org.
+> Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
 
 ## Limiting a one-time child to segment 1
 
@@ -17,8 +19,9 @@ A group-ramped term bundle (root + term child + one-time child). Add the bundle 
   child gets neither** when added with `AddProducts` into already-ramped segments, so no contiguity check applied to it in
   the test, and a segment 2-only delete of it was accepted. (Lines present before EditGroup and then cloned were stamped,
   one-time child included; see [Cloning a segment that holds a bundle](#cloning-a-segment-that-holds-a-bundle). Amend and cancel on that shape were not measured.)
-  Built in the quote UI (Browse Catalogs, *Current and Subsequent Segments*), a one-time child of a term bundle **is**
-  stamped. An API delete of only the segment 2 line of such a stamped child was refused ("You can't delete ramped line items
+  Built in the quote UI (Browse Catalogs, *Current and Subsequent Segments*), whether a term bundle's one-time child was stamped depended on the bundle's shape: some were, some were not,
+  see
+  [ui-group-ramp.md step 4](ui-group-ramp.md#steps). An API delete of only the segment 2 line of a stamped one-time child was refused ("You can't delete ramped line items
   selectively. Include all related ramped line items from subsequent group ramp segments and try again.").
 - In the quote UI the same result is reachable for an **optional** child: open the bundle's configurator in segment 2, untick the
   child, save. The dialog says "Configuration changes will apply to current and all future segments", and the child stayed
@@ -71,18 +74,25 @@ was written (checked on one org). The 0 minimums raised no group-range warning (
 
 ## What a UI-built bundle ramp carries
 
-Measured 2026-11-11 on fresh 264 `ent-sb0` scratch orgs (two orgs; not reproduced on 2026-11-29, see the note below): a configurable bundle with Term Annual, Evergreen
+Measured 2026-11-11 on fresh 264 `ent-sb0` scratch orgs (two orgs; a 2026-11-29 run with a different, shipped model-referenced bundle (`QB-COMPLETE`) settles it only in part, see the note below): a configurable bundle with Term Annual, Evergreen
 and One-Time children, CML rules on, added with Browse Catalogs → *Current and Subsequent Segments* on a
 three-segment Annual ramp.
 
-- **Every child lands in every segment, with ramp identity (this org's bundle; bundles with no constraint model landed unstamped [Measured: 2026-11-29, 264, fresh scratch, one org], below).** One-Time and Evergreen children too: each segment
+- **Every child lands in every segment, with ramp identity (this org's bundle; whether a bundle is stamped depends on its shape, see [ui-group-ramp.md step 4](ui-group-ramp.md#steps)).** One-Time and Evergreen children too: each segment
   held the same set of products, every line with a `RampIdentifier` (a split, below, adds extra instances).
 - **An Evergreen child is one period per segment** (`PricingTermCount` 1 on each segment's line).
 - **A One-Time child is quoted once per segment.** Each segment's line is a separate quote line, so the platform
   quote total counts the child N times. A contract value that should count it once must be computed per segment (or the child kept out of later
   segments: rules re-add an unticked rule-sized child, but a root answer can zero it; see [Limiting a one-time child to segment 1](#limiting-a-one-time-child-to-segment-1)).
 - **`IsPrimarySegment` was false on every segment** (read on one of the orgs), so it can't single out segment 1; order segments by `StartDate`.
-- **Not reproduced 2026-11-29** (264, fresh scratch, one org): bundles with no constraint model (a One-Time root, an Evergreen root, a nested bundle, Term roots with One-Time or Evergreen children), added the same way, put root and children in every segment but with no `RampIdentifier` or `SegmentIdentifier` on any line; see [`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root). The difference (CML model, rules on) was not isolated [Measured: 2026-11-29, 264, fresh scratch] [Open: rebuild the 2026-11-11 shape and read the identifiers].
+- **Partly reproduced 2026-11-29 with a different, shipped model-referenced bundle.** The 2026-11-11 bundle itself
+  was not rebuilt. `QB-COMPLETE`, which an active constraint model references (rules on; Term Annual root, an
+  editable One-Time default child, no Evergreen child), added the same way, had every line stamped in every segment,
+  the One-Time child included. A Term root no model references, with a Term and a One-Time child whose quantities are
+  editable, was stamped too, so a bundle can be stamped without a model [Measured: 2026-11-29, 264, second fresh
+  scratch]. An Evergreen child was in none of the bundles stamped on 2026-11-29. Whether a bundle is stamped depends on its shape; the
+  shapes measured, stamped and unstamped, and what they do and don't settle are in
+  [ui-group-ramp.md step 4](ui-group-ramp.md#steps).
 - **The segment's uplift reaches these children too**; see
   [ui-group-ramp.md → What the segment uplift reaches](ui-group-ramp.md#what-the-segment-uplift-reaches).
 
@@ -130,9 +140,10 @@ and were measured on bundles added with `AddProducts`, not on this clone-built s
 
 | Line | Result |
 |---|---|
-| Ramped bundle, term child | 1 Asset with N AssetStatePeriods |
+| Ramped bundle (API-built or ramp-stamped), term child | 1 Asset with N AssetStatePeriods |
 | One-time child in N segments, API-built | N separate Assets (1 ASP each, no end date) + N AssetRelationships |
-| One-time child in all 3 segments, quote UI-built | 1 Asset with 3 AssetStatePeriods (quantity 1, 2, 3; the last has no end date) |
+| One-time child in all 3 segments, quote UI-built, ramp-stamped | 1 Asset with 3 AssetStatePeriods (quantity 1, 2, 3; the last has no end date) |
+| Quote UI-built, unstamped, ordered shapes only (the first 2026-11-29 org's Term, One-Time, Evergreen and nested roots; the second org's One-Time and Evergreen roots; other shapes in [ui-group-ramp.md step 4](ui-group-ramp.md#steps) were not ordered) | One Asset per line per segment, one ASP each; One-Time and Evergreen ones open-ended ([`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)) [Measured: 2026-11-29, 264, fresh scratch and second fresh scratch] |
 | One-time child in segment 1 only (either path) | 1 Asset, 1 ASP, no end date |
 | Evergreen child in N segments, API-built | N separate Assets, no end date (ASP and relationship counts not checked) |
 
@@ -151,17 +162,17 @@ shorthand for this failure. Cancel (Connect) failed the same way on the API-buil
 | Plain bundle (regular group) + one-time child | works |
 | Group ramp, term child only | works (+1, -1 per segment, cancel) |
 | Group ramp + standalone one-time line (not a bundle child) | works |
-| Group ramp + one-time bundle child, **quote UI-built**, child in segment 1 only (optional child unticked in segment 2) | **works** (amend ordered and activated: bundle chain quantity 1, 2, 1, 1) |
+| Group ramp + one-time bundle child, **quote UI-built, ramp-stamped**, child in segment 1 only (optional child unticked in segment 2) | **works** (amend ordered and activated: bundle chain quantity 1, 2, 1, 1) |
 | Group ramp + one-time bundle child, **API-built**: segment 1 only (child deleted from segments 2-3 at quote time; cancel also 500), all segments, QSM Proportional | **500** |
 | Group ramp + one-time bundle child in all segments, **API-built**, after deleting the child's segment 2-3 ASPs, AssetRelationships and Assets | **500** |
 | Group ramp + evergreen bundle child, **API-built** (amend only) | **500** |
 | Group ramp + one-time bundle child in all segments, **API-built**, after deleting ALL of the child's ASPs, then AssetRelationships, then Assets (evergreen not tried) | works (amend, cancel, ramped renewal) |
-| Group ramp + one-time bundle child in all segments, **quote UI-built**, after deleting only the child's segment 2-3 ASPs | amend inside period 1 fails with a 400 ("Specify Term-Defined as the Product Selling Model on the initial sale asset action source"); amend dated after period 1 and cancel work at quote level |
-| Same UI-built shape, after also deleting the child's remaining ASP, AssetRelationship and Asset | works (amend ordered and activated), but no one-time Asset remains and the order no longer matches |
+| Group ramp + one-time bundle child in all segments, **quote UI-built, ramp-stamped**, after deleting only the child's segment 2-3 ASPs | amend inside period 1 fails with a 400 ("Specify Term-Defined as the Product Selling Model on the initial sale asset action source"); amend dated after period 1 and cancel work at quote level |
+| Same UI-built, ramp-stamped shape, after also deleting the child's remaining ASP, AssetRelationship and Asset | works (amend ordered and activated), but no one-time Asset remains and the order no longer matches |
 
-- The same segment 1-only shape amended when built in the quote UI and failed when built by API. The cause of the difference is
+- The same segment 1-only shape amended when built in the quote UI (ramp-stamped) and failed when built by API. The cause of the difference is
   not established.
-- A UI-built group ramp bundle whose one-time child sat in all 3 segments amended too at quote level (the control was built in
+- A UI-built, ramp-stamped group ramp bundle whose one-time child sat in all 3 segments amended too at quote level (the control was built in
   the UI with a 100% segment 2-3 discount applied by API, amended at both 2027-06-01 and 2028-06-01). Cancel succeeded at
   quote level on UI-built quotes (not ordered).
 - Cause unconfirmed. The error's reference map shows a `NonrampedGroup`, which suggests the amendment builds the child in a
@@ -185,10 +196,20 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 
 ## Renewal
 
-- A plain Connect `renew` of a bundle with a one-time child worked (API-built; evergreen child and UI-built renewal not tested).
+- A plain Connect `renew` of a bundle with a one-time child worked (API-built; evergreen child not tested this way). Early renewals of UI-built One-Time and Evergreen root bundles are in the bullet on unstamped root ramps below; other UI-built renewals were not tested.
 - **Early ramped renewal** needs a start date inside the asset lifecycle, and the platform rejects it for a group-ramped bundle
   containing evergreen or one-time products ("You can't do an early renewal of a group ramped bundle containing evergreen or
-  one-time products..."). A plain renew of a ramped asset early is refused; the platform message points to turning on "Create a Ramp Schedule" when setting the renewal terms.
+  one-time products..."). A plain renew of a ramped (ramp-stamped) asset early is refused (unstamped root ramps, below, are not); the platform message points to turning on "Create a Ramp Schedule" when setting the renewal terms.
+- **Unstamped One-Time and Evergreen root ramps** (built in the quote UI, where each segment became its own assets):
+  a ramped early renewal (`initiateRenewal` with `rampOptionsDetails` Yearly, 24 months, starting inside segment 1)
+  of segment 1's root was refused with the same "group ramped bundle containing evergreen or one-time products"
+  message, though no line carried ramp identity. A plain early renewal of that root from the same date went through
+  (renewal quote created, not ordered): the root and its One-Time and Evergreen children came in as No Change at
+  quantity 0, and the Term child renewed for a year from the renewal start. A ramped renewal of all three segments'
+  roots together was refused: "We couldn't renew the asset. Select a renewal term start date that's on or after the
+  Lifecycle Start Date.", and the refusal listed the later segments' assets [Measured: 2026-11-29, 264, second fresh
+  scratch]. Every child of these roots had a non-editable quantity (stored Proportional) [Measured: 2026-11-29, 264,
+  second fresh scratch].
 - `rampOptionsDetails {segmentType, durationInMonths}`: `durationInMonths` is the **total** ramp duration (12 gave one
   segment on a 24-month span; use 24 for two yearly segments).
 - Dates for `initiateRenewal` use `yyyy-MM-dd'T'HH:mm:ss` (a bare date is `INVALID_DATE_FORMAT`).
@@ -211,7 +232,7 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 
 ## `Product2.CanRamp`
 
-Line-ramp flag; group ramps need none to build. Through the Browse Catalogs dialog, bundles (which cannot carry it) landed unstamped and a simple `CanRamp` true term product was stamped [Measured: 2026-11-29, 264, fresh scratch]; an earlier run stamped a `CanRamp` false term product [Measured: 2026-11-05/06, 264, scratch]. [Open: whether the flag decides stamping; see `ui-group-ramp.md` step 4] On the test org it describes as `createable=false, updateable=false` and direct
+Line-ramp flag; group ramps need none to build, and it does not decide stamping through the Browse Catalogs dialog: simple Term Annual products with `CanRamp` false were stamped there (Annual segments) like a `CanRamp` true one [Measured: 2026-11-29, 264, second fresh scratch], as in an earlier run [Measured: 2026-11-05/06, 264, scratch]. Whether a bundle is stamped depends on its shape, see [ui-group-ramp.md step 4](ui-group-ramp.md#steps). On the 2026-11-05/06 org it describes as `createable=false, updateable=false` and direct
 writes were refused through REST, `sf data update record`, Bulk API and Apex, so a line-ramped bundle's amend could not be
 tested by flipping it. The four QB simple products that carry it true came from the qb-pcm plan (its Product2 CSV has a
 `CanRamp` column); how that load sets it was not re-verified. It follows `ProductRampSegment` rows: inserting one set it true on a simple Term Annual product, and the platform refused a segment on a bundle or a One-Time or Evergreen product [Measured: 2026-11-29, 264, fresh scratch].
@@ -219,7 +240,7 @@ tested by flipping it. The four QB simple products that carry it true came from 
 ## Runbook: group-ramped bundle with a one-time or evergreen child
 
 [Measured: 264, scratch, one org; date not recorded] API build path, plus amend and cancel on quote UI-built bundles. Run it on a disposable org. Check each response body, not the status.
-This runbook builds the API (unstamped) shape. Steps 4, 6, 7 and 9 differ on a quote UI-built bundle (see "Limiting a one-time child to segment 1", the matrix and Assetization shape); renewal of a UI-built bundle was not measured.
+This runbook builds the API shape (root and term child stamped, the one-time or evergreen child not); some quote UI-built shapes leave every line unstamped instead and amend per segment (step 6; [ui-group-ramp.md step 4](ui-group-ramp.md#steps)). Steps 4, 6, 7 and 9 differ on a quote UI-built bundle (see "Limiting a one-time child to segment 1", the matrix and Assetization shape); early-renewal quotes of the UI-built One-Time and Evergreen root shapes were measured (see [Renewal](#renewal)); other renewals of UI-built bundles, and ordering any of those renewals, were not.
 
 1. **Create the quote and an empty first-year group.** `placeSalesTransaction` create: Quote with `CurrencyIsoCode` set
    to the account currency, plus one empty `QuoteLineGroup`. Poll `Quote.CalculationStatus` to settled.
@@ -245,8 +266,10 @@ This runbook builds the API (unstamped) shape. Steps 4, 6, 7 and 9 differ on a q
    - Amend (API-built): if the child was left in every segment, pick a date on or after the last segment's one-time Asset start.
      Earlier dates fail with a 400 date-window error, which is not the persist failure in step 7. (Inferred for cancel;
      not measured.)
-   - Amend (UI-built): the child is one Asset from segment 1. An amend inside period 1 succeeded at quote level with the
+   - Amend (UI-built, ramp-stamped): the child is one Asset from segment 1. An amend inside period 1 succeeded at quote level with the
      child in all segments, on a bundle whose segment 2-3 discount was applied by API (not ordered; see the matrix bullets).
+   - Amend (UI-built, unstamped): one asset per line per segment; amend each segment's root dated inside its own period
+     (see the Assetization shape table) [Measured: 2026-11-29, 264, fresh scratch].
 7. **Expect the persist failure when a one-time or evergreen child is present (API-built).** Amend and cancel both return
    `success:false` with `PlaceSalesTransactionPersistException` (cancel was tested on the one-time, segment-1-only
    shape). Judge by `success:false` in the body, not the HTTP status. For a one-time child, the failure
@@ -254,7 +277,7 @@ This runbook builds the API (unstamped) shape. Steps 4, 6, 7 and 9 differ on a q
    bullet above). Evergreen was not tested with that recovery.
 8. **Renewal.** Expect an early ramped renewal (`initiateRenewal` with `rampOptionsDetails`) of this bundle to be rejected
    by the platform. A plain Connect `renew` starting after the asset's end date worked with a one-time child present
-   (evergreen not tested). A renew before the end of a ramped asset is refused. Ramped renewal was only shown to work on
+   (evergreen not tested). A renew before the end of a ramped (ramp-stamped) asset is refused. Ramped renewal was only shown to work on
    term-only bundles, or after the child's assets are deleted (an unsupported workaround). For a ramped renewal,
    `rampOptionsDetails` takes `segmentType` and `durationInMonths`, where the duration is the total ramp length, and
    dates use `yyyy-MM-dd'T'HH:mm:ss`.

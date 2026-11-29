@@ -209,8 +209,8 @@ on. (On 264 a REST insert stored Proportional only with `IsQuantityEditable` fal
 In the 264 API the picklist holds only `Constant` and `Proportional`; writing `None` is
 rejected (`INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST`). An editable row is left blank for None,
 but a locked row inserted blank through the API was stored `Proportional`, so give new locked
-rows a method. (The QuantumBit plan has locked rows with a blank method; what a load stores
-for them was not checked.) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] A locked
+rows a method. (The QuantumBit plan has locked rows with a blank method, and the one read back,
+`QB-COMPLETE` → `QB-DB`, kept it: non-editable with a blank method [Measured: 2026-11-29, 264, second fresh scratch]; the other locked rows were not read; see `ramped-quotes/ui-group-ramp.md` step 4.) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] A locked
 child's quantity edit still saved in the line editor; see
 [the locked bundle measurement](#static-kit-or-locked-configurable-bundle-when-children-recur).
 

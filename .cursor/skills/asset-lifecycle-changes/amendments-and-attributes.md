@@ -88,7 +88,7 @@
       (not one-time or evergreen) and the Revenue Cloud Advanced license without Billing
       [Help: `ind.qocal_renew_usage_based_assets_early`]. Every scratch shape in this repo has
       the Revenue Cloud Billing license [Repo: orgs/*.json], and on it usage-based assets can't be renewed early
-      or late [Measured: 2026-11-29, 264, fresh scratch]:
+      or late [Measured: 2026-11-29, 264, fresh default ent-sb0 build of 2026-11-26]:
       - An early renewal (Override Renewal Term with a start before the asset's end) is
         refused with "Renewal Not Allowed. Early renewal for usage-based assets on the org
         with the Agentforce Revenue Management Billing license aren't supported", from the
