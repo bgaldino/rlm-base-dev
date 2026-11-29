@@ -17,12 +17,14 @@ The Account Reset is for administrators (owner decision, todo 397, 2026-11-26: "
 
 ### Scope
 
-The first choice on the screen, and the invocable's optional `Scope` input (todo 048). A blank scope is `full`, so a caller that does not pass one gets the reset it always got. Any other value is refused before anything is read or changed.
+The first choice on the screen, and the invocable's optional `Scope` input (todo 048). A blank scope is `full`, so a caller that does not pass one gets the reset it always got. Any other value is refused before anything about the account is read or changed.
 
 | Scope | Removes | Keeps | Verified |
 |-------|---------|-------|----------|
-| `full` (default) | Everything below, including the account's quotes and opportunities | Only what a record's own rules keep (see *Result*) | Live 264, through the Reset Account action |
-| `transactional` | The same orders, contracts, assets, usage, billing and fulfillment records, and the opportunities that have a line on one of the account's assets (the renewal opportunities order activation creates), with their quotes | The account's other opportunities and quotes, so a quote can be ordered again without rebuilding the sales cycle | Live 264: a kept quote was ordered again and the new order activated |
+| `full` (default) | Everything below, including the account's quotes and opportunities | Only what a record's own rules keep (see *Result*) | Live 264: the Reset Account action, default scope, on an account with rated usage; every reset object to 0 |
+| `transactional` | The same orders, contracts, assets, usage, billing and fulfillment records, and the opportunities that have a line on one of the account's assets (the renewal opportunities order activation creates), with their quotes | The account's other opportunities and quotes, so a quote can be ordered again without rebuilding the sales cycle | Live 264: the Reset Account action on an account with rated usage, a posted invoice, a contract and two renewal opportunities; both kept quotes were then ordered again and the new orders activated, with new assets and entitlements |
+
+A kept quote that named a contract the reset deleted is changed by that delete: Salesforce clears the quote's and its lines' contract fields, so Create Order then asks for a reprice ("the prices aren't updated. Click Reprice All"). Reprice it and, when it syncs with its opportunity, sync it again, then order it (measured live 264, through the API: a forced Place reprice and the standard `syncQuoteOpportunity` action; the Sync to Opportunity button refuses an opportunity the first order closed). A quote with no contract ordered again as it was.
 
 Every reset deletes the account's assets. The former Delete Assets option kept them but still deleted their usage entitlements, buckets and commitment links, which left an asset that could not rate, so it is removed. Usage-only and rating-only scopes are left out because Salesforce does not allow either (measured live 264): a rated or liable summary cannot be deleted while its usage summary exists, and deleting an asset's entitlement entries leaves its buckets' consumed balance as it was, so clearing usage does not give the asset its allowance back; nor does a closed usage period reopen (usage-consumption skill).
 
