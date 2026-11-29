@@ -11,6 +11,12 @@ Documentation     Configure Revenue Settings page: set default procedures (Prici
 ...               When not set, the step content area is empty until expanded. When set,
 ...               it shows a pill. All selectors are scoped to the parent <li> to avoid
 ...               cross-section interference (preventing accidental Asset Context changes).
+...
+...               Every requested section, input, option and Save button must be found, or the
+...               suite fails; a procedure picked from the combobox is read back from its pill.
+...               A missing one is an error, never a skipped step: a run that reached a login page
+...               instead of Revenue Settings once passed with nothing set, and quotes on that org
+...               could not be priced (todo 497).
 Resource          ../../resources/SetupToggles.robot
 Suite Setup       Open Browser For Setup
 Suite Teardown    Close Browser After Setup
@@ -83,19 +89,15 @@ Set Procedure Field
     ...
     ...    Names are compared exactly, never by substring: a clone named
     ...    "<procedure> Clone" must not pass for "<procedure>", or the reverse.
-    ...    Fails if it cleared a pill and could not set the new value, since that
-    ...    leaves the org with no procedure for the step.
+    ...    Fails if the step is not on the page or the value could not be set: either
+    ...    leaves the org with no procedure for the step, and with no pricing procedure
+    ...    a quote cannot be priced or saved.
     [Arguments]    ${step_title}    ${target_value}
-    ${cleared}=    Set Variable    ${False}
     # Find the step LI element that contains this title
     ${step_li}=    Set Variable    xpath=//li[.//span[contains(normalize-space(text()), '${step_title}')]]
     # Scroll to step title to trigger rendering
     ${title_span}=    Set Variable    xpath=//span[contains(normalize-space(text()), '${step_title}')]
-    ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    2s    _Scroll To Element    ${title_span}
-    IF    not ${found}
-        Log    WARNING: "${step_title}" not found on page. Skipping.    WARN
-        RETURN
-    END
+    _Wait For Section    ${title_span}    ${step_title}
     Sleep    1s
     # Click the step title to expand the content area
     Click Element    ${title_span}
@@ -113,7 +115,6 @@ Set Procedure Field
         # Wrong value - clear the pill (scoped to this <li>)
         Log    "${step_title}" has wrong value "${pill_text}". Clearing pill.
         _Remove Pill In Step    ${step_li}    ${step_title}
-        ${cleared}=    Set Variable    ${True}
     END
     Capture Page Screenshot
     # Try to find a native <select> within this specific <li>
@@ -210,20 +211,13 @@ Set Procedure Field
         END
     END
     Capture Page Screenshot
-    IF    ${cleared}
-        Fail    Cleared "${step_title}" but could not set it to "${target_value}"; the org now has no value for this step.
-    END
-    Log    WARNING: Could not set "${step_title}" to "${target_value}". No interactive element found.    WARN
+    Fail    Could not set "${step_title}" to "${target_value}"; the org has no value for this step.
 
 Enable Instant Pricing Toggle
     [Documentation]    Enables the Instant Pricing toggle on Revenue Settings.
     ...    Uses JavaScript shadow DOM traversal to detect state and click.
     ${section}=    Set Variable    xpath=//*[normalize-space(text())='Instant Pricing']
-    ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    2s    _Scroll To Element    ${section}
-    IF    not ${found}
-        Log    WARNING: "Instant Pricing" section not found on page. Skipping.    WARN
-        RETURN
-    END
+    _Wait For Section    ${section}    Instant Pricing
     Sleep    1s
     ${result}=    Execute JavaScript
     ...    return (function(){
@@ -255,8 +249,8 @@ Enable Instant Pricing Toggle
         Capture Page Screenshot
         Log    Instant Pricing toggle clicked and should now be Enabled.
     ELSE
-        Log    WARNING: Instant Pricing toggle input (instantPricingEnabled) not found. Check manually.    WARN
         Capture Page Screenshot
+        Fail    The Instant Pricing toggle input (instantPricingEnabled) is not on the page.
     END
 
 Set Create Orders Flow
@@ -286,18 +280,13 @@ Set Flow Text Input In Step
     [Arguments]    ${step_title}    ${flow_api_name}    ${log_label}
     ${step_li}=    Set Variable    xpath=//li[.//span[contains(normalize-space(text()), '${step_title}')]]
     ${title_span}=    Set Variable    xpath=//span[contains(normalize-space(text()), '${step_title}')]
-    ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    2s    _Scroll To Element    ${title_span}
-    IF    not ${found}
-        Log    WARNING: "${step_title}" section not found. Skipping.    WARN
-        RETURN
-    END
+    _Wait For Section    ${title_span}    ${step_title}
     Sleep    1s
     ${input}=    Set Variable    ${step_li}//input[@type='text' and not(@role='combobox')]
     ${input_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${input}    timeout=10s
     IF    not ${input_found}
-        Log    WARNING: Could not find input field for "${step_title}". Skipping.    WARN
         Capture Page Screenshot
-        RETURN
+        Fail    Could not find the input field for "${step_title}".
     END
     ${input_el}=    Get WebElement    ${input}
     Execute JavaScript    arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});
@@ -321,9 +310,8 @@ Set Flow Text Input In Step
     ${save_btn}=    Set Variable    ${step_li}//button[normalize-space(.)='Save']
     ${save_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${save_btn}    timeout=10s
     IF    not ${save_found}
-        Log    WARNING: Could not find Save button for ${log_label}. Skipping.    WARN
         Capture Page Screenshot
-        RETURN
+        Fail    Could not find the Save button for ${log_label}.
     END
     ${save_el}=    Get WebElement    ${save_btn}
     Execute JavaScript
@@ -378,6 +366,25 @@ Dismiss Toast If Present
         Run Keyword If    ${visible}    Click Element    ${btn}
     END
     Sleep    0.5s
+
+_Wait For Section
+    [Documentation]    Scrolls to a Revenue Settings section title, waiting up to 30s for it to
+    ...    render. If it hasn't, reopens the page once and waits again, since the Setup
+    ...    content frame can stay blank after a reload. Fails if the section is still
+    ...    missing: the page is not Revenue Settings (the browser may be on a login page),
+    ...    and skipping the step would leave the setting unset.
+    [Arguments]    ${locator}    ${label}
+    ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    30s    2s    _Scroll To Element    ${locator}
+    IF    not ${found}
+        Capture Page Screenshot
+        Log    "${label}" was not on the page after 30s; reopening Revenue Settings once.    WARN
+        Open Revenue Settings Page
+        ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    30s    2s    _Scroll To Element    ${locator}
+    END
+    IF    not ${found}
+        Capture Page Screenshot
+        Fail    "${label}" is not on the page, so Revenue Settings did not load (the browser may be on a login page).
+    END
 
 _Scroll To Element
     [Arguments]    ${locator}
