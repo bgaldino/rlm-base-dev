@@ -653,7 +653,7 @@ The three always-run checks added since: `private_refs` (one `git grep` of the p
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10), and
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24).
 
-Verified by `tests/test_pr_gate.py` (888 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (889 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

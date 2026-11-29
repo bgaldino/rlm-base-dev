@@ -39,6 +39,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sf_errors import sf_error_detail  # noqa: E402
 from sf_token import org_auth  # noqa: E402
 
 # tasks/soql_utils.py is stdlib-only; load it by path because tasks/__init__ pulls in CumulusCI.
@@ -83,13 +84,7 @@ def _frontdoor_url(org, path="/lightning/page/home"):
     try:
         return json.loads(proc.stdout)["result"]["url"]
     except (ValueError, KeyError, TypeError):
-        detail = ""
-        for text in (proc.stderr, proc.stdout):  # sf v2 writes error JSON to stderr
-            try:
-                detail = str(json.loads(text).get("message") or "")
-                break
-            except (ValueError, AttributeError):
-                continue
+        detail = sf_error_detail(proc)  # the JSON error on either stream, never an update notice
         raise SystemExit("sf org open --url-only returned no URL (exit %s): %s"
                          % (proc.returncode, _scrub(detail) or "no detail"))
 

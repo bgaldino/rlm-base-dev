@@ -16,10 +16,6 @@ scratch_data (Account, Contact, BillingAccount)
             ├──→ qb-billing (16 object entries, 3 passes)
             │       AccountingPeriod, LegalEntity (Readonly), BillingPolicy, treatments, PaymentTerm,
             │       GL accounts and assignment rules, PaymentRetryRuleSet/Rule
-            │       │
-            │       └──→ qb-accounting (4 objects)
-            │               GeneralLedgerAccount, GL assignment rules, journal entry rules,
-            │               BillingBatchFilterCriteria
             │
             ├──→ qb-tax (9 object entries, 2 passes)
             │       TaxPolicy, TaxTreatment, TaxEngine, TaxEngineProvider (NamedCredential Readonly)

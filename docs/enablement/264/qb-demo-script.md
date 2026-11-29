@@ -215,7 +215,7 @@ Account utilities allows you to choose which data you would like to clear from y
 ### Usage Management Tool
 Navigate to Usage Tab on Account → Add Usage.
 Select Asset → add Single Entry or Upload CSV → Upload Usage.
-Process Usage (*may take 15-20 min*).
+Process Usage once the usage is recorded, and press it more than once (*may take 15-20 min*). It processes every account in the org.
 View Usage once workflow services confirm completion.
 ![placeholder][img-PLACEHOLDER-usage-management-tool]
 :::

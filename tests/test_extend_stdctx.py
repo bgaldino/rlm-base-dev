@@ -386,6 +386,176 @@ def test_allow_skip_if_unavailable_values():
               _raises(t._validate_task_options, TaskOptionsError, needle) and t.calls == [])
 
 
+# --- ExtendContextDefinitionsConcurrent (todo 526) ---------------------------------------
+
+class _ListLogger(_NullLogger):
+    def __init__(self):
+        self.lines = []
+
+    def info(self, msg):
+        self.lines.append(msg)
+
+    def error(self, msg):
+        self.lines.append(msg)
+
+
+class _FakeCreate:
+    """Stands in for one extend_context_* task: waits at a shared barrier, so a run passes
+    only if every enabled task is running at the same time, then succeeds, skips or fails."""
+
+    def __init__(self, barrier, outcome):
+        self.barrier, self.outcome, self.ran = barrier, outcome, False
+
+    def __call__(self):
+        self.barrier.wait(timeout=5)
+        self.ran = True
+        if self.outcome == "fail":
+            raise RuntimeError("HTTP 400 - bad request")
+        self.context_id = None if self.outcome == "skip" else "11O000000000001"
+
+
+def _coordinator(steps, flags=None, max_workers=None):
+    from types import SimpleNamespace
+    from tasks.rlm_extend_stdctx import ExtendContextDefinitionsConcurrent
+    t = ExtendContextDefinitionsConcurrent.__new__(ExtendContextDefinitionsConcurrent)
+    t.logger = _ListLogger()
+    t.project_config = SimpleNamespace(**{f"project__custom__{k}": v for k, v in (flags or {}).items()})
+    t.org_config = SimpleNamespace(scratch=True)
+    t._steps = t._parse_steps(steps)
+    t._max_workers = t._parse_max_workers(max_workers)
+    return t
+
+
+def _with_fakes(t, outcomes):
+    import threading
+    barrier = threading.Barrier(len([n for n, _ in t._steps if n in outcomes]))
+    fakes = {name: _FakeCreate(barrier, outcome) for name, outcome in outcomes.items()}
+    t._build_task = lambda name: fakes[name]
+    return fakes
+
+
+_STEPS = [{"task": "ctx_a"},
+          {"task": "ctx_b", "when": "project_config.project__custom__billing"},
+          {"task": "ctx_c", "when": "project_config.project__custom__rating"},
+          {"task": "ctx_d"}]
+
+
+def test_concurrent_gating_like_the_flow_runner():
+    t = _coordinator(_STEPS, flags={"billing": True, "rating": False})
+    check("a true when: runs and a false one is skipped",
+          t._enabled_steps() == ["ctx_a", "ctx_b", "ctx_d"])
+    check("  the skip is logged as the flow runner logs it",
+          "Skipping task ctx_c (skipped unless project_config.project__custom__rating)" in t.logger.lines)
+    fakes = _with_fakes(t, {"ctx_a": "ok", "ctx_b": "ok", "ctx_d": "ok"})
+    t._run_task()
+    check("every enabled task ran, all at once (shared barrier)", all(f.ran for f in fakes.values()))
+
+
+def test_concurrent_failures_are_raised_together_after_every_task_finishes():
+    from cumulusci.core.exceptions import CumulusCIException
+    t = _coordinator(_STEPS, flags={"billing": True, "rating": True})
+    fakes = _with_fakes(t, {"ctx_a": "fail", "ctx_b": "ok", "ctx_c": "skip", "ctx_d": "fail"})
+    try:
+        t._run_task()
+        msg = None
+    except CumulusCIException as exc:
+        msg = str(exc)
+    check("two failures raise one error", msg is not None and msg.startswith("2 of 4"))
+    check("  it names each failed task and its cause",
+          msg is not None and "ctx_a: HTTP 400" in msg and "ctx_d: HTTP 400" in msg)
+    check("  it does not name the task that passed or the one that skipped",
+          msg is not None and "ctx_b" not in msg and "ctx_c" not in msg)
+    check("  every task ran to the end", all(f.ran for f in fakes.values()))
+
+
+def test_concurrent_skip_for_unavailable_base_is_not_a_failure():
+    t = _coordinator(_STEPS, flags={"billing": True, "rating": True})
+    _with_fakes(t, {"ctx_a": "ok", "ctx_b": "skip", "ctx_c": "skip", "ctx_d": "ok"})
+    t._run_task()  # raises on a failure
+    check("skips do not fail the run, and are reported as skips",
+          "[ctx_b] skipped: its base context definition is not available." in t.logger.lines)
+
+
+def test_concurrent_option_parsing():
+    from cumulusci.core.exceptions import TaskOptionsError
+    from tasks.rlm_extend_stdctx import ExtendContextDefinitionsConcurrent as C
+    for steps, needle in ((None, "non-empty list"), ([], "non-empty list"), ("ctx_a", "non-empty list"),
+                          ([{"task": "a", "wen": "x"}], "{task, when}"), ([{"when": "x"}], "has no task"),
+                          ([{"task": "a"}, {"task": " a "}], "names a twice")):
+        check(f"steps={steps!r} is refused", _raises(lambda: C._parse_steps(steps), TaskOptionsError, needle))
+    check("max_workers blank is the default", C._parse_max_workers("  ") is None)
+    check("max_workers '3' from -o is 3", C._parse_max_workers("3") == 3)
+    for value in ("0", "-1", "two", 1.5):
+        check(f"max_workers={value!r} is refused",
+              _raises(lambda: C._parse_max_workers(value), TaskOptionsError, "max_workers"))
+
+
+def test_concurrent_builds_real_tasks_each_with_its_own_state():
+    """_build_task gives each task its own instance, a prefixed logger, and no token refresh."""
+    import logging
+    from types import SimpleNamespace
+    from cumulusci.core.config import TaskConfig
+    t = _coordinator([{"task": "extend_context_x"}])
+    t.logger = logging.getLogger("test526")
+    t.flow = None
+    options = {"name": "N", "description": "D", "developerName": "Dev", "baseReference": "Base",
+               "startDate": "2020-01-01T00:00:00.000Z", "contextTtl": 10, "defaultMapping": "M",
+               "activate": True}
+    t.project_config = SimpleNamespace(get_task=lambda name: TaskConfig(
+        {"class_path": "tasks.rlm_extend_stdctx.ExtendStandardContext", "options": dict(options)}))
+    a, b = t._build_task("extend_context_a"), t._build_task("extend_context_b")
+    check("a real ExtendStandardContext per task", type(a) is ExtendStandardContext and a is not b)
+    check("  its log lines carry its name", a.logger.process("x", {})[0] == "[extend_context_a] x")
+    check("  it does not refresh the token again", a._update_credentials() is None and
+          a._update_credentials is not ExtendStandardContext._update_credentials)
+    # The recovery poll's budget lives in each call's own locals, so two tasks polling at once
+    # each get the whole budget.
+    import threading
+    results = {}
+
+    def poll(task, key):
+        clock = _FakeClock()
+        task.logger = _NullLogger()
+        task._build_url_and_headers = lambda endpoint: ("u", {})
+        task._make_request = lambda *a, **k: {"isSuccess": False}
+        task._recover_context_id("Dev", sleep=clock.sleep, monotonic=clock.monotonic)
+        results[key] = clock.now
+
+    threads = [threading.Thread(target=poll, args=(task, key)) for key, task in (("a", a), ("b", b))]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    check("  two tasks polling at once each get the full recovery budget",
+          results == {"a": _RECOVER_BUDGET_SECONDS, "b": _RECOVER_BUDGET_SECONDS})
+
+
+def test_concurrent_flow_wiring_keeps_every_gate():
+    """extend_context_definitions = the coordinator, then apply_context_contract_pricing; the
+    coordinator's steps carry the eleven creates and the when: gates the flow steps had."""
+    import yaml
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    with open(os.path.join(root, "cumulusci.yml"), encoding="utf-8") as handle:
+        config = yaml.safe_load(handle)
+    flow = config["flows"]["extend_context_definitions"]["steps"]
+    check("flow step 1 is the coordinator and step 2 is apply_context_contract_pricing",
+          {k: v.get("task") for k, v in flow.items()}
+          == {1: "extend_context_definitions_concurrent", 2: "apply_context_contract_pricing"}
+          and not any(v.get("when") for v in flow.values()))
+    steps = config["tasks"]["extend_context_definitions_concurrent"]["options"]["steps"]
+    gate = "project_config.project__custom__"
+    expected = [("extend_context_sales_transaction", None), ("extend_context_product_discovery", None),
+                ("extend_context_cart", gate + "commerce"), ("extend_context_billing", gate + "billing"),
+                ("extend_context_collection_plan_segment", gate + "billing"),
+                ("extend_context_fulfillment_asset", gate + "dro"),
+                ("extend_context_contracts", gate + "clm"), ("extend_context_contracts_extraction", gate + "clm"),
+                ("extend_context_rate_management", gate + "rating"),
+                ("extend_context_rating_discovery", gate + "rating"), ("extend_context_asset", None)]
+    check("the coordinator's steps are the eleven creates with their gates",
+          [(s["task"], s.get("when")) for s in steps] == expected)
+    check("  each one is still a task that runs alone", all(s["task"] in config["tasks"] for s in steps))
+
+
 def main():
     tests = [v for k, v in sorted(globals().items())
              if k.startswith("test_") and callable(v)]

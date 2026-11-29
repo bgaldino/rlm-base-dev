@@ -152,18 +152,8 @@ Deploy and configure the PRM pricing bundle in dependency order so context resou
 
 **Steps:**
 
-1. **task** `extend_context_sales_transaction`
-2. **task** `extend_context_product_discovery`
-3. **task** `extend_context_cart`  `when: project_config.project__custom__commerce`
-4. **task** `extend_context_billing`  `when: project_config.project__custom__billing`
-5. **task** `extend_context_collection_plan_segment`  `when: project_config.project__custom__billing`
-6. **task** `extend_context_fulfillment_asset`  `when: project_config.project__custom__dro`
-7. **task** `extend_context_contracts`  `when: project_config.project__custom__clm`
-8. **task** `extend_context_contracts_extraction`  `when: project_config.project__custom__clm`
-9. **task** `extend_context_rate_management`  `when: project_config.project__custom__rating`
-10. **task** `extend_context_rating_discovery`  `when: project_config.project__custom__rating`
-11. **task** `extend_context_asset`
-12. **task** `apply_context_contract_pricing`
+1. **task** `extend_context_definitions_concurrent`
+2. **task** `apply_context_contract_pricing`
 
 ---
 

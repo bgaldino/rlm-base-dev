@@ -23,6 +23,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _soql import soql_escape
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sf_errors import sf_error_detail  # noqa: E402
 
 
 EXTRACT_EXAMPLE = {
@@ -160,7 +162,7 @@ def sf_api(method, path, body, org, dry_run=False):
     except json.JSONDecodeError:
         if result.returncode == 0 and not result.stdout.strip():
             return {"success": True}
-        print(f"ERROR: {result.stderr or result.stdout}", file=sys.stderr)
+        print(f"ERROR: {sf_error_detail(result)}", file=sys.stderr)
         return None
 
 

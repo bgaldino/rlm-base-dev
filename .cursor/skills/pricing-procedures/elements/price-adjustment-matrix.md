@@ -130,17 +130,43 @@ and waterfall. Refresh the custom decision table first (`../../decision-tables/S
 
 ## Lookup without a price change
 
-The shipped partner-procedure bundle carries a matrix whose adjustment is zero: it reads a
-decision table to put a value on the line without changing the price, and a List Price-type
-recipe variant exists [Measured: 2026-11-26, 264, ent-sb0 harness build, read-only export of the shipped
-partner procedure: the lookup steps `LookupPartnerProgramDiscount` and
-`LookupDistributorProgramDiscount` are Price Adjustment Matrix elements that read
-`RLM_Adjustment_Type__c` / `RLM_Adjustment_Value__c` and write the custom `RLM_Discount_Rate__c`
-(tag `PartnerDiscountPercent`) plus `NetUnitPrice`. [Open: that a given row's adjustment is
-zero was not checked, as the decision table rows were not read; the List Price-type recipe
-variant is also unchecked]]. The matrix route to a term discount
-built live applied nothing: see the Open note in
+A matrix can be used to read a value from a decision table onto the line while leaving the price alone. The shipped
+partner procedure does this: its two lookup steps (`LookupPartnerProgramDiscount`,
+`LookupDistributorProgramDiscount`) are Price Adjustment Matrix elements over a custom table
+[Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml].
+
+Pattern:
+
+1. **Zero adjustment.** Every row of the table carries adjustment type `Percentage` and adjustment value `0`, so the
+   element applies a 0% change to the price. The table's source object is `ChannelProgramMember`, and its adjustment
+   and rate columns are plain Text and Number fields on that object, not formulas from the level
+   [Repo: unpackaged/post_prm_pricing/objects/ChannelProgramMember/fields]; the table's source object is set in
+   [Repo: unpackaged/post_prm_pricing/decisionTables/RLM_Channel_Program_Level_Partner.decisionTable-meta.xml]. The rows
+   (Percentage, 0, rates 10 and 5) are in
+   [Repo: datasets/sfdmu/qb/en-US/qb-prm-pricing/ChannelProgramMember.csv].
+2. **The value rides in a custom column.** The real rate sits in a separate output column on the table (here
+   `RLM_Discount_Rate__c`) that the step maps to a procedure variable, and a later element or formula uses that
+   variable. `LookupPartnerProgramDiscount` maps the column to `PartnerDiscountPercent`;
+   `LookupDistributorProgramDiscount` maps the same column to `RLM_Transient_Distributor_Discount_Percent__c`
+   [Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml]. The table's adjustment columns are what the matrix reads; the extra column is just another output [inferred].
+3. **Refresh the table** after loading rows and confirm Fresh before pricing
+   (`../../decision-tables/SKILL.md`).
+
+Use it when the price must stay as the earlier steps left it but a downstream step needs a rate, tier code or flag
+keyed on the same attributes the matrix matches on.
+
+**List Price-type variant.** A lookup for a value that is the price itself (a cost, a contract or program price) is
+the List Price element, not a zero-adjustment matrix [inferred]: see the cost-book use in
+[cost-books.md](../../pricing-setup/cost-books.md) and [list-price.md](./list-price.md). The recipe mapping that binds a table to a procedure step has a pricing component type
+(`PricingRecipeTableMapping.PricingComponentType`). The shipped PRM mapping file binds `RLM_CostBookEntries` under
+`pricingComponentType` `ListPrice` and `RLM_Channel_Program_Level_Partner` under `PriceAdjustmentMatrix`, so a table
+read by a matrix step carries the matrix type and a price-valued table carries the list price type
+[Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json] [inferred].
+
+The matrix route to a term discount applied nothing when built live: see the Open note in
 [commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).
+Plan-cache and refresh steps after changing the procedure:
+[`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
 
 ## Troubleshooting
 | Symptom | Cause | Fix |

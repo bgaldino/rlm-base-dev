@@ -154,8 +154,7 @@ A snapshot; the files are the source [Repo]:
   `cumulusci.yml`; detail in billing-setup → `shipped-billing.md`.
 - Tax: `datasets/sfdmu/qb/en-US/qb-tax/README.md` (policy, treatment, engine, provider).
 - Accounting: `datasets/sfdmu/qb/en-US/qb-billing/README.md` (ledger accounts, assignment
-  rules, accounting periods) and `qb-tax/README.md` (legal entities); `qb-accounting` is
-  reference data that no CCI task loads.
+  rules, accounting periods) and `qb-tax/README.md` (legal entities).
 - Sequence policies: `tasks/rlm_billing.py` (`CreateSequencePolicies`), gapless numbering.
 - Invoice email template: `create_default_invoice_email_template` in `cumulusci.yml`.
 - Billing UI (aging, split invoices, journals): `unpackaged/post_billing_ui/`, deployed by

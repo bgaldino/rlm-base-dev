@@ -27,6 +27,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sf_errors import sf_error_detail  # noqa: E402
+
 
 def _soql_text(value: str) -> str:
     """Escape a value for a quoted SOQL literal, like tasks.soql_utils.soql_quote (this script cannot import tasks)."""
@@ -42,7 +45,7 @@ def _get_running_user_id() -> str:
         timeout=30,
     )
     if result.returncode != 0:
-        raise RuntimeError(f"sf org display failed: {result.stderr or result.stdout}")
+        raise RuntimeError(f"sf org display failed: {sf_error_detail(result)}")
     data = json.loads(result.stdout)
     username = data["result"]["username"]
     csv_text = _run_sf_query(f"SELECT Id FROM User WHERE Username = '{_soql_text(username)}' LIMIT 1")
@@ -60,7 +63,7 @@ def _run_sf_query(query: str) -> str:
         timeout=60,
     )
     if result.returncode != 0:
-        raise RuntimeError(f"sf data query failed: {result.stderr or result.stdout}")
+        raise RuntimeError(f"sf data query failed: {sf_error_detail(result)}")
     return result.stdout
 
 

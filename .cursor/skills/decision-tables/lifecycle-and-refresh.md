@@ -152,7 +152,7 @@ Measured on a fresh 264 build, 40 tables:
   context and its subflow inherits that (inferred), so a non-admin's reset is expected to refresh
   nothing; the subflow still finished because the bulk flow's fault path counts the error instead
   of raising it [Repo: unpackaged/post_utils/flows/RLM_Refresh_Decision_Tables_Bulk.flow-meta.xml]. [Open: run the reset itself as a
-  non-admin and check whether its screen reports it, and the stamps]
+  non-admin and read its screen and the table stamps; unchanged stamps with no screen error mean a silent no-op]
   Activating a contract or an order as that sales rep refreshed every table its activation flow
   names [Measured: 2026-11-18, 264, scratch] (order, and contract on 2026-11-19; one org; SKILL.md rule 1).
 - **9** more are covered only by Sync Pricing Data (Setup → Salesforce Pricing Setup). It
@@ -202,8 +202,10 @@ refresh queued [Measured: 2026-11-18, 264, scratch, one org].
 2 qualification tables are in the 14 that nothing refreshes (above), so after editing qualification
 rules refresh them from the Manager. A record-triggered refresh on the qualification rule object
 would follow the timing rule in SKILL.md (fire when the row reaches the state the table's source
-criteria need, and keep a fault from rolling back the save) [Open: recipe not built or run; no
-org here carried qualification rules].
+criteria need, and keep a fault from rolling back the save). No record-triggered recipe for it is built in this repo [inferred]. [Open: build a record-triggered flow on
+`ProductQualification` that refreshes `RLM_ProductQualification`, edit a rule, wait until queued refreshes finish, then run `check_decision_table_freshness`; Fresh means the
+recipe works, Stale means the flow did not fire or the refresh did not run.] The manual edit and refresh was measured in
+[`qualification-table-refresh.md`](qualification-table-refresh.md).
 
 ### Release 264 chooses the refresh type (`AutoSelectRefreshDT`)
 

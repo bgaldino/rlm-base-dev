@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**271 tasks** across **9 groups**.
+**272 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*180 task(s)*
+*181 task(s)*
 
 ### `activate_agents`
 
@@ -1273,7 +1273,7 @@
 
 ### `configure_mcp_servers`
 
-**Description:** Activate the hosted Salesforce MCP servers (McpServerAccess) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API, because only McpServerDefinition is a deployable metadata type. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object). The custom server follows the mcp_custom_server flag unless -o custom_server is passed.
+**Description:** Activate the hosted Salesforce MCP servers (McpServerAccess) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API, because only McpServerDefinition is a deployable metadata type. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object). The custom server follows the mcp_custom_server flag unless -o custom_server is passed. A hosted server the org is not offered is reported as NOT OFFERED and skipped; the others still configure.
 
 **Class:** `tasks.rlm_mcp.ConfigureMcpServers`
 
@@ -2162,6 +2162,29 @@
 - `defaultMapping`: `DocExtrctPersistenceMapping`
 - `activate`: `True`
 - `allow_skip_if_unavailable`: `True`
+
+---
+
+### `extend_context_definitions_concurrent`
+
+**Description:** Runs the extend_context_* tasks at the same time, each gated by its when: as a flow step would be; the org runs the creates in parallel. Every task finishes before the failures are raised together, and a skip for an unavailable base context is not a failure. Each task can still run alone.
+
+**Class:** `tasks.rlm_extend_stdctx.ExtendContextDefinitionsConcurrent`
+
+**Options:**
+
+- `steps`:
+  - `extend_context_sales_transaction`
+  - `extend_context_product_discovery`
+  - `extend_context_cart`  `when: project_config.project__custom__commerce`
+  - `extend_context_billing`  `when: project_config.project__custom__billing`
+  - `extend_context_collection_plan_segment`  `when: project_config.project__custom__billing`
+  - `extend_context_fulfillment_asset`  `when: project_config.project__custom__dro`
+  - `extend_context_contracts`  `when: project_config.project__custom__clm`
+  - `extend_context_contracts_extraction`  `when: project_config.project__custom__clm`
+  - `extend_context_rate_management`  `when: project_config.project__custom__rating`
+  - `extend_context_rating_discovery`  `when: project_config.project__custom__rating`
+  - `extend_context_asset`
 
 ---
 

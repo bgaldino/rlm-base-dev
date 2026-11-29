@@ -307,6 +307,7 @@ gate, the table-to-object map, "pricing looks wrong and the data looks right".
 - `.cursor/skills/decision-tables/discovery.md` — queries that inventory an org's tables.
 - `.cursor/skills/decision-tables/refresh-permissions.md` — who can refresh, by surface and user,
   and the order-activation flow.
+- `.cursor/skills/decision-tables/qualification-table-refresh.md` — recipe for refreshing the two qualification tables after a rule edit.
 - `.cursor/skills/decision-tables/examples-and-platform-facts.md` — platform facts, worked examples.
 - `.cursor/skills/decision-tables/lifecycle-and-refresh.md` — explicit lifecycle,
   deployment, upload, refresh, and recipe-table mappings. Its *The CCI refresh tasks*
