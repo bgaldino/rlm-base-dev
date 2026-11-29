@@ -121,10 +121,11 @@ public without sharing class RLM_AccountUtilities {
     // LimitException: the usage retries' 9 fixed queries (entitlement, entitlement
     // account and journal lookups and deletes, the record alerts) and the asset step's
     // 5 lookups of what the teardown left, besides the bucket walks, which grow with the
-    // tree. That is 60 before any walk, more than the reserve, so on that path the guards
-    // decide: a run on an account with assets that reaches phase 2 after five teardown
-    // rounds, the fifth removing nothing (56 queries left), typically stops at the asset step's first
-    // guard, and the next run, with less usage left, gets further.
+    // tree. That is 60 before any walk (61 in the transactional scope), more than the
+    // reserve, so on that path the guards decide: a run on an account with assets that
+    // reaches phase 2 after five teardown rounds, the fifth removing nothing (56 queries
+    // left), typically stops at the asset step's first guard, and the next run, with less
+    // usage left, gets further.
     private static final Integer QUERIES_PER_ROUND = 8;
     @TestVisible
     private static final Integer QUERY_RESERVE = 56;
