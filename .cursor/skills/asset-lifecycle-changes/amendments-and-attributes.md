@@ -82,10 +82,32 @@
    component. Provide the top-level asset" [Measured: 2026-11-05, 264].
     - **Usage-based renewals.** To carry negotiated rates and grants into the renewal quote,
       set the asset's Pricing Source to Last Transaction before renewing; blank or catalog
-      pricing gives active catalog rates and grants [Help: `ind.qocal_renew_assets`]. Early
-      renewal of usage-based assets needs a term-defined selling model (not one-time or
-      evergreen) and the Revenue Cloud Advanced license without Billing
-      [Help: `ind.qocal_renew_usage_based_assets_early`]. Neither was measured here.
+      pricing gives active catalog rates and grants [Help: `ind.qocal_renew_assets`] (not
+      measured here). Early renewal of usage-based assets needs a term-defined selling model
+      (not one-time or evergreen) and the Revenue Cloud Advanced license without Billing
+      [Help: `ind.qocal_renew_usage_based_assets_early`]. Every scratch shape in this repo has
+      the Revenue Cloud Billing license [Repo: orgs/*.json], and on it usage-based assets can't be renewed early
+      or late [Measured: 2026-11-29, 264, fresh scratch]:
+      - An early renewal (Override Renewal Term with a start before the asset's end) is
+        refused with "Renewal Not Allowed. Early renewal for usage-based assets on the org
+        with the Agentforce Revenue Management Billing license aren't supported", from the
+        Managed Assets viewer, `initiateRenewal` and the Connect renew resource alike. The
+        Set Renewal Term dialog still offers Override Renewal Term; the refusal comes on
+        submit.
+      - Renewing an expired usage asset from any date later than the day after its end
+        (past, today or future) is refused with "Expired assets for usage products can't be
+        renewed while the Agentforce Revenue Management Billing add-on is enabled".
+      - On-time renewal works through order activation. So does renewing an expired usage
+        asset from the day after its lifecycle end date, even when that day is past. It
+        appears to be treated as on time, since no zero-quantity state period was created
+        [inferred].
+      - A backdated renewal that starts before the asset's end is refused ("Operations with
+        dates in the past aren't supported for usage-based products"). Once a usage asset has
+        an activated future-dated renewal, a further renewal is refused ("The asset has a
+        pending renewal…").
+      - The `billing` flag doesn't change the license. A demo of early or late usage renewal
+        needs an org without the Billing license, which no repo scratch shape provides
+        (the TSO and TFID shapes' license mix was not checked).
     - **Removing a Term Defined component through an amendment of the top-level asset
       works.** Amend the root with `quantityChange` 0, then set the component line's `Quantity` to −n with a
       Place request, rules on. On an amendment quote `Quantity` is the delta, and

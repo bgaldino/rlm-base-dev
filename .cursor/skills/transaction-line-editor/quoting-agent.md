@@ -24,6 +24,11 @@ behaviour (the grid the rep uses) is in `runtime-behavior.md`; the Place Sales T
 - This repo ships the Quote Management template as one of its Builder Script agent bundles; see
   [`unpackaged/post_agents/README.md`](../../../unpackaged/post_agents/README.md) for the deploy, publish and activate
   flow [Repo: unpackaged/post_agents/README.md].
+- **The build does not publish this agent for now (todo 538).** Since about 2026-11-27, publishing any agent that
+  uses the standard PCM actions FindProducts or GetProductDetails fails with an Internal Error, a platform defect.
+  `EXCLUDED_BUNDLES` in `tasks/rlm_agents_common.py` keeps `RLM_Revenue_Quote_Management` and `RLM_Quoting_Assistant`
+  out of `publish_agents`, `activate_agents` and `deactivate_agents`; the bundles still deploy as source
+  [Repo: tasks/rlm_agents_common.py] [Repo: unpackaged/post_agents/README.md]. Todo 540 restores them once Salesforce fixes the defect.
 
 ## 2. Actions in the subagent
 
