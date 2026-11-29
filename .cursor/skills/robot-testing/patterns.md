@@ -400,7 +400,7 @@ Billing Frequency error were measured in an exploration session only.
 - *Select Segments to Add Products* is two
   `input[type="radio"][name="option-picker"]` in `runtime_revenue_products-prd-ramp-cont`: `false` (Current
   Segment Only, checked on open) and `true` (Current and Subsequent Segments) [Measured: 2026-11-29, 264, second fresh scratch]. Set it with a real pointer click: find
-  the radio through the shadow roots, take its center (its label's when the input has no size) as an offset
+  the radio through the shadow roots, take its center as an offset
   from the page center, then `Click Element At Coordinates    css:html    ${dx}    ${dy}`. After a JavaScript
   `.click()` the product landed in the current segment only, with no ramp identity [Measured: 2026-11-29, 264, fresh
   scratch and second fresh scratch], though the `true` radio read checked; the real click on the same product put it

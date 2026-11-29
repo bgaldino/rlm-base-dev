@@ -2,8 +2,9 @@
 
 > Sub-file of `.cursor/skills/ramped-quotes/SKILL.md`. Measured 2026-11-05/06 on one 264 scratch org
 > (Enterprise, API 68.0), **Quote** output; sections and bullets dated 2026-11-11 come from fresh 264 `ent-sb0`
-> scratch orgs. Rows say whether the bundle was built by API or in the quote UI;
-> the two paths gave different amend results (see the matrix). "API-built" means the bundle was added with
+> scratch orgs. Rows say whether the bundle was built by API or in the quote UI (the quote UI-built rows are
+> ramp-stamped bundles); the two paths gave different amend results (see the matrix). Unstamped quote UI-built
+> bundles amended per segment instead; see [`../product-catalog-modeling/selling-models-and-lifecycle.md`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root). "API-built" means the bundle was added with
 > `AddProducts` into already-ramped segments; the EditGroup-then-clone shape is covered separately below. Treat
 > each row as a measurement, not a root cause. Re-verify on the target org.
 > Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
@@ -162,17 +163,17 @@ shorthand for this failure. Cancel (Connect) failed the same way on the API-buil
 | Plain bundle (regular group) + one-time child | works |
 | Group ramp, term child only | works (+1, -1 per segment, cancel) |
 | Group ramp + standalone one-time line (not a bundle child) | works |
-| Group ramp + one-time bundle child, **quote UI-built**, child in segment 1 only (optional child unticked in segment 2) | **works** (amend ordered and activated: bundle chain quantity 1, 2, 1, 1) |
+| Group ramp + one-time bundle child, **quote UI-built, ramp-stamped**, child in segment 1 only (optional child unticked in segment 2) | **works** (amend ordered and activated: bundle chain quantity 1, 2, 1, 1) |
 | Group ramp + one-time bundle child, **API-built**: segment 1 only (child deleted from segments 2-3 at quote time; cancel also 500), all segments, QSM Proportional | **500** |
 | Group ramp + one-time bundle child in all segments, **API-built**, after deleting the child's segment 2-3 ASPs, AssetRelationships and Assets | **500** |
 | Group ramp + evergreen bundle child, **API-built** (amend only) | **500** |
 | Group ramp + one-time bundle child in all segments, **API-built**, after deleting ALL of the child's ASPs, then AssetRelationships, then Assets (evergreen not tried) | works (amend, cancel, ramped renewal) |
-| Group ramp + one-time bundle child in all segments, **quote UI-built**, after deleting only the child's segment 2-3 ASPs | amend inside period 1 fails with a 400 ("Specify Term-Defined as the Product Selling Model on the initial sale asset action source"); amend dated after period 1 and cancel work at quote level |
-| Same UI-built shape, after also deleting the child's remaining ASP, AssetRelationship and Asset | works (amend ordered and activated), but no one-time Asset remains and the order no longer matches |
+| Group ramp + one-time bundle child in all segments, **quote UI-built, ramp-stamped**, after deleting only the child's segment 2-3 ASPs | amend inside period 1 fails with a 400 ("Specify Term-Defined as the Product Selling Model on the initial sale asset action source"); amend dated after period 1 and cancel work at quote level |
+| Same UI-built, ramp-stamped shape, after also deleting the child's remaining ASP, AssetRelationship and Asset | works (amend ordered and activated), but no one-time Asset remains and the order no longer matches |
 
-- The same segment 1-only shape amended when built in the quote UI and failed when built by API. The cause of the difference is
+- The same segment 1-only shape amended when built in the quote UI (ramp-stamped) and failed when built by API. The cause of the difference is
   not established.
-- A UI-built group ramp bundle whose one-time child sat in all 3 segments amended too at quote level (the control was built in
+- A UI-built, ramp-stamped group ramp bundle whose one-time child sat in all 3 segments amended too at quote level (the control was built in
   the UI with a 100% segment 2-3 discount applied by API, amended at both 2027-06-01 and 2028-06-01). Cancel succeeded at
   quote level on UI-built quotes (not ordered).
 - Cause unconfirmed. The error's reference map shows a `NonrampedGroup`, which suggests the amendment builds the child in a

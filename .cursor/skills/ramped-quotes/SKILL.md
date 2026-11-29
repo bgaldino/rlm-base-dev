@@ -79,8 +79,10 @@ quote UI (`ui-group-ramp.md`, measured on 264).
 8. **`org_config.username` for `sf` CLI; `access_token` for REST only** (per
    `AGENTS.md`).
 9. **A group-ramped bundle added by API (`AddProducts` into ramped segments) with a one-time or evergreen child cannot be
-   amended** (`PlaceSalesTransactionPersistException`) [Measured: 2026-11-05/06, 264, scratch, one org]. Built in the quote UI the same shape
-   amended (evergreen not tried in the UI). Cancel failed too where tried. Detail and the assetization shapes:
+   amended** (`PlaceSalesTransactionPersistException`) [Measured: 2026-11-05/06, 264, scratch, one org]; cancel failed too where tried. Built in the quote UI and ramp-stamped, the
+   one-time shape amended [Measured: 2026-11-05/06, 264, scratch, one org]. Quote UI-built bundles that stayed unstamped,
+   Evergreen children and roots included, amended and cancelled per segment [Measured: 2026-11-29, 264, fresh scratch, one org]
+   ([`../product-catalog-modeling/selling-models-and-lifecycle.md`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root); stamping: [ui-group-ramp.md step 4](ui-group-ramp.md#steps)). Detail and the assetization shapes:
    [bundle-children-lifecycle.md](bundle-children-lifecycle.md#amend-and-cancel-limitation).
 10. **In a UI-built Compound group ramp, a segment's uplift applies to every ramp-stamped line in it, unrounded**
     (One-Time and Evergreen lines too, whose `TotalPrice` doesn't follow the uplifted net; `UnitPriceUplift` 0 on a line
