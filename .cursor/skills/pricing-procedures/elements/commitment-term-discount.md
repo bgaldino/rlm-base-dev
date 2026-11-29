@@ -331,6 +331,16 @@ the line carries), and a line with no term has its count derived from its start 
 So send every Term Defined line's term in its selling model's unit (4 `Annual` for 48 months on an
 annual model). The `Months` criteria (5 and 6) were seen matching only in headless runs.
 
+No route to keying the discount on dates alone was tested. Two unbuilt options. First, a Flow or Apex
+that sets `SubscriptionTerm` from the dates: a term written after pricing leaves the saved price stale
+until a reprice, such as Reprice All or a Place PATCH with `pricingPref` `Force`, the two that repriced
+after a header change (the header switch bullet below) [inferred]. Second, a filter on the pricing term count,
+which comes from the dates, if it is readable as a filter input (it is not among the tags in Inputs it
+reads) [inferred]. Proration sets that count, so the group would sit after proration rather than before
+the term pricing groups (Placement), and would discount the line total while the unit price and
+subscription price stay undiscounted [inferred]. [Open: build each on a dates-only Term Defined line;
+control: the same line sent with `SubscriptionTerm` 4 and unit `Annual`.]
+
 Optional criteria measured in the same build:
 
 | # | Resource | Operator | Value | Purpose |
