@@ -7,6 +7,7 @@ Robot Framework tests that configure Salesforce Setup page options that cannot b
 | Suite | CCI Task | Description |
 |-------|----------|-------------|
 | `enable_document_builder.robot` | `enable_document_builder_toggle` | Enable Document Builder on Revenue Settings, then Design Document Templates in Salesforce and Document Templates Export on General Settings (Design must run before Export — it is a prerequisite) |
+| `enable_clm_context_service.robot` | `enable_clm_context_service` | Turn on Context Service for Salesforce Contracts on Contract Lifecycle Management > General Settings (`input[name="CLMContextServiceOrgPref"]`), then reload the page and wait for it to read on |
 | `enable_constraints_settings.robot` | `enable_constraints_settings` | Set Default Transaction Type, Asset Context picklist, and enable Constraints Engine toggle |
 | `configure_revenue_settings.robot` | `configure_revenue_settings` | Set Pricing Procedure, Usage Rating Procedure, enable Instant Pricing toggle, and configure Revenue Settings flow API names |
 | `configure_core_pricing_setup.robot` | `configure_core_pricing_setup` | Set default Pricing Procedure on Salesforce Pricing Setup page (CorePricingSetup) |
@@ -33,6 +34,7 @@ Run from the repo root. CCI uses its own org aliases; direct Robot commands use 
 ```bash
 # Each wrapper takes the CCI org alias in --org (the default org when omitted)
 cci task run enable_document_builder_toggle --org my-scratch
+cci task run enable_clm_context_service --org my-scratch
 cci task run enable_constraints_settings --org my-scratch
 cci task run configure_revenue_settings --org my-scratch
 cci task run configure_core_pricing_setup --org my-scratch
@@ -166,6 +168,7 @@ All tests detect current state before making changes:
 | Task | Flow | Step |
 |------|------|------|
 | `enable_document_builder_toggle` | `prepare_docgen` | Step 2 |
+| `enable_clm_context_service` | `extend_context_definitions` (`prepare_core` step 13) | Step 1 (when `clm` is true), before the context creates |
 | `enable_constraints_settings` | `prepare_constraints` | Step 5 (when `constraints_data` is true) |
 | `configure_revenue_settings` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`) |
 | `configure_core_pricing_setup` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`, step 3) |

@@ -784,10 +784,10 @@ tasks:
 # CONTEXT DEFINITION TASKS #
 #--------------------------#
   # ContractsContextDefinition__stdctx exists only when Setup > Contract Lifecycle Management >
-  # General Settings > "Context Service for Salesforce Contracts" is on. It is off on a fresh org,
-  # and the build does not turn it on: Metadata API has no field for it, and turning it on moves
-  # contract create/update from field mapping to Context Service. So on a default build this task
-  # logs UNKNOWN_EXCEPTION and skips (todo 534). Nothing in the repo uses RLM_ContractsContext.
+  # General Settings > "Context Service for Salesforce Contracts" is on. It is off on a fresh org
+  # and Metadata API has no field for it, so with clm on the extend_context_definitions flow turns
+  # it on first (enable_clm_context_service, a Robot step; todo 536). Run alone on an org where it
+  # is off, this task logs UNKNOWN_EXCEPTION and skips (todo 534).
   extend_context_contracts:
     description: Extend Standard Contracts Context Definition
     class_path: tasks.rlm_extend_stdctx.ExtendStandardContext
@@ -2544,6 +2544,19 @@ tasks:
       suite: robot/rlm-base/tests/setup/enable_timeline.robot
       outputdir: robot/rlm-base/results
 
+  enable_clm_context_service:
+    group: Revenue Lifecycle Management
+    description: >
+      Turn on Context Service for Salesforce Contracts at Setup → Contract Lifecycle Management →
+      General Settings (Robot/Selenium; no Metadata API field). Needs Salesforce Contracts and
+      Context Definitions on (unpackaged/pre). Required before extend_context_contracts, whose base
+      ContractsContextDefinition__stdctx is hidden while it is off. Once on, contracts created from
+      opportunities, quotes and orders use Context Service instead of field mapping.
+    class_path: tasks.rlm_enable_clm_context_service.EnableClmContextService
+    options:
+      suite: robot/rlm-base/tests/setup/enable_clm_context_service.robot
+      outputdir: robot/rlm-base/results
+
   enable_constraints_settings:
     group: Revenue Lifecycle Management
     description: "Set Default Transaction Type, Asset Context for Product Configurator, and enable Constraints Engine toggle on Revenue Settings (Robot test). Required before CML constraint data import."
@@ -3909,10 +3922,15 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
+        # Before the creates: ContractsContextDefinition__stdctx, the base extend_context_contracts
+        # extends, is hidden until this UI-only setting is on (todo 536).
+        task: enable_clm_context_service
+        when: project_config.project__custom__clm
+      2:
         # The extend_context_* creates at the same time; their when: gates are in the task's steps.
         task: extend_context_definitions_concurrent
-      2:
-        # After step 1: it adds to RLM_SalesTransactionContext.
+      3:
+        # After step 2: it adds to RLM_SalesTransactionContext.
         task: apply_context_contract_pricing
 
   prepare_expression_sets:

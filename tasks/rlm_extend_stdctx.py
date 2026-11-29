@@ -160,7 +160,8 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
         #   This is expected for optional contexts whose base is behind an org
         #   setting (e.g. ContractsContextDefinition__stdctx, which exists only when
         #   Setup > Contract Lifecycle Management > General Settings > Context
-        #   Service for Salesforce Contracts is on). Skip gracefully.
+        #   Service for Salesforce Contracts is on; with clm on, the build turns it
+        #   on first with enable_clm_context_service). Skip gracefully.
         # - DUPLICATE_VALUE = context definition already exists. Recover the ID
         #   and continue with configuration (set default mapping, activate, etc.).
         # - Other API errors (401, 403, 400, etc.) = fail loudly.

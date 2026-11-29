@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**272 tasks** across **9 groups**.
+**273 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*181 task(s)*
+*182 task(s)*
 
 ### `activate_agents`
 
@@ -1973,6 +1973,19 @@
 **Description:** Select Quote and Order for Change Data Capture (264 STLE and Transaction Summary auto-refresh), adding only what's missing and warning instead of failing if the CDC allocation is used up
 
 **Class:** `tasks.rlm_enable_change_data_capture.EnableChangeDataCapture`
+
+---
+
+### `enable_clm_context_service`
+
+**Description:** Turn on Context Service for Salesforce Contracts at Setup → Contract Lifecycle Management → General Settings (Robot/Selenium; no Metadata API field). Needs Salesforce Contracts and Context Definitions on (unpackaged/pre). Required before extend_context_contracts, whose base ContractsContextDefinition__stdctx is hidden while it is off. Once on, contracts created from opportunities, quotes and orders use Context Service instead of field mapping.
+
+**Class:** `tasks.rlm_enable_clm_context_service.EnableClmContextService`
+
+**Options:**
+
+- `suite`: `robot/rlm-base/tests/setup/enable_clm_context_service.robot`
+- `outputdir`: `robot/rlm-base/results`
 
 ---
 
