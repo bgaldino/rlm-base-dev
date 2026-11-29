@@ -79,17 +79,23 @@ object), but it is still **required** on create like every other source type.
 >   [Measured: 2026-11-29, 264, fresh scratch, one org]. The row sat in the Setup version, so `filterResultBy`
 >   (Output Order) and the version `UploadStatus` (Completed) were the Setup values, and it still answered No Match
 >   [Measured: 2026-11-29, 264, fresh scratch, one org].
-> - **Other differences.** The Setup table's `filterResultBy` was Output Order and the toolkit tables' First Match.
->   The table-level `uploadStatus` the loader waits on read Completed for both. The version record
->   (`DecisionTableFileImportVersion.UploadStatus`, `decisionTableFileImportVersions[].uploadStatus` in `Metadata`)
->   read Completed for the Setup-uploaded version and was empty for the toolkit-filled one [Measured: 2026-11-29,
->   264, fresh scratch, one org].
+> - **Other differences**, between the Setup table and the toolkit tables [Measured: 2026-11-29, 264, fresh scratch,
+>   one org]:
+>   - `filterResultBy`: Output Order on the Setup table (the wizard default), First Match on the toolkit tables. First
+>     Match came from the measurement specs, which both set it, not from the toolkit.
+>   - `decisionTableParameters[].fieldPath`: null on every Setup column; equal to the column name on every toolkit
+>     column. Toolkit create sets it: it defaults `fieldPath` to `fieldName` [Repo: scripts/decision_tables/_payload.py].
+>   - Table-level `DecisionTable.LastSyncDate`: null on the Setup table, even after its refresh; set on the toolkit
+>     table.
+>   - Upload status: the table-level `uploadStatus` the loader waits on read Completed for both. The version record
+>     (`DecisionTableFileImportVersion.UploadStatus`, `decisionTableFileImportVersions[].uploadStatus` in
+>     `Metadata`) read Completed for the Setup-uploaded version and was empty for the toolkit-filled one.
 >
 > Why the toolkit's rows do not reach the lookup is not established, and other pricing elements were not tested.
 > [Open: which toolkit step keeps the rows out of the lookup: activate a toolkit-uploaded Draft version with Setup's
 > Activate, and a Setup-uploaded Draft version with activate_decision_table.py, then look one up]
-> Setup-uploaded rows in a toolkit-created table were not tried. [Open: upload rows through Setup into a
-> toolkit-created table and look one up]
+> Setup-uploaded rows in a toolkit-created table, whose columns carry a `fieldPath`, were not tried. [Open: upload
+> rows through Setup into a toolkit-created table and look one up]
 >
 > The Setup wizard: Basic Details (Application Usage Pricing; Decision Table Type Advanced, stored as `type`
 > `MediumVolume`, while Standard is `LowVolume`; "Create Decision Table"). Then Condition & Results (source CSV;
