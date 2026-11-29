@@ -3,9 +3,7 @@ AssetOwnerSharingRule
 AssetShare
 AssetTag
 AssetWarranty
-OrderItemRecipient
 PricingProcedureResolution
 ProductPriceHistoryLog
 ProductPriceRange
 ProductSellingModelDataTranslation
-QuoteLineItemRecipient

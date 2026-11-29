@@ -1417,12 +1417,6 @@
       "type": "lookup"
     },
     {
-      "source": "AssetTag",
-      "target": "AttributePicklistValue",
-      "field": "AttributePicklistValueId",
-      "type": "lookup"
-    },
-    {
       "source": "ProductUsageResourcePolicy",
       "target": "ProductSellingModel",
       "field": "ProductSellingModelId",
@@ -6664,6 +6658,12 @@
       "source": "RevenueTransactionErrorLog",
       "target": "BillingSchedule",
       "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "AssetTag",
+      "target": "Asset",
+      "field": "ItemId",
       "type": "lookup"
     }
   ]

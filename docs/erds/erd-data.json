@@ -6,14 +6,14 @@
     "baselineRelease": "262",
     "baselineReleaseLabel": "Summer '26",
     "baselineApiVersion": "67.0",
-    "source": "dual-org extraction from two fresh prepare_rlm_org 264 orgs (rlm-base__264merged + rlm-base__264fresh, ent shape, API 68.0), diffed against the 262 snapshot the previous refresh was built from",
-    "lastRefreshedOn": "2026-08-15",
-    "note": "Custom fields (any __c suffix) excluded by validation tooling. See scripts/erd/schema_diff/262-vs-264-diff.md for the 262->264 delta. The two 264 orgs agreed field-for-field (254 objects / 3913 fields each), so nothing here rests on a single org. 264 retired 8 fields and moved the usage policy bindings onto ProductUsageResourcePolicy, the product-and-resource-specific binding site -- UsageResourcePolicy still carries the same four policy lookups at resource level, so PURP is the new site, not the only one; 41 ERD fields remain absent from the 264 describe snapshot (50 against a fresh 264 default build read live on 2026-11-29, which also checks LastViewedDate and LastReferencedDate, fields the snapshot extractor drops) and are the feature-gated / cross-cloud set carried forward from the 262 pass, not 264 removals; 11 empty relationship-name stubs (for example Dispute.Invoice beside InvoiceId) were removed, and six tax fields the snapshot has (Quote and QuoteLineItem TotalTaxAmount and TotalPriceWithTax, QuoteLineItem.TaxTreatmentId, TaxEngine.ShouldCaptureTaxesAtHeader) are absent from that default build because tax is off there. Field type, createable/updateable/nillable flags, refersTo, relationshipName and relationshipType were reconciled against that snapshot (scripts/erd/erd_reconcile.py) and then against a fresh 264 default build read live on 2026-11-29 as System Administrator (516 fields corrected, 10 added; fields the live describe reports differently are kept in scripts/erd/schema_diff/264-live-overrides.json; a master-detail is kept unless the describe proves otherwise, because that build reports cascadeDelete false on all 139 reference fields of the ten objects spot-checked, master-detail-like ones included); the 11 objects it does not cover are listed in scripts/erd/schema_diff/264-uncovered-objects.txt and keep their PDF-derived metadata."
+    "source": "one extract_schema.py capture of a fresh prepare_rlm_org 264 default build (ent shape, API 68.0), diffed against the 262 snapshot the previous refresh was built from",
+    "lastRefreshedOn": "2026-11-29",
+    "note": "Custom fields (any __c suffix) excluded by validation tooling. See scripts/erd/schema_diff/262-vs-264-diff.md for the 262->264 delta. The 264 snapshot is one extract_schema.py capture of a fresh 264 default build read on 2026-11-29 as System Administrator (256 objects / 3958 fields), so nothing here rests on a merge of captures. It records each field's cascadeDelete, but reports it false on every field, master-detail-like ones included, so it cannot settle master-detail offline. 264 retired 8 fields and moved the usage policy bindings onto ProductUsageResourcePolicy, the product-and-resource-specific binding site -- UsageResourcePolicy still carries the same four policy lookups at resource level, so PURP is the new site, not the only one; 44 ERD fields remain absent from the 264 describe snapshot: six tax fields (Quote and QuoteLineItem TotalTaxAmount and TotalPriceWithTax, QuoteLineItem.TaxTreatmentId, TaxEngine.ShouldCaptureTaxesAtHeader), absent from that default build because tax is off there, and the feature-gated / cross-cloud set carried forward from the 262 pass, not 264 removals; 11 empty relationship-name stubs (for example Dispute.Invoice beside InvoiceId) were removed. Field type, createable/updateable/nillable flags, refersTo, relationshipName and relationshipType were reconciled against that snapshot (scripts/erd/erd_reconcile.py); a master-detail relationship keeps its ERD value, since the snapshot's cascadeDelete cannot prove otherwise; the 9 objects it does not cover are listed in scripts/erd/schema_diff/264-uncovered-objects.txt and keep their PDF-derived metadata."
   },
   "stats": {
     "totalObjects": 265,
     "totalRelationships": 1111,
-    "totalFields": 4291,
+    "totalFields": 4290,
     "domains": [
       "Advanced Approvals",
       "Approvals",
@@ -1291,7 +1291,8 @@
         "BillingScheduleGroupId": {
           "type": "reference",
           "refersTo": "BillingScheduleGroup",
-          "relationshipName": "BillingScheduleGroup"
+          "relationshipName": "BillingScheduleGroup",
+          "relationshipType": "Lookup"
         },
         "Status": {
           "description": "Required. Specifies whether billing schedules created from this billing treatment item are based on a flat amount or a percentage of the order item's total amount. Valid values are: • FlatAmount • Percentage • Remainder BillingPeriodItem Represents a payment period for an invoice. The billing period item is used to pass billing information to an invoice line. This object is available in API version 62.0 and later. Important:  Where possible, we changed noninclusive terms to align with our company value of Equality. We maintained certain terms to avoid any effect on customer implementations.",
@@ -2546,7 +2547,9 @@
         1170
       ],
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Asset sharing: the asset sharing model preference, which needs the Asset Sharing org permission",
+      "note": "An owner-based sharing rule on Asset. Like AssetShare it exists only with the asset sharing model preference on [Core: AssetOwnerSharingRule entity orgAccess and the asset sharing model preference, 264]. The developer guide: \"To enable access to this object for your org, contact Salesforce customer support.\" [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetownersharingrule.htm.md]. The repo's org definitions do not request it [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "InvBatchDraftToPostedRun": {
       "domain": "Billing",
@@ -2825,7 +2828,9 @@
         }
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Asset sharing: the asset sharing model preference, which needs the Asset Sharing org permission",
+      "note": "The standard share object of Asset. The entity exists only with the asset sharing model preference on, which needs the Asset Sharing org permission [Core: AssetShare entity orgAccess and the asset sharing model preference, 264]. The developer guide lists it as a standard object with no enablement note [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetshare.htm.md]. The repo's org definitions do not request the permission [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "ProdtDecompEnrchVarMap": {
       "domain": "Dynamic Revenue Orchestrator",
@@ -4822,7 +4827,8 @@
           "type": "reference",
           "refersTo": "AttributeBasedAdjRule",
           "description": "ID of the attribute based adjustment rule associated with this rate adjustment by attribute record.",
-          "relationshipName": "AttributeBasedAdjRule"
+          "relationshipName": "AttributeBasedAdjRule",
+          "relationshipType": "Lookup"
         },
         "EffectiveFrom": {
           "type": "datetime",
@@ -4840,13 +4846,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product whose resource is being used as the associated rate card entry.",
-          "relationshipName": "Product"
+          "relationshipName": "Product",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "type": "reference",
           "refersTo": "ProductSellingModel",
           "description": "ID of the product selling model for the associated rate card entry.",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "RateCardEntryId": {
           "type": "reference",
@@ -4862,13 +4870,15 @@
           "type": "reference",
           "refersTo": "RateCard",
           "description": "ID of the rate card of the associated rate card entry.",
-          "relationshipName": "RateCard"
+          "relationshipName": "RateCard",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "type": "reference",
           "refersTo": "UnitOfMeasure",
           "description": "ID of the standard unit of measure record of the associated rate card entry.",
-          "relationshipName": "RateUnitOfMeasure"
+          "relationshipName": "RateUnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureName": {
           "type": "string",
@@ -4878,7 +4888,8 @@
           "type": "reference",
           "refersTo": "UsageResource",
           "description": "ID of the resource selected for the associated rate card entry.",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -5126,7 +5137,8 @@
           "type": "reference",
           "description": "The ID of the attribute picklist with the valid values for this attribute.",
           "refersTo": "AttributePicklist",
-          "relationshipName": "Picklist"
+          "relationshipName": "Picklist",
+          "relationshipType": "Lookup"
         },
         "Label": {
           "description": "",
@@ -5634,7 +5646,8 @@
         "CompensatedStepId": {
           "type": "reference",
           "refersTo": "FulfillmentStep",
-          "relationshipName": "CompensatedStep"
+          "relationshipName": "CompensatedStep",
+          "relationshipType": "Lookup"
         },
         "DelayOf": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -8165,7 +8178,9 @@
         }
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Field Service, or another warranty-bearing feature (Warranty Lifecycle Management, asset management)",
+      "note": "A warranty object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetwarranty.htm.md]; the entity is reachable with Field Service or one of several industry asset or warranty features [Core: AssetWarranty entity orgAccess, 264]. None of those is a Revenue Cloud feature. The repo's org definitions turn none on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "UsagePrdGrantBindingPolicy": {
       "domain": "Usage Management",
@@ -8539,7 +8554,9 @@
         "LowerBound": {}
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Field Service enabled in Setup",
+      "note": "A Field Service asset object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetdowntimeperiod.htm.md]; the entity is reachable only with Field Service enabled (org permission and Setup preference) [Core: AssetDowntimePeriod entity orgAccess, 264]. Field Service is not a Revenue Cloud feature. The repo's org definitions do not turn it on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "PricingAdjBatchJobLog": {
       "domain": "Salesforce Pricing",
@@ -10117,7 +10134,9 @@
         }
       },
       "domainShort": "Pricing",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Price tracking history: minimum or maximum price tracking enabled in Salesforce Pricing Setup",
+      "note": "Price range per product, selling model and price book: it stores the tracked maximum (or minimum) price for the configured duration and is what the Get and Get & Save price tracking actions read [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productpricerange.md] [Help: `ind.pricing_ensure_price_transparency_using_the_price_tracking_element`]. Price tracking history is turned on in Setup > Salesforce Pricing Setup by enabling minimum or maximum price and choosing a duration [Help: `ind.pricing_set_price_history_tracking`]. The entity needs price tracking on as well as a pricing user [Core: ProductPriceRange entity orgAccess orgHasPriceTrackingEnabled, apiAccess isNextGenPricingUser, 264]. The repo's metadata and org definitions do not turn price tracking on [Repo: force-app/, unpackaged/, orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "PricebookEntry": {
       "domain": "Salesforce Pricing",
@@ -10159,7 +10178,8 @@
           "type": "reference",
           "refersTo": "ProductSellingModel",
           "description": "The ID of the related product selling model.",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "UnitPrice": {
           "type": "currency",
@@ -10799,13 +10819,15 @@
           "type": "reference",
           "refersTo": "UnitOfMeasureClass",
           "description": "ID of the default unit of measure classification record associated with this rate card entry.",
-          "relationshipName": "DefaultUnitOfMeasureClass"
+          "relationshipName": "DefaultUnitOfMeasureClass",
+          "relationshipType": "Lookup"
         },
         "DefaultUnitOfMeasureId": {
           "type": "reference",
           "refersTo": "UnitOfMeasure",
           "description": "ID of the default unit of measure record associated with this rate card entry.",
-          "relationshipName": "DefaultUnitOfMeasure"
+          "relationshipName": "DefaultUnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "EffectiveFrom": {
           "type": "datetime",
@@ -10823,13 +10845,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product associated with the resource for which the rate is specified.",
-          "relationshipName": "Product"
+          "relationshipName": "Product",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "type": "reference",
           "refersTo": "ProductSellingModel",
           "description": "ID of the product selling model associated with this rate card entry.",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "Rate": {
           "type": "double",
@@ -10853,7 +10877,8 @@
           "type": "reference",
           "refersTo": "UnitOfMeasureClass",
           "description": "ID of the unit of measure classification record associated with this rate card entry.",
-          "relationshipName": "RateUnitOfMeasureClass"
+          "relationshipName": "RateUnitOfMeasureClass",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "type": "reference",
@@ -10873,13 +10898,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product associated with the resource for which the rate is specified.",
-          "relationshipName": "UsageProduct"
+          "relationshipName": "UsageProduct",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "type": "reference",
           "refersTo": "UsageResource",
           "description": "ID of the resource associated with this rate card entry.",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -12997,7 +13024,8 @@
         "BillingPolicyId": {
           "type": "reference",
           "refersTo": "BillingPolicy",
-          "relationshipName": "BillingPolicy"
+          "relationshipName": "BillingPolicy",
+          "relationshipType": "Lookup"
         },
         "CanChangeBillingFrequency": {
           "properties": "Create, Filter, Sort, Update",
@@ -13065,7 +13093,8 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "Source product from which the derived price is calculated.",
-          "relationshipName": "ContributingProduct"
+          "relationshipName": "ContributingProduct",
+          "relationshipType": "Lookup"
         },
         "CurrencyIsoCode": {
           "type": "picklist",
@@ -13107,7 +13136,8 @@
           "type": "reference",
           "refersTo": "Pricebook2",
           "description": "Price book associated with the source product.",
-          "relationshipName": "Pricebook"
+          "relationshipName": "Pricebook",
+          "relationshipType": "Lookup"
         },
         "PricingSource": {
           "type": "picklist",
@@ -13337,7 +13367,9 @@
         }
       },
       "domainShort": "Pricing",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Data translation: Translation Workbench and data translation enabled",
+      "note": "Translated values of ProductSellingModel fields. The developer guide requires Translation Workbench and data translation [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productsellingmodeldatatranslation.md]; the entity itself is gated on entity data translation [Core: ProductSellingModelDataTranslation entity orgAccess, 264]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "BillingTreatmentItem": {
       "domain": "Billing",
@@ -13962,7 +13994,8 @@
         "SourceLineItemId": {
           "type": "reference",
           "refersTo": "FulfillmentOrderLineItem, OrderItem, OrderItemSummary",
-          "relationshipName": "SourceLineItem"
+          "relationshipName": "SourceLineItem",
+          "relationshipType": "Lookup"
         },
         "SourceType": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -14032,7 +14065,8 @@
           "type": "reference",
           "refersTo": "Pricebook2",
           "description": "The price book associated with this price adjustment schedule record.",
-          "relationshipName": "Pricebook2"
+          "relationshipName": "Pricebook2",
+          "relationshipType": "Lookup"
         },
         "ScheduleType": {
           "type": "picklist",
@@ -15726,32 +15760,27 @@
     "AssetTag": {
       "domain": "Transaction Management",
       "fields": {
-        "AttributePicklistValueId": {
-          "properties": "Filter, Group, Nillable, Sort",
-          "description": "The value specified in the picklist type field that corresponds to the attribute in the AttributePicklistValue object. This field is a relationship field.",
-          "relationshipName": "AttributePicklistValue",
-          "relationshipType": "Lookup",
-          "refersTo": "AttributePicklistValue",
-          "type": "string"
-        },
-        "AttributeValue": {
-          "properties": "Filter, Group, Nillable, Sort",
-          "description": "The value of the asset state period attribute. For example, a shirt can have the value of blue, which indicates the shirt's color, or it can have the value of small, which indicates the shirt's size. You can use this field to filter records only if the DataType value in the related AttributeDefinitionId record is Text. If the DataType value is Picklist, use the value in the AttributePicklistValueId field for filtering. You can’t use this field to filter records if the DataType value is Checkbox, Currency, Date, Datetime, Multipicklist, Number, or Percent.",
-          "type": "reference"
-        },
         "ItemId": {
           "properties": "Create, Filter",
           "description": "ID of the tagged item.",
-          "type": "string"
+          "type": "reference",
+          "refersTo": "Asset"
         },
         "Name": {
           "properties": "Create, Filter",
           "description": "Name of the tag. If this value does not already exist, a new TagDefinition is created and becomes the parent of this Tag object. Otherwise, a TagDefinition with the same name becomes the parent of this Tag object. Parent relationships are created automatically.",
-          "type": "reference"
+          "type": "string"
         },
         "TagDefinitionId": {
           "properties": "Filter",
-          "description": "Defines the visibility of a tag. Valid values: • Public—The tag can be viewed and manipulated by all users in an organization. • Personal—The tag can be viewed or manipulated only by a user with a matching OwnerId."
+          "description": "ID of the parent TagDefinition object that owns the tag.",
+          "type": "reference",
+          "refersTo": "TagDefinition"
+        },
+        "Type": {
+          "properties": "Create, Filter, Restricted picklist",
+          "description": "Defines the visibility of a tag. Valid values: Public (viewable and editable by all users in the org) and Personal (only by a user with a matching OwnerId).",
+          "type": "picklist"
         }
       },
       "pages": [
@@ -15761,7 +15790,7 @@
       "domainShort": "Transactions",
       "isStandard": false,
       "gatedBy": "Tags: personal or public tags enabled in Setup (Tag Settings)",
-      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Core: AssetTag SOAP describe golden file, associateEntityType Tag, associateParentEntity Asset, 264] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Core: TagDefinition entity orgAccess and the tagging org feature, 264]. The repo's org definitions turn neither on, so a full build does not describe it [inferred]. Its field rows came from the PDF and were never describe-verified: the developer guide lists ItemId, Name, TagDefinitionId and Type, not AttributePicklistValueId or AttributeValue."
+      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Core: AssetTag SOAP describe golden file, associateEntityType Tag, associateParentEntity Asset, 264] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Core: TagDefinition entity orgAccess and the tagging org feature, 264]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]. Its field rows are the developer guide's (ItemId, Name, TagDefinitionId, Type), not describe-verified; ItemId's Asset target comes from the Core golden file, since the guide names no target. The PDF-derived AttributePicklistValueId and AttributeValue rows were misreads of the neighbouring AssetStatePeriodAttribute page and were removed."
     },
     "FulfillmentPlan": {
       "domain": "Dynamic Revenue Orchestrator",
@@ -16714,7 +16743,9 @@
         665
       ],
       "domainShort": "Pricing",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Price tracking history: minimum or maximum price tracking enabled in Salesforce Pricing Setup",
+      "note": "Price history per product, selling model and price book: each pricing run or simulation saves its result here, keeping the day's highest (or lowest) price, and ProductPriceRange is filled from it [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productpricehistorylog.md] [Help: `ind.pricing_ensure_price_transparency_using_the_price_tracking_element`]. Price tracking history is turned on in Setup > Salesforce Pricing Setup [Help: `ind.pricing_set_price_history_tracking`]. The entity needs price tracking on as well as a pricing user [Core: ProductPriceHistoryLog entity orgAccess orgHasPriceTrackingEnabled, apiAccess isNextGenPricingUser, 264]. The repo's metadata and org definitions do not turn price tracking on [Repo: force-app/, unpackaged/, orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "Payment": {
       "domain": "Billing (Core Object)",
@@ -18093,7 +18124,9 @@
         }
       },
       "domainShort": "Pricing",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Salesforce Pricing pilot (beta) features org permission",
+      "note": "Selects a pricing procedure from several [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-pricingprocedureresolution.md]. The entity needs the Salesforce Pricing pilot features org permission as well as a pricing user [Core: PricingProcedureResolution entity orgAccess, 264]. A default Revenue Cloud build does not have that permission [inferred] and does not describe the object [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "UsageRatableSumCmtAssetRt": {
       "domain": "Usage Management",
@@ -18797,7 +18830,8 @@
           "type": "reference",
           "description": "The ID of the attribute category assigned to the parent object.",
           "refersTo": "AttributeCategory",
-          "relationshipName": "AttributeCategory"
+          "relationshipName": "AttributeCategory",
+          "relationshipType": "Lookup"
         },
         "AttributeDefinitionId": {
           "type": "reference",
@@ -19084,7 +19118,8 @@
           "type": "reference",
           "description": "The ID of the product component group.",
           "refersTo": "ProductComponentGroup",
-          "relationshipName": "ProductComponentGroup"
+          "relationshipName": "ProductComponentGroup",
+          "relationshipType": "Lookup"
         },
         "ProductRelationshipTypeId": {
           "type": "reference",
@@ -21461,7 +21496,8 @@
           "description": "",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "ParentProduct"
+          "relationshipName": "ParentProduct",
+          "relationshipType": "Lookup"
         },
         "ProductId": {
           "description": "",
@@ -21477,7 +21513,8 @@
           "description": "",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "RootProduct"
+          "relationshipName": "RootProduct",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "description": "Name",
@@ -21514,7 +21551,8 @@
           "description": "",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "ParentProduct"
+          "relationshipName": "ParentProduct",
+          "relationshipType": "Lookup"
         },
         "ProductId": {
           "description": "",
@@ -21526,7 +21564,8 @@
           "description": "",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "RootProduct"
+          "relationshipName": "RootProduct",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "description": "Name",
@@ -25175,12 +25214,6 @@
       "source": "InvoiceLine",
       "target": "UnitOfMeasure",
       "field": "UnitOfMeasureId",
-      "type": "lookup"
-    },
-    {
-      "source": "AssetTag",
-      "target": "AttributePicklistValue",
-      "field": "AttributePicklistValueId",
       "type": "lookup"
     },
     {
@@ -30425,6 +30458,12 @@
       "source": "RevenueTransactionErrorLog",
       "target": "BillingSchedule",
       "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "AssetTag",
+      "target": "Asset",
+      "field": "ItemId",
       "type": "lookup"
     }
   ]

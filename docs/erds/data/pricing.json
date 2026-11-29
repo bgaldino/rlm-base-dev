@@ -758,7 +758,9 @@
         }
       },
       "domainShort": "Pricing",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Price tracking history: minimum or maximum price tracking enabled in Salesforce Pricing Setup",
+      "note": "Price range per product, selling model and price book: it stores the tracked maximum (or minimum) price for the configured duration and is what the Get and Get & Save price tracking actions read [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productpricerange.md] [Help: `ind.pricing_ensure_price_transparency_using_the_price_tracking_element`]. Price tracking history is turned on in Setup > Salesforce Pricing Setup by enabling minimum or maximum price and choosing a duration [Help: `ind.pricing_set_price_history_tracking`]. The entity needs price tracking on as well as a pricing user [Core: ProductPriceRange entity orgAccess orgHasPriceTrackingEnabled, apiAccess isNextGenPricingUser, 264]. The repo's metadata and org definitions do not turn price tracking on [Repo: force-app/, unpackaged/, orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "PricebookEntry": {
       "domain": "Salesforce Pricing",
@@ -800,7 +802,8 @@
           "type": "reference",
           "refersTo": "ProductSellingModel",
           "description": "The ID of the related product selling model.",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "UnitPrice": {
           "type": "currency",
@@ -1027,7 +1030,8 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "Source product from which the derived price is calculated.",
-          "relationshipName": "ContributingProduct"
+          "relationshipName": "ContributingProduct",
+          "relationshipType": "Lookup"
         },
         "CurrencyIsoCode": {
           "type": "picklist",
@@ -1069,7 +1073,8 @@
           "type": "reference",
           "refersTo": "Pricebook2",
           "description": "Price book associated with the source product.",
-          "relationshipName": "Pricebook"
+          "relationshipName": "Pricebook",
+          "relationshipType": "Lookup"
         },
         "PricingSource": {
           "type": "picklist",
@@ -1122,7 +1127,9 @@
         }
       },
       "domainShort": "Pricing",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Data translation: Translation Workbench and data translation enabled",
+      "note": "Translated values of ProductSellingModel fields. The developer guide requires Translation Workbench and data translation [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productsellingmodeldatatranslation.md]; the entity itself is gated on entity data translation [Core: ProductSellingModelDataTranslation entity orgAccess, 264]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "PriceAdjustmentTier": {
       "domain": "Salesforce Pricing",
@@ -1273,7 +1280,8 @@
           "type": "reference",
           "refersTo": "Pricebook2",
           "description": "The price book associated with this price adjustment schedule record.",
-          "relationshipName": "Pricebook2"
+          "relationshipName": "Pricebook2",
+          "relationshipType": "Lookup"
         },
         "ScheduleType": {
           "type": "picklist",
@@ -1458,7 +1466,9 @@
         665
       ],
       "domainShort": "Pricing",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Price tracking history: minimum or maximum price tracking enabled in Salesforce Pricing Setup",
+      "note": "Price history per product, selling model and price book: each pricing run or simulation saves its result here, keeping the day's highest (or lowest) price, and ProductPriceRange is filled from it [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productpricehistorylog.md] [Help: `ind.pricing_ensure_price_transparency_using_the_price_tracking_element`]. Price tracking history is turned on in Setup > Salesforce Pricing Setup [Help: `ind.pricing_set_price_history_tracking`]. The entity needs price tracking on as well as a pricing user [Core: ProductPriceHistoryLog entity orgAccess orgHasPriceTrackingEnabled, apiAccess isNextGenPricingUser, 264]. The repo's metadata and org definitions do not turn price tracking on [Repo: force-app/, unpackaged/, orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "ProrationPolicy": {
       "domain": "Salesforce Pricing",
@@ -1628,7 +1638,9 @@
         }
       },
       "domainShort": "Pricing",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Salesforce Pricing pilot (beta) features org permission",
+      "note": "Selects a pricing procedure from several [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-pricingprocedureresolution.md]. The entity needs the Salesforce Pricing pilot features org permission as well as a pricing user [Core: PricingProcedureResolution entity orgAccess, 264]. A default Revenue Cloud build does not have that permission [inferred] and does not describe the object [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "ProductRampSegment": {
       "domain": "Salesforce Pricing",

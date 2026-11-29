@@ -343,8 +343,7 @@ def main():
     print("object discovery from committed snapshots")
     import diff_schemas
     sd = os.path.join(REPO_ROOT, "scripts", "erd", "schema_diff")
-    # Raw snapshots on purpose: the committed diff was built from them, not from the live
-    # overrides that erd_reconcile.load_snapshot_objects merges for the field gate.
+    # The raw committed snapshots: the committed diff was built from them.
     snap = {n: json.loads(open(os.path.join(sd, f"{n}-schema.json"), encoding="utf-8").read())
             for n in ("262", "264")}
     found = diff_schemas.discovered_objects(snap["262"], snap["264"])

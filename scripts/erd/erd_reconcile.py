@@ -93,22 +93,10 @@ def org_view(raw: dict) -> dict:
 
 
 def load_snapshot_objects(path) -> Dict[str, dict]:
-    """The `objects` of a committed describe snapshot, with its live overrides merged over it.
-
-    `<release>-schema.json` is a capture of earlier orgs; `<release>-live-overrides.json` (same folder,
-    optional) holds the describe fields a later fresh build reported differently or in addition. The
-    live describe is ground truth for the release, so an override wins field by field."""
+    """Return the `objects` of a committed `extract_schema.py` describe snapshot."""
     import json
     from pathlib import Path
-    path = Path(path)
-    objects = json.loads(path.read_text(encoding="utf-8"))["objects"]
-    extra = path.with_name(path.name.replace("-schema.json", "-live-overrides.json"))
-    if extra != path and extra.exists():
-        for name, fields in json.loads(extra.read_text(encoding="utf-8"))["objects"].items():
-            if name not in objects:  # adding an object here would change what counts as uncovered
-                raise ValueError(f"{extra.name}: {name} is not in {path.name}; capture it there first")
-            objects[name]["fields"].update(fields)
-    return objects
+    return json.loads(Path(path).read_text(encoding="utf-8"))["objects"]
 
 
 def new_reference_type(cascade_delete, nillable) -> Optional[str]:
@@ -181,9 +169,9 @@ def desired(field: dict, org: dict) -> dict:
             new = "Lookup"  # a master-detail field is never nillable
         else:
             # A field-level `cascadeDelete: false` on a required reference is not evidence of a
-            # lookup: a fresh 264 build (2026-11-29) reported it false on all 139 reference fields of
-            # ten Revenue Cloud objects, including the master-detail-like QuoteLineItem.QuoteId and
-            # OrderItem.OrderId. Keep what is there, never invent one.
+            # lookup: a fresh 264 build (2026-11-29) reported it false on every field it captured,
+            # including the master-detail-like QuoteLineItem.QuoteId and OrderItem.OrderId. Keep
+            # what is there, never invent one.
             new = cur
         if new is not None and new != field.get("relationshipType"):
             want["relationshipType"] = new

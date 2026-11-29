@@ -188,7 +188,8 @@
         "CompensatedStepId": {
           "type": "reference",
           "refersTo": "FulfillmentStep",
-          "relationshipName": "CompensatedStep"
+          "relationshipName": "CompensatedStep",
+          "relationshipType": "Lookup"
         },
         "DelayOf": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1436,7 +1437,8 @@
         "SourceLineItemId": {
           "type": "reference",
           "refersTo": "FulfillmentOrderLineItem, OrderItem, OrderItemSummary",
-          "relationshipName": "SourceLineItem"
+          "relationshipName": "SourceLineItem",
+          "relationshipType": "Lookup"
         },
         "SourceType": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",

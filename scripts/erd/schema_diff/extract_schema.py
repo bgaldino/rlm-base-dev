@@ -18,7 +18,8 @@ Outputs a normalized JSON snapshot that can be diffed between releases (e.g.,
 260 vs 262) by `diff_schemas.py`.
 
 Usage:
-    python scripts/erd/schema_diff/extract_schema.py --org rlm-base__264merged --output scripts/erd/schema_diff/264-schema.json
+    python scripts/erd/schema_diff/extract_schema.py --org <alias> \\
+        --output scripts/erd/schema_diff/264-schema.json
 
 Use a fresh `prepare_rlm_org` scratch org. Ad-hoc orgs (the old `techido-260`
 example) are ruled out for baselines by .cursor/skills/schema-validation/SKILL.md.
@@ -131,7 +132,8 @@ def extract_field_info(field_data: dict) -> dict:
         "createable": field_data.get("createable", False),
         "referenceTo": field_data.get("referenceTo", []),
         "relationshipName": field_data.get("relationshipName"),
-        # True for master-detail; lets the ERD gate tell it from a required lookup.
+        # True for master-detail when reported; a 264 default build reported false on
+        # every field, so false does not prove a lookup.
         "cascadeDelete": field_data.get("cascadeDelete"),
         "picklistValues": [
             v["value"] for v in field_data.get("picklistValues", [])
