@@ -552,12 +552,12 @@ RevenueLifecycleManagementBillingOperations, so the test reads the setting row a
 
 | Persona's profile, and what was added | Batch process |
 |---|---|
-| Minimum Access, the shipped sets only | Stays `New` |
+| Minimum Access, the shipped sets and the test app-visibility set, nothing added | Stays `New` |
 | Minimum Access, plus the 10 user permissions not tried in todo 292 (View Setup, Export Reports, Import Personal Contacts, Convert Leads, Override Forecasts, Send Email, Mass Email, List Email Send, Transactional Email Send, Remove Direct Message Members) in a set, with the permissions the set needs for them (Run Reports, Edit Tasks, View Roles, Add Direct Message Members; Account and Contact create, read and edit, Lead read and edit, Opportunity read) | Stays `New` |
 | Minimum Access, plus create, read, edit and delete on `UserExternalCredential` in a set | Stays `New` |
 | Minimum Access, plus every user permission (48) and every object permission (66 objects) the Standard User persona has and the Minimum Access persona lacks, in two sets: 66 objects, plus Product2 and ProductCatalog read that those grants require (68 objects) | Stays `New` |
 | **Standard User** (control) | `InProgress` at once, then `Completed` (2 generated, 0 failed) |
-| The same Minimum Access user, profile changed to **Standard User**, the shipped sets only | `InProgress` at once, then `Completed` (2 generated, 0 failed) |
+| The same Minimum Access user, profile changed to **Standard User**, the shipped sets and the test app-visibility set, nothing added | `InProgress` at once, then `Completed` (2 generated, 0 failed) |
 | A custom profile created through the API (the 8 user permissions of Minimum Access, no object permissions) with the run's page layout assigned | Stays `New` |
 | That custom profile with all 56 user permissions of Standard User on the profile | Stays `New` |
 | That custom profile with those user permissions and object permissions on the same 68 objects on the profile | Stays `New` |
