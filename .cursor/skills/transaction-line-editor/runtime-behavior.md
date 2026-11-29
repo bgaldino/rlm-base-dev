@@ -147,8 +147,8 @@ STLE, the filter routes were measured not to single out one product line, and th
   each one by hand.
 
 Move Selected Items refuses selected bundle children (an error toast; select the root and the bundle moves whole), the STLE column search and
-Advanced Filters return a child's whole bundle, Group By on Billing Frequency kept children with their root, and a group discount reaches every line of
-the group (at creation through the Place API, or by an STLE edit on lines with no discount of their own; see the parent's Open items). No measured UI route put a bundle's
+Advanced Filters return a child's whole bundle, Group By on Billing Frequency kept children with their root, and a group discount reached every line of
+the group (at creation through the Place API, or by an STLE edit under the conditions in the parent's Open item 6). No measured UI route put a bundle's
 children in a different group from their root. So the measured route is
 select-by-hand; don't promise a filter- or group-based one-step discount in a demo until one is
 measured. Whether a hand-applied discount survives a clone and reprice wasn't measured.
