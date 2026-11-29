@@ -75,7 +75,7 @@ Measured 2026-11-11 on fresh 264 `ent-sb0` scratch orgs (two orgs; a 2026-11-29 
 and One-Time children, CML rules on, added with Browse Catalogs → *Current and Subsequent Segments* on a
 three-segment Annual ramp.
 
-- **Every child lands in every segment, with ramp identity (this org's bundle; on 2026-11-29 a Term-root bundle whose only child was a One-Time child with a non-editable (stored Proportional) quantity landed unstamped, below).** One-Time and Evergreen children too: each segment
+- **Every child lands in every segment, with ramp identity (this org's bundle; whether a bundle is stamped depends on its shape, see [ui-group-ramp.md step 4](ui-group-ramp.md#steps)).** One-Time and Evergreen children too: each segment
   held the same set of products, every line with a `RampIdentifier` (a split, below, adds extra instances).
 - **An Evergreen child is one period per segment** (`PricingTermCount` 1 on each segment's line).
 - **A One-Time child is quoted once per segment.** Each segment's line is a separate quote line, so the platform
@@ -86,15 +86,11 @@ three-segment Annual ramp.
   was not rebuilt. `QB-COMPLETE`, which an active constraint model references (rules on; Term Annual root, an
   editable One-Time default child, no Evergreen child), added the same way, had every line stamped in every segment,
   the One-Time child included. A Term root no model references, with a Term and a One-Time child whose quantities are
-  editable, was stamped too, so a bundle can be stamped without a model. A Term root whose only child was a
-  non-editable One-Time child (stored Proportional) was not stamped, while one whose only child was a non-editable
-  Term child (also stored Proportional) was; a Term root with both children non-editable was not [Measured:
-  2026-11-29, 264, second fresh scratch]. Whether the stored scale method or the fixed quantity decides is not
-  separable (see [ui-group-ramp.md step 4](ui-group-ramp.md#steps)). An Evergreen
-  child was not in either stamped bundle [Open: rebuild a model-referenced bundle with an editable Evergreen child
-  and read its ramp identifiers]. The measured shapes are in [ui-group-ramp.md step 4](ui-group-ramp.md#steps); the
-  unstamped ones are in
-  [`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
+  editable, was stamped too, so a bundle can be stamped without a model [Measured: 2026-11-29, 264, second fresh
+  scratch]. An Evergreen child was in none of the stamped bundles [Open: rebuild a model-referenced bundle with an
+  editable Evergreen child and read its ramp identifiers]. Whether a bundle is stamped depends on its shape; the
+  shapes measured, stamped and unstamped, and what they do and don't settle are in
+  [ui-group-ramp.md step 4](ui-group-ramp.md#steps).
 - **The segment's uplift reaches these children too**; see
   [ui-group-ramp.md → What the segment uplift reaches](ui-group-ramp.md#what-the-segment-uplift-reaches).
 
@@ -207,8 +203,9 @@ before any later change even where earlier-dated amends are otherwise allowed [P
   message, though no line carried ramp identity. A plain early renewal of that root from the same date went through
   (renewal quote created, not ordered): the root and its One-Time and Evergreen children came in as No Change at
   quantity 0, and the Term child renewed for a year from the renewal start. A ramped renewal of all three segments'
-  roots together was refused because its start fell before the later segments' assets began [Measured: 2026-11-29,
-  264, second fresh scratch]. Every child of these roots had a non-editable quantity (stored Proportional).
+  roots together was refused: "We couldn't renew the asset. Select a renewal term start date that's on or after the
+  Lifecycle Start Date." [Measured: 2026-11-29, 264, second fresh scratch], likely because the later segments'
+  assets began after that start [inferred]. Every child of these roots had a non-editable quantity (stored Proportional).
 - `rampOptionsDetails {segmentType, durationInMonths}`: `durationInMonths` is the **total** ramp duration (12 gave one
   segment on a 24-month span; use 24 for two yearly segments).
 - Dates for `initiateRenewal` use `yyyy-MM-dd'T'HH:mm:ss` (a bare date is `INVALID_DATE_FORMAT`).
@@ -231,7 +228,7 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 
 ## `Product2.CanRamp`
 
-Line-ramp flag; group ramps need none to build, and it does not decide stamping through the Browse Catalogs dialog: simple Term products with `CanRamp` false were stamped there like a `CanRamp` true one [Measured: 2026-11-29, 264, second fresh scratch], as in an earlier run [Measured: 2026-11-05/06, 264, scratch]. A bundle's stamping depended on its children's selling models and component rows in the shapes measured (`ui-group-ramp.md` step 4). On the test org it describes as `createable=false, updateable=false` and direct
+Line-ramp flag; group ramps need none to build, and it does not decide stamping through the Browse Catalogs dialog: simple Term products with `CanRamp` false were stamped there like a `CanRamp` true one [Measured: 2026-11-29, 264, second fresh scratch], as in an earlier run [Measured: 2026-11-05/06, 264, scratch]. Whether a bundle is stamped depends on its shape, see [ui-group-ramp.md step 4](ui-group-ramp.md#steps). On the 2026-11-05/06 org it describes as `createable=false, updateable=false` and direct
 writes were refused through REST, `sf data update record`, Bulk API and Apex, so a line-ramped bundle's amend could not be
 tested by flipping it. The four QB simple products that carry it true came from the qb-pcm plan (its Product2 CSV has a
 `CanRamp` column); how that load sets it was not re-verified. It follows `ProductRampSegment` rows: inserting one set it true on a simple Term Annual product, and the platform refused a segment on a bundle or a One-Time or Evergreen product [Measured: 2026-11-29, 264, fresh scratch].

@@ -41,7 +41,7 @@ These runs changed steps 1, 3 and 4 below and added
    **catalog first**, then **Select Segments to Add Products**; the 2026-10-29 run recorded the segment
    prompt first; the cause of the difference isn't established, so check which comes first before a
    demo. Either way, the segment prompt offers:
-   - Choose **Current and Subsequent Segments** (set the radio with a real pointer click; after a JavaScript click the radio read checked, yet the product landed in the current segment only, unstamped [Measured: 2026-11-29, 264, fresh scratch; repeated on a second fresh scratch org]; see `robot-testing/patterns.md`). The dialog says it "adds rampable products as
+   - Choose **Current and Subsequent Segments** (set the radio with a real pointer click; after a JavaScript click the product landed in the current segment only, unstamped [Measured: 2026-11-29, 264, fresh scratch and second fresh scratch], though the radio read checked, and a real click on the same product put it in every segment, stamped [Measured: 2026-11-29, 264, second fresh scratch]; see `robot-testing/patterns.md`). The dialog says it "adds rampable products as
      ramped line items". One add places a ramp-stamped product in every segment, with ramp identity; some bundles land in every segment without it (see step 4) [Measured: 2026-11-29, 264, fresh scratch and second fresh scratch].
    - **Current Segment Only** "adds products as non-ramped line items" (dialog text; not tested).
 4. **Pick the product and save.**
@@ -74,7 +74,7 @@ These runs changed steps 1, 3 and 4 below and added
      Term-root shape that stayed unstamped on the first 2026-11-29 org had a One-Time or Evergreen child with Constant
      or Proportional. That explains the difference between the 2026-11-05/06 bundles (stamped) and the first
      2026-11-29 org's Term-root bundles (unstamped) better than `CanRamp` does [inferred].
-   - Bundles with a one-time child, added through Browse Catalogs (measured 2026-11-05/06 on the same org): adds failed with `UNKNOWN_EXCEPTION` until `IsDefault`
+   - Bundles with a one-time child, added through Browse Catalogs (measured on the 2026-11-05/06 org): adds failed with `UNKNOWN_EXCEPTION` until `IsDefault`
      was set true on the `ProductSellingModelOption` rows of the bundle and its children (which row matters wasn't
      isolated). Unticking an optional child in segment 2 or 3's configurator removed it from that segment and later ones
      in the test (segment 1 not tested; no constraint model referenced the bundle); a required child can't be removed.
