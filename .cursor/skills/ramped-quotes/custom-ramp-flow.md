@@ -6,8 +6,8 @@
 ## What a custom Create Ramp Schedule flow receives and must return
 
 Revenue Settings has "Set Up Flow for Creating Ramp Schedules" (org value `RampScheduleGuidedFlowName`; default
-`transactionManagement__CreateRampSched`). It is readable only with group ramp access [Open: default name and access
-requirement are carried from desk notes, not re-read on a live org; check Revenue Settings on the target release].
+`transactionManagement__CreateRampSched`; [Measured: 2026-11-29, fresh 264 scratch org with group ramp access]). It is
+readable only with group ramp access [Open: the access requirement is from desk notes, not tested on an org without it].
 
 - **Inputs: none on 264.** A probe flow with `recordId`, `selectedScopeJson` and `source` input variables, launched from the
   quote's Create Ramp Schedule action, logged all three empty; the same flow launched by URL with `recordId` logged
