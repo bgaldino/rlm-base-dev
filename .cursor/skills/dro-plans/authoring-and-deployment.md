@@ -70,10 +70,15 @@ fulfillment dataset. Do not invent decomposition when direct fulfillment is suff
 
 Use the [object graph](objects-and-relationships.md) to select records. Check:
 
-- **Decomposition:** source versus destination, classification/product overlaps,
-  priorities, technical bundles and scopes. Lower priority numbers win when rules
-  write to the same destination; modification time breaks ties per Help. Avoid
-  unintended ties and decomposition-rule names containing `>`; reject cyclic paths.
+- **Decomposition:** source versus destination, classification/product overlaps, priorities, technical bundles
+  and scopes. Rules take a commercial or classification source
+  [Help: ind.dro_define_how_a_product_decomposes]; a technical source is an Open. Until it is settled, flatten
+  each commercial product to its leaf technical products [inferred], as
+  [fulfillment-operations.md](fulfillment-operations.md#decomposition-rules-what-can-be-a-source) recommends.
+  Lower priority numbers win when rules write to the same destination; modification time breaks ties per Help.
+  Avoid unintended ties and decomposition-rule names containing `>`; reject cyclic paths.
+- **Retrying a failed step:** see [fulfillment-operations.md](fulfillment-operations.md) → Auto Task errors
+  and retry.
 - **Steps:** type-specific fields. `AutoTask` needs its active Flow;
   `Callout` needs its integration provider; successful execution also needs usable
   credentials and a working endpoint/response contract;

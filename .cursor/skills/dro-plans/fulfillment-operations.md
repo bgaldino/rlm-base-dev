@@ -14,6 +14,9 @@ A rule takes a commercial product or a product classification and breaks it into
 products [Help: ind.dro_define_how_a_product_decomposes]. Rules whose source is itself a technical
 product (multi-level, technical to technical) are not documented for DRO in 264; the Help
 describes only commercial or classification sources [Help: ind.dro_define_how_a_product_decomposes].
+The in-flight Help mentions technical products decomposing further
+[Help: ind.dro_how_in_flight_order_changes_decompose] but documents no technical-source rule
+[Open: define a rule whose source is a technical product and activate it, then read the result].
 Design consequences:
 - Flatten: each commercial product (or classification) lists every leaf technical product.
 - Key rules on a **classification** so one rule set serves every commercial product in it; a change

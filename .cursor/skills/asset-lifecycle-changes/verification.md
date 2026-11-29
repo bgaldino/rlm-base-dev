@@ -227,3 +227,17 @@ its `GrandTotal` equalled the order's ([Quick Rule 4](prices-renewals-credits.md
   accepted after the renewal was activated (above;
   [change-policy-mapping.md](change-policy-mapping.md) → Changes dated at or after the term
   end).
+
+## Testing code that reacts to platform events
+
+`CreateAssetOrderEvent` supports only `describeSObjects()`
+[Dev guide: `sforce_api_objects_createassetorderevent`], and `InvoiceProcessedEvent` the same
+[Dev guide: `sforce-api-objects-invoiceprocessedevent`]. `CreateAssetOrderEvent` is internal-only for create
+[Platform behaviour, traced]. So Apex likely cannot publish `CreateAssetOrderEvent`, even in a test, and an
+Apex trigger on it cannot be covered by a unit test [inferred]; the same likely holds for
+`InvoiceProcessedEvent` [inferred] [Open: call `EventBus.publish` with a `CreateAssetOrderEvent` and with an
+`InvoiceProcessedEvent` in an Apex test and read each result; if a publish succeeds, check whether
+`Test.getEventBus().deliver()` reaches an Apex trigger and a platform-event flow]. Put the logic in an
+invocable method and call it from a platform-event-triggered flow; unit-test the invocable directly
+[inferred]. If publish is refused, an end-to-end test needs a live order activation for
+`CreateAssetOrderEvent` and a live invoice run for `InvoiceProcessedEvent` [inferred].

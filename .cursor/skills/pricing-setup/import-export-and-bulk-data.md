@@ -33,6 +33,16 @@ Price book entry and price adjustment record pages show a grid by default. To sw
 
 Permissions: Salesforce Pricing Design Time to enable sync; Assetize Order for complete sync of tables. If a complete sync fails, the Help recommends the System Admin permission set. On one org, Salesforce Pricing Design Time User also needed Customize Application: without it the Salesforce Pricing Setup page returned "Page not found". The page and its Sync ran for Design Time User plus Customize Application and for Modify All Data plus Customize Application; Customize Application, alone or with Rule Engine Designer, got "You don't have access to Salesforce Pricing setup" [Measured: 2026-11-19, 264, scratch, one org] (details: [decision-tables](../decision-tables/SKILL.md) rule 1). Sync is manual. A scheduled flow can refresh pricing tables on a cadence ([pricing-recipes → Data and automation](pricing-recipes.md#data-and-automation)). After a sandbox refresh or clone, re-run Sync Pricing Data and refresh each table; pricing data does not carry over.
 
+## Sandbox partial copy
+
+A first deployment to a sandbox or staging org is best done as a full deployment
+[Dev guide: deployment-workflows-and-sequence]; follow the Object Deployment Reference and Metadata Deployment
+Reference appendixes that page links [Dev guide: deployment-appendix-a] [Dev guide: deployment-appendix-b].
+Whether a standard partial copy brings enough connected Revenue Cloud data to test with, and which Revenue
+Cloud objects a sandbox template can select, are [Open: the 264 Help and dev guide snapshot has no
+partial-copy text; create a partial-copy sandbox, list the selectable objects, and compare the copied catalog,
+pricing and rule rows with the source].
+
 ## After-load refresh rule
 
 Any change to source records (`PricebookEntry`, `CostBookEntry`, `PriceAdjustmentTier`, adjustment and condition rows, contract item prices) does not reach pricing until the decision tables that read them are refreshed. After every load or bulk job: run Sync Pricing Data or refresh the specific tables, then confirm Fresh. Mechanics, per-table refresh, staleness checks and CLI tasks: [decision-tables](../decision-tables/SKILL.md) (`lifecycle-and-refresh.md`). Never run verification on an org while refreshes are still queued.

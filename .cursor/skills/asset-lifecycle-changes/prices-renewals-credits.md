@@ -6,6 +6,16 @@
 ## Rule 4: where the price lands
 
 4. **Know where the price lands.**
+    - A price amendment (part of Field and Price Amendment, the Help feature for amending a quote line's price
+      or fields) creates Quote Line Detail records and clears the Input Unit Price or Sales Price and the Net
+      Unit Price on the quote line [Help: `ind.qocal_field_and_price_amend_important_considerations`].
+      Detail rows are also generated for negative quantity reductions, early renewals and reconfiguration,
+      among others [Dev guide: `sforce-api-objects-quotelinedetail`]. There is no standard blended net unit
+      price on such a line [inferred]. A custom line field that totals the detail rows and divides by
+      quantity can show one [inferred] [Open: check whether a flow can be triggered on `QuoteLineDetail`, then
+      fill the field from a flow on the detail rows]. The line editor showed no detail rows under a renewal
+      line, though the price is on `QuoteLineDetail` [Measured: 2026-11-29, 264, fresh scratch]; see
+      [transaction-line-editor/runtime-behavior.md](../transaction-line-editor/runtime-behavior.md#7-amendment-renewal-and-cancellation-lines).
     - On a renewal, a cancellation or a negative amendment, the unit price moves to
       `QuoteLineDetail` / `OrderItemDetail` rows, and the parent line's `UnitPrice` is null
       [Repo: `rlm-business-apis/SKILL.md`].

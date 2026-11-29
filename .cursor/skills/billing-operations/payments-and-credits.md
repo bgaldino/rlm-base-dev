@@ -261,6 +261,25 @@ lines to a posted credit memo
 [Help: ind.billing_credit_memos_apis_and_actions]. What an amendment's credit amounts
 are: `asset-lifecycle-changes` and `rlm-business-apis` → `backdated-asset-lifecycle.md`.
 
+**Crediting one tax line (one jurisdiction).** The Create and Apply Credit Memo action takes a Credit Tax
+Amount when Enable tax calculation is deselected
+[Help: ind.billing_create_and_apply_credit_memos]; it appears to take one per invoice line, so it cannot
+target one tax line [inferred]. The Credit Invoice input goes further. A line input takes `taxStrategy`
+`ManualOverride` and a `taxes` list of the tax lines to create
+[Dev guide: connect-requests-credit-invoice-line-input]. The line input also has `isTaxOnlyCredit`, which
+credits the tax without the charge [Dev guide: connect-requests-credit-invoice-line-input]
+[Dev guide: apex-connectapi-input-credit-invoice-invoice-line]. So an invocable behind a screen flow could
+credit one jurisdiction's tax line [inferred]. The core code writes one credit tax line per `taxes`
+entry. On the Credit Invoice path, a tax-only line sets the charge credit to 0 itself. On the standalone
+credit path, `isTaxOnlyCredit` with `ManualOverride` is rejected unless the credit amount is 0
+[Platform behaviour, traced]. The manual tax line is not linked back to the original invoice tax line, so
+report by tax name or code [inferred]. [Open: credit one tax line of a posted invoice through the Credit
+Invoice API with `isTaxOnlyCredit` true, `ManualOverride`, one `taxes` entry and a non-zero `amountToCredit`,
+and read back the memo line's charge amount (expect 0) and its tax line.] The line's `addresses` are optional
+and apply only with `ManualOverride` [Dev guide: connect-requests-credit-invoice-line-input]. [Open: whether
+the live call refuses a `ManualOverride` line without addresses, despite `addresses` marked Optional in the
+dev guide.]
+
 ## Debit memos
 
 A debit memo adds a charge: undercharge correction, cancellation or suspension fee, late

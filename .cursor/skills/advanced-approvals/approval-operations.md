@@ -137,10 +137,53 @@ Each bullet carries its own source tag; an untagged-source bullet names the chec
   shows pending items to assigned users, and Approval Workflow previews the process, each placeable on any record page
   tied to an approval workflow [Help: `ind.approvals_lightning_components`]. The trace's limits and filtered
   work-item related lists on Quote are [Open: open the Quote record page in App Builder on the target org].
-- **Alert templates:** a template is mapped to a notification reason through an approval alert content definition
-  [Help: `ind.approvals_email_templates`]. What a template renders against and what a failed render sends are
-  [Open: unsourced; send one alert with a deliberately broken template and read the email received]. Where to require
-  comments is [Open: unsourced; check the step screen flow].
+- **Alert templates:** a template is mapped to a notification reason through an approval alert content
+  definition [Help: `ind.approvals_email_templates`]. The entity-match and one-template rules are in
+  [limitations.md](limitations.md) → Email and alerts; a template with no step applies to every step that
+  lacks its own [Help: `ind.approvals_email_notification_behavior`]. A custom template renders with the target
+  record and the recipient only; the approval work item is not passed, so a custom email cannot merge a link
+  to it [Platform behaviour, traced]. A lookup by quote alone cannot tell which of several open items
+  triggered the email [inferred]. A recipient-keyed lookup may narrow it to the right item [Open: build one
+  and send alerts from two parallel steps]. A template with an Apex controller is not applied unless the
+  Automated Process user has access to the class [Help: `ind.approvals_email_notification_behavior`]. A custom
+  template on a group or queue step may also fall back silently to the default email when the render fails for
+  another reason [Open: with class access granted, send one alert with a deliberately broken template, and one
+  from a non-unanimous group step with a custom template, and read the emails received]. With "Require
+  unanimous approval" on, each member also gets a work item of their own, alongside the group item (see All
+  must approve above), so the recipient is a user; whether the custom template then renders for a member's
+  item is [Open: send the alert from a unanimous group step and read a member's email].
+- **Comments:** comments are not marked required on the review action
+  [Dev guide: `actions-obj-review-approval-work-item`] and are optional on the override action
+  [Help: `ind.approvals_core_actions_override_approval_work_item`], so email, Slack and API decisions need
+  none [inferred]; an email reply captures a comment only from its second line
+  [Help: `ind.approvals_email_notification_behavior`]. Require them in the screen flows: the submit flow's
+  Comments field and the reviewer flow's Decision Comments are `isRequired` false and can be set to true
+  [Repo: `unpackaged/post_approvals/flows/RLM_Quote_Approval_Comments.flow-meta.xml`] [Repo:
+  `unpackaged/post_approvals/flows/RLM_AA_Evaluate_Approval_Request.flow-meta.xml`]. [Open: approve one item
+  through `reviewApprovalWorkItem` with no `comments`, one by email reply with only the keyword line, and one
+  from Slack with no comment, and confirm all three are accepted.]
+- **Slack channel per step:** a step whose approver type is Group or Queue can post its notification to a
+  Slack channel instead of to the group or queue members. Turn on Send Approval Notification to Slack Channel
+  and give the channel ID. A private channel needs the Salesforce app added to it [Help:
+  `ind.approvals_slack_channel_notifications`]. Channel notifications exist only in Advanced Approvals, and a
+  group or queue with no active members sends none [Help: `ind.approvals_slack_considerations`]. Unanimous and
+  percentage group steps ignore the channel setting [Platform behaviour, traced]; that they send direct
+  messages instead is [inferred]. Whether the ID can come from a flow resource or a record field is [Open: set
+  it from a record field and check the post]. Nothing creates a channel per chain, so create it yourself or
+  from a flow [inferred].
+- **Slack and email have org-wide switches; one submission-level flag turns both off:** the Slack toggles,
+  Notify Approvers in Slack and Notify Submitters in Slack on a 264 org ([limitations.md](limitations.md)),
+  "Notify Reviewers on Slack" and "Notify Submitters on Slack" in the Help, are in Setup > Approval Settings,
+  not on a workflow [Help: `ind.approvals_turn_on_slack_notifs`], so they apply to every workflow. Email also
+  needs the Advanced Approval settings Send Approval Work Item Assignment Emails and Send Approval Submission
+  Status Email Notifications [Help: `ind.approvals_email_notification_behavior`]; for the rest see
+  [limitations.md](limitations.md) → Email and alerts. At submission the flow-level `SendNoApproverEmails`
+  value [Repo: `unpackaged/post_approvals/flows/RLM_Quote_Smart_Approval.flow-meta.xml`] is copied onto
+  `ApprovalSubmission.DoesSendApprovalEmail` (the flag is its negation), and that one flag gates email and
+  Slack together [Platform behaviour, traced], so a per-workflow Slack-only switch does not exist. How the
+  step's "Don't send approver notifications" checkbox ([limitations.md](limitations.md) → Email and alerts)
+  feeds that input is [Open: set the step checkbox both ways and read `DoesSendApprovalEmail` on the
+  submission].
 - **First submissions:** Smart and Rule-Based auto-approval never fire on a first submission. For a policy that
   must skip a step on the first pass, stamp a role or flag on the quote in the submit screen flow (it runs as the
   submitter), skip the step with an entry condition, and give the stage an exit that treats "not triggered" as done.
