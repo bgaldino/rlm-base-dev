@@ -87,6 +87,15 @@ Read quote values before activation for cancellations as well as renewals.
 - **Partial transfer of a bundle** needs every component on Proportional quantity scale; Constant or null components are
   refused with "Transfer the entire quantity of the bundle".
 
+## Managed Asset Viewer filters
+
+In the Managed Asset Viewer (not the line editor), the column filter row and sorting appear only
+for users with core CPQ access [Platform behaviour, traced]. A standard Revenue Cloud admin saw
+neither on standard columns of the Account-page viewer
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build], so a custom column would not
+filter either [inferred]. [Open: give a test user each Revenue Cloud license in
+turn and check the Account viewer for a filter row; add a custom column and check its filter]
+
 ## One renewal opportunity per account and end date
 
 [Measured: 2026-11-28, 264, scratch org built from main]
