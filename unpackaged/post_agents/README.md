@@ -34,7 +34,7 @@ This bundle deploys four Agentforce **Employee Agents** plus their settings and 
 | Billing Employee Assistance agent | `aiAuthoringBundles/RLM_Billing_Employee_Assistance/` | Builder Script `.agent` authoring bundle (developer name `RLM_Billing_Employee_Assistance`; label "Billing Assistant"). |
 | Approval Agent | `aiAuthoringBundles/RLM_Approval_Agent/` | Builder Script `.agent` authoring bundle retrieved from a live org (developer name `RLM_Approval_Agent`; label "Approval Agent"; `AgentforceEmployeeAgent`). A standard out-of-the-box agent covering the approval lifecycle for submitters and reviewers — recall, search, summarize, approve/reject and retrieve approval work items. The template's instructions and welcome message also mention submitting records for approval, but it ships no submit action (only review and recall mutate approvals), and `ApprovalManagement`'s page-context instructions reference `QueryRecords`, which only the search and summarize subagents expose. These are properties of the retrieved standard template. **This is the platform's default, out-of-the-box agent — do not customize it.** It is kept verbatim as retrieved; recapture the bundle when the platform template is updated rather than hand-patching it here. Subagents: `ApprovalManagement`, `SearchApprovalRecords`, `SummarizeMultipleApprovalWorkItem`, `escalation`. Uses only platform actions: the `approval_intelligence__RecallAppvlSbms` and `approval_intelligence__RevAppWorItm` flows and the standard `queryRecords`, `identifyRecordByName` and `getDataForGrounding` invocable actions — no custom flows or Apex. |
 | Quoting Assistant helper services | `classes/RLM_AI_AddProductToQuoteService`, `RLM_AI_ApplyQuoteLineDiscountsService`, `RLM_AI_QuoteDemoSummaryService` (+ tests) | Apex invocable services behind the Quoting Assistant's three helper flows (`flows/RLM_AI_Add_Product_To_Quote`, `RLM_AI_Apply_Quote_Line_Discounts`, `RLM_AI_Get_Quote_Demo_Summary`): one-call add-product (resolves product + default selling model, then the managed add-line), one-call bulk line discount (high-level targeting: applyToAll / productName / display-ordinals; percent, target-price, percent-of-list modes), and a read-only names-only quote recap. Each isolates the managed `quotingAI__*` invocation behind a `@TestVisible` invoker seam. |
-| Permission sets | `permissionsets/RLM_QuotingAgent.permissionset-meta.xml`, `permissionsets/RLM_QuotingAssistant.permissionset-meta.xml`, `permissionsets/RLM_BillingEmployeeAgent.permissionset-meta.xml`, `permissionsets/RLM_ApprovalAgent.permissionset-meta.xml` | Each grants Lightning users access to its agent via `<agentAccesses>`. |
+| Permission sets | `permissionsets/RLM_QuotingAgent.permissionset-meta.xml`, `permissionsets/RLM_QuotingAssistant.permissionset-meta.xml`, `permissionsets/RLM_BillingEmployeeAgent.permissionset-meta.xml`, `permissionsets/RLM_ApprovalAgent.permissionset-meta.xml` | Each grants Lightning users access to its agent via `<agentAccesses>`. `RLM_QuotingAgent` and `RLM_QuotingAssistant` carry none while todo 538 excludes their agents. |
 
 `AiAuthoringBundle` requires **API version 65.0 or higher**.
 
@@ -259,7 +259,8 @@ Each `*.yaml` is an Agentforce test spec (`name`, `subjectType: AGENT`,
 ### Running
 
 ```bash
-# Default: quoting-assistant specs.
+# Default: quoting-assistant specs. They cannot run while todo 538 excludes
+# RLM_Quoting_Assistant from publish; use -o agent billing.
 cci task run test_agents --org <alias>
 
 # Run one specific agent suite.
