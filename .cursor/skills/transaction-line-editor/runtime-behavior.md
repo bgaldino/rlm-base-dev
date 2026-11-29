@@ -111,7 +111,7 @@ Measured traps:
 A rep may want one discount on every line of one product line, for example all the components of
 one family inside a suite bundle. None of the line editor articles cited here describes a feature
 for this. Help rules out the column filter route; selecting the lines by hand is measured to work in the
-STLE, and the filter and group routes were measured not to single out one product line:
+STLE, the filter routes were measured not to single out one product line, and the group route is inferred not to:
 
 - **Column filter, then bulk edit:** Help says the column filter leaves bundle children out
   [Help: ind.qocal_view_and_edit_quotes]; measured, a child-name search returns the whole bundle in its group, so
@@ -132,9 +132,10 @@ STLE, and the filter and group routes were measured not to single out one produc
   ind.qocal_ramp_deals_for_groups_transition, ind.qocal_ramp_schedule_with_trial_and_proration_segments],
   and the STLE overview lists updating discounts among its bulk actions on lines or groups
   [Help: ind.qocal_customize_transaction_line_editor].
-  Measured: the TLE's Group By keeps a bundle's children under their root, and an STLE group Discount edit went to
-  every line of the group, root and children alike (parent's Open items, items 5 and 6) [Measured: 2026-11-29, 264,
-  fresh scratch], so this route can't single out one product line inside a bundle.
+  Measured: the TLE's Group By on Billing Frequency (the only default column that offered it) kept a bundle's children
+  under their root, and an STLE group Discount edit went to every line of the group, root and children alike (parent's
+  Open items, items 5 and 6) [Measured: 2026-11-29, 264, fresh scratch]. Grouping by a product-line column was not
+  tried, so that this route can't single out one product line inside a bundle is [inferred].
   On the pricing side, the Propagation element applies discounts from groups to line items
   [Help: ind.pricing_essentials]; this repo ships it off (`IsPropagationEnabled` false) in the
   procedures that carry it [Repo: .cursor/skills/pricing-procedures/elements/price-propagation.md].
@@ -146,7 +147,7 @@ STLE, and the filter and group routes were measured not to single out one produc
   each one by hand.
 
 Move Selected Items refuses selected bundle children (an error toast; select the root and the bundle moves whole), the STLE column search and
-Advanced Filters return a child's whole bundle, Group By keeps children with their root, and a group discount reaches every line of
+Advanced Filters return a child's whole bundle, Group By on Billing Frequency kept children with their root, and a group discount reaches every line of
 the group (at creation through the Place API, or by an STLE edit; see the parent's Open items). No measured UI route put a bundle's
 children in a different group from their root. So the measured route is
 select-by-hand; don't promise a filter- or group-based one-step discount in a demo until one is
