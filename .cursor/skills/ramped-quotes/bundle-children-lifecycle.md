@@ -240,7 +240,7 @@ tested by flipping it. The four QB simple products that carry it true came from 
 ## Runbook: group-ramped bundle with a one-time or evergreen child
 
 [Measured: 264, scratch, one org; date not recorded] API build path, plus amend and cancel on quote UI-built bundles. Run it on a disposable org. Check each response body, not the status.
-This runbook builds the API (unstamped) shape; some quote UI-built shapes are unstamped too ([ui-group-ramp.md step 4](ui-group-ramp.md#steps)). Steps 4, 6, 7 and 9 differ on a quote UI-built bundle (see "Limiting a one-time child to segment 1", the matrix and Assetization shape); early-renewal quotes of the UI-built One-Time and Evergreen root shapes were measured (see [Renewal](#renewal)); other renewals of UI-built bundles, and ordering any of those renewals, were not.
+This runbook builds the API shape (root and term child stamped, the one-time or evergreen child not); some quote UI-built shapes leave every line unstamped instead and amend per segment (step 6; [ui-group-ramp.md step 4](ui-group-ramp.md#steps)). Steps 4, 6, 7 and 9 differ on a quote UI-built bundle (see "Limiting a one-time child to segment 1", the matrix and Assetization shape); early-renewal quotes of the UI-built One-Time and Evergreen root shapes were measured (see [Renewal](#renewal)); other renewals of UI-built bundles, and ordering any of those renewals, were not.
 
 1. **Create the quote and an empty first-year group.** `placeSalesTransaction` create: Quote with `CurrencyIsoCode` set
    to the account currency, plus one empty `QuoteLineGroup`. Poll `Quote.CalculationStatus` to settled.
