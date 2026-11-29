@@ -65,7 +65,8 @@ object), but it is still **required** on create like every other source type.
 > and a Price Adjustment Matrix step returned no adjustments, with no error, though the data endpoint listed
 > the rows and the version was Active and refreshed [Measured: 2026-11-29, 264, fresh scratch, two orgs].
 > A CSV table built and filled through Setup did match. Its rows answered Single Match, and a Price Adjustment Matrix
-> over it priced a bundle child on a saved quote (Percentage −5 applied as × 1.05). It was built in Setup →
+> over it priced a bundle child on a saved quote (Place, `pricingPref` System, the procedure set in Revenue Settings;
+> Percentage −5 applied as × 1.05). It was built in Setup →
 > Decision Tables → New (the four-step wizard below), with rows added through the version page's Upload CSV and
 > Add Data, then that page's Activate.
 > A row appended to that same Setup-built table with the toolkit uploader was listed by the data endpoint but
@@ -76,6 +77,7 @@ object), but it is still **required** on create like every other source type.
 > in `Metadata`) read Completed for the Setup-uploaded version and was empty for the toolkit-filled one
 > [Measured: 2026-11-29, 264, fresh scratch, one org]. Why the toolkit's rows do not reach the lookup is not
 > established. Other pricing elements were not tested.
+> [Open: why rows loaded through the Connect `/file` upload are not returned by a lookup while Setup-uploaded rows are]
 >
 > The Setup wizard: Basic Details (Application Usage Pricing; Decision Table Type Advanced, stored as `type`
 > `MediumVolume`, while Standard is `LowVolume`; "Create Decision Table"). Then Condition & Results (source CSV;

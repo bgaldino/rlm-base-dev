@@ -150,27 +150,31 @@ it has no Help article and was never exercised
   themselves; Reprice All repriced them (a Place PATCH with `pricingPref` `Force` did too, see [`runtime-behavior.md`](../../transaction-line-editor/runtime-behavior.md) section 4), and only the filtered child took the uplift (another child was unchanged; a header value with no matching row, or a blank one, priced at list with no error). The same
   quote under the default procedure priced at list. Route 3 worked over an SObject-sourced decision table
   [Measured: 2026-11-29, 264, fresh scratch, one org]. On a second org it also worked over a CSV table built and filled in Setup: on a saved
-  quote, a header value Hot and the child's SKU matched the row, and the bundle child priced × 1.05. A CSV table
+  quote (Place, `pricingPref` System, procedure set in Revenue Settings), a header value Hot and the child's SKU matched the row, and the bundle child priced × 1.05. A CSV table
   filled with the toolkit uploader matched nothing in the same request
   [Measured: 2026-11-29, 264, fresh scratch, one org]
   ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables).
 - How the root answer reaches the header: nothing in the 264 snapshot documents a copy, and the line attribute
-  object can't carry one. `QuoteLineItemAttribute` is not triggerable (describe), so no trigger or record-triggered
-  flow can be placed on the attribute object itself [Measured: 2026-11-29, 264, fresh scratch, one org]. A copy
-  built as an after-save trigger on `QuoteLineItem` read the root's answer and wrote it to the header field, which
-  route 2 was keyed on. All through Place, on saved quotes [Measured: 2026-11-29, 264, fresh scratch, one org;
-  route 2 only]:
-  - A Place POST that created the bundle with the answer left the header blank. The likely reason is that the
-    attribute rows did not exist yet when the line trigger ran [inferred].
-  - A Place PATCH of only the root's answer fired the line trigger, but it copied the previous answer.
-  - Each header-only Place PATCH with `pricingPref` `Force` copied the current answer. The pricing in that same
-    save still used the header value from before the copy.
+  object can't carry one. `QuoteLineItemAttribute` is not triggerable (describe) [Measured: 2026-11-29, 264, fresh
+  scratch, one org], so no Apex trigger can be placed on the attribute object itself. A record-triggered flow on it
+  was not tried; it is expected to be unavailable for the same reason [inferred]. [Open: whether Flow Builder offers
+  `QuoteLineItemAttribute` as a record-triggered flow object] A copy built as an after-save
+  trigger on `QuoteLineItem` read the root's answer and wrote it to the header field, which route 2 was keyed on.
+  All through Place, on saved quotes [Measured: 2026-11-29, 264, fresh scratch, one org; route 2 only]:
+  - A Place POST (`pricingPref` System, configuration Force, rules on) that created the bundle with the answer
+    left the header blank. The likely reason is that the attribute rows did not exist yet when the line trigger
+    ran [inferred].
+  - A Place PATCH of only the root's answer (`pricingPref` System, configuration Force, rules on) left the header
+    holding the previous answer.
+  - After the first header-only Place PATCH with `pricingPref` `Force`, the header read the current answer and the
+    child's price was unchanged; after the second, the child took the uplift. That the first reprice priced with
+    the header value from before its own copy is the likely reason [inferred].
 
-  So the child took the uplift only after two Force reprices following the answer: the first copied the answer to
-  the header, the second priced from it. Have the rep enter the header value, or reprice twice after the copy and
-  check the child [inferred]. Route 3 reads the same header tag, so the same lag is expected [inferred].
+  So the child took the uplift only after two Force reprices following the answer. Have the rep enter the header
+  value, or reprice twice after the copy and check the child [inferred]. Route 3 reads the same header tag, so the
+  same lag is expected [inferred].
 - An uplift through a Price Adjustment Matrix: a row of type Percentage with value -5 was accepted and applied as
   x 1.05, the same convention as Attribute-Based Price [Measured: 2026-11-29, 264, fresh scratch]. An Override row
   set the net unit price to the row's value (Override 27,000 on a list of 30,000 priced 27,000, headless and on a
-  saved quote) [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table].
+  saved quote placed with `pricingPref` System) [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table].
 - Whether any element reads the root line's attribute directly from a child line.

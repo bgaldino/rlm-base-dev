@@ -107,7 +107,7 @@ default procedure named in Revenue Settings, not through an Order plan, and not 
 
 - A group filtering `ItemSubscriptionTermUnit IsNotNull` failed the Order with the same generic "couldn't fetch the
   data for RLM_SalesTransactionContext", and the Order read `PriceCalculationFailed`. The same clone priced a quote
-  line through that group.
+  line through that group (a new quote by Place, `pricingPref` System).
 - A group filtering `ItemSubscriptionTerm IsNotNull` priced the Order through the group.
 
 So the unit criterion is the one that fails; that its tag has no Order mapping is the likely reason [inferred]. A commitment-term group that
@@ -116,3 +116,4 @@ filters on it
 needs an Order variant without the unit criteria, keyed on `ItemSubscriptionTerm` and `PricingTermUnit` instead
 [inferred].
 Whether an Order mapping for the unit (none exists on `OrderItem`) would fix it was not tried.
+[Open: whether an Order-lens row for SubscriptionTermUnit lets an ItemSubscriptionTermUnit filter price a new Order]
