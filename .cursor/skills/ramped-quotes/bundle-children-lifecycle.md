@@ -231,7 +231,7 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 
 ## `Product2.CanRamp`
 
-Line-ramp flag; group ramps need none to build, and it does not decide stamping through the Browse Catalogs dialog: simple Term products with `CanRamp` false were stamped there like a `CanRamp` true one [Measured: 2026-11-29, 264, second fresh scratch], as in an earlier run [Measured: 2026-11-05/06, 264, scratch]. A bundle's stamping depended on its component rows in the shapes measured (`ui-group-ramp.md` step 4). On the test org it describes as `createable=false, updateable=false` and direct
+Line-ramp flag; group ramps need none to build, and it does not decide stamping through the Browse Catalogs dialog: simple Term products with `CanRamp` false were stamped there like a `CanRamp` true one [Measured: 2026-11-29, 264, second fresh scratch], as in an earlier run [Measured: 2026-11-05/06, 264, scratch]. A bundle's stamping depended on its children's selling models and component rows in the shapes measured (`ui-group-ramp.md` step 4). On the test org it describes as `createable=false, updateable=false` and direct
 writes were refused through REST, `sf data update record`, Bulk API and Apex, so a line-ramped bundle's amend could not be
 tested by flipping it. The four QB simple products that carry it true came from the qb-pcm plan (its Product2 CSV has a
 `CanRamp` column); how that load sets it was not re-verified. It follows `ProductRampSegment` rows: inserting one set it true on a simple Term Annual product, and the platform refused a segment on a bundle or a One-Time or Evergreen product [Measured: 2026-11-29, 264, fresh scratch].
