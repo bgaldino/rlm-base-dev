@@ -21,8 +21,7 @@ requirement are carried from desk notes, not re-read on a live org; check Revenu
   with the Place sequence in [build-sequence.md](build-sequence.md); wrapping the managed flow in an action was
   reported not to create groups [Open: partner report, not reproduced].
 - **Setting it** is a Revenue Settings text box with its own Save button on the same row; this repo has no task that
-  sets it. [Open: a browser recipe (which Save belongs to the input, how to clear the box headless, verify by
-  reloading) is pending a reusable front-door helper]
+  sets it. Browser recipe: [robot-testing/setup-ui-shadow-dom.md](../robot-testing/setup-ui-shadow-dom.md) rule 15.
 
 ## Editing a segment's uplift after creation
 
