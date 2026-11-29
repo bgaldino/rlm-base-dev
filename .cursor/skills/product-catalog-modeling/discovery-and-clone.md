@@ -157,6 +157,21 @@ repeat the API search to confirm the category link makes it findable.]
 - [Open: add a custom Product2 picklist, make it searchable and filterable, populate it, rebuild, map an
   assessment answer tag to a value and run Guide Me; control: a standard-field tag. Then call the invocable
   with `additionalFields` and confirm the custom field returns per product.]
+- **Full or Partial rebuild:** a Full rebuild is needed for search configuration changes (Manage Fields &
+  Attributes, Index Settings, Data Translation settings), product specification type or record type
+  changes, attribute definition picklist value changes, and deleting a price book entry. Product field
+  values, attribute value overrides, category assignments, product data translations, and a product's first
+  entry in a price book take either. More entries in a price book the product already has, and updates to
+  entries (including marking one inactive), need no rebuild. By default a Full rebuild indexes up to
+  1,000,000 products and a Partial up to 2,000. Help allows up to 60 rebuilds an hour, recommends at least 5
+  minutes between Full rebuilds, and says rebuilding too quickly results in an error.
+  [Help: `ind.product_catalog_index_products`] Search keeps using the active index while a rebuild runs and
+  after one fails. Starting a rebuild cancels any rebuild in progress.
+  [Help: `ind.product_catalog_index_the_product_catalog`] This repo's `rebuild_search_index` task defaults
+  to a Full rebuild and passes its `build_type` option to the API as `buildType`
+  [Repo: `tasks/rlm_rebuild_search_index.py`]. The API's INCREMENTAL is probably Help's Partial [inferred], so
+  a reload that touched only product fields or categories, on at most 2,000 products, could pass
+  `build_type` INCREMENTAL [inferred].
 - **Automatic rebuild:** Help documents manual rebuilds. [Help: `ind.product_catalog_index_the_product_catalog`]
   The dev guide documents the API: the Snapshot Deployment API rebuilds programmatically (`buildType` FULL or INCREMENTAL). [Dev guide: `connect-resources-snapshot-deploy`]
   A Rebuild Automatically setting is not in the 264 snapshot. [Open: look for a Rebuild Automatically toggle
