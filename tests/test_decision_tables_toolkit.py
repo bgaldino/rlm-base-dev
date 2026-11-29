@@ -1949,6 +1949,8 @@ def test_upload_cli_preview_vs_confirm(tmp_csv):
     # answers No Match (measured on a 264 scratch org, 2026-11-30).
     check("upload confirm scopes the /file POST to the table's only version",
           file_posts and file_posts[0][1].endswith("/file?versionNumber=1"), file_posts)
+    check("a sole Draft version is activated with activate_decision_table.py",
+          "activate_decision_table.py" in json.loads(out).get("nextStep", ""), out)
     check("upload confirm POSTs a bare append body (fileId only, no deleteAllRows)",
           file_posts and file_posts[0][2] == {"fileId": "068xx0000000001AAA"}, file_posts)
     summary = json.loads(out)
@@ -1975,6 +1977,13 @@ def test_upload_cli_version_resolution(tmp_csv):
     check("--version-number 2 uploads to version 2",
           rc == 0 and any(m[1].endswith("/file?versionNumber=2") for m in fake.mutations),
           (rc, fake.mutations))
+    check("a Draft version in a multi-version table is activated in Setup",
+          "in Setup" in json.loads(out).get("nextStep", ""), out)
+    fake = _csv_transport(dry_run=False, metadata=dict(two))
+    rc, out = _run_cli_with_fake(upload_cli, base + ["--version-number", "1"], fake)
+    check("an Active version is refreshed with --version-number",
+          rc == 0 and "refresh_decision_table.py --version-number 1"
+          in json.loads(out).get("nextStep", ""), out)
     fake = _csv_transport(dry_run=False, metadata=dict(two))
     rc, _ = _run_cli_with_fake(upload_cli, base + ["--version-number", "3"], fake)
     check("an unknown --version-number exits 1 before any write",

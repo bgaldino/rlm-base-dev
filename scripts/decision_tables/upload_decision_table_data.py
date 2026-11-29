@@ -99,6 +99,24 @@ def _resolve_version(defn, requested):
     raise ValueError(f"the table has several versions {detail}; pass --version-number.")
 
 
+def _next_step(defn, version_number):
+    """Say how the loaded rows reach the lookup, from the version's status.
+
+    activate_decision_table.py only handles a table with one version, so a Draft
+    version in a table with several is activated in Setup instead."""
+    versions = [v for v in (defn.get("metadata") or {}).get("decisionTableFileImportVersions") or []
+                if isinstance(v, dict) and isinstance(v.get("versionNumber"), int)]
+    status = next((v.get("versionStatus") for v in versions
+                   if v["versionNumber"] == version_number), None)
+    if status == "Active":
+        return (f"Version {version_number} is Active: refresh it with "
+                f"refresh_decision_table.py --version-number {version_number}.")
+    if len(versions) == 1:
+        return f"Activate version {version_number} with activate_decision_table.py."
+    return (f"Activate version {version_number} in Setup on its version page: "
+            "activate_decision_table.py refuses tables with several versions.")
+
+
 def _wait_for_upload_status(transport, record_id, previous_status):
     """Wait for this submission's platform uploadStatus to become terminal.
 
@@ -134,8 +152,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Append CSV rows to a CsvUpload Decision Table (two-phase: "
                     "ContentVersion → Connect /file). MUTATING (preview by default; "
-                    "--confirm to upload). Activate afterward with "
-                    "activate_decision_table.py.",
+                    "--confirm to upload). Afterward, refresh an Active version "
+                    "(refresh_decision_table.py --version-number N); activate a Draft "
+                    "version with activate_decision_table.py when it is the table's "
+                    "only version, otherwise in Setup on the version page.",
     )
     parser.add_argument(
         "--target-org", required=True,
@@ -253,10 +273,8 @@ def main(argv=None) -> int:
         )
 
     summary["phase"] = "completed"
-    eprint(f"\nUpload completed successfully (uploadStatus=Completed). The lookup reads "
-           f"the rows once version {version_number} is activated "
-           "(activate_decision_table.py) or, if it is already Active, refreshed "
-           f"(refresh_decision_table.py --version-number {version_number}).")
+    summary["nextStep"] = _next_step(defn, version_number)
+    eprint(f"\nUpload completed successfully (uploadStatus=Completed). {summary['nextStep']}")
 
     if args.json:
         print(json.dumps(summary, indent=2, default=str))

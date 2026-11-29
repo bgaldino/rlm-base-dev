@@ -106,9 +106,11 @@ object), but it is still **required** on create like every other source type.
 The loader uses the table's only version, or the one `--version-number` names when
 there are several. The upload **appends** to that version and completes
 asynchronously. The loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
-`CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Then activate a
-Draft version, or refresh an Active one (`refresh_decision_table.py --version-number N`),
-before the lookup returns the rows. Use `dump_decision_table_data.py` when row-level
+`CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Then refresh an
+Active version (`refresh_decision_table.py --version-number N`), or activate a Draft one
+(`activate_decision_table.py` when it is the table's only version; that command refuses
+tables with several, so activate those in Setup on the version page), before the lookup
+returns the rows. The loader prints the step that fits. Use `dump_decision_table_data.py` when row-level
 inspection is needed.
 
 > ⚠ **Do not use `deleteAllRows:true`.** It can finish with `uploadStatus=Failed`
@@ -163,9 +165,10 @@ CSV-backed tables.
 > grand total, and `offset` is unreliable — do **not** build an offset pager.
 > Use `filter` to narrow and `limit` to cap; read once.
 
-**Versions.** Creating a CSV table creates its initial file-import version;
-re-uploading appends to that version rather than creating another one. The
-toolkit therefore does not expose an upload-version selector.
+**Versions.** Creating a CSV table mints file-import version 1. The uploader
+posts with `?versionNumber=N`: the table's only version by default, or the one
+`--version-number` names when there are several. Re-uploading appends to that
+version rather than creating another one.
 
 **Row-level edit is not supported.** Load rows through `/file`; the toolkit does
 not use `/data` POST.
