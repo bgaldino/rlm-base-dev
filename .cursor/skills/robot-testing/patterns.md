@@ -356,7 +356,9 @@ Actions, the Adjustment Type popup and its 10% discount, Tab, Escape and Enter-r
 Billing Frequency error were measured in an exploration session only.
 
 - **Where.** ag-Grid inside the shadow root of `runtime_rca-sales-txn-line-table` (LWC synthetic
-  shadow): find the host with the `findEl` walk, then query its `shadowRoot`. A cell is
+  shadow): find the host with a shadow-root walk, then query its `shadowRoot`. The host sat two
+  shadow roots down (`one-record-home-flexipage2`, then the generated flexipage); the live check
+  used its own walk (limit 8), not `findEl` (limit 6). A cell is
   `[row-id="<QuoteLineItem Id>"] [col-id="<n>"]`. The pinned-left (product name, `col-id`
   `ag-Grid-AutoColumn`, read from the DOM), center and pinned-right (`0` Add Product Row, `1` Show
   Actions) containers each hold a row with that same `row-id`, so scope by container
@@ -369,13 +371,14 @@ Billing Frequency error were measured in an exploration session only.
   cell `ag-cell-inline-editing` and a focused `lightning-input` that still holds the old value:
   `select()` its `input`, type, then Enter. The cell gets `dirty-cell` and Instant Pricing reprices
   the row.
-- **Picklist and Adjustment Type cells** open an ag-Grid popup editor (`.ag-popup-editor`) with a
-  focused `lightning-combobox`. Enter opens the list. Pick a `[role="option"]` searched inside the
-  STLE shadow root: a document-wide search also matches the record page's Status path items.
-  Picking does not close the popup; click outside the grid (the card title) to commit it. Enter
-  reopens the list, Escape discards the edit, and Tab commits but opens the next editable cell's
-  editor. Adjustment Type's popup has a number input first: type the value, Tab to the type
-  combobox, then pick.
+- **Picklist and Adjustment Type cells** open an ag-Grid popup editor (`.ag-popup-editor`). A
+  picklist cell's popup opens with its `lightning-combobox` focused, and Enter opens the list.
+  Adjustment Type's popup opens with its number input focused and the type combobox beside it,
+  unfocused: type the value, Tab to the combobox, then Enter. Pick a `[role="option"]` searched
+  inside the STLE shadow root: a document-wide search also matches the record page's Status path
+  items. Picking does not close the popup; click outside the grid (the card title) to commit it.
+  Enter reopens the list, Escape discards the edit, and Tab commits but opens the next editable
+  cell's editor.
 - **Save and Cancel** are buttons in `runtime_revenue_foundation-transaction-action-bar` inside the
   STLE root. The bar is absent until a cell is dirty and gone again after a successful Save.
   Cancel with unsaved edits opens a `lightning-modal` ("Continue without saving changes?") whose
