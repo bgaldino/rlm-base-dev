@@ -115,8 +115,13 @@ and similar. Discover with
 
 ## Plan cache after a deploy
 
-The procedure plan cache is evicted only by an `IsActive` change, so after deploying a procedure
-cycle `IsActive` and then refresh the decision tables [Open: VOC desk analysis; measuring needs an IsActive cycle on a procedure plan that is live in a pricing run, which would disturb the shared org].
+After deploying a procedure: deactivate the plan version, run `deactivate_expression_sets` (the expression-set version gate), deploy
+with `activate_and_deploy_expression_sets` (it substitutes the `__LOOKUPID_*__` placeholders and flips the Draft versions to Active;
+`deploy_expression_sets` keeps them Draft, which leaves the procedure inactive; both cover `force-app` only, so deploy and activate a
+feature-bundle procedure with that bundle's own task), then reactivate the plan version
+[Repo: .cursor/skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml]; then refresh the decision tables. Whether a plan cache also
+exists is the Open in the recipe below. The full recipe is in
+[`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
 Wiring order: [`../../pricing-wiring/SKILL.md`](../../pricing-wiring/SKILL.md).
 
 ## Open questions

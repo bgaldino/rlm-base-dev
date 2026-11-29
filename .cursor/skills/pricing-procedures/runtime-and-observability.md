@@ -18,7 +18,8 @@ Endpoint reference: [`docs/api/pricing-business-apis-v68.md`](../../../docs/api/
 Headless call shapes (v68.0): `POST /connect/contexts` (metadata + data as a JSON string;
 returns `contextId`), `POST /connect/core-pricing/price-contexts/{contextId}` with
 `{"procedureName": "<name>", "configurationOverrides": {...}}` (returns an `executionId`),
-`GET /connect/core-pricing/waterfall/{lineItemId}/{executionId}`, and
+`GET /connect/core-pricing/waterfall/{ref}/{executionId}` (`ref` is the part of
+`PriceWaterfallIdentifier` before its last colon, not the line record id; measured below), and
 `POST /connect/contexts/query-tags` with `{"contextId","tags":[...]}` to read results. Naming a
 procedure bypasses the procedure plan. Waterfall needs the waterfall setting on (below). This
 multi-call chain is not exercised in this repo; the single-call action below was run by hand

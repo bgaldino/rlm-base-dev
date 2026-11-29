@@ -122,6 +122,7 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
 | Map a source's billing rules (cadence, advance or arrears, milestones, payment terms) onto Revenue Cloud | This skill |
 | Place quote lines headlessly and they are refused for `BillingFrequency` or billing treatment | This skill → [measured-264.md](measured-264.md) |
 | What billing records, settings and flows this repo deploys | This skill → [shipped-billing.md](shipped-billing.md) |
+| An activated order has no billing schedules, or billing must be gated per order: the flow's entry conditions | [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md) |
 | Billing object fields and relationships | `revenue-cloud-data-model` → `domains/billing.md` |
 | Selling models and proration (how a line is priced) | `pricing-setup`; catalog design: `product-catalog-modeling` |
 | Payment terms as an approval dimension, the Finance chain | `advanced-approvals` |
@@ -135,6 +136,10 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
 - [shipped-billing.md](shipped-billing.md): read before reusing or changing what the repo
   builds. It has the `prepare_billing` steps, the policies, treatments and payment terms the
   data plan loads, the billing settings, and the queries that show what an org actually has.
+- [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md): read when an activated order has
+  no billing schedules or before cloning the Order to Billing Schedule flow.
+- [payment-terms.md](payment-terms.md): read before choosing payment terms, explaining an invoice due date, or
+  wiring the quote approval's payment-term picklist to billing.
 - [milestone-billing.md](milestone-billing.md): read when a source needs milestone billing for services,
   including what to decide when it names no milestones.
 - [measured-264.md](measured-264.md): read before placing lines headlessly or before
@@ -253,31 +258,8 @@ Moved to [`milestone-billing.md`](milestone-billing.md#milestone-billing-for-ser
 
 ## Payment terms
 
-A **payment term** (`PaymentTerm`) has one Standard **payment term item**: Period-Based
-(invoice date plus a period) or Derive End of Month and Add Period. Only active terms
-apply. The order's payment term carries to its billing schedules and sets each invoice's
-due date [Help: `ind.billing_payment_terms`] [Help: `ind.billing_payment_terms_usecase`].
-Help states two fallbacks for an order without one. The payment-terms article names the org
-default. The billing-profiles article says a transaction missing values takes them from its
-billing profile (`BillingAccount.PaymentTermId`), then from the account's default billing
-profile, and only then from the org default [Help: `ind.billing_billing_profiles_create`].
-
-**As an approval input,** the shipped quote approval reads `Quote.RLM_Payment_Terms__c`, a
-custom picklist (Net 30 default, Net 45, Net 60, Net 90), and routes any value other than
-Net 30 to the Finance chain [Repo: `unpackaged/post_approvals/flows/RLM_Quote_Smart_Approval.flow-meta.xml`].
-How that chain behaves is in `advanced-approvals`. Two gaps sit between the approval and
-billing [Repo: `unpackaged/post_approvals`, `datasets/sfdmu/qb/en-US/qb-billing`]:
-
-1. Nothing copies the picklist to `Order.PaymentTermId`.
-2. The data plan loads only *Default Payment Term* (30 days, the org default) and *Net 45*;
-   Net 60 and Net 90 have no `PaymentTerm` record.
-
-So, by Help's rules above, an approved Net 60 quote's order is due on its billing
-profile's term, or the org default, unless something sets the order's payment term. That is inferred; it hasn't been run
-through an invoice ([measured-264.md](measured-264.md) → Open).
-
-To make an approved term reach the invoice, create a `PaymentTerm` for each picklist value
-and set `Order.PaymentTermId` from the quote when the order is created.
+A payment term sets each invoice's due date, and the shipped quote approval's payment-term picklist does not reach the
+order's term on its own. Rules, fallbacks and the two gaps: [payment-terms.md](payment-terms.md).
 
 ## Amendments, cancellations and invoices
 
