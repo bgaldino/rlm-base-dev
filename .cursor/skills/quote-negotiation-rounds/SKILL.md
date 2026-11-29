@@ -124,7 +124,7 @@ A clone starts with the previous round's line discounts [Measured: 2026-11-10, 2
 them in the line editor; `transaction-line-editor` → `runtime-behavior.md` covers:
 
 - bulk edit (select lines, edit one cell, the value goes to all selected) in section 2;
-- column filters cover parent lines only, and Group By works in the TLE only, in sections 2
+- Help says column filters cover parent lines only (a child-name search returned the child's whole bundle [Measured: 2026-11-29, 264, fresh scratch]; `transaction-line-editor` → `runtime-behavior.md`), and Group By works in the TLE only, in sections 2
   and 3;
 - a header discount measured applying twice (19% for 10%) with an active procedure plan
   and `skipOrgSttPricing` on, in section 5.

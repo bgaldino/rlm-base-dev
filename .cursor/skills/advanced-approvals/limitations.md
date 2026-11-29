@@ -221,9 +221,7 @@ edits the flow [Repo: `docs/features/composable-quote-approvals.md`].
   field written with the discount by an API applier survived a deep clone, and a header custom
   field reset on it [Measured: 2026-11-12, 264, scratch, one org]
   ([matrix-modeling.md](matrix-modeling.md)); whether such a marker stays
-  accurate after a rep's later edit, or when set by a bulk edit or a flow, is unmeasured. Also unmeasured: whether a discount entered on a group row stays
-  on the group's `Discount` field or is written to each line's `Discount`, which the shipped
-  level bands.
+  accurate after a rep's later edit, or when set by a bulk edit or a flow, is unmeasured. A discount entered on a group row at creation was copied into each line's `Discount` through the Place API [Measured: 2026-11-29, 264, fresh scratch]; an STLE edit of an existing group, and the approval-level effect, are unmeasured.
 - On an amendment quote: which other records could give the contract value after the change, for a
   threshold that must read it (the quote's own totals carry the change); and whether the
   shipped discount level fires on amendment lines, which depends on what their `Discount`

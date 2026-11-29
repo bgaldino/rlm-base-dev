@@ -36,7 +36,7 @@ Parameter names, the Currency data type and the three rule strings come from cor
 - Rounding mid-procedure, before a negotiated (manual) discount, when a source requires it: see
   [commitment-term-discount → Rounding before a negotiated discount](./commitment-term-discount.md#rounding-before-a-negotiated-discount).
   A step at that position ran, with manual discounts after it pricing as expected (Rules and limits);
-  a fractional-cent net going into the discount was not checked.
+  a fractional-cent net going into the discount was measured headless: 1,000.005 became 1,000.01 and then 900.009 after a 10% discount, not rounded again after the discount ([commitment-term-discount.md](./commitment-term-discount.md#rounding-before-a-negotiated-discount)) [Measured: 2026-11-29, 264, fresh scratch].
 
 ## Rules and limits
 - Measured step (2026-11-11, multicurrency org): one row, `NetUnitPrice` → `NetUnitPrice`,

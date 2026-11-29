@@ -60,6 +60,13 @@ SObject — they are loaded from an uploaded CSV and read back through Connect
 sub-resources. `sourceObject` is the literal string `"CSV"` (there is no backing
 object), but it is still **required** on create like every other source type.
 
+> **Pricing lookups:** a CSV table created and filled with the repo toolkit (`create_decision_table.py`, `upload_decision_table_data.py`) did not match at runtime. The BRE decision-table lookup API
+> answered No Match for every such CSV table tried, and a Price Adjustment Matrix step over one returned no
+> adjustments, with no error. SObject-sourced tables answered Single Match. The platform also stored each toolkit-built CSV table
+> as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. A CSV table uploaded through Setup was not tried
+> [Open: price through a Setup-uploaded CSV table]. Other pricing elements were not tested. For a
+> pricing element, prefer a table built on an SObject [inferred]; see `examples-and-platform-facts.md`.
+
 **Write — the two-phase upload** (`upload_decision_table_data.py`):
 
 1. Insert a `ContentVersion` holding the CSV as base64 — its first row must be
@@ -293,7 +300,7 @@ values warn for forward compatibility; invalid structural values such as column
 API v67 adds `decisionTableFileImportVersions[]` and `isVersioned`. When a spec
 omits `isVersioned`, the toolkit defaults it to `False` — except for `CsvUpload`
 tables, which are versioned by nature and default to `True` unless the spec
-explicitly sets `isVersioned: false`.
+explicitly sets `isVersioned: false`. On 264 a toolkit CSV create with `isVersioned` false was stored as versioned anyway, so the override is not honored (see `examples-and-platform-facts.md`, CSV-upload row) [Measured: 2026-11-29, 264, fresh scratch, one org].
 
 These Metadata/Tooling enum sets are the source of truth for canonical specs and
 `validate_spec()`, which the offline tests exercise with no org.

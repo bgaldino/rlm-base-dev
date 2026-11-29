@@ -244,12 +244,12 @@ computes reach the level after it runs (§1, amendments).
   something would have to clear it when a rep later overrides a marked line. None of this
   is measured beyond the API-applier case above ([limitations.md](limitations.md)).
 - A round-wide header discount stays out of the level: `DiscountDistributionService` spreads
-  it to lines after the level is set (above). A discount on a group row is unsettled. Help
-  applies one to all the lines of a group [Help: `ind.qocal_basic_example_ramp_deals_for_groups`]
-  but doesn't say whether it stays on the group's `Discount` field
-  [Dev guide: `sforce-api-objects-quotelinegroup`] or is written to each line's `Discount`,
-  which the shipped level reads. Don't count on a group discount to keep a round's discount
-  out of the level until that is measured ([limitations.md](limitations.md)).
+  it to lines after the level is set (above). A discount on a group row was measured through the Place API:
+  a group created with Discount 10 in the same request as its lines copied 10 into each line's own `Discount` [Measured: 2026-11-29, 264, fresh scratch],
+  so it should count toward the level [inferred]. No approval level was read. A later PATCH of the group changed no line
+  [Measured: 2026-11-29, 264, fresh scratch] (see `transaction-line-editor/SKILL.md`, Open items, item 6).
+  [Open: a group edit in the STLE, and its effect on the approval level.] Don't count on a group discount to keep a
+  round's discount out of the level ([limitations.md](limitations.md)).
 - A pass-through line resold at or near cost trips a below-cost guard only
   when its net price falls under cost: just under cost raised the level, at cost it did not
   [Measured: 2026-11-12, 264, scratch, one org; one pass-through line]. A floor-margin guard built to

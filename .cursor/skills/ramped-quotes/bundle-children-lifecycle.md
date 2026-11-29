@@ -71,17 +71,18 @@ was written (checked on one org). The 0 minimums raised no group-range warning (
 
 ## What a UI-built bundle ramp carries
 
-Measured 2026-11-11 on fresh 264 `ent-sb0` scratch orgs (two orgs): a configurable bundle with Term Annual, Evergreen
+Measured 2026-11-11 on fresh 264 `ent-sb0` scratch orgs (two orgs; not reproduced on 2026-11-29, see the note below): a configurable bundle with Term Annual, Evergreen
 and One-Time children, CML rules on, added with Browse Catalogs → *Current and Subsequent Segments* on a
 three-segment Annual ramp.
 
-- **Every child lands in every segment, with ramp identity.** One-Time and Evergreen children too: each segment
+- **Every child lands in every segment, with ramp identity (this org's bundle; bundles with no constraint model landed unstamped [Measured: 2026-11-29, 264, fresh scratch, one org], below).** One-Time and Evergreen children too: each segment
   held the same set of products, every line with a `RampIdentifier` (a split, below, adds extra instances).
 - **An Evergreen child is one period per segment** (`PricingTermCount` 1 on each segment's line).
 - **A One-Time child is quoted once per segment.** Each segment's line is a separate quote line, so the platform
   quote total counts the child N times. A contract value that should count it once must be computed per segment (or the child kept out of later
   segments: rules re-add an unticked rule-sized child, but a root answer can zero it; see [Limiting a one-time child to segment 1](#limiting-a-one-time-child-to-segment-1)).
 - **`IsPrimarySegment` was false on every segment** (read on one of the orgs), so it can't single out segment 1; order segments by `StartDate`.
+- **Not reproduced 2026-11-29** (264, fresh scratch, one org): bundles with no constraint model (a One-Time root, an Evergreen root, a nested bundle, Term roots with One-Time or Evergreen children), added the same way, put root and children in every segment but with no `RampIdentifier` or `SegmentIdentifier` on any line; see [`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root). The difference (CML model, rules on) was not isolated [Measured: 2026-11-29, 264, fresh scratch] [Open: rebuild the 2026-11-11 shape and read the identifiers].
 - **The segment's uplift reaches these children too**; see
   [ui-group-ramp.md → What the segment uplift reaches](ui-group-ramp.md#what-the-segment-uplift-reaches).
 
@@ -210,10 +211,10 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 
 ## `Product2.CanRamp`
 
-Line-ramp flag only; group ramps need none. On the test org it describes as `createable=false, updateable=false` and direct
+Line-ramp flag; group ramps need none to build. Through the Browse Catalogs dialog, bundles (which cannot carry it) landed unstamped and a simple `CanRamp` true term product was stamped [Measured: 2026-11-29, 264, fresh scratch]; an earlier run stamped a `CanRamp` false term product [Measured: 2026-11-05/06, 264, scratch]. [Open: whether the flag decides stamping; see `ui-group-ramp.md` step 4] On the test org it describes as `createable=false, updateable=false` and direct
 writes were refused through REST, `sf data update record`, Bulk API and Apex, so a line-ramped bundle's amend could not be
 tested by flipping it. The four QB simple products that carry it true came from the qb-pcm plan (its Product2 CSV has a
-`CanRamp` column); how that load sets it was not re-verified.
+`CanRamp` column); how that load sets it was not re-verified. It follows `ProductRampSegment` rows: inserting one set it true on a simple Term Annual product, and the platform refused a segment on a bundle or a One-Time or Evergreen product [Measured: 2026-11-29, 264, fresh scratch].
 
 ## Runbook: group-ramped bundle with a one-time or evergreen child
 
