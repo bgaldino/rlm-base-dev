@@ -135,3 +135,5 @@ permission set. [Measured: 2026-11-29, 264, scratch org]
    `/lightning/app/<AppDefinition.DurableId>` both switched apps and the record opened on the
    test page; `/lightning/app/<CustomApplication Id>` landed in another app with the default page.
 4. The user's last-used app sticks: switch back to the user's usual app when done.
+5. Remove the app, the page copy and the profile visibility when done. Profile visibility shows
+   the app to every System Administrator, so in a shared org use the permission-set route above.

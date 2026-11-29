@@ -284,32 +284,41 @@ Most interaction keywords try strategies in order:
 
 ---
 
-## Quote line grid (ag-Grid) — vertical-position correlation, not row-id join
+## Quote line grid (ag-Grid) — vertical-position correlation (what `_Open Line Action Menu` does)
 
 The Quote/Order line grid is **ag-Grid**, split into separate PINNED-LEFT / CENTER row
 containers per visual row (pinned-left carries the product name; the row-action control lives
 in a different `div[role="row"]` container at the row's far right). **Row-id joining across
 those sections does not work here** — the pinned-left row's `row-id`/`row-index` is not shared
 by (or reachable from the same shadow-DOM subtree as) the far-right container, despite being
-standard ag-Grid behavior elsewhere. Instead: find the product-name row, take its **vertical
+standard ag-Grid behavior elsewhere. **Superseded on 264:** this is the same STLE component, and
+all three containers share the `row-id` inside its shadow root [Measured: 2026-11-29, 264, scratch
+org]; prefer the STLE section's `row-id`/`col-id` addressing for new keywords. The position search
+below is what `_Open Line Action Menu` still does: find the product-name row, take its **vertical
 center** (`getBoundingClientRect()`, not `top`), then search the entire document (all shadow
 roots) for a clickable element whose own vertical center is within ~15px of it — this works
-regardless of which section container the element actually renders in. (A 2026-11-29 measurement
-on 264 found the row-id shared by all three containers; see the STLE section below.)
+regardless of which section container the element actually renders in.
 
 A search of the whole document by position must skip candidates whose computed `visibility` is
 `hidden`: Lightning keeps hidden panels (`slds-hidden`, such as the line table's hidden split-screen
 side panel) laid out with real bounding rects, so a nonzero width and height does not prove an
 element is visible, and Selenium raises `ElementNotInteractableException` on it [Measured:
-2026-11-29, 264, scratch org].
+2026-11-29, 264, scratch org]. Apply that filter after the hover, not before: before it, the real
+trigger can still be hidden.
 
 ⚠ **`ag-row-level-0` does NOT identify a bundle parent — the grid is FLAT.** Every row, children
 included, is level 0. Match on the product name, never on hierarchy level.
 
-Row action trigger: a plain, hover-gated `<button>` at the row's far right (`left >
-innerWidth * 0.6`) — **not** a `lightning-button-menu`. It is `visibility:hidden` until the row
-is hovered (CSS `:hover`-gated); dispatch a genuine `Mouse Over` on the row *before* searching
-for it, not after — searching first and hovering only on success is circular. `icon-name` is
+Row action trigger: a plain `<button>` at the row's far right (`left > innerWidth * 0.6`): the
+clickable is the `button` inside `lightning-button-menu`'s shadow root
+(`runtime_rca-aggrid-row-action` > `lightning-button-menu` > `button`), not the
+`lightning-button-menu` host. It was recorded as `visibility:hidden` until the row is hovered
+(CSS `:hover`-gated); dispatch a genuine `Mouse Over` on the row *before* searching for it, not
+after — searching first and hovering only on success is circular. On a 264 scratch org on
+2026-11-29, with nothing under the pointer, the button read `visibility: visible` on every row,
+and a WebDriver element click (`Click Element`, no Mouse Over) opened the menu; element click
+itself moves the pointer onto the element, so that run does not show a click with no hover at
+all [Measured: 2026-11-29, 264, scratch org]. Keep the Mouse Over: it costs nothing. `icon-name` is
 not a reliable discriminator (the disclosure toggle can report the same empty value); position
 is. Items are `lightning-menu-item` → `a[role="menuitem"]` (**View / Clone / Configure /
 Delete**).
@@ -341,15 +350,19 @@ absent. A shadow-walking text extractor is **required**, not defensive coding.
 ## Sales Transaction Line Editor (STLE) grid — editing cells
 
 All bullets: [Measured: 2026-11-29, 264, scratch org, headless Chrome for Testing 157], on the
-repo quote page; a scratch suite doing these steps passed live.
+repo quote page. A scratch Robot suite passed live for the number edit, Save and SOQL read-back,
+the quantity-0 row error, Cancel then Continue, and the picklist cell on a test page. Show
+Actions, the Adjustment Type popup and its 10% discount, Tab, Escape and Enter-reopen, and the
+Billing Frequency error were measured in an exploration session only.
 
 - **Where.** ag-Grid inside the shadow root of `runtime_rca-sales-txn-line-table` (LWC synthetic
   shadow): find the host with the `findEl` walk, then query its `shadowRoot`. A cell is
   `[row-id="<QuoteLineItem Id>"] [col-id="<n>"]`. The pinned-left (product name, `col-id`
-  `ag-Grid-AutoColumn`), center and pinned-right (`0` Add Product Row, `1` Show Actions)
-  containers each hold a row with that same `row-id`, so scope by container
-  (`.ag-center-cols-container [row-id=...]`). A native click on the Show Actions button found this
-  way, with no hover first, opened the row menu.
+  `ag-Grid-AutoColumn`, read from the DOM), center and pinned-right (`0` Add Product Row, `1` Show
+  Actions) containers each hold a row with that same `row-id`, so scope by container
+  (`.ag-center-cols-container [row-id=...]`). The Show Actions button found this way read
+  `visibility: visible` with nothing hovered, and `Click Element` on it opened the row menu (see
+  the row action trigger note above).
 - **`col-id` is a position, not a field name**: adding one column shifted the later ids. Resolve
   it from the header, `.ag-header-cell[col-id]` whose first `[title]` is the column label.
 - **Number or text cell.** A native double-click (`Double Click Element` on the cell) gives the
