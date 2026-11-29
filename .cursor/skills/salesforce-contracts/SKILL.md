@@ -56,7 +56,7 @@ in Salesforce orgs and the Revenue Cloud Foundations repository.
 | Use this skill when… | Also read… |
 |---|---|
 | Enabling CLM or diagnosing missing setup | `setup-and-diagnostics.md` |
-| Who can see or edit a contract (sharing, Restriction Rules, read-only) | `sharing-and-access.md` |
+| Who can see or edit a contract (sharing, Restriction Rules, read-only) | `sharing-and-access.md`; check a user with `scripts/run_as_probe.py` (`apex-security-hardening`) |
 | Contact roles, signature status, quote-to-contract start date | `contract-record-behaviors.md` |
 | Querying contract, state, clause, or template configuration | `data-model-and-queries.md` and `revenue-cloud-data-model` |
 | Creating or changing clauses or templates | `content-and-migration.md` |
