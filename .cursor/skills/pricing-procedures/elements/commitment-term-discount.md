@@ -103,8 +103,8 @@ the filter must be the first child, one filter per group].
   the outcome. Which path the shipped main filter takes is undetermined, so an unguarded empty field
   can be dropped silently or fail the step depending on the path. The overlay and the measured result
   below do not have the guard; the 2026-11-11 build did, and priced One Time lines without error
-  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch, two orgs]; the pricing result returned `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]. A probe group filtering `PricingTermUnit` IsNull took the same line and one filtering IsNotNull did not (see [Open questions](#open-questions)). No error was raised; if the filter reads the tag as null rather than empty, that is not what the traced error path above predicts for this case [inferred]. An unchanged price cannot tell a silent drop from a non-match.
-  A saved One Time quote line, through the same clone set in Revenue Settings, also priced unchanged with no error, but it carried no term, so the term criteria could have excluded it on their own [inferred]; see [Open questions](#open-questions).
+  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch, two orgs]; the pricing result returned `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]. In a separate probe clone keyed on the line's SKU, a group filtering `PricingTermUnit` IsNull took the same line shape and one filtering IsNotNull did not [Measured: 2026-11-29, 264, fresh scratch, one org] (see [Open questions](#open-questions)). No error was raised; if the filter reads the tag as null rather than empty, that is not what the traced error path above predicts for this case [inferred]. An unchanged price cannot tell a silent drop from a non-match.
+  A saved One Time quote line, through the same overlay rebuilt on a second org and set in Revenue Settings, also priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch, one org], but it carried no term, so the term criteria could have excluded it on their own [inferred]; see [Open questions](#open-questions).
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
   filter) [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Without it, an amendment that keeps the prior net
@@ -430,17 +430,17 @@ active) and Single Match for the SObject tables; the recipe mapping has no outpu
 column fields to map, and the column data type did not matter. The
 platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. A later
 run, on a second org, reproduced the toolkit table's No Match and compared upload paths. A CSV table built and
-filled through Setup (Upload CSV on the version page) answered Single Match, and its Price Adjustment Matrix priced
+built and filled in Setup (Upload CSV on the version page) answered Single Match, and its Price Adjustment Matrix priced
 a saved quote line (Place, `pricingPref` System, procedure set in Revenue Settings). A row appended to that same table with the toolkit uploader answered No Match after a version
 refresh [Measured: 2026-11-29, 264, fresh scratch, one org]. So the toolkit's upload path is what fails, not CSV
-tables as such [inferred]. For a matrix, use an SObject-sourced table or a CSV table filled through Setup; the term
+tables as such [inferred]. For a matrix, use an SObject-sourced table or a CSV table built and filled in Setup; the term
 bands themselves were measured only over the SObject table.
 
 An Override row set the line's net to the row's value: a matrix row with adjustment type `Override` and value 27,000 priced a line
 whose list is 30,000 at 27,000, headless and on a saved quote (Place, `pricingPref` System, procedure set in Revenue
 Settings), beside a Percentage row in the same table that took
-its 10% off [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table]. The line carried no other
-discount before the step, so an Override band would presumably replace any earlier discount too [inferred]; use
+its 10% off [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table]. The line carried no earlier
+discount, so whether an Override replaces one was not measured; it likely does [inferred]. Use
 Percentage rows for a discount off a negotiated net. [Open: price a line that carries a manual discount through an
 Override row and read whether the discount survives]
 
@@ -469,12 +469,13 @@ exactly one row unless Output Resolution is on
     likely reading [inferred].
   - The saved line kept no term: Place stored `SubscriptionTerm` and `SubscriptionTermUnit` empty though 4
     Annual was sent, and the line's `PricingTermUnit` field was empty.
-  - Through the clone with criteria 1 and 11 removed, Revenue Settings pointed at it, the saved One Time line
+  - Through the overlay with criteria 1 and 11 removed (rebuilt on this org, a different clone from the probes),
+    Revenue Settings pointed at it, the saved One Time line
     priced at list with no error and the quote completed pricing. A 4 Annual Term Defined line on the same quote
     took the 6%.
 
   On a saved line, criteria 3 and 4 likely exclude a One Time line already, because it carries no term
-  [inferred]. On the headless line, which carried the term, the unguarded clone priced it at list with no error
+  [inferred]. On the headless line, which carried the term, the unguarded overlay (one clone per org) priced it at list with no error
   [Measured: 2026-11-29, 264, fresh scratch, two orgs]. No measured case needed criterion 11. Keep it before criterion 2 as a cheap precaution: the traced missing-values error
   path was not hit, but not ruled out either [inferred].
 - What a Place-created line and a UI group-ramp segment line carry is measured

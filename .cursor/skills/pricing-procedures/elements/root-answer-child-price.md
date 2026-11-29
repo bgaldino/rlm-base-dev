@@ -14,7 +14,7 @@
 The need: a child line's price depends on an answer given on the bundle root. Example: a kit
 bundle asks for a ClimateZone on the root, and its Installation and Warranty child lines take a climate-zone
 uplift. The documented routes move the answer to a place a pricing element reads: onto the child
-line itself, or onto the header. Routes 1, 2 and 3 work live (routes 2 and 3 with the answer on a header field; route 3 worked over an SObject-sourced decision table and over a CSV table filled through Setup, not over CSV rows loaded with the toolkit uploader; see [open questions](#open-questions)).
+line itself, or onto the header. Routes 1, 2 and 3 work live (routes 2 and 3 with the answer on a header field; route 3 worked over an SObject-sourced decision table and over a CSV table built and filled in Setup, not over CSV rows loaded with the toolkit uploader; see [open questions](#open-questions)).
 
 ## Route 1: CML copies the answer to a child attribute, then Attribute-Based Price
 
@@ -131,7 +131,7 @@ values illustrative):
   climate zone can come from the header as in route 2. Keying on a line tag such as route 1's child
   attribute is marked [inferred] in that file.
 - Choose this route when business users must maintain the uplifts as data.
-- Measured live over an SObject-sourced table and over a CSV table whose rows were uploaded through Setup. CSV rows
+- Measured live over an SObject-sourced table and over a CSV table built and filled in Setup. CSV rows
   loaded with the toolkit uploader returned none
   ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables).
   See [Open questions](#open-questions).
@@ -148,8 +148,10 @@ it has no Help article and was never exercised
   the header tag (with an `IsNotNull` guard), then a Formula (route 2) or a Price Adjustment Matrix keyed on the
   header tag and the product (route 3). After a header-only edit of the field (a sObject PATCH, not a Place PATCH), the lines did not reprice by
   themselves; Reprice All repriced them (a Place PATCH with `pricingPref` `Force` did too, see [`runtime-behavior.md`](../../transaction-line-editor/runtime-behavior.md) section 4), and only the filtered child took the uplift (another child was unchanged; a header value with no matching row, or a blank one, priced at list with no error). The same
-  quote under the default procedure priced at list. Route 3 worked over an SObject-sourced decision table
-  [Measured: 2026-11-29, 264, fresh scratch, one org]. On a second org it also worked over a CSV table built and filled in Setup: on a saved
+  quote under the default procedure priced at list [Measured: 2026-11-29, 264, fresh scratch, one org]. Route 3
+  priced over an SObject-sourced zone + SKU decision table on two orgs: the uplift above on one, and on the other a
+  saved quote (Place, `pricingPref` System, procedure set in Revenue Settings) priced an Override and a Percentage
+  discount row [Measured: 2026-11-29, 264, fresh scratch, two orgs]. On the second org it also worked over a CSV table built and filled in Setup: on a saved
   quote (Place, `pricingPref` System, procedure set in Revenue Settings), a header value Hot and the child's SKU matched the row, and the bundle child priced × 1.05. A CSV table
   filled with the toolkit uploader matched nothing in the same request
   [Measured: 2026-11-29, 264, fresh scratch, one org]
