@@ -976,8 +976,9 @@ check("count missing after the first load: unavailable, not a false increase (th
 check("count missing after the second load: unavailable, not a pass",
       compare(["Widget"], {"Widget": 1}, {}),
       ([], ["Widget: count unavailable after the second load (the count query failed)"]))
-check("count missing after both loads: warned about, as before",
-      compare(["Widget"], {}, {}), ([], []))
+check("count missing after both loads: unavailable, not a pass with nothing compared",
+      compare(["Widget"], {}, {}),
+      ([], ["Widget: count unavailable after both loads (the count query failed)"]))
 check("a real increase still fails",
       compare(["Widget"], {"Widget": 1}, {"Widget": 2}),
       (["Widget: count increased from 1 to 2 (not idempotent)"], []))

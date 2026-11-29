@@ -1422,22 +1422,20 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                 raise CommandException(
                     "Re-run added records. Ensure composite-key objects have a $$ column in the CSV (SFDMU v5).")
             raise CommandException(
-                "A record count could not be read after one of the loads, so idempotency was not checked for: "
+                "A record count could not be read, so idempotency was not checked for: "
                 + ", ".join(m.split(":", 1)[0] for m in unavailable) + ". Rerun the test.")
         self.logger.info("Idempotency check passed: no record count increase on second run.")
 
     def _compare_counts(self, sobjects: list, first: Dict[str, int], second: Dict[str, int]):
-        """(increases, unavailable) messages. A count missing after one load is unavailable, never 0:
-        reading it as 0 reported a false increase, or hid a real one (todo 554). An object no load
-        could count is only warned about, as before."""
+        """(increases, unavailable) messages. A count that could not be read is unavailable, never 0:
+        reading it as 0 reported a false increase, or hid a real one (todo 554)."""
         failures, unavailable = [], []
         for sobject in sobjects:
             c1, c2 = first.get(sobject), second.get(sobject)
-            if c1 is None and c2 is None:
-                self.logger.warning(f"  {sobject}: count unavailable after both loads, not checked")
-            elif c1 is None or c2 is None:
-                which = "first" if c1 is None else "second"
-                unavailable.append(f"{sobject}: count unavailable after the {which} load (the count query failed)")
+            if c1 is None or c2 is None:
+                which = "both loads" if c1 is None and c2 is None else (
+                    "the first load" if c1 is None else "the second load")
+                unavailable.append(f"{sobject}: count unavailable after {which} (the count query failed)")
             elif c2 > c1:
                 failures.append(f"{sobject}: count increased from {c1} to {c2} (not idempotent)")
             else:
