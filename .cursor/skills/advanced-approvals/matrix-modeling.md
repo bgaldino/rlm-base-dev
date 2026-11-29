@@ -248,7 +248,7 @@ computes reach the level after it runs (§1, amendments).
   a group created with Discount 10 in the same request as its lines copied 10 into each line's own `Discount` [Measured: 2026-11-29, 264, fresh scratch],
   so it should count toward the level [inferred]. No approval level was read. A later PATCH of the group changed no line
   [Measured: 2026-11-29, 264, fresh scratch] (see `transaction-line-editor/SKILL.md`, Open items, item 6).
-  An STLE edit of an existing group's Discount copied it into every line of the group, bundle root and children included, under the page and Instant Pricing conditions in `transaction-line-editor/SKILL.md` Open item 6 [Measured: 2026-11-29, 264, fresh scratch]. [Open: its effect on the approval level.] Don't count on a group discount to keep a
+  An STLE edit of an existing group's Discount copied it into every line of the group, bundle root and children included, under the page and Instant Pricing conditions in `transaction-line-editor/SKILL.md` Open item 6 [Measured: 2026-11-29, 264, fresh scratch]. [Open: edit a group's Discount in the STLE on a quote with the approval-flags overlay deployed, reprice, and read the approval level the procedure sets.] Don't count on a group discount to keep a
   round's discount out of the level ([limitations.md](limitations.md)).
 - A pass-through line resold at or near cost trips a below-cost guard only
   when its net price falls under cost: just under cost raised the level, at cost it did not
