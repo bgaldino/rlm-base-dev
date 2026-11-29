@@ -1,6 +1,7 @@
 # Building a Compound group ramp in the quote UI (264)
 
 > Sub-file of `.cursor/skills/ramped-quotes/SKILL.md`.
+> Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
 
 A rep can build a group ramp in the 264 quote editor with the same result as the API build:
 - one shared `RampIdentifier`;

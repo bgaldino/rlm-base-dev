@@ -6,6 +6,7 @@
 > the two paths gave different amend results (see the matrix). "API-built" means the bundle was added with
 > `AddProducts` into already-ramped segments; the EditGroup-then-clone shape is covered separately below. Treat
 > each row as a measurement, not a root cause. Re-verify on the target org.
+> Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
 
 ## Limiting a one-time child to segment 1
 
@@ -142,7 +143,7 @@ and were measured on bundles added with `AddProducts`, not on this clone-built s
 | Ramped bundle, term child | 1 Asset with N AssetStatePeriods |
 | One-time child in N segments, API-built | N separate Assets (1 ASP each, no end date) + N AssetRelationships |
 | One-time child in all 3 segments, quote UI-built, ramp-stamped | 1 Asset with 3 AssetStatePeriods (quantity 1, 2, 3; the last has no end date) |
-| Quote UI-built, unstamped, ordered shapes only (the first 2026-11-29 org's Term, One-Time, Evergreen and nested roots; the second org's One-Time and Evergreen roots; other shapes in [ui-group-ramp.md step 4](ui-group-ramp.md#steps) were not ordered) | One Asset per line per segment, one ASP each; One-Time and Evergreen ones open-ended ([`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)) |
+| Quote UI-built, unstamped, ordered shapes only (the first 2026-11-29 org's Term, One-Time, Evergreen and nested roots; the second org's One-Time and Evergreen roots; other shapes in [ui-group-ramp.md step 4](ui-group-ramp.md#steps) were not ordered) | One Asset per line per segment, one ASP each; One-Time and Evergreen ones open-ended ([`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)) [Measured: 2026-11-29, 264, fresh scratch and second fresh scratch] |
 | One-time child in segment 1 only (either path) | 1 Asset, 1 ASP, no end date |
 | Evergreen child in N segments, API-built | N separate Assets, no end date (ASP and relationship counts not checked) |
 

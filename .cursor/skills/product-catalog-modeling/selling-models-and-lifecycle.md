@@ -4,6 +4,7 @@
 > sold over time and which lifecycle flags it carries, and for product images (`DisplayUrl`). Proration *setup* is in
 > [`../pricing-setup/proration-and-selling-models.md`](../pricing-setup/proration-and-selling-models.md);
 > this file covers the modeling choice. Source tags follow the parent skill's convention.
+> Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day. A 2026-11-29 tag reading "fresh ent-sb0 scratch org" is a third org.
 
 ## Choose the selling model from the pricing basis
 

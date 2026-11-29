@@ -2,6 +2,7 @@
 
 > Sub-file of `.cursor/skills/ramped-quotes/SKILL.md`. Read it before replacing the flow behind Create Ramp Schedule,
 > when a rep must change a segment's uplift after the schedule exists, or when asked to ramp products automatically.
+> Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day. The Revenue Settings read in the first section was on a third fresh build that day.
 
 ## What a custom Create Ramp Schedule flow receives and must return
 
