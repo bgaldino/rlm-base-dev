@@ -6,7 +6,7 @@ This directory contains the Experience Cloud site metadata for the RLM Self-Serv
 
 The Self-Service Billing Portal lets customers view invoices, make payments, and manage cases without an internal login. It uses the same Aura `ChatterNetworkPicasso` Experience Cloud architecture as the Partner Central site (`unpackaged/post_prm/`) — not the newer LWR `DigitalExperienceBundle` used by Payments (`unpackaged/post_payments/`).
 
-This bundle is the unmodified, out-of-the-box "Self-Service Billing Portal" Experience Cloud template as retrieved from a Salesforce Release 262 (Summer '26, API v67.0) org, with only the portability fixes below applied. Release 264 carries it forward unchanged; it has not been re-retrieved from a 264 template instance, so it is the 262 baseline rather than a 264 template snapshot. No page, theme, or content customization has been layered on top yet — this is the baseline to build on. The only changes to the template's settings are the Network status (Live), a member profile, and one Communities setting, all for the sample portal user (see [Customer access](#customer-access)).
+This bundle is the out-of-the-box "Self-Service Billing Portal" Experience Cloud template as retrieved from a Salesforce Release 262 (Summer '26, API v67.0) org, plus the portability fixes below and three changes for the sample portal user (see [Customer access](#customer-access)): the Network deploys as Live, `customer community plus user` is a member profile, and the Communities setting `enableOotbProfExtUserOpsEnable` is on. Release 264 carries it forward; it has not been re-retrieved from a 264 template instance, so it is the 262 baseline rather than a 264 template snapshot. No page, theme, or content customization has been layered on top yet — this is the baseline to build on.
 
 ### Billing components
 
@@ -143,15 +143,15 @@ project_config:
   project__custom__:
     billing: true                # Required parent feature
     billing_portal: true         # Create the community
-    billing_portal_deploy: true  # Also deploy this bundle's site content and publish with it applied
+    billing_portal_deploy: true  # Also deploy this bundle, publish with it applied, and create the sample portal user
 ```
 
-`prepare_billing_portal` is invoked automatically as step 20 of `prepare_billing`, after the sample accounts (step 19) (see the `prepare_billing` entry in `.cursor/skills/cci-orchestration/flows-reference.md`), so it runs as part of `prepare_rlm_org` whenever `billing` and `billing_portal` are true — no separate wiring is needed. Set `billing_portal_deploy` to false to keep the generated standard-template content instead of deploying this bundle.
+`prepare_billing_portal` is invoked automatically as step 20 of `prepare_billing`, after the sample accounts (step 19) (see the `prepare_billing` entry in `.cursor/skills/cci-orchestration/flows-reference.md`), so it runs as part of `prepare_rlm_org` whenever `billing` and `billing_portal` are true — no separate wiring is needed. Set `billing_portal_deploy` to false to keep the generated standard-template content instead of deploying this bundle; no sample portal user is created then.
 
 ## Testing
 
 ```bash
-# Run the full flow (create, patch, deploy, revert, publish)
+# Run the full flow (create, patch, deploy, revert, publish, sample portal user)
 cci flow run prepare_billing_portal --org dev
 
 # Verify the Network exists with the expected name and Status Live

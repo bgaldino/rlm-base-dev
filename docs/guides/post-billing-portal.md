@@ -1,10 +1,13 @@
 # post_billing_portal
 
 Metadata for the Self-Service Billing Portal Experience Cloud site: the `Billing Portal` Network, the
-`Billing_Portal1` Aura (Picasso) ExperienceBundle, its NavigationMenu, and ExperienceBundle settings.
-This is the unmodified, out-of-the-box "Self-Service Billing Portal" template as retrieved from a
-Salesforce Release 262 (Summer '26, API v67.0) org, plus the portability fixes documented in the README
-below. Release 264 carries it forward unchanged; it has not been re-retrieved from a 264 template.
+`Billing_Portal1` Aura (Picasso) ExperienceBundle, its NavigationMenu, and the ExperienceBundle and
+Communities settings. This is the out-of-the-box "Self-Service Billing Portal" template as retrieved
+from a Salesforce Release 262 (Summer '26, API v67.0) org, plus the portability fixes documented in
+the README below and three changes for the sample portal user: the Network deploys as Live,
+`customer community plus user` is a member profile, and the Communities setting
+`enableOotbProfExtUserOpsEnable` is on. Release 264 carries it forward; it has not been re-retrieved
+from a 264 template.
 
 Deploy through the `prepare_billing_portal` flow. When `billing` and `billing_portal` are true, it
 creates and publishes the community. When `billing_portal_deploy` is also true, it patches the
@@ -13,9 +16,9 @@ placeholder before publishing. Running the deploy task directly bypasses the req
 
 The portal already carries Posted Invoices, Invoice Line Viewer, Payment Sheet and Payment
 Confirmation. The Release 264 "LWR billing components" are the same components, now also available
-on LWR sites, so this portal does not need an LWR site. When the sample data is loaded, the flow
-also creates one sample Customer Community Plus user with the Billing Experience Cloud User
-permission set, so the portal can be shown as a customer right after a build.
+on LWR sites, so this portal does not need an LWR site. When `billing_portal_deploy` is true and the
+sample data is loaded, the flow also creates one sample Customer Community Plus user with the Billing
+Experience Cloud User permission set, so the portal can be shown as a customer right after a build.
 
 See [`unpackaged/post_billing_portal/README.md`](../../unpackaged/post_billing_portal/README.md) for
 contents, the billing components, the sample portal user, known limitations, the naming-derivation rule, PII handling and failure recovery, portability notes, and
