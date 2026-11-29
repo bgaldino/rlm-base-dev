@@ -276,11 +276,7 @@ KNOWN_CROSS_SHAPE_DELETES = {
 
 # Written declarations whose rows carry none of their key, so the shared check can't place
 # them: (plan, object). Same new/stale rules.
-KNOWN_UNKEYED_WRITES = {
-    # Its externalId `JournalEntryRuleName` isn't a BillingBatchFilterCriteria field in the 264
-    # schema, so no CSV column carries it. Only qb writes the object.
-    ("qb/en-US/qb-accounting", "BillingBatchFilterCriteria"),
-}
+KNOWN_UNKEYED_WRITES: Set[Tuple[str, str]] = set()
 
 # Keys two shapes create that differ only in case, as (object, lowercased key along the
 # narrower of the two plans' keys). The second shape's load adds a near-duplicate, or is

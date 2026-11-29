@@ -103,10 +103,6 @@ KNOWN_FINDINGS: Dict[Tuple[str, str, str, str], str] = {
        "deployed only with prm_exp_bundle and tso, whose builds load these values; kept (todo 345)"
        for plan in ("qb/en-US/qb-prm", "qb/en-US/qb-prm-pricing")
        for field in ("RLM_Deal_Expiration_Days__c", "RLM_Minimum_Deal_Size__c")},
-    # qb-accounting has no load task yet; its BillingBatchFilterCriteria key is a copy-paste of the
-    # previous object's (todo 341, which makes the plan loadable with portable keys).
-    ("qb/en-US/qb-accounting", "BillingBatchFilterCriteria", "unknown-field", "JournalEntryRuleName"):
-        "externalId copied from GeneralLedgerJrnlEntryRule; not a field here; no load task (todo 341)",
     # Not on a qb org: AAF and rebates are mfg features. Audit them against a snapshot merged from
     # an org that has them (todo 332 rebuilds mfg).
     **{(plan, obj, "object-missing", ""):

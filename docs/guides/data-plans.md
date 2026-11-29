@@ -126,7 +126,6 @@ precedence over that base. See the [extraction task](../../tasks/rlm_sfdmu.py).
 | qb-rating-entitlements | `datasets/sfdmu/qb/en-US/qb-rating-entitlements/` | Per-product usage policies (`ProductUsageResourcePolicy`) and grants (`ProductUsageGrant`), loaded right after `qb-rating` | [README](../../datasets/sfdmu/qb/en-US/qb-rating-entitlements/README.md) |
 | qb-prm | `datasets/sfdmu/qb/en-US/qb-prm/` | Partner Relationship Management (channel programs, levels, members) | [README](../../datasets/sfdmu/qb/en-US/qb-prm/README.md) |
 | qb-prm-pricing | `datasets/sfdmu/qb/en-US/qb-prm-pricing/` | PRM pricing overlay data (partner accounts, channel programs, member pricing, account self-lookups) | [README](../../datasets/sfdmu/qb/en-US/qb-prm-pricing/README.md) |
-| qb-accounting | `datasets/sfdmu/qb/en-US/qb-accounting/` | General ledger and billing accounting reference data (not wired into CCI) | [README](../../datasets/sfdmu/qb/en-US/qb-accounting/README.md) |
 | qb-approvals | `datasets/sfdmu/qb/en-US/qb-approvals/` | Advanced Approvals notification records | [README](../../datasets/sfdmu/qb/en-US/qb-approvals/README.md) |
 | qb-clm | `datasets/sfdmu/qb/en-US/qb-clm/` | Contract clauses and lifecycle state definitions | [README](../../datasets/sfdmu/qb/en-US/qb-clm/README.md) |
 | qb-guidedselling-products | `datasets/sfdmu/qb/en-US/qb-guidedselling-products/` | Guided-selling attributes for existing products | [README](../../datasets/sfdmu/qb/en-US/qb-guidedselling-products/README.md) |

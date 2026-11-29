@@ -396,7 +396,6 @@ Source: `datasets/sfdmu/qb/en-US/qb-clm/`
 | Plan | Purpose |
 |---|---|
 | `qb-transactionprocessingtypes` | TransactionProcessingType records (loaded before `deploy_post_constraints`) |
-| `qb-accounting` | GL Accounts, Journal Entry templates |
 | `qb-guidedselling-products` | Guided selling Product2 attribute values |
 | `qb-rates` | RateCard + RateCardEntry records |
 

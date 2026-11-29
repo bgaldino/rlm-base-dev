@@ -100,7 +100,6 @@ rlm-base-dev/
 │   │   │   ├── qb-rates/
 │   │   │   ├── qb-prm/
 │   │   │   ├── qb-prm-pricing/
-│   │   │   ├── qb-accounting/  # Reference data; not wired into CCI
 │   │   │   ├── qb-approvals/
 │   │   │   ├── qb-clm/
 │   │   │   └── qb-guidedselling-products/
