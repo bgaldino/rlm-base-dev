@@ -17,9 +17,9 @@ python scripts/build_quote_to_asset.py --org <sf-alias> \
 
 Exits 0 when every account reaches an asset with usage buckets, 1 otherwise.
 
-Every product is found by `Product2.StockKeepingUnit` (`--sku`, `--with-sku`, `--anchor-sku`,
-`--link-commitment`), so a product with no SKU fails ("No product with SKU …"): set its
-StockKeepingUnit first.
+Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product you use.
+`--sku` and `--with-sku` resolve the product by SKU and fail with "No product with SKU …";
+`--anchor-sku` and `--link-commitment` match the account's existing asset by its product's SKU.
 
 ## The chain, and why each step uses what it does
 

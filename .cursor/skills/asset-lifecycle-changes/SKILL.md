@@ -66,8 +66,9 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
    `QuoteLineDetail` / `OrderItemDetail` rows and the parent `UnitPrice` is null; a positive API amendment keeps it on
    the parent, a positive UI amendment moves it. A reduction draws from earlier lots last in, first out; a renewal
    prices each lot on its own row. Read detail rows (or `GrandTotal`), not a line-level roll-up. An amendment
-   quote keeps the asset's price book, and a price book entry change moves only its list price, not its unit or
-   net price [Measured: 2026-11-26, 264 scratch org]. Detail:
+   quote keeps the asset's price book. On the one asset measured, a price book entry change moved the amendment
+   line's list price but not its unit or net price [Measured: 2026-11-26, 264 scratch org]; the asset's
+   `PricingSource` decides which price a line takes ([change-policy-mapping.md](change-policy-mapping.md)). Detail:
    [prices-renewals-credits.md](prices-renewals-credits.md).
 5. **One-time lines have no term to renew; Term Defined bundles renew in place** (same assets extended, "Change /
    Renewals"); evergreen components come back as No Change at quantity 0, and uplift them with a price amendment dated

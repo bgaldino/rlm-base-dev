@@ -83,9 +83,9 @@ that already exists on the account (via ``BindingInstanceTargetId``), e.g.::
 
 Prerequisites
 -------------
-Every product is found by ``Product2.StockKeepingUnit`` (``--sku``, ``--with-sku``,
-``--anchor-sku``, ``--link-commitment``), so a product with no SKU can't be used:
-set its StockKeepingUnit first.
+Every product is keyed on ``Product2.StockKeepingUnit``, so set it on any product you use.
+``--sku`` and ``--with-sku`` resolve the product by SKU; ``--anchor-sku`` and
+``--link-commitment`` match the account's existing asset by its product's SKU.
 
 Each target account must be reset first (no existing asset for the SKU) — the
 asset is matched on account + product because ``Asset`` carries no lookup back

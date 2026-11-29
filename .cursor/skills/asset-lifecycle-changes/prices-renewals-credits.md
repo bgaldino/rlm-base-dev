@@ -96,9 +96,11 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
   (`INVALID_FIELD_FOR_INSERT_UPDATE`), and a Place Sales Transaction PATCH of either was refused. The amend
   action creates the lines with the quote, so a flow has no point at which to set another book first
   [Measured: 2026-11-26, 264 scratch org].
-- **An entry price change moves the list price only.** Raising the entry's price from 1000 to 1200 moved the
-  amendment line's `ListPrice` to 1200 after a forced reprice, but `UnitPrice` and `NetUnitPrice` stayed 1000:
-  the line's price comes from the last transaction [Measured: 2026-11-26, 264 scratch org]. A price adjustment
+- **An entry price change moved the list price only, on the asset measured.** Raising the entry's price from 1000
+  to 1200 moved the amendment line's `ListPrice` to 1200 after a forced reprice, but `UnitPrice` and
+  `NetUnitPrice` stayed 1000 [Measured: 2026-11-26, 264 scratch org, one asset]. That asset's `PricingSource`
+  wasn't recorded, and it decides which price an amendment line takes (`LastTransaction` keeps the last net
+  price; see [change-policy-mapping.md](change-policy-mapping.md)), so don't generalise this to every asset. A price adjustment
   schedule, contract price or price revision as the way to reprice an amendment line wasn't measured.
 
 ## Rule 5: one-time lines have no term to renew; Term Defined bundles renew in place
