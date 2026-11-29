@@ -1158,7 +1158,7 @@
         </connector>
     </assignments>
     <assignments>
-        <description>Usage-based products refuse past dates (measured on 264: "Operations with dates in the past aren't supported for usage-based products"), so say so before the platform does (todo 306) (the contiguous usage renewal has its own message, Set_Usage_Renewal_Backdate_Error).</description>
+        <description>Usage-based products refuse past dates (measured on 264: "Operations with dates in the past aren't supported for usage-based products"), so say so before the platform does (todo 306). A past usage renewal start that isn't the day after every selected asset's end has its own message, Set_Usage_Renewal_Backdate_Error; a renewal still lands here if the contiguity lookup (Get_Noncontiguous_Renewal_Asset) faults.</description>
         <name>Set_Usage_Backdate_Blocked_Error</name>
         <label>Set Usage Backdate Blocked Error</label>
         <locationX>0</locationX>
@@ -1184,7 +1184,7 @@
             <assignToReference>errorMessage</assignToReference>
             <operator>Assign</operator>
             <value>
-                <stringValue>This renewal can&apos;t start on that date: the selected assets include usage-based products, and the only past start the platform accepts for them is the day after every selected asset&apos;s end date. Go back and choose that date, or renew without overriding the term.</stringValue>
+                <stringValue>This renewal can&apos;t start on that date: the selected assets include usage-based products, and the only past start the platform accepts for them is the day after every selected asset&apos;s end date. Go back and choose that date.</stringValue>
             </value>
         </assignmentItems>
         <connector>
@@ -1588,7 +1588,7 @@
         </rules>
     </decisions>
     <decisions>
-        <description>A past renewal start for usage-based assets is let through only when it is the day after every selected asset's lifecycle end date: the contiguous renewal of an expired asset, which the platform accepts (measured on 264, todo 248). Any other past start for usage-based assets stops with the usage backdate error (todo 541).</description>
+        <description>A past renewal start for usage-based assets is let through only when it is the day after every selected asset's lifecycle end date: the contiguous renewal of an expired asset, which the platform accepts (measured on 264, todo 248). Any other past start for usage-based assets stops with Set_Usage_Renewal_Backdate_Error (todo 541).</description>
         <name>Is_Contiguous_Usage_Renewal</name>
         <label>Is Contiguous Usage Renewal</label>
         <locationX>0</locationX>
