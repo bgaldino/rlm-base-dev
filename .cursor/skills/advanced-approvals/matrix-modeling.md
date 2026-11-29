@@ -346,7 +346,8 @@ computes reach the level after it runs (§1, amendments).
       to or lower than the approved one; a higher level that still meets the `>` condition
       goes to review [Measured: 2026-11-12, 264, scratch; Number conditions, `>` and `<` only].
       `>=` follows the same traced bounds ([limitations.md](limitations.md)) but was not
-      measured. That
+      measured. Roll-up summary and percent-formula conditions with `>` followed the same
+      rule [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. That
       narrows the Help's "conditions still met" (direction rule: [limitations.md](limitations.md)
       → Smart Approvals). The Help example skips two approvers whose ranges were still met and
       routes only to the third [Help: `ind.approvals_smart_approvals`; narrowed by the
@@ -410,8 +411,11 @@ computes reach the level after it runs (§1, amendments).
   ([approval-operations.md](approval-operations.md) → Approver and step settings). Preview doesn't support Resource
   [Help: `ind.approvals_preview_feature_limitations`].
 - A manager-of-the-submitter approver therefore needs a background step that resolves the
-  manager's **username** into a Text resource [Open: designed from the measured Resource rule,
-  not run].
+  manager's **username** into a Text output, used as a Resource assignee. Read the submitter from
+  the record's InProgress Approval Submission (`SubmittedById`), then that user's `ManagerId`, then
+  the manager's `Username`; the work item went to the manager as a User assignee. The same route
+  with the opportunity owner's manager works too. Run on its own before a submission, the step
+  returns no submitter, so test it through a real submission [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
 
 ## 5. Worked example (fictional)
 

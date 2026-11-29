@@ -86,7 +86,8 @@ scratch, one org].
 
 The Help limitations article says Number or Text only. The allow-list traced in the
 platform source is wider (datatypes and operators below); treat Number and Text as the
-documented-safe types and the rest as source-derived, not measured. The 30-condition limit
+documented-safe types and the rest as source-derived (roll-up summary, percent formula and
+picklist were measured for `>` and not-equal on 2026-11-29; see Questions settled by a measured run). The 30-condition limit
 and the "at least 2 steps reached" and "no reassigned work item" rules are Help-sourced and
 were not seen in the traced code.
 
@@ -120,9 +121,10 @@ How it decides [Platform behaviour, traced]:
   resubmission auto-approves when the new value is lower than or equal to the approved value
   and goes to review when it is higher; with "value < limit", it auto-approves when the new
   value is higher or equal and goes to review when it is lower. Equal auto-approved in both runs.
-  Limits of the measurement: Number conditions only; an admin acted on every item; Smart
-  Approval was on through the shipped flow's step input.
-  Other types and operators are still unmeasured.
+  Limits of the measurement: the 2026-11-12 runs used Number conditions only; the 2026-11-29 runs added
+  roll-up summary, percent formula (greater than) and picklist (not equal) conditions
+  [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. An admin acted on every item, and Smart
+  Approval was on through the step input. Other types and operators are unmeasured.
 - A step Smart Approval auto-approves completes as Approved, so a later step reading its
   outcome sees Approved: the auto-reviewed item posts an Approve decision [Platform behaviour, traced]. A later step whose entry
   condition reads the earlier step's decision = Approve started after the earlier step was
@@ -185,16 +187,22 @@ edits the flow [Repo: `docs/features/composable-quote-approvals.md`].
   ([matrix-modeling.md](matrix-modeling.md) §4).
 - Which Approval Settings a fresh scratch org has on: settled (see *Setup*).
 - Whether a Resource-type approver works at runtime: settled, see
-  [approval-operations.md](approval-operations.md) → Approver and step settings.
-  [Open: a resource that yields the submitter's manager's username.]
+  [approval-operations.md](approval-operations.md) → Approver and step settings. A manager approver works: a
+  background step that returns the manager's **username** as a Text output, used as the Resource, assigned the
+  work item to that user. Measured both for the submitter's manager (the step reads the record's InProgress
+  Approval Submission, its `SubmittedById`, that user's `ManagerId`, then the manager's `Username`) and for the
+  opportunity owner's manager [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
 - Whether a roll-up summary, picklist or Percent-formula condition passes the Smart Approvals type
   check: on resubmission after a Director rejection, steps whose condition read a roll-up summary
   (Number), a picklist and a percent formula auto-approved like a Text control, with values equal
-  across submissions [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]. [Open: range
-  comparison on those types; only equal values were run.]
+  across submissions [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]. The range test holds
+  for roll-up and percent as for Number: with a "greater than" condition, a roll-up or percent value lower than the approved one
+  auto-approved and a larger value went to review; a picklist condition (not equal to a constant) went to
+  review when the value changed and auto-approved when it did not [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
 - Whether `ApprovalDelegation` appears once delegation is turned on: it does
-  ([approval-operations.md](approval-operations.md) → Delegation) [Measured: same]. [Open: routing
-  of a live work item to the delegate.]
+  ([approval-operations.md](approval-operations.md) → Delegation) [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
+  A delegate can approve the delegator's items through `reviewApprovalWorkItem` while they stay
+  assigned to the delegator [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
 
 ## Open questions (not settled by the docs or a measured run)
 

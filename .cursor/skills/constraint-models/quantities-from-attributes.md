@@ -1088,37 +1088,54 @@ Each needs a live 264 org:
    warning; group-range results of the same validator are warning-type. A
    Warning-only bundle-validation row also refused the order in a `Force` run with configuration
    rules off (not `Skip`) `[Measured: 2026-11-11, 264, Force with configuration rules off]`.
-2. How a large cardinality (hundreds of units) displays in the configurator and the
-   Transaction Line Editor.
-3. Settled for `setdefault` headlessly: a rep's quantity survived an unrelated answer
+2. Settled for a quantity of 200 (the largest tried): it displays as an ordinary quantity. 200 badges showed as 200.00 in the
+   Transaction Line Editor and as 200 in an editable quantity box in the configurator
+   [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
+3. Settled for `setdefault`, headlessly and in the configurator: a rep's quantity survived an unrelated answer
    change and also a change to the condition's own variable while the condition stayed true;
-   it did not reset to the default [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. Still open: what a rep sees in the
-   configurator or the Transaction Line Editor when they edit the quantity of a line that a
-   `constraint` sizes on a `@(split = false)` type (error banner, locked field, or
-   something else; through Place the edit was saved and flagged, M23).
+   it did not reset to the default [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. In the configurator
+   the rep's 6 stayed when the condition's own variable changed (41 to 50)
+   [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org; from the 11-26 run log, not repeated on 11-29]. In the configurator, the worked example's Badge line, which a `constraint`
+   sizes on a `@(split = false)` type, showed an ordinary editable quantity box. Editing it (200 to 150) kept
+   the rep's value, repriced it, listed the rule's message under Errors ("One badge per seat:
+   expected 200.") and disabled Save & Exit; nothing reset the value
+   [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. Through Place the edit was saved and
+   flagged (M23). In the line editor an inline edit of such a line to another invalid value saved
+   with the success toast and no blocking prompt, and the root line kept its warning marker (item 7)
+   [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
 4. Settled: an inline `ceil()` recalculates on an answer change in both forms
    (`ceil(unitsCopy/10)` and `ceil(units/10)` on the PCM attribute), including a true
-   ceiling at the exact multiple (40 gives 4) [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. Not tested: a rep editing the
-   attribute in the UI.
+   ceiling at the exact multiple (40 gives 4) [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. In the
+   configurator a Units change from 40 to 27 recalculated both `ceil()` forms (4 to 3) and the
+   derived quantities live [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
 5. Settled: a default line is removed silently by `exclude`, by `constraint` and by both
    together. A rep's line is removed by `exclude`, refused by `constraint` (the message, an
    error-log row, and the order refused), and removed when both are present, so
    `constraint` plus `exclude` behaves like `exclude` alone [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
-6. Partly settled: a Warning `message` writes a Warning error-log row, and quote-to-order
-   refuses ("config warnings in the quote"); an Info message is not logged and the order
-   goes through [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. Still open: which UI buttons a Warning disables (save, pricing,
-   submit for approval).
+6. Settled: a Warning `message` writes a Warning error-log row, and quote-to-order
+   refuses through the API ("We can't create the order because there are config warnings in the quote."); an Info message is not logged and the order
+   goes through [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. In the line editor a Warning shows
+   like an Error (a marker on the root line with the rule text) and disables no button; Create
+   Order opens, and in the UI the order is refused with "We couldn't create an order from your quote because
+   there are existing Revenue Transaction Error Logs. Resolve the errors and try again." In the
+   configurator a Warning leaves Save & Exit enabled; an Error disables it
+   [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
 7. Settled for the worked example: all four rejections appeared in `configure` twice
    (20 s apart, `solverStatus` error both times) and in the error log, keyed to the root
    line, not the edited child; the "log only, later `configure` success" case did not
-   reproduce [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. Still open: where the UI shows a rejection.
+   reproduce [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. The line editor marks the **root** line
+   with a warning icon; its popover ("Your attention, please.") shows the rule text. The edited
+   child has no marker, and an inline edit of a sized child to another invalid value saved with
+   the success toast [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
 8. Settled: the bound wins when both finishes arrive in one Place (message "can't have
    more than 1 components in Port finishes ..."); the answer rule's message appears when one
    finish is added later; "Choose exactly one finish." never appeared [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
-9. Settled headlessly: a PCM attribute the model computes is written back to the line,
+9. Settled, headlessly and in the configurator: a PCM attribute the model computes is written back to the line,
    including one annotated `configurable = false`; a caller's wrong value is refused with
-   the rule's message [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. Still open: whether a rep sees or edits it in the
-   configurator UI.
+   the rule's message [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. In the configurator a
+   model-computed attribute shows as an ordinary editable number input even with
+   `configurable = false`; a wrong value gives Errors (1) with the rule's message and disables
+   Save & Exit [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
 10. Settled: no measurable difference between 1 and 200 seats (Place and `configure` 3 to
     5 s against a 2 s CLI baseline; other runs shared the org, so an upper bound)
     [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
@@ -1158,7 +1175,7 @@ Each needs a live 264 org:
       option but the first, which is derived as the rest; the derived ints and the per-option
       cardinalities held together through a new sale, an answer-change amendment, a refusal,
       ordering and activation [Measured: 2026-11-16, 264, scratch, one org]. The configurator
-      owns the split. Still open: the configurator UI.
+      owns the split; its UI behavior is measured in items 4, 6, 7 and 9 above.
     - *Per-seat child instances* (not run): untested, so neither the sizing rules nor the
       configurator behavior are known.
     CML has no documented signal for a new sale. A flow can read the quote's `OriginalActionType`,

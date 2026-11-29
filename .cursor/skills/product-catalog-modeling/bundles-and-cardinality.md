@@ -54,11 +54,18 @@ subscription that must renew or bill on its own model) is not settled by the rul
   [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org] ([details](selling-models-and-lifecycle.md#measured-component-selling-model-rules)). On a static kit, Place with defaults added only children whose component row carries
   selling models; a row without models produced no child line, no message and a successful configure, so that child is not quoted, under Term, One-Time and Evergreen roots [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]; billing schedules followed each
   line's own model [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]; and renewals were root 1 (Term), root 0 (One-Time), root 0 with Evergreen child 0 (Evergreen)
-  [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] ([details](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)). A child with several options, and invoices
-  for each child: [Open: place a static kit child with several options and read its line's model, then invoice the kit and read each child's invoice lines].
+  [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] ([details](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)). A child with several selling-model options was quoted on the model its component row set, not on the
+  product's default option: a Term Monthly row under a Term Annual root gave the child Term Monthly with a
+  term of **1 month** (start to month end), while the root and a Term Annual sibling ran a year. `configure`
+  returned success with no message. Each line kept its own billing schedule and invoice line: the root
+  billed annually, the monthly child billed its one month, and a child included in the bundle price
+  invoiced as a charge line of 0.00 whose unit price shows the list price
+  [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. So a static kit does not co-term a child whose
+  row model has a shorter period: measured for Term Monthly under Term Annual only; for other shorter-period pairs [inferred]. To have a child run with
+  the root, set its row model to the root's [inferred]. Only a Term Annual-root kit was invoiced: [Open: invoice a static kit with an Evergreen root and one with a One-Time root, and read each child's invoice lines].
 
-Until a child with several options and invoices for each child are measured, the shape to test against a static kit is a **locked configurable
-bundle**: `ConfigureDuringSale=Allowed`, every child under a group, each child with
+For a kit whose children must keep their own selling models, a **locked configurable bundle** is an
+alternative to test against a static kit: `ConfigureDuringSale=Allowed`, every child under a group, each child with
 *Require this component* and *Include component by default* on and *Allow quantity changes*
 (`IsQuantityEditable`) off, and group limits that pass
 [Validate Product Definition](#mistakes-validate-product-definition-catches).

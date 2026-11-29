@@ -321,8 +321,8 @@ The main open items marked `[Open: ...]` in this skill and its sub-files; each s
 - **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes, and which unmeasured mixed root and child
   shapes ramp deals support (Evergreen or One-Time root; Term root with One-Time or Evergreen children under Quantity Scale Method blank, Constant or UI-built Proportional, and nested bundles) through amend and cancel. Early renewal of those is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm].
   See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
-- **Static kits and locked configurable bundles.** Invoices and billing of each child, how a locked bundle's children
-  amend and whether the lock holds on its renewal, a static kit child with several selling-model options, and which `bundlevalidation` messages block an order beyond a
+- **Static kits and locked configurable bundles.** Invoices of each child of an Evergreen-root or One-Time-root static kit (only a Term Annual root was invoiced), how a locked bundle's children
+  amend and whether the lock holds on its renewal, and which `bundlevalidation` messages block an order beyond a
   hand-edited locked child quantity. See
   [`bundles-and-cardinality.md`](bundles-and-cardinality.md#static-kit-or-locked-configurable-bundle-when-children-recur).
 - **Selling-model message on mixed bundles.** Whether the traced mismatch message blocks save or Place when it does
