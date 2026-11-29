@@ -63,7 +63,8 @@ These runs changed steps 1, 3 and 4 below and added
 
      The two single-child Term roots separate the child's selling model: each had one non-editable child, and only
      the One-Time one left the bundle unstamped. Whether the editable One-Time child alone stamps (it was measured
-     only beside an editable Term child, and in `QB-COMPLETE`) was not separated, and neither was the root's own
+     beside an editable Term child and in `QB-COMPLETE`, stamped, and on the first 2026-11-29 org beside non-editable
+     One-Time siblings, unstamped) was not separated, and neither was the root's own
      selling model. A REST insert cannot store a non-editable row with a blank scale method (it stores Proportional),
      and every non-editable child measured here was Proportional, so whether the scale method or the fixed quantity
      decides was not separable. That an Evergreen child behaves like a One-Time child,

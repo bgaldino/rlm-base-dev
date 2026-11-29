@@ -18,7 +18,9 @@ A group-ramped term bundle (root + term child + one-time child). Add the bundle 
   the test, and a segment 2-only delete of it was accepted. (Lines present before EditGroup and then cloned were stamped,
   one-time child included; see [Cloning a segment that holds a bundle](#cloning-a-segment-that-holds-a-bundle). Amend and cancel on that shape were not measured.)
   Built in the quote UI (Browse Catalogs, *Current and Subsequent Segments*), a one-time child of a term bundle with an
-  editable component row (as on the 2026-11-05/06 bundles) **was** stamped; other shapes were not, see
+  editable component row and no non-editable One-Time sibling (as on the 2026-11-05/06 bundles) **was** stamped; an
+  editable One-Time child beside non-editable (Constant or Proportional) One-Time siblings was not [Measured: 2026-11-29,
+  264, fresh scratch], and other shapes were not either, see
   [ui-group-ramp.md step 4](ui-group-ramp.md#steps). An API delete of only the segment 2 line of such a stamped child was refused ("You can't delete ramped line items
   selectively. Include all related ramped line items from subsequent group ramp segments and try again.").
 - In the quote UI the same result is reachable for an **optional** child: open the bundle's configurator in segment 2, untick the
