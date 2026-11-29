@@ -1,6 +1,6 @@
 # Asset Lifecycle Changes — Amendments, attributes, bundle components and constraints
 
-> Sub-file of `.cursor/skills/asset-lifecycle-changes/SKILL.md`. Full detail for Quick Rules 2, 3 and 7: what an amendment does to attributes and CML answers, what acts on a bundle's top-level asset, and how rules behave on amendments.
+> Sub-file of `.cursor/skills/asset-lifecycle-changes/SKILL.md`. Full detail for Quick Rules 2, 3 and 7: what an amendment does to attributes and CML answers, what acts on a bundle's top-level asset, how rules behave on amendments, and linking a child's `AssetActionSource` row to its parent's.
 > The numbered rules keep the numbers SKILL.md's Quick Rules cite.
 
 ## Rule 2: read attributes as well as prices
@@ -73,6 +73,7 @@
       [Platform behaviour, traced]. Blank rows are expected on an org built
       before the rule and trigger shipped, and on assets activated before they were
       deployed: the trigger acts only on new rows. Read every line's delta before ordering.
+
 ## Rule 3: amend, renew and cancel act on top-level assets
 
 3. **Amend, renew and cancel act on top-level assets.** Help's amend, renew and cancel
@@ -256,3 +257,45 @@
       ordered and activated with 0 messages and no error log [Measured: 2026-11-12, 264,
       scratch, one org]. A renewal of the root without the held lines wasn't run; by the
       root-only amendment result above, include them in the renewal request [inferred].
+
+## Linking a child's source row to its parent's (custom lookups)
+
+The standard fields on `AssetActionSource` hold the asset action, the originating order or work order line,
+dates and amounts, and pricing and tax references; none points at a parent line's source row
+[Dev guide: `sforce_api_objects_assetactionsource.htm`]. Bundle structure sits on the assets:
+`Asset.ParentId` and `RootAssetId` give the hierarchy, and `AssetRelationship` relates assets
+([domains/transactions.md](../revenue-cloud-data-model/domains/transactions.md)). On the order, bundle
+children link to their parent line through `OrderItem.ParentOrderItemId`
+[Repo: `scripts/txn_data_harness/docs/contracts-sales-txn-order.md`]. The object accepts custom fields
+[Repo: `unpackaged/post_constraints/objects/AssetActionSource/fields/RLM_ConstraintEngineNodeStatus__c.field-meta.xml`],
+and a before-insert trigger can fill one at creation: that trigger already resolves `ReferenceEntityItemId` to
+its `OrderItem`, through `OrderItemDetail.OrderItemId` when it holds a detail Id (Rule 2), but only for rows
+whose node status is blank. The dev guide says "The fields can't be edited." and lists no `create()` or
+`update()` call [Dev guide: `sforce_api_objects_assetactionsource.htm`], yet a backfill of a custom field on
+existing rows was accepted (the write path is as M39 ran it)
+[Measured: 2026-11-11, 264, fresh ent-sb0 scratch org; M39 in
+[quantities-from-attributes.md](../constraint-models/quantities-from-attributes.md#answers-on-an-amendment)],
+so both limits apply to the standard fields [inferred]. An after-insert trigger that updates rows inside the
+activation transaction is untested. Which lookups the object takes is not in the Help or dev guide
+[Open: on `AssetActionSource`, Setup > New Field > Lookup; record whether `OrderItem` and `AssetActionSource`
+itself are in the related-to list (positive control: `Asset` appears), and whether a lookup to each saves].
+Options until that is known, none measured:
+
+- **Parent order line, stamped before insert.** Extend the before-insert trigger to resolve every row with a
+  `ReferenceEntityItemId` to its order line the way it does now (directly, or through
+  `OrderItemDetail.OrderItemId`), but outside its blank-node-status check, since rows the context rule fills
+  would otherwise be skipped. Add `ParentOrderItemId` to its `OrderItem` query and copy it into a Text(18)
+  field (a lookup to `OrderItem` if the check above allows one). The stamp needs no DML after insert; rows
+  inserted before the trigger change stay unstamped and need a backfill. The parent's source rows are those
+  whose resolved order line is that Id, not those whose raw `ReferenceEntityItemId` is, so stamp each row's
+  own resolved line as well. Two queries joined in Apex, or a CRM Analytics recipe, can join them; SOQL and
+  reports can't join on a Text field [inferred].
+- **Direct source-row link.** A Text(18) Id or a self-lookup holding the parent's source row, filled by an
+  after-insert trigger that finds that row in the same activation. It depends on the untested after-insert
+  update; the Text form has no referential integrity and cannot be traversed in reports [inferred].
+- **Asset level.** Walk the bundle with `Asset.ParentId` or `RootAssetId`, then join each asset's action and
+  source rows by `AssetActionId` in a report or recipe [inferred].
+
+[Open: deploy the before-insert stamp, run a bundle new sale and an amendment, and confirm each child source
+row carries its parent order line's Id, including on an attribute-change amendment whose rows are
+detail-sourced; then the same for the after-insert direct link.]
