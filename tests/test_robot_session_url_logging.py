@@ -74,6 +74,8 @@ def _emit(kind):
 
 
 class _Driver:
+    navigations = 0
+
     @property
     def current_url(self):
         url = os.environ.get("STUB_CURRENT_URL", "https://example.my.salesforce.com/lightning/page")
@@ -83,6 +85,7 @@ class _Driver:
         return url
 
     def get(self, url):
+        self.navigations += 1
         with open(os.environ["STUB_NAV_LOG"], "a") as f:
             f.write(url + "\\n")
         logging.getLogger("selenium.webdriver.remote.remote_connection").debug(
@@ -105,7 +108,13 @@ class SeleniumLibrary:
     def get_title(self):
         if os.environ.get("STUB_CHANGE_PW") == "1" and not self.password_changed:
             return "Change Your Password"
+        # STUB_LOGIN_ONCE: every other navigation lands on a login page, so each open is retried once.
+        if os.environ.get("STUB_LOGIN_ONCE") == "1" and self.driver.navigations % 2 == 1:
+            return "Login | Salesforce"
         return os.environ.get("STUB_TITLE", "Setup Home")
+
+    def get_element_count(self, locator):
+        return 0
 
     def get_webelements(self, locator):
         return ["password-1", "password-2"] if os.environ.get("STUB_CHANGE_PW") == "1" else []
@@ -147,6 +156,10 @@ Explicit Plain Url
 
 Login Page Retry
     Open Setup Page    /lightning/setup/Timeline/home
+
+Login Page That Stays Fails
+    [Tags]    loginfail
+    Run Keyword And Expect Error    *still*login page*    Open Setup Page    /lightning/setup/Timeline/home
 
 E2E App And Record
     Navigate To App    Revenue Cloud
@@ -194,7 +207,7 @@ def render_suite(resources):
 
 
 CURRENT_URL = f"https://example.my.salesforce.com/lightning/r/Account/001000000000001AAA/view?sid={SID}&otp={OTP}"
-NAV_TAGS = ["expect-fail", "changepw", "currenturl", "setupdomain", "settlewarn", "level"]
+NAV_TAGS = ["expect-fail", "changepw", "currenturl", "setupdomain", "settlewarn", "level", "loginfail"]
 
 
 def _pack(text):
@@ -287,7 +300,7 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         self.assertEqual(scanner.scan_paths([out]), [])
 
     def test_passing_suite_leaves_no_session_url(self):
-        proc, out, emitted = self.run_robot("pass", exclude=NAV_TAGS, extra_env={"STUB_TITLE": "Log In"})
+        proc, out, emitted = self.run_robot("pass", exclude=NAV_TAGS, extra_env={"STUB_LOGIN_ONCE": "1"})
         self.assertEqual(proc.returncode, 0, proc.stdout[-2000:])
         self.assert_clean(proc, out, emitted)
         loaded = (self.root / "pass.nav").read_text().splitlines()
@@ -315,6 +328,14 @@ class SessionUrlLoggingTest(RobotRunMixin, unittest.TestCase):
         console = proc.stdout + proc.stderr
         self.assertNotIn(SID, console)
         self.assertEqual(scanner.scan_paths([out]), [])
+
+    def test_login_page_that_stays_fails_after_one_fresh_session(self):
+        proc, out, emitted = self.run_robot("loginfail", include=["loginfail"],
+                                            extra_env={"STUB_TITLE": "Login | Salesforce"})
+        self.assertEqual(proc.returncode, 0, proc.stdout[-2000:])  # the test expects the failure
+        self.assert_clean(proc, out, emitted)
+        # The first open and one fresh session, then the failure: no manual-login wait with ORG_ALIAS.
+        self.assertEqual((self.root / "loginfail.nav").read_text().splitlines(), [FRONTDOOR, FRONTDOOR])
 
     def test_change_password_flow_is_clean(self):
         proc, out, emitted = self.run_robot("changepw", include=["changepw"], extra_env={"STUB_CHANGE_PW": "1"})

@@ -99,8 +99,8 @@ Enable Constraints Engine Toggle
         Capture Page Screenshot
         Log    Constraints Engine toggle clicked and should now be Enabled.
     ELSE
-        Log    WARNING: Constraints Engine toggle input (advancedConfiguratorPrefEnabled) not found via shadow DOM traversal. Check manually.    WARN
         Capture Page Screenshot
+        Fail    msg=Constraints Engine toggle input (advancedConfiguratorPrefEnabled) not found on Revenue Settings, so the Constraints Engine was not turned on.
     END
 
 Set Asset Context Picklist
@@ -119,8 +119,8 @@ Set Asset Context Picklist
     ${title_span}=    Set Variable    xpath=//span[contains(normalize-space(text()), 'Set Up Asset Context')]
     ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    2s    _Scroll To Element    ${title_span}
     IF    not ${found}
-        Log    WARNING: "Set Up Asset Context" not found on page. Skipping.    WARN
-        RETURN
+        Capture Page Screenshot
+        Fail    msg="Set Up Asset Context" is not on the page, so Revenue Settings did not load (the browser may be on a login page).
     END
     Sleep    1s
     Click Element    ${title_span}
@@ -200,8 +200,8 @@ Set Asset Context Picklist
         Log    Asset Context set to "${target_value}" (native select, retry).
         RETURN
     END
-    Log    WARNING: Could not set Asset Context to "${target_value}". No interactive element found.    WARN
     Capture Page Screenshot
+    Fail    msg=Could not set Asset Context to "${target_value}": no picklist or option for it was found.
 
 Dismiss Toast If Present
     [Documentation]    Clicks the close button on any visible Salesforce toast messages.
