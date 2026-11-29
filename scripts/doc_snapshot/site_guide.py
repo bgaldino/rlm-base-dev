@@ -21,10 +21,17 @@ The result goes through the same HTML -> markdown converter as atlas pages.
 
 NO VERSION SELECTOR. The site serves one release at a time (API 68.0 = release
 264 when this was written); older releases exist only as PDFs. A capture
-therefore counts the ``/services/data/vNN.0`` versions in the pages it fetched
-and refuses, before writing anything, when the dominant one is not the preset's
-``api_version``. Without that check a run after the next GA would write the new
-release's text into the old release's tree.
+therefore collects the ``/services/data/vNN.0`` versions in the pages it fetched
+and refuses, before writing anything, when any of them is NEWER than the preset's
+``api_version``. It passes when the preset's version is present. Older versions
+are not evidence of an older site: endpoint pages carry "available since" notes
+(``v56.0`` on a page of a 68.0 guide). When only older versions appear the check
+is undecided; it then fetches ``probe_page`` (at most once per run) and, still undecided,
+refuses. Every run that saves a manifest is checked, discover-only runs included
+(the saved TOC is version-specific); with no ``probe_page`` an undecided check
+refuses. A single stray newer version string refuses the whole capture, deliberately.
+Without that check a run after the next GA would write the new release's text
+into the old release's tree.
 
 LEGACY IDS. Atlas page ids (``rlm_get_started.htm``) become slugs
 (``rlm-get-started``). The manifest's ``legacy_id_map`` maps old ids to new
@@ -476,14 +483,15 @@ def api_versions(page_html: str) -> List[str]:
     return [f"v{v}" for v in _API_VERSION_RE.findall(html_lib.unescape(page_html or ""))]
 
 
+def _vtuple(version: str) -> Tuple[int, ...]:
+    return tuple(int(n) for n in version.lstrip("v").split("."))
+
+
 def observed_version(votes: Counter) -> Optional[str]:
-    """The dominant API version among ``votes``, as ``68.0``; None without votes."""
+    """The newest API version among ``votes``, as ``68.0``; None without votes."""
     if not votes:
         return None
-    def rank(item):  # most pages first; a tie goes to the newer version (deterministic)
-        version, count = item
-        return count, tuple(int(n) for n in version.lstrip("v").split("."))
-    return max(votes.items(), key=rank)[0].lstrip("v")
+    return max(votes, key=_vtuple).lstrip("v")
 
 
 def guess_slug(legacy_id: str) -> str:
@@ -572,7 +580,8 @@ class SiteGuideSnapshot:
         site_url         required; any page of the guide, e.g.
                          https://developer.salesforce.com/docs/revenue/revenue-management/guide/rlm-get-started.html
         api_version      required; the API version the preset's release serves, e.g.
-                         '68.0'. A capture refuses when the site shows another one.
+                         '68.0'. A capture refuses when a page
+                         shows a newer version, or when none (nor probe_page) shows this one.
         deliverable      the guide's legacy atlas id (default: the guide's last path
                          segment). Names the frontmatter and builds the atlas URLs the
                          legacy-id redirect lookup uses.
@@ -583,8 +592,9 @@ class SiteGuideSnapshot:
         concurrency      pages fetched per batch (default 4)
         batch_delay_ms   ms between batches (default 500)
         max_pages        safety cap on pages fetched (default 5000)
-        probe_page       slug of a page that shows /services/data/vNN.0, fetched only when
-                         the captured pages show no version (e.g. a metadata-only section)
+        probe_page       slug of a page that shows /services/data/vNN.0, fetched (once
+                         per run) whenever the fetched pages do not settle the version, i.e.
+                         show neither api_version nor a newer one (e.g. a metadata-only section)
         accept_shrinkage page ids whose capture may shrink past the guard's stub threshold
         accept_uncovered atlas page ids (with .htm) a sectioned atlas-to-site switch may leave
                          on atlas because the section's site pages do not replace them
@@ -635,6 +645,8 @@ class SiteGuideSnapshot:
         self.start_slug = slug_of(parsed.path, self.guide_path)
         if not self.start_slug:
             raise OptionsError(f"site_url does not name a guide page slug: {o['site_url']!r}")
+        if o.get("probe_page") and (".." in o["probe_page"] or not _SAFE_SLUG_RE.match(o["probe_page"])):
+            raise OptionsError(f"probe_page must be a page slug like 'connect-resources-x', got {o['probe_page']!r}")
         if not re.match(r"^\d+\.\d+$", o["api_version"]):
             raise OptionsError(f"api_version must look like '68.0', got {o['api_version']!r}")
         o["deliverable"] = o.get("deliverable") or self.guide_path.split("/")[3]
@@ -962,10 +974,10 @@ class SiteGuideSnapshot:
             if to_capture:
                 failed, attempted = self._capture_pages(to_capture, output_dir, manifest, manifest_path)
 
-        if not self._version_verified and self._start_votes and not self._switching:
-            # No capture settled the version (nothing queued or fetched): the start page still must not
-            # let a moved site's TOC be saved.
-            self._verify_version(self._start_votes, manifest, require=False, weak=True)
+        if not self._version_verified and not self._switching:
+            # No capture settled the version (nothing queued or fetched): the start page, or the
+            # probe_page when it shows no version, still must confirm it before a TOC is saved.
+            self._verify_version(self._start_votes, manifest)
         self._save_manifest(manifest_path, manifest)
         self._relink_retained(output_dir, manifest)
         self._build_index(output_dir / "index.md", manifest)
@@ -986,9 +998,10 @@ class SiteGuideSnapshot:
         votes: Counter = Counter(set(api_versions(start["body"])))
         self._start_votes = votes
         if save and not self._switching:
-            # Discover-only: the start page decides. With a capture to follow, capture
-            # settles the version over many pages before any save.
-            self._verify_version(votes, manifest, require=False, weak=True)
+            # Discover-only: the start page (or the probe_page) decides, since the saved TOC is
+            # version-specific. With a capture to follow, capture settles the version over
+            # many pages before any save.
+            self._verify_version(votes, manifest)
         toc = parse_toc(start["attrs"])
         discovered, skipped = flatten_toc(toc, self.guide_path, o["section_filters"])
         if skipped:
@@ -1143,47 +1156,58 @@ class SiteGuideSnapshot:
             ids |= hit
         return ids
 
-    def _verify_version(self, votes: Counter, manifest, require: bool = True,
-                        weak: bool = False) -> None:
-        """Refuse unless the site's observed API version is the preset's.
+    def _verify_version(self, votes: Counter, manifest) -> None:
+        """Refuse unless the site's observed API versions fit the preset's.
 
-        ``votes`` counts pages (not mentions) per ``/services/data/vNN.0``; when
-        they show nothing, the preset's ``probe_page`` is fetched for evidence.
+        ``votes`` counts pages (not mentions) per ``/services/data/vNN.0``. A
+        version newer than the preset's refuses; the preset's version present
+        passes; otherwise (nothing, or older versions alone, which may be "available
+        since" notes) the check is undecided, so the preset's ``probe_page`` is
+        fetched for evidence, at most once per run. A check still undecided refuses, always:
+        with no ``probe_page``, or when its fetch fails or shows neither the preset's
+        version nor a newer one. A single stray newer version string, such as an
+        example URL, refuses the whole capture, deliberately. Residual risk: the check
+        guards the common case and is not proof. On a guide whose pages keep old
+        example URLs (at the 2026-11-29 whole-guide refresh the contracts manifest had 18 pages
+        on v56.0 and 13 on v68.0; its votes are the last run's, so they change),
+        a whole-guide refresh after the next GA can pass while writing newer text
+        into the older release's directory, and the probe cannot catch it.
         """
         o = self.options
         votes = Counter(votes)
-        seen = observed_version(votes)
-        if weak and votes:
-            # One page is thin evidence: it may cite older versions ("v62.0 and later").
-            # It refuses only when a newer version appears; it passes when the preset's version is present, and is otherwise undecided.
-            want = tuple(int(n) for n in o["api_version"].split("."))
-            newer = any(tuple(int(n) for n in v.lstrip("v").split(".")) > want for v in votes)
-            if not newer:
-                seen = o["api_version"] if f"v{o['api_version']}" in votes else None
-        if seen is None and o.get("probe_page"):
+        want = _vtuple(o["api_version"])
+        want_key = f"v{o['api_version']}"
+
+        def decided() -> bool:
+            return want_key in votes or any(_vtuple(v) > want for v in votes)
+
+        probe_note = ""
+        if not decided() and o.get("probe_page"):
             probe = self._fetch_page(str(o["probe_page"]))
-            if "error" not in probe:
+            if "error" in probe:
+                probe_note = f" (probe_page {o['probe_page']!r} failed: {probe['error']})"
+            else:
                 votes.update(set(api_versions(probe["body"])))
-                seen = observed_version(votes)
-        if seen is None and not require:
-            return  # discover alone may lack evidence; capture settles it before writing
+        seen = observed_version(votes)
         manifest["observed_api_version"] = seen
         manifest["api_version_votes"] = dict(votes)
-        if seen is None:
-            raise SnapshotError(
-                "cannot confirm the site's API version: none of the fetched pages "
-                "(nor the preset's probe_page) shows a /services/data/vNN.0 version. "
-                "Nothing was written. Set probe_page to a REST or Connect page of the guide."
-            )
-        if seen != o["api_version"]:
+        if any(_vtuple(v) > want for v in votes):
             raise SnapshotError(
                 f"the site now serves API {seen} ({dict(votes)}), but this preset is "
                 f"for API {o['api_version']}. Nothing was written: the site has moved "
                 "to a newer release and no per-release copy is served. Compare the "
                 "pages against the PDF archive, or update the preset on purpose."
             )
+        if want_key not in votes:
+            raise SnapshotError(
+                f"cannot confirm the site's API version: no fetched page (nor the preset's "
+                f"probe_page) shows /services/data/{want_key}"
+                + (f"; only older versions appear ({dict(votes)})" if votes else "")
+                + probe_note
+                + ". Nothing was written. Set probe_page to a REST or Connect page of the guide."
+            )
         self._version_verified = True
-        self.logger.info(f"  API version check: site serves {seen} (matches the preset)")
+        self.logger.info(f"  API version check: site shows {o['api_version']}, none newer (matches the preset)")
 
     def _capture_pages(self, pages, output_dir: Path, manifest, manifest_path) -> Tuple[List[str], int]:
         o = self.options
@@ -1208,11 +1232,9 @@ class SiteGuideSnapshot:
                 fetched[res["id"]] = res
             if start + o["concurrency"] < len(queue):
                 self._sleep(o["batch_delay_ms"] / 1000.0)
-        # With nothing fetched, the start page's votes (if any) are the evidence.
-        if votes or self._switching:
-            self._verify_version(votes, manifest)  # a switch needs captured evidence
-        else:
-            self._verify_version(self._start_votes, manifest, require=bool(fetched), weak=True)
+        # The start page's votes count too (a capture of other sections may show no version).
+        # (Skipped when the start page was fetched here: its vote is already in `votes`.)
+        self._verify_version(votes + (Counter() if self.start_slug in fetched else self._start_votes), manifest)
 
         extra = Counter(t for r in fetched.values() for t in unhandled_tags(r["body"]))
         if extra:

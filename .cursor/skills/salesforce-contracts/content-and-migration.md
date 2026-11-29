@@ -4,8 +4,8 @@ Read current-release Help articles for authoring steps and the dedicated
 Salesforce Contracts guide for CLM object/API details. For Release 264, start
 with the [Clause Library overview](../../../docs/salesforce/264/help/articles/ind.sf_contracts_document_clause.htm.md),
 the [`clm_developer_guide` index](../../../docs/salesforce/264/dev-guide-contracts/index.md),
-and its [DocumentClause object](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce_api_objects_documentclause.htm.md)
-and [DocumentTemplate object](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce_api_objects_documenttemplate.htm.md)
+and its [DocumentClause object](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce-api-objects-documentclause.md)
+and [DocumentTemplate object](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce-api-objects-documenttemplate.md)
 pages.
 
 The Release 264 clause migration walkthrough and validation constraints are in
