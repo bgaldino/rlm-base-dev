@@ -47,6 +47,10 @@ import tempfile
 import sys
 import time
 from collections import defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sf_errors import sf_error_detail  # noqa: E402
 
 CURRENCIES = {"USD", "GBP", "EUR", "AUD", "CAD", "CHF", "JPY"}
 BILLING_PERIOD = "Monthly"
@@ -86,7 +90,7 @@ def sf_query(org, soql):
     try:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        print(f"  query failed: {soql[:70]}\n    {(proc.stderr or proc.stdout)[:200]}")
+        print(f"  query failed: {soql[:70]}\n    {sf_error_detail(proc, limit=200)}")
         return []
     if "result" not in data:
         print(f"  query failed: {soql[:70]}\n    {str(data.get('message'))[:200]}")

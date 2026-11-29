@@ -29,6 +29,8 @@ import logging
 import subprocess
 from typing import Tuple
 
+from sf_errors import sf_error_message
+
 _logger = logging.getLogger(__name__)
 
 _REAL_TOKEN_PREFIX = "00D"
@@ -66,12 +68,12 @@ def _run_json(args, alias: str, timeout: int, *, credential: bool = False) -> di
                 f"{label} failed for org '{alias}' (rc={proc.returncode}). "
                 f"Run `{label}` without --json to see why."
             )
-        # stderr is diagnostic and never carries the token; stdout is left out
-        # because `sf org display` prints the token there when the
-        # SF_TEMP_SHOW_SECRETS shim is on.
-        detail = (proc.stderr or "").strip()
+        # The JSON failure `message` (stdout) is the cause; stderr often holds only an update
+        # notice. Raw stdout is left out because `sf org display` prints the token there when
+        # the SF_TEMP_SHOW_SECRETS shim is on; sf_error_message reads only the failure message.
+        detail = sf_error_message(proc)
         raise SfTokenError(
-            f"{label} failed for org '{alias}' (rc={proc.returncode}): {detail[:500]}"
+            f"{label} failed for org '{alias}' (rc={proc.returncode}): {detail}"
         )
     try:
         data = json.loads(proc.stdout)

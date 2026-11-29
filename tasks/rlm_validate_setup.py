@@ -32,6 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag
+from scripts.sf_errors import sf_error_detail
 
 try:
     from cumulusci.core.exceptions import TaskOptionsError
@@ -983,7 +984,7 @@ class ValidateSetup(BaseTask):
             if result.returncode != 0:
                 return self._fail(
                     label,
-                    f"auto-install/update failed: {result.stderr.strip() or result.stdout.strip()}",
+                    f"auto-install/update failed: {sf_error_detail(result)}",
                 )
             new_ver = self._get_sfdmu_version() or "unknown"
             detail = f"updated {old_ver} → {new_ver}" if old_ver else f"installed {new_ver}"

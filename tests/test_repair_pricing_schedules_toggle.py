@@ -439,9 +439,9 @@ def check_deploy_error_reads_json():
          '{"fullName": "Pricing", "problem": "bad value"}}}}', "Deploy failed.; Pricing: bad value"),
         ('{"status": 1, "result": {"details": {"componentFailures": [{"fullName": "A", "problem": "x"}, '
          '{"fullName": "B", "problem": "y"}]}}}', "A: x; B: y"),
-        ('{"status": 1, "result": []}', '{"status": 1, "result": []}\n' + warning),
-        ("not json", "not json\n" + warning),
-        ("", warning),
+        ('{"status": 1, "result": []}', '{"status": 1, "result": []}'),
+        ("not json", "not json"),
+        ("", "exit 1 with no error text"),
     ]
     problems = []
     for stdout, want in cases:

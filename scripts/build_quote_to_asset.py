@@ -107,6 +107,10 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sf_errors import sf_error_text  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from scripts.soql_literal import soql_quote, soql_text  # noqa: E402
@@ -165,7 +169,7 @@ def sf_query(org, soql):
     try:
         d = json.loads(out)
     except json.JSONDecodeError:
-        raise StepError(f"query failed: {(err or out)[:300]}")
+        raise StepError(f"query failed: {sf_error_text(out, err, rc, limit=300)}")
     if "result" not in d:
         raise StepError(f"query failed: {d.get('message', out)[:300]}")
     return d["result"]["records"]

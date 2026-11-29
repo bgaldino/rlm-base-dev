@@ -1,4 +1,3 @@
-import json
 import os
 import shlex
 import subprocess
@@ -10,6 +9,7 @@ import xml.etree.ElementTree as ET
 # Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
 # sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag, option_text, positive_int, project_api_version, requested_names, soql_quote
+from scripts.sf_errors import sf_error_detail
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -421,22 +421,7 @@ class EnsurePricingSchedules(BaseSalesforceTask):
     @staticmethod
     def _deploy_error(result) -> str:
         """The failure `sf --json` reports on stdout; stderr carries only warnings such as an update notice."""
-        try:
-            payload = json.loads(result.stdout or "")
-        except ValueError:
-            payload = None
-        both = "\n".join(part.strip() for part in (result.stdout, result.stderr) if part and part.strip())
-        if not isinstance(payload, dict):
-            return both
-        details = payload.get("result")
-        details = details.get("details") if isinstance(details, dict) else None
-        failures = (details.get("componentFailures") if isinstance(details, dict) else None) or []
-        if isinstance(failures, dict):
-            failures = [failures]
-        parts = [str(payload.get("message") or "")] + [
-            f"{f.get('fullName')}: {f.get('problem')}" for f in failures if isinstance(f, dict)
-        ]
-        return "; ".join(part for part in parts if part) or both
+        return sf_error_detail(result)
 
     def _discover_lookup_decision_tables(self, metadata_path: str = None) -> List[str]:
         if metadata_path is None:

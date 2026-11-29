@@ -826,6 +826,18 @@ CHECKS = [
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
                   "scripts/expression_sets/", "scripts/recycle_bin/", "tasks/rlm_empty_recycle_bin.py",
                   "scripts/sf_token.py",
+                  # todo 504: the shared sf --json error helper, and the scripts whose error
+                  # branches tests/test_sf_cli.py imports and exercises: every changed site in
+                  # scripts/docgen/ (6), scripts/mcp/mcp_org.py, scripts/ui_check/ui_check.py,
+                  # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
+                  # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
+                  # task sites (each also a trigger in this list). probe_org in the harness is covered by
+                  # harness_suites (tests/build_harness/test_execution.py), and
+                  # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
+                  "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
+                  "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
+                  "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
+                  "scripts/ui_check/ui_check.py",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
@@ -954,7 +966,9 @@ CHECKS = [
         cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
-        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml"],
+        # scripts/sf_errors.py: every docgen script imports it for its sf failure text.
+        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml",
+                  "scripts/sf_errors.py"],
         deps=["pytest"], gating=True,
     ),
     dict(
@@ -974,9 +988,10 @@ CHECKS = [
         # pass the gate with its own existing test unrun.
         # tasks/rlm_quote_to_cash.py: the CCI wrapper of `cli quote-to-cash`, loaded by
         # tests/txn_data_harness/test_quote_to_cash.py.
+        # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
-                  "tui-cci", "tasks/rlm_quote_to_cash.py"],
+                  "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py"],
         deps=["pytest", "PyYAML", "textual", "requests"], min_python=(3, 11), gating=True,
     ),
     dict(
@@ -1177,6 +1192,7 @@ REQUESTS_SUITES = [
     "tests/test_project_api_version.py",
     "tests/test_repair_pricing_schedules_toggle.py",
     "tests/test_rlm_mcp_configure.py",
+    "tests/test_sf_cli.py",
     "tests/test_soql_option_hardening.py",
 ]
 

@@ -21,6 +21,7 @@ from pathlib import Path
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import project_api_version, soql_like_prefix, soql_quote
+from scripts.sf_errors import sf_error_detail
 
 try:
     import requests
@@ -181,7 +182,7 @@ class CreatePersonaUser(BaseSalesforceTask):
 
         if result.returncode != 0:
             raise TaskOptionsError(
-                f"sf org create user failed (exit {result.returncode}).\n{result.stderr}"
+                f"sf org create user failed (exit {result.returncode}): {sf_error_detail(result)}"
             )
 
         self.logger.info(f"User created successfully with alias '{alias}'.")
@@ -318,7 +319,7 @@ class CreatePersonaUser(BaseSalesforceTask):
         result = self._run_cli(cmd, "sf data query (resolve ProfileId)")
         if result.returncode != 0:
             raise CommandException(
-                f"Failed to resolve ProfileId for '{profile_name}'.\n{result.stderr}"
+                f"Failed to resolve ProfileId for '{profile_name}': {sf_error_detail(result)}"
             )
         try:
             output = json.loads(result.stdout or "{}")
@@ -468,7 +469,7 @@ class CreatePersonaUser(BaseSalesforceTask):
         if result.returncode != 0:
             raise TaskOptionsError(
                 "Failed checking for existing user before create.\n"
-                f"exit={result.returncode}\n{result.stderr}"
+                f"exit={result.returncode}: {sf_error_detail(result)}"
             )
 
         try:
