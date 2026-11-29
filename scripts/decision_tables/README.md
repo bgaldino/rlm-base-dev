@@ -45,7 +45,7 @@ A Decision Table has two independently managed layers:
 | `activate_decision_table.py` | Activate a table and wait for the terminal status. CSV tables activate their unambiguous file-import version. |
 | `deactivate_decision_table.py` | Deactivate a table and confirm the terminal status. |
 | `refresh_decision_table.py` | Queue a full or incremental refresh. Versioned CSV tables require `--version-number`. `--incremental` requests an incremental; without it Release 264 picks full or incremental itself. |
-| `upload_decision_table_data.py` | Append CSV rows and wait for `Completed`, `CompletedWithErrors`, or `Failed`. On 264, rows it loads answered No Match in the pricing lookup while rows in a table built and filled in Setup matched; for a table a pricing procedure reads, build and fill it in Setup (see `.cursor/skills/decision-tables/authoring-and-data-model.md` → *CSV Based tables*). |
+| `upload_decision_table_data.py` | Append CSV rows to a file-import version and wait for `Completed`, `CompletedWithErrors`, or `Failed`. Uses the table's only version; pass `--version-number` when there are several. Rows must go into a version: rows posted without one are listed by the data endpoint but the lookup answers No Match (see `.cursor/skills/decision-tables/authoring-and-data-model.md` → *CSV Based tables*). |
 | `delete_decision_table.py` | Delete with one Tooling request. Active or referenced tables are rejected by Salesforce. |
 
 Every command supports `--help` and `--json` for successful structured output.
@@ -103,11 +103,14 @@ python scripts/decision_tables/update_decision_table.py \
 python scripts/decision_tables/activate_decision_table.py \
   --target-org "$SF_ORG" --developer-name "$TABLE" --confirm
 
-# Append CSV data, then activate.
+# Append CSV data to the Draft version, then activate (activation starts the refresh).
 python scripts/decision_tables/upload_decision_table_data.py \
   --target-org "$SF_ORG" --developer-name "$CSV_TABLE" --csv rows.csv --confirm
 python scripts/decision_tables/activate_decision_table.py \
   --target-org "$SF_ORG" --developer-name "$CSV_TABLE" --confirm
+# Rows appended to an already Active version reach the lookup after a version refresh.
+python scripts/decision_tables/refresh_decision_table.py \
+  --target-org "$SF_ORG" --developer-name "$CSV_TABLE" --version-number 1 --confirm
 
 # Queue a refresh.
 python scripts/decision_tables/refresh_decision_table.py \

@@ -262,16 +262,16 @@ create (auto-mints version 1)  →  upload CSV (two-phase, append)
    creates its initial file-import version.
 2. **Upload** the rows with `upload_decision_table_data.py` — a two-phase load
    (insert a `ContentVersion` with the base64 CSV → POST its `068…` id to the
-   table's Connect `/file` sub-resource). The loader **appends only** — rows are
-   added to the current version. The toolkit does not expose overwrite; replace
-   rows with a **fresh table** plus append. The import is
+   table's Connect `/file` sub-resource with `?versionNumber=N`). The loader
+   **appends only** — rows are added to the table's only version, or to the one
+   `--version-number` names. The version is what puts the rows in reach of the
+   lookup: rows posted without it are listed by the data endpoint but answer No
+   Match [Measured: 264 scratch org, 2026-11-30]. The toolkit does not expose
+   overwrite; replace rows with a **fresh table** plus append. The import is
    **async**. The loader waits for `uploadStatus` and exits nonzero on
    `CompletedWithErrors` / `Failed`; the platform does not identify individual
    rejected rows, so dump the rows only when row-level inspection is needed.
    See the full upload contract in `authoring-and-data-model.md` → *CSV Based tables*.
-   **For a table a pricing procedure reads, build and fill the table in Setup instead of this
-   recipe:** toolkit-loaded rows answered No Match; a table built and filled in Setup matched. See
-   `authoring-and-data-model.md` → *CSV Based tables* (**Pricing lookups**).
 3. **Activate** with `activate_decision_table.py`. For a CsvUpload table the
    lifecycle engine PATCHes the unambiguous file-import version's
    `versionStatus` through Connect; the table's own `Status` cascades to
@@ -280,7 +280,12 @@ create (auto-mints version 1)  →  upload CSV (two-phase, append)
 4. **Refresh** — `refreshDecisionTable` requires an **Active** table; run it after
    activation, with the same `isDecisionTableIncremental` flag as above. For a
    **versioned** CSV table `VersionNumber` is required. Pass a valid
-   `refresh_decision_table.py --version-number N`.
+   `refresh_decision_table.py --version-number N`. Activation of a Draft version
+   started a refresh by itself: the version's `RefreshStatus` reached Completed and
+   the lookup matched with no separate request. Rows appended to an **Active**
+   version (with `--version-number`) answered No Match until this refresh, then
+   matched; the refresh is refused while that upload is still in progress
+   [Measured: 264 scratch org, 2026-11-30].
 
 Read rows with `dump_decision_table_data.py` (Connect `/data` GET), optionally
 using `--filter Field:Value` for exact, case-sensitive matching.

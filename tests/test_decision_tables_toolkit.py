@@ -251,8 +251,9 @@ class _FakeTransport:
             return {}
         return {"id": "068xx0000000001AAA", "success": True}
 
-    def upload_decision_table_csv(self, record_id, file_id, *, dry_run=None):
-        path = f"connect/business-rules/decision-table/{record_id}/file"
+    def upload_decision_table_csv(self, record_id, file_id, version_number, *, dry_run=None):
+        path = (f"connect/business-rules/decision-table/{record_id}/file"
+                f"?versionNumber={version_number}")
         body = {"fileId": file_id}
         if self._skip_mutation("POST", path, body):
             return {}
@@ -1844,6 +1845,9 @@ def _csv_transport(**over):
               params=[_param("INPUT", "Region"),
                       _param("OUTPUT", "DiscountPercent", DataType="Percent")])
     kw.update(over)
+    # Create mints one Draft file-import version; tests override for other shapes.
+    kw["metadata"].setdefault("decisionTableFileImportVersions",
+                              [{"versionNumber": 1, "versionStatus": "Draft"}])
     return _FakeTransport(**kw)
 
 
@@ -1941,6 +1945,10 @@ def test_upload_cli_preview_vs_confirm(tmp_csv):
     file_posts = [m for m in fake_c.mutations if m[0] == "POST" and "/file" in m[1]]
     check("upload confirm POSTs the fileId to the /file sub-resource",
           len(file_posts) == 1, fake_c.mutations)
+    # Rows posted without versionNumber belong to no version and the lookup
+    # answers No Match (measured on a 264 scratch org, 2026-11-30).
+    check("upload confirm scopes the /file POST to the table's only version",
+          file_posts and file_posts[0][1].endswith("/file?versionNumber=1"), file_posts)
     check("upload confirm POSTs a bare append body (fileId only, no deleteAllRows)",
           file_posts and file_posts[0][2] == {"fileId": "068xx0000000001AAA"}, file_posts)
     summary = json.loads(out)
@@ -1949,12 +1957,42 @@ def test_upload_cli_preview_vs_confirm(tmp_csv):
           summary)
 
 
+def test_upload_cli_version_resolution(tmp_csv):
+    print("test_upload_cli_version_resolution")
+    two = _sample_metadata(dataSourceType="CsvUpload", sourceObject="CSV",
+                           decisionTableFileImportVersions=[
+                               {"versionNumber": 1, "versionStatus": "Active"},
+                               {"versionNumber": 2, "versionStatus": "Draft"}])
+    base = ["--target-org", "x", "--developer-name", "RLM_CsvUploadTable",
+            "--csv", tmp_csv, "--confirm", "--json"]
+    fake = _csv_transport(dry_run=False, metadata=dict(two))
+    rc, out = _run_cli_with_fake(upload_cli, base, fake)
+    check("several versions without --version-number exits 1 before any write",
+          rc == 1 and fake.mutations == [], (rc, fake.mutations))
+    check("the refusal names the flag", "--version-number" in json.loads(out).get("error", ""), out)
+    fake = _csv_transport(dry_run=False, metadata=dict(two))
+    rc, out = _run_cli_with_fake(upload_cli, base + ["--version-number", "2"], fake)
+    check("--version-number 2 uploads to version 2",
+          rc == 0 and any(m[1].endswith("/file?versionNumber=2") for m in fake.mutations),
+          (rc, fake.mutations))
+    fake = _csv_transport(dry_run=False, metadata=dict(two))
+    rc, _ = _run_cli_with_fake(upload_cli, base + ["--version-number", "3"], fake)
+    check("an unknown --version-number exits 1 before any write",
+          rc == 1 and fake.mutations == [], (rc, fake.mutations))
+    none = _sample_metadata(dataSourceType="CsvUpload", sourceObject="CSV",
+                            decisionTableFileImportVersions=[])
+    fake = _csv_transport(dry_run=False, metadata=none)
+    rc, _ = _run_cli_with_fake(upload_cli, base, fake)
+    check("a table with no file-import version exits 1 before any write",
+          rc == 1 and fake.mutations == [], (rc, fake.mutations))
+
+
 def test_upload_cli_file_submission_failure_emits_fileid(tmp_csv):
     print("test_upload_cli_file_submission_failure_emits_fileid")
     # Preserve the ContentVersion id when submission fails so callers can clean up.
     fake = _csv_transport(dry_run=False)
 
-    def _fail_file_post(record_id, file_id, *, dry_run=None):
+    def _fail_file_post(record_id, file_id, version_number, *, dry_run=None):
         raise DecisionTableClientError("file sub-resource POST rejected",
                                        error_codes=["UNKNOWN_EXCEPTION"])
 
@@ -2204,6 +2242,7 @@ def main():
     test_upload_cli_missing_header_blocks(csv_path)
     test_upload_cli_utf8_bom_header_accepted(csv_path)
     test_upload_cli_preview_vs_confirm(csv_path)
+    test_upload_cli_version_resolution(csv_path)
     test_upload_cli_file_submission_failure_emits_fileid(csv_path)
     test_upload_cli_waits_for_new_terminal_status(csv_path)
     test_upload_cli_returns_platform_terminal_errors(csv_path)

@@ -196,9 +196,15 @@ can be queried through normal REST.
 2. Submit its `068...` id:
 
 ```text
-POST connect/business-rules/decision-table/{id}/file
+POST connect/business-rules/decision-table/{id}/file?versionNumber={n}
 {"fileId":"068..."}
 ```
+
+`versionNumber` is a query parameter (a body key is rejected with
+`JSON_PARSER_ERROR`). Without it the POST succeeds and the unscoped `/data` GET
+lists the rows, but they belong to no version and the lookup answers No Match
+(measured on a 264 scratch org, 2026-11-30). Setup's Upload CSV → Add Data sends
+the version too. The toolkit uses the table's only version, or `--version-number`.
 
 The operation is asynchronous. The toolkit waits for the submitted import's
 `uploadStatus` and succeeds only on `Completed`. It returns

@@ -261,9 +261,12 @@ def sobjects_request(
 #   1. Insert a ``ContentVersion`` holding the CSV (first row = column headers
 #      matching the INPUT/OUTPUT ``fieldName``s) → a ``068…`` ContentVersion id.
 #   2. POST that id to the table's ``/file`` sub-resource:
-#      ``connect/business-rules/decision-table/{0lD…}/file`` with
-#      ``{"fileId":"068…"}`` — the rows are **appended** to the table's current
-#      (single) version. The import is **async**
+#      ``connect/business-rules/decision-table/{0lD…}/file?versionNumber=N`` with
+#      ``{"fileId":"068…"}`` — the rows are **appended** to file-import version N.
+#      ⚠ Without ``versionNumber`` the POST still succeeds and the unscoped data
+#      GET lists the rows, but they belong to no version (``?versionNumber=N``
+#      returns none) and the lookup answers No Match. Setup's Add Data sends the
+#      version number too. The import is **async**
 #      (``Metadata.uploadStatus``: UploadInProgress → Completed/…), but rows are
 #      queryable via the data GET within seconds.
 #
@@ -302,6 +305,7 @@ def content_version_insert(
 def upload_decision_table_csv(
     record_id: str,
     file_id: str,
+    version_number: int,
     *,
     target_org: str,
     api_version: str = DEFAULT_API_VERSION,
@@ -310,10 +314,12 @@ def upload_decision_table_csv(
 ) -> Any:
     """POST a ContentVersion ``file_id`` to a table's ``/file`` sub-resource (async).
 
-    Rows are appended. The import is asynchronous; callers must poll
-    ``Metadata.uploadStatus`` rather than treating this response as completion.
+    Rows are appended to file-import version ``version_number``; rows posted
+    without it belong to no version and never reach the lookup. The import is
+    asynchronous; callers must poll ``Metadata.uploadStatus`` rather than
+    treating this response as completion.
     """
-    path = f"{CONNECT_BASE}/{record_id}/file"
+    path = f"{CONNECT_BASE}/{record_id}/file?versionNumber={int(version_number)}"
     body = {"fileId": file_id}
     return connect_request(
         "POST", path, body,
@@ -492,9 +498,10 @@ class Transport:
         )
 
     def upload_decision_table_csv(self, record_id: str, file_id: str,
+                                  version_number: int,
                                   *, dry_run: Optional[bool] = None) -> Any:
         return upload_decision_table_csv(
-            record_id, file_id,
+            record_id, file_id, version_number,
             target_org=self.target_org, api_version=self.api_version,
             dry_run=self.dry_run if dry_run is None else dry_run,
             logger=self.logger,

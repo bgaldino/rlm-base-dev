@@ -453,7 +453,7 @@ Term values in this table are illustrative; the measured runs used a different t
 
 ## Route (a): Price Adjustment Matrix
 
-The matrix route worked with an SObject-sourced decision table and not with a CSV table filled with the repo toolkit's uploader. Bands as rows of a custom
+The matrix route worked with an SObject-sourced decision table and not with a CSV table filled with the repo toolkit's uploader before it sent a file-import version (cause below). Bands as rows of a custom
 object (term years as a Number field, adjustment type and value as fields), the table built on that object,
 registered on the pricing recipe as a Price Adjustment Matrix table, and the matrix input bound to
 `ItemSubscriptionTerm`: lines at 1 to 5 Annual priced 3%, 5%, 5%, 6% and 6% off, one row resolving per line
@@ -463,10 +463,12 @@ every CSV table tried (Number/Number, String/String and Number/String input and 
 active) and Single Match for the SObject tables; the recipe mapping has no output
 column fields to map, and the column data type did not matter. The
 platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. Later, toolkit-loaded rows answered No Match again
-on the third org, while a table built and filled in Setup matched; the full account, with its conditions, is in
+on the third org, while a table built and filled in Setup matched. The cause: the uploader posted the rows without a
+file-import version, so they never reached the Active version the lookup reads. It now sends the version, and its rows
+answer Single Match [Measured: 264 scratch org, 2026-11-30]; the full account is in
 [`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables.
-For a matrix, use an SObject-sourced table or a CSV table built and filled in Setup; the term bands themselves were
-measured only over the SObject table.
+The term bands themselves were measured only over the SObject table; a CSV table loaded by the fixed uploader is
+expected to work for them but was not priced. [Open: term bands in a CSV table loaded by the fixed uploader]
 
 An Override row set the line's net to the row's value: a matrix row (a zone + SKU table, not a term-band table) with
 adjustment type `Override` and value 27,000 priced a line
