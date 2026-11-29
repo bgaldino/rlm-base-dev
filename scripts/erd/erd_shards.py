@@ -19,6 +19,9 @@ import sys
 from datetime import date
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import erd_schema  # noqa: E402  (sibling module; the gate runs without the package installed)
+
 REPO = Path(__file__).resolve().parent.parent.parent
 ERD_DIR = REPO / "docs" / "erds"
 ERD_PATH = ERD_DIR / "erd-data.json"
@@ -116,8 +119,9 @@ def save(erd: dict, path: Path = ERD_PATH, verified: dict = None) -> None:
 
 
 def shape_problems(shards: dict) -> list:
-    """Explicit key checks: _meta has metadata + objectOrder, relationships has a list, and
-    every domain shard has a full provenance stamp and an objects map."""
+    """Explicit key checks (_meta has metadata + objectOrder, relationships has a list, every domain
+    shard a full provenance stamp and an objects map), then each file against its JSON Schema in
+    docs/erds/schema/ (field vocabulary, flag spelling, relationship types)."""
     out = []
     if "metadata" not in shards.get(META, {}) or not shards[META].get("objectOrder"):
         out.append(f"{META}: needs metadata and a non-empty objectOrder")
@@ -131,6 +135,11 @@ def shape_problems(shards: dict) -> list:
             out.append(f"{fname}: provenance missing {', '.join(missing)}")
         if not isinstance(s.get("objects"), dict):
             out.append(f"{fname}: needs an objects map")
+    if out:
+        return out
+    for fname, s in shards.items():
+        schema = {META: "erd-meta", RELS: "erd-relationships"}.get(fname, "erd-shard")
+        out += [f"{fname}: {p}" for p in erd_schema.validate(s, erd_schema.load(schema), limit=5)]
     return out
 
 

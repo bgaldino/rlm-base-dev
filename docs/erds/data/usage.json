@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-08-15",
+    "verifiedOn": "2026-11-28",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -13,17 +13,17 @@
         "Code": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "A unique user-defined string for the usage grant renewal policy.",
-          "type": "boolean"
+          "type": "string"
         },
         "IsRenewalAllowed": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the policy renewal is allowed (true) or not (false). If true, then the policy can be renewed. The default value is false.",
-          "type": "dateTime"
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -33,16 +33,18 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "The name of the renewal policy record.",
+          "type": "string"
+        },
+        "RenewalFrequency": {
           "type": "int"
         },
-        "RenewalFrequency": {},
         "Status": {
           "description": "",
           "type": "picklist"
         },
         "RenewalFrequencyUnit": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         }
       },
       "domainShort": "Usage",
@@ -75,12 +77,12 @@
         "StartDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The date from when the tax rate is valid.",
-          "type": "string"
+          "type": "datetime"
         },
         "ActivityDate": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when a billing transaction record is posted or processed.",
-          "type": "currency"
+          "type": "datetime"
         },
         "Credit": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -95,7 +97,8 @@
           "type": "reference"
         },
         "Debit": {
-          "properties": "Create, Filter, Nillable, Sort, Update"
+          "properties": "Create, Filter, Nillable, Sort, Update",
+          "type": "currency"
         },
         "DebitGeneralLedgerAccountId": {
           "description": "The ID of the General Ledger (GL) Treatment based on which transaction journals must be generated for the billing transaction. This field is a relationship field.",
@@ -120,43 +123,50 @@
           "description": "Account ID",
           "type": "reference",
           "refersTo": "Account",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Account"
         },
         "QuantityUnitOfMeasureId": {
           "description": "Quantity Unit ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "QuantityUnitOfMeasure"
         },
         "ReferenceRecordId": {
           "description": "Reference Record ID",
           "type": "reference",
           "refersTo": "Asset",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ReferenceRecord"
         },
         "LegalEntityId": {
           "description": "Legal Entity ID",
           "type": "reference",
           "refersTo": "LegalEntity",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "LegalEntity"
         },
         "ReferenceTransactionRecordId": {
           "description": "Reference Transaction Record ID",
           "type": "reference",
-          "refersTo": "CreditMemo",
-          "relationshipType": "lookup"
+          "refersTo": "CreditMemo, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineInvoiceLine, CreditMemoLineTax, DebitMemoLine, DebitMemoLineTax, Invoice, InvoiceLine, InvoiceLineTax, Payment, PaymentLineInvoice, PaymentLineInvoiceLine, Refund, RefundLinePayment",
+          "relationshipType": "Lookup",
+          "relationshipName": "ReferenceTransactionRecord"
         },
         "LegalEntyAccountingPeriodId": {
           "description": "Legal Entity Accounting Period ID",
           "type": "reference",
           "refersTo": "LegalEntyAccountingPeriod",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "LegalEntyAccountingPeriod"
         },
         "GenlLdgrJournalEntryRuleId": {
           "description": "General Ledger Account Assignment Rule ID",
           "type": "reference",
           "refersTo": "GeneralLedgerJrnlEntryRule",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "GenlLdgrJournalEntryRule"
         },
         "Name": {
           "description": "Name",
@@ -224,7 +234,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -234,7 +244,7 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "Autogenerated identifier for the unit of measure class record.",
-          "type": "picklist"
+          "type": "string"
         },
         "Status": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -243,7 +253,7 @@
         },
         "Description": {
           "description": "",
-          "type": "textarea"
+          "type": "string"
         },
         "Type": {
           "description": "",
@@ -266,27 +276,28 @@
         "EffectiveEndDateTime": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time until when the commitment for the related asset remains effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveStartDateTime": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the commitment for the related asset becomes effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "RelatedObjectId": {
           "description": "Related Object ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
+          "relationshipType": "Lookup",
+          "relationshipName": "RelatedObject"
         },
         "UsageCmtAssetRelatedObjNumber": {
           "description": "Name",
@@ -302,26 +313,26 @@
         "EffectiveEndDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the relationship between the product and the usage resource stops being active, and any usage tracking or billing related to this relationship ends.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveStartDate": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the relationship between the product and the usage resource becomes active or effective, and any usage tracking or billing related to this relationship begins.",
-          "type": "boolean"
+          "type": "datetime"
         },
         "IsOptional": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the product usage resource is optional when the associated product is one of the commitment usage model types (true) or not (false). The default value is false. This field is available in API version 65.0 and later.",
-          "type": "dateTime"
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "Status": {
           "description": "",
@@ -331,19 +342,22 @@
           "description": "Reference to Product2",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Product"
         },
         "TokenResourceId": {
           "description": "Reference to UsageResource",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "TokenResource"
         },
         "UsageResourceId": {
           "description": "Reference to UsageResource",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         },
         "ProductUsageResourceNum": {
           "description": "Name",
@@ -359,17 +373,17 @@
         "Code": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "A unique user-defined string for the usage grant rollover policy.",
-          "type": "boolean"
+          "type": "string"
         },
         "IsRolloverAllowed": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the policy allows the rollover of the usage grant. The default value is false.",
-          "type": "dateTime"
+          "type": "boolean"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -384,12 +398,12 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "The name of the rollover policy record.",
-          "type": "boolean"
+          "type": "string"
         },
         "ShouldAllowRolloverExpiry": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the rollover for the associated usage grant is allowed to expire. The default value is false.",
-          "type": "picklist"
+          "type": "boolean"
         },
         "Status": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -406,30 +420,30 @@
         "ClosingBalance": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The quantity of the entitlement after adjusting the transaction quantity for the current entitlement validity period.",
-          "type": "dateTime"
+          "type": "double"
         },
         "EffectiveEndDateTime": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the usage entitlement entry ends.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveStartDateTime": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the usage entitlement entry starts.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EntitlementBucketId": {
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The usage entitlement bucket that's associated with the entitlement entry. This field is a relationship field.",
           "relationshipName": "EntitlementBucket",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "UsageEntitlementBucket",
           "type": "reference"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -439,7 +453,7 @@
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
           "description": "Autogenerated identifier for the usage entitlement entry record.",
-          "type": "double"
+          "type": "string"
         },
         "OpeningBalance": {
           "properties": "Create, Filter, Sort, Update",
@@ -456,16 +470,17 @@
         "TransactionDate": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date when the transaction usage entitlement entry was updated.",
-          "type": "double"
+          "type": "datetime"
         },
         "TransactionQuantity": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The quantity of the entitlement used during the current entitlement validity period.",
-          "type": "picklist"
+          "type": "double"
         },
         "TransactionReason": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
-          "description": "The reason for the usage entitlement entry. Valid values are: • Amend • Cancel • Consumption • Original • Refresh • Renew"
+          "description": "The reason for the usage entitlement entry. Valid values are: • Amend • Cancel • Consumption • Original • Refresh • Renew",
+          "type": "picklist"
         },
         "TransactionUsageEntitlementId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -485,13 +500,15 @@
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The unit of measure that's associated with the usage entitlement. This field is a relationship field.",
           "type": "reference",
-          "refersTo": "UnitOfMeasure"
+          "refersTo": "UnitOfMeasure",
+          "relationshipName": "Uom"
         },
         "UsageSummaryId": {
           "description": "Usage Summary ID",
           "type": "reference",
           "refersTo": "UsageSummary",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageSummary"
         },
         "TransactionType": {
           "description": "Transaction Type",
@@ -511,12 +528,12 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record, a record related to this record, or a list view.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "RatingFrequencyPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -550,7 +567,8 @@
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         },
         "UsageResourcePolicyNum": {
           "description": "Name",
@@ -576,11 +594,11 @@
         },
         "UsageAccumulationMethod": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "UsageAccumulationPeriod": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "Name": {
           "description": "Name",
@@ -612,37 +630,43 @@
           "description": "Usage Entitlement Bucket ID",
           "type": "reference",
           "refersTo": "UsageEntitlementBucket",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageEntitlementBucket"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         },
         "UsageEntitlementAccountId": {
           "description": "Usage Entitlement Account ID",
           "type": "reference",
           "refersTo": "UsageEntitlementAccount",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageEntitlementAccount"
         },
         "UoMId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UoM"
         },
         "AssetId": {
           "description": "Asset ID",
           "type": "reference",
           "refersTo": "Asset",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Asset"
         },
         "GrantBindingTargetId": {
           "description": "Grant Binding Target ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
+          "relationshipType": "Lookup",
+          "relationshipName": "GrantBindingTarget"
         },
         "UsageBillingPeriodItemNum": {
           "description": "Name",
@@ -712,7 +736,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -753,67 +777,78 @@
         "AssetId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
-          "refersTo": "Asset"
+          "refersTo": "Asset",
+          "relationshipName": "Asset"
         },
         "GrantBindingTargetId": {
           "description": "Grant Binding Target ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
+          "relationshipType": "Lookup",
+          "relationshipName": "GrantBindingTarget"
         },
         "OrderItemId": {
           "description": "Order Item ID",
           "type": "reference",
-          "refersTo": "OrderItem",
-          "relationshipType": "lookup"
+          "refersTo": "OrderItem, WorkOrderLineItem",
+          "relationshipType": "Lookup",
+          "relationshipName": "OrderItem"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         },
         "PricebookEntryId": {
           "description": "Price Book Entry ID",
           "type": "reference",
           "refersTo": "PricebookEntry",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PricebookEntry"
         },
         "ProductId": {
           "description": "Product ID",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Product"
         },
         "EntitlementUomId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "EntitlementUom"
         },
         "EntitlementUomClassId": {
           "description": "Unit of Measure Class ID",
           "type": "reference",
           "refersTo": "UnitOfMeasureClass",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "EntitlementUomClass"
         },
         "UsageGrantRefreshPolicyId": {
           "description": "Usage Grant Refresh Policy ID",
           "type": "reference",
           "refersTo": "UsageGrantRenewalPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageGrantRefreshPolicy"
         },
         "UsageGrantRolloverPolicyId": {
           "description": "Usage Grant Rollover Policy ID",
           "type": "reference",
           "refersTo": "UsageGrantRolloverPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageGrantRolloverPolicy"
         },
         "TokenResourceId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "TokenResource"
         },
         "Name": {
           "description": "Name",
@@ -885,12 +920,12 @@
         "CommitmentRate": {
           "properties": "Create, Defaulted on create, Filter, Group, Restricted picklist, Sort, Update",
           "description": "The rate that’s applicable to the usage resource’s units consumed post the commitment is utilized, but the commitment period is still active. Valid values are: • Bounded Object Rate • Lowest Commitment Rate The default value is Lowest Commitment Rate.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record, a record related to this record, or a list view.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -899,7 +934,7 @@
         },
         "Name": {
           "description": "Autogenerated identifier for the usage commitment asset related object record.",
-          "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
+          "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
           "type": "string"
         }
       },
@@ -919,36 +954,37 @@
         "BillDayOfMonth": {
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The day of the month that the bill is generated on and that ends the billing period.",
-          "type": "dateTime"
+          "type": "int"
         },
         "BillingPeriodEndDateTime": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the billing period of the usage entitlements ends.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "BillingPeriodStartDateTime": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the billing period of the usage entitlements starts.",
-          "type": "int"
+          "type": "datetime"
         },
         "BillingPeriodTerm": {
           "properties": "Create, Filter, Group, Sort, Update",
           "description": "The frequency at which the bill is generated.",
-          "type": "picklist"
+          "type": "int"
         },
         "BillingPeriodUnit": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
-          "description": "The unit to measure the billing frequency. Valid value is:"
+          "description": "The unit to measure the billing frequency. Valid value is:",
+          "type": "picklist"
         },
         "EffectiveEndDateTime": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the usage entitlement account ends.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveStartDateTime": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the usage entitlement account starts.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "GrantBindingTargetId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -960,7 +996,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -983,13 +1019,15 @@
           "description": "Product ID",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Product"
         },
         "PricebookEntryId": {
           "description": "Price Book Entry ID",
           "type": "reference",
           "refersTo": "PricebookEntry",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "PricebookEntry"
         }
       },
       "pages": [
@@ -1005,27 +1043,27 @@
         "DrawdownOrder": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "The order that's used to debit entitlement consumption from the usage entitlement bucket. Valid values are: • ExpiringFirst • GrantedFirst • GrantedLast This field is deprecated and will be retired in a future version.",
-          "type": "dateTime"
+          "type": "picklist"
         },
         "EffectiveEndDate": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time until when the grant remains effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveStartDate": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the grant becomes effective.",
-          "type": "string"
+          "type": "datetime"
         },
         "Label": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The identifying label for the product usage grant.",
-          "type": "dateTime"
+          "type": "string"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1052,7 +1090,7 @@
           "type": "string"
         },
         "ProductUsageResourceId": {
-          "properties": "Create, Filter, Nillable, Sort, Update",
+          "properties": "Create, Filter, Sort, Update",
           "description": "The quantity of the granted resource.",
           "relationshipName": "ProductUsageResource",
           "refersTo": "ProductUsageResource",
@@ -1092,7 +1130,7 @@
           "type": "reference"
         },
         "UsageModelType": {
-          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
+          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
           "description": "The ID of the unit of measure associated with the product. The type of usage model for a product or service. Anchor is the main subscription product or service. Pack is the add-on product or service that grants additional usage resources for consumption. Commit is the product or service with a specific committed quantity of consumption. Valid values are: • Anchor • Pack • Token Commitment • Quantity Commitment • Monetary Commitment This field is available in API version 65.0 and later.",
           "type": "picklist"
         },
@@ -1102,33 +1140,36 @@
         },
         "ValidityPeriodUnit": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "ValidityPeriodTerm": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "Quantity": {
           "description": "",
-          "type": "string"
+          "type": "double"
         },
         "UsageDefinitionProductId": {
           "description": "Reference to Product2",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageDefinitionProduct"
         },
         "UsageRsrcId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageRsrc"
         },
         "ProductId": {
           "description": "Product ID",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Product"
         }
       },
       "pages": [
@@ -1158,10 +1199,10 @@
         "EndDateTime": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The end date and time of the ratable period.",
-          "type": "picklist"
+          "type": "datetime"
         },
         "ErrorCode": {
-          "type": "string"
+          "type": "picklist"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1169,7 +1210,7 @@
           "type": "string"
         },
         "Name": {
-          "properties": "Create, Filter, Group, idLookup, Sort, Update",
+          "properties": "Filter, Group, idLookup, Sort",
           "description": "Autogenerated identifier for the usage product grant binding policy.",
           "type": "string"
         },
@@ -1177,55 +1218,64 @@
           "description": "Usage Entitlement Bucket ID",
           "type": "reference",
           "refersTo": "UsageEntitlementBucket",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageEntitlementBucket"
         },
         "UsageEntitlementAccountId": {
           "description": "Usage Entitlement Account ID",
           "type": "reference",
           "refersTo": "UsageEntitlementAccount",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageEntitlementAccount"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         },
         "OverageQuantityUomId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "OverageQuantityUom"
         },
         "TierQuantityUomId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "TierQuantityUom"
         },
         "NetUnitRateUomId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "NetUnitRateUom"
         },
         "RatingRequestId": {
           "description": "Rating Request ID",
           "type": "reference",
           "refersTo": "RatingRequest",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RatingRequest"
         },
         "GrantBindingTargetId": {
           "description": "Binding Object ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
+          "relationshipType": "Lookup",
+          "relationshipName": "GrantBindingTarget"
         },
         "SourceUsageResourceId": {
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "SourceUsageResource"
         },
         "LastReferencedDate": {
           "description": "Last Referenced Date",
@@ -1277,12 +1327,12 @@
         "ConversionFactor": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The factor or rate that's used to convert this unit of measurement to the base unit.",
-          "type": "dateTime"
+          "type": "double"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1304,7 +1354,7 @@
         "Sequence": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The sequence number assigned to the unit of measure.",
-          "type": "picklist"
+          "type": "int"
         },
         "Status": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -1313,7 +1363,7 @@
         },
         "Description": {
           "description": "",
-          "type": "textarea"
+          "type": "string"
         },
         "Type": {
           "description": "",
@@ -1321,15 +1371,15 @@
         },
         "Scale": {
           "description": "",
-          "type": "string"
+          "type": "int"
         },
         "CurrencyIsoCode": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "RoundingMethod": {
           "description": "",
-          "type": "string"
+          "type": "picklist"
         },
         "UnitCode": {
           "description": "",
@@ -1339,7 +1389,8 @@
           "description": "Reference to UnitOfMeasureClass",
           "type": "reference",
           "refersTo": "UnitOfMeasureClass",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UnitOfMeasureClass"
         }
       },
       "pages": [
@@ -1355,7 +1406,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record, a record related to this record, or a list view.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1365,11 +1416,12 @@
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
           "description": "The name of the rollover policy record.",
-          "type": "boolean"
+          "type": "string"
         },
         "OverageChargeable": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
-          "description": "Specifies whether the overconsumption beyond the granted quantity is to be charged."
+          "description": "Specifies whether the overconsumption beyond the granted quantity is to be charged.",
+          "type": "picklist"
         }
       },
       "domainShort": "Usage",
@@ -1381,12 +1433,12 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record, a record related to this record, or a list view.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "ProductSellingModelId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1399,7 +1451,7 @@
           "properties": "Create, Filter, Group, Sort",
           "description": "The product usage resource associated with this policy. This field is a relationship field.",
           "relationshipName": "ProductUsageResource",
-          "relationshipType": "Master-detail",
+          "relationshipType": "Master-Detail",
           "refersTo": "ProductUsageResource",
           "type": "reference"
         },
@@ -1421,13 +1473,15 @@
           "description": "Reference to UsageCommitmentPolicy",
           "type": "reference",
           "refersTo": "UsageCommitmentPolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageCommitmentPolicy"
         },
         "UsageOveragePolicyId": {
           "description": "Reference to UsageOveragePolicy",
           "type": "reference",
           "refersTo": "UsageOveragePolicy",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageOveragePolicy"
         },
         "ProductUsageResourcePolicyNum": {
           "description": "Name",
@@ -1443,7 +1497,7 @@
         "Category": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
           "description": "The category of the usage resource that's used to organize and understand the product grant maps. Valid values are: • Currency—Available in API version 65.0 and later. • Usage • Token—Available in API version 64.0 and later.",
-          "type": "string"
+          "type": "picklist"
         },
         "Code": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1460,7 +1514,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1507,7 +1561,7 @@
         },
         "Description": {
           "description": "",
-          "type": "textarea"
+          "type": "string"
         }
       },
       "pages": [
@@ -1522,10 +1576,11 @@
       "fields": {
         "AccountId": {
           "type": "reference",
-          "refersTo": "Account"
+          "refersTo": "Account",
+          "relationshipName": "Account"
         },
         "UsageResourceId": {
-          "properties": "Create, Filter, Group, Nillable, Sort, Update",
+          "properties": "Filter, Group, Nillable, Sort",
           "description": "The usage resource that's associated with the transaction journal. This field is a relationship field.",
           "relationshipName": "UsageResource",
           "refersTo": "UsageResource",
@@ -1535,49 +1590,57 @@
           "description": "Usage Entitlement Bucket ID",
           "type": "reference",
           "refersTo": "UsageEntitlementBucket",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageEntitlementBucket"
         },
         "AssetId": {
           "description": "Asset ID",
           "type": "reference",
           "refersTo": "Asset",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Asset"
         },
         "UsageEntitlementAccountId": {
           "description": "Usage Entitlement Account ID",
           "type": "reference",
           "refersTo": "UsageEntitlementAccount",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageEntitlementAccount"
         },
         "UomId": {
           "description": "Unit of Measure ID",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "Uom"
         },
         "RatableSummaryId": {
           "description": "Usage Ratable Summary ID",
           "type": "reference",
           "refersTo": "UsageRatableSummary",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "RatableSummary"
         },
         "LiableSummaryId": {
           "description": "Liable Summary ID",
           "type": "reference",
           "refersTo": "UsageBillingPeriodItem",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "LiableSummary"
         },
         "GrantBindingTargetId": {
           "description": "Binding Object ID",
           "type": "reference",
-          "refersTo": "Account",
-          "relationshipType": "lookup"
+          "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
+          "relationshipType": "Lookup",
+          "relationshipName": "GrantBindingTarget"
         },
         "ParentUsageSummaryId": {
           "description": "Usage Summary ID",
           "type": "reference",
           "refersTo": "UsageSummary",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "ParentUsageSummary"
         },
         "Name": {
           "description": "Name",
@@ -1637,27 +1700,27 @@
         "CompletedRollovers": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The number of rollovers that were completed for the entitlements.",
-          "type": "double"
+          "type": "int"
         },
         "ConsumedEntitlement": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The entitlements that have been consumed from this bucket.",
-          "type": "dateTime"
+          "type": "double"
         },
         "EffectiveEndDateTime": {
           "properties": "Create, Filter, Nillable, Sort, Update",
           "description": "The date and time when the usage entitlement bucket period ends.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "EffectiveStartDateTime": {
           "properties": "Create, Filter, Sort, Update",
           "description": "The date and time when the usage entitlement bucket becomes effective.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1680,19 +1743,22 @@
           "description": "Usage Resource ID",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageResource"
         },
         "ParentId": {
           "description": "Parent ID",
           "type": "reference",
-          "refersTo": "UsageEntitlementAccount",
-          "relationshipType": "lookup"
+          "refersTo": "UsageEntitlementAccount, UsageEntitlementBucket",
+          "relationshipType": "Lookup",
+          "relationshipName": "Parent"
         },
         "TransactionUsageEntitlementId": {
           "description": "Transaction Usage Entitlement ID",
           "type": "reference",
           "refersTo": "TransactionUsageEntitlement",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "TransactionUsageEntitlement"
         },
         "TotalAsOfBalance": {
           "description": "Total As Of Balance",
@@ -1727,26 +1793,27 @@
         "ErrorCode": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Specifies the unique code generated when an error occurs. Valid value is INTERNAL_ERROR.",
-          "type": "string"
+          "type": "picklist"
         },
         "ErrorDescription": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Specifies the description of the error that occurred.",
-          "type": "dateTime"
+          "type": "string"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date when this record was last referenced.",
-          "type": "dateTime"
+          "type": "datetime"
         },
         "LastViewedDate": {
-          "type": "dateTime"
+          "type": "datetime"
         },
         "UsageRatableSummaryId": {
           "description": "Usage Ratable Summary ID",
           "type": "reference",
           "refersTo": "UsageRatableSummary",
-          "relationshipType": "lookup"
+          "relationshipType": "Lookup",
+          "relationshipName": "UsageRatableSummary"
         },
         "Name": {
           "description": "Name",

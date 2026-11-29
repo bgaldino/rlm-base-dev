@@ -43,6 +43,11 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 | `scripts/erd/schema_diff/diff_schemas.py` | Diff two schema JSONs (one release against the next) with optional SFDMU plan impact analysis; reports carry an auto-generated banner, so regenerate rather than hand-edit them. Exception: `262-vs-264-diff.md` carries manual corrections that regeneration destroys; re-apply them from git history (see its caveat) | `scripts/erd/schema_diff/<old>-vs-<new>-diff.md` |
 | `scripts/erd/cleanup_orphan_erd_fields.py` | Classify orphans (pdf_artifact / documented / documented_rel) and optionally remove | `docs/erds/orphan-candidates*.md` |
 | `scripts/erd/cleanup_erd_data.py` | Fix data-quality issues in ERD (typos, wrong types, missing domainShort) | In-place patch |
+| `scripts/erd/erd_reconcile.py` | The one place that decides what an org (live or snapshot) says about a field the ERD already has; `normalize` fixes spelling only (no org). Used by `validate_erd_against_org.py` for both the report and `--patch` | `docs/erds/data/*.json` |
+| `scripts/erd/sf_describe.py` | The one `sf sobject describe` the ERD scripts share: returns the describe, `None` only for the platform's not-found answer, and raises `DescribeError` after retries for any other failure. `validate_erd_against_org.py`, `cleanup_orphan_erd_fields.py` and `extract_schema.py` exit 1 and write nothing on an errored describe; tested by `tests/test_erd_validator_describe.py` (pr_gate `erd_validator_describe`) | none |
+| `scripts/erd/erd_schema.py`, `docs/erds/schema/*.json` | JSON Schemas for the shards, `_meta` and `relationships`; `erd_shards.py check` enforces them (field `type` vocabulary, flag spelling, relationship types) | none |
+| `scripts/erd/build_mermaid.py` | Generates the ten `docs/erds/*.mermaid` files from `erd-data.json`; `--check` fails on stale output | `docs/erds/*.mermaid` |
+| `tests/test_erd_field_gate.py` | Offline gate (pr_gate `erd_field_gate`): fields against the snapshot, schemas, Mermaid, viewer payload, each with a negative control | none |
 | `scripts/erd/erd_shards.py` | `docs/erds/data/` holds per-domain shards (objects plus a provenance stamp), `relationships.json` and `_meta.json`; `erd-data.json` is their composition and stays committed so `query_erd.py` and `build_erds.py` read it unchanged. `check` fails when they disagree, or a stamp key is missing. Every ERD writer (`--patch`, `--add-objects`, the cleanup scripts) calls its `save()`; after a hand edit run `split`. The Contracts extension stays a separate file: it has its own metadata, is merged at load time and is verified from its own snapshot | `docs/erds/data/*.json` |
 | `scripts/erd/build_erds.py` | Regenerate interactive HTML from `erd-data.json` | `docs/erds/revenue-cloud-erd.html` |
 | `scripts/erd/orphan_batch_helper.py` | Batch workflow helper (prepare/apply/validate cycles) | Multiple |
@@ -130,6 +135,11 @@ python scripts/erd/validate_erd_against_org.py --org <sf username> \
 #     count test. Scope is the owner's call: an object that belongs to an adjacent
 #     cloud is recorded in the diff report, not added.
 
+# 4a''. Offline repair/gate with no org (reconciles existing fields from the snapshot):
+#     python scripts/erd/validate_erd_against_org.py --snapshot scripts/erd/schema_diff/264-schema.json --patch \
+#       --uncovered-file scripts/erd/schema_diff/264-uncovered-objects.txt
+#     python tests/test_erd_field_gate.py
+
 # 4b. Removals: --patch will NOT do these. Take the diff's `removed` list, delete
 #     those fields AND their `relationships` rows, and recompute `stats`.
 #     Back up first — `docs/erds/erd-data.json.bak*` is gitignored.
@@ -207,19 +217,45 @@ lists it at its step 5, one before re-validate, rather than last as here.
 Two other things the same refresh had to fix by hand, worth checking rather than
 assuming:
 
-- **`validate_erd_against_org.py --patch` fixes nothing on a field the ERD already
-  has.** Both patch branches are guarded by `if f.name not in obj_fields`
-  (`patch_erd` in `validate_erd_against_org.py`), so patching is *add-only at field
-  granularity*: it writes `refersTo`, `relationshipName`, `description`, and `type`
-  only for fields it is adding. For a field already present, a wrong or null value in
-  any of those survives every patch run, indefinitely — which is why the 264 refresh
-  had to repair 94 null `refersTo`, 6 `relationshipName`, and 44 `type` values by
-  hand, and why ~1,100 more `type` contradictions are still outstanding (pack 144).
-  Do not read a clean `--patch` run as evidence that existing fields agree with the
-  org. Those four attributes all name the same target, so a half-repaired field is
-  worse than a uniformly wrong one: the untouched ones still read as authoritative,
-  and `relationshipName` is the SOQL parent-traversal token, so a stale one is a hard
-  `INVALID_FIELD`. Sweep all four against the org describe together.
+- **`--patch` now reconciles fields the ERD already has.** It used to be add-only at
+  field granularity (a wrong `refersTo`, `relationshipName` or `type` survived every
+  run, which left about 1,100 `type` contradictions). `erd_reconcile.py` now corrects
+  `type`, the adjudicable `properties` flags (Create, Update, Nillable), `refersTo`,
+  `relationshipName` and `relationshipType`, then re-syncs the `relationships` rows
+  (a row survives only while its source field names its target; the resync covers the whole
+  ERD) [Repo: scripts/erd/erd_reconcile.py]. A master-detail is never flattened without
+  `cascadeDelete` evidence: a source that lacks it can only turn a nillable
+  master-detail into Lookup [Repo: scripts/erd/erd_reconcile.py]. That a master-detail
+  field is never nillable is the rule the code relies on [inferred]. `description` is not reconciled. The
+  offline form is `--snapshot scripts/erd/schema_diff/264-schema.json --patch`;
+  `tests/test_erd_field_gate.py` fails when any covered field disagrees with the
+  snapshot. The 11 ERD objects the snapshot lacks are listed in
+  `264-uncovered-objects.txt`; their PDF-derived metadata cannot be adjudicated
+  offline (a describe from an org where they exist settles it). The committed snapshot does not
+  carry `cascadeDelete` [Repo: scripts/erd/schema_diff/264-schema.json]; re-capture with the current `extract_schema.py`, which records it
+  [Repo: scripts/erd/schema_diff/extract_schema.py], to adjudicate master-detail offline.
+- **Who runs a live reconcile, and how its failures read.** `relationshipType` comes from
+  the describe's `cascadeDelete` (Master-Detail when true, Lookup when false), and the
+  Create, Update and Nillable flags from `createable`, `updateable` and `nillable`
+  [Repo: scripts/erd/erd_reconcile.py]. Describe reports `createable` and `updateable` for
+  the running user, field-level security included [inferred], and a user without read
+  access to an object got `NOT_FOUND` for it [Measured: 2026-11-19, 264, scratch, one org;
+  decision-tables/refresh-permissions.md]. So run a reconcile as a System Administrator on
+  a full build of the release; a restricted user's run records that user's access as
+  schema. Only the platform's own answer counts as not found: an error named `NOT_FOUND` or
+  `INVALID_TYPE`, or the message "The requested resource does not exist". Every other
+  failure (timeout, dropped connection, output that is not JSON) is retried, three attempts
+  with backoff by default (`--attempts`, `--timeout`), and an object still failing is
+  listed as errored, apart from the not-found ones, on the console and in the report. An
+  errored object makes the run exit 1 and `--patch` writes nothing; the orphan cleanup and
+  the schema extractor refuse the same way [Repo: scripts/erd/sf_describe.py]. Before any scan each of the three describes `Account` once and aborts (exit 1, nothing written) when it reads not found, because an sf apiVersion above the org's or a user who cannot read objects makes REST answer not-found for every object; a login error named in `FATAL_NAMES` (`INVALID_SESSION_ID`, `NamedOrgNotFound`, `NoOrgFound`, `NoAuthInfoFound`) is not retried, and after the first one no further `sf` call is made against that org (beyond describes already in flight), so a session that expires mid-scan costs no call per object, while any other failure of the `Account` canary aborts after the retries (which name sf reports for an expired login is [Open: check by running the validator against an org whose login has expired]), and the cleanup also refuses when an org reads every object as not found, printing per-org not-found counts [Repo: scripts/erd/sf_describe.py `check_org`]. `--concurrency`
+  defaults to 4 in all three because each describe is its own `sf` process [inferred]. An ERD object gated by an org setting
+  carries `gatedBy` (and a `note` with its evidence) and is reported as absent as expected,
+  not as missing; `AssetTag` is the first, gated by tag settings. `--verbose` and the
+  report list each drifted field with its ERD and org values.
+- **The Mermaid files are generated**, not maintained: `build_mermaid.py` writes them
+  from `erd-data.json` (run by `build_erds.py`), and the gate fails on a stale file or an invalid comment line. A field key whose casing
+  differs from the platform name is a gate failure and `--patch` renames it.
 - **Casing is now checked.** Object describe is case-insensitive, so a wrong-cased
   ERD key used to read as present. `validate_erd_against_org.py` now reports a key whose
   describe name differs and exits non-zero; the three keys the 264 refresh carried
@@ -310,7 +346,7 @@ The pattern `*CnvAmount` / `*CnvRate` / `*CnvDate` / `*IsoCode` IS canonical RC 
 ## What Was Verified
 
 **264 (2026-08-15).** `erd-data.json` is a 264 capture: 265 objects, 4,292 fields,
-1,050 relationships. Cross-validated across two 264 `ent` scratch orgs, which agreed field-for-field — 254 describable
+1,110 relationships. Cross-validated across two 264 `ent` scratch orgs, which agreed field-for-field — 254 describable
 objects, 3,913 platform fields each. 264 had no Core UDD branch or Metadata Coverage
 Report at this refresh (a `core-264-public` `p4/264-patch` branch was listed in code
 search on 2026-11-24; its UDD pass is pending), so the Core verification below carries

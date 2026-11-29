@@ -560,6 +560,23 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="erd_field_gate",
+        cmd=["python", "tests/test_erd_field_gate.py"],
+        # Offline: ERD field metadata against the committed describe snapshot, the shard JSON
+        # Schemas, the generated Mermaid files and the viewer payload check.
+        triggers=["docs/erds/", "scripts/erd/", "tests/test_erd_field_gate.py"],
+        deps=[], gating=True,
+    ),
+    dict(
+        name="erd_validator_describe",
+        cmd=["python", "tests/test_erd_validator_describe.py"],
+        # Offline (subprocess mocked): not found vs errored describes, retries, --patch refused
+        # and exit 1 on an errored object, gatedBy reads as expected absent, per-field drift listed.
+        # Reads erd-data.json (the AssetTag gate, Product2 fields), so docs/erds/ is an input.
+        triggers=["docs/erds/", "scripts/erd/", "tests/test_erd_validator_describe.py"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="sfdmu_csv_expectation",
         cmd=["python", "tests/test_sfdmu_csv_expectation.py"],
         # Gating for its own reason, independent of `sfdmu_datasets` below: this suite is about

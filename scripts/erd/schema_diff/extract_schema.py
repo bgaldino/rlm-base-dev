@@ -58,9 +58,14 @@ Options:
                         gated objects (e.g. CLM) that a baseline scratch org
                         cannot describe — without this default, the documented
                         release-extraction workflow would always look failed.
-    --fail-on-missing   Strict mode — exit 1 if any requested object failed to
-                        describe. Use for CI where partial snapshots aren't OK.
+    --fail-on-missing   Strict mode — exit 1 if any requested object is not found.
+                        Use for CI where partial snapshots aren't OK.
+    --concurrency N     Parallel describe calls (default: 4)
     --verbose           Show progress per object
+
+A describe that did not answer (timeout, connection, output that is not JSON) is retried and,
+if it still fails, always exits 1 with nothing written, whichever mode: only the platform's
+not-found answer counts as missing (scripts/erd/sf_describe.py).
 """
 
 import argparse
@@ -72,6 +77,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from sf_describe import DEFAULT_CONCURRENCY, DescribeError, check_org, describe_sobject  # noqa: E402  (scripts/erd/sf_describe.py)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 ERD_DATA = REPO_ROOT / "docs" / "erds" / "erd-data.json"
@@ -109,24 +117,6 @@ def query_tooling(org_alias: str, soql: str) -> list:
     return records
 
 
-def describe_sobject(org_alias: str, object_name: str) -> Optional[dict]:
-    """Describe a single SObject via sf CLI."""
-    try:
-        result = subprocess.run(
-            ["sf", "sobject", "describe",
-             "--sobject", object_name,
-             "--target-org", org_alias,
-             "--json"],
-            capture_output=True, text=True, timeout=30
-        )
-        if result.returncode != 0:
-            return None
-        data = json.loads(result.stdout)
-        return data.get("result", data)
-    except (subprocess.TimeoutExpired, json.JSONDecodeError):
-        return None
-
-
 def extract_field_info(field_data: dict) -> dict:
     """Normalize a field describe result into a comparable dict."""
     return {
@@ -141,6 +131,8 @@ def extract_field_info(field_data: dict) -> dict:
         "createable": field_data.get("createable", False),
         "referenceTo": field_data.get("referenceTo", []),
         "relationshipName": field_data.get("relationshipName"),
+        # True for master-detail; lets the ERD gate tell it from a required lookup.
+        "cascadeDelete": field_data.get("cascadeDelete"),
         "picklistValues": [
             v["value"] for v in field_data.get("picklistValues", [])
             if v.get("active", True)
@@ -162,10 +154,10 @@ def extract_object_schema(org_alias: str, object_name: str,
     if verbose:
         print(f"  Describing {object_name}...", flush=True)
 
-    describe = describe_sobject(org_alias, object_name)
+    describe = describe_sobject(org_alias, object_name)  # raises DescribeError when no answer
     if describe is None:
         if verbose:
-            print(f"    SKIP (not found or error)", flush=True)
+            print(f"    SKIP (not found)", flush=True)
         return None
 
     fields = {}
@@ -198,8 +190,9 @@ def main():
     parser.add_argument("--all-objects", action="store_true",
                         help="Query ALL objects, not just ERD-tracked")
     parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--concurrency", type=int, default=10,
-                        help="Parallel describe calls (default: 10)")
+    parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY,
+                        help=f"Parallel describe calls (default: {DEFAULT_CONCURRENCY}; "
+                             "see scripts/erd/sf_describe.py)")
     parser.add_argument("--include-custom", action="store_true",
                         help="Include custom fields (any __c suffix). "
                         "Default skips ALL custom fields so the diff "
@@ -224,9 +217,9 @@ def main():
     miss_group.add_argument(
         "--fail-on-missing",
         action="store_true",
-        help="Strict mode — exit 1 if any requested object failed to "
-             "describe. Use for CI checks where partial snapshots aren't "
-             "acceptable.",
+        help="Strict mode — exit 1 if any requested object is not found "
+             "(an errored describe always exits 1). Use for CI checks where "
+             "partial snapshots aren't acceptable.",
     )
     args = parser.parse_args()
     skip_custom = not args.include_custom
@@ -256,10 +249,17 @@ def main():
         print("  NOTE: this snapshot cannot evidence object additions or removals — "
               "its key set is the ERD's. See the module docstring.")
 
+    try:
+        check_org(args.org)
+    except DescribeError as e:
+        print(f"  [ERROR] {e}", file=sys.stderr)
+        return 1
+
     # Extract schema for each object
     print(f"Extracting schema from {args.org} ({len(objects)} objects, concurrency={args.concurrency})...")
     schema = {}
-    errors = []
+    errors = []  # not found: the org says the type does not exist
+    failed = []  # errored: the describe did not answer (sf_describe.DescribeError or other)
     start = time.time()
 
     with ThreadPoolExecutor(max_workers=args.concurrency) as executor:
@@ -276,17 +276,25 @@ def main():
                 else:
                     errors.append(obj_name)
             except Exception as e:
-                errors.append(f"{obj_name}: {e}")
+                failed.append(f"{obj_name}: {e}")
             if not args.verbose and i % 25 == 0:
                 print(f"  {i}/{len(objects)} objects processed...", flush=True)
 
     elapsed = time.time() - start
     print(f"\nDone in {elapsed:.1f}s")
     print(f"  Extracted: {len(schema)} objects")
-    print(f"  Errors/missing: {len(errors)}")
+    print(f"  Not found: {len(errors)}")
+    print(f"  Could not be described (errored): {len(failed)}")
     if errors:
         label = "Failed" if fail_on_missing else "Missing (warning, expected for feature-gated objects)"
         print(f"  {label}: {', '.join(errors[:20])}")
+    if failed:
+        # Never written: a snapshot would record these live objects as absent.
+        print(f"  [ERROR] {len(failed)} describe(s) did not answer; refusing to write a snapshot "
+              f"that reads them as missing:", file=sys.stderr)
+        for line in sorted(failed):
+            print(f"    {line}", file=sys.stderr)
+        return 1
 
     # Guard BEFORE writing so a totally failed extraction never leaves a
     # zero-object snapshot on disk (otherwise the bad artifact can get
