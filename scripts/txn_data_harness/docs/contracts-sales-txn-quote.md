@@ -121,8 +121,8 @@ default-configured bundle on your pricebook):
 - Only **default-configured** bundles are exercised. Bundles with mandatory slots
   requiring user choice (no default, or required attributes with no default
   value) are expected to fail at PST place — a scenario YAML has no way to express
-  those choices. For a slot with no default child, pick the child from Python and
-  place it with `bundle_links` (below). `bundle_links` chooses child products only;
+  those choices. From Python, `bundle_links` (below) places chosen children in
+  place of the defaults; a slot with no default child wasn't tried. `bundle_links` chooses child products only;
   it sets no attribute values, so a required attribute with no default is still
   unsupported.
 - The YAML's `quantity:` / `discount_percent:` apply to the **root** line only.
@@ -152,7 +152,7 @@ Skip preference.
 |--------------------|-------|
 | `MainQuoteLineId` / `AssociatedQuoteLineId` | `@{refQuoteLine<parent>.id}` / `@{refQuoteLine<child>.id}` |
 | `ProductRelatedComponentId`, `ProductRelationshipTypeId` | From the root's `ProductRelatedComponent` row for that child |
-| `AssociatedQuoteLinePricing` | Required (`REQUIRED_FIELD_MISSING` without it): `IncludedInBundlePrice` when the component's `DoesBundlePriceIncludeChild` is true, else `NotIncludedInBundlePrice` |
+| `AssociatedQuoteLinePricing` | Required: a relationship without it was refused with `REQUIRED_FIELD_MISSING` [Measured: 2026-11-30, 264 scratch org]. `IncludedInBundlePrice` when the component's `DoesBundlePriceIncludeChild` is true, else `NotIncludedInBundlePrice` |
 
 Live checks (fresh default 264 scratch build, `Infinitech`, 2026-11-30), each with
 two **non-default** children chosen in place of the bundle's defaults:
@@ -164,9 +164,10 @@ two **non-default** children chosen in place of the bundle's defaults:
 
 Each quote held exactly the chosen lines: no default child (`QB-SUPP-1000`,
 `QB-TRN-ESSNTLS`; `QB-HD 1TB`, `QB-MEM 8GB` and the other R750 defaults) was
-added. The Term Annual child needs `BillingFrequency` (Annual here; Monthly was
-refused without a billing treatment). Each refused call still committed an empty
-Quote header, as above: delete those too.
+added. The Term Annual child needs `BillingFrequency`: Annual worked, a line
+without one was refused, and Monthly was refused because the org has no billing
+treatment for it. Each refused call still committed an empty Quote header, as
+above: delete those too [Measured: 2026-11-30, 264 scratch org].
 
 #### Selling models — line date rules (✅ VERIFIED LIVE)
 
