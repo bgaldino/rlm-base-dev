@@ -1229,6 +1229,14 @@ _Open Line Action Menu
     ...    an icon) whose own vertical center is within 15px of it — this finds the trigger
     ...    regardless of which ag-Grid section container (pinned-left vs center) it actually
     ...    renders in.
+    ...    ⚠ Skip candidates whose computed `visibility` is `hidden` (checked after the hover).
+    ...    The line table keeps a hidden side panel (`div.splitscreen-right.slds-hidden`) whose
+    ...    header close button sits at the viewport's right edge (~x=1934) with a real bounding
+    ...    rect. When the page scroll puts the row's center within 15px of that button, it is the
+    ...    rightmost candidate and Selenium refuses the click with ElementNotInteractable, on
+    ...    every retry. Live 2026-11-29, todo 547: Quote To Order failed this way 3 of 3 times
+    ...    while the contract test passed on the same bundle; whether the two overlap depends on
+    ...    where the scroll leaves the row.
     ...    ⚠ A raw JS `.click()` on the found element is NOT equivalent to a real click — it does
     ...    not check visibility (so it "succeeds" against a still-hidden button) and dispatches an
     ...    untrusted event that some LWC/Aura components reject, surfacing as an empty dropdown +
@@ -1320,6 +1328,7 @@ _Open Line Action Menu
     ...            var r = el.getBoundingClientRect();
     ...            var n = (el.getAttribute('icon-name') || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.title || '');
     ...            if (n.indexOf('lock') !== -1) { return false; }
+    ...            if (getComputedStyle(el).visibility === 'hidden') { return false; }
     ...            return r.left > (window.innerWidth * 0.6);
     ...        });
     ...        var byRight = candidates.slice().sort(function(x, y){
