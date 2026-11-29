@@ -41,14 +41,14 @@ These runs changed steps 1, 3 and 4 below and added
    **catalog first**, then **Select Segments to Add Products**; the 2026-10-29 run recorded the segment
    prompt first; the cause of the difference isn't established, so check which comes first before a
    demo. Either way, the segment prompt offers:
-   - Choose **Current and Subsequent Segments**. The dialog says it "adds rampable products as
+   - Choose **Current and Subsequent Segments** (set the radio with a real pointer click; a JavaScript click left the choice ineffective and products landed in the current segment only, unstamped [Measured: 2026-11-29, 264, fresh scratch]). The dialog says it "adds rampable products as
      ramped line items". One add places the product in every segment, with ramp identity.
    - **Current Segment Only** "adds products as non-ramped line items" (dialog text; not tested).
 4. **Pick the product and save.**
    - `Product2.CanRamp` gates the line-ramp path. A `CanRamp = false` product uplifts in an
      **API-built** group ramp (re-measured 2026-10-28/29). Through this dialog (measured 2026-11-05/06 on a
      different 264 org) a `CanRamp = false` term product was ramp-stamped; a standalone one-time product landed in every
-     segment unstamped.
+     segment unstamped. On 2026-11-29 (264, fresh scratch) a simple term product with `CanRamp` true was stamped in every segment, and bundles, which cannot carry `CanRamp` or a `ProductRampSegment`, landed in every segment unstamped; a `CanRamp` false simple term product was not retried, so which of the two measurements holds for it is open [Measured: 2026-11-29, 264, fresh scratch].
    - Bundles with a one-time child, added through Browse Catalogs (measured 2026-11-05/06 on the same org): adds failed with `UNKNOWN_EXCEPTION` until `IsDefault`
      was set true on the `ProductSellingModelOption` rows of the bundle and its children (which row matters wasn't
      isolated). Unticking an optional child in segment 2 or 3's configurator removed it from that segment and later ones

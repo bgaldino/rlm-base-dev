@@ -161,7 +161,7 @@ patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` add
 
 ## Open items (UI checks)
 
-Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and now carry a measurement; item 1 cannot run on a repo build, and the legacy TLE halves stay open.
+Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and now carry a measurement; item 1 cannot run on the repo builds checked, and the legacy TLE halves stay open.
 
 1. The run-time action cap (10 actions, 10 slots or 10 groups): the App Builder UI, stored names and
    header adjustment name are measured in `page-configuration.md` section 4. Import Lines appears only with Import Quote Line Items on in Revenue Settings [Help: ind.qocal_set_up_quote_line_item_import]. A repo build can show at most 10 applicable actions (8 measured, plus Estimate Taxes and Import Lines), so it cannot reach the cap [inferred]. Not runnable on the repo builds checked: none rendered Generate Clauses or the insurance Reprice All, so the check needs an org where either applies [Measured: 2026-11-29, 264, fresh scratch; the build's header showed the same applicable set]. [Open: on such an org, turn on every applicable action, set each group's count to its action count, open group-edit mode and count the rendered buttons, Expand All and Collapse All excluded; more than 10 means no cap at 10]

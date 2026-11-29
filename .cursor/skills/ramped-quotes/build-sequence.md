@@ -56,7 +56,7 @@ Add one `refLineN` per product. A ramp line needs **both** `Product2Id` and
 `PricebookEntryId` (PBE alone fails). For **group** ramps the product needs **no
 per-product ramp flag** — all subscription (term-defined) products that meet the
 requirements are eligible by default [Help: Ramp Deals for Groups Transition];
-`Product2.CanRamp` gates the *line*-ramp path, not this one. Set
+`Product2.CanRamp` gates the *line*-ramp path, not building this one; through the quote-UI dialog it tracked whether a product was stamped ([`bundle-children-lifecycle.md`](bundle-children-lifecycle.md#product2canramp)). Set
 `CurrencyIsoCode` on the Quote to the **account currency** — this repo enables
 multicurrency (`config/project-scratch-def.json`), so omitting it lets the quote take
 the running user's currency and mismatch the PBE/billing-treatment currency (the

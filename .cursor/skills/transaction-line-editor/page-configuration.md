@@ -172,7 +172,7 @@ below are what the 264 editor does.
   the title, not as header buttons; Import Lines, Generate Clauses, Estimate Taxes and the insurance Reprice
   All never rendered on that build [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. At window width 1033 px or more all applicable actions were inline; at
   1025 px or less only the first group's first two stayed inline and the rest moved into menus [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org].
-  [Open: not runnable on a repo build; see item 1 in the Open items of `SKILL.md`]
+  [Open: not runnable on the repo builds checked; see item 1 in the Open items of `SKILL.md`]
 - **Cache trap:** after deploying a changed page, Lightning served the old layout even after a hard reload;
   the new layout showed only after clearing the org origin's IndexedDB and local storage [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]. Clear it before
   concluding a deployed change did nothing. A builder save also added `isAutoAdvanceToNextWorkItem=false` to

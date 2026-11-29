@@ -103,7 +103,7 @@ the filter must be the first child, one filter per group].
   the outcome. Which path the shipped main filter takes is undetermined, so an unguarded empty field
   can be dropped silently or fail the step depending on the path. The overlay and the measured result
   below do not have the guard; the 2026-11-11 build did, and priced One Time lines without error
-  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch]; the result carried the empty tag as an empty string, so the comparison likely saw a non-matching value [inferred], and an unchanged price cannot tell a silent drop from a non-match.
+  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch]; the pricing result returned `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]; the comparison likely treated it as a non-matching value rather than an unknown [inferred]. An unchanged price cannot tell a silent drop from a non-match.
   A saved quote line was not checked (see [Open questions](#open-questions)).
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
@@ -135,14 +135,19 @@ the filter must be the first child, one filter per group].
     [`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md) →
     Expected results took the uplift, which group 24 applies only to last-transaction lines
     [Repo: measured 2026-10-29, 264, default procedure].
-  - Measured for the no-contract case: the group added nothing to the renewal lines (see Open questions) [Measured: 2026-11-29, 264, fresh scratch]. The uplift (group 24) and this group select
-    disjoint lines [inferred]. A renewal line from a Last Transaction asset gets **no term discount from
-    this group**; it carries the 6% only if the price it starts from already includes it. Without a contract price it takes the uplift [Measured: 2026-11-29, 264, fresh scratch].
-    Inferred from the filters, not measured [inferred]: with a contract price, group 26 writes the contract price
-    over the uplifted net, so it ends at the contract price without the uplift. A renewal line
-    from a list-price asset takes no uplift and passes criterion 9, so it gets the 6% if its
-    term meets the threshold (the renewal takes its term from the asset or the contract [Help:
-    ind.qocal_renew_assets.htm]); the measured as-is renewals carried term 1 Annual, so on them the threshold was not met [Measured: 2026-11-29, 264, fresh scratch]. As built, one renewal line does not get both [inferred].
+  - The measured renewal lines (term 1 Annual) got no term discount from this group, and the group added nothing to them
+    [Measured: 2026-11-29, 264, fresh scratch]. That a Last Transaction source alone (criterion 9) keeps a line out of the group
+    is inferred from the filters [inferred]; criterion 9's own effect was not isolated. The uplift (group 24) and this group
+    select disjoint lines [inferred]. Without a contract price the renewal took the uplift [Measured: 2026-11-29, 264, fresh scratch]
+    and carried the 6% only through its starting price, which already included it. With a pricing contract
+    (contract price 25,000 against a list of 30,000) both measured renewals ended at the contract price, with neither the
+    2% uplift nor the carried 6%, under the term clone and under the default procedure alike [Measured: 2026-11-29, 264, fresh scratch].
+    That group 26 is what writes the contract price over the uplifted net is inferred from the filters [inferred].
+  - A renewal line from a list-price asset takes no uplift and passes criterion 9, so it would get the 6% if its
+    term met the threshold (the renewal takes its term from the asset or the contract [Help:
+    ind.qocal_renew_assets.htm]) [inferred]. Measured renewals of a 4 Annual and a 3 Annual asset carried 1 Annual (the
+    renewal term), not the asset's term, so the threshold was not met [Measured: 2026-11-29, 264, fresh scratch]; a
+    list-price-asset renewal was not run. As built, one renewal line does not get both [inferred].
   - Letting `Renew` lines through criterion 9 would reward a renewal's own commitment. If the
     price the renewal starts from already includes an earlier 6%, it would take the 6% a second
     time. Help's "uplifts after discounts" would put the group before group 24 rather than at
@@ -370,8 +375,9 @@ take 1,000.05 to 900.045 (x0.90) to 855.04275 (x0.95) to 803.74 (x0.94) [Measure
 - The header switch was a `Quote` Checkbox mapped into the sales transaction context as a
   `SalesTransaction` tag of data type BOOLEAN
   ([`../../context-service/SKILL.md`](../../context-service/SKILL.md)); the line filter read it.
-  A header-only Place PATCH of the switch (`pricingPref` `System`) did not reprice the lines;
-  Reprice All in the line editor did. Other ways of changing the header were not measured.
+  A header-only Place PATCH of the switch with `pricingPref` `System` did not reprice the lines;
+  Reprice All in the line editor did, and a header-only Place PATCH with `pricingPref` `Force` repriced
+  them (measured with a text header field) [Measured: 2026-11-29, 264, fresh scratch]. Other ways of changing the header were not measured.
 - Criterion 14 admits every group-ramp segment line, whatever the ramp's length [inferred from the
   filter]. The group runs after the ramp uplift, so each segment took the discount on its uplifted
   net.
@@ -381,8 +387,10 @@ the Quote Number; the field type and how the comparison treated it were not reco
 discounted a quote whose value was 3 and not one whose value was 2 [Measured: 2026-11-26, 264
 (USA796), ent-sb0 harness build, one org]. A rep without FLS on the field needs Elevated Data
 Access; see [Elevated Data Access](../../pricing-setup/elevated-data-access.md). The Order variant
-of the gate was not run. [Open: is the header field hydrated in the Order context; settle by
-pricing an Order with the gate and reading the result]
+works when the same field exists on Order and is mapped to the same tag on the Order mapping: an Order placed with
+the value 3 took the discount and one with 2 did not, and a Force reprice of the saved Orders gave the same result,
+so the header field is hydrated in the Order context. The default procedure priced the same Orders at list
+[Measured: 2026-11-29, 264, fresh scratch; a Number field, one org].
 
 ## Verify
 
@@ -403,9 +411,9 @@ Term values in this table are illustrative; the measured runs used a different t
 | Line total counts 48 terms | `SubscriptionTerm` 48 `Months` sent on an Annual selling model; Place saved it as 48 `Annual` | Same fix: 4 `Annual` |
 | Group-ramp segment lines are not discounted | Each segment line carries a term of 1 | Add the `ItemRampIdentifier` IsNotNull criterion (14, or 12 without the header switch) |
 | Pricing fails `Invalid criteria reference 14. Operands list size: 12` | Criteria not numbered 1..N | Renumber contiguously and fix the logic string |
-| A header switch change has no effect | A header-only Place PATCH did not reprice the lines | Reprice All in the line editor |
+| A header switch change has no effect | A header-only Place PATCH with `pricingPref` `System` did not reprice the lines | Reprice All in the line editor, or a Place PATCH with `pricingPref` `Force` |
 | Discount applied twice on an amendment | Criterion 9 removed | Keep `ItemPricingSource NotEquals 'LastTransaction'` |
-| A renewal line of a 48-month asset gets the uplift but no second 6% | Criterion 9 skips lines from a Last Transaction asset, which this repo makes the default source [inferred], and the measured renewal line carried term 1 Annual, so the term criteria exclude it [Measured: 2026-11-29, 264, fresh scratch]. The renewal kept the original 6% only through its starting price (28,200 × 1.02); criterion 9's own effect was not isolated | Expected as built; see criterion 9 → renewals and Open questions |
+| A renewal line of a 48-month asset gets the uplift but no second 6% | Criterion 9 skips lines from a Last Transaction asset, which this repo makes the default source [inferred], and the measured renewal line carried term 1 Annual, so the term criteria exclude it [Measured: 2026-11-29, 264, fresh scratch]. The renewal kept the original 6% only through its starting price (28,200 × 1.02); criterion 9's own effect was not isolated. With a contract price on the quote, the renewal ends at the contract price [Measured: 2026-11-29, 264, fresh scratch] | Expected as built; see criterion 9 → renewals and Open questions |
 | Totals do not move with the unit price | Group placed after the term pricing groups, or Subscription Price reads `ListPrice` | Move it before `Applyproratedpricingtotermdefinedlines`; bind Subscription Price's Net Unit Price to `NetUnitPrice` |
 | Off by a cent | Single `ROUND`, or no `ROUND` | Keep both: `ROUND(ROUND(NetUnitPrice, 2) * 0.94, 2)` |
 
@@ -436,8 +444,8 @@ exactly one row unless Output Resolution is on
   error on 2026-11-11 ([Line inputs on real quotes](#line-inputs-on-real-quotes)).
   Removing criteria 1 and 11 and pricing a One Time line that passes every other criterion (term 4 Annual) gave no
   line error and an unchanged price, alone and beside a Term Defined line that took the discount in the same
-  request [Measured: 2026-11-29, 264, fresh scratch]. The pricing result carried the One Time line's
-  `PricingTermUnit` as an empty string, so the comparison saw a non-matching value, not an empty tag [inferred]; a Term
+  request [Measured: 2026-11-29, 264, fresh scratch]. The pricing result returned the One Time line's
+  `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]; the comparison likely treated it as a non-matching value rather than an unknown [inferred]; a Term
   Defined line with an empty `ItemPricingSource` likewise passed criterion 9 [Measured: 2026-11-29, 264, fresh scratch]. An unchanged price still cannot tell a silent drop from a non-match. That was a headless request; whether
   a saved One Time quote line reaches the filter as empty text or as null was not checked, so keep criterion 11
   before criterion 2.
@@ -451,9 +459,12 @@ exactly one row unless Output Resolution is on
   illustrative list 30,000), so the renewal added only the 2% uplift and not a second 6%; the 3-year one started from
   30,000 (30,000 x 1.02). The group added nothing to either renewal line, and the same renewal quotes priced
   identically under the default procedure. The renewal line carried a term of 1 Annual, the renewal term, so the
-  term criteria would also exclude it [Measured: 2026-11-29, 264, fresh scratch]. The contract-price variant was not
-  run [Open: repeat with a contract price on the renewal line; expected to end at the contract price without the
-  uplift, inferred from the filters].
+  term criteria would also exclude it [Measured: 2026-11-29, 264, fresh scratch]. With a pricing contract on the
+  renewal quote (contract price 25,000, list 30,000) both renewals ended at the contract price, with neither the uplift
+  nor the carried 6%, under the term clone and the default procedure alike; activating the contract refreshed the
+  contract pricing table by itself [Measured: 2026-11-29, 264, fresh scratch]. One oddity, not chased: after the
+  default-procedure reprice, one renewal line (of an asset that also had an unordered cancellation quote) read back
+  with its own unit price from the price book and no `QuoteLineDetail` row.
   [Open: amend a 48-month asset through the clone and read whether the amended line takes a second 6%; criterion 9's own effect on renewals is not isolated, since the renewal term fails the term criteria]
   On an as-is renewal the parent `NetUnitPrice` is null and the price sits on `QuoteLineDetail`
   ([`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md)), so

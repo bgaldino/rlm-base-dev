@@ -168,11 +168,11 @@ were refreshed and the configuration was validated." [Measured: 2026-11, 264, de
 mention of configuration is unexplained: Reprice All sends Force pricing with configuration skipped (traced
 request shape) [Platform behaviour, traced], and a bundle saved in violation of a constraint rule got no line message and no error log from Reprice All, while the banner's Refresh link on an identical quote did run the rules [Measured: 2026-11-29, 264, fresh scratch]. In that case Reprice All did not validate configuration despite the toast (one rules-off bundle, one constraint rule); other cases are unmeasured. Use Refresh to validate [inferred].
 
-Measured: **a header-only Place PATCH doesn't reprice the lines.** A Place PATCH that changed only a quote
+Measured: **a header-only Place PATCH under System pricing doesn't reprice the lines.** A Place PATCH that changed only a quote
 header field, one the pricing procedure reads through the sales transaction context, saved the field
 and left every line's price as it was; a header-only PATCH with no field change didn't reprice either
 (each line's `PriceWaterfallIdentifier` stayed the same). **Reprice All** applied the new header value to the lines
-[Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. The rule behind it: under System
+[Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. A header-only Place PATCH with `pricingPref` `Force` did reprice: the child line's price picked up the new header value (26,250 against 25,000) [Measured: 2026-11-29, 264, fresh scratch]. The rule behind the System case: under System
 pricing a graph-style Place request is priced only when it includes at least one quote or order
 line record, or line attribute record (a create, update or unchanged-value PATCH counts; a
 request that only deletes lines is priced only if the transaction still has lines). A
