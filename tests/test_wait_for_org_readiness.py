@@ -588,6 +588,15 @@ class Polling(unittest.TestCase):
         self.assertIn("rebuild_search_index", str(caught.exception))
         self.assertNotIn("Still pending", str(caught.exception))
 
+    def test_a_failed_check_does_not_turn_the_last_no_build_reading_into_a_failure(self):
+        # One poll sees no build, then outages carry the wait past the grace; the build started meanwhile.
+        outage = _Response("unavailable", status=503)
+        result, _ = self.run_task([DONE_TABLES] * 10, [{"snapshots": []}, outage, outage, outage, BUILT])
+        self.assertIn("elapsed_seconds", result)
+        # An outage that ends with no build still fails once a check succeeds past the grace.
+        with self.assertRaisesRegex(Exception, "rebuild_search_index"):
+            self.run_task([DONE_TABLES] * 10, [{"snapshots": []}, outage, outage, outage, {"snapshots": []}])
+
     def test_tables_stale_or_not_built_with_nothing_running_fail_after_the_grace(self):
         for row in (table("Asset Rate", "Stale"), table("Asset Rate", "Stale", None, built=False)):
             with self.subTest(built=row["built"]):
@@ -610,6 +619,15 @@ class Polling(unittest.TestCase):
         one = probe(table("Price Book Entries"), table("Asset Rate", "Stale"))
         result, _ = self.run_task([both] * 8 + [one] * 8 + [DONE_TABLES], [BUILT])
         self.assertIn("elapsed_seconds", result)
+
+    def test_a_timeout_on_a_failed_check_says_the_readings_are_from_earlier_checks(self):
+        # Index read done while tables pended; then tables read done and the index check failed.
+        pending = probe(table("Price Book Entries"), table("Asset Rate", "Stale", "In Progress"))
+        with self.assertRaises(Exception) as caught:
+            self.run_task([pending, DONE_TABLES], [BUILT, _Response("unavailable", status=503)],
+                          timeout_seconds="60", poll_seconds="30")
+        self.assertIn("The last check failed", str(caught.exception))
+        self.assertIn("503", str(caught.exception))
 
     def test_times_out_naming_only_what_is_pending(self):
         building = snapshots(log("IN_PROGRESS", None))
