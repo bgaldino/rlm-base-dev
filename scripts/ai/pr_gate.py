@@ -1765,8 +1765,7 @@ def main(reexec=False):
     print("Not run here: branch scope and commit signatures need a PR number, so CI runs them as "
           "their own steps. Before pushing: python scripts/ai/check_branch_scope.py --pr <n>. "
           "Signatures are GitHub's verdict on pushed commits, so after pushing: "
-          "python scripts/ai/check_commit_signatures.py --pr <n>; before, "
-          "git log --format='%h %G?' <base>..HEAD flags unsigned commits locally (N).")
+          "python scripts/ai/check_commit_signatures.py --pr <n>.")
 
     # Before `failures`, and deliberately: a run with both a real failure and a check that could not
     # run is not a clean verdict on the change, so the tool error is the honest answer. Reporting exit 1
