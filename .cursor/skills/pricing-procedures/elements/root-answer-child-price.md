@@ -9,7 +9,7 @@
 > `RLM_PRM_DISTI_Pricing_Procedure` and `datasets/context_plans/PartnerAccount/contexts/partner_account.json`.
 > Route 1 was built and measured end to end on a fresh 264 ent-sb0 scratch org on 2026-11-11,
 > configuration rules on, and again on another on 2026-11-16 with more children, selling models
-> and answer values. Routes 2 and 3 were built and measured on a fresh 264 scratch org on 2026-11-29.
+> and answer values. Routes 2 and 3 were built and measured on two fresh 264 scratch orgs on 2026-11-29.
 
 The need: a child line's price depends on an answer given on the bundle root. Example: a kit
 bundle asks for a ClimateZone on the root, and its Installation and Warranty child lines take a climate-zone

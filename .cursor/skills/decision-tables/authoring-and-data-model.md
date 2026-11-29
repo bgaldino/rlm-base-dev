@@ -67,7 +67,7 @@ object), but it is still **required** on create like every other source type.
 >   while the version was Draft, then activated with `activate_decision_table.py`). The BRE decision-table lookup
 >   API answered No Match and a Price Adjustment Matrix step returned no adjustments, with no error, though the data
 >   endpoint listed the rows, the version was Active and a refresh had Completed [Measured: 2026-11-29, 264, fresh
->   scratch, two orgs]. On the first org every input/output column-type combination tried also answered No Match
+>   scratch, two orgs]. On the org where the term-band tables were built, every input/output column-type combination tried also answered No Match
 >   [Measured: 2026-11-29, 264, fresh scratch, one org].
 > - **A table built and filled in Setup** (Setup → Decision Tables → New, the wizard below; rows uploaded onto its
 >   Draft version with the version page's Upload CSV and Add Data, then that page's Activate). Its row answered
