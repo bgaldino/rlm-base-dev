@@ -176,7 +176,7 @@ must be repriced before activation; the same applies to quote lines
 Measured: **Reprice All on a quote whose lines are already priced changed nothing** and showed "The prices
 were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. The message's
 mention of configuration is unexplained: Reprice All sends Force pricing with configuration skipped (traced
-request shape) [Platform behaviour, traced], and a bundle saved in violation of a constraint rule got no line message and no error log from Reprice All, while the banner's Refresh link on an identical quote did run the rules [Measured: 2026-11-29, 264, fresh scratch]. In that case Reprice All did not validate configuration despite the toast (one rules-off bundle, one constraint rule), nor did it on the same bundle with no outside edit [Measured: 2026-11-29, 264, fresh scratch]; other kinds of rule are unmeasured. Use Refresh or the configurator to validate (section 6) [inferred].
+request shape) [Platform behaviour, traced], and a bundle saved in violation of a constraint rule got no line message and no error log from Reprice All, while the banner's Refresh link on an identical quote did run the rules [Measured: 2026-11-29, 264, fresh scratch]. In that case Reprice All did not validate configuration despite the toast (one rules-off bundle, one constraint rule), nor did it on the same kind of bundle on a fresh quote with no outside edit [Measured: 2026-11-29, 264, fresh scratch]; other kinds of rule are unmeasured. Use Refresh, or the configurator with Product Validation on, to validate (section 6) [inferred].
 
 Measured: **a header-only Place PATCH under System pricing doesn't reprice the lines.** A Place PATCH that changed only a quote
 header field, one the pricing procedure reads through the sales transaction context, saved the field
@@ -287,10 +287,11 @@ Measured:
   configuration than the one saved.** Lines placed with rules on opened correctly
   [Measured: 2026-11, 264, demo org]. Place demo lines with rules on, or check each one in the configurator
   before the demo. Rule behaviour itself is in [`constraint-models`](../constraint-models/SKILL.md).
-- **The configurator validates a saved bundle on open.** A bundle placed with rules off in violation of a constraint
+- **The configurator, with Product Validation on, flagged a saved bundle on open.** A bundle placed with rules off in violation of a constraint
   rule opened in Configure with "Errors (1)", the rule's message and Save & Exit disabled; Reprice All on the same
   kind of quote ran no rules. Cancel left the quote unchanged and wrote no error log [Measured: 2026-11-29, 264,
-  fresh scratch].
+  fresh scratch]. Help says that with the toggle on the rules run on every change, and that Validate runs them
+  manually [Help: ind.product_configurator_product_validation_enable].
 
 ## 7. Amendment, renewal and cancellation lines
 
