@@ -94,22 +94,23 @@ attribute, or an Order mapping rule with no `sObjectField` (shipped Order rules 
 - A malformed filter returns the rule engine's real message instead, so the generic text points to
   hydration.
 
-Rule: a procedure that prices Orders must not filter on a tag the Order context does not hydrate. A tag is
-hydrated on an Order when its attribute is mapped on `OrderEntitiesMapping`. A custom header field mapped on both
-the Quote and Order mappings was read on Orders (`commitment-term-discount.md`, header gate). Read the mapping before
-filtering. `SubscriptionTermUnit` is mapped on `QuoteEntitiesMapping` but not on `OrderEntitiesMapping`, and
+Rule: a procedure that prices Orders must not filter on a tag the Order context does not hydrate. Check that the
+tag's attribute is mapped on `OrderEntitiesMapping` before filtering on it; a tag with no Order mapping is likely
+not hydrated on an Order [inferred]. A custom header field mapped on both
+the Quote and Order mappings was read on Orders (`commitment-term-discount.md`, header gate). `SubscriptionTermUnit` is mapped on `QuoteEntitiesMapping` but not on `OrderEntitiesMapping`, and
 `OrderItem` has no such field. `SubscriptionTerm`, `PricingTermUnit`, `SellingModelType` and `PricingSource` are
-mapped on both [Measured: 2026-11-29, 264, fresh scratch; SOQL on `ContextAttributeMapping`].
+mapped on both [Measured: 2026-11-29, 264, fresh scratch, one org; SOQL on `ContextAttributeMapping`].
 
-Each term criterion was priced alone on a Place Order, through a clone of the default procedure named in Revenue
-Settings (not through an Order plan) [Measured: 2026-11-29, 264, fresh scratch, one org]:
+Each term criterion was priced alone on a new Order created by Place with pricing (System), through a clone of the
+default procedure named in Revenue Settings, not through an Order plan, and not on a reprice of a saved Order
+[Measured: 2026-11-29, 264, fresh scratch, one org]:
 
 - A group filtering `ItemSubscriptionTermUnit IsNotNull` failed the Order with the same generic "couldn't fetch the
   data for RLM_SalesTransactionContext", and the Order read `PriceCalculationFailed`. The same clone priced a quote
   line through that group.
 - A group filtering `ItemSubscriptionTerm IsNotNull` priced the Order through the group.
 
-So the unit criterion is the one that fails, because its tag has no Order mapping. A commitment-term group that
+So the unit criterion is the one that fails; that its tag has no Order mapping is the likely reason [inferred]. A commitment-term group that
 filters on it
 ([`../pricing-procedures/elements/commitment-term-discount.md`](../pricing-procedures/elements/commitment-term-discount.md))
 needs an Order variant without the unit criteria, keyed on `ItemSubscriptionTerm` and `PricingTermUnit` instead

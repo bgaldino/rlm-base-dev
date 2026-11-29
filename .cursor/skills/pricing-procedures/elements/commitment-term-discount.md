@@ -103,8 +103,8 @@ the filter must be the first child, one filter per group].
   the outcome. Which path the shipped main filter takes is undetermined, so an unguarded empty field
   can be dropped silently or fail the step depending on the path. The overlay and the measured result
   below do not have the guard; the 2026-11-11 build did, and priced One Time lines without error
-  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch]; the pricing result returned `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]; the comparison likely treated it as a non-matching value rather than an unknown [inferred]. An unchanged price cannot tell a silent drop from a non-match.
-  A saved One Time quote line behaved the same way; see [Open questions](#open-questions).
+  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch, two orgs]; the pricing result returned `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch], yet the tag reached the filter as null (see [Open questions](#open-questions)). No error was raised, which is not what the traced error path above predicts for this case. An unchanged price cannot tell a silent drop from a non-match.
+  A saved One Time quote line, through the same clone set in Revenue Settings, also priced unchanged with no error, but it carried no term, so the term criteria could have excluded it on their own; see [Open questions](#open-questions).
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
   filter) [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Without it, an amendment that keeps the prior net
@@ -429,11 +429,12 @@ every CSV table tried (Number/Number, String/String and Number/String input and 
 active) and Single Match for the SObject tables; the recipe mapping has no output
 column fields to map, and the column data type did not matter. The
 platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. A later
-run isolated the cause: a CSV table built and filled through Setup (Upload CSV on the version page) answered Single
-Match and its Price Adjustment Matrix priced a saved quote line. A row appended to that same table with the toolkit
-uploader answered No Match after a version refresh. So the toolkit's upload path is what fails, not CSV tables as
-such [Measured: 2026-11-29, 264, fresh scratch, a second org]. For a matrix, use an SObject-sourced table or a CSV
-table filled through Setup; the term bands themselves were measured only over the SObject table.
+run, on a second org, reproduced the toolkit table's No Match and compared upload paths. A CSV table built and
+filled through Setup (Upload CSV on the version page) answered Single Match, and its Price Adjustment Matrix priced
+a saved quote line. A row appended to that same table with the toolkit uploader answered No Match after a version
+refresh [Measured: 2026-11-29, 264, fresh scratch, one org]. So the toolkit's upload path is what fails, not CSV
+tables as such [inferred]. For a matrix, use an SObject-sourced table or a CSV table filled through Setup; the term
+bands themselves were measured only over the SObject table.
 
 An Override row works as a set price: a matrix row with adjustment type `Override` and value 27,000 priced a line
 whose list is 30,000 at 27,000, headless and on a saved quote, beside a Percentage row in the same table that took
@@ -460,17 +461,17 @@ exactly one row unless Output Resolution is on
   Defined line with an empty `ItemPricingSource` likewise passed criterion 9 [Measured: 2026-11-29, 264, fresh scratch]. An unchanged price still cannot tell a silent drop from a non-match.
   A later run compared a saved One Time quote line (Place) with the same line headless, through probe groups keyed
   on the line's SKU [Measured: 2026-11-29, 264, fresh scratch, one org]:
-  - On both, a group filtering `PricingTermUnit` IsNull took the line and one filtering IsNotNull did not. So the
-    tag reaches the filter as null, in both forms, even though the headless result echoes an empty string.
+  - On both, a group filtering `PricingTermUnit` IsNull took the line and one filtering IsNotNull did not, so the
+    filter sees the tag as null in both forms, even though the headless result echoes an empty string.
   - The saved line kept no term: Place stored `SubscriptionTerm` and `SubscriptionTermUnit` empty though 4
     Annual was sent, and the line's `PricingTermUnit` field was empty.
   - Through the clone with criteria 1 and 11 removed, Revenue Settings pointed at it, the saved One Time line
     priced at list with no error and the quote completed pricing. A 4 Annual Term Defined line on the same quote
     took the 6%.
 
-  On a saved line criteria 3 and 4 already exclude a One Time line, because it carries no term. On the headless
-  line, which carried the term, the unguarded comparison on a null tag priced at list with no error. No measured
-  case needed criterion 11. Keep it before criterion 2 as a cheap precaution, since the traced compiled-filter path
+  On a saved line, criteria 3 and 4 likely exclude a One Time line already, because it carries no term
+  [inferred]. On the headless line, which carried the term, the unguarded clone priced it at list with no error
+  [Measured: 2026-11-29, 264, fresh scratch, two orgs]. No measured case needed criterion 11. Keep it before criterion 2 as a cheap precaution, since the traced compiled-filter path
   above was not exercised [inferred].
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the

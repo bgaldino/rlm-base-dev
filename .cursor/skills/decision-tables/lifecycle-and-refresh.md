@@ -271,7 +271,7 @@ create (auto-mints version 1)  →  upload CSV (two-phase, append)
    See the full upload contract in `authoring-and-data-model.md` → *CSV Based tables*.
    **For a table a pricing procedure reads, load the rows through Setup instead:** rows this
    loader appended answered No Match in the lookup on 264 while Setup-uploaded rows in the same
-   table matched [Measured: 2026-11-29, 264, fresh scratch] (same section).
+   table matched [Measured: 2026-11-29, 264, fresh scratch, one org] (same section).
 3. **Activate** with `activate_decision_table.py`. For a CsvUpload table the
    lifecycle engine PATCHes the unambiguous file-import version's
    `versionStatus` through Connect; the table's own `Status` cascades to

@@ -70,9 +70,12 @@ object), but it is still **required** on create like every other source type.
 > Add Data, then that page's Activate.
 > A row appended to that same Setup-built table with the toolkit uploader was listed by the data endpoint but
 > answered No Match, also after a version refresh, while the Setup-uploaded row still matched
-> [Measured: 2026-11-29, 264, fresh scratch, one org]. So the toolkit's upload path is the cause, not the
-> table definition. The Setup-uploaded version read `UploadStatus` Completed, the toolkit-filled one none. Why the
-> toolkit's rows do not reach the lookup is not established. Other pricing elements were not tested.
+> [Measured: 2026-11-29, 264, fresh scratch, one org]. So the toolkit's upload path is the likely cause, not the
+> table definition [inferred]. The table-level `uploadStatus` the loader waits on read Completed for both tables.
+> The version record (`DecisionTableFileImportVersion.UploadStatus`, `decisionTableFileImportVersions[].uploadStatus`
+> in `Metadata`) read Completed for the Setup-uploaded version and was empty for the toolkit-filled one
+> [Measured: 2026-11-29, 264, fresh scratch, one org]. Why the toolkit's rows do not reach the lookup is not
+> established. Other pricing elements were not tested.
 >
 > The Setup wizard: Basic Details (Application Usage Pricing; Decision Table Type Advanced, stored as `type`
 > `MediumVolume`, while Standard is `LowVolume`; "Create Decision Table"). Then Condition & Results (source CSV;
@@ -96,8 +99,9 @@ loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
 `CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Use
 `dump_decision_table_data.py` when row-level inspection is needed.
 ⚠ On 264, rows loaded this way are listed by `/data` but are not returned by a lookup (see **Pricing lookups**
-above) [Measured: 2026-11-29, 264, fresh scratch, one org]. Load rows a lookup must find through Setup's
-Upload CSV.
+above) [Measured: 2026-11-29, 264, fresh scratch, two orgs]. The table-level `uploadStatus` this loader waits
+on read Completed all the same [Measured: 2026-11-29, 264, fresh scratch, one org]. Load rows a lookup must find
+through Setup's Upload CSV.
 
 > ⚠ **Do not use `deleteAllRows:true`.** It can finish with `uploadStatus=Failed`
 > while leaving existing rows intact. Observed on Release 262 / API v67.0 and
