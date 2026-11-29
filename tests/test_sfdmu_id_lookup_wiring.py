@@ -12,7 +12,8 @@ the exact bytes of export.json it read (todo 319).
 Also `TestSFDMUIdempotency`'s second-load rule for a listed insert rejection both loads have, its
 `dynamic_assigned_to_user` option resolving the DRO placeholder on both loads (todo 329), and
 `DeleteSFDMUData`'s `sobjects` option, which the qb-pricing teardown needs now that the plan has
-no Insert objects (todo 298).
+no Insert objects (todo 298). And its record counts: a failed count query is retried, and a count
+missing after one load is reported as unavailable, never read as 0 (todo 554).
 
 Needs CumulusCI (the task module imports it):
     ~/.local/pipx/venvs/cumulusci/bin/python tests/test_sfdmu_id_lookup_wiring.py
@@ -921,6 +922,61 @@ for credential in (True, False):
     check(f"{tag}: the loaded definitions carry the user Name, and the tenant step only with the credential",
           [("Admin User" in csv, rs.DRO_ASSIGNED_TO_PLACEHOLDER in csv, "Stage New Tenant" in csv)
            for _, csv in seen], [(True, False, credential)])
+
+print("TestSFDMUIdempotency: a failed count query is retried, and never read as 0 (todo 554)")
+
+
+def count_task():
+    t = rs.TestSFDMUIdempotency.__new__(rs.TestSFDMUIdempotency)
+    t.options = {}
+    t.COUNT_RETRY_DELAY_SECONDS = 0
+    t._get_org_for_cli = lambda: "o"
+    t.warnings = []
+    t.logger = type("L", (), {"info": lambda *_a, **_k: None, "error": lambda *_a, **_k: None,
+                              "warning": lambda _s, msg, *_a, **_k: t.warnings.append(msg)})()
+    return t
+
+
+def counted(replies):
+    """Run _get_record_counts(["Widget"]) against `replies` (a returncode or a count per call)."""
+    task, calls = count_task(), []
+
+    def run(*_a, **_k):
+        reply = replies[min(len(calls), len(replies) - 1)]
+        calls.append(reply)
+        if reply == "fail":
+            return type("R", (), {"returncode": 1, "stdout": "", "stderr": "fetch failed"})()
+        body = json.dumps({"status": 0, "result": {"records": [{"cnt": reply}]}})
+        return type("R", (), {"returncode": 0, "stdout": body, "stderr": ""})()
+    saved = rs.subprocess.run
+    rs.subprocess.run = run
+    try:
+        return task._get_record_counts(["Widget"]), len(calls), task.warnings
+    finally:
+        rs.subprocess.run = saved
+
+
+counts, calls, warned = counted(["fail", 2])
+check("a count query that fails once is retried and its count kept", (counts, calls), ({"Widget": 2}, 2))
+check("the failed attempt is warned about", len(warned), 1)
+counts, calls, _ = counted(["fail"])
+check("a count query that keeps failing is tried 3 times and left out, not counted as 0",
+      (counts, calls), ({}, 3))
+check("a successful count of 0 is still 0", counted([0])[0], {"Widget": 0})
+
+compare = count_task()._compare_counts
+check("count missing after the first load: unavailable, not a false increase (the 554 case)",
+      compare(["Widget"], {}, {"Widget": 1}),
+      ([], ["Widget: count unavailable after the first load (the count query failed)"]))
+check("count missing after the second load: unavailable, not a pass",
+      compare(["Widget"], {"Widget": 1}, {}),
+      ([], ["Widget: count unavailable after the second load (the count query failed)"]))
+check("count missing after both loads: warned about, as before",
+      compare(["Widget"], {}, {}), ([], []))
+check("a real increase still fails",
+      compare(["Widget"], {"Widget": 1}, {"Widget": 2}),
+      (["Widget: count increased from 1 to 2 (not idempotent)"], []))
+check("equal counts pass", compare(["Widget"], {"Widget": 2}, {"Widget": 2}), ([], []))
 
 print("=" * 60)
 if _failures:
