@@ -90,8 +90,7 @@ three-segment Annual ramp.
   editable One-Time default child, no Evergreen child), added the same way, had every line stamped in every segment,
   the One-Time child included. A Term root no model references, with a Term and a One-Time child whose quantities are
   editable, was stamped too, so a bundle can be stamped without a model [Measured: 2026-11-29, 264, second fresh
-  scratch]. An Evergreen child was in none of the bundles stamped on 2026-11-29 [Open: rebuild a model-referenced bundle with an
-  editable Evergreen child and read its ramp identifiers]. Whether a bundle is stamped depends on its shape; the
+  scratch]. An Evergreen child was in none of the bundles stamped on 2026-11-29. Whether a bundle is stamped depends on its shape; the
   shapes measured, stamped and unstamped, and what they do and don't settle are in
   [ui-group-ramp.md step 4](ui-group-ramp.md#steps).
 - **The segment's uplift reaches these children too**; see
