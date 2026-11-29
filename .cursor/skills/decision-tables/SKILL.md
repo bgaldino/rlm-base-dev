@@ -127,7 +127,7 @@ All mutators preview by default and write only with `--confirm`.
 | Compare orgs/specs | `diff_decision_tables.py` |
 | Trace recipe-table mappings | `trace_decision_table.py` |
 | Sample the materialized data layer | `dump_decision_table_data.py` |
-| Upload `CsvUpload` rows | `upload_decision_table_data.py` |
+| Upload `CsvUpload` rows | `upload_decision_table_data.py` (for a table a pricing lookup reads, load rows through Setup: toolkit-loaded rows answered No Match on 264; see `authoring-and-data-model.md` → *CSV Based tables*) |
 | Create/update/activate/deactivate/delete | Preview-by-default Tooling commands under `scripts/decision_tables/` |
 | Build-critical deploy and refresh | CCI tasks and flows in `cumulusci.yml` |
 

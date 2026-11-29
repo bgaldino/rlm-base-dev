@@ -163,7 +163,7 @@ the List Price element, not a zero-adjustment matrix [inferred]: see the cost-bo
 read by a matrix step carries the matrix type and a price-valued table carries the list price type
 [Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json] [inferred].
 
-The matrix route to a term discount applied nothing over a toolkit-built CSV table and worked over an SObject-sourced table: see
+The matrix route to a term discount applied nothing over a CSV table whose rows the repo toolkit loaded, and worked over an SObject-sourced table; a matrix over a CSV table whose rows were uploaded through Setup also priced [Measured: 2026-11-29, 264, fresh scratch]. See
 [commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).
 Plan-cache and refresh steps after changing the procedure:
 [`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
@@ -171,7 +171,7 @@ Plan-cache and refresh steps after changing the procedure:
 ## Troubleshooting
 | Symptom | Cause | Fix |
 |---|---|---|
-| Nothing applied | Table not mapped in recipe, inactive, or stale; or a toolkit-built CSV table, which returned no rows at runtime on the one 264 scratch org tested [Measured: 2026-11-29, 264, fresh scratch, one org] | Map/activate/refresh; for a toolkit-built CSV table, an SObject-sourced table is the working alternative [inferred] |
+| Nothing applied | Table not mapped in recipe, inactive, or stale; or a CSV table whose rows were loaded with the repo toolkit (`upload_decision_table_data.py`): those rows answered No Match, while Setup-uploaded rows in the same table matched [Measured: 2026-11-29, 264, fresh scratch] | Map/activate/refresh; load CSV rows through Setup (Upload CSV, Add Data, Activate) or use an SObject-sourced table ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md#csv-based-tables--the-data-layer)) |
 | `DUPLICATE_VALUE_FOUND_IN_LOOKUP` | Multiple matches, no resolution | Tighten keys or enable resolution |
 | `RESOLUTION_STRATEGY_NOT_VALID` | Resolution on, strategy blank, several rows | Set strategy constant |
 | `RESOLUTION_STRATEGY_NOT_ACTIVE` | Strategy missing, inactive, or not a Price Adjustment Matrix strategy | Activate or fix the record [Core] |
