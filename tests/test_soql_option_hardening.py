@@ -11,7 +11,8 @@ Covers the pack 457 class sweep of tasks no flow calls: tasks/soql_utils.py, man
 (key value), extend_standard_context (the activate option was accepted and ignored), and the API version
 of manage_transaction_processing_types and manage_fulfillment_scope_cnfg (read from project config).
 Todo 488 adds option_flag (checked against the installed CumulusCI process_bool_arg) and the refusal
-of a list item that is not a string in split_names / requested_names.
+of a list item that is not a string in split_names / requested_names. Todo 501 covers the Robot task
+wrappers reorder_app_launcher and robot_e2e (lists, blank values and booleans in their options).
 """
 import re
 import sys
@@ -1533,6 +1534,99 @@ for value, needle in ((0, "rank must be a positive integer"), ("0", "rank must b
     err, queries, logged = res_run({"rank": value})
     check(f"reconfigure_expression_set: rank {value!r} refused by name before any query (0 became 1, 'abc' a ValueError)",
           err is not None and needle in err and queries == [], repr((err, queries)))
+
+print("todo 501: the Robot wrappers reorder_app_launcher and robot_e2e read options through the helpers")
+_reorder = load("rlm_reorder_app_launcher")
+_e2e = load("rlm_robot_e2e")
+APPS = [{"Label": "Billing", "ApplicationId": "A_BILL"}, {"Label": "Sales", "ApplicationId": "A_SALES"},
+        {"Label": "Revenue Cloud", "ApplicationId": "A_RC"}]
+
+
+class _AppsResponse(FakeResponse):
+    def json(self):
+        return {"records": [dict(r) for r in APPS]}
+
+
+def robot_run(module, cls, options):
+    """cls._run_task with the REST query and the Robot subprocess stubbed; return (error, robot argv, output dir made?)."""
+    root = Path(tempfile.mkdtemp())
+    (root / "s.robot").write_text("")
+    calls = []
+    t = new_task(module.__name__.split(".")[-1], cls)
+    t.project_config = types.SimpleNamespace(project__package__api_version="68.0", repo_root=str(root),
+                                             project__custom={})
+    t.options = {"suite": "s.robot", "outputdir": "out", **options}
+
+    def run(cmd, *a, **k):
+        calls.append(list(cmd))
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    with mock.patch.object(module, "check_urllib3_for_robot", lambda **k: None), \
+            mock.patch.object(module.subprocess, "run", run), \
+            mock.patch("requests.get", lambda *a, **k: _AppsResponse()):
+        try:
+            t._run_task()
+            err = None
+        except Exception as exc:
+            err = str(exc)
+    return err, (calls[0] if calls else None), (root / "out").exists()
+
+
+def robot_var(argv, name):
+    found = [v.split(":", 1)[1] for k, v in zip(argv, argv[1:]) if k == "--variable" and v.startswith(name + ":")]
+    return found[0] if found else None
+
+
+def robot_tags(argv, flag):
+    return [v for k, v in zip(argv, argv[1:]) if k == flag]
+
+
+# priority_app_labels: a list works (it raised "'list' object has no attribute 'split'"), and unset,
+# blank or whitespace-only falls back to the default order (whitespace gave no priority apps at all).
+DEFAULT_ORDER = "A_RC,A_BILL,A_SALES"
+for value, want in ((None, DEFAULT_ORDER), ("", DEFAULT_ORDER), ("   ", DEFAULT_ORDER), ([], DEFAULT_ORDER),
+                    ("Sales, Billing", "A_SALES,A_BILL,A_RC"), (["Sales", "Billing"], "A_SALES,A_BILL,A_RC"),
+                    (["Sales, Billing", "Sales"], "A_SALES,A_BILL,A_RC")):
+    err, argv, _ = robot_run(_reorder, "ReorderAppLauncher", {"priority_app_labels": value})
+    check(f"reorder_app_launcher: priority_app_labels {value!r} orders {want}",
+          err is None and argv and robot_var(argv, "ORDERED_APP_IDS") == want, repr((err, argv)))
+for value, needle in ((5, "priority_app_labels must be a comma-separated string"),
+                      (["Sales", None], "priority_app_labels items must be names")):
+    err, argv, made = robot_run(_reorder, "ReorderAppLauncher", {"priority_app_labels": value})
+    check(f"reorder_app_launcher: priority_app_labels {value!r} refused by name before Robot or the output dir",
+          err is not None and needle in err and argv is None and not made, repr((err, argv, made)))
+err, argv, _ = robot_run(_reorder, "ReorderAppLauncher", {"suite": ["s.robot"]})
+check("reorder_app_launcher: a list-valued suite is refused by name",
+      err is not None and "suite must be a single value" in err and argv is None, repr(err))
+err, argv, _ = robot_run(_reorder, "ReorderAppLauncher", {"suite": "  "})
+check("reorder_app_launcher: a whitespace suite falls back to the default suite path",
+      err is not None and _reorder.DEFAULT_SUITE in err, repr(err))
+
+# robot_e2e: headed and pause_for_recording take CumulusCI's boolean words (only "true" counted before).
+for value, want in ((None, False), ("", False), ("true", True), ("True", True), (" yes ", True), ("on", True),
+                    (True, True), (1, True), ("false", False), ("no", False), ("0", False), (False, False)):
+    err, argv, _ = robot_run(_e2e, "RunE2ETests", {"headed": value})
+    check(f"robot_e2e: headed {value!r} sets HEADED: {want}",
+          err is None and argv and (robot_var(argv, "HEADED") == "true") is want, repr((err, argv)))
+for headed, pause, want in (("yes", "yes", True), (True, "True", True), ("no", "yes", False), ("yes", "off", False)):
+    err, argv, _ = robot_run(_e2e, "RunE2ETests", {"headed": headed, "pause_for_recording": pause})
+    check(f"robot_e2e: headed {headed!r} + pause_for_recording {pause!r} sets PAUSE_FOR_RECORDING: {want}",
+          err is None and argv and (robot_var(argv, "PAUSE_FOR_RECORDING") == "true") is want, repr((err, argv)))
+for option, value, needle in (("headed", "maybe", "headed must be true or false"),
+                              ("headed", ["true"], "headed must be a single value"),
+                              ("pause_for_recording", "2", "pause_for_recording must be true or false"),
+                              ("include_tags", 5, "include_tags must be a comma-separated string"),
+                              ("exclude_tags", [None], "exclude_tags items must be names"),
+                              ("outputdir", ["out"], "outputdir must be a single value")):
+    err, argv, made = robot_run(_e2e, "RunE2ETests", {option: value})
+    check(f"robot_e2e: {option} {value!r} refused by name before Robot or the output dir",
+          err is not None and needle in err and argv is None and not made, repr((err, argv, made)))
+# include_tags / exclude_tags: a list works (it raised "'list' object has no attribute 'split'").
+for value, want in ((None, []), ("  ", []), ([], []), ("contract", ["contract"]), (" a , b ", ["a", "b"]),
+                    (["a", "b,c"], ["a", "b", "c"])):
+    err, argv, _ = robot_run(_e2e, "RunE2ETests", {"include_tags": value, "exclude_tags": value})
+    check(f"robot_e2e: include_tags / exclude_tags {value!r} pass --include / --exclude {want}",
+          err is None and argv and robot_tags(argv, "--include") == want and robot_tags(argv, "--exclude") == want,
+          repr((err, argv)))
 
 print()
 if FAILURES:
