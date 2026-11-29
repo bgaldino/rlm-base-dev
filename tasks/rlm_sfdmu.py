@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from abc import abstractmethod
 from typing import Dict, Any, List, Optional
 
@@ -1100,35 +1101,50 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         # orgs block where SFDMU needs it.
         return sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
 
+    # A count query that fails (a timeout, a dropped connection) is retried; one that still fails
+    # leaves the object out of the result, never counted as 0 (todo 554).
+    COUNT_QUERY_ATTEMPTS = 3
+    COUNT_RETRY_DELAY_SECONDS = 5
+
     def _get_record_counts(self, sobjects: list) -> Dict[str, int]:
         org_alias = self._get_org_for_cli()
         counts = {}
         for sobject in sobjects:
             require_identifier(sobject, "sobject", CommandException)
-            try:
-                result = subprocess.run(
-                    ["sf", "data", "query", "-q", f"SELECT COUNT(Id) cnt FROM {sobject}", "-o", org_alias, "--json"],
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                    cwd=self.options.get("dir"),
-                )
-            except subprocess.TimeoutExpired:
-                self.logger.warning(f"Timeout querying {sobject}, skipping")
-                continue
-            if result.returncode != 0:
-                self.logger.warning(f"Query {sobject} failed: {sf_error_detail(result)}, skipping")
-                continue
-            try:
-                out = json.loads(result.stdout)
-                records = out.get("result", {}).get("records") or []
-                if records and "cnt" in records[0]:
-                    counts[sobject] = int(records[0]["cnt"])
-                else:
-                    counts[sobject] = 0
-            except (json.JSONDecodeError, KeyError, IndexError):
-                self.logger.warning(f"Could not parse count for {sobject}, skipping")
+            for attempt in range(1, self.COUNT_QUERY_ATTEMPTS + 1):
+                count, problem = self._count_once(sobject, org_alias)
+                if problem is None:
+                    counts[sobject] = count
+                    break
+                self.logger.warning(
+                    f"Count query for {sobject} failed (attempt {attempt} of {self.COUNT_QUERY_ATTEMPTS}): {problem}")
+                if attempt < self.COUNT_QUERY_ATTEMPTS:
+                    time.sleep(self.COUNT_RETRY_DELAY_SECONDS)
         return counts
+
+    def _count_once(self, sobject: str, org_alias: str):
+        """(count, None) on success, (None, why) on a failed or unreadable query."""
+        try:
+            result = subprocess.run(
+                ["sf", "data", "query", "-q", f"SELECT COUNT(Id) cnt FROM {sobject}", "-o", org_alias, "--json"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                cwd=self.options.get("dir"),
+            )
+        except subprocess.TimeoutExpired:
+            return None, "timed out"
+        if result.returncode != 0:
+            return None, sf_error_detail(result)
+        try:
+            out = json.loads(result.stdout)
+            records = out.get("result", {}).get("records") or []
+            if not records or "cnt" not in records[0]:
+                # A COUNT() query always returns one row, so a reply without one is unreadable, not 0.
+                return None, "no count in the reply"
+            return int(records[0]["cnt"]), None
+        except (json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+            return None, "could not parse the count"
 
     def _run_load_once(self, plan_dir: Optional[str] = None, strict: bool = True) -> None:
         plan_dir = plan_dir or self.options.get("pathtoexportjson", "datasets/sfdmu/")
@@ -1397,20 +1413,34 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
             self._run_load_once()
             self._run_post_load_apex_if_configured()
         counts_after_second = self._get_record_counts(sobjects)
-        failures = []
+        failures, unavailable = self._compare_counts(sobjects, counts_after_first, counts_after_second)
+        if failures or unavailable:
+            self.logger.error("Idempotency check failed:")
+            for msg in failures + unavailable:
+                self.logger.error(f"  {msg}")
+            if failures:
+                raise CommandException(
+                    "Re-run added records. Ensure composite-key objects have a $$ column in the CSV (SFDMU v5).")
+            raise CommandException(
+                "A record count could not be read, so idempotency was not checked for: "
+                + ", ".join(m.split(":", 1)[0] for m in unavailable) + ". Rerun the test.")
+        self.logger.info("Idempotency check passed: no record count increase on second run.")
+
+    def _compare_counts(self, sobjects: list, first: Dict[str, int], second: Dict[str, int]):
+        """(increases, unavailable) messages. A count that could not be read is unavailable, never 0:
+        reading it as 0 reported a false increase, or hid a real one (todo 554)."""
+        failures, unavailable = [], []
         for sobject in sobjects:
-            c1 = counts_after_first.get(sobject, 0)
-            c2 = counts_after_second.get(sobject, 0)
-            if c2 > c1:
+            c1, c2 = first.get(sobject), second.get(sobject)
+            if c1 is None or c2 is None:
+                which = "both loads" if c1 is None and c2 is None else (
+                    "the first load" if c1 is None else "the second load")
+                unavailable.append(f"{sobject}: count unavailable after {which} (the count query failed)")
+            elif c2 > c1:
                 failures.append(f"{sobject}: count increased from {c1} to {c2} (not idempotent)")
             else:
                 self.logger.info(f"  {sobject}: {c1} -> {c2} (ok)")
-        if failures:
-            self.logger.error("Idempotency check failed:")
-            for msg in failures:
-                self.logger.error(f"  {msg}")
-            raise CommandException("Re-run added records. Ensure composite-key objects have a $$ column in the CSV (SFDMU v5).")
-        self.logger.info("Idempotency check passed: no record count increase on second run.")
+        return failures, unavailable
 
 
 class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):

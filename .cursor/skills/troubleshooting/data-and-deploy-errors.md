@@ -39,6 +39,11 @@ on the first load, at least as many times, such as qb-pcm's ProrationPolicy dupl
 every load; that row never inserts, so it can't hide a missed match. A rejected update
 can't create a record, so a known update rejection is tolerated on both loads.)
 
+A count query that fails is retried twice. If an object's count still can't be read after a load,
+the test fails with "count unavailable" and names the object, rather than reading the count as 0.
+That is a query problem, such as a dropped connection or an org the `sf` CLI isn't authorised for,
+not a duplicate: fix the connection and rerun the test.
+
 **Cause:** Missing or mismatched `$$` composite key column in the CSV. The
 second load inserts instead of matching.
 

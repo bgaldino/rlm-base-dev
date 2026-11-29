@@ -377,6 +377,7 @@ def check_more_sites():
         idem = sfdmu.TestSFDMUIdempotency.__new__(sfdmu.TestSFDMUIdempotency)
         idem.logger, idem.options = _Log(), {}
         idem._get_org_for_cli = lambda: "o"
+        idem.COUNT_RETRY_DELAY_SECONDS = 0
         idem._get_record_counts(["Account"])
         logged("rlm_sfdmu idempotency record count", idem.logger)
         extract = sfdmu.ExtractSFDMUData.__new__(sfdmu.ExtractSFDMUData)
