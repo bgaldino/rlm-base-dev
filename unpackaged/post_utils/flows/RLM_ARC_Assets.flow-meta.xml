@@ -1184,7 +1184,7 @@
             <assignToReference>errorMessage</assignToReference>
             <operator>Assign</operator>
             <value>
-                <stringValue>This renewal can&apos;t start on that date: the selected assets include usage-based products, and the only past start the platform accepts for them is the day after every selected asset&apos;s end date. Go back and choose that date.</stringValue>
+                <stringValue>This renewal can&apos;t start on that date: the selected assets include usage-based products, and the only past start the platform accepts for them is the day after every selected asset&apos;s end date.</stringValue>
             </value>
         </assignmentItems>
         <connector>
