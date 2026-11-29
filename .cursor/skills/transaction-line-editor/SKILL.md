@@ -188,7 +188,7 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
    after Move Items and Save, the root and all its children landed in the chosen group, and the source group was left
    empty [Measured: 2026-11-29, 264, fresh scratch]. A bundle therefore moves as a whole, from its root [inferred].
    Selecting children and bulk editing them in the STLE was measured earlier: an Adjustment Type edit went to every selected child [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] (see `runtime-behavior.md` section 2).
-   The legacy TLE behaved the same: a ticked child line got "Child lines cannot be selected when moving lines.", and a ticked root moved with all its children after Move Items and Save. Its Move Items to Group picker listed only the groups, with no Root option [Measured: 2026-11-29, 264, fresh scratch].
+   The legacy TLE behaved the same: a ticked child line got "Child lines cannot be selected when moving lines.", and a ticked root moved with all its children after Move Items and Save. Its Move Items to Group picker listed only the groups [Measured: 2026-11-29, 264, fresh scratch].
 5. How filters and Group By treat bundle child lines.
    Measured: the STLE column search (Expand Search, Equals) on a bundle child's product name returned the whole bundle in its
    group: the root and every child, the non-matching children included. The same search on a top-level line's name
@@ -204,7 +204,7 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
    264, fresh scratch]. Through the Place API the group value is therefore a default copied at line creation, not a discount the pricing
    procedure applies [inferred].
    The earlier API check (3899 to 3509.1 on a non-bundle line [Measured: 2026-11-28, 264, scratch org built from main], [`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md)) did not record whether the group carried the discount at line creation or got it by a later PATCH; the 2026-11-29 results suggest the former [inferred].
-   An STLE edit does copy it to existing lines. With `QuoteLineItem.QuoteLineGroup.Discount[QuoteLineGroup]` added to Display Columns and to `adjustmentTypeFields` on a test page, a group row's Adjustment Type cell offered one type, Discount. Entering 10 on a group holding a bundle and a non-bundle line put 10% on every line of that group at once (root, children and the non-bundle line, Instant Pricing on), and Save stored `Discount` 10 on the group and on each of those lines, priced 10% off; the other group's line was unchanged [Measured: 2026-11-29, 264, fresh scratch].
+   An STLE edit does copy it to existing lines. With `QuoteLineItem.QuoteLineGroup.Discount[QuoteLineGroup]` added to Display Columns and to `adjustmentTypeFields` on a test page, a group row's Adjustment Type cell offered one type, Discount. Entering 10 on a group holding a bundle and a non-bundle line put 10% on every line of that group at once (root, children and the non-bundle line, with Instant Pricing on; off was not measured), and Save stored `Discount` 10 on the group and on each of those lines, priced 10% off; the other group's line was unchanged [Measured: 2026-11-29, 264, fresh scratch].
 
 ## Examples
 
