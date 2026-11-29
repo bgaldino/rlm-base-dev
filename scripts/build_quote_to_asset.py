@@ -81,8 +81,12 @@ that already exists on the account (via ``BindingInstanceTargetId``), e.g.::
 
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 
-Prerequisite
-------------
+Prerequisites
+-------------
+Every product is keyed on ``Product2.StockKeepingUnit``, so set it on any product you use.
+``--sku`` and ``--with-sku`` resolve the product by SKU; ``--anchor-sku`` and
+``--link-commitment`` match the account's existing asset by its product's SKU.
+
 Each target account must be reset first (no existing asset for the SKU) — the
 asset is matched on account + product because ``Asset`` carries no lookup back
 to the Order or Quote it came from. This is now **enforced**: a preflight check
@@ -1106,7 +1110,7 @@ def main():
     ap.add_argument("--org", required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", default=DEFAULT_ACCOUNTS,
                     help=f"comma-separated account names (default: {DEFAULT_ACCOUNTS})")
-    ap.add_argument("--sku", default=DEFAULT_SKU, help=f"product SKU (default: {DEFAULT_SKU})")
+    ap.add_argument("--sku", default=DEFAULT_SKU, help=f"product StockKeepingUnit; a product without one can't be used (default: {DEFAULT_SKU})")
     ap.add_argument("--start", default=DEFAULT_START,
                     help=f"backdated start, YYYY-MM-DD (default: {DEFAULT_START})")
     ap.add_argument("--end", default=DEFAULT_END,

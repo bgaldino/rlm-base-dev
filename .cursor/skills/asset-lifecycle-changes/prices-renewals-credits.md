@@ -79,6 +79,34 @@
       negotiated), the per-lot path follows the pricing source [Platform behaviour, traced
       in part].
     - Read detail rows, or coalesce them, in anything that reports line prices.
+
+## Price book and entry price on an amendment
+
+Help says an amended or renewed asset keeps its price book and currency [Help:
+`ind.qocal_asset_lifecycle_considerations`]. Measured on one asset:
+
+- **The amend action takes a dateTime start and no price book.** The Connect amend request
+  (`/connect/revenue-management/assets/actions/amend`) was sent with the asset, a quantity change and
+  `amendmentStartDate` as a full dateTime (for example `2026-08-01T00:00:00.000Z`). It created the quote and its line
+  in one step, the line carrying the asset's Standard price book entry. A price book field in the request was
+  refused with `JSON_PARSER_ERROR` (unrecognized field) [Measured: 2026-11-26, 264 scratch org].
+- **The quote's price book can't change once it has lines.** A PATCH of `Quote.Pricebook2Id` to another active
+  book was refused with `INVALID_FIELD_FOR_INSERT_UPDATE`, "You cannot modify the quote price book on quotes
+  which have quote line items". A PATCH of an existing line's
+  `QuoteLineItem.PricebookEntryId` returned `INVALID_FIELD_FOR_INSERT_UPDATE` (not writable). A Place Sales
+  Transaction PATCH of either was rejected too, with "id header missing" and "No quote found in the record list",
+  which may reflect the request's shape rather than a lock. When the amend
+  action creates the quote, the lines arrive with it, so the book can't be set first [Measured: 2026-11-26, 264
+  scratch org]. Amending into an existing quote on another book (`amendRecordId`, see
+  [cancel-swap-and-linking.md](cancel-swap-and-linking.md); the Connect amend's `outputRecordId`, see
+  `transaction-line-editor` → page-configuration.md) wasn't tried.
+- **An entry price change moved the list price only, on the asset measured.** Raising the entry's price from 1000
+  to 1200 moved the amendment line's `ListPrice` to 1200 after a forced reprice, but `UnitPrice` and
+  `NetUnitPrice` stayed 1000 [Measured: 2026-11-26, 264 scratch org, one asset]. That asset's `PricingSource`
+  wasn't recorded, and it decides which price an amendment line takes (`LastTransaction` keeps the last net
+  price; see [change-policy-mapping.md](change-policy-mapping.md)), so don't generalise this to every asset. A price adjustment
+  schedule, contract price or price revision as the way to reprice an amendment line wasn't measured.
+
 ## Rule 5: one-time lines have no term to renew; Term Defined bundles renew in place
 
 5. **One-time lines have no term to renew; Term Defined bundles renew in place.**

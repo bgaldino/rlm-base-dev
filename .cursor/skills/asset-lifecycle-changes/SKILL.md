@@ -65,7 +65,10 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
 4. **Know where the price lands.** On a renewal, cancellation or negative amendment the unit price moves to
    `QuoteLineDetail` / `OrderItemDetail` rows and the parent `UnitPrice` is null; a positive API amendment keeps it on
    the parent, a positive UI amendment moves it. A reduction draws from earlier lots last in, first out; a renewal
-   prices each lot on its own row. Read detail rows (or `GrandTotal`), not a line-level roll-up. Detail:
+   prices each lot on its own row. Read detail rows (or `GrandTotal`), not a line-level roll-up. An amendment
+   quote keeps the asset's price book [Help: ind.qocal_asset_lifecycle_considerations]. On the one asset measured, a price book entry change moved the amendment
+   line's list price but not its unit or net price [Measured: 2026-11-26, 264 scratch org]; the asset's
+   `PricingSource` decides which price a line takes ([change-policy-mapping.md](change-policy-mapping.md)). Detail:
    [prices-renewals-credits.md](prices-renewals-credits.md).
 5. **One-time lines have no term to renew; Term Defined bundles renew in place** (same assets extended, "Change /
    Renewals"); evergreen components come back as No Change at quantity 0, and uplift them with a price amendment dated
@@ -128,7 +131,7 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
 - [verification.md](verification.md): read when testing a change. It has the end-to-end
   test, the queries, the measured results, and what's still open.
 - [amendments-and-attributes.md](amendments-and-attributes.md): read before an amendment of a configured bundle: attribute and answer resets, bundle components, Force and Skip, constraint behaviour, linking a child's `AssetActionSource` row to its parent's (Quick Rules 2, 3, 7).
-- [prices-renewals-credits.md](prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model (Quick Rules 4, 5, 6).
+- [prices-renewals-credits.md](prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model (Quick Rules 4, 5, 6); also the amend request's start date and price book, and why the price book can't change once the amendment quote has lines.
 - [cancel-swap-and-linking.md](cancel-swap-and-linking.md): read for Term Defined cancellation, evergreen quote vs invoice credit, swaps and their refusals, and linking renewals and amendments to Opportunities, open quotes and contracts; and Managed Asset Viewer filters.
 
 ## Examples

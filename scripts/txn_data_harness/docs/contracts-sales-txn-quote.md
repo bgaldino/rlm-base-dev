@@ -120,8 +120,11 @@ default-configured bundle on your pricebook):
 
 - Only **default-configured** bundles are exercised. Bundles with mandatory slots
   requiring user choice (no default, or required attributes with no default
-  value) are expected to fail at PST place — the harness has no way to express
-  those choices.
+  value) are expected to fail at PST place — a scenario YAML has no way to express
+  those choices. From Python, `bundle_links` (below) places chosen children in
+  place of the defaults; a slot with no default child wasn't tried. `bundle_links` chooses child products only;
+  it sets no attribute values, so a required attribute with no default is still
+  unsupported.
 - The YAML's `quantity:` / `discount_percent:` apply to the **root** line only.
   Child quantities and prices come from the bundle definition.
 - One BillingSchedule is created per child component slot at activation, **not**
@@ -134,6 +137,37 @@ default-configured bundle on your pricebook):
   invoice-correlation poll **must** scan across all schedules in the generate
   call — picking any single id (e.g. `[0]`) risks polling the one that never
   yields a row. See *Invoice correlation* below.
+
+#### Bundles with a saved composition — `bundle_links` (✅ VERIFIED LIVE, 264, 2026-11-30)
+
+To place a bundle exactly as composed (chosen children, not the defaults), send
+one line per root and per child plus one `QuoteLineRelationship` per pair, with
+`pricingPref: "System"` and `configurationPref: {"configurationMethod": "Skip"}`.
+`resolve_bundle_links(client, lines)` reads the root's `ProductRelatedComponent`
+rows (`lines[0]` is the root, every later line a child);
+`place_sales_transaction(..., bundle_links=links)` adds the relationships and the
+Skip preference.
+
+| Relationship field | Value |
+|--------------------|-------|
+| `MainQuoteLineId` / `AssociatedQuoteLineId` | `@{refQuoteLine<parent>.id}` / `@{refQuoteLine<child>.id}` |
+| `ProductRelatedComponentId`, `ProductRelationshipTypeId` | From the root's `ProductRelatedComponent` row for that child |
+| `AssociatedQuoteLinePricing` | Required: a relationship without it was refused with `REQUIRED_FIELD_MISSING` [Measured: 2026-11-30, 264 scratch org]. `IncludedInBundlePrice` when the component's `DoesBundlePriceIncludeChild` is true, else `NotIncludedInBundlePrice` |
+
+Live checks (fresh default 264 scratch build, `Infinitech`, 2026-11-30), each with
+two **non-default** children chosen in place of the bundle's defaults:
+
+| Root | Chosen children | `AssociatedQuoteLinePricing` | Result |
+|------|-----------------|------------------------------|--------|
+| `QB-BDL-STND` (One-Time, 0) | `QB-SUPP-1005` (Term Annual, 30,000), `QB-TRN-FUND` (One-Time, 6,500) | `NotIncludedInBundlePrice` (both) | 3 lines, 2 relationships, `CompletedWithPricing`, `GrandTotal` 36,500 |
+| `QB-BDL-R750` (One-Time, 3,899) | `QB-HD 4TB` (799), `QB-MEM 16GB` (599), both One-Time | `IncludedInBundlePrice` (both) | 3 lines, 2 relationships, `CompletedWithPricing`, `GrandTotal` 3,899: the children kept their unit price with `NetUnitPrice` 0, and the root carried the price |
+
+Each quote held exactly the chosen lines: no default child (`QB-SUPP-1000`,
+`QB-TRN-ESSNTLS`; `QB-HD 1TB`, `QB-MEM 8GB` and the other R750 defaults) was
+added. The Term Annual child needs `BillingFrequency`: Annual worked, a line
+without one was refused, and Monthly was refused because the org has no billing
+treatment for it. Each refused call still committed an empty Quote header, as
+above: delete those too [Measured: 2026-11-30, 264 scratch org].
 
 #### Selling models — line date rules (✅ VERIFIED LIVE)
 
