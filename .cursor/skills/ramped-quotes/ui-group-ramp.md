@@ -50,19 +50,24 @@ These runs changed steps 1, 3 and 4 below and added
      `CanRamp` false (a shipped one and one created by REST) were ramp-stamped in every segment, like a `CanRamp` true
      one [Measured: 2026-11-29, 264, fresh scratch], as in the 2026-11-05/06 run on another 264 org. A standalone
      one-time product landed in every segment unstamped (2026-11-05/06).
-   - **A bundle's stamping follows its component rows** [Measured: 2026-11-29, 264, fresh scratch, one org]. Every
-     bundle landed in every segment, but:
-     - stamped, root and every child: a Term Annual root with a One-Time child whose quantity is editable (Quantity
-       Scale Method blank), with or without a Term child; a Term root whose only child is a Term child with a
-       non-editable quantity (stored Proportional); and `QB-COMPLETE`, which a constraint model references, its
-       One-Time default child included;
+   - **A One-Time child with a non-editable quantity left a Term-root bundle unstamped.** Every bundle landed in
+     every segment, but [Measured: 2026-11-29, 264, fresh scratch, one org]:
+     - stamped, root and every child: a Term Annual root with a Term and a One-Time child, both with editable
+       quantities (Quantity Scale Method blank); a Term root whose only child is a Term child with a non-editable
+       quantity (stored Proportional); and `QB-COMPLETE`, which a constraint model references, its One-Time default
+       child (editable) included;
      - no line stamped: the same Term root with its One-Time child's quantity not editable (stored Proportional),
-       whether or not the bundle price includes the child; One-Time and Evergreen roots.
+       whether or not the bundle price includes the child, and a Term root whose only child is that One-Time child.
+       One-Time and Evergreen roots were unstamped too, but every child of theirs was non-editable, so whether the
+       root's own selling model matters is not separated.
 
      A REST insert stores Proportional whenever the quantity is not editable, so whether the scale method or the
-     fixed quantity decides was not separable. The 2026-11-05/06 bundles that stamped had a blank scale method; the
-     unstamped Term roots measured earlier on 2026-11-29 each had a One-Time or Evergreen child with Constant or
-     Proportional, which accounts for the earlier conflict, not `CanRamp` [inferred].
+     fixed quantity decides was not separable. That an Evergreen child behaves like a One-Time child, and that a
+     non-term root alone leaves a bundle unstamped, are inferred [inferred]. [Open: build a One-Time root and an
+     Evergreen root with editable children, and Term roots with only a non-editable and only an editable Evergreen
+     child, and read the ramp identifiers] The 2026-11-05/06 bundles that stamped had a blank scale method; each
+     Term-root shape that stayed unstamped earlier on 2026-11-29 had a One-Time or Evergreen child with Constant or
+     Proportional, which fits the earlier conflict better than `CanRamp` does [inferred].
    - Bundles with a one-time child, added through Browse Catalogs (measured 2026-11-05/06 on the same org): adds failed with `UNKNOWN_EXCEPTION` until `IsDefault`
      was set true on the `ProductSellingModelOption` rows of the bundle and its children (which row matters wasn't
      isolated). Unticking an optional child in segment 2 or 3's configurator removed it from that segment and later ones
