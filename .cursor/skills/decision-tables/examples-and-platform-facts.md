@@ -14,6 +14,8 @@ Companion to [SKILL.md](SKILL.md).
 | `SourceConditionLogic` is a non-filterable textarea | Cannot be used in a `WHERE`; read it and inspect. It is populated on every table with criteria (the platform writes `"1"`, `"1 AND 2"`), so "not blank" does **not** mean custom logic. |
 | `DecisionTableDataset` / `DecisionTableRecordset` reject aggregates and partial filters | A table's **own** row count is not queryable. Only source counts exist — and those are `USER_MODE`, so a **zero** source count means "nothing *you* can see", never "nothing". |
 | `CalculationMatrix.DecisionMatrixType` joins `Name` ↔ `SetupName` | The only way to tell a Decision Table from a Decision Matrix. |
+| A CSV-upload table is stored as versioned, whatever `IsVersioned` was sent | A create with `IsVersioned` false was overridden to true; activation and refresh then need a `versionNumber` (see `lifecycle-and-refresh.md` -> *CSV Based tables*) [Measured: 2026-11-29, 264, fresh scratch]. |
+| A CSV-upload table answers No Match to the BRE lookup API and returns no rows to a Price Adjustment Matrix step | Version Active, refresh Completed, rows listed by the data endpoint, every column type combination: still No Match, while SObject-sourced tables answered Single Match. For a pricing matrix use an SObject-sourced table (`../pricing-procedures/elements/commitment-term-discount.md` -> Route (a)). Whether a CSV table fails the same way for other pricing elements was not tested [Measured: 2026-11-29, 264, fresh scratch]. |
 | A Trialforce spin inherits the template's `LastSyncDate` | A sync predating `Organization.CreatedDate` proves the table was never built in this org. |
 
 ## Examples

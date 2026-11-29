@@ -60,6 +60,12 @@ SObject — they are loaded from an uploaded CSV and read back through Connect
 sub-resources. `sourceObject` is the literal string `"CSV"` (there is no backing
 object), but it is still **required** on create like every other source type.
 
+> **Pricing lookups:** a CSV table did not match at runtime on 264. The BRE decision-table lookup API
+> answered No Match for every CSV table tried, and a Price Adjustment Matrix step over one returned no
+> adjustments, with no error. SObject-sourced tables answered Single Match. The platform also stored each CSV table
+> as versioned [Measured: 2026-11-29, 264, fresh scratch]. Build a table that a pricing element reads on an
+> SObject; see `examples-and-platform-facts.md`.
+
 **Write — the two-phase upload** (`upload_decision_table_data.py`):
 
 1. Insert a `ContentVersion` holding the CSV as base64 — its first row must be

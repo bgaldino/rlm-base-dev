@@ -136,6 +136,7 @@ Procedure with Propagation on: a copy of the default procedure with `IsPropagati
 - The table's merged `Discount` column was not mapped to a pricing tag, so net prices were unchanged and nothing follows about whether propagation duplicates the default's group discount. [Measured: 2026-11-28, 264, scratch org built from main]
 - With `ignoreChangeSet` true the error path does not apply. A quote reprice logged a `PricingPropagation` step, and a headless request did not. [Measured: 2026-11-28, 264, scratch org built from main]
 - One way to switch the Revenue Settings pricing procedure is `cci task run configure_revenue_settings -o pricing_procedure "<copy's label>"`; the suite matches the label exactly. [Repo: tasks/rlm_configure_revenue_settings.py] [Repo: robot/rlm-base/tests/setup/configure_revenue_settings.robot]
+- One `configure_revenue_settings` run failed (`ElementClickInterceptedException`, a spinner over the combobox); right after it, Place refused every quote with "We couldn't find the default pricing procedure." A rerun fixed it. So a failed run can leave the setting unresolvable: rerun it before testing anything [Measured: 2026-11-29, 264, fresh scratch].
 
 ## Open questions
 

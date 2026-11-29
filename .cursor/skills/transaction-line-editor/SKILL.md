@@ -161,21 +161,44 @@ patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` add
 
 ## Open items (UI checks)
 
-Each check below runs in the quote UI.
+Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and now carry a measurement; item 1 cannot run on a repo build, and the legacy TLE halves stay open.
 
 1. The run-time action cap (10 actions, 10 slots or 10 groups): the App Builder UI, stored names and
-   header adjustment name are measured in `page-configuration.md` section 4. Import Lines appears only with Import Quote Line Items on in Revenue Settings [Help: ind.qocal_set_up_quote_line_item_import]. A repo build can show at most 10 applicable actions (8 measured, plus Estimate Taxes and Import Lines), so it cannot reach the cap [inferred]. [Open: on an org where Generate Clauses or the insurance Reprice All also applies, turn on every applicable action, set each group's count to its action count, open group-edit mode and count the rendered buttons, Expand All and Collapse All excluded; more than 10 means no cap at 10]
-2. Whether Reprice All validates configuration on 264. Help says it skips configuration, and its request shape
-   is Force pricing with configuration skipped [Platform behaviour, traced]; the success toast read "The prices
-   were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. [Open: place a quote with a bundle by API with rules off, using a constraint rule that emits a message so the bundle is saved violating it; read the line messages, quantities and `ValidationResult`; make an outside edit first (an API line Description edit sets the stale flag), click Reprice All, and read the same again; the control is a second identical quote refreshed with the banner's Refresh link]
-3. How renewal and cancellation lines display in the STLE (quantities, price columns, detail rows);
-   only amendment lines were measured. [Open: open a renewal quote and a cancellation quote built from an asset in the STLE and read the quantity, price and detail columns]
-4. Whether bundle child lines can be moved with **Move Selected Items**, and whether the legacy TLE lets them be selected (needs a TLE page, as in item 5). In the STLE, selecting children and bulk editing them is measured: an Adjustment Type edit went to every selected child [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] (see `runtime-behavior.md` section 2). [Open: select bundle child lines and use Move Selected Items (and select them in a TLE page), then read where they land]
-5. Needs a legacy TLE page (neither repo page has one; build one in App Builder on a scratch org). How **Group By** (TLE) places bundle child lines, which columns count as groupable, and whether
-   the STLE's predefined and advanced filters include child lines
-   (`ind.qocal_filter_line_items_with_standard_and_advanced_filters` doesn't say). [Open: group a bundle quote by each offered column in the TLE, and filter the STLE by a child-only value, then read where the child lines land]
-6. Whether a discount entered on a group row reaches bundle child lines in that group. A group Discount of 10 set through the API reached non-bundle lines (3899 to 3509.1) [Measured: 2026-11-28, 264, scratch org built from main] ([`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md)); bundle children were not measured, and the group-ramp articles settle only ramp segments (`ind.qocal_ramp_schedule_with_trial_and_proration_segments`). [Open: on a scratch org, set the group Discount by API on a group holding a bundle and a non-bundle line (the control), reprice, and read the children against the control; to enter it in the UI the page needs a group field in `adjustmentTypeFields` (patch op `add_sales_txn_line_editor_field`; the repo names no group discount field, so check the field list on the org)]
-
+   header adjustment name are measured in `page-configuration.md` section 4. Import Lines appears only with Import Quote Line Items on in Revenue Settings [Help: ind.qocal_set_up_quote_line_item_import]. A repo build can show at most 10 applicable actions (8 measured, plus Estimate Taxes and Import Lines), so it cannot reach the cap [inferred]. Not runnable on a repo build: no repo build renders Generate Clauses or the insurance Reprice All, so the check needs an org where either applies [Measured: 2026-11-29, 264, fresh scratch; the build's header showed the same applicable set]. [Open: on such an org, turn on every applicable action, set each group's count to its action count, open group-edit mode and count the rendered buttons, Expand All and Collapse All excluded; more than 10 means no cap at 10]
+2. Whether Reprice All validates configuration on 264: it does not. Measured on a bundle saved with rules off in violation of a constraint rule, then made stale by an API line
+   edit: Reprice All repriced the lines, cleared the banner and `ValidationResult`, and showed the same toast,
+   "The prices were refreshed and the configuration was validated.", but ran no rules: no line message and no error
+   log. The banner's Refresh link on an identical quote showed the same toast and did run the rules: the root line
+   got the rule's message (warning marker, "Your attention, please.") and an error-log row was written ("Invalid
+   Configuration. Please see Configurator ErrorMessage for details."). Neither changed quantities or attributes
+   [Measured: 2026-11-29, 264, fresh scratch]. So Reprice All does not validate configuration despite its toast;
+   use the banner's Refresh (or the configurator) to validate. Its request shape is Force pricing with configuration skipped [Platform behaviour, traced].
+3. How renewal and cancellation lines display in the STLE. Measured on a renewal and a cancellation quote built from one-line Term Annual assets: each showed one line and no
+   detail rows (no expand control). The renewal line showed quantity 1, the renewal term's dates, the list price and
+   the net and total from its detail; Sales Price and Net Unit Price were blank, because the parent line's unit
+   prices are null and the price sits on `QuoteLineDetail`. The cancellation line showed quantity -1, the cancellation
+   date to the asset end, the list price, blank Sales and Net Unit Price, and the prorated credit as a negative Net
+   Total and Total. The renewal's summary showed the difference between list and the carried net price as a
+   Discount percentage [Measured: 2026-11-29, 264, fresh scratch]. Read unit prices for these quotes from
+   `QuoteLineDetail`, not from the grid's Net Unit Price column. Amendment lines were measured earlier (`runtime-behavior.md` section 7).
+4. Whether bundle child lines can be moved with **Move Selected Items**. In the STLE, Move Selected Items (in the overflow menu beside Ungroup on a grouped quote) refuses a selected bundle
+   child: "Child lines cannot be selected when moving lines." Selecting the bundle root opens "Move Items to Group";
+   after Move Items and Save, the root and all its children landed in the chosen group, and the source group was left
+   empty [Measured: 2026-11-29, 264, fresh scratch]. So a bundle moves as a whole, from its root. In the STLE, selecting children and bulk editing them is measured: an Adjustment Type edit went to every selected child [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] (see `runtime-behavior.md` section 2). The legacy TLE was
+   not tested [Open: on a TLE page (needs one, as in item 5), select bundle child lines and move them].
+5. The STLE filters on child lines are measured; Group By needs a legacy TLE page (neither repo page has one; build one in App Builder on a scratch org). The STLE column search (Expand Search, Equals) on a bundle child's product name returned the whole bundle in its
+   group: the root and every child, the non-matching children included. The same search on a top-level line's name
+   returned only that line [Measured: 2026-11-29, 264, fresh scratch]. So child lines are reachable by the column
+   filter, through their bundle, unlike Help's statement that filtering excludes child items. Advanced Filters were
+   not tried. [Open: on a legacy TLE page, group a bundle quote by each offered column and read where the child lines
+   land]
+6. Whether a discount entered on a group row reaches bundle child lines in that group. A group Discount reaches lines only when they are created into a group that already carries it: a group created
+   with Discount 10 in the same Place request as its lines copied 10 into every line's own Discount, bundle children
+   and root included, and each line priced 10% off like the non-bundle control. A later Place PATCH of the group's
+   Discount (Force or System pricing) saved on the group and changed no line, bundle or not [Measured: 2026-11-29,
+   264, fresh scratch]. So the group value is a default copied at line creation, not a discount the pricing
+   procedure applies. The earlier API check (3899 to 3509.1 on a non-bundle line [Measured: 2026-11-28, 264, scratch org built from main], [`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md)) did not record whether the group carried the discount at line creation or got it by a later PATCH [inferred: the 2026-11-29 results suggest the former]. Whether the STLE copies an edited group discount to existing lines was not checked [Open: add a
+   group discount field to `adjustmentTypeFields` (patch op `add_sales_txn_line_editor_field`; the repo names no group discount field, so check the field list on the org), edit it on a group holding a bundle in the STLE, save and read the children].
 ## Examples
 
 **Add a feature-gated custom column to the quote line editor.** The field

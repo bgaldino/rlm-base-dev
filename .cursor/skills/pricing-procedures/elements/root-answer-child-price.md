@@ -9,12 +9,12 @@
 > `RLM_PRM_DISTI_Pricing_Procedure` and `datasets/context_plans/PartnerAccount/contexts/partner_account.json`.
 > Route 1 was built and measured end to end on a fresh 264 ent-sb0 scratch org on 2026-11-11,
 > configuration rules on, and again on another on 2026-11-16 with more children, selling models
-> and answer values; routes 2 and 3 were not built.
+> and answer values. Routes 2 and 3 were built and measured on a fresh 264 scratch org on 2026-11-29.
 
 The need: a child line's price depends on an answer given on the bundle root. Example: a kit
 bundle asks for a ClimateZone on the root, and its Installation and Warranty child lines take a climate-zone
 uplift. The documented routes move the answer to a place a pricing element reads: onto the child
-line itself, or onto the header. Route 1 works live; routes 2 and 3 are [open](#open-questions).
+line itself, or onto the header. Routes 1, 2 and 3 work live (routes 2 and 3 with the answer on a header field; see [open questions](#open-questions)).
 
 ## Route 1: CML copies the answer to a child attribute, then Attribute-Based Price
 
@@ -138,12 +138,18 @@ it has no Help article and was never exercised
 
 ## Open questions
 
-- Routes 2 and 3 were not built. How the root answer reaches the header for them (a rep enters it
-  on the quote, or automation copies it from the root line) is also open; nothing in the 264
-  snapshot documents a copy. A formula reading a mapped header field already worked ([`commitment-term-discount.md`](commitment-term-discount.md)). [Open: on a disposable repo build, build route 2 and route 3 as an [overlay](commitment-term-discount.md#overlay-shape) on a clone of the default pricing procedure, point Revenue Settings at the clone (`cci task run configure_revenue_settings -o pricing_procedure "<label>"`, [`price-propagation.md`](price-propagation.md); note the old value to roll back), put the root answer on the header field, run Reprice All after a header-only change, and read only whether the child line's filter picks it up; the control is the same quote under the original procedure]
-- An uplift through a Price Adjustment Matrix: its Percentage is a discount too (a Percentage
-  above 100 may go negative, [`price-adjustment-matrix.md`](price-adjustment-matrix.md) → Rules
-  and limits), so an uplift needs a negative value or an Override; whether either is accepted
-  there was not checked. Attribute-Based Price accepts a negative
-  Percentage (route 1 above).
+- Routes 2 and 3 work on real quotes when the root answer is on a header field. Each was built as an overlay on
+  a clone of the default pricing procedure with Revenue Settings pointed at the clone: a Quote Text field mapped
+  into the sales transaction context as a `SalesTransaction` tag, a List Group filtered on the child's product and
+  the header tag (with an `IsNotNull` guard), then a Formula (route 2) or a Price Adjustment Matrix keyed on the
+  header tag and the product (route 3). After a header-only edit of the field, the lines did not reprice by
+  themselves; Reprice All repriced them, and only the filtered child took the uplift (another child and the root
+  were unchanged; a header value with no matching row, or a blank one, priced at list with no error). The same
+  quote under the default procedure priced at list. Route 3 needs an SObject-sourced decision table: a CSV table
+  returned no rows (see [`commitment-term-discount.md` -> Route (a)](commitment-term-discount.md#route-a-price-adjustment-matrix)).
+  [Measured: 2026-11-29, 264, fresh scratch] How the root answer reaches the header (a rep enters it, or
+  automation copies it from the root line) is still open; nothing in the 264 snapshot documents a copy.
+- An uplift through a Price Adjustment Matrix: a row of type Percentage with value -5 was accepted and applied as
+  x 1.05, the same convention as Attribute-Based Price [Measured: 2026-11-29, 264, fresh scratch]. An Override row
+  was not tried.
 - Whether any element reads the root line's attribute directly from a child line.

@@ -83,6 +83,11 @@ attempts, waiting 2, 4 and 6 seconds, whenever the error mentions
 activating. If you hit this manually, use Tooling API to update the version's
 Rank field first.
 
+### Place refuses every quote: "We couldn't find the default pricing procedure."
+
+**Cause:** a `configure_revenue_settings` run that failed part-way (`ElementClickInterceptedException`, a spinner over the combobox) left the Revenue Settings pricing procedure unresolvable [Measured: 2026-11-29, 264, fresh scratch].
+**Fix:** rerun the task, and confirm quotes place before testing anything else ([`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md)).
+
 ### Prices look plausible, but a procedure change did not take effect
 
 **Symptom:** quotes price without error and the numbers look reasonable, but a

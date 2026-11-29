@@ -209,6 +209,7 @@ child's quantity edit still saved in the line editor; see
 
 Other writes on a `ProductRelatedComponent` [Measured: 2026-11-16, 264, scratch]:
 - A PATCH of `QuantityScaleMethod` to null was accepted. Writing `None` on insert is rejected (above); a PATCH to `None` wasn't tried.
+- A row inserted by REST stores `QuantityScaleMethod` only when `IsQuantityEditable` is false: false with blank stored Proportional, with Constant or Proportional as sent; true stored blank whatever was sent [Measured: 2026-11-29, 264, fresh scratch]. A component row on a configurable parent without `ProductComponentGroupId` was refused "Group is mandatory for configurable parent product."
 - On a load, a component of a configurable bundle refused `ParentSellingModelId` and `ChildSellingModelId`, as Help's rule
   for configurable bundles predicts ([`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-models-inside-bundles)).
 - A plan Upsert whose rows left `QuantityScaleMethod` blank cleared an existing `Proportional` to null on editable rows, so a
