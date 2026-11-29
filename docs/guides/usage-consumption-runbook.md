@@ -247,8 +247,8 @@ product column too. The policy is per product *and* resource, not per resource.
 
 **In the org (admins only).** The Reset Account action clears an account's
 orders, assets, contracts, invoices, quotes, opportunities **and its entire usage
-graph**. Its Transactional scope keeps the quotes and opportunities, except renewal
-opportunities built on the deleted assets. It is for administrators: it shows only to a user with Modify All Data and
+graph**. Its Transactional scope keeps the quotes and opportunities, except quotes
+built on the assets (renewals and amendments) and renewal opportunities. It is for administrators: it shows only to a user with Modify All Data and
 View All Data, and refuses anyone else before changing anything. It is destructive
 and has no confirmation step — it resets the account you invoke it on. It ends on a
 screen that lists what it removed and what it kept. A run that stops in its usage

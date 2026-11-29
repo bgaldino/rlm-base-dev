@@ -556,6 +556,42 @@ private without sharing class RLM_AccountUtilitiesTest {
         Assert.areEqual(true, result.cleared, 'Nothing the scope covers was kept. Kept: ' + result.retainedSummary);
     }
 
+    // Amendment and renewal quotes reach the asset through a quote action, not an opportunity
+    // line. Transactional deletes them; an opportunity goes with them only when it keeps no
+    // other quote.
+    @IsTest
+    static void transactionalDeletesQuotesActingOnTheAssets() {
+        if (!runnerIsAdmin()) return;
+        Account a = newAccount();
+        SalesCycle c = seedSalesCycle(a);
+        Opportunity amendOpp = newOpportunity(a.Id, 'RLM Utilities Amendment');
+        Id pricebookId = Test.getStandardPricebookId();
+        Quote onSale = new Quote(Name = 'RLM Utilities Amend On Sale', OpportunityId = c.sale.Id,
+            Pricebook2Id = pricebookId, Status = 'Draft');
+        Quote onOwn = new Quote(Name = 'RLM Utilities Amend Alone', OpportunityId = amendOpp.Id,
+            Pricebook2Id = pricebookId, Status = 'Draft');
+        insert new List<Quote>{ onSale, onOwn };
+        insert new List<QuoteAction>{
+            new QuoteAction(QuoteId = onSale.Id, Type = 'Amend', SourceAssetId = c.asset.Id),
+            new QuoteAction(QuoteId = onOwn.Id, Type = 'Renew', SourceAssetId = c.asset.Id)
+        };
+
+        Test.startTest();
+        RLM_AccountUtilities.Result result = run(scoped(a.Id, 'transactional'));
+        Test.stopTest();
+
+        Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
+        Assert.areEqual(0, [SELECT COUNT() FROM Quote WHERE Id IN (:onSale.Id, :onOwn.Id)],
+            'Both quotes acting on the deleted asset go');
+        Assert.areEqual(0, [SELECT COUNT() FROM Opportunity WHERE Id = :amendOpp.Id],
+            'An opportunity whose only quote went goes too');
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Id = :c.sale.Id],
+            'The sale opportunity keeps its sale quote, so it stays');
+        Assert.areEqual(1, [SELECT COUNT() FROM Quote WHERE Id = :c.saleQuote.Id], 'The sale quote stays');
+        Assert.isTrue(result.removedSummary.contains(entry(Quote.SObjectType, 3)),
+            'The two quotes on the asset and the renewal\'s quote are reported. Got: ' + result.removedSummary);
+    }
+
     // Explicit, and in capitals: a scope is read without regard to case, and full is today's reset.
     @IsTest
     static void fullDeletesTheSaleToo() {
@@ -1318,12 +1354,12 @@ private without sharing class RLM_AccountUtilitiesTest {
         newOpportunity(a.Id, 'RLM Utilities Query Budget Opp');
 
         Test.startTest();
-        // A teardown round starts only while its own 8 queries plus the 55 phase 2
-        // keeps back are left. Leaving 55 here, less the 4 spent before the loop (the
+        // A teardown round starts only while its own 8 queries plus the 56 phase 2
+        // keeps back are left. Leaving 56 here, less the 4 spent before the loop (the
         // admins-only permission check and phase 1's 3 lookups), means the first round
         // cannot start: the state a usage graph too large for one run reaches after
         // several rounds.
-        Integer spend = Limits.getLimitQueries() - 55;
+        Integer spend = Limits.getLimitQueries() - 56;
         for (Integer i = 0; i < spend; i++) {
             countOf('Account', a.Id);
         }
@@ -2098,9 +2134,9 @@ private without sharing class RLM_AccountUtilitiesTest {
         }
     }
 
-    // The 48 is counted from the code with data in every branch (see the constants in
+    // The 49 is counted from the code with data in every branch (see the constants in
     // RLM_AccountUtilities); this test measures only the empty-data path with one asset, held exactly. It holds
-    // the reserve against the 48 and the measurement against both, but it cannot catch
+    // the reserve against the 49 and the measurement against both, but it cannot catch
     // growth in the data-dependent branches (collections, posted invoices, files,
     // generated documents, contracts, quotes): recount those when a query is added.
     // Phase 2's queries with every option on, an opportunity and no other data, counted from
@@ -2193,9 +2229,9 @@ private without sharing class RLM_AccountUtilitiesTest {
                 + ' queries on empty data with every option on; the counted worst case is '
                 + RLM_AccountUtilities.PHASE_TWO_FIXED_MAX
         );
-        Assert.areEqual(48 + 7, RLM_AccountUtilities.QUERY_RESERVE,
-            'The reserve covers phase 2\'s counted fixed queries, 48, with seven spare');
-        Assert.areEqual(48, RLM_AccountUtilities.PHASE_TWO_FIXED_MAX, 'Phase 2\'s counted fixed queries');
+        Assert.areEqual(49 + 7, RLM_AccountUtilities.QUERY_RESERVE,
+            'The reserve covers phase 2\'s counted fixed queries, 49 (the transactional scope\'s), with seven spare');
+        Assert.areEqual(49, RLM_AccountUtilities.PHASE_TWO_FIXED_MAX, 'Phase 2\'s counted fixed queries');
         // The counts after each guard (see the constants): 29 after the journal guard, 15
         // after the asset step's last one, each with three spare.
         Assert.areEqual(29 + 3, RLM_AccountUtilities.RETRY_TAIL, 'RETRY_TAIL is the 29 counted plus three spare');
@@ -2203,9 +2239,10 @@ private without sharing class RLM_AccountUtilitiesTest {
     }
 
     // Transactional swaps the full scope's quote and opportunity reads (2 on this data) for
-    // the read of the opportunities built on the assets (1), and reads quotes only for those.
+    // the reads of what was built on the assets (2: renewal opportunities, quotes acting on an
+    // asset), and reads the opportunities' quotes only when there are some.
     @IsTest
-    static void transactionalSpendsNoMoreQueriesThanFull() {
+    static void transactionalSpendsTheSameQueriesAsFullHere() {
         if (!runnerIsAdmin()) return;
         Account a = newAccount();
         seedAssetAndOpportunity(a);
@@ -2217,7 +2254,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
-        Assert.areEqual(phaseTwoQueriesWithoutAssets() + assetStepQueriesForOneAsset() - 1,
+        Assert.areEqual(phaseTwoQueriesWithoutAssets() + assetStepQueriesForOneAsset(),
             RLM_AccountUtilities.phaseTwoQueriesForTest,
             'Phase 2\'s queries in the transactional scope on empty data with every option on changed: recount '
                 + 'PHASE_TWO_FIXED_MAX, RETRY_TAIL and ASSET_TAIL');
@@ -2235,10 +2272,10 @@ private without sharing class RLM_AccountUtilitiesTest {
 
         Test.startTest();
         // The least a run can have and still reach phase 2: the first teardown round
-        // needs its 8 queries plus the 55 kept back, and 4 are spent before it (the
+        // needs its 8 queries plus the 56 kept back, and 4 are spent before it (the
         // admins-only permission check; the asset lookup; the account's policies and rate
         // card entries).
-        spendQueriesDownTo(67, a.Id);
+        spendQueriesDownTo(68, a.Id);
         RLM_AccountUtilities.Result result = run(allOn(a.Id));
         Integer queriesLeft = Limits.getLimitQueries() - Limits.getQueries();
         Test.stopTest();

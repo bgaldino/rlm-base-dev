@@ -9,11 +9,10 @@
  * which shows the Result returned here.
  *
  * Two scopes (todo 048). `full`, the default: everything above. `transactional`: the
- * same, but the account's opportunities and quotes are kept, so a kept quote can be
- * ordered again without rebuilding the sales cycle; only the opportunities built on the
- * account's assets (a line names one: the renewal opportunities that activation
- * creates) go, with their quotes. Neither scope keeps an asset, and there is no
- * usage-only or rating-only scope (measured live 264): deleting an asset's entitlement
+ * same, but it keeps the account's opportunities and quotes, except quotes built on its
+ * assets (renewals and amendments) and renewal opportunities, so a kept quote can be
+ * ordered again without rebuilding the sales cycle. Neither scope keeps an asset, and there
+ * is no usage-only or rating-only scope (measured live 264): deleting an asset's entitlement
  * entries leaves its buckets' consumed balance as it was, so clearing usage would not give
  * a kept asset its allowance back, and a rated or liable summary cannot be deleted while
  * its usage summary exists.
@@ -87,7 +86,7 @@ public without sharing class RLM_AccountUtilities {
     // org with 831 summaries; the cap only exists so a pathological graph cannot
     // spin. In practice QUERY_RESERVE ends a run first, after five rounds (before the loop,
     // the admins-only permission check takes 1 of the 100 queries and phase 1's lookups 3,
-    // and a round needs 63 left to start), and the next run carries on. The
+    // and a round needs 64 left to start), and the next run carries on. The
     // permission check needs that query: no other read tells whether the user has Modify
     // All Data and View All Data (measured live 264: FeatureManagement.checkPermission
     // reads only custom permissions).
@@ -106,15 +105,16 @@ public without sharing class RLM_AccountUtilities {
     // collections 5, schedule groups 1, billing 8, fulfillment 2, contracts 4), the asset
     // step 11 (entitlements bound to the assets 1, other asset references 2, resource
     // policies 2, rate card entries 3, commitment links 1, assets 2), quotes and
-    // opportunities 5 (in the transactional scope also 5: the asset-built opportunities 1,
-    // read before the usage retries, and their quotes 4, at the end). Not counted: the
-    // bucket walks and the entitlement deletes after them, which grow with the tree and
-    // are each guarded (below). PHASE_TWO_FIXED_MAX adds the journal and its record alerts, the
-    // last of the usage retries, for 48; QUERY_RESERVE keeps seven spare, 55. A teardown
-    // round starts only while its 8 and the 55 are left; otherwise a large usage graph
-    // would spend phase 2's queries and end in a LimitException. 32 is what an account with
-    // one asset and no other such data measures, and a test holds that exactly and the
-    // reserve against the 48.
+    // opportunities 5; in the transactional scope 6 instead, so 47 in all: what was built on
+    // the assets 2 (renewal opportunities, quotes acting on an asset), read before the usage
+    // retries, and at the end those opportunities with their quotes 1 and the quotes'
+    // documents 3. Not counted: the bucket walks and the entitlement deletes after them,
+    // which grow with the tree and are each guarded (below). PHASE_TWO_FIXED_MAX adds the
+    // journal and its record alerts, the last of the usage retries, for 49; QUERY_RESERVE
+    // keeps seven spare, 56. A teardown round starts only while its 8 and the 56 are left;
+    // otherwise a large usage graph would spend phase 2's queries and end in a
+    // LimitException. 32 is what an account with one asset and no other such data measures
+    // in either scope, and a test holds that exactly and the reserve against the 49.
     //
     // The undrained path runs more, every one behind a guard (requireWalkQueries or
     // requireQueries) that stops the run with QUERY_LIMIT and its advice instead of a
@@ -127,9 +127,9 @@ public without sharing class RLM_AccountUtilities {
     // guard, and the next run, with less usage left, gets further.
     private static final Integer QUERIES_PER_ROUND = 8;
     @TestVisible
-    private static final Integer QUERY_RESERVE = 55;
+    private static final Integer QUERY_RESERVE = 56;
     @TestVisible
-    private static final Integer PHASE_TWO_FIXED_MAX = 48;
+    private static final Integer PHASE_TWO_FIXED_MAX = 49;
     // The bucket walks (usage retries, the asset step's usage block) issue a number of
     // queries that grows with the tree. Each walk query first requires the queries that
     // can follow it before the next guard or the end of phase 2, counted from the code:
@@ -220,7 +220,7 @@ public without sharing class RLM_AccountUtilities {
         public String accountId;
 
         // Optional: blank means full, so callers that don't pass it keep today's reset.
-        @InvocableVariable(required=false label='Scope' description='full (the default) deletes everything the options cover, opportunities and quotes included. transactional deletes the same but keeps the account\'s opportunities and quotes, except those built on its assets (renewal opportunities), so a kept quote can be ordered again.')
+        @InvocableVariable(required=false label='Scope' description='full (the default) deletes everything the options cover, opportunities and quotes included. transactional deletes the same but keeps the account\'s opportunities and quotes, except quotes built on its assets (renewals and amendments) and renewal opportunities, so a kept quote can be ordered again.')
         public String Scope;
 
         @InvocableVariable(required=true)
@@ -243,13 +243,13 @@ public without sharing class RLM_AccountUtilities {
     /**
      * What the reset did. When `completed` is false the run stopped early or
      * failed, everything phase 2 deleted was rolled back, and `reason` says why.
-     * `cleared` is true only when the run completed and kept nothing.
+     * `cleared` is true only when the run completed and kept nothing its scope covers.
      */
     public class Result {
         @InvocableVariable(label='Completed' description='True when every reset step ran.')
         public Boolean completed;
 
-        @InvocableVariable(label='Cleared' description='True when the reset completed and kept nothing.')
+        @InvocableVariable(label='Cleared' description='True when the reset completed and kept nothing its scope covers.')
         public Boolean cleared;
 
         @InvocableVariable(label='Reason' description='Why the reset stopped, when it did not complete.')
@@ -326,7 +326,7 @@ public without sharing class RLM_AccountUtilities {
     private static Exception phaseTwoFailureForTest;
 
     // Lets a test shrink the teardown round cap. In a synchronous run the query budget
-    // always ends the loop first (a round needs 63 queries left, and 100 allow five, after the
+    // always ends the loop first (a round needs 64 queries left, and 100 allow five, after the
     // 4 queries spent before the loop: the admins-only check's 1, and phase 1's 3), so
     // USAGE_TOO_LARGE is the cap for callers with more queries (asynchronous, 200); a
     // test reaches it by lowering the cap.
@@ -542,7 +542,7 @@ public without sharing class RLM_AccountUtilities {
         try {
             OrderData orderData = new OrderData(accountId, deleteFulfillment);
             // Read now, while their lines still name the assets the asset step deletes.
-            Set<Id> assetOpportunityIds = keepSalesCycle ? opportunitiesOnAssets(accountId) : null;
+            BuiltOnAssets builtOnAssets = keepSalesCycle ? readBuiltOnAssets(accountId) : null;
 
             if (!usageDrained) {
                 // The teardown loop left rows it could not delete. Retry them along
@@ -639,15 +639,8 @@ public without sharing class RLM_AccountUtilities {
                     ],
                     [SELECT Id FROM Opportunity WHERE AccountId = :accountId WITH SYSTEM_MODE]
                 );
-            } else if (!assetOpportunityIds.isEmpty()) {
-                List<Opportunity> opportunities = new List<Opportunity>();
-                for (Id opportunityId : assetOpportunityIds) {
-                    opportunities.add(new Opportunity(Id = opportunityId));
-                }
-                deleteQuotesAndOpportunities(
-                    [SELECT Id FROM Quote WHERE OpportunityId IN :assetOpportunityIds WITH SYSTEM_MODE],
-                    opportunities
-                );
+            } else {
+                deleteBuiltOnAssets(builtOnAssets);
             }
 
             if (phaseTwoFailureForTest != null) {
@@ -1332,24 +1325,77 @@ public without sharing class RLM_AccountUtilities {
     }
 
     /**
-     * The account's opportunities that have a line on one of its assets: the renewal
-     * opportunities that order activation creates. The transactional scope deletes them,
-     * with their quotes, because they are built on the assets it deletes; its other
-     * opportunities and quotes stay. One query, and none when the account has no asset.
+     * What the transactional scope deletes besides the assets: what was built on them. Read
+     * before the asset step, while the lines still name the assets.
      */
-    private static Set<Id> opportunitiesOnAssets(Id accountId) {
+    private class BuiltOnAssets {
+        // The renewal opportunities that order activation creates: a line names an asset.
         Set<Id> opportunityIds = new Set<Id>();
+        // The quotes with a line acting on an asset (QuoteAction.SourceAssetId): renewal and
+        // amendment quotes. Sync drops OpportunityLineItem.AssetId on a renewal opportunity
+        // (measured 264), so its quote is found here, not through the opportunity.
+        Set<Id> quoteIds = new Set<Id>();
+        // Those quotes' opportunities, deleted when they keep no other quote.
+        Set<Id> quoteOpportunityIds = new Set<Id>();
+    }
+
+    /** Two queries, and none when the account has no asset. */
+    private static BuiltOnAssets readBuiltOnAssets(Id accountId) {
+        BuiltOnAssets built = new BuiltOnAssets();
         if (accountAssetIds.isEmpty()) {
-            return opportunityIds;
+            return built;
         }
         for (OpportunityLineItem line : [
             SELECT OpportunityId FROM OpportunityLineItem
             WHERE AssetId IN :accountAssetIds AND Opportunity.AccountId = :accountId
             WITH SYSTEM_MODE
         ]) {
-            opportunityIds.add(line.OpportunityId);
+            built.opportunityIds.add(line.OpportunityId);
         }
-        return opportunityIds;
+        for (QuoteAction action : [
+            SELECT QuoteId, Quote.OpportunityId FROM QuoteAction
+            WHERE SourceAssetId IN :accountAssetIds
+            AND (Quote.QuoteAccountId = :accountId OR Quote.AccountId = :accountId)
+            WITH SYSTEM_MODE
+        ]) {
+            built.quoteIds.add(action.QuoteId);
+            if (action.Quote.OpportunityId != null) {
+                built.quoteOpportunityIds.add(action.Quote.OpportunityId);
+            }
+        }
+        return built;
+    }
+
+    /**
+     * Deletes the quotes built on the assets, the renewal opportunities with all their quotes,
+     * and the opportunities of those quotes that keep no other quote. One query for the
+     * opportunities and their quotes, besides the quotes' documents.
+     */
+    private static void deleteBuiltOnAssets(BuiltOnAssets built) {
+        Set<Id> quoteIds = new Set<Id>(built.quoteIds);
+        List<Opportunity> opportunities = new List<Opportunity>();
+        Set<Id> candidates = new Set<Id>(built.opportunityIds);
+        candidates.addAll(built.quoteOpportunityIds);
+        if (!candidates.isEmpty()) {
+            List<Opportunity> withQuotes = [
+                SELECT Id, (SELECT Id FROM Quotes) FROM Opportunity WHERE Id IN :candidates WITH SYSTEM_MODE
+            ];
+            for (Opportunity o : withQuotes) {
+                if (built.opportunityIds.contains(o.Id)) {
+                    quoteIds.addAll(new Map<Id, Quote>(o.Quotes).keySet());
+                }
+            }
+            for (Opportunity o : withQuotes) {
+                if (quoteIds.containsAll(new Map<Id, Quote>(o.Quotes).keySet())) {
+                    opportunities.add(new Opportunity(Id = o.Id));
+                }
+            }
+        }
+        List<Quote> quotes = new List<Quote>();
+        for (Id quoteId : quoteIds) {
+            quotes.add(new Quote(Id = quoteId));
+        }
+        deleteQuotesAndOpportunities(quotes, opportunities);
     }
 
     /** Deletes the quotes, with their files and generated documents, then the opportunities. */

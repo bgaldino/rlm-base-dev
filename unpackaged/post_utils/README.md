@@ -22,7 +22,7 @@ The first choice on the screen, and the invocable's optional `Scope` input (todo
 | Scope | Removes | Keeps | Verified |
 |-------|---------|-------|----------|
 | `full` (default) | Everything below, including the account's quotes and opportunities | Only what a record's own rules keep (see *Result*) | Live 264: the Reset Account action, default scope, on an account with rated usage; every reset object to 0 |
-| `transactional` | The same orders, contracts, assets, usage, billing and fulfillment records, and the opportunities that have a line on one of the account's assets (the renewal opportunities order activation creates), with their quotes | The account's other opportunities and quotes, so a quote can be ordered again without rebuilding the sales cycle | Live 264: the Reset Account action on an account with rated usage, a posted invoice, a contract and two renewal opportunities; both kept quotes were then ordered again and the new orders activated, with new assets and entitlements |
+| `transactional` | The same orders, contracts, assets, usage, billing and fulfillment records, and what was built on the assets: quotes with a line acting on one (renewals and amendments, `QuoteAction.SourceAssetId`), with their opportunity when it keeps no other quote, and renewal opportunities (a line names an asset) with their quotes | The account's other opportunities and quotes, so a quote can be ordered again without rebuilding the sales cycle | Live 264: the Reset Account action on an account with rated usage, a posted invoice, a contract and two renewal opportunities; both kept quotes were then ordered again and the new orders activated, with new assets and entitlements |
 
 A kept quote that named a contract the reset deleted is changed by that delete: Salesforce clears the quote's and its lines' contract fields, so Create Order then asks for a reprice ("the prices aren't updated. Click Reprice All"). Reprice it and, when it syncs with its opportunity, sync it again, then order it (measured live 264, through the API: a forced Place reprice and the standard `syncQuoteOpportunity` action; the Sync to Opportunity button refuses an opportunity the first order closed). A quote with no contract ordered again as it was.
 
@@ -46,7 +46,7 @@ The flow ends on a screen that shows the invocable's result: whether the reset c
 | Output | Meaning |
 |--------|---------|
 | `completed` | Every step ran. False when the run was refused, stopped early or failed, and `reason` says why |
-| `cleared` | The run completed and kept nothing |
+| `cleared` | The run completed and kept nothing its scope covers (a transactional run keeps opportunities and quotes by design) |
 | `removedSummary` | What was deleted, by object, such as `Invoices: 3; Credit Memos: 1` |
 | `retainedSummary` | What was kept, by object, with the reason, such as `Payments: 1 (payments are not deleted: …)` |
 
@@ -78,7 +78,7 @@ Known limitations: an entitlement held by a bucket kept for another account's en
 
 ### Changes (todo 048)
 
-- The `Scope` input and screen choice, `full` (default) and `transactional`, above. The transactional scope's read of the opportunities built on the assets replaces the full scope's quote and opportunity reads, so phase 2's counted queries do not grow.
+- The `Scope` input and screen choice, `full` (default) and `transactional`, above. The transactional scope reads what was built on the assets (2 queries) before the usage retries, so its counted phase 2 queries are one more than the full scope's: 49 with the journal retry, and 56 are kept back for them.
 - Delete Assets is removed, from the screen and the invocable: every reset deletes the assets. Without it the assets stayed but lost their usage entitlements, buckets and commitment links, which left an asset that could not rate.
 
 ### Permission set
