@@ -103,16 +103,37 @@ Open Revenue Settings Page
     Open Setup Page    /lightning/setup/RevenueSettings/home    ${url}    ${wait_for_login}
 
 _Wait For Login If Needed
+    [Documentation]    When the page is a Salesforce login page, opens it once more and fails if it
+    ...    is still one. With \${ORG_ALIAS} and no explicit url, the reopen is a fresh
+    ...    authenticated session; otherwise the suite first waits \${MANUAL_LOGIN_WAIT} for a
+    ...    manual login. A run that carried on from a login page found nothing to set and passed.
     [Arguments]    ${setup_path}    ${url}=${EMPTY}
+    ${is_login}=    _Is Login Page
+    IF    ${is_login}
+        IF    $url == '' and $ORG_ALIAS != ''
+            Log    Salesforce login page reached instead of ${setup_path}; opening a fresh session once.    WARN
+        ELSE
+            Log    Login page detected. Please log in to Salesforce in the browser window. Waiting ${MANUAL_LOGIN_WAIT}.    WARN
+            Sleep    ${MANUAL_LOGIN_WAIT}
+        END
+        _Open Target Page    ${setup_path}    ${url}
+        Wait Until Page Contains Element    css:body    timeout=${SETUP_PAGE_LOAD_TIMEOUT}
+        Sleep    2s
+        ${is_login}=    _Is Login Page
+        IF    ${is_login}
+            Capture Page Screenshot
+            Fail    msg=The browser is still on a Salesforce login page after reopening ${setup_path}, so the setup step cannot run. Check that the org is logged in and rerun.
+        END
+    END
+    _Handle Change Password If Needed    ${setup_path}    ${url}
+
+_Is Login Page
+    [Documentation]    True when the page title says "Login" or "Log In" (the logged-out page is
+    ...    "Login | Salesforce"). Title only, so the check never waits on an element lookup.
     ${title}=    Get Title
     ${title_lower}=    Convert To Lower Case    ${title}
-    ${is_login}=    Run Keyword And Return Status    Should Contain    ${title_lower}    log in
-    Run Keyword If    ${is_login}    Run Keywords
-    ...    Log    Login page detected. Please log in to Salesforce in the browser window. Waiting ${MANUAL_LOGIN_WAIT}.
-    ...    AND    Sleep    ${MANUAL_LOGIN_WAIT}
-    ...    AND    _Open Target Page    ${setup_path}    ${url}
-    ...    AND    Sleep    2s
-    _Handle Change Password If Needed    ${setup_path}    ${url}
+    ${is_login}=    Evaluate    'login' in $title_lower or 'log in' in $title_lower
+    RETURN    ${is_login}
 
 _Handle Change Password If Needed
     [Documentation]    Safety net for scratch org definitions (e.g. the TSO-derived

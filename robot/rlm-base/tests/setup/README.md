@@ -66,7 +66,7 @@ robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_core_pricing_
 robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_product_discovery_settings.robot
 ```
 
-If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page.
+If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page. With `ORG_ALIAS`, a login page gets one fresh session instead. Either way, a page that is still a login page fails the suite.
 
 ## Session URLs are never logged
 
@@ -147,7 +147,7 @@ The Pricing Procedure, Usage Rating Procedure, and Asset Context fields all use 
 
 **Changing a set value (`configure_revenue_settings`):** the suite sets the window to 1920x1080 before opening the page, because `Maximize Browser Window` in headless Chrome shrinks it to the 800x600 default screen, where the pill's X button straddles the viewport's right edge and a Selenium click on it fails with `ElementClickInterceptedException`. The X is clicked with JavaScript, the suite waits for the pill to go, and after selecting from the combobox it reads the pill back. Pill and option names are compared **exactly**: a substring match would take `<name> Clone` for `<name>` and skip the change. If the suite cannot set a value, it fails, because the org is left with no procedure for that step.
 
-**No silent skips (`configure_revenue_settings`):** a section, input, option or Save button the suite cannot find is an error, not a warning. A section that hasn't rendered within 30s gets one reopen of the page first, since the Setup content frame can stay blank after a reload. A run that reached a Salesforce login page instead of Revenue Settings once skipped every step and passed. That org had no default pricing procedure, so quotes could not be priced and Browse Catalogs saved no line.
+**No silent skips (`configure_revenue_settings`, `enable_constraints_settings`):** a section, input, option or Save button the suite cannot find is an error, not a warning. In `configure_revenue_settings`, a section that hasn't rendered within 30s gets one reopen of the page first, since the Setup content frame can stay blank after a reload. A run that reached a Salesforce login page instead of Revenue Settings once skipped every step and passed. That org had no default pricing procedure, so quotes could not be priced and Browse Catalogs saved no line.
 
 **`<li>`-scoped XPath approach:** All element searches (pills, select dropdowns, comboboxes, clear buttons) are scoped to the parent `<li>` element using XPath like `//li[.//span[contains(text(), 'Set Up Salesforce Pricing')]]//select`. This prevents cross-section interference — the `following::` XPath axis previously caused the Pricing/Usage Rating automation to accidentally find and clear the Asset Context field further down the page.
 
