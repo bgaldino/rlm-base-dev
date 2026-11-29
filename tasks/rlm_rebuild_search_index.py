@@ -274,7 +274,8 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
         if requested_at is None:
             self.logger.warning(
                 f"The response had no readable Date header ({date_header!r}), so the request time "
-                "was not recorded: wait_for_org_readiness will accept any build finished in this org.")
+                "was not recorded: wait_for_org_readiness will use the last request time recorded for this "
+                "org, or, if there is none, accept any build finished since the org was created.")
             return None
         self.org_config.config[REQUESTED_AT_KEY] = requested_at
         try:
