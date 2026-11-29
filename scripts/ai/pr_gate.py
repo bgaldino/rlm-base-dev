@@ -858,6 +858,8 @@ CHECKS = [
                   # against scripts/ux/_flags.to_bool.
                   "scripts/ux/_flags.py", "tasks/rlm_currency.py", "tasks/rlm_test_agents.py",
                   "tasks/rlm_validate_setup.py",
+                  # todo 501: the Robot wrappers' option reads.
+                  "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
                   # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
                   # directory, which the suite checks exists.
                   "force-app/main/default/expressionSetDefinition/",

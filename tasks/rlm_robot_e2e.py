@@ -11,6 +11,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_flag, option_text, requested_names
+
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
     from cumulusci.core.exceptions import TaskOptionsError
@@ -51,11 +54,11 @@ class RunE2ETests(BaseSalesforceTask):
             "required": False,
         },
         "include_tags": {
-            "description": "Comma-separated Robot tags to include (--include).",
+            "description": "Robot tags to include (--include): a comma-separated string or a list.",
             "required": False,
         },
         "exclude_tags": {
-            "description": "Comma-separated Robot tags to exclude (--exclude).",
+            "description": "Robot tags to exclude (--exclude): a comma-separated string or a list.",
             "required": False,
         },
         "pause_for_recording": {
@@ -81,8 +84,14 @@ class RunE2ETests(BaseSalesforceTask):
                 "(run with --org or set org_config)."
             )
 
+        # Read every option before anything is created, so a refused value leaves no output directory.
+        headed = option_flag(self.options.get("headed"), "headed", TaskOptionsError)
+        pause = option_flag(self.options.get("pause_for_recording"), "pause_for_recording", TaskOptionsError)
+        include_tags = requested_names(self.options.get("include_tags"), "include_tags", TaskOptionsError)
+        exclude_tags = requested_names(self.options.get("exclude_tags"), "exclude_tags", TaskOptionsError)
+
         repo_root = Path(self.project_config.repo_root)
-        suite = self.options.get("suite") or DEFAULT_SUITE
+        suite = option_text(self.options.get("suite"), "suite", TaskOptionsError) or DEFAULT_SUITE
         suite_path = repo_root / suite
         if not suite_path.exists():
             raise TaskOptionsError(
@@ -90,7 +99,7 @@ class RunE2ETests(BaseSalesforceTask):
                 "Check the 'suite' task option or update the default suite path."
             )
 
-        outputdir = self.options.get("outputdir") or DEFAULT_OUTPUT_DIR
+        outputdir = option_text(self.options.get("outputdir"), "outputdir", TaskOptionsError) or DEFAULT_OUTPUT_DIR
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         out_path = repo_root / outputdir / f"e2e_{timestamp}"
         out_path.mkdir(parents=True, exist_ok=True)
@@ -104,10 +113,8 @@ class RunE2ETests(BaseSalesforceTask):
         ]
 
         # Pass headed/debug mode
-        headed = str(self.options.get("headed", "false")).lower() == "true"
         if headed:
             cmd.extend(["--variable", "HEADED:true"])
-        pause = str(self.options.get("pause_for_recording", "false")).lower() == "true"
         if pause and headed:
             cmd.extend(["--variable", "PAUSE_FOR_RECORDING:true"])
         elif pause and not headed:
@@ -129,19 +136,10 @@ class RunE2ETests(BaseSalesforceTask):
             cmd.extend(["--variable", f"{flag.upper()}:{robot_value}"])
 
         # Tag filtering
-        include_tags = self.options.get("include_tags")
-        if include_tags:
-            for tag in include_tags.split(","):
-                tag = tag.strip()
-                if tag:
-                    cmd.extend(["--include", tag])
-
-        exclude_tags = self.options.get("exclude_tags")
-        if exclude_tags:
-            for tag in exclude_tags.split(","):
-                tag = tag.strip()
-                if tag:
-                    cmd.extend(["--exclude", tag])
+        for tag in include_tags:
+            cmd.extend(["--include", tag])
+        for tag in exclude_tags:
+            cmd.extend(["--exclude", tag])
 
         cmd.extend([
             "--outputdir",
