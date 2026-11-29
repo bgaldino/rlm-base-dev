@@ -166,7 +166,7 @@ must be repriced before activation; the same applies to quote lines
 Measured: **Reprice All on a quote whose lines are already priced changed nothing** and showed "The prices
 were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. The message's
 mention of configuration is unexplained: Reprice All sends Force pricing with configuration skipped (traced
-request shape) [Platform behaviour, traced], and a bundle saved in violation of a constraint rule got no line message and no error log from Reprice All, while the banner's Refresh link on an identical quote did run the rules [Measured: 2026-11-29, 264, fresh scratch]. Reprice All therefore does not validate configuration despite the toast [inferred]; use Refresh.
+request shape) [Platform behaviour, traced], and a bundle saved in violation of a constraint rule got no line message and no error log from Reprice All, while the banner's Refresh link on an identical quote did run the rules [Measured: 2026-11-29, 264, fresh scratch]. In that case Reprice All did not validate configuration despite the toast (one rules-off bundle, one constraint rule); other cases are unmeasured [inferred]. Use Refresh to validate [inferred].
 
 Measured: **a header-only Place PATCH doesn't reprice the lines.** A Place PATCH that changed only a quote
 header field, one the pricing procedure reads through the sales transaction context, saved the field
@@ -308,7 +308,7 @@ Amendment-line behaviour [Measured: 2026-11-05, 264, demo org]:
   edit on a configured product; where it resets, change the quantity in the configurator, or demo a product without
   attributes.
 
-Renewal and cancellation lines in the STLE [Measured: 2026-11-29, 264, fresh scratch]: each showed one line and no detail rows. The renewal line showed quantity 1, the renewal term's dates and the list price, with Sales Price and Net Unit Price blank (the parent line's unit prices are null; the price is on `QuoteLineDetail`). The cancellation line showed quantity -1, the cancellation date to the asset end, the list price and blank unit prices, with the prorated credit as a negative Net Total and Total. Read unit prices from `QuoteLineDetail`. Full text: the parent's Open items, item 3.
+Renewal and cancellation lines in the STLE [Measured: 2026-11-29, 264, fresh scratch]: each showed one line and no detail rows. The renewal line showed quantity 1, the renewal term's dates and the list price, with Sales Price and Net Unit Price blank (the parent line's unit prices are null; the price is on `QuoteLineDetail`). The cancellation line showed quantity -1, the cancellation date to the asset end, the list price and blank unit prices, with the prorated credit as a negative Net Total and Total. Read unit prices from `QuoteLineDetail` [inferred]. Full text: the parent's Open items, item 3.
 
 ## 8. Demo checklist
 

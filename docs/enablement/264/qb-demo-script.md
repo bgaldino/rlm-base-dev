@@ -145,7 +145,7 @@ This will kickoff the process which will take roughly 2-10 minutes.
 ### Refresh Decision Tables
 In the meantime, navigate back to the Revenue Cloud App Homepage and find the **Decision Table Manager** section.
 It lists every decision table with a freshness verdict. Click **Refresh all shown** — that is the direct replacement for the old refresh-all flow, and it is enabled straight away. (**Refresh selected** stays disabled until you tick rows, and **Refresh stale only** until something is actually stale.) The component then polls until they finish.
-**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See `feature-index.md` Pricing section. **264 caveat:** CSV-sourced decision tables returned No Match to the lookup API and to a Price Adjustment Matrix step on a fresh 264 scratch org on 2026-11-29; use an SObject-sourced table for pricing lookups and matrices (see the decision-tables skill, `examples-and-platform-facts.md`).
+**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See `feature-index.md` Pricing section. **264 caveat:** CSV tables created by the toolkit upload (`create_decision_table.py`) returned No Match to the lookup API and to a Price Adjustment Matrix step on a fresh 264 scratch org on 2026-11-29; use an SObject-sourced table for a Price Adjustment Matrix, and for other pricing lookups until tested [inferred] (see the decision-tables skill, `examples-and-platform-facts.md`).
 ![placeholder][img-PLACEHOLDER-refresh-decision-tables]
 :::
 ::: {.column}

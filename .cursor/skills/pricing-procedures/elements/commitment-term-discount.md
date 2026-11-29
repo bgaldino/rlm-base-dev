@@ -108,8 +108,8 @@ the filter must be the first child, one filter per group].
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
   filter) [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Without it, an amendment that keeps the prior net
-  unit price would lose another 6%. Measured on renewals through the term clone; amendments were not run (see Open questions).
-- **What criterion 9 means for a renewal** (for example a 48-month renewal at +2%):
+  unit price would lose another 6%. Renewals priced as expected through the clone; criterion 9 was not removed and amendments were not run (see Open questions).
+- **What criterion 9 means for a renewal** (for example a renewal of a 48-month asset at +2%):
   - The shipped default prices a last-transaction line on its own path. When its `NetUnitPrice`
     is null, `ListContainer` (step 8) assigns `InputUnitPrice` to it, the setup Help gives for
     pricing from the last transaction [Help: ind.qocal_set_up_price_amendments.htm]. Every
@@ -135,8 +135,8 @@ the filter must be the first child, one filter per group].
     [`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md) →
     Expected results took the uplift, which group 24 applies only to last-transaction lines
     [Repo: measured 2026-10-29, 264, default procedure].
-  - So, as measured for the no-contract case on 2026-11-29 (see Open questions) and inferred from the filters for the rest: the uplift (group 24) and this group select
-    disjoint lines. A renewal line from a Last Transaction asset gets **no term discount from
+  - Measured for the no-contract case: the group added nothing to the renewal lines (see Open questions) [Measured: 2026-11-29, 264, fresh scratch]. The uplift (group 24) and this group select
+    disjoint lines [inferred]. A renewal line from a Last Transaction asset gets **no term discount from
     this group**; it carries the 6% only if the price it starts from already includes it.
     Without a contract price it takes the uplift. With one, group 26 writes the contract price
     over the uplifted net, so it ends at the contract price without the uplift. A renewal line
@@ -405,7 +405,7 @@ Term values in this table are illustrative; the measured runs used a different t
 | Pricing fails `Invalid criteria reference 14. Operands list size: 12` | Criteria not numbered 1..N | Renumber contiguously and fix the logic string |
 | A header switch change has no effect | A header-only Place PATCH did not reprice the lines | Reprice All in the line editor |
 | Discount applied twice on an amendment | Criterion 9 removed | Keep `ItemPricingSource NotEquals 'LastTransaction'` |
-| A 48-month renewal line gets the uplift but not the 6% | Criterion 9 skips lines from a Last Transaction asset, which this repo makes the default source | Expected as built [Measured: 2026-11-29, 264, fresh scratch]; see criterion 9 → renewals and Open questions |
+| A renewal line of a 48-month asset gets the uplift but not the 6% | The measured renewal line carried term 1 Annual, so the term criteria exclude it; criterion 9 also skips lines from a Last Transaction asset, which this repo makes the default source | Expected as built; the measured renewal also carried term 1, so the term criteria exclude it too [Measured: 2026-11-29, 264, fresh scratch]. Criterion 9's own effect was not isolated [inferred]. See criterion 9 → renewals and Open questions |
 | Totals do not move with the unit price | Group placed after the term pricing groups, or Subscription Price reads `ListPrice` | Move it before `Applyproratedpricingtotermdefinedlines`; bind Subscription Price's Net Unit Price to `NetUnitPrice` |
 | Off by a cent | Single `ROUND`, or no `ROUND` | Keep both: `ROUND(ROUND(NetUnitPrice, 2) * 0.94, 2)` |
 

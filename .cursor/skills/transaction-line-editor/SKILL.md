@@ -165,14 +165,14 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
 
 1. The run-time action cap (10 actions, 10 slots or 10 groups): the App Builder UI, stored names and
    header adjustment name are measured in `page-configuration.md` section 4. Import Lines appears only with Import Quote Line Items on in Revenue Settings [Help: ind.qocal_set_up_quote_line_item_import]. A repo build can show at most 10 applicable actions (8 measured, plus Estimate Taxes and Import Lines), so it cannot reach the cap [inferred]. Not runnable on the repo builds checked: none rendered Generate Clauses or the insurance Reprice All, so the check needs an org where either applies [Measured: 2026-11-29, 264, fresh scratch; the build's header showed the same applicable set]. [Open: on such an org, turn on every applicable action, set each group's count to its action count, open group-edit mode and count the rendered buttons, Expand All and Collapse All excluded; more than 10 means no cap at 10]
-2. Whether Reprice All validates configuration on 264: it does not.
+2. Whether Reprice All validates configuration on 264: it did not in the measured case (one rules-off bundle, one constraint rule).
    Measured on a bundle saved with rules off in violation of a constraint rule, then made stale by an API line
    edit: Reprice All repriced the lines, cleared the banner and `ValidationResult`, and showed the toast
    "The prices were refreshed and the configuration was validated.", but ran no rules: no line message and no error
    log. The banner's Refresh link on an identical quote showed the same toast and did run the rules: the root line
    got the rule's message (warning marker, "Your attention, please.") and an error-log row was written ("Invalid
    Configuration. Please see Configurator ErrorMessage for details."). Neither changed quantities or attributes
-   [Measured: 2026-11-29, 264, fresh scratch].
+   [Measured: 2026-11-29, 264, fresh scratch]. Whether it validates in other cases is not known [inferred].
    Reprice All's request shape is Force pricing with configuration skipped [Platform behaviour, traced]. To validate, use the banner's Refresh; the configurator was not run for this [inferred].
 3. How renewal and cancellation lines display in the STLE. Measured on a renewal and a cancellation quote built from one-line Term Annual assets: each showed one line and no
    detail rows (no expand control). The renewal line showed quantity 1, the renewal term's dates, the list price and
@@ -181,7 +181,7 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
    date to the asset end, the list price, blank Sales and Net Unit Price, and the prorated credit as a negative Net
    Total and Total. The renewal's summary showed the difference between list and the carried net price as a
    Discount percentage [Measured: 2026-11-29, 264, fresh scratch]. Read unit prices for these quotes from
-   `QuoteLineDetail`, not from the grid's Net Unit Price column. Amendment lines were measured earlier (`runtime-behavior.md` section 7).
+   `QuoteLineDetail`, not from the grid's Net Unit Price column [inferred]. Amendment lines were measured earlier (`runtime-behavior.md` section 7).
 4. Whether bundle child lines can be moved with **Move Selected Items**.
    Measured in the STLE: Move Selected Items (in the overflow menu beside Ungroup on a grouped quote) refuses a selected bundle
    child: "Child lines cannot be selected when moving lines." Selecting the bundle root opens "Move Items to Group";
@@ -193,7 +193,7 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
    Measured: the STLE column search (Expand Search, Equals) on a bundle child's product name returned the whole bundle in its
    group: the root and every child, the non-matching children included. The same search on a top-level line's name
    returned only that line [Measured: 2026-11-29, 264, fresh scratch]. Child lines are therefore reachable by the column
-   filter, through their bundle, unlike Help's statement that filtering excludes child items [inferred].
+   filter, through their bundle, not individually, unlike Help's statement that filtering excludes child items [inferred].
    Advanced Filters were not tried.
    [Open: on a legacy TLE page, group a bundle quote by each offered column and read where the child lines land.]
 6. Whether a discount entered on a group row reaches bundle child lines in that group.

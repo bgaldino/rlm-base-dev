@@ -63,8 +63,8 @@ object), but it is still **required** on create like every other source type.
 > **Pricing lookups:** a CSV table did not match at runtime on 264. The BRE decision-table lookup API
 > answered No Match for every CSV table tried, and a Price Adjustment Matrix step over one returned no
 > adjustments, with no error. SObject-sourced tables answered Single Match. The platform also stored each CSV table
-> as versioned [Measured: 2026-11-29, 264, fresh scratch]. Build a table that a pricing element reads on an
-> SObject; see `examples-and-platform-facts.md`.
+> as versioned [Measured: 2026-11-29, 264, fresh scratch]. Other pricing elements were not tested. For a
+> pricing element, prefer a table built on an SObject [inferred]; see `examples-and-platform-facts.md`.
 
 **Write — the two-phase upload** (`upload_decision_table_data.py`):
 
