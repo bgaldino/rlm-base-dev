@@ -26,7 +26,7 @@ The first choice on the screen, and the invocable's optional `Scope` input (todo
 
 A kept quote that named a contract the reset deleted is changed by that delete: Salesforce clears the quote's and its lines' contract fields, so Create Order then asks for a reprice ("the prices aren't updated. Click Reprice All"). Reprice it and, when it syncs with its opportunity, sync it again, then order it (measured live 264, through the API: a forced Place reprice and the standard `syncQuoteOpportunity` action; the Sync to Opportunity button refuses an opportunity the first order closed). A quote with no contract ordered again as it was.
 
-Every reset deletes the account's assets. The former Delete Assets option kept them but still deleted their usage entitlements, buckets and commitment links, which left an asset that could not rate, so it is removed. Usage-only and rating-only scopes are left out because Salesforce does not allow either (measured live 264): a rated or liable summary cannot be deleted while its usage summary exists, and deleting an asset's entitlement entries leaves its buckets' consumed balance as it was, so clearing usage does not give the asset its allowance back; nor does a closed usage period reopen (usage-consumption skill).
+Delete Assets is removed: every reset now deletes the account's assets, because keeping them while their usage entitlements and buckets were deleted left assets that could not rate. Usage-only and rating-only scopes are left out because Salesforce does not allow either (measured live 264): a rated or liable summary cannot be deleted while its usage summary exists, and deleting an asset's entitlement entries leaves its buckets' consumed balance as it was, so clearing usage does not give the asset its allowance back; nor does a closed usage period reopen (usage-consumption skill).
 
 ### Flow screen options
 
@@ -79,7 +79,7 @@ Known limitations: an entitlement held by a bucket kept for another account's en
 ### Changes (todo 048)
 
 - The `Scope` input and screen choice, `full` (default) and `transactional`, above. The transactional scope reads what was built on the assets (2 queries) before the usage retries, so its counted phase 2 queries are one more than the full scope's: 49 with the journal retry, and 56 are kept back for them.
-- Delete Assets is removed, from the screen and the invocable: every reset deletes the assets. Without it the assets stayed but lost their usage entitlements, buckets and commitment links, which left an asset that could not rate.
+- Delete Assets is removed: every reset now deletes the account's assets, because keeping them while their usage entitlements and buckets were deleted left assets that could not rate.
 
 ### Permission set
 
