@@ -102,6 +102,12 @@ check("the printed re-sign commands are CONTRIBUTING.md's, line for line",
       len(resign) == 3 and all(ln in contributing for ln in resign), resign)
 check("and the push goes to origin, the contributor's own remote",
       "git push --force-with-lease origin HEAD" in resign, resign)
+# Step 1 too: `--amend` re-signs as the current user.email, so leaving that line out made the
+# printed fix fail again for the email reasons (no_user, unverified_email, bad_email).
+setup = [ln.strip() for ln in sigs.REMEDY.splitlines() if ln.strip().startswith("git config")]
+check("the printed signing setup is CONTRIBUTING.md's, line for line, user.email included",
+      len(setup) == 4 and any("user.email" in ln for ln in setup)
+      and all(ln in contributing for ln in setup), setup)
 check("and does not list the verified commit", "a" * 12 not in out, out)
 
 code, out, _ = run(api([commit("c" * 40, verified=False, reason="unknown_key")], base="preview/266"))

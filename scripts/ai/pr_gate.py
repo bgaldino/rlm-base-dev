@@ -1763,7 +1763,7 @@ def main(reexec=False):
     # Two verdicts live only in pr-checks.yml, as steps of their own: each needs a PR number and the
     # GitHub API. Said on every run, so a local green is not read as covering them.
     print("Not run here: branch scope and commit signatures need a PR number, so CI runs them as "
-          "their own steps. Before pushing: python scripts/ai/check_branch_scope.py --pr <n>. "
+          "their own steps. Before merging: python scripts/ai/check_branch_scope.py --pr <n>. "
           "Signatures are GitHub's verdict on pushed commits, so after pushing: "
           "python scripts/ai/check_commit_signatures.py --pr <n>.")
 

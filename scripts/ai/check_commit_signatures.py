@@ -2,11 +2,10 @@
 """Fail a pull request that contains a commit GitHub does not mark Verified.
 
 Anyone may push unsigned commits to a work branch; a pull request must contain only
-verified commits before it lands (owner decision, todo 264). The ruleset that requires
-signatures covers `main`, `preview/*` and `release/*` only, and a squash merge is signed
-by GitHub, so an unsigned commit on a PR branch used to land with nothing flagging it.
-This check closes that gap in the required `Mechanical checks` job, as its own workflow
-step, because it needs the PR number and the GitHub API.
+verified commits before it lands (owner decision, todo 264). The ruleset's signature rule
+covers only `main`, `preview/*` and `release/*`; this check is what flags an unsigned commit
+on a PR branch. It runs in the required `Mechanical checks` job, as its own workflow step,
+because it needs the PR number and the GitHub API.
 
 GitHub's verdict is the source of truth: `commit.verification.verified` and
 `commit.verification.reason` from `GET /repos/{owner}/{repo}/pulls/{n}/commits`. A local
@@ -55,8 +54,9 @@ REMEDY = """\
 How to fix: every commit in a pull request must show Verified on GitHub.
   1. Set up commit signing once, as CONTRIBUTING.md -> "Sign your commits" describes: a key
      registered on GitHub as a Signing key, and a commit email verified on that same account.
+       git config --global user.email "<verified-email>"
        git config --global gpg.format ssh
-       git config --global user.signingkey ~/.ssh/id_ed25519.pub
+       git config --global user.signingkey ~/.ssh/id_ed25519.pub   # any SSH public key of yours
        git config --global commit.gpgsign true
   2. Re-sign this PR's commits in place and push your branch (force-pushing a work branch is
      allowed). Each commit keeps its author and is signed by you as its committer:

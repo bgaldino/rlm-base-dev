@@ -219,8 +219,8 @@ jobs:
 
       # Every commit in a pull request must be Verified by GitHub (todo 264). Work branches stay
       # open to unsigned pushes; the "Approvals" ruleset's signature rule covers only main,
-      # preview/* and release/*, and a squash merge is signed by GitHub, so without this an
-      # unsigned PR commit landed unflagged. Its own step for the same reason as Branch scope: it
+      # preview/* and release/*, and this step is what flags an unsigned commit on a PR branch.
+      # Its own step for the same reason as Branch scope: it
       # needs the PR number and the GitHub API. Reading PR commits needs only the
       # `pull-requests: read` the workflow already grants, and the checker reads the repository
       # from GITHUB_REPOSITORY. No fork branch: the API serves a fork PR's commits like any other.
