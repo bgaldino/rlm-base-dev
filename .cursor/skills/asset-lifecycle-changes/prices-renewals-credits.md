@@ -93,9 +93,10 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
 - **The quote's price book can't change once it has lines.** A PATCH of `Quote.Pricebook2Id` to another active
   book was refused with `INVALID_FIELD_FOR_INSERT_UPDATE`, "You cannot modify the quote price book on quotes
   which have quote line items". `QuoteLineItem.PricebookEntryId` isn't writable
-  (`INVALID_FIELD_FOR_INSERT_UPDATE`), and a Place Sales Transaction PATCH of either was refused. The amend
-  action creates the lines with the quote, so a flow has no point at which to set another book first
-  [Measured: 2026-11-26, 264 scratch org].
+  (`INVALID_FIELD_FOR_INSERT_UPDATE`), and a Place Sales Transaction PATCH of either was refused. When the amend
+  action creates the quote, the lines arrive with it, so the book can't be set first [Measured: 2026-11-26, 264
+  scratch org]. Amending into an existing quote on another book (`amendRecordId` / `outputRecordId`, see
+  [cancel-swap-and-linking.md](cancel-swap-and-linking.md)) wasn't tried.
 - **An entry price change moved the list price only, on the asset measured.** Raising the entry's price from 1000
   to 1200 moved the amendment line's `ListPrice` to 1200 after a forced reprice, but `UnitPrice` and
   `NetUnitPrice` stayed 1000 [Measured: 2026-11-26, 264 scratch org, one asset]. That asset's `PricingSource`
