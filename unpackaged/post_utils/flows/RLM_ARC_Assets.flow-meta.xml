@@ -1158,7 +1158,7 @@
         </connector>
     </assignments>
     <assignments>
-        <description>Usage-based products refuse past dates (measured on 264: "Operations with dates in the past aren't supported for usage-based products"), so say so before the platform does (todo 306).</description>
+        <description>Usage-based products refuse past dates (measured on 264: "Operations with dates in the past aren't supported for usage-based products"), so say so before the platform does (todo 306) (the contiguous usage renewal has its own message, Set_Usage_Renewal_Backdate_Error).</description>
         <name>Set_Usage_Backdate_Blocked_Error</name>
         <label>Set Usage Backdate Blocked Error</label>
         <locationX>0</locationX>
@@ -1168,6 +1168,23 @@
             <operator>Assign</operator>
             <value>
                 <stringValue>This change can&apos;t be backdated: the selected assets include usage-based products, and the platform doesn&apos;t support past dates for them. Go back and choose today or a later date.</stringValue>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>error</targetReference>
+        </connector>
+    </assignments>
+    <assignments>
+        <description>A past renewal start for usage-based assets that isn't the day after every selected asset's end date, the only past start the platform accepts for them (todo 541).</description>
+        <name>Set_Usage_Renewal_Backdate_Error</name>
+        <label>Set Usage Renewal Backdate Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>errorMessage</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <stringValue>This renewal can&apos;t start on that date: the selected assets include usage-based products, and the only past start the platform accepts for them is the day after every selected asset&apos;s end date. Go back and choose that date, or renew without overriding the term.</stringValue>
             </value>
         </assignmentItems>
         <connector>
@@ -1577,7 +1594,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <defaultConnector>
-            <targetReference>Set_Usage_Backdate_Blocked_Error</targetReference>
+            <targetReference>Set_Usage_Renewal_Backdate_Error</targetReference>
         </defaultConnector>
         <defaultConnectorLabel>Not contiguous</defaultConnectorLabel>
         <rules>
