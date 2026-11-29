@@ -229,8 +229,8 @@ releases:
       # the API the release serves; a capture refuses when the live site shows another.
       #
       # `contracts` (the CLM developer guide) is a site source too, switched in place the same
-      # way; its pages cite older API versions as "available since" notes, which the version
-      # check allows (it refuses only a newer version).
+      # way; its pages cite older API versions as "available since" notes, so the version check
+      # allows a capture only when a page (or `probe_page`) shows 68.0, and refuses any newer version.
       #
       # `industries` is a site source too (Industries Common Resources guide, sectioned).
       # Its atlas corpus was switched in place with a sectioned `--mode refresh`, which the

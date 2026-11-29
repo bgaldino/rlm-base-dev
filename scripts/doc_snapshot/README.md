@@ -241,8 +241,12 @@ the site over plain HTTP (no browser) through `site_guide.py`:
   present. A single stray newer version string (an example URL, say) refuses the
   whole capture, deliberately. Older versions alone are not evidence (endpoint pages
   carry "available since" notes, such as `v56.0` in a 68.0 guide): the check is then
-  undecided, so it fetches `probe_page`, and refuses when there is still no page
-  showing the preset's version. **With no `probe_page`, an undecided check refuses.**
+  undecided, so it fetches `probe_page` (once per run), and refuses when there is
+  still no page showing the preset's version. **With no `probe_page`, an undecided
+  check refuses**, and so does a probe whose fetch fails (the refusal names the
+  error). The check runs on every run that saves a manifest, discover-only and an
+  idempotent rerun with nothing pending included, because the saved TOC is
+  version-specific: a guide whose start page shows no version needs a `probe_page`.
   Residual risk: a newer-release page set that never mentions its own newer version
   (say a sectioned capture whose pages show only the preset's version and older) still
   passes; the check cannot see what the pages do not say. The newest version seen
@@ -294,7 +298,7 @@ the site over plain HTTP (no browser) through `site_guide.py`:
 | `source` | `atlas` | `site` selects this fetcher. |
 | `site_url` | none | Required. Any page of the guide. |
 | `api_version` | none | Required at run time, for example `68.0`. Dropped by `bootstrap`. |
-| `probe_page` | none | Slug of a page that shows an API version. |
+| `probe_page` | none | Slug of a page that shows the preset's `api_version` in a `/services/data/vNN.0` URL. Fetched once per run, whenever the fetched pages show neither that version nor a newer one. A safe slug only. |
 | `deliverable` | the guide's path segment | The legacy atlas id; frontmatter and the redirect lookup use it. |
 | `sections`, `output_dir`, `mode`, `concurrency`, `batch_delay_ms`, `max_pages` | as for atlas | `doc_version` is rejected; `follow_links` does not apply. |
 

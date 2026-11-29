@@ -184,7 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "a capture refuses when the site shows another")
     p.add_argument("--probe-page", dest="probe_page",
                    help="source=site: slug of a page that shows /services/data/vNN.0, "
-                        "fetched only when the captured pages show no API version")
+                        "fetched once per run when the fetched pages show neither the preset's API version nor a newer one")
     p.add_argument("--section", dest="sections", action="append", metavar="SECTION",
                    help="TOC section title or page_id; repeat for several "
                         "(replaces the preset's sections)")

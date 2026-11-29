@@ -524,6 +524,10 @@ def main():
               and SiteGuideSnapshot(opts).options["mode"] == "all")
         check(f"{key} section filter is {'set' if sections else 'whole guide'}",
               bool(opts.get("sections")) == sections)
+    cp = presets.resolve(releases, "264", "dev_guide", "contracts")
+    check("the contracts preset is a site source with an api_version and a probe_page, and no doc_version pin",
+          cp.get("api_version") == "68.0" and cp.get("probe_page") and "doc_version" not in cp
+          and cp["site_url"].endswith("/docs/revenue/clm-developer/guide/clm-intro.html"))
     check("the 262 industries preset stays on the atlas snapshotter",
           cli._class_for("dev_guide", presets.resolve(releases, "262", "dev_guide", "industries")) is DevGuideSnapshot)
     check("an unknown source is a usage error",
