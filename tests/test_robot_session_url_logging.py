@@ -113,9 +113,6 @@ class SeleniumLibrary:
             return "Login | Salesforce"
         return os.environ.get("STUB_TITLE", "Setup Home")
 
-    def get_element_count(self, locator):
-        return 0
-
     def get_webelements(self, locator):
         return ["password-1", "password-2"] if os.environ.get("STUB_CHANGE_PW") == "1" else []
 

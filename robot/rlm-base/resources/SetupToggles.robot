@@ -128,12 +128,11 @@ _Wait For Login If Needed
     _Handle Change Password If Needed    ${setup_path}    ${url}
 
 _Is Login Page
-    [Documentation]    True when the page is a Salesforce login page: the title says "Login" or
-    ...    "Log In" (e.g. "Login | Salesforce"), or the login form is on the page.
+    [Documentation]    True when the page title says "Login" or "Log In" (the logged-out page is
+    ...    "Login | Salesforce"). Title only, so the check never waits on an element lookup.
     ${title}=    Get Title
     ${title_lower}=    Convert To Lower Case    ${title}
-    ${form_count}=    Get Element Count    css:#login_form
-    ${is_login}=    Evaluate    'login' in $title_lower or 'log in' in $title_lower or $form_count > 0
+    ${is_login}=    Evaluate    'login' in $title_lower or 'log in' in $title_lower
     RETURN    ${is_login}
 
 _Handle Change Password If Needed
