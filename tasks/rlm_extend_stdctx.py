@@ -154,8 +154,10 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
             self.context_id = response.get("contextDefinitionId")
         # Determine how to handle failure:
         # - UNKNOWN_EXCEPTION = base context definition not available in this org.
-        #   This is expected for optional contexts (e.g. Contracts when CLM feature
-        #   is not fully enabled). Skip gracefully.
+        #   This is expected for optional contexts whose base is behind an org
+        #   setting (e.g. ContractsContextDefinition__stdctx, which exists only when
+        #   Setup > Contract Lifecycle Management > General Settings > Context
+        #   Service for Salesforce Contracts is on). Skip gracefully.
         # - DUPLICATE_VALUE = context definition already exists. Recover the ID
         #   and continue with configuration (set default mapping, activate, etc.).
         # - Other API errors (401, 403, 400, etc.) = fail loudly.
@@ -165,7 +167,8 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
             if self._last_response_status is not None and self._is_missing_base_context_error():
                 if allow_skip:
                     self.logger.warning(
-                        f"      Base context definition not available for '{developer_name}'. "
+                        f"      Base context definition '{self.options.get('baseReference')}' is not "
+                        f"available in this org, so '{developer_name}' was not created. "
                         f"Skipping — allow_skip_if_unavailable is set."
                     )
                     return
