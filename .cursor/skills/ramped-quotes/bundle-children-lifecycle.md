@@ -193,10 +193,10 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 
 ## Renewal
 
-- A plain Connect `renew` of a bundle with a one-time child worked (API-built; evergreen child and UI-built renewal not tested).
+- A plain Connect `renew` of a bundle with a one-time child worked (API-built; evergreen child not tested this way). Early renewals of UI-built One-Time and Evergreen root bundles are in the bullet on unstamped root ramps below; other UI-built renewals were not tested.
 - **Early ramped renewal** needs a start date inside the asset lifecycle, and the platform rejects it for a group-ramped bundle
   containing evergreen or one-time products ("You can't do an early renewal of a group ramped bundle containing evergreen or
-  one-time products..."). A plain renew of a ramped asset early is refused; the platform message points to turning on "Create a Ramp Schedule" when setting the renewal terms.
+  one-time products..."). A plain renew of a ramped (ramp-stamped) asset early is refused (unstamped root ramps, below, are not); the platform message points to turning on "Create a Ramp Schedule" when setting the renewal terms.
 - **Unstamped One-Time and Evergreen root ramps** (built in the quote UI, where each segment became its own assets):
   a ramped early renewal (`initiateRenewal` with `rampOptionsDetails` Yearly, 24 months, starting inside segment 1)
   of segment 1's root was refused with the same "group ramped bundle containing evergreen or one-time products"
@@ -228,7 +228,7 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 
 ## `Product2.CanRamp`
 
-Line-ramp flag; group ramps need none to build, and it does not decide stamping through the Browse Catalogs dialog: simple Term products with `CanRamp` false were stamped there like a `CanRamp` true one [Measured: 2026-11-29, 264, second fresh scratch], as in an earlier run [Measured: 2026-11-05/06, 264, scratch]. Whether a bundle is stamped depends on its shape, see [ui-group-ramp.md step 4](ui-group-ramp.md#steps). On the 2026-11-05/06 org it describes as `createable=false, updateable=false` and direct
+Line-ramp flag; group ramps need none to build, and it does not decide stamping through the Browse Catalogs dialog: simple Term Annual products with `CanRamp` false were stamped there (Annual segments) like a `CanRamp` true one [Measured: 2026-11-29, 264, second fresh scratch], as in an earlier run [Measured: 2026-11-05/06, 264, scratch]. Whether a bundle is stamped depends on its shape, see [ui-group-ramp.md step 4](ui-group-ramp.md#steps). On the 2026-11-05/06 org it describes as `createable=false, updateable=false` and direct
 writes were refused through REST, `sf data update record`, Bulk API and Apex, so a line-ramped bundle's amend could not be
 tested by flipping it. The four QB simple products that carry it true came from the qb-pcm plan (its Product2 CSV has a
 `CanRamp` column); how that load sets it was not re-verified. It follows `ProductRampSegment` rows: inserting one set it true on a simple Term Annual product, and the platform refused a segment on a bundle or a One-Time or Evergreen product [Measured: 2026-11-29, 264, fresh scratch].
@@ -271,7 +271,7 @@ This runbook builds the API (unstamped) shape. Steps 4, 6, 7 and 9 differ on a q
    bullet above). Evergreen was not tested with that recovery.
 8. **Renewal.** Expect an early ramped renewal (`initiateRenewal` with `rampOptionsDetails`) of this bundle to be rejected
    by the platform. A plain Connect `renew` starting after the asset's end date worked with a one-time child present
-   (evergreen not tested). A renew before the end of a ramped asset is refused. Ramped renewal was only shown to work on
+   (evergreen not tested). A renew before the end of a ramped (ramp-stamped) asset is refused. Ramped renewal was only shown to work on
    term-only bundles, or after the child's assets are deleted (an unsupported workaround). For a ramped renewal,
    `rampOptionsDetails` takes `segmentType` and `durationInMonths`, where the duration is the total ramp length, and
    dates use `yyyy-MM-dd'T'HH:mm:ss`.
