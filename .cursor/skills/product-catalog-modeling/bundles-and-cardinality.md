@@ -197,7 +197,7 @@ number of distinct children. [Help: ind.product_catalog_cardinality_examples.htm
 | Proportional | Child = parent qty × child qty; with *Allow quantity changes* on, editable only in the configurator during a **new sale**, read-only in the line editor | **Read-only** in the configurator: the original ratio stays for the asset's life; change the parent quantity instead |
 
 Help: Proportional is the default when *Allow quantity changes* is off at creation, None when
-on. (On 264 a REST insert stored Proportional only with `IsQuantityEditable` false, and stored blank with it true, so the table's editable Proportional row was not reproduced by API; the PCM UI was not checked [Measured: 2026-11-29, 264, fresh scratch].) child quantities are read-only in the runtime cart when the method is Constant or
+on. (On 264 a REST insert stored Proportional only with `IsQuantityEditable` false, and stored blank with it true, so the table's editable Proportional row was not reproduced by API; the PCM UI was not checked [Measured: 2026-11-29, 264, fresh scratch].) Child quantities are read-only in the runtime cart when the method is Constant or
 "Default" (a value its own list of methods does not include). [Help: ind.product_catalog_product_relationships.htm; ind.product_catalog_local_cardinality.htm]
 In the 264 API the picklist holds only `Constant` and `Proportional`; writing `None` is
 rejected (`INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST`). An editable row is left blank for None,
@@ -209,7 +209,8 @@ child's quantity edit still saved in the line editor; see
 
 Other writes on a `ProductRelatedComponent` [Measured: 2026-11-16, 264, scratch]:
 - A PATCH of `QuantityScaleMethod` to null was accepted. Writing `None` on insert is rejected (above); a PATCH to `None` wasn't tried.
-- A row inserted by REST stores `QuantityScaleMethod` only when `IsQuantityEditable` is false: false with blank stored Proportional, with Constant or Proportional as sent; true stored blank whatever was sent [Measured: 2026-11-29, 264, fresh scratch]. A component row on a configurable parent without `ProductComponentGroupId` was refused "Group is mandatory for configurable parent product."
+- A row inserted by REST stores `QuantityScaleMethod` only when `IsQuantityEditable` is false: false with blank stored Proportional, with Constant or Proportional as sent; true stored blank whatever was sent [Measured: 2026-11-29, 264, fresh scratch].
+- A component row on a configurable parent without `ProductComponentGroupId` was refused "Group is mandatory for configurable parent product." [Measured: 2026-11-29, 264, fresh scratch]
 - On a load, a component of a configurable bundle refused `ParentSellingModelId` and `ChildSellingModelId`, as Help's rule
   for configurable bundles predicts ([`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-models-inside-bundles)).
 - A plan Upsert whose rows left `QuantityScaleMethod` blank cleared an existing `Proportional` to null on editable rows, so a

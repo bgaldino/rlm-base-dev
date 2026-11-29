@@ -135,8 +135,8 @@ STLE, and the others are unconfirmed:
   Place API [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. With many children the rep ticks
   each one by hand.
 
-Move Selected Items moves a bundle only from its root (children cannot be selected), the STLE column search returns a
-child's whole bundle, and a group discount reaches lines only when they are created into the group (see the
+Move Selected Items refuses selected bundle children (an error toast; select the root and the bundle moves whole), the STLE column search returns a
+child's whole bundle, and in the measured Place API cases a group discount reached lines only when they were created into the group (see the
 parent's Open items). Group By in the legacy TLE, the STLE group-discount field, and whether a bundle's children can sit
 in a different group from their root are open. So the measured route is
 select-by-hand; don't promise a filter- or group-based one-step discount in a demo until one is
@@ -158,7 +158,7 @@ Use Reprice All when pricing was skipped at commit, validation errors stopped a 
 adjustments need a refresh, or usage resource grants on a quote line were deleted (it rebuilds them)
 [Help: ind.qocal_reprice_all_quotes_and_orders]. The same article also lists bundle configurations
 needing a refresh, though it says Reprice All skips configuration; for configuration use Refresh
-Prices (and see the parent's Open items, item 2). Any update to an order or its products outside the
+Prices (Help's action name; measured only as the banner's Refresh link) (and see the parent's Open items, item 2). Any update to an order or its products outside the
 line editor, including Description, sets the validation result to Transaction Incomplete, and the order
 must be repriced before activation; the same applies to quote lines
 [Help: ind.qocal_limitations_for_using_quote_and_order_capture].

@@ -14,7 +14,7 @@
 The need: a child line's price depends on an answer given on the bundle root. Example: a kit
 bundle asks for a ClimateZone on the root, and its Installation and Warranty child lines take a climate-zone
 uplift. The documented routes move the answer to a place a pricing element reads: onto the child
-line itself, or onto the header. Routes 1, 2 and 3 work live (routes 2 and 3 with the answer on a header field; route 3 needs an SObject-sourced decision table, not a CSV one; see [open questions](#open-questions)).
+line itself, or onto the header. Routes 1, 2 and 3 work live (routes 2 and 3 with the answer on a header field; route 3 needs an SObject-sourced decision table, not a toolkit-built CSV one; see [open questions](#open-questions)).
 
 ## Route 1: CML copies the answer to a child attribute, then Attribute-Based Price
 
@@ -131,7 +131,7 @@ values illustrative):
   climate zone can come from the header as in route 2. Keying on a line tag such as route 1's child
   attribute is marked [inferred] in that file.
 - Choose this route when business users must maintain the uplifts as data.
-- Measured live with an SObject-sourced table; a CSV table returned no rows. See [Open questions](#open-questions).
+- Measured live with an SObject-sourced table; a toolkit-built CSV table returned no rows. See [Open questions](#open-questions).
 
 `AttributeAdjustmentMatrix` (Builder "Attribute Adjustment Price") is **unverified** for this:
 it has no Help article and was never exercised
@@ -145,7 +145,7 @@ it has no Help article and was never exercised
   the header tag (with an `IsNotNull` guard), then a Formula (route 2) or a Price Adjustment Matrix keyed on the
   header tag and the product (route 3). After a header-only edit of the field, the lines did not reprice by
   themselves; Reprice All repriced them, and only the filtered child took the uplift (another child was unchanged; a header value with no matching row, or a blank one, priced at list with no error). The same
-  quote under the default procedure priced at list. Route 3 worked over an SObject-sourced decision table, and a CSV table
+  quote under the default procedure priced at list. Route 3 worked over an SObject-sourced decision table, and a toolkit-built CSV table
   returned no rows (see [`commitment-term-discount.md` -> Route (a)](commitment-term-discount.md#route-a-price-adjustment-matrix))
   [Measured: 2026-11-29, 264, fresh scratch].
   How the root answer reaches the header (a rep enters it, or

@@ -172,7 +172,7 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
    log. The banner's Refresh link on an identical quote showed the same toast and did run the rules: the root line
    got the rule's message (warning marker, "Your attention, please.") and an error-log row was written ("Invalid
    Configuration. Please see Configurator ErrorMessage for details."). Neither changed quantities or attributes
-   [Measured: 2026-11-29, 264, fresh scratch]. Whether it validates in other cases is not known [inferred].
+   [Measured: 2026-11-29, 264, fresh scratch]. [Open: whether Reprice All validates configuration in cases other than a bundle saved in violation of a rule and made stale by an API edit]
    Reprice All's request shape is Force pricing with configuration skipped [Platform behaviour, traced]. To validate, use the banner's Refresh; the configurator was not run for this [inferred].
 3. How renewal and cancellation lines display in the STLE. Measured on a renewal and a cancellation quote built from one-line Term Annual assets: each showed one line and no
    detail rows (no expand control). The renewal line showed quantity 1, the renewal term's dates, the list price and
@@ -205,6 +205,7 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
    The earlier API check (3899 to 3509.1 on a non-bundle line [Measured: 2026-11-28, 264, scratch org built from main], [`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md)) did not record whether the group carried the discount at line creation or got it by a later PATCH; the 2026-11-29 results suggest the former [inferred].
    [Open: whether the STLE copies an edited group discount to existing lines; add a
    group discount field to `adjustmentTypeFields` (patch op `add_sales_txn_line_editor_field`; the repo names no group discount field, so check the field list on the org), edit it on a group holding a bundle in the STLE, save and read the children.]
+
 ## Examples
 
 **Add a feature-gated custom column to the quote line editor.** The field
