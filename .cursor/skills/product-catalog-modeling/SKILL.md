@@ -269,7 +269,7 @@ assetizable, so every child is assetizable whatever its own flag says. [Help: in
 - "Child lookups load blank in my new PCM plan." → facts (b)–(d) above, then
   `sfdmu-data-plans`.
 - "Place says *Could not find product with ID* for a product I just loaded." → the decision-table
-  refresh (a stale table is plausible, not shown; no search-index dependence found [Platform behaviour, traced in part]) and the measured search index rebuild after the load (fact f in [`catalogs-and-loading.md`](catalogs-and-loading.md#pcm-load-facts-264)).
+  refresh and the search index rebuild after the load: the catalog cannot be browsed until both finish [Owner, 2026-11-29] (fact f in [`catalogs-and-loading.md`](catalogs-and-loading.md#pcm-load-facts-264)); `cci task run wait_for_org_readiness` waits for both to finish.
 - "A group I set to pick one says its number of child products is out of range, but I
   picked one product." → check whether the product is on two lines (a CML-sized default
   component splits); see

@@ -265,9 +265,11 @@ class OptionValues(unittest.TestCase):
     def test_rebuild_blank_is_the_default_and_padded_is_read(self):
         # Every case expects the POST: a run that sends none fails the posts assertion.
         for options, body, raises in (
-            ({}, ("FULL", "IMMEDIATE"), False),
-            ({"build_type": "", "activation_type": "  ", "raise_on_failure": "  "}, ("FULL", "IMMEDIATE"), False),
-            ({"build_type": None, "activation_type": None, "raise_on_failure": None}, ("FULL", "IMMEDIATE"), False),
+            # raise_on_failure defaults to True (todo 312: wait_for_org_readiness needs the build).
+            ({}, ("FULL", "IMMEDIATE"), True),
+            ({"build_type": "", "activation_type": "  ", "raise_on_failure": "  "}, ("FULL", "IMMEDIATE"), True),
+            ({"build_type": None, "activation_type": None, "raise_on_failure": None}, ("FULL", "IMMEDIATE"), True),
+            ({"raise_on_failure": "false"}, ("FULL", "IMMEDIATE"), False),
             ({"build_type": " INCREMENTAL ", "raise_on_failure": " true "}, ("INCREMENTAL", "IMMEDIATE"), True),
             ({"raise_on_failure": "on"}, ("FULL", "IMMEDIATE"), True),
             ({"raise_on_failure": 0}, ("FULL", "IMMEDIATE"), False),

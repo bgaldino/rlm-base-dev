@@ -13,7 +13,7 @@
 
 ## What This Document Covers
 
-Revenue Cloud Base Foundations automates the creation and configuration of Salesforce Revenue Lifecycle Management (RLM) environments. The centerpiece of this automation is the `prepare_rlm_org` flow — a 36-step orchestration (numbered 1–37; there is no step 31) that transforms a bare Salesforce org into a fully functional Revenue Cloud environment, complete with product catalogs, pricing engines, billing configurations, and more.
+Revenue Cloud Base Foundations automates the creation and configuration of Salesforce Revenue Lifecycle Management (RLM) environments. The centerpiece of this automation is the `prepare_rlm_org` flow — a 37-step orchestration (numbered 1–38; there is no step 31) that transforms a bare Salesforce org into a fully functional Revenue Cloud environment, complete with product catalogs, pricing engines, billing configurations, and more.
 
 This guide walks through that build process from start to finish, explaining not just *what* happens at each stage, but *why* each step exists and how the pieces fit together. Whether you're onboarding to the team, preparing a demo environment, or troubleshooting a failed build, this document gives you the full picture.
 
@@ -61,7 +61,7 @@ The most commonly used flags and their defaults:
 
 ## The Build Process: Phase by Phase
 
-The 36 steps of `prepare_rlm_org` can be understood as eight logical phases. Each phase builds on the previous one — you can't load product data before the metadata that defines those objects is deployed, and you can't activate billing records before they're inserted.
+The 37 steps of `prepare_rlm_org` can be understood as eight logical phases. Each phase builds on the previous one — you can't load product data before the metadata that defines those objects is deployed, and you can't activate billing records before they're inserted.
 
 ---
 
@@ -228,15 +228,15 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 
 ---
 
-### Phase 8: Finalization (Steps 33–37)
+### Phase 8: Finalization (Steps 33–38)
 
-**What happens:** All decision tables are refreshed, the Product Catalog search index is rebuilt, the MCP surface is set up when the `mcp` flag is on, and the build's git provenance is stamped onto the org.
+**What happens:** All decision tables are refreshed, the Product Catalog search index is rebuilt, the MCP surface is set up when the `mcp` flag is on, the build's git provenance is stamped onto the org, and the build waits for the refreshes and the index build to finish.
 
-**Why it matters:** Decision tables must be refreshed last so they materialize the final state of all reference data; the catalog search index must rebuild after the catalog data is in place so products are searchable; stamping the commit makes each org traceable back to the exact build that produced it.
+**Why it matters:** Decision tables must be refreshed last so they materialize the final state of all reference data; the catalog search index must rebuild after the catalog data is in place so products are searchable; stamping the commit makes each org traceable back to the exact build that produced it; the wait means a build that reports success can be transacted against straight away.
 
-**Decision table refresh** (Step 33) — Syncs pricing data and refreshes decision table categories. Pricing discovery always refreshes; the asset, rating, and rating discovery categories only refresh when `rating` is on; the commerce category only refreshes when `commerce` is on. Decision tables are the lookup caches that the pricing and rating engines use at runtime — refreshing them ensures they reflect all the data loaded during the build. This must run after all data is in place because it materializes the current state of all reference data into the decision table engine.
+**Decision table refresh** (Step 33) — Syncs pricing data and refreshes decision table categories. Pricing discovery and the default pricing tables always refresh; the asset, rating, and rating discovery categories only refresh when `rating` is on; the commerce category when `commerce` or `tso` is on; the PRM pricing category when `prm` and `prm_pricing` are on; the DRO category when `dro` is on. Decision tables are the lookup caches that the pricing and rating engines use at runtime — refreshing them ensures they reflect all the data loaded during the build. This must run after all data is in place because it materializes the current state of all reference data into the decision table engine.
 
-**Search index rebuild** (Step 34, `rebuild_search_index`) — Initiates a FULL, IMMEDIATE Product Catalog (PCM) search index build via the Connect API (`connect/pcm/index/deploy`), so the catalog loaded during the build is searchable for product browse and guided selling. This is the same operation the **Build Catalog Index** component performs from the UI. The build runs asynchronously on the platform (allow several minutes); the task initiates it and logs the snapshot id. A failed index call warns and continues by default (set `raise_on_failure` to make it fatal) — the index can always be rebuilt later via the component. To confirm a build completed in this org — after a build, or on a Trialforce-spun org — run `cci task run check_search_index_readiness --org <cci_alias>`, or `cci flow run check_org_readiness --org <cci_alias>` for the decision tables too.
+**Search index rebuild** (Step 34, `rebuild_search_index`) — Initiates a FULL, IMMEDIATE Product Catalog (PCM) search index build via the Connect API (`connect/pcm/index/deploy`), so the catalog loaded during the build is searchable for product browse and guided selling. This is the same operation the **Build Catalog Index** component performs from the UI. The build runs asynchronously on the platform (allow several minutes); the task initiates it and logs the snapshot id. A failed index call fails the step, because step 38 waits for this build; rerunning the step retries it. Set `raise_on_failure: false` to warn and continue instead (the index can be rebuilt later via the component). To confirm a build completed in this org — after a build, or on a Trialforce-spun org — run `cci task run check_search_index_readiness --org <cci_alias>`, or `cci flow run check_org_readiness --org <cci_alias>` for the decision tables too.
 
 **Recycle Bin purge** (Step 35, `empty_recycle_bin`) — Permanently purges records the build deleted (re-loads, `deleteOldData`, cleanups) so they do not linger in the Recycle Bin. Runs on scratch orgs only, because the purge is org-wide and would also remove records other users deleted; on a sandbox or other persistent org run the task ad hoc. Non-fatal by default; also runnable ad hoc (`cci task run empty_recycle_bin --org <alias>`, `-o execute false` for a dry run).
 
@@ -244,11 +244,13 @@ To turn it on, set `quote_est_tax: true` together with `tax: true`. Help require
 
 **Git commit stamp** (Step 37) — Records the source git commit (build provenance) onto the org so a provisioned org can be traced back to the exact `prepare_rlm_org` build that produced it.
 
+**Readiness wait** (Step 38, `wait_for_org_readiness`) — Steps 33 and 34 only start the decision table refreshes and the search index build; both finish on the platform a few minutes later. Until both finish the catalog cannot be browsed, and a Place Sales Transaction is refused with "Could not find product with ID". It waits on exactly the tables step 33 refreshes: it reads them from `refresh_all_decision_tables`, evaluating each step's `when:` condition, so the list follows the same feature flags and logs at the start. A table on that list that is missing from the org or not Active is logged and skipped, as the refresh skips it (if none is left, the step fails); tables off the list are not read. The step polls every 30 seconds until, in the same check, every listed table is built in this org (a full sync after the org was created) with no refresh running and none Stale or Failed (the verdict `check_decision_table_freshness` reports), and the search index has no build in flight and a completed one built in this org. A refresh status it does not recognise counts as running, so the wait never passes on an unfamiliar value. It fails straight away on a failed index build, after two minutes if no index build is running or finished, after five minutes if listed tables are still pending with no refresh running and nothing changing (fix any failure reason, then run `refresh_decision_table` for them), and after 20 minutes (`timeout_seconds`) names what is still pending. It runs last so the async work has the longest head start. Run it ad hoc after a load that adds products, once you have run `refresh_all_decision_tables` and `rebuild_search_index`: `cci task run wait_for_org_readiness --org <cci_alias>`. The index check accepts any build completed in this org, so it confirms the rebuild step 34 (or you, ad hoc) started only once that build shows in flight or finished. On a fresh org there is no earlier build, but on a rerun against the same org an earlier build counts until the new one shows.
+
 ---
 
 ## How Long Does It Take?
 
-A typical `prepare_rlm_org` run with a full demo configuration (QuantumBit data shape, billing, tax, rating, DRO, CLM with `clm_data`, constraints, PRM, and DocGen all enabled) takes approximately 45–75 minutes for a scratch org, depending on network conditions and Salesforce instance load. Note that `clm_data` defaults to `false`, so CLM reference data is not loaded in a literal default run. The longest individual steps are typically `deploy_full` (metadata deployment), the billing data load (three-pass), and the decision table refresh at the end.
+A typical `prepare_rlm_org` run with a full demo configuration (QuantumBit data shape, billing, tax, rating, DRO, CLM with `clm_data`, constraints, PRM, and DocGen all enabled) takes approximately 45–75 minutes for a scratch org, depending on network conditions and Salesforce instance load. Note that `clm_data` defaults to `false`, so CLM reference data is not loaded in a literal default run. The longest individual steps are typically `deploy_full` (metadata deployment), the billing data load (three-pass), and the decision table refresh and the readiness wait (step 38, usually a few minutes, up to 20) at the end.
 
 ---
 

@@ -132,9 +132,10 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
     is in place (e.g. after ``refresh_all_decision_tables`` in
     ``prepare_rlm_org``).
 
-    On a non-2xx response the task warns and continues by default so a transient
-    index-API hiccup does not abort the whole build; set ``raise_on_failure`` to
-    make a failure fatal.
+    A request that fails (no response or a non-2xx one) fails the task by default:
+    ``prepare_rlm_org``'s last step, ``wait_for_org_readiness``, waits for the build
+    this task starts, so a build that could not start one should stop here, where
+    rerunning the step retries it. Set ``raise_on_failure`` false to warn and continue.
     """
 
     task_options = {
@@ -148,10 +149,10 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
         },
         "raise_on_failure": {
             "description": (
-                "If True, raise on a non-2xx response instead of warning and "
-                "continuing. Default: False -- the catalog index can be rebuilt "
-                "later via the Build Catalog Index component. Blank is unset; a list or "
-                "an unparseable value is refused."
+                "If True (the default), fail when the request fails (no response or a "
+                "non-2xx one). False warns and continues; the catalog index can then be "
+                "rebuilt later via the Build Catalog Index component. Blank is the default; "
+                "a list or an unparseable value is refused."
             ),
             "required": False,
         },
@@ -166,7 +167,9 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
         activation_type = (
             option_text(self.options.get("activation_type"), "activation_type", TaskOptionsError) or "IMMEDIATE"
         )
-        raise_on_failure = option_flag(self.options.get("raise_on_failure"), "raise_on_failure", TaskOptionsError)
+        raise_on_failure = option_flag(
+            self.options.get("raise_on_failure"), "raise_on_failure", TaskOptionsError, default=True
+        )
 
         try:
             api_version = project_api_version(self.project_config, CumulusCIException)

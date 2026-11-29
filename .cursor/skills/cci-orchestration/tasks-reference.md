@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**274 tasks** across **9 groups**.
+**275 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*183 task(s)*
+*184 task(s)*
 
 ### `activate_agents`
 
@@ -2874,7 +2874,7 @@
 
 ### `rebuild_search_index`
 
-**Description:** Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Warns and continues on API failure unless raise_on_failure is set.
+**Description:** Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
 
 **Class:** `tasks.rlm_rebuild_search_index.RebuildSearchIndex`
 
@@ -3242,6 +3242,14 @@
 **Description:** Opt-in check that a built org can carry a transaction from quote to cash. Runs the Transaction Data Harness `cli quote-to-cash` command: one quote on a billing-ready account through order, activation, a Posted invoice, a credit memo and a payment, both applied, then the read-only balance checks of `cli verify`. Fails when a scenario stops short of payment_applied, creates no credit memo or payment of its own, a check fails, or no balance was checked. Writes records, and Posted invoices cannot be deleted, so it is in no flow. Runbook: docs/guides/quote-to-cash-runbook.md.
 
 **Class:** `tasks.rlm_quote_to_cash.VerifyQuoteToCash`
+
+---
+
+### `wait_for_org_readiness`
+
+**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on exactly the tables refresh_all_decision_tables refreshes for the current flags (read from the flow and its when: conditions); a table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and a completed one built in this org. That is any build completed in this org, not necessarily the one rebuild_search_index just started: on a rerun, an earlier build counts until the new one shows in flight. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org.
+
+**Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
 
 ---
 

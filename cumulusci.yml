@@ -3379,7 +3379,7 @@ tasks:
 
   rebuild_search_index:
     group: Revenue Lifecycle Management
-    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Warns and continues on API failure unless raise_on_failure is set.
+    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
   check_search_index_readiness:
@@ -3392,6 +3392,28 @@ tasks:
       index's lastBuildStatus, which can still say IN_PROGRESS after a build completed.
       Changes nothing. Pass -o strict true to fail unless Ready.
     class_path: tasks.rlm_rebuild_search_index.CheckSearchIndexReadiness
+
+  wait_for_org_readiness:
+    group: Revenue Lifecycle Management
+    description: >
+      Wait until the decision table refreshes and the Product Catalog search index build
+      that prepare_rlm_org queued have finished, polling every poll_seconds (default 30).
+      Until both finish the catalog cannot be browsed and Place Sales Transaction refuses
+      products with "Could not find product with ID". Waits on exactly the tables
+      refresh_all_decision_tables refreshes for the current flags (read from the flow and
+      its when: conditions); a table missing from the org or not Active is logged and
+      skipped, as the refresh skips it, and if none is left the task fails. Done when, in
+      the same check, every one of those tables is built in this org with no refresh
+      running and none Stale or Failed, and the search index has no build in flight and a
+      completed one built in this org. That is any build completed in this org, not
+      necessarily the one rebuild_search_index just started: on a rerun, an earlier
+      build counts until the new one shows in flight. Fails at once on a
+      failed index build, after two minutes if no index build is running or finished,
+      after five minutes if tables are still pending with no refresh running and nothing
+      changing, and after timeout_seconds (default 1200) naming what is still pending. A
+      refresh status it does not recognise counts as running. Retries connection errors
+      and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org.
+    class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
 
   fix_scratch_org_identity:
     group: Revenue Lifecycle Management
@@ -3823,6 +3845,10 @@ flows:
         flow: prepare_mcp
       37:
         flow: stamp_git_commit
+      38:
+        # Last, so steps 33 and 34's async decision table refreshes and index build have
+        # the longest head start: a build that reports success can be transacted against.
+        task: wait_for_org_readiness
 
   prepare_core:
     group: Revenue Lifecycle Management
