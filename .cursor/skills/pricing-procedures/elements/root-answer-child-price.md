@@ -172,15 +172,16 @@ it has no Help article and was never exercised
   - After the first header-only Place PATCH with `pricingPref` `Force`, the header read the current answer and the
     child's price was unchanged; after the second, the child took the uplift.
 
-  This is the lag already measured for synchronous copies: a before-save or synchronous after-save step on
+  The first two bullets are the lag already measured for synchronous copies: a before-save or synchronous after-save step on
   `QuoteLineItem` runs before the configurator writes the attribute rows, so it copies the previous save's value,
   while a record-triggered flow on `QuoteLineItem` on the asynchronous after-commit path copies the current value
   ([`../../constraint-models/computed-attribute-and-setup.md`](../../constraint-models/computed-attribute-and-setup.md)
   → *CML cannot write a custom context tag*). Two ways to get the answer onto the header: have the rep enter the
   header value, or copy it with an async after-commit `QuoteLineItem` flow. The second is untested for a header
   target: the measured flow wrote a field on the triggering line, and its recursion guard assumes that same record
-  [inferred]. With the synchronous trigger above, the child took the uplift only after two Force reprices following
-  the answer. [Open: build an async after-commit QuoteLineItem flow that writes the header; read the header after
+  [inferred]. The third bullet is a different gap: the first Force reprice left the header on the current answer but the
+  child at list, so that pricing likely read the header before the line trigger wrote it, and the uplift needed a
+  second reprice [inferred]. [Open: build an async after-commit QuoteLineItem flow that writes the header; read the header after
   one save, then check whether one Force reprice gives the uplift] Route 3 reads the same header tag, so the same lag
   is expected [inferred].
 - An uplift through a Price Adjustment Matrix: a row of type Percentage with value -5 was accepted and applied as
