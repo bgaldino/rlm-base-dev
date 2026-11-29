@@ -226,7 +226,8 @@ releases:
       # The revenue guide moved off atlas to a server-rendered site (pack 437), so
       # `rlm` is a site source: the 264 corpus was switched from atlas in place and
       # its manifest carries `legacy_id_map` (old atlas id to slug). `api_version` is
-      # the API the release serves; a capture refuses when the live site shows another.
+      # the API the release serves; a capture refuses when a page shows a newer
+      # version, or when nothing confirms the preset's version.
       #
       # `contracts` (the CLM developer guide) is a site source too, switched in place the same
       # way; its pages cite older API versions as "available since" notes, so the version check

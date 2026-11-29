@@ -900,13 +900,11 @@ def main():
         check("... and refuses without a probe_page",
               raises(SnapshotError, snap(tmp, mode="capture", probe_page=None).run))
     with tempfile.TemporaryDirectory() as tmp:
-        snap(tmp, mode="all").run()
-        votes = load(tmp)["api_version_votes"]
-        shows = sum(1 for f in FIX.glob("*.html")
-                    if f.stem != "error-404" and "v68.0" in sg.api_versions(f.read_text(encoding="utf-8"))
-                    and f.stem in {p["page_id"] for p in load(tmp)["pages"]})
-        check("a start page that shows v68.0 counts once, in mode all",
-              votes.get("v68.0") == shows and shows > 0)
+        withv = make_fetcher()(START)[1].replace(
+            "</doc-content-layout>", "<p>/services/data/v68.0/x</p></doc-content-layout>")
+        snap(tmp, mode="all", fetcher=make_fetcher({START: (200, withv, START)})).run()
+        check("a start page that shows v68.0 is counted once (start page + catalogs page = 2 votes)",
+              load(tmp)["api_version_votes"].get("v68.0") == 2)
     with tempfile.TemporaryDirectory() as tmp:
         mp = Path(tmp) / "manifest.json"
         mp.write_text(json.dumps({"pages": [{"page_id": "a_b.htm", "status": "pending"}]}), encoding="utf-8")

@@ -249,8 +249,8 @@ the site over plain HTTP (no browser) through `site_guide.py`:
   idempotent rerun with nothing pending included, because the saved TOC is
   version-specific: a guide whose start page shows no version needs a `probe_page`.
   Residual risk: the check guards the common case and is not proof. On a guide whose
-  pages keep old example URLs (the contracts manifest has 18 pages on v56.0 and 13 on
-  v68.0), a whole-guide refresh after the next GA can pass the check while writing
+  pages keep old example URLs (at the 2026-11-29 whole-guide refresh the contracts manifest had 18 pages on v56.0
+  and 13 on v68.0; the manifest's votes are the last run's, so they change), a whole-guide refresh after the next GA can pass the check while writing
   newer text into the older release's directory, and the probe cannot catch it. The newest version seen
   (`observed_api_version`) and the per-version page
   votes are in the manifest.

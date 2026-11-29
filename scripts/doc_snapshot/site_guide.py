@@ -1168,7 +1168,8 @@ class SiteGuideSnapshot:
         version nor a newer one. A single stray newer version string, such as an
         example URL, refuses the whole capture, deliberately. Residual risk: the check
         guards the common case and is not proof. On a guide whose pages keep old
-        example URLs (the contracts manifest has 18 pages on v56.0 and 13 on v68.0),
+        example URLs (at the 2026-11-29 whole-guide refresh the contracts manifest had 18 pages
+        on v56.0 and 13 on v68.0; its votes are the last run's, so they change),
         a whole-guide refresh after the next GA can pass while writing newer text
         into the older release's directory, and the probe cannot catch it.
         """
