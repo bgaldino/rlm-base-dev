@@ -244,8 +244,24 @@ def main():
     check("a site_url with an unsafe slug is an options error",
           raises(OptionsError, lambda: snap("/tmp/x", site_url=BASE + "a%20b.html")))
 
-    check("a version tie goes to the newer version, deterministically",
-          sg.observed_version(Counter({"v62.0": 1, "v68.0": 1})) == "68.0")
+    check("observed_version is the newest seen, not the most common",
+          sg.observed_version(Counter({"v62.0": 9, "v68.0": 1})) == "68.0"
+          and sg.observed_version(Counter({"v56.0": 5})) == "56.0")
+    # _verify_version: newer refuses, the preset's version present passes, only older is undecided.
+    with tempfile.TemporaryDirectory() as tmp:
+        vs = snap(tmp)
+        m1: dict = {}
+        vs._verify_version(Counter({"v56.0": 18, "v58.0": 2, "v60.0": 1, "v68.0": 13}), m1)
+        check("many older versions beside the preset's pass (available-since notes)",
+              vs._version_verified and m1["observed_api_version"] == "68.0")
+        check("a newer version refuses even when the preset's is the majority",
+              raises(SnapshotError, lambda: snap(tmp)._verify_version(Counter({"v68.0": 30, "v69.0": 1}), {})))
+        m2: dict = {}
+        check("only older versions are undecided and refuse (no probe_page)",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=None)._verify_version(Counter({"v56.0": 20}), m2))
+              and m2["observed_api_version"] == "56.0")
+        check("only older versions with require=False stay undecided without refusing",
+              snap(tmp, probe_page=None)._verify_version(Counter({"v56.0": 2}), {}, require=False) is None)
     with tempfile.TemporaryDirectory() as tmp:
         mixed = make_fetcher()(START)[1].replace(
             "</doc-content-layout>", "<p>/services/data/v62.0/a /services/data/v68.0/b</p></doc-content-layout>")

@@ -235,12 +235,14 @@ the site over plain HTTP (no browser) through `site_guide.py`:
   when the target was captured, else keep the online URL.
 - **API version check.** The site has no version selector: it serves one release
   (API 68.0 is release 264) and older ones exist only as PDFs on the guide's
-  `*-pdf-archive.html` page. The capture counts the `/services/data/vNN.0`
-  versions in the fetched pages and **refuses before writing anything** when the
-  dominant one is not the preset's `api_version`. If the captured pages show no
-  version (a metadata-only section), it fetches `probe_page` for evidence, and
-  refuses when there is still none. The observed version and its votes are in the
-  manifest.
+  `*-pdf-archive.html` page. The capture collects the `/services/data/vNN.0`
+  versions in the fetched pages and **refuses before writing anything** when any is
+  newer than the preset's `api_version`; it passes when the preset's version is
+  present. Older versions alone are not evidence (endpoint pages carry "available
+  since" notes, such as `v56.0` in a 68.0 guide): the check is then undecided, so it
+  fetches `probe_page`, and refuses when there is still no page showing the preset's
+  version. The newest version seen (`observed_api_version`) and the per-version page
+  votes are in the manifest.
   A corpus is never relabelled: a run for a different `api_version`, guide (the
   `/docs/<area>/<guide>/guide/` of `site_url`), `release_version` or `deliverable` over
   captured pages is refused, before anything is saved, unless it is a whole-guide
@@ -291,7 +293,7 @@ the site over plain HTTP (no browser) through `site_guide.py`:
 | `deliverable` | the guide's path segment | The legacy atlas id; frontmatter and the redirect lookup use it. |
 | `sections`, `output_dir`, `mode`, `concurrency`, `batch_delay_ms`, `max_pages` | as for atlas | `doc_version` is rejected; `follow_links` does not apply. |
 
-The 264 presets `rlm` and `industries` are site sources: their corpora
+The 264 presets `rlm`, `industries` and `contracts` are site sources: their corpora
 (`docs/salesforce/264/dev-guide`, `docs/salesforce/264/dev-guide-industries`) were
 switched from atlas in place with `--mode refresh` (each manifest carries `legacy_id_map`;
 the Industries switch was sectioned, so it passed the coverage guard with
@@ -300,7 +302,7 @@ serve), and in the Industries corpus five pages the site serves only as stubs st
 guard refused them; their `legacy_id_map` slugs have no file, so cite the atlas `.htm` id).
 Local links inside the retained atlas articles were rewritten to the site slug files, so
 they stay navigable offline (every run keeps doing this; a link it cannot map is named in a warning).
-The 262 `industries` preset and both `contracts` presets stay atlas. A sample run:
+The 262 presets stay atlas. A sample run:
 
 ```bash
 python -m scripts.doc_snapshot dev-guide --release 264 --guide industries \

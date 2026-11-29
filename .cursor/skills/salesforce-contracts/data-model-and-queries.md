@@ -112,12 +112,12 @@ choosing what to describe:
 
 | Object | Documented inventory fields | Relationship or access note |
 |---|---|---|
-| [`ContractType`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce_api_objects_contracttype.htm.md) | `Name` (the 264 org observed above exposes `MasterLabel` and `DeveloperName` instead), `IsDefault`, `SubTypes` | Contract-type configuration object. |
-| [`ContractTypeConfig`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce_api_objects_contracttypeconfig.htm.md) | `ConfigType`, `ConfigValue`, `ContractTypeId`, `UsageType` | `ContractTypeId` relates to `ContractType`. |
-| [`DocumentClauseSet`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce_api_objects_documentclauseset.htm.md) | `Name`, `Status`, `Category`, `CategoryReferenceId`, `DefaultLanguage` | `CategoryReferenceId` relates to `ClauseCatgConfiguration`. |
-| [`DocumentClause`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce_api_objects_documentclause.htm.md) | `Name`, `Status`, `Language`, `Version`, `IsAlternateClause`, `DocumentClauseSetId` | `DocumentClauseSetId` relates to `DocumentClauseSet`; access requires the documented ClauseManagement entitlement. |
-| [`DocumentTemplate`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce_api_objects_documenttemplate.htm.md) | `Name`, `Status`, `IsActive`, `Type`, `UsageType`, `VersionNumber`, `TokenMappingType` | Template records do not prove that related files and generation mappings work. |
-| [`ClauseCatgConfiguration`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce_api_objects_clausecatgconfiguration.htm.md) | `MasterLabel`, `UsageType`, `Description` | Also documented as a Metadata API type; it may need metadata retrieval/deployment rather than SOQL. |
+| [`ContractType`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce-api-objects-contracttype.md) | `Name` (the 264 org observed above exposes `MasterLabel` and `DeveloperName` instead), `IsDefault`, `SubTypes` | Contract-type configuration object. |
+| [`ContractTypeConfig`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce-api-objects-contracttypeconfig.md) | `ConfigType`, `ConfigValue`, `ContractTypeId`, `UsageType` | `ContractTypeId` relates to `ContractType`. |
+| [`DocumentClauseSet`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce-api-objects-documentclauseset.md) | `Name`, `Status`, `Category`, `CategoryReferenceId`, `DefaultLanguage` | `CategoryReferenceId` relates to `ClauseCatgConfiguration`. |
+| [`DocumentClause`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce-api-objects-documentclause.md) | `Name`, `Status`, `Language`, `Version`, `IsAlternateClause`, `DocumentClauseSetId` | `DocumentClauseSetId` relates to `DocumentClauseSet`; access requires the documented ClauseManagement entitlement. |
+| [`DocumentTemplate`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce-api-objects-documenttemplate.md) | `Name`, `Status`, `IsActive`, `Type`, `UsageType`, `VersionNumber`, `TokenMappingType` | Template records do not prove that related files and generation mappings work. |
+| [`ClauseCatgConfiguration`](../../../docs/salesforce/264/dev-guide-contracts/articles/sforce-api-objects-clausecatgconfiguration.md) | `MasterLabel`, `UsageType`, `Description` | Also documented as a Metadata API type; it may need metadata retrieval/deployment rather than SOQL. |
 
 These pages document the 264 API surface, not the target org's effective
 permissions, enabled licenses, or API version. Confirm queryability and fields
