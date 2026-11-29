@@ -75,7 +75,7 @@ Measured 2026-11-11 on fresh 264 `ent-sb0` scratch orgs (two orgs; not reproduce
 and One-Time children, CML rules on, added with Browse Catalogs → *Current and Subsequent Segments* on a
 three-segment Annual ramp.
 
-- **Every child lands in every segment, with ramp identity (this org's bundle; bundles with no constraint model landed unstamped on 2026-11-29, below).** One-Time and Evergreen children too: each segment
+- **Every child lands in every segment, with ramp identity (this org's bundle; bundles with no constraint model landed unstamped [Measured: 2026-11-29, 264, fresh scratch, one org], below).** One-Time and Evergreen children too: each segment
   held the same set of products, every line with a `RampIdentifier` (a split, below, adds extra instances).
 - **An Evergreen child is one period per segment** (`PricingTermCount` 1 on each segment's line).
 - **A One-Time child is quoted once per segment.** Each segment's line is a separate quote line, so the platform
