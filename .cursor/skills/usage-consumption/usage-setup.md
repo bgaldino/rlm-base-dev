@@ -115,7 +115,12 @@ Repo constraints for a commitment product's policy record are in
   future-dated and a back-dated change, upgrades, downgrades and swaps, backdated amendments,
   backdated renewals and backdated cancellations, amendment rollbacks, revival of canceled assets,
   and pausing and resuming assets. Early renewals and renewals of expired assets are supported for
-  Usage Selling but not for Consumption Management.
+  Usage Selling but not for Consumption Management. On an org that also has the Revenue Cloud
+  Billing license, which every repo scratch shape has, early renewal and renewal of an expired
+  asset with a gap after its end are refused for usage-based assets; on-time renewal and renewal
+  of an expired asset from the day after its end work
+  [Measured: 2026-11-29, 264, fresh scratch]. Details:
+  [`asset-lifecycle-changes/amendments-and-attributes.md`](../asset-lifecycle-changes/amendments-and-attributes.md).
 - Consumption Management does not process monetary or quantity commitment products and
   needs Usage Selling.
 
