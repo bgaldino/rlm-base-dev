@@ -130,6 +130,15 @@ UI-flow (`RLM_ARC_Assets`) behaviour, and invoice/credit-memo verification are i
 [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md), with the end-to-end verifier
 `scripts/backdated_arc/verify_backdated_billing.py`.
 
+**Place failures and line dates** [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]:
+when the only line of a Place Sales Transaction fails (for example on a validation rule), the
+response reports `isSuccess` false at that line, but the quote or order header was still committed,
+with no lines (in both measured cases: a validation-rule failure on a quote line and a platform
+refusal on an order line) [Open: Place two lines with one failing and read which lines commit]. A
+direct order Place with a line starting before the order start is refused by the platform ("An order
+product's Start Date can't be earlier than Order Start Date"). Whether a quote line can start before
+its quote was not isolated [Open: with no validation rule, Place a quote line dated before its quote].
+
 **Amend, renew and cancel inputs beyond the dev guide** [Measured: 2026-11-26, 264, ent-sb0 harness build]:
 `initiateAmendment` accepts `amendOpportunityId` (returns a linked, priced quote in one call) and `amendRecordId` as an
 **input** (adds the selected assets to an open quote; the dev guide lists it as output only, duplicates are refused);

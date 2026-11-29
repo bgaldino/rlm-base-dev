@@ -131,6 +131,34 @@ PaymentTerm ← Invoice, BillingAccount, BillingScheduleGroup (PaymentTermId)
 TaxTreatment ← BillingScheduleGroup, InvoiceLine, BillingSchedule (TaxTreatmentId)
 ```
 
+## Formulas on InvoiceLine
+
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]:
+
+- On 264 the `BillingSchedule` and `BillingScheduleGroup` lookups on `InvoiceLine` are
+  formula-visible. The Insert Field picker lists them, and formulas through them deployed and
+  returned the schedule's values, including through the schedule to its group and for a custom
+  field on the schedule.
+- `Category` is a picklist, so use `TEXT(BillingSchedule.Category)`.
+
+Not measured:
+
+- In 262 source the two lookups were not formula-visible [Platform behaviour, traced]
+  [Open: check the Insert Field picker on a pre-264 org].
+- Filling a custom field on a schedule through the billing context mapping; the formula read
+  above used a value set by direct update [Open: extend BillingContext, select the custom
+  intracontext mapping in Billing Settings, and read the field after a billing run].
+
+## CustomInvoiceGroupKey on BillingSchedule
+
+Setting `CustomInvoiceGroupKey` is refused when the schedule's group type isn't custom ("Remove the
+custom invoice group key as the group type isn't custom"); the error also says values may contain
+only letters, numbers, underscores and periods
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]. The key can be changed only on
+a schedule that is Ready for Invoicing or Error [Platform behaviour, traced]. A custom-type schedule
+accepting a value was not measured; the check is the custom invoice group key item in
+[billing-operations open questions](../../billing-operations/open-questions.md#invoicing).
+
 ## SFDMU Data Plans
 
 - `qb-billing` — 13 distinct objects (16 entries) across 3 passes (draft upsert → activate treatment items → activate treatments/policies). Upstream: `qb-pcm`

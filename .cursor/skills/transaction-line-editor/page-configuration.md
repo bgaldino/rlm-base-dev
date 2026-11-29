@@ -107,12 +107,33 @@ One column that merges several adjustment fields; the rep picks the type and ent
 - To include a field, add it to Display Columns **and** select it in **Select Fields to Group and
   Display in the Adjustment Type column**. In the repo that is the `adjustmentTypeFields` property;
   the quote page has `QuoteLineItem.DiscountAmount` and `QuoteLineItem.Discount` [Repo: quote page template].
+  Or leave the list unset; with all five defaults in Display Columns, all five are grouped (see
+  Override behavior below).
 - Supported: editable currency and percent fields on quote and order lines and their groups.
   Defaults: Discount Amount, Discount (Percentage), Margin Amount, Margin (Percentage), Unit Cost.
 - Custom currency or percent fields are allowed if editable.
 - Never add read-only, calculated or formula fields (Total Adjustment): pricing tries to set them and
   fails. Remove them if pricing errors start after a change.
 - Never add Start Date or End Date: editing an adjustment can reset dates on ramped lines.
+
+Override behavior [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build], on five test
+copies of the quote page, in the UI [Open: repeat on the order page]:
+
+- A field must be in Display Columns to be grouped [Help: ind.qocal_adjustment_type_column]. With
+  none of the five defaults in Display Columns, there is no Adjustment Type column.
+- With the list **unset** and all five defaults in Display Columns, one Adjustment Type column
+  replaces all five default columns, and its picklist offers all five fields. An unset list with only
+  some of the defaults in Display Columns was not run [Open: unset list with two of the five in
+  Display Columns; read the columns].
+- A list you set **replaces** the defaults, standard fields included. With Discount Amount and
+  Discount in the list, the picklist offers only those two, and Unit Cost, Margin and Margin Amount
+  (if in Display Columns) are their own columns.
+- A list of **one** field builds no Adjustment Type column: every field is its own column (measured
+  with Discount; undocumented, may change). Use this to show all adjustment fields separately.
+- An **empty** list can't be saved; it is stored as unset, so the defaults return.
+- A Unit Cost typed in its own column saved, but the next pricing run refilled it from the cost book
+  (Instant Pricing on, the repo's shipped procedure) [Open: remove or bypass the cost-book lookup in
+  a copy of the procedure, type a Unit Cost, reprice, and read QuoteLineItem.UnitCost].
 
 ## 4. Header action buttons
 
@@ -122,11 +143,43 @@ Prerequisites: **Enable Groups** on for group actions; **Header Adjustments** on
 order adjustment action. Permission to configure: Customize Application and the Manage Revenue
 Management system permission.
 
+The Add Assets modal itself can't be configured. Its card fields are fixed (name, current quantity,
+start and end dates, total amount, product description), with a search box and a sort button
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]; its query is hard-coded in the
+component and lists only the account's lifecycle-managed assets that are not the `RelatedAssetId`
+of an `AssetRelationship` (top-level), and beyond the name search its one built-in narrowing is
+by contract [Platform behaviour, traced]. With the quote's Contract set, it lists only assets linked
+to that contract by an Asset Contract Relationship
+[Help: ind.qocal_add_assets_considerations_for_amendment_and_renewal_quotes_orders] (see
+[cancel-swap-and-linking.md](../asset-lifecycle-changes/cancel-swap-and-linking.md#linking-a-renewal-or-amendment)).
+A fully cancelled asset is listed with a zero amount and a disabled checkbox; an asset already on
+the quote is listed disabled [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build].
+
+To choose fields or filters, use a screen flow instead of the modal. A flow that does this was run
+and added the asset as a No Change line (quantity 0); a rerun added nothing
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]; launching it as a quote-page
+action is not measured. The
+flow queried the account's assets (`HasLifecycleManagement` true, `CurrentQuantity` > 0, `ParentId`
+null, and not already a `QuoteAction.SourceAssetId` on the quote); every asset in the run was
+standalone, so whether `ParentId` null keeps bundle components out is not measured (the modal's
+top-level rule above is the safer filter) [inferred]. It called the `initiateAmendment` invocable with
+`amendAssetIds` = the selection, `amendStartDate` = the quote's start date, `quantityChange` 0 and
+`amendRecordId` = the quote. No Apex was needed. `amendRecordId` as an input is undocumented (see
+[cancel-swap-and-linking.md](../asset-lifecycle-changes/cancel-swap-and-linking.md#linking-a-renewal-or-amendment)),
+so it may change. The documented alternative is Connect
+`POST /connect/revenue-management/assets/actions/amend` with `outputRecordId` set to the quote
+[Dev guide: connect-requests-amend-input]. Called directly, it gave the same line
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]; calling it from a flow needs a Named
+Credential, plus Apex or an HTTP Callout action [inferred]. [Open: add the flow as a quote-page
+action and run it; whether the editor shows flow-added lines without a reload; run the flow on an
+account with a bundle and check that no component is listed; the renew and cancel variants; the
+permissions a non-admin sales user needs to run the flow or the Connect route]
+
 Supported actions (API names are case-sensitive):
 
 | Display label | API name | What it does |
 |---------------|----------|--------------|
-| Add Assets | `AddAssets` | Add assets to the editor |
+| Add Assets | `AddAssets` | Add assets to the editor (modal limits above) |
 | Add Group | `AddGroup` | Create a group of lines |
 | Ungroup | `Ungroup` | Remove grouping from selected lines |
 | Move Selected Lines | `MoveSelectedLines` | Move selected lines |

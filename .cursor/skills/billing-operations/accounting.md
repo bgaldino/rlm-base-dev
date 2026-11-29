@@ -1,7 +1,8 @@
 # Billing Operations — Legal Entities, Accounting Periods and the Ledger
 
 Read this when setting up legal entities, accounting periods, ledger accounts or journal
-rules, or closing a period. Parent: [SKILL.md](SKILL.md). A read of Help; not measured here.
+rules, or closing a period. Parent: [SKILL.md](SKILL.md). Mostly a read of Help; measured items
+are tagged.
 
 Licensing varies by record type: legal entity accounting periods and corporate-currency
 amounts cover invoices and credit memos with Advanced or Billing licenses and payments,
@@ -53,6 +54,51 @@ Reopen to reconcile; it also removes unrealized foreign exchange journals where 
 license applies [Help: ind.billing_legal_entity_accounting_period_reopen]. General
 ledger accounts created before Winter '26 have no Type; set it by hand or opening and
 closing balances cannot be computed [Help: ind.billing_general_ledger_accounts_create].
+
+### Closed periods and quotes or orders
+
+Help's period-closure pages scope closure to billing documents, by license, and say nothing about
+quotes or orders [Help: ind.billing_legal_entity_accounting_period_closure_importance]
+[Help: ind.billing_legal_entity_accounting_periods_close]. A core code search of quote and order
+creation found no accounting-period check [Platform behaviour, traced]. A real period close was not
+run: the org lacked the closing Data Processing Engine definition
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build].
+
+To block quote and order creation yourself
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]:
+
+- Keep a closed-through date in a custom metadata record, and add validation rules on `Order`
+  (`EffectiveDate`), `OrderItem` (`ServiceDate`), `Quote` (`StartDate`) and `QuoteLineItem`
+  (`StartDate`). Fire on `ISNEW()` or `ISCHANGED(date)`, when the date is not blank, is on or
+  before the closed-through date, and the user lacks a bypass custom permission. The `OrderItem`
+  rule was deployed, but no test hit it.
+- The rules blocked the record API, the transaction API (Place, on a quote line) and
+  `createOrderFromQuote`, each with the rule's message (`FIELD_CUSTOM_VALIDATION_EXCEPTION`). A
+  user holding the bypass permission could create the closed-period order and run quote-to-order.
+- The platform refuses an order line that starts before its order, so on a new order the `Order`
+  rule also covers backdated lines [inferred].
+- A Place whose only line failed still commits the header with no lines; see
+  [rlm-business-apis](../rlm-business-apis/SKILL.md) → Place failures and line dates.
+
+Not measured:
+
+- Platform-created amendment, renewal and integration orders would need the bypass too, and lines
+  added later to an order already dated in the closed period need the `OrderItem` rule [inferred].
+- A quote line may start before its quote, which is why the `QuoteLineItem` rule is there
+  [inferred]; the check is in [rlm-business-apis](../rlm-business-apis/SKILL.md) → Place failures
+  and line dates.
+- The rules read a date, not the period status. A flow that reads `LegalEntyAccountingPeriod.Status`
+  and blocks anything other than Open or Reopened would follow the real close [inferred]. A
+  record-triggered flow runs in system context, so it may read the period even for a user without
+  access; if its query returns no rows it must block, not allow [inferred]. [Open: build the flow,
+  close a legal entity accounting period through the UI and record Status at each step, create a
+  quote and an order dated inside it, then run the flow as a user without Accounts Receivables
+  Admin access]
+
+Status writes [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]: an API update of
+a `LegalEntyAccountingPeriod` `Status` from Open to Closed is refused ("Can't change status from
+Open to Closed."), and closing an `AccountingPeriod` is refused until its legal entity accounting
+periods are closed.
 
 ## Chart of accounts, rules and journals
 
@@ -116,4 +162,5 @@ Check: every legal entity used by a treatment has an Open period covering the in
 each transaction type per entity has an assignment rule; a posted invoice produces a
 balanced pair of journals; a closed period's closing balances become the next period's
 opening balances [Help: ind.billing_legal_entity_accounting_period_closure_importance]
-(behavior of postings into a closed period: not measured).
+(behavior of postings into a closed period: not measured; quote and order creation: see
+[Closed periods and quotes or orders](#closed-periods-and-quotes-or-orders)).
