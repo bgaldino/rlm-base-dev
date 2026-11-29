@@ -215,6 +215,23 @@ def main():
         sf_describe.check_org("org")  # a new scan starts clean
     check("fatal_mid_scan_stops_later_sf_calls", len(errs) == 3 and fake.calls == ["Product2", "Account"]
           and "INVALID_SESSION_ID" in errs[1], f"calls={fake.calls} errs={errs}")
+    # A parallel worker records the fatal while this describe waits out a backoff: no more sf calls.
+    fake = FakeRun({"A": [proc(1, "not json"), proc(1, "not json"), proc(1, "not json")],
+                    "B": [proc(1, SESSION_ENV)]})
+
+    def other_worker_fails(_seconds):
+        try:
+            sf_describe.describe_sobject("org", "B")
+        except sf_describe.DescribeFatal:
+            pass
+    with mock.patch.object(sf_describe.subprocess, "run", fake), mock.patch.object(sf_describe, "_sleep", other_worker_fails):
+        try:
+            sf_describe.describe_sobject("org", "A")
+            raced = None
+        except (sf_describe.DescribeFatal, sf_describe.DescribeError) as e:
+            raced = e
+    check("fatal_recorded_during_backoff_stops_the_retry", isinstance(raced, sf_describe.DescribeFatal)
+          and fake.calls == ["A", "B"], f"err={raced!r} calls={fake.calls}")
     fake = FakeRun({"Product2": [proc(1, SESSION_ENV)],
                     "Pricebook2": [proc(0, ok_env("Pricebook2", [field("Name")]))]})
     code, out, save, _ = run_main(["--org", "o", "--objects", "Product2,Pricebook2,Pricebook2",

@@ -51,10 +51,11 @@ Describe failures:
     apiVersion above the org's, a user who cannot read objects) aborts the run at once with exit 1
     instead of reporting every object as absent. A login error named in sf_describe.FATAL_NAMES
     (INVALID_SESSION_ID, NamedOrgNotFound, NoOrgFound, NoAuthInfoFound) is not retried, and after
-    the first one no further sf call is made against that org, so a session that expires mid-scan
-    marks the remaining objects errored without a call each; any other failure of the Account
-    canary aborts after the retries. Which of those names sf reports for an expired login is
-    [Open: check by running the validator against an org whose login has expired].
+    the first one no further sf call is made against that org (beyond describes already in
+    flight), so a session that expires mid-scan marks the remaining objects errored without a call
+    each; any other failure of the Account canary aborts after the retries. Which of those names sf
+    reports for an expired login is [Open: check by running the validator against an org whose
+    login has expired].
     The not-found strings come from the sf CLI's describe path (plugin-schema calls jsforce,
     which names its error after the REST errorCode) [inferred: read from the installed CLI's
     source], and a user without read access to an object got NOT_FOUND from
