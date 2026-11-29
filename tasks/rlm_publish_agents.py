@@ -27,7 +27,11 @@ try:
 except ImportError:
     BaseSalesforceTask = object
 
-from tasks.rlm_agents_common import discover_agent_bundles, run_sf_json
+from tasks.rlm_agents_common import (
+    discover_agent_bundles,
+    excluded_bundles_on_disk,
+    run_sf_json,
+)
 
 DEFAULT_BUNDLES_PATH = "unpackaged/post_agents/aiAuthoringBundles"
 # Fallback only used when project config can't be read (e.g. unit import).
@@ -55,6 +59,12 @@ class PublishAgents(BaseSalesforceTask):
         bundles_root = Path(self.options.get("bundles_path") or DEFAULT_BUNDLES_PATH)
 
         bundles = discover_agent_bundles(bundles_root)
+        skipped = excluded_bundles_on_disk(bundles_root)
+        if skipped:
+            self.logger.warning(
+                "Skipping excluded bundle(s), not published (EXCLUDED_BUNDLES in "
+                "tasks/rlm_agents_common.py): " + ", ".join(skipped)
+            )
         if not bundles:
             self.logger.info(
                 f"No authoring bundles found under {bundles_root}; nothing to publish."

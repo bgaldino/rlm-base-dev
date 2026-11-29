@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
-    <agentAccesses>
-        <agentName>RLM_Quoting_Assistant</agentName>
-        <enabled>true</enabled>
-    </agentAccesses>
+    <!-- todo 538: the <agentAccesses> binding to RLM_Quoting_Assistant is removed
+         while that bundle is in EXCLUDED_BUNDLES (tasks/rlm_agents_common.py) for a
+         Salesforce platform defect: publishing an agent that uses the standard PCM
+         actions FindProducts or GetProductDetails returns an Internal Error. An
+         unpublished agent has no BotDefinition, so the binding would fail
+         deploy_agent_permission_sets. Restore this block once Salesforce fixes it:
+             <agentAccesses>
+                 <agentName>RLM_Quoting_Assistant</agentName>
+                 <enabled>true</enabled>
+             </agentAccesses>
+    -->
     <hasActivationRequired>false</hasActivationRequired>
     <label>RLM Quoting Assistant</label>
 </PermissionSet>

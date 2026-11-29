@@ -18,12 +18,17 @@ except ImportError:
 
 
 # Bundles present on disk but deliberately excluded from *compilation* — i.e.
-# from ``publish_agents`` and ``activate_agents``. Currently empty: all four
-# agents publish and activate. ``RLM_Revenue_Quote_Management`` was excluded
-# (todo pack 187) while its ``Configure_Product_Attributes`` action's currency
-# output params failed ``sf agent publish`` on v68/264; it now uses only
-# out-of-the-box actions and flows and publishes cleanly, so the entry was
-# removed. Add a bundle's api-name here only when it is on disk but cannot compile.
+# from ``publish_agents`` and ``activate_agents``. Add a bundle's api-name here
+# only when it is on disk but cannot compile; keep its source so it can return.
+#
+# Todo 538: ``RLM_Quoting_Assistant`` and ``RLM_Revenue_Quote_Management`` are
+# excluded for a Salesforce platform defect. Since about 2026-11-27, publishing
+# any agent that uses the standard PCM actions FindProducts or GetProductDetails
+# (their ``productDetails`` output, typed
+# ``@apexClassType/runtime_industries_cpq__...``) returns HTTP 500 "Internal
+# Error, try again later". Remove both entries, and restore their
+# ``<agentAccesses>`` in unpackaged/post_agents/permissionsets, once Salesforce
+# fixes the defect.
 #
 # The exclusion is *operation-specific*, not applied at every call site.
 # ``publish_agents``/``activate_agents`` skip excluded bundles (default), so
@@ -36,7 +41,7 @@ except ImportError:
 # ``<agentAccesses>`` names an excluded bundle must have that block removed in
 # unpackaged/post_agents/permissionsets, since that deploys via a directory
 # Deploy rather than this filter.
-EXCLUDED_BUNDLES = frozenset()
+EXCLUDED_BUNDLES = frozenset({"RLM_Quoting_Assistant", "RLM_Revenue_Quote_Management"})
 
 
 def discover_agent_bundles(bundles_root, *, include_excluded=False):
@@ -61,6 +66,15 @@ def discover_agent_bundles(bundles_root, *, include_excluded=False):
         p.name
         for p in bundles_root.iterdir()
         if p.is_dir() and (include_excluded or p.name not in EXCLUDED_BUNDLES)
+    )
+
+
+def excluded_bundles_on_disk(bundles_root):
+    """Return the sorted ``EXCLUDED_BUNDLES`` names present under
+    ``bundles_root``, so publish/activate can log what they skip."""
+    return sorted(
+        set(discover_agent_bundles(bundles_root, include_excluded=True))
+        - set(discover_agent_bundles(bundles_root))
     )
 
 
