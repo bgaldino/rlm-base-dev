@@ -149,7 +149,7 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
   minimal custom profile, presses **Generate Invoice Documents** and the batch process stays
   `New` (the run stays In Progress); the same user moved to the Standard User profile completes.
   None of the user or object permissions Standard User has over Minimum Access fixed it, in a set
-  or on the profile, and no permission was found to add; Standard User is the only non-admin profile
+  or on a minimal custom profile, and no permission was found to add; Standard User is the only non-admin profile
   measured to work, so give a persona who runs batch generation the Standard User profile. An
   admin can set a stalled `DocGenerationBatchProcess` to `Canceled`; the run then reads Canceled.
   Batch files are created and owned by the org's admin user and shared to the invoice as Viewer,
