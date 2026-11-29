@@ -90,6 +90,36 @@ class IndexReadiness(unittest.TestCase):
         self.assertEqual(verdict, mod.READY)
         self.assertIn("Catalog unavailable", detail)
 
+    def test_ready_mentions_a_later_build_that_failed_on_a_snapshot_not_yet_active(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-20T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [
+                log("FAILED", "2026-10-25T10:00:00.000Z", message="Catalog unavailable")]}]},
+        ]}
+        verdict, detail = mod.index_readiness(response, ORG_CREATED)
+        self.assertEqual(verdict, mod.READY)
+        self.assertIn("Catalog unavailable", detail)
+
+    def test_a_failure_on_a_snapshot_not_yet_active_with_no_active_snapshot_is_failed(self):
+        response = snapshots(log("FAILED", "2026-10-25T10:00:00.000Z", message="Catalog unavailable"), status="PENDING")
+        verdict, detail = mod.index_readiness(response, ORG_CREATED)
+        self.assertEqual(verdict, mod.FAILED)
+        self.assertIn("Catalog unavailable", detail)
+        # Completed here but not yet active: activation follows. Failed on an expired snapshot: no index.
+        self.assertEqual(self.verdict(snapshots(log("COMPLETED", "2026-10-25T10:00:00.000Z"), status="PENDING")),
+                         mod.BUILDING)
+        self.assertEqual(self.verdict(snapshots(log("COMPLETED", "2026-09-01T10:00:00.000Z"), status="PENDING")),
+                         mod.NO_INDEX)
+        self.assertEqual(self.verdict(snapshots(log("FAILED", "2026-10-25T10:00:00.000Z"), status="EXPIRED")),
+                         mod.NO_INDEX)
+
+    def test_a_build_completed_here_awaiting_activation_over_an_inherited_one_is_building(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-09-01T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-25T10:00:00.000Z")]}]},
+        ]}
+        self.assertEqual(self.verdict(response), mod.BUILDING)
+
     def test_a_build_running_on_a_snapshot_not_yet_active_is_building(self):
         response = {"snapshots": [
             {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-09-01T10:00:00.000Z")]}]},

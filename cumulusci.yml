@@ -3386,7 +3386,7 @@ tasks:
     group: Revenue Lifecycle Management
     description: >
       Report whether the Product Catalog (PCM) search index was built in this org and
-      completed. Reads the active snapshot's build logs from the Connect API: Ready only
+      completed. Reads the index build logs from the Connect API: Ready only
       when a build completed after Organization.CreatedDate, so a spun org showing the
       template's build reads "Not built in this org". Judged by the logs, not the
       index's lastBuildStatus, which can still say IN_PROGRESS after a build completed.
@@ -3404,8 +3404,9 @@ tasks:
       its when: conditions); a table missing from the org or not Active is logged and
       skipped, as the refresh skips it, and if none is left the task fails. Done when, in
       the same check, every one of those tables is built in this org with no refresh
-      running and none Stale or Failed, and the search index has no build in flight and a
-      completed one built in this org. That is any build completed in this org, not
+      running and none Stale or Failed, and the search index has no build in flight and
+      its newest build finished in this org completed and is on the active snapshot (one
+      completed on a snapshot not active yet is waited on). That is any build completed in this org, not
       necessarily the one rebuild_search_index just started: on a rerun, an earlier
       build counts until the new one shows in flight. Fails at once on a
       failed index build, after two minutes if no index build is running or finished,

@@ -25,9 +25,11 @@ deploys only under those flags.
   ``RLM_DecisionTableManagerController.getDecisionTables`` (the same one
   ``check_decision_table_freshness`` and the Decision Table Manager use), run as anonymous
   Apex, so there is no second definition of stale to drift.
-- The search index is done when no build is in flight and the newest finished build on the
-  active snapshot completed after the org was created. Step 34 fails the build if it cannot
-  start the index build (``rebuild_search_index`` defaults ``raise_on_failure`` to true). The
+- The search index is done when no build is in flight and the newest build finished since
+  the org was created, on any snapshot that is not expired, completed and is on the active
+  snapshot. A rebuild runs on a snapshot that is not active yet: one that ended any other way
+  fails the task, and one that completed is waited on until its snapshot is active. Step 34
+  fails the build if it cannot start the index build (``rebuild_search_index`` defaults ``raise_on_failure`` to true). The
   check confirms an index built in this org, not a particular build: on a fresh org that can
   only be step 34's, but on a rerun against the same org an earlier build counts until the
   new one shows in flight. If no build is in flight or finished, the task fails after a
@@ -210,10 +212,13 @@ def search_index_state(snapshots_response, org_created):
     """(state, detail) for the search index from ``GET connect/pcm/index/snapshots``.
 
     Reads the build logs as ``index_readiness`` does: the status field can say IN_PROGRESS
-    after a build completed. Done needs no build in flight and the newest finished build on
-    the active snapshot COMPLETED after the org was created (an earlier one was inherited
-    from a template, not built here). WAITING details start with "No index build" when
-    nothing is running and nothing has finished, which the caller times out early.
+    after a build completed. Done needs no build in flight on any snapshot that is not
+    expired, and the newest build finished there since the org was created (an earlier one
+    was inherited from a template, not built here) to have COMPLETED on the active snapshot.
+    A rebuild runs on a snapshot that is not active yet: if it ended any other way the wait
+    fails, and if it completed the wait holds until that snapshot is active. WAITING details
+    start with "No index build" when nothing is running and nothing has finished since the
+    org was created, which the caller times out early.
     """
     created = _parse_time(org_created)
     if created is None:
@@ -228,20 +233,27 @@ def search_index_state(snapshots_response, org_created):
     def finished(log):
         return _parse_time(log.get("completionTime"))
 
-    running = [log for log in logs_of([s for s in snapshots if s.get("activationStatus") != "EXPIRED"])
+    live = logs_of([s for s in snapshots if s.get("activationStatus") != "EXPIRED"])
+    running = [log for log in live
                if log.get("indexBuildStatus") not in ("COMPLETED", "FAILED") and not finished(log)]
     if running:
         statuses = sorted({str(log.get("indexBuildStatus")) for log in running})
         return WAITING, f"An index build is in progress ({', '.join(statuses)})."
-    recent = [log for log in logs_of([s for s in snapshots if s.get("activationStatus") == "ACTIVE"])
-              if finished(log) and finished(log) > created]
-    if not recent:
-        return WAITING, f"No index build is running or has finished on the active snapshot since the org was created ({org_created})."
-    newest = max(recent, key=finished)
-    if newest.get("indexBuildStatus") != "COMPLETED":
-        return FAILED, (f"The index build ended {newest.get('indexBuildStatus')} at {newest.get('completionTime')}: "
-                        f"{newest.get('message') or 'no message'}. Run rebuild_search_index.")
-    return DONE, f"{newest.get('indexBuildType', '?')} index build completed {newest.get('completionTime')}."
+    # Judged by the newest build finished since the org was created, on any snapshot that is
+    # not expired: a rebuild starts on a snapshot that is not active yet (the deployment response
+    # reads activationStatus NONE), and can fail, or complete, before that snapshot is active.
+    since = [log for log in live if finished(log) and finished(log) > created]
+    if not since:
+        return WAITING, f"No index build is running or has finished since the org was created ({org_created})."
+    latest = max(since, key=finished)
+    if latest.get("indexBuildStatus") != "COMPLETED":
+        return FAILED, (f"The index build ended {latest.get('indexBuildStatus')} at {latest.get('completionTime')}: "
+                        f"{latest.get('message') or 'no message'}. Run rebuild_search_index.")
+    active = logs_of([s for s in snapshots if s.get("activationStatus") == "ACTIVE"])
+    if not any(latest is log for log in active):
+        return WAITING, (f"An index build completed at {latest.get('completionTime')}; "
+                         "waiting for its snapshot to become active.")
+    return DONE, f"{latest.get('indexBuildType', '?')} index build completed {latest.get('completionTime')}."
 
 
 def _option_seconds(value, option, default):

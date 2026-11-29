@@ -300,6 +300,81 @@ class SearchIndexState(unittest.TestCase):
         self.assertEqual(state, mod.FAILED)
         self.assertIn("Catalog unavailable", detail)
 
+    def test_a_rebuild_that_failed_on_a_snapshot_not_yet_active_fails_even_with_an_earlier_active_build(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-20T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [
+                log("FAILED", "2026-10-25T10:00:00.000Z", message="Catalog unavailable")]}]},
+        ]}
+        state, detail = mod.search_index_state(response, ORG_CREATED)
+        self.assertEqual(state, mod.FAILED)
+        self.assertIn("Catalog unavailable", detail)
+
+    def test_a_failure_older_than_the_active_build_or_on_an_expired_snapshot_is_ignored(self):
+        older = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-25T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("FAILED", "2026-10-20T10:00:00.000Z")]}]},
+        ]}
+        self.assertEqual(self.state(older), mod.DONE)
+        expired = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-20T10:00:00.000Z")]}]},
+            {"activationStatus": "EXPIRED", "snapshotIndexes": [{"indexLogs": [log("FAILED", "2026-10-25T10:00:00.000Z")]}]},
+        ]}
+        self.assertEqual(self.state(expired), mod.DONE)
+
+    def test_a_failed_build_on_a_snapshot_not_yet_active_with_no_active_build_fails_at_once(self):
+        response = snapshots(log("FAILED", "2026-10-25T10:00:00.000Z", message="Catalog unavailable"), status="NONE")
+        self.assertEqual(self.state(response), mod.FAILED)
+
+    def test_a_pending_snapshot_failure_fails_and_one_still_running_waits(self):
+        active = {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-20T10:00:00.000Z")]}]}
+        failed = {"activationStatus": "PENDING", "snapshotIndexes": [{"indexLogs": [log("FAILED", "2026-10-25T10:00:00.000Z")]}]}
+        self.assertEqual(self.state({"snapshots": [active, failed]}), mod.FAILED)
+        running = {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("IN_PROGRESS", None)]}]}
+        self.assertEqual(self.state({"snapshots": [active, failed, running]}), mod.WAITING)
+
+    def test_a_later_success_anywhere_supersedes_a_failure_on_a_snapshot_not_yet_active(self):
+        failed = {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("FAILED", "2026-10-22T10:00:00.000Z")]}]}
+        later_active = {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-25T10:00:00.000Z")]}]}
+        self.assertEqual(self.state({"snapshots": [failed, later_active]}), mod.DONE)
+        older_active = {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-20T10:00:00.000Z")]}]}
+        later_pending = {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-25T10:00:00.000Z")]}]}
+        # Not done until it is active: the active index lacks what the newer build added.
+        self.assertEqual(self.state({"snapshots": [older_active, failed, later_pending]}), mod.WAITING)
+        failed_active = {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("FAILED", "2026-10-20T10:00:00.000Z")]}]}
+        self.assertEqual(self.state({"snapshots": [failed_active, later_pending]}), mod.WAITING)
+        later_pending["activationStatus"] = "ACTIVE"
+        failed_active["activationStatus"] = "EXPIRED"
+        self.assertEqual(self.state({"snapshots": [failed_active, later_pending]}), mod.DONE)
+
+    def test_a_failure_on_a_snapshot_not_yet_active_from_before_the_org_is_ignored(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-20T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("FAILED", "2026-10-16T03:20:32.000Z")]}]},
+        ]}
+        self.assertEqual(self.state(response), mod.DONE)
+
+    def test_a_build_completed_on_a_snapshot_not_yet_active_waits_without_the_no_build_grace(self):
+        response = snapshots(log("COMPLETED", "2026-10-25T10:00:00.000Z"), status="NONE")
+        state, detail = mod.search_index_state(response, ORG_CREATED)
+        self.assertEqual(state, mod.WAITING)
+        self.assertFalse(detail.startswith("No index build"), detail)
+        # A spun org: the active snapshot holds only the template's build.
+        response["snapshots"].append({"activationStatus": "ACTIVE", "snapshotIndexes": [
+            {"indexLogs": [log("COMPLETED", "2026-09-01T10:00:00.000Z")]}]})
+        state, detail = mod.search_index_state(response, ORG_CREATED)
+        self.assertEqual(state, mod.WAITING)
+        self.assertFalse(detail.startswith("No index build"), detail)
+
+    def test_a_newer_build_in_another_terminal_status_on_a_snapshot_not_yet_active_fails(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-10-20T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("CANCELLED", "2026-10-25T10:00:00.000Z")]}]},
+        ]}
+        state, detail = mod.search_index_state(response, ORG_CREATED)
+        self.assertEqual(state, mod.FAILED)
+        self.assertIn("CANCELLED", detail)
+
     def test_an_unreadable_creation_date_is_an_error(self):
         with self.assertRaises(ValueError):
             mod.search_index_state(snapshots(log("COMPLETED", "2026-10-27T22:18:30.000Z")), "not a date")
