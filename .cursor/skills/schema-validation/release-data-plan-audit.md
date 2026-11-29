@@ -162,7 +162,7 @@ findings, all triaged into `KNOWN_FINDINGS`:
 - `AttributePicklist.Code` in four pcm plans and the PRM deal fields (todo 345);
 - qb-clm's `DocumentClauseSet.Category` and `ReferenceRecordAccessType` (todo 346; fixed since, no longer in `KNOWN_FINDINGS`);
 - five in mfg-guidedselling (the mfg rebase list, todo 332);
-- qb-accounting's `BillingBatchFilterCriteria` externalId (`JournalEntryRuleName`, copied from the previous object; todo 341).
+- qb-accounting's `BillingBatchFilterCriteria` externalId (`JournalEntryRuleName`, copied from the previous object; todo 341; retiring the plan removes it).
 
 Seven mfg-aaf/mfg-rebates objects weren't in the describe; they are triaged as `object-missing` (23 known entries in all).
 

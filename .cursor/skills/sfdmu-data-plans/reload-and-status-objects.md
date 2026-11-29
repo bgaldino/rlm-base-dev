@@ -55,7 +55,7 @@ is deleted and inserted again. Optional (nillable) create-only lookups in the qb
 | `AttributeDefinition.PicklistId` | qb-pcm, q3-pcm |
 | `Product2.UnitOfMeasureId` | qb-pcm, q3-pcm |
 | `AttributeBasedAdjustment.ProductSellingModelId`; `BundleBasedAdjustment.ProductSellingModelId`, `.ParentProductSellingModelId`, `.RootProductSellingModelId` | qb-pricing, q3-pricing |
-| `GeneralLedgerAcctAsgntRule.LegalEntityId` | qb-accounting, qb-billing |
+| `GeneralLedgerAcctAsgntRule.LegalEntityId` | qb-billing |
 
 (Required create-only lookups, such as a master-detail parent, make the child insert fail outright
 instead.) So when a load reports rejected rows, fix the cause, delete the children inserted in

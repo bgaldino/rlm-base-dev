@@ -162,7 +162,6 @@ scratch_data (Account, Contact)
         ├→ qb-pricing (Pricebook2, PricebookEntry, adjustments)
         │   └→ qb-price-revision (IndexRate, PriceRevisionPolicy; no product dependency; flow order only: step 3 of prepare_pricing_data, after qb-pricing)
         ├→ qb-billing (BillingPolicy, treatments, PaymentTerm, LegalEntity)
-        │   └→ qb-accounting (GL accounts and rules)
         ├→ qb-tax (TaxPolicy, TaxTreatment, TaxEngine)
         ├→ qb-rating (UsageResource, PUR, usage policies)
         │   └→ qb-rating-entitlements (PURP, PUG) — MUST follow qb-rating

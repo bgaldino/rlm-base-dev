@@ -135,4 +135,3 @@ TaxTreatment ← BillingScheduleGroup, InvoiceLine, BillingSchedule (TaxTreatmen
 
 - `qb-billing` — 13 distinct objects (16 entries) across 3 passes (draft upsert → activate treatment items → activate treatments/policies). Upstream: `qb-pcm`
 - `qb-tax` — 7 distinct objects (9 entries) across 2 passes. Upstream: `qb-pcm`, metadata (tax adapter)
-- `qb-accounting` — 4 distinct objects (GL accounts and rules). Upstream: LegalEntity from `qb-billing`/`qb-tax`
