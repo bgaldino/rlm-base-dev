@@ -56,8 +56,8 @@
  *
  * The live verification that covers rated usage (summaries, entries,
  * journals) is scripts/apex/validateRatedUsage.apex plus the usage-consumption
- * skill; the DeleteAssets gating below was additionally confirmed end-to-end
- * against a real rated asset with AssetRateCardEntry rows.
+ * skill. The scopes (full and transactional) were confirmed end to end against an
+ * account with rated usage, an invoice and a renewal opportunity (todo 048).
  */
 @IsTest
 private without sharing class RLM_AccountUtilitiesTest {
@@ -144,12 +144,12 @@ private without sharing class RLM_AccountUtilitiesTest {
         return [SELECT ContentDocumentId FROM ContentVersion WHERE Id = :version.Id].ContentDocumentId;
     }
 
+    // Scope left blank: the full reset, as a caller that predates the scopes gets.
     private static RLM_AccountUtilities.InputVariables request(
-        Id accountId, Boolean deleteAssets, Boolean deleteFulfillment, Boolean deleteBilling
+        Id accountId, Boolean deleteFulfillment, Boolean deleteBilling
     ) {
         RLM_AccountUtilities.InputVariables iv = new RLM_AccountUtilities.InputVariables();
         iv.accountId = accountId;
-        iv.DeleteAssets = deleteAssets;
         iv.DeleteFulfillment = deleteFulfillment;
         iv.DeleteBilling = deleteBilling;
         return iv;
@@ -304,8 +304,8 @@ private without sharing class RLM_AccountUtilitiesTest {
     static void multipleRequestsAreRejected() {
         Account a = newAccount();
         List<RLM_AccountUtilities.InputVariables> two = new List<RLM_AccountUtilities.InputVariables>{
-            request(a.Id, false, false, false),
-            request(a.Id, false, false, false)
+            request(a.Id, false, false),
+            request(a.Id, false, false)
         };
 
         Test.startTest();
@@ -329,7 +329,7 @@ private without sharing class RLM_AccountUtilitiesTest {
     @IsTest
     static void malformedIdIsReportedNotThrown() {
         if (!runnerIsAdmin()) return;
-        RLM_AccountUtilities.InputVariables iv = request(null, true, true, true);
+        RLM_AccountUtilities.InputVariables iv = request(null, true, true);
         iv.accountId = 'not-an-id';
 
         Test.startTest();
@@ -348,7 +348,7 @@ private without sharing class RLM_AccountUtilitiesTest {
     static void idOfAnotherObjectIsRejected() {
         if (!runnerIsAdmin()) return;
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(UserInfo.getUserId(), true, true, true));
+        RLM_AccountUtilities.Result result = run(request(UserInfo.getUserId(), true, true));
         Test.stopTest();
 
         System.assertEquals(false, result.completed, 'A User Id is not an account to reset');
@@ -362,7 +362,7 @@ private without sharing class RLM_AccountUtilitiesTest {
     static void nullAccountIdIsReportedNotThrown() {
         if (!runnerIsAdmin()) return;
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(null, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(null, true, true));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A null Id must not count as a completed reset');
@@ -381,7 +381,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Account a = newAccount();
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         // Every helper runs against empty result sets. The assertion is that the
@@ -416,13 +416,13 @@ private without sharing class RLM_AccountUtilitiesTest {
 
         Test.startTest();
         // All three flags false: opportunity removal is not gated by any of them.
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         System.assertEquals(
             0,
             [SELECT COUNT() FROM Opportunity WHERE AccountId = :a.Id],
-            'Opportunities are removed regardless of the DeleteAssets/Fulfillment/Billing flags'
+            'In the full scope, opportunities are removed regardless of the Fulfillment/Billing flags'
         );
         System.assertEquals(
             entry(Opportunity.SObjectType, 1),
@@ -431,10 +431,13 @@ private without sharing class RLM_AccountUtilitiesTest {
         );
     }
 
-    // ------------------------------------------------------- DeleteAssets gate
+    // ------------------------------------------------------------------ assets
+
+    // Every scope deletes the assets: an asset cannot keep its usage entitlements once its
+    // usage is deleted, so a kept asset could never rate again.
 
     @IsTest
-    static void assetSurvivesWhenDeleteAssetsIsFalse() {
+    static void assetsAreAlwaysDeleted() {
         if (!runnerIsAdmin()) return;
         Account a = newAccount();
         Asset asset = new Asset(Name = 'RLM Utilities Test Asset', AccountId = a.Id);
@@ -447,45 +450,199 @@ private without sharing class RLM_AccountUtilitiesTest {
         );
 
         Test.startTest();
-        run(request(a.Id, false, true, true));
-        Test.stopTest();
-
-        System.assertEquals(
-            1,
-            [SELECT COUNT() FROM Asset WHERE AccountId = :a.Id],
-            'DeleteAssets=false must keep the asset. AssetRateCardEntry rows are '
-                + 'generated at asset creation and never regenerated for an existing '
-                + 'asset, so anything that removes them while keeping the asset '
-                + 'leaves a usage asset that can never rate again'
-        );
-    }
-
-    @IsTest
-    static void assetIsRemovedWhenDeleteAssetsIsTrue() {
-        if (!runnerIsAdmin()) return;
-        Account a = newAccount();
-        Asset asset = new Asset(Name = 'RLM Utilities Test Asset', AccountId = a.Id);
-        insert asset;
-
-        System.assertEquals(
-            1,
-            [SELECT COUNT() FROM Asset WHERE AccountId = :a.Id],
-            'PRECONDITION: the asset must exist before the reset runs'
-        );
-
-        Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        // Fulfillment and Billing off: no option keeps the assets.
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         System.assertEquals(
             0,
             [SELECT COUNT() FROM Asset WHERE AccountId = :a.Id],
-            'DeleteAssets=true must remove the asset'
+            'Every reset deletes the account\'s assets'
         );
         System.assert(
             result.removedSummary.contains(entry(Schema.Asset.SObjectType, 1)),
             'The removed asset must be reported. Got: ' + result.removedSummary
         );
+    }
+
+    // ------------------------------------------------------------------ scopes
+
+    private static RLM_AccountUtilities.InputVariables scoped(Id accountId, String scope) {
+        RLM_AccountUtilities.InputVariables iv = request(accountId, true, true);
+        iv.Scope = scope;
+        return iv;
+    }
+
+    // What an order activation leaves on an account: the opportunity and quote that were
+    // sold, an activated order from the quote, a contract and an asset, and a renewal
+    // opportunity whose line names the asset, with a quote of its own.
+    private class SalesCycle {
+        Opportunity sale;
+        Quote saleQuote;
+        Opportunity renewal;
+        Quote renewalQuote;
+        Order order;
+        Contract contract;
+        Asset asset;
+    }
+
+    private static SalesCycle seedSalesCycle(Account a) {
+        Id pricebookEntryId = loadUsageFixture().pricebookEntryId;
+        Id pricebookId = Test.getStandardPricebookId();
+        SalesCycle c = new SalesCycle();
+        c.sale = newOpportunity(a.Id, 'RLM Utilities Sale');
+        c.renewal = newOpportunity(a.Id, 'RLM Utilities Renewal');
+        update new List<Opportunity>{
+            new Opportunity(Id = c.sale.Id, Pricebook2Id = pricebookId),
+            new Opportunity(Id = c.renewal.Id, Pricebook2Id = pricebookId)
+        };
+        c.saleQuote = new Quote(Name = 'RLM Utilities Sale Quote', OpportunityId = c.sale.Id,
+            Pricebook2Id = pricebookId, Status = 'Draft');
+        c.renewalQuote = new Quote(Name = 'RLM Utilities Renewal Quote', OpportunityId = c.renewal.Id,
+            Pricebook2Id = pricebookId, Status = 'Draft');
+        insert new List<Quote>{ c.saleQuote, c.renewalQuote };
+        c.asset = new Asset(Name = 'RLM Utilities Sold Asset', AccountId = a.Id);
+        insert c.asset;
+        insert new OpportunityLineItem(OpportunityId = c.renewal.Id, PricebookEntryId = pricebookEntryId,
+            Quantity = 1, UnitPrice = 1, AssetId = c.asset.Id);
+        c.contract = new Contract(AccountId = a.Id, StartDate = Date.today(), ContractTerm = 12, Status = 'Draft');
+        insert c.contract;
+        c.order = new Order(AccountId = a.Id, EffectiveDate = Date.today(), Status = 'Draft',
+            Pricebook2Id = pricebookId, QuoteId = c.saleQuote.Id);
+        insert c.order;
+        insert new OrderItem(OrderId = c.order.Id, PricebookEntryId = pricebookEntryId, Quantity = 1, UnitPrice = 1);
+        c.order.Status = 'Activated';
+        update c.order;
+        return c;
+    }
+
+    // Each of the seven records, 1 when it is still there and 0 when it is gone, in the
+    // order sale, sale quote, renewal, renewal quote, order, contract, asset.
+    private static List<Integer> survivors(SalesCycle c) {
+        return new List<Integer>{
+            [SELECT COUNT() FROM Opportunity WHERE Id = :c.sale.Id],
+            [SELECT COUNT() FROM Quote WHERE Id = :c.saleQuote.Id],
+            [SELECT COUNT() FROM Opportunity WHERE Id = :c.renewal.Id],
+            [SELECT COUNT() FROM Quote WHERE Id = :c.renewalQuote.Id],
+            [SELECT COUNT() FROM Order WHERE Id = :c.order.Id],
+            [SELECT COUNT() FROM Contract WHERE Id = :c.contract.Id],
+            [SELECT COUNT() FROM Asset WHERE Id = :c.asset.Id]
+        };
+    }
+
+    @IsTest
+    static void transactionalKeepsTheSaleAndDeletesWhatWasBuiltOnIt() {
+        if (!runnerIsAdmin()) return;
+        Account a = newAccount();
+        SalesCycle c = seedSalesCycle(a);
+        Assert.areEqual(new List<Integer>{ 1, 1, 1, 1, 1, 1, 1 }, survivors(c),
+            'PRECONDITION: every record must exist before the reset runs');
+
+        Test.startTest();
+        RLM_AccountUtilities.Result result = run(scoped(a.Id, 'transactional'));
+        Test.stopTest();
+
+        Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
+        Assert.areEqual(new List<Integer>{ 1, 1, 0, 0, 0, 0, 0 }, survivors(c),
+            'Transactional keeps the opportunity and quote that were sold, and deletes the order, the contract, '
+                + 'the asset and the renewal opportunity built on the asset, with its quote');
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE AccountId = :a.Id], 'Only the sale is left');
+        for (Schema.SObjectType type : new List<Schema.SObjectType>{
+            Opportunity.SObjectType, Quote.SObjectType, Order.SObjectType, Contract.SObjectType, Schema.Asset.SObjectType
+        }) {
+            Assert.isTrue(result.removedSummary.contains(entry(type, 1)),
+                'One ' + type + ' must be reported removed. Got: ' + result.removedSummary);
+        }
+        Assert.areEqual(true, result.cleared, 'Nothing the scope covers was kept. Kept: ' + result.retainedSummary);
+    }
+
+    // Amendment and renewal quotes reach the asset through a quote action, not an opportunity
+    // line. Transactional deletes them; an opportunity goes with them only when it keeps no
+    // other quote.
+    @IsTest
+    static void transactionalDeletesQuotesActingOnTheAssets() {
+        if (!runnerIsAdmin()) return;
+        Account a = newAccount();
+        SalesCycle c = seedSalesCycle(a);
+        Opportunity amendOpp = newOpportunity(a.Id, 'RLM Utilities Amendment');
+        Id pricebookId = Test.getStandardPricebookId();
+        Quote onSale = new Quote(Name = 'RLM Utilities Amend On Sale', OpportunityId = c.sale.Id,
+            Pricebook2Id = pricebookId, Status = 'Draft');
+        Quote onOwn = new Quote(Name = 'RLM Utilities Amend Alone', OpportunityId = amendOpp.Id,
+            Pricebook2Id = pricebookId, Status = 'Draft');
+        insert new List<Quote>{ onSale, onOwn };
+        insert new List<QuoteAction>{
+            new QuoteAction(QuoteId = onSale.Id, Type = 'Amend', SourceAssetId = c.asset.Id),
+            new QuoteAction(QuoteId = onOwn.Id, Type = 'Renew', SourceAssetId = c.asset.Id)
+        };
+
+        Test.startTest();
+        RLM_AccountUtilities.Result result = run(scoped(a.Id, 'transactional'));
+        Test.stopTest();
+
+        Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
+        Assert.areEqual(0, [SELECT COUNT() FROM Quote WHERE Id IN (:onSale.Id, :onOwn.Id)],
+            'Both quotes acting on the deleted asset go');
+        Assert.areEqual(0, [SELECT COUNT() FROM Opportunity WHERE Id = :amendOpp.Id],
+            'An opportunity whose only quote went goes too');
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE Id = :c.sale.Id],
+            'The sale opportunity keeps its sale quote, so it stays');
+        Assert.areEqual(1, [SELECT COUNT() FROM Quote WHERE Id = :c.saleQuote.Id], 'The sale quote stays');
+        Assert.isTrue(result.removedSummary.contains(entry(Quote.SObjectType, 3)),
+            'The two quotes on the asset and the renewal\'s quote are reported. Got: ' + result.removedSummary);
+    }
+
+    // Explicit, and in capitals: a scope is read without regard to case, and full is today's reset.
+    @IsTest
+    static void fullDeletesTheSaleToo() {
+        if (!runnerIsAdmin()) return;
+        Account a = newAccount();
+        SalesCycle c = seedSalesCycle(a);
+
+        Test.startTest();
+        RLM_AccountUtilities.Result result = run(scoped(a.Id, 'FULL'));
+        Test.stopTest();
+
+        Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
+        Assert.areEqual(new List<Integer>{ 0, 0, 0, 0, 0, 0, 0 }, survivors(c), 'Full deletes all seven');
+        Assert.isTrue(result.removedSummary.contains(entry(Opportunity.SObjectType, 2)),
+            'Both opportunities must be reported removed. Got: ' + result.removedSummary);
+        Assert.isTrue(result.removedSummary.contains(entry(Quote.SObjectType, 2)),
+            'Both quotes must be reported removed. Got: ' + result.removedSummary);
+    }
+
+    @IsTest
+    static void anUnknownScopeChangesNothing() {
+        if (!runnerIsAdmin()) return;
+        Account a = newAccount();
+        SalesCycle c = seedSalesCycle(a);
+
+        Test.startTest();
+        RLM_AccountUtilities.Result result = run(scoped(a.Id, 'usage-only'));
+        Test.stopTest();
+
+        Assert.areEqual(false, result.completed, 'An unknown scope must not run');
+        Assert.isTrue(result.reason.contains('Unknown scope "usage-only"') && result.reason.contains('Nothing was changed'),
+            'The reason must name the scope and say nothing changed. Got: ' + result.reason);
+        Assert.areEqual(new List<Integer>{ 1, 1, 1, 1, 1, 1, 1 }, survivors(c), 'Nothing may be deleted');
+        Assert.isNull(result.removedSummary, 'Nothing was removed');
+    }
+
+    // A stopped transactional run behaves as a stopped full one: phase 2 rolls back whole.
+    @IsTest
+    static void aStoppedTransactionalRunRollsBackAndSaysSo() {
+        if (!runnerIsAdmin()) return;
+        Account a = newAccount();
+        SalesCycle c = seedSalesCycle(a);
+        RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
+
+        Test.startTest();
+        RLM_AccountUtilities.Result result = run(scoped(a.Id, 'transactional'));
+        Test.stopTest();
+
+        Assert.areEqual(false, result.completed, 'Phase 2 failed, so the run did not complete');
+        Assert.isTrue(result.reason.contains('Forced phase 2 failure'), 'The reason must carry the cause. Got: ' + result.reason);
+        Assert.areEqual(new List<Integer>{ 1, 1, 1, 1, 1, 1, 1 }, survivors(c), 'Phase 2 rolls back as a whole');
     }
 
     // ------------------------------------------ contracted-price preservation
@@ -499,7 +656,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         if (!runnerIsAdmin()) return;
         if (!contractItemPriceAvailable()) return;
         Id accountId = seedAccountWithContracts();
-        RLM_AccountUtilities.InputVariables iv = request(accountId, true, true, true);
+        RLM_AccountUtilities.InputVariables iv = request(accountId, true, true);
         iv.PreserveContractsWithContractedPrices = true;
 
         System.assertEquals(
@@ -531,7 +688,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         if (!runnerIsAdmin()) return;
         if (!contractItemPriceAvailable()) return;
         Id accountId = seedAccountWithContracts();
-        RLM_AccountUtilities.InputVariables iv = request(accountId, true, true, true);
+        RLM_AccountUtilities.InputVariables iv = request(accountId, true, true);
         iv.PreserveContractsWithContractedPrices = false;
 
         Test.startTest();
@@ -559,7 +716,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Id accountId = seedAccountWithContracts();
 
         Test.startTest();
-        run(request(accountId, true, true, true));
+        run(request(accountId, true, true));
         Test.stopTest();
 
         System.assertEquals(
@@ -578,7 +735,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Payment payment = newProcessedPayment(a.Id);
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         System.assertEquals(
@@ -602,7 +759,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         newProcessedPayment(a.Id);
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, false));
         Test.stopTest();
 
         // Billing records were not asked for, so keeping them is not news.
@@ -676,7 +833,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         );
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         System.assertEquals(0, countOf('DebitMemo', draft.Id), 'A Draft debit memo must be deleted');
@@ -702,7 +859,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         SObject memo = newDebitMemo(a.Id);
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, false));
         Test.stopTest();
 
         System.assertEquals(1, countOf('DebitMemo', memo.Id), 'DeleteBilling=false must leave debit memos alone');
@@ -754,7 +911,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         System.assertEquals(1, countOf('CollectionPlan', plan.Id), 'PRECONDITION: the plan must exist');
         System.assertEquals(1, countOf('DisputeItem', disputeItem.Id), 'PRECONDITION: the dispute item must exist');
 
-        RLM_AccountUtilities.InputVariables iv = request(a.Id, false, false, false);
+        RLM_AccountUtilities.InputVariables iv = request(a.Id, false, false);
         iv.DeleteCollectionPlans = true;
         Test.startTest();
         RLM_AccountUtilities.Result result = run(iv);
@@ -804,7 +961,7 @@ private without sharing class RLM_AccountUtilitiesTest {
 
         Test.startTest();
         // Every other option on, and DeleteCollectionPlans omitted, as an older caller would.
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         System.assertEquals(1, countOf('CollectionPlan', plan.Id), 'An omitted DeleteCollectionPlans must keep plans');
@@ -838,7 +995,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         );
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         System.assertEquals(0, [SELECT COUNT() FROM Quote WHERE Id = :q.Id], 'The quote must be deleted');
@@ -892,7 +1049,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         System.assertEquals(
@@ -922,7 +1079,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.dmlRowLimitForTest = 1;
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         // Reaching this line is part of the assertion: the platform's own limit
@@ -958,7 +1115,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.dmlRowLimitForTest = 2;
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A run that ran out of DML rows did not complete');
@@ -994,7 +1151,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         // savepoint the last one, and its rollback none. With only one kept, this run ends
         // in a LimitException.
         spendDmlStatementsDownTo(2);
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         // Reaching this line is part of the assertion: a LimitException cannot be caught.
@@ -1028,7 +1185,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.dmlRowLimitForTest = 1;
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'The run stops');
@@ -1086,7 +1243,7 @@ private without sharing class RLM_AccountUtilitiesTest {
 
         Test.startTest();
         spendDmlStatementsDownTo(7);
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Integer left = Limits.getLimitDmlStatements() - Limits.getDmlStatements();
         Test.stopTest();
 
@@ -1108,7 +1265,7 @@ private without sharing class RLM_AccountUtilitiesTest {
 
         Test.startTest();
         spendDmlStatementsDownTo(3);
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A run out of statements did not complete');
@@ -1137,7 +1294,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.dmlRowLimitForTest = 1;
         Test.startTest();
         spendDmlStatementsDownTo(3);
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.isTrue(result.reason.contains(RLM_AccountUtilities.DML_LIMIT)
@@ -1180,7 +1337,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         insert alert;
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -1197,16 +1354,16 @@ private without sharing class RLM_AccountUtilitiesTest {
         newOpportunity(a.Id, 'RLM Utilities Query Budget Opp');
 
         Test.startTest();
-        // A teardown round starts only while its own 8 queries plus the 55 phase 2
-        // keeps back are left. Leaving 55 here, less the 4 spent before the loop (the
+        // A teardown round starts only while its own 8 queries plus the 56 phase 2
+        // keeps back are left. Leaving 56 here, less the 4 spent before the loop (the
         // admins-only permission check and phase 1's 3 lookups), means the first round
         // cannot start: the state a usage graph too large for one run reaches after
         // several rounds.
-        Integer spend = Limits.getLimitQueries() - 55;
+        Integer spend = Limits.getLimitQueries() - 56;
         for (Integer i = 0; i < spend; i++) {
             countOf('Account', a.Id);
         }
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A run stopped for its query budget did not complete');
@@ -1243,7 +1400,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.dmlRowLimitForTest = 1;
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A run that ran out of DML rows did not complete');
@@ -1357,7 +1514,7 @@ private without sharing class RLM_AccountUtilitiesTest {
             'PRECONDITION: the entitlement account must exist before the reset runs');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -1405,7 +1562,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A rolled-back reset did not complete');
@@ -1454,7 +1611,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A rolled-back reset did not complete');
@@ -1512,11 +1669,11 @@ private without sharing class RLM_AccountUtilitiesTest {
             'PRECONDITION: the reset account\'s entitlement account must exist before the reset runs');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
-        Assert.areEqual(0, [SELECT COUNT() FROM Asset WHERE Id = :asset.Id], 'DeleteAssets=true must remove the asset');
+        Assert.areEqual(0, [SELECT COUNT() FROM Asset WHERE Id = :asset.Id], 'Every reset deletes the account\'s assets');
         Assert.areEqual(0, [SELECT COUNT() FROM TransactionUsageEntitlement WHERE Id = :byAsset.Id],
             'The entitlement bound through AssetId must be deleted');
         Assert.areEqual(0, [SELECT COUNT() FROM TransactionUsageEntitlement WHERE Id = :byGrant.Id],
@@ -1563,7 +1720,7 @@ private without sharing class RLM_AccountUtilitiesTest {
             'PRECONDITION: the entitlement account must exist before the reset runs');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -1604,7 +1761,7 @@ private without sharing class RLM_AccountUtilitiesTest {
             'PRECONDITION: both buckets must exist before the reset runs');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -1644,7 +1801,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         UsageEntitlementBucket child = newBucket(held.Id, movedTue.Id, f);
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -1662,7 +1819,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         Assert.areEqual(null, result.removedSummary, 'PRECONDITION: phase 1 deleted nothing');
@@ -1683,7 +1840,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, true, true));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, true));
         Test.stopTest();
 
         Assert.isNotNull(result.removedSummary, 'PRECONDITION: phase 1 deleted the policy');
@@ -1724,7 +1881,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         );
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'The asset cannot go while its entitlement stays');
@@ -1765,7 +1922,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         );
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -1797,7 +1954,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A rolled-back reset did not complete');
@@ -1822,7 +1979,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A rolled-back reset did not complete');
@@ -1848,7 +2005,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Test.startTest();
         // No queries to list the buckets with, as after a phase 2 that spent nearly all.
         RLM_AccountUtilities.unseenQueriesForTest = 0;
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
         Assert.areEqual(0, RLM_AccountUtilities.unseenListQueriesSpentForTest, 'Stopped before any lookup');
 
@@ -1870,7 +2027,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Test.startTest();
         // The two lookups and two levels of the tree fit (4 queries); the third level does not.
         RLM_AccountUtilities.unseenQueriesForTest = 4;
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A rolled-back reset did not complete');
@@ -1896,7 +2053,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A rolled-back reset did not complete');
@@ -1926,7 +2083,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.maxTeardownRoundsForTest = 1;
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'A run stopped by the round cap did not complete');
@@ -1942,7 +2099,7 @@ private without sharing class RLM_AccountUtilitiesTest {
 
     // Every option on, with an asset and an opportunity so the asset step runs.
     private static RLM_AccountUtilities.InputVariables allOn(Id accountId) {
-        RLM_AccountUtilities.InputVariables iv = request(accountId, true, true, true);
+        RLM_AccountUtilities.InputVariables iv = request(accountId, true, true);
         iv.DeleteCollectionPlans = true;
         iv.PreserveContractsWithContractedPrices = true;
         return iv;
@@ -1977,9 +2134,9 @@ private without sharing class RLM_AccountUtilitiesTest {
         }
     }
 
-    // The 48 is counted from the code with data in every branch (see the constants in
+    // The 49 is counted from the code with data in every branch (see the constants in
     // RLM_AccountUtilities); this test measures only the empty-data path with one asset, held exactly. It holds
-    // the reserve against the 48 and the measurement against both, but it cannot catch
+    // the reserve against the 49 and the measurement against both, but it cannot catch
     // growth in the data-dependent branches (collections, posted invoices, files,
     // generated documents, contracts, quotes): recount those when a query is added.
     // Phase 2's queries with every option on, an opportunity and no other data, counted from
@@ -2072,13 +2229,37 @@ private without sharing class RLM_AccountUtilitiesTest {
                 + ' queries on empty data with every option on; the counted worst case is '
                 + RLM_AccountUtilities.PHASE_TWO_FIXED_MAX
         );
-        Assert.areEqual(48 + 7, RLM_AccountUtilities.QUERY_RESERVE,
-            'The reserve covers phase 2\'s counted fixed queries, 48, with seven spare');
-        Assert.areEqual(48, RLM_AccountUtilities.PHASE_TWO_FIXED_MAX, 'Phase 2\'s counted fixed queries');
+        Assert.areEqual(49 + 7, RLM_AccountUtilities.QUERY_RESERVE,
+            'The reserve covers phase 2\'s counted fixed queries, 49 (the transactional scope\'s), with seven spare');
+        Assert.areEqual(49, RLM_AccountUtilities.PHASE_TWO_FIXED_MAX, 'Phase 2\'s counted fixed queries');
         // The counts after each guard (see the constants): 29 after the journal guard, 15
         // after the asset step's last one, each with three spare.
         Assert.areEqual(29 + 3, RLM_AccountUtilities.RETRY_TAIL, 'RETRY_TAIL is the 29 counted plus three spare');
         Assert.areEqual(15 + 3, RLM_AccountUtilities.ASSET_TAIL, 'ASSET_TAIL is the 15 counted plus three spare');
+    }
+
+    // Transactional swaps the full scope's quote and opportunity reads (2 on this data) for
+    // the reads of what was built on the assets (2: renewal opportunities, quotes acting on an
+    // asset), and reads the opportunities' quotes only when there are some.
+    @IsTest
+    static void transactionalSpendsTheSameQueriesAsFullHere() {
+        if (!runnerIsAdmin()) return;
+        Account a = newAccount();
+        seedAssetAndOpportunity(a);
+        RLM_AccountUtilities.InputVariables iv = allOn(a.Id);
+        iv.Scope = 'transactional';
+
+        Test.startTest();
+        RLM_AccountUtilities.Result result = run(iv);
+        Test.stopTest();
+
+        Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
+        Assert.areEqual(phaseTwoQueriesWithoutAssets() + assetStepQueriesForOneAsset(),
+            RLM_AccountUtilities.phaseTwoQueriesForTest,
+            'Phase 2\'s queries in the transactional scope on empty data with every option on changed: recount '
+                + 'PHASE_TWO_FIXED_MAX, RETRY_TAIL and ASSET_TAIL');
+        Assert.areEqual(1, [SELECT COUNT() FROM Opportunity WHERE AccountId = :a.Id],
+            'The opportunity has no line on the asset, so it is kept');
     }
 
     @IsTest
@@ -2091,10 +2272,10 @@ private without sharing class RLM_AccountUtilitiesTest {
 
         Test.startTest();
         // The least a run can have and still reach phase 2: the first teardown round
-        // needs its 8 queries plus the 55 kept back, and 4 are spent before it (the
+        // needs its 8 queries plus the 56 kept back, and 4 are spent before it (the
         // admins-only permission check; the asset lookup; the account's policies and rate
         // card entries).
-        spendQueriesDownTo(67, a.Id);
+        spendQueriesDownTo(68, a.Id);
         RLM_AccountUtilities.Result result = run(allOn(a.Id));
         Integer queriesLeft = Limits.getLimitQueries() - Limits.getQueries();
         Test.stopTest();
@@ -2141,7 +2322,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Test.startTest();
         // DeleteFulfillment on, so the fulfillment lookup runs against a real order
         // and order line. This test checks only the order's removal.
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, true, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, true, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -2169,7 +2350,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         update orders[0];
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -2178,33 +2359,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Assert.areEqual(0, [SELECT COUNT() FROM Order WHERE AccountId = :a.Id], 'Both orders must be deleted');
     }
 
-    @IsTest
-    static void aKeptAssetOrContractKeepsItsBindingPolicies() {
-        if (!runnerIsAdmin()) return;
-        Account a = newAccount();
-        UsageFixture f = loadUsageFixture();
-        Asset asset = new Asset(Name = 'RLM Utilities Kept Asset Policy', AccountId = a.Id);
-        insert asset;
-        Datetime start = Datetime.now().addDays(-10);
-        BindingObjUsageRsrcPlcy assetPolicy = new BindingObjUsageRsrcPlcy(BindingObjectId = asset.Id,
-            UsageResourceId = f.resourceId, EffectiveStartDate = start);
-        BindingObjUsageRsrcPlcy accountPolicy = new BindingObjUsageRsrcPlcy(BindingObjectId = a.Id,
-            UsageResourceId = f.resourceId, EffectiveStartDate = start);
-        insert new List<BindingObjUsageRsrcPlcy>{ assetPolicy, accountPolicy };
-
-        Test.startTest();
-        // Delete Assets off: the asset stays, and so does its policy.
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
-        Test.stopTest();
-
-        Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
-        Assert.areEqual(1, [SELECT COUNT() FROM BindingObjUsageRsrcPlcy WHERE Id = :assetPolicy.Id],
-            'A kept asset keeps its binding policy');
-        Assert.areEqual(0, [SELECT COUNT() FROM BindingObjUsageRsrcPlcy WHERE Id = :accountPolicy.Id],
-            'The account\'s own policy goes');
-    }
-
-    // A contract the run deletes and, with Delete Assets, an asset take their binding policies.
+    // A contract the run deletes and an asset take their binding policies.
     @IsTest
     static void aDeletedContractOrAssetTakesItsBindingPolicies() {
         if (!runnerIsAdmin()) return;
@@ -2212,7 +2367,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         List<BindingObjUsageRsrcPlcy> policies = seedContractAssetAndAccountPolicies(a);
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -2232,7 +2387,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         RLM_AccountUtilities.phaseTwoFailureForTest = new DmlException('Forced phase 2 failure');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, true, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(false, result.completed, 'Phase 2 was rolled back');
@@ -2276,7 +2431,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         BindingObjUsageRsrcPlcy policy = new BindingObjUsageRsrcPlcy(BindingObjectId = priced.Id,
             UsageResourceId = f.resourceId, EffectiveStartDate = Datetime.now().addDays(-10));
         insert policy;
-        RLM_AccountUtilities.InputVariables iv = request(accountId, true, false, false);
+        RLM_AccountUtilities.InputVariables iv = request(accountId, false, false);
         iv.PreserveContractsWithContractedPrices = true;
 
         Test.startTest();
@@ -2329,7 +2484,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         Asset asset = new Asset(Name = 'RLM Utilities Sourced Asset', AccountId = accountId);
         insert asset;
         BindingObjectRateCardEntry sourced = newSourcedRateCardEntry(priced.Id, asset.Id, f);
-        RLM_AccountUtilities.InputVariables iv = request(accountId, true, false, false);
+        RLM_AccountUtilities.InputVariables iv = request(accountId, false, false);
         iv.PreserveContractsWithContractedPrices = true;
 
         Test.startTest();
@@ -2392,7 +2547,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         System.runAs(u) {
             admin = RLM_AccountUtilities.seesAndDeletesEverything();
             Test.startTest();
-            result = run(request(a.Id, true, true, true));
+            result = run(request(a.Id, true, true));
             Test.stopTest();
         }
         Assert.areEqual(false, admin, 'PRECONDITION: the user lacks Modify All Data or View All Data');
@@ -2412,7 +2567,7 @@ private without sharing class RLM_AccountUtilitiesTest {
             'PRECONDITION: the running user has Modify All Data and View All Data');
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -2483,7 +2638,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         );
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = run(request(a.Id, false, false, false));
+        RLM_AccountUtilities.Result result = run(request(a.Id, false, false));
         Test.stopTest();
 
         Assert.areEqual('Draft', [SELECT Status FROM Order WHERE Id = :o.Id].Status, 'PRECONDITION: the order stays, in Draft');
@@ -2511,7 +2666,7 @@ private without sharing class RLM_AccountUtilitiesTest {
         };
 
         Test.startTest();
-        run(request(target.Id, true, true, true));
+        run(request(target.Id, true, true));
         Test.stopTest();
 
         System.assertEquals(

@@ -21,12 +21,6 @@
             </value>
         </inputParameters>
         <inputParameters>
-            <name>DeleteAssets</name>
-            <value>
-                <elementReference>Delete_Assets</elementReference>
-            </value>
-        </inputParameters>
-        <inputParameters>
             <name>DeleteBilling</name>
             <value>
                 <elementReference>Delete_Billing</elementReference>
@@ -48,6 +42,12 @@
             <name>PreserveContractsWithContractedPrices</name>
             <value>
                 <elementReference>Preserve_Contracts_With_Contracted_Prices</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>Scope</name>
+            <value>
+                <elementReference>Reset_Scope</elementReference>
             </value>
         </inputParameters>
         <nameSegment>RLM_AccountUtilities</nameSegment>
@@ -75,6 +75,22 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <choices>
+        <name>Scope_Full</name>
+        <choiceText>Full: also delete the opportunities and quotes</choiceText>
+        <dataType>String</dataType>
+        <value>
+            <stringValue>full</stringValue>
+        </value>
+    </choices>
+    <choices>
+        <name>Scope_Transactional</name>
+        <choiceText>Transactional: keep opportunities and quotes, except renewals and amendments</choiceText>
+        <dataType>String</dataType>
+        <value>
+            <stringValue>transactional</stringValue>
+        </value>
+    </choices>
     <customProperties>
         <name>ScreenProgressIndicator</name>
         <value>
@@ -141,14 +157,14 @@
             <targetReference>Reset_Account</targetReference>
         </connector>
         <fields>
-            <name>Delete_Assets</name>
-            <dataType>Boolean</dataType>
-            <defaultValue>
-                <booleanValue>true</booleanValue>
-            </defaultValue>
-            <fieldText>Delete Assets</fieldText>
-            <fieldType>InputField</fieldType>
-            <helpText>&lt;p&gt;Deletes the account&apos;s assets with their asset relationships, usage resource policies, rate card entries (including those sourced from the assets) and commitment links, and the work orders and cases linked to the assets. A commitment asset&apos;s links go with it, even one anchored on a contract the reset keeps. When unchecked, the assets keep all of these. Usage summaries, entitlements and transaction journals are deleted either way.&lt;/p&gt;</helpText>
+            <name>Reset_Scope</name>
+            <choiceReferences>Scope_Full</choiceReferences>
+            <choiceReferences>Scope_Transactional</choiceReferences>
+            <dataType>String</dataType>
+            <defaultSelectedChoiceReference>Scope_Full</defaultSelectedChoiceReference>
+            <fieldText>Scope</fieldText>
+            <fieldType>RadioButtons</fieldType>
+            <helpText>&lt;p&gt;Both scopes delete the account&apos;s orders, contracts and assets, with their usage records (summaries, entitlements, buckets and transaction journals), and what the options below select. Full also deletes the account&apos;s quotes and opportunities. Transactional keeps them, so a quote can be ordered again, except quotes built on the account&apos;s assets (renewals and amendments), renewal opportunities, and an opportunity whose quotes are all deleted. No scope keeps an asset: clearing an asset&apos;s usage does not give it its allowance back.&lt;/p&gt;</helpText>
             <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
             <isRequired>true</isRequired>
             <styleProperties>
@@ -228,7 +244,7 @@
             </defaultValue>
             <fieldText>Preserve Contracts with Contracted Prices</fieldText>
             <fieldType>InputField</fieldType>
-            <helpText>&lt;p&gt;When checked, the account&apos;s contracts that have contracted prices are kept, with those prices and the rate card entries bound to them, and its other contracts are still deleted. The usage resource policies bound to the kept contracts are kept too. With Delete Assets, a kept contract&apos;s rate card entry sourced from an asset the reset deletes is deleted with the asset, since it would block the asset&apos;s delete. When unchecked, all of the account&apos;s contracts are deleted.&lt;/p&gt;</helpText>
+            <helpText>&lt;p&gt;When checked, the account&apos;s contracts that have contracted prices are kept, with those prices and the rate card entries bound to them, and its other contracts are still deleted. The usage resource policies bound to the kept contracts are kept too. A kept contract&apos;s rate card entry sourced from one of the account&apos;s assets is deleted with the asset, since it would block the asset&apos;s delete. When unchecked, all of the account&apos;s contracts are deleted.&lt;/p&gt;</helpText>
             <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
             <isRequired>true</isRequired>
             <styleProperties>
