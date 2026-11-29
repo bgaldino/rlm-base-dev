@@ -117,3 +117,21 @@ Id>` did not. A deploy with `<mode>Replace</mode>` on a parentless region failed
 
 The app, page, permission set and assignment are test metadata: remove them with the
 test records once the check is done.
+
+### Variant: a test page for the admin user, through the profile
+
+To check a page as the sf user (for example a copy of the quote record page with one extra
+line editor column), make the same test app visible through the admin profile instead of a
+permission set. [Measured: 2026-11-29, 264, scratch org]
+
+1. Retrieve the record page, change its `masterLabel` and the property you are testing, and save
+   it under a new name. Add the CustomApplication above, with the `View` override pointing at it
+   and `<tabs>standard-Quote</tabs>` (or the object's tab).
+2. Add a partial `profiles/Admin.profile-meta.xml` that holds only the app's
+   `<applicationVisibilities>` (`visible` true, `default` false), and deploy all three with
+   `sf project deploy start --source-dir`. On a source-tracked scratch org the profile showed as a
+   `Conflict` and nothing deployed; rerunning with `--ignore-conflicts` deployed it.
+3. Open the app, then the record. `/lightning/app/c__<DeveloperName>` and
+   `/lightning/app/<AppDefinition.DurableId>` both switched apps and the record opened on the
+   test page; `/lightning/app/<CustomApplication Id>` landed in another app with the default page.
+4. The user's last-used app sticks: switch back to the user's usual app when done.

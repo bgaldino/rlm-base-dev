@@ -264,3 +264,7 @@ Measured result of this recipe, text and picklist group fields:
 
 A line Quantity edit used as a positive control fails on Save when the line's product is not set up for product
 discovery; use a group name edit instead [Measured: 2026-11-26, 264, ent-sb0 harness build].
+
+To drive the grid from Selenium or Robot (cell addressing, edits, Save and Cancel, errors), and to reach a test copy of
+the page without changing the org default, see `robot-testing/patterns.md` (STLE grid section) and
+`robot-testing/live-ui-checks.md`.

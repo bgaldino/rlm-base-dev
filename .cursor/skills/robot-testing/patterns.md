@@ -294,7 +294,14 @@ by (or reachable from the same shadow-DOM subtree as) the far-right container, d
 standard ag-Grid behavior elsewhere. Instead: find the product-name row, take its **vertical
 center** (`getBoundingClientRect()`, not `top`), then search the entire document (all shadow
 roots) for a clickable element whose own vertical center is within ~15px of it — this works
-regardless of which section container the element actually renders in.
+regardless of which section container the element actually renders in. (A 2026-11-29 measurement
+on 264 found the row-id shared by all three containers; see the STLE section below.)
+
+A search of the whole document by position must skip candidates whose computed `visibility` is
+`hidden`: Lightning keeps hidden panels (`slds-hidden`, such as the line table's hidden split-screen
+side panel) laid out with real bounding rects, so a nonzero width and height does not prove an
+element is visible, and Selenium raises `ElementNotInteractableException` on it [Measured:
+2026-11-29, 264, scratch org].
 
 ⚠ **`ag-row-level-0` does NOT identify a bundle parent — the grid is FLAT.** Every row, children
 included, is level 0. Match on the product name, never on hierarchy level.
@@ -328,6 +335,47 @@ dispatches an untrusted event some LWC/Aura components reject. Return the DOM el
 ⚠ **`textContent` does NOT cross shadow boundaries**, and an option renders its product name
 inside a *nested* shadow root — so a plain `textContent` match finds nothing and the option looks
 absent. A shadow-walking text extractor is **required**, not defensive coding.
+
+---
+
+## Sales Transaction Line Editor (STLE) grid — editing cells
+
+All bullets: [Measured: 2026-11-29, 264, scratch org, headless Chrome for Testing 157], on the
+repo quote page; a scratch suite doing these steps passed live.
+
+- **Where.** ag-Grid inside the shadow root of `runtime_rca-sales-txn-line-table` (LWC synthetic
+  shadow): find the host with the `findEl` walk, then query its `shadowRoot`. A cell is
+  `[row-id="<QuoteLineItem Id>"] [col-id="<n>"]`. The pinned-left (product name, `col-id`
+  `ag-Grid-AutoColumn`), center and pinned-right (`0` Add Product Row, `1` Show Actions)
+  containers each hold a row with that same `row-id`, so scope by container
+  (`.ag-center-cols-container [row-id=...]`). A native click on the Show Actions button found this
+  way, with no hover first, opened the row menu.
+- **`col-id` is a position, not a field name**: adding one column shifted the later ids. Resolve
+  it from the header, `.ag-header-cell[col-id]` whose first `[title]` is the column label.
+- **Number or text cell.** A native double-click (`Double Click Element` on the cell) gives the
+  cell `ag-cell-inline-editing` and a focused `lightning-input` that still holds the old value:
+  `select()` its `input`, type, then Enter. The cell gets `dirty-cell` and Instant Pricing reprices
+  the row.
+- **Picklist and Adjustment Type cells** open an ag-Grid popup editor (`.ag-popup-editor`) with a
+  focused `lightning-combobox`. Enter opens the list. Pick a `[role="option"]` searched inside the
+  STLE shadow root: a document-wide search also matches the record page's Status path items.
+  Picking does not close the popup; click outside the grid (the card title) to commit it. Enter
+  reopens the list, Escape discards the edit, and Tab commits but opens the next editable cell's
+  editor. Adjustment Type's popup has a number input first: type the value, Tab to the type
+  combobox, then pick.
+- **Save and Cancel** are buttons in `runtime_revenue_foundation-transaction-action-bar` inside the
+  STLE root. The bar is absent until a cell is dirty and gone again after a successful Save.
+  Cancel with unsaved edits opens a `lightning-modal` ("Continue without saving changes?") whose
+  Continue button discards them.
+- **Errors.** A failed Save keeps the cell dirty and adds two `button[title="Error"]`: one in the
+  row's pinned-left cell, one beside Cancel. Clicking the row's button opens a
+  `section[role="dialog"]` with the message ("The row has errors. Quantity must be nonzero:
+  Quantity" for a quantity of 0); the record keeps its old value.
+- **Read back by API**, not from the grid: Quantity and an Adjustment Type discount (10%,
+  Discount (Percentage)) saved and read back by SOQL. A Billing Frequency change on an annual
+  term line failed with a row error asking for a Billing Treatment (`billing-setup`). Use a
+  product set up for discovery for quantity edits
+  (`transaction-line-editor/page-configuration.md`, section 8).
 
 ---
 
