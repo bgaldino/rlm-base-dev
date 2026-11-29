@@ -148,14 +148,17 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
 - **Who can run batch generation.** A billing persona on the Minimum Access profile, or on a
   minimal custom profile, presses **Generate Invoice Documents** and the batch process stays
   `New` (the run stays In Progress); the same user moved to the Standard User profile completes.
-  No user or object permission fixed it, in a set or on the profile, so give a persona who runs
-  batch generation the Standard User profile. On-demand generation works on Minimum Access. An
+  None of the user or object permissions Standard User has over Minimum Access fixed it, in a set
+  or on the profile, and no permission was found to add; Standard User is the only profile
+  measured to work, so give a persona who runs batch generation the Standard User profile. An
   admin can set a stalled `DocGenerationBatchProcess` to `Canceled`; the run then reads Canceled.
   Batch files are created and owned by the org's admin user and shared to the invoice as Viewer,
   and a Standard User persona opened one. A persona's PDFs were the template frame only on a
-  default build's standalone invoices (an admin's were complete; open). Bisection table and sets:
-  [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents)
-  [Measured: 2026-11-30, 264 scratch org, Login As persona, UI buttons].
+  default build's standalone invoices, while an admin's on-demand PDF of a sibling invoice was
+  complete (open, todo 556) [Measured: 2026-11-30, 264 scratch org, Login As persona, UI buttons].
+  On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
+  persona, UI buttons]. Bisection table and sets:
+  [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents).
 - **Fetching an invoice PDF through the API.** [Measured: 2026-10-15, 264, harness build, API 68.0]
   [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0]
   Re-measure on the release patch in hand; the endpoint and field names are those of the builds named.
