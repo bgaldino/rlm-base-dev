@@ -41,14 +41,28 @@ These runs changed steps 1, 3 and 4 below and added
    **catalog first**, then **Select Segments to Add Products**; the 2026-10-29 run recorded the segment
    prompt first; the cause of the difference isn't established, so check which comes first before a
    demo. Either way, the segment prompt offers:
-   - Choose **Current and Subsequent Segments** (set the radio with a real pointer click; a JavaScript click left the choice ineffective and products landed in the current segment only, unstamped [Measured: 2026-11-29, 264, fresh scratch]). The dialog says it "adds rampable products as
-     ramped line items". One add places a ramp-stamped product in every segment, with ramp identity; bundles added the same way on 2026-11-29 landed in every segment without it (see step 4) [Measured: 2026-11-29, 264, fresh scratch].
+   - Choose **Current and Subsequent Segments** (set the radio with a real pointer click; after a JavaScript click the radio read checked, yet the product landed in the current segment only, unstamped [Measured: 2026-11-29, 264, fresh scratch]; see `robot-testing/patterns.md`). The dialog says it "adds rampable products as
+     ramped line items". One add places a ramp-stamped product in every segment, with ramp identity; some bundles land in every segment without it (see step 4) [Measured: 2026-11-29, 264, fresh scratch].
    - **Current Segment Only** "adds products as non-ramped line items" (dialog text; not tested).
 4. **Pick the product and save.**
-   - `Product2.CanRamp` gates the line-ramp path. A `CanRamp = false` product uplifts in an
-     **API-built** group ramp (re-measured 2026-10-28/29). Through this dialog (measured 2026-11-05/06 on a
-     different 264 org) a `CanRamp = false` term product was ramp-stamped; a standalone one-time product landed in every
-     segment unstamped. On 2026-11-29 (264, fresh scratch) a simple term product with `CanRamp` true was stamped in every segment, and bundles, which cannot carry `CanRamp` or a `ProductRampSegment`, landed in every segment unstamped; a `CanRamp` false simple term product was not retried [Measured: 2026-11-29, 264, fresh scratch]. [Open: add a `CanRamp` false simple term product through the dialog and read whether it is stamped; which of the two measurements holds is unresolved]
+   - `Product2.CanRamp` gates the line-ramp path, not group-ramp stamping. A `CanRamp = false` product uplifts in an
+     **API-built** group ramp (re-measured 2026-10-28/29). Through this dialog, simple Term Annual products with
+     `CanRamp` false (a shipped one and one created by REST) were ramp-stamped in every segment, like a `CanRamp` true
+     one [Measured: 2026-11-29, 264, fresh scratch], as in the 2026-11-05/06 run on another 264 org. A standalone
+     one-time product landed in every segment unstamped (2026-11-05/06).
+   - **A bundle's stamping follows its component rows** [Measured: 2026-11-29, 264, fresh scratch, one org]. Every
+     bundle landed in every segment, but:
+     - stamped, root and every child: a Term Annual root with a One-Time child whose quantity is editable (Quantity
+       Scale Method blank), with or without a Term child; a Term root whose only child is a Term child with a
+       non-editable quantity (stored Proportional); and `QB-COMPLETE`, which a constraint model references, its
+       One-Time default child included;
+     - no line stamped: the same Term root with its One-Time child's quantity not editable (stored Proportional),
+       whether or not the bundle price includes the child; One-Time and Evergreen roots.
+
+     A REST insert stores Proportional whenever the quantity is not editable, so whether the scale method or the
+     fixed quantity decides was not separable. The 2026-11-05/06 bundles that stamped had a blank scale method; the
+     unstamped Term roots measured earlier on 2026-11-29 each had a One-Time or Evergreen child with Constant or
+     Proportional, which accounts for the earlier conflict, not `CanRamp` [inferred].
    - Bundles with a one-time child, added through Browse Catalogs (measured 2026-11-05/06 on the same org): adds failed with `UNKNOWN_EXCEPTION` until `IsDefault`
      was set true on the `ProductSellingModelOption` rows of the bundle and its children (which row matters wasn't
      isolated). Unticking an optional child in segment 2 or 3's configurator removed it from that segment and later ones
