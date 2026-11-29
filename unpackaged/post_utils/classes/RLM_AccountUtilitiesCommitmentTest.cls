@@ -79,10 +79,10 @@ private without sharing class RLM_AccountUtilitiesCommitmentTest {
         return null;
     }
 
-    private static RLM_AccountUtilities.Result reset(Id accountId, Boolean deleteAssets, Boolean preserve) {
+    // Every reset deletes the account's assets (todo 048 removed Delete Assets).
+    private static RLM_AccountUtilities.Result reset(Id accountId, Boolean preserve) {
         RLM_AccountUtilities.InputVariables iv = new RLM_AccountUtilities.InputVariables();
         iv.accountId = accountId;
-        iv.DeleteAssets = deleteAssets;
         iv.DeleteFulfillment = false;
         iv.DeleteBilling = false;
         iv.PreserveContractsWithContractedPrices = preserve;
@@ -95,34 +95,17 @@ private without sharing class RLM_AccountUtilitiesCommitmentTest {
 
     // ------------------------------------------------------------ anchored on an asset
 
-    // Without Delete Assets the assets stay, and so does their commitment link.
+    // The link and both assets go. (Deleting the commitment asset would take the link with
+    // it; the next test covers a link only the explicit delete removes.)
     @IsTest
-    static void aResetWithoutDeleteAssetsKeepsTheCommitmentLink() {
+    static void aResetDeletesTheLinkAndThenTheAnchor() {
         if (!runnerIsAdmin()) return;
         Account a = newAccount('RLM Utilities Commitment Account');
         UsageCmtAssetRelatedObj linked = linkToAnAnchorAsset(a.Id, a.Id);
         if (linked == null) return;
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = reset(a.Id, false, false);
-        Test.stopTest();
-
-        Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
-        Assert.areEqual(2, [SELECT COUNT() FROM Asset WHERE AccountId = :a.Id], 'Both assets stay');
-        Assert.areEqual(1, linkCount(linked.Id), 'A kept asset keeps its commitment link');
-    }
-
-    // With Delete Assets the link and both assets go. (Deleting the commitment asset would
-    // take the link with it; the next test covers a link only the explicit delete removes.)
-    @IsTest
-    static void aResetWithDeleteAssetsDeletesTheLinkAndThenTheAnchor() {
-        if (!runnerIsAdmin()) return;
-        Account a = newAccount('RLM Utilities Commitment Account');
-        UsageCmtAssetRelatedObj linked = linkToAnAnchorAsset(a.Id, a.Id);
-        if (linked == null) return;
-
-        Test.startTest();
-        RLM_AccountUtilities.Result result = reset(a.Id, true, false);
+        RLM_AccountUtilities.Result result = reset(a.Id, false);
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);
@@ -141,7 +124,7 @@ private without sharing class RLM_AccountUtilitiesCommitmentTest {
         if (linked == null) return;
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = reset(a.Id, true, false);
+        RLM_AccountUtilities.Result result = reset(a.Id, false);
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The anchor can go. Reason: ' + result.reason);
@@ -154,22 +137,23 @@ private without sharing class RLM_AccountUtilitiesCommitmentTest {
     // ------------------------------------------------------------ anchored on a contract
 
     // A link anchored on a contract blocks the contract's delete (measured live 264), so it
-    // goes with a contract the reset deletes, before it. The commitment asset stays: Delete
-    // Assets is off.
+    // goes with a contract the reset deletes, before it. The commitment asset is another
+    // account's, so only the contract can take the link along, and the asset stays.
     @IsTest
     static void aContractTheResetDeletesTakesItsCommitmentLink() {
         if (!runnerIsAdmin()) return;
         Account a = newAccount('RLM Utilities Commitment Account');
+        Account other = newAccount('RLM Utilities Commitment Other Account');
         Contract c = new Contract(AccountId = a.Id, StartDate = Date.today().addDays(-10), ContractTerm = 12, Status = 'Draft');
         insert c;
-        UsageCmtAssetRelatedObj linked = link(a.Id, c.Id);
+        UsageCmtAssetRelatedObj linked = link(other.Id, c.Id);
         if (linked == null) {
             skipped('no active Commit product here takes a link anchored on a contract');
             return;
         }
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = reset(a.Id, false, false);
+        RLM_AccountUtilities.Result result = reset(a.Id, false);
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The contract can go. Reason: ' + result.reason);
@@ -178,7 +162,9 @@ private without sharing class RLM_AccountUtilitiesCommitmentTest {
         Assert.areEqual(1, [SELECT COUNT() FROM Asset WHERE Id = :linked.AssetId], 'The commitment asset stays');
     }
 
-    // A contract kept for its contracted prices keeps its commitment link.
+    // A contract kept for its contracted prices keeps its commitment link. The commitment
+    // asset is another account's: one of this account's would go with its assets, and take
+    // the link along.
     @IsTest
     static void aContractPreservedForItsPricesKeepsItsCommitmentLink() {
         if (!runnerIsAdmin()) return;
@@ -187,6 +173,7 @@ private without sharing class RLM_AccountUtilitiesCommitmentTest {
             return;
         }
         Account a = newAccount('RLM Utilities Commitment Account');
+        Account other = newAccount('RLM Utilities Commitment Other Account');
         Contract c = new Contract(AccountId = a.Id, StartDate = Date.today().addDays(-10), ContractTerm = 12, Status = 'Draft');
         insert c;
         Product2 priced = new Product2(Name = 'RLM Utilities Contracted Product', IsActive = true);
@@ -197,14 +184,14 @@ private without sharing class RLM_AccountUtilitiesCommitmentTest {
         price.put('StartDate', System.now());
         price.put('Price', 100.0);
         insert price;
-        UsageCmtAssetRelatedObj linked = link(a.Id, c.Id);
+        UsageCmtAssetRelatedObj linked = link(other.Id, c.Id);
         if (linked == null) {
             skipped('no active Commit product here takes a link anchored on a contract');
             return;
         }
 
         Test.startTest();
-        RLM_AccountUtilities.Result result = reset(a.Id, false, true);
+        RLM_AccountUtilities.Result result = reset(a.Id, true);
         Test.stopTest();
 
         Assert.areEqual(true, result.completed, 'The reset must complete. Reason: ' + result.reason);

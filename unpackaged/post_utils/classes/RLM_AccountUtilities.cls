@@ -8,6 +8,16 @@
  * RLM_Account_Utilities screen flow (quick action Account.RLM_Reset_Account),
  * which shows the Result returned here.
  *
+ * Two scopes (todo 048). `full`, the default: everything above. `transactional`: the
+ * same, but the account's opportunities and quotes are kept, so a kept quote can be
+ * ordered again without rebuilding the sales cycle; only the opportunities built on the
+ * account's assets (a line names one: the renewal opportunities that activation
+ * creates) go, with their quotes. Neither scope keeps an asset, and there is no
+ * usage-only or rating-only scope (measured live 264): deleting an asset's entitlement
+ * entries leaves its buckets' consumed balance as it was, so clearing usage would not give
+ * a kept asset its allowance back, and a rated or liable summary cannot be deleted while
+ * its usage summary exists.
+ *
  * Admins only (owner decision, todo 397, 2026-11-26: "only let admins do account
  * resets. It's just for demos, POCs and testing"). A user without BOTH Modify All Data
  * and View All Data is refused (ADMIN_ONLY) before anything else is read or changed;
@@ -20,7 +30,8 @@
  *     BEFORE the savepoint, so its progress survives a later failure.
  *  2. Everything else, inside a savepoint: collections, billing, fulfillment,
  *     contracts (with their binding policies, commitment links and rate card entries),
- *     orders, assets (with theirs), quotes and opportunities. If any of it fails, all of
+ *     orders, assets (with theirs), quotes and opportunities (in the transactional
+ *     scope, only those built on the assets). If any of it fails, all of
  *     it rolls back, so a contract or asset that stays keeps its binding policies,
  *     commitment links and rate card entries, and the Result says why.
  *
@@ -95,9 +106,10 @@ public without sharing class RLM_AccountUtilities {
     // collections 5, schedule groups 1, billing 8, fulfillment 2, contracts 4), the asset
     // step 11 (entitlements bound to the assets 1, other asset references 2, resource
     // policies 2, rate card entries 3, commitment links 1, assets 2), quotes and
-    // opportunities 5. Not counted: the bucket walks and the entitlement deletes after
-    // them, which grow with the tree and are each guarded (below). PHASE_TWO_FIXED_MAX
-    // adds the journal and its record alerts, the
+    // opportunities 5 (in the transactional scope also 5: the asset-built opportunities 1,
+    // read before the usage retries, and their quotes 4, at the end). Not counted: the
+    // bucket walks and the entitlement deletes after them, which grow with the tree and
+    // are each guarded (below). PHASE_TWO_FIXED_MAX adds the journal and its record alerts, the
     // last of the usage retries, for 48; QUERY_RESERVE keeps seven spare, 55. A teardown
     // round starts only while its 8 and the 55 are left; otherwise a large usage graph
     // would spend phase 2's queries and end in a LimitException. 32 is what an account with
@@ -110,8 +122,8 @@ public without sharing class RLM_AccountUtilities {
     // account and journal lookups and deletes, the record alerts) and the asset step's
     // 5 lookups of what the teardown left, besides the bucket walks, which grow with the
     // tree. That is 60 before any walk, more than the reserve, so on that path the guards
-    // decide: a Delete Assets run that reaches phase 2 after five teardown rounds, the
-    // fifth removing nothing (56 queries left), typically stops at the asset step's first
+    // decide: a run on an account with assets that reaches phase 2 after five teardown
+    // rounds, the fifth removing nothing (56 queries left), typically stops at the asset step's first
     // guard, and the next run, with less usage left, gets further.
     private static final Integer QUERIES_PER_ROUND = 8;
     @TestVisible
@@ -193,6 +205,12 @@ public without sharing class RLM_AccountUtilities {
         + 'refused: ';
     private static final String DEBIT_MEMOS_KEPT = 'posted or void; Salesforce does not allow deleting them, or canceling a posted one';
 
+    // The scopes (InputVariables.Scope). A blank scope is SCOPE_FULL.
+    @TestVisible
+    private static final String SCOPE_FULL = 'full';
+    @TestVisible
+    private static final String SCOPE_TRANSACTIONAL = 'transactional';
+
     /**
      * Input variables for the account cleanup process.
      * These variables control which types of objects should be deleted.
@@ -201,8 +219,9 @@ public without sharing class RLM_AccountUtilities {
         @InvocableVariable(required=true)
         public String accountId;
 
-        @InvocableVariable(required=true)
-        public Boolean DeleteAssets;
+        // Optional: blank means full, so callers that don't pass it keep today's reset.
+        @InvocableVariable(required=false label='Scope' description='full (the default) deletes everything the options cover, opportunities and quotes included. transactional deletes the same but keeps the account\'s opportunities and quotes, except those built on its assets (renewal opportunities), so a kept quote can be ordered again.')
+        public String Scope;
 
         @InvocableVariable(required=true)
         public Boolean DeleteFulfillment;
@@ -461,7 +480,13 @@ public without sharing class RLM_AccountUtilities {
         if (accountId == null) {
             return finish(false, 'Not an Account Id: ' + input.accountId);
         }
-        Boolean deleteAssets = input.DeleteAssets == true;
+        String scope = String.isBlank(input.Scope) ? SCOPE_FULL : input.Scope.trim();
+        if (scope != SCOPE_FULL && scope != SCOPE_TRANSACTIONAL) {
+            return finish(false, 'Unknown scope "' + input.Scope + '": use ' + SCOPE_FULL + ' or '
+                + SCOPE_TRANSACTIONAL + '. Nothing was changed.');
+        }
+        // Apex compares strings without regard to case.
+        Boolean keepSalesCycle = scope == SCOPE_TRANSACTIONAL;
         Boolean deleteFulfillment = input.DeleteFulfillment == true;
         Boolean deleteBilling = input.DeleteBilling == true;
         // '== true' collapses both null (flag omitted) and false to false, so the
@@ -516,6 +541,8 @@ public without sharing class RLM_AccountUtilities {
         ResetReport afterPhaseOne = report.copy();
         try {
             OrderData orderData = new OrderData(accountId, deleteFulfillment);
+            // Read now, while their lines still name the assets the asset step deletes.
+            Set<Id> assetOpportunityIds = keepSalesCycle ? opportunitiesOnAssets(accountId) : null;
 
             if (!usageDrained) {
                 // The teardown loop left rows it could not delete. Retry them along
@@ -559,61 +586,69 @@ public without sharing class RLM_AccountUtilities {
                 deleteFulfillmentAsset(orderData);
             }
 
-            // Handle assets if needed
-            if (deleteAssets) {
-                // Before deleting assets, clean up ALL records that might reference them
-                deleteAllRecordsReferencingAssets(accountId);
+            // The assets, with everything that refers to them. Every scope deletes them (see
+            // the class header).
+            deleteAllRecordsReferencingAssets(accountId);
 
-                // The assets' binding policies, here with the assets so a rollback keeps
-                // them together, and the account's again: the entitlement teardown since
-                // phase 1 can leave more. An asset cannot be deleted while any remain:
-                //   "could not be completed because it is associated with the
-                //    following binding object usage resource policies.: BOURP-..."
-                // A policy that still refuses is reported as retained, and the asset
-                // delete below then fails with the platform's reason.
-                deleteUsageResourcePolicies(accountId, accountAssetIds);
-                deleteBindingObjRateCardEntries(accountId);
-                // Here, with the assets, not in phase 1: AssetRateCardEntry rows are
-                // generated when the asset is created and are NOT recreated for an existing
-                // asset, so a rollback must restore them with their assets, or the kept
-                // asset could never rate again.
-                deleteAssetRateCardEntries();
-                // A binding rate card entry sourced from an asset blocks the asset's delete,
-                // whatever it is bound to (measured live 264: "associated with the following
-                // binding object rate card entries"), a contract the run keeps included.
-                if (!accountAssetIds.isEmpty()) {
-                    deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE SourceAssetId IN :accountAssetIds WITH SYSTEM_MODE]);
-                    // The commitment links (UsageCmtAssetRelatedObj) anchored on the assets.
-                    // Here, with the assets, not in phase 1: an anchor cannot be deleted while
-                    // one survives ("associated with the following usage commitment asset
-                    // related objects"), and nothing in phase 1 needs them gone (measured live
-                    // 264: every usage row deletes with them in place). So without Delete
-                    // Assets, or after a rollback, a kept asset keeps its commitment link. A
-                    // link whose commitment asset (AssetId) is deleted goes with it (measured
-                    // live 264), wherever it is anchored; one anchored on a contract the run
-                    // deletes goes with the contract; one anchored on the account or a custom
-                    // object blocks nothing the reset deletes, so it stays until its
-                    // commitment asset goes.
-                    deleteQuietly([
-                        SELECT Id FROM UsageCmtAssetRelatedObj
-                        WHERE AssetId IN :accountAssetIds OR RelatedObjectId IN :accountAssetIds
-                        WITH SYSTEM_MODE
-                    ]);
-                }
-
-                deleteAssets();
+            // The assets' binding policies, here with the assets so a rollback keeps
+            // them together, and the account's again: the entitlement teardown since
+            // phase 1 can leave more. An asset cannot be deleted while any remain:
+            //   "could not be completed because it is associated with the
+            //    following binding object usage resource policies.: BOURP-..."
+            // A policy that still refuses is reported as retained, and the asset
+            // delete below then fails with the platform's reason.
+            deleteUsageResourcePolicies(accountId, accountAssetIds);
+            deleteBindingObjRateCardEntries(accountId);
+            // Here, with the assets, not in phase 1: AssetRateCardEntry rows are
+            // generated when the asset is created and are NOT recreated for an existing
+            // asset, so a rollback must restore them with their assets, or the kept
+            // asset could never rate again.
+            deleteAssetRateCardEntries();
+            // A binding rate card entry sourced from an asset blocks the asset's delete,
+            // whatever it is bound to (measured live 264: "associated with the following
+            // binding object rate card entries"), a contract the run keeps included.
+            if (!accountAssetIds.isEmpty()) {
+                deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE SourceAssetId IN :accountAssetIds WITH SYSTEM_MODE]);
+                // The commitment links (UsageCmtAssetRelatedObj) anchored on the assets.
+                // Here, with the assets, not in phase 1: an anchor cannot be deleted while
+                // one survives ("associated with the following usage commitment asset
+                // related objects"), and nothing in phase 1 needs them gone (measured live
+                // 264: every usage row deletes with them in place). So an asset a rollback
+                // restores keeps its commitment link. A link whose commitment asset
+                // (AssetId) is deleted goes with it (measured live 264), wherever it is
+                // anchored; one anchored on a contract the run deletes goes with the
+                // contract; one anchored on the account or a custom object blocks nothing
+                // the reset deletes, so it stays until its commitment asset goes.
+                deleteQuietly([
+                    SELECT Id FROM UsageCmtAssetRelatedObj
+                    WHERE AssetId IN :accountAssetIds OR RelatedObjectId IN :accountAssetIds
+                    WITH SYSTEM_MODE
+                ]);
             }
 
-            // Finally handle remaining objects. QuoteAccountId is the quote's own
+            deleteAssets();
+
+            // Finally the quotes and opportunities: all of them, or in the transactional
+            // scope only those built on the assets. QuoteAccountId is the quote's own
             // account and AccountId its opportunity's; a quote can have either alone.
-            List<Quote> accountQuotes = [
-                SELECT Id FROM Quote WHERE QuoteAccountId = :accountId OR AccountId = :accountId
-                WITH SYSTEM_MODE
-            ];
-            // Delete quote-linked ContentDocuments before quotes are removed
-            deleteQuoteDocuments(accountQuotes);
-            deleteAll(accountQuotes);
-            deleteAll([SELECT Id FROM Opportunity WHERE AccountId = :accountId WITH SYSTEM_MODE]);
+            if (!keepSalesCycle) {
+                deleteQuotesAndOpportunities(
+                    [
+                        SELECT Id FROM Quote WHERE QuoteAccountId = :accountId OR AccountId = :accountId
+                        WITH SYSTEM_MODE
+                    ],
+                    [SELECT Id FROM Opportunity WHERE AccountId = :accountId WITH SYSTEM_MODE]
+                );
+            } else if (!assetOpportunityIds.isEmpty()) {
+                List<Opportunity> opportunities = new List<Opportunity>();
+                for (Id opportunityId : assetOpportunityIds) {
+                    opportunities.add(new Opportunity(Id = opportunityId));
+                }
+                deleteQuotesAndOpportunities(
+                    [SELECT Id FROM Quote WHERE OpportunityId IN :assetOpportunityIds WITH SYSTEM_MODE],
+                    opportunities
+                );
+            }
 
             if (phaseTwoFailureForTest != null) {
                 throw phaseTwoFailureForTest;
@@ -1297,6 +1332,35 @@ public without sharing class RLM_AccountUtilities {
     }
 
     /**
+     * The account's opportunities that have a line on one of its assets: the renewal
+     * opportunities that order activation creates. The transactional scope deletes them,
+     * with their quotes, because they are built on the assets it deletes; its other
+     * opportunities and quotes stay. One query, and none when the account has no asset.
+     */
+    private static Set<Id> opportunitiesOnAssets(Id accountId) {
+        Set<Id> opportunityIds = new Set<Id>();
+        if (accountAssetIds.isEmpty()) {
+            return opportunityIds;
+        }
+        for (OpportunityLineItem line : [
+            SELECT OpportunityId FROM OpportunityLineItem
+            WHERE AssetId IN :accountAssetIds AND Opportunity.AccountId = :accountId
+            WITH SYSTEM_MODE
+        ]) {
+            opportunityIds.add(line.OpportunityId);
+        }
+        return opportunityIds;
+    }
+
+    /** Deletes the quotes, with their files and generated documents, then the opportunities. */
+    private static void deleteQuotesAndOpportunities(List<Quote> quotes, List<Opportunity> opportunities) {
+        // Before the quotes: deleting a quote takes its file links, the only way to find its files.
+        deleteQuoteDocuments(quotes);
+        deleteAll(quotes);
+        deleteAll(opportunities);
+    }
+
+    /**
      * Deletes the files and DocumentGenerationProcess rows of the account's quotes:
      * DocGen outputs and any manually attached quote files. Must be called BEFORE
      * the quotes are deleted, because the platform cascades their
@@ -1687,8 +1751,8 @@ public without sharing class RLM_AccountUtilities {
      * ContractItemPrice.ContractId is a master-detail relationship, a surviving
      * Contract retains its contracted prices automatically — no explicit child
      * handling is required. The binding policies, rate card entries and commitment links
-     * bound to a contract go with it, so a kept contract keeps them, with two exceptions
-     * under Delete Assets: an entry sourced from an asset the run deletes blocks that
+     * bound to a contract go with it, so a kept contract keeps them, with two exceptions:
+     * an entry sourced from an asset the run deletes blocks that
      * asset's delete, so the asset step deletes it; and a commitment link whose
      * commitment asset is this account's goes with that asset.
      *
@@ -1981,10 +2045,9 @@ public without sharing class RLM_AccountUtilities {
     /**
      * Deletes the BindingObjUsageRsrcPlcy records bound to the account (when accountId
      * is not null) and to the given contracts or assets, in one delete. Phase 1 passes
-     * the account alone; phase 2 passes the contracts it deletes (deleteContracts) and,
-     * with Delete Assets, the assets (the asset step, with the account again). A
-     * contract or asset the run keeps keeps its policies, and so does one a phase 2
-     * rollback restores.
+     * the account alone; phase 2 passes the contracts it deletes (deleteContracts) and
+     * the assets (the asset step, with the account again). A contract the run keeps
+     * keeps its policies, and so does a contract or asset a phase 2 rollback restores.
      */
     private static void deleteUsageResourcePolicies(Id accountId, Set<Id> boundTo) {
         Map<Id, BindingObjUsageRsrcPlcy> policies = new Map<Id, BindingObjUsageRsrcPlcy>();
@@ -2006,7 +2069,7 @@ public without sharing class RLM_AccountUtilities {
      * Deletes the BindingObjectRateCardEntry records bound to the Account itself.
      * Those bound to a contract are deleted with the contract (deleteContracts),
      * so contracts the reset keeps keep their rate card entries, except one sourced from
-     * an asset the reset deletes (Delete Assets): it blocks the asset's delete, so the
+     * an asset the reset deletes: it blocks the asset's delete, so the
      * asset step deletes it too.
      */
     private static void deleteBindingObjRateCardEntries(Id accountId) {
