@@ -100,8 +100,7 @@ it is mapped on `QuoteEntitiesMapping` and not on `OrderEntitiesMapping`, and `O
 
 - **Reprice of an existing Order.** A 2026-11-12 bisection found that tag. It failed a reprice of an existing Order
   (Place, System or Force) with the generic "couldn't fetch the data" message, while `createOrdersFromQuote` priced
-  the same order. A field-less Order-lens row for `SubscriptionTermUnit` cleared it for a Force reprice and an
-  Order-output amend (System pricing was not rerun after the fix). A declared tag whose attribute had no row on
+  the same order. A field-less Order-lens row for `SubscriptionTermUnit` cleared the tag-query failure; a Force reprice (which had failed) and an Order-output amend (not run without the row) then succeeded (System pricing was not rerun after the fix). A declared tag whose attribute had no row on
   either lens passed [Measured: 2026-11-12, 264, scratch, one org]
   ([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → the Order lens;
   [`../rlm-business-apis/backdated-asset-lifecycle.md`](../rlm-business-apis/backdated-asset-lifecycle.md)).
