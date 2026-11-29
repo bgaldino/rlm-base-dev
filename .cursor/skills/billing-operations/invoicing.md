@@ -147,7 +147,7 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
 - Template authoring: `document-generation`.
 - **Who can run batch generation.** A billing persona on the Minimum Access profile, or on a
   minimal custom profile, presses **Generate Invoice Documents** and the batch process stays
-  `New` (the run stays In Progress); the same user moved to the Standard User profile completes.
+  `New`; the same user moved to the Standard User profile completes.
   None of the user or object permissions Standard User has over Minimum Access fixed it, in a set
   or on a minimal custom profile, and no permission was found to add; Standard User is the only non-admin profile
   measured to work, so give a persona who runs batch generation the Standard User profile. An
