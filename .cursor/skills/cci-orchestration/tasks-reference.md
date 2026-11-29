@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**275 tasks** across **9 groups**.
+**274 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -3280,7 +3280,7 @@
 
 ## Uncategorized
 
-*22 task(s)*
+*21 task(s)*
 
 ### `create_partner_central`
 
@@ -3407,18 +3407,6 @@
 **Options:**
 
 - `path`: `unpackaged/post_docgen`
-
----
-
-### `deploy_post_payments`
-
-**Description:** Deploy Payments Metadata
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_payments`
 
 ---
 
