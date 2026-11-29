@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-28",
+    "verifiedOn": "2026-11-29",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -85,7 +85,8 @@
           "description": "The attribute definition the expression set variable is mapped to when creating the enrichment rule. This field is a relationship field.",
           "relationshipName": "AttributeDefinition",
           "refersTo": "AttributeDefinition",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ExpressionSetVarName": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -222,7 +223,8 @@
           "description": "The fallout queue that's associated with the fallout task. This field is available in API version 62.0 and later. This field is a relationship field.",
           "relationshipName": "FalloutQueue",
           "refersTo": "Group",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "FlowDefinitionName": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -289,7 +291,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -462,7 +464,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "For internal use only.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -499,7 +501,8 @@
           "description": "The fallout queue that's associated with the fallout task. This field is available in API version 62.0 and later. This field is a relationship field.",
           "relationshipName": "FalloutQueue",
           "refersTo": "Group",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "FlowDefinitionName": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -566,20 +569,23 @@
           "description": "The fulfillment step group that's added to the fulfillment plan when the step is amended. This field is available in API version 62.0 and later. This field is a relationship field.",
           "relationshipName": "AmendGroup",
           "refersTo": "FulfillmentStepDefinitionGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AssignedToId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The user or queue associated with the fulfillment step definition. This field is a polymorphic relationship field.",
           "relationshipName": "AssignedTo",
           "type": "reference",
-          "refersTo": "Group, User"
+          "refersTo": "Group, User",
+          "relationshipType": "Lookup"
         },
         "CancelledGroupId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "FulfillmentStepDefinitionGroup",
-          "relationshipName": "CancelledGroup"
+          "relationshipName": "CancelledGroup",
+          "relationshipType": "Lookup"
         },
         "UsageType": {
           "description": "The details about the business that uses Fulfillment Orchestration. Some examples of UsageBy include Financial Services Cloud and CPQ. Valid values are: • Fulfillment • InsuranceRuleAction • IntegrationOrchestrator • OrderFulfillment • StageManagement",
@@ -713,7 +719,8 @@
           "description": "The name of the fulfillment step dependency definition. This field is a relationship field.",
           "relationshipName": "DependencyDefinition",
           "refersTo": "FulfillmentStepDependencyDef",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DependentStepId": {
           "properties": "Create, Filter, Group, Sort",
@@ -727,7 +734,8 @@
           "description": "The name of the fulfillment step that this step depends on. That is, the name of the step that must be executed before this one can run. This field is a relationship field.",
           "relationshipName": "DependsOnStep",
           "refersTo": "FulfillmentStep",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -830,7 +838,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "For internal use only.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -916,7 +924,8 @@
           "description": "Condition ID that's used to determine the task assignment. This field is a polymorphic relationship field.",
           "relationshipName": "Condition",
           "refersTo": "ExpressionSet, Ruleset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DestinationId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -979,7 +988,8 @@
           "description": "For internal use only. This field is a relationship field.",
           "relationshipName": "AttributePicklistValue",
           "refersTo": "AttributePicklistValue",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AttributeValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1020,7 +1030,8 @@
           "description": "The fulfillment step definition that must be executed before this step. This field is a relationship field.",
           "relationshipName": "DependsOnStepDefinition",
           "refersTo": "FulfillmentStepDefinition",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "FulfillmentStepDefinitionId": {
           "properties": "Create, Filter, Group, Sort",
@@ -1069,7 +1080,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "DisputeItem, FulfillmentOrderLineItem, OrderItem",
-          "relationshipName": "SourceLineItem"
+          "relationshipName": "SourceLineItem",
+          "relationshipType": "Lookup"
         },
         "StepId": {
           "description": "Fulfillment Step ID",
@@ -1094,7 +1106,8 @@
           "description": "The identifier of the account. This field is a relationship field.",
           "relationshipName": "Account",
           "type": "reference",
-          "refersTo": "Account"
+          "refersTo": "Account",
+          "relationshipType": "Lookup"
         },
         "ProductId": {
           "description": "Product ID",
@@ -1161,7 +1174,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1210,7 +1223,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -1327,7 +1340,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1352,7 +1365,8 @@
           "description": "The classification of the source product that's used for decomposition. This field is available in API version 62.0 and later. This field is a relationship field.",
           "relationshipName": "SourceProductClassification",
           "refersTo": "ProductClassification",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SourceClassIdentifier": {
           "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
@@ -1458,7 +1472,8 @@
           "description": "An expression set or a decision matrix that calculates the destination value. This field is a polymorphic relationship field.",
           "relationshipName": "CalculationDefinition",
           "refersTo": "DecisionMatrixDefinition, ExpressionSet",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CalculationMethod": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -1483,7 +1498,8 @@
           "description": "For internal use only. This field is a relationship field.",
           "relationshipName": "DestinationAttributeDefinition",
           "refersTo": "AttributeDefinition",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DestinationAttributeIdentifier": {
           "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
@@ -1515,7 +1531,8 @@
           "description": "For internal use only. This field is a relationship field.",
           "relationshipName": "ListMappingGroup",
           "refersTo": "ValTfrmGrp",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1537,7 +1554,8 @@
           "description": "For internal use only. This field is a relationship field.",
           "type": "reference",
           "refersTo": "AttributeDefinition",
-          "relationshipName": "SourceAttributeDefinition"
+          "relationshipName": "SourceAttributeDefinition",
+          "relationshipType": "Lookup"
         },
         "SourceType": {
           "description": "Source Type",
@@ -1582,7 +1600,8 @@
           "description": "The identifier of the input list of values. This field is a relationship field.",
           "relationshipName": "InputPicklistValue",
           "refersTo": "AttributePicklistValue",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InputString": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1619,7 +1638,8 @@
           "description": "The identifier of the output list of values. This field is a relationship field.",
           "relationshipName": "OutputPicklistValue",
           "refersTo": "AttributePicklistValue",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "OutputString": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1653,7 +1673,8 @@
           "description": "For internal use only.",
           "relationshipName": "ExecutionUser",
           "refersTo": "User",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1750,14 +1771,16 @@
           "description": "The identifier of the plan. This field is a relationship field.",
           "relationshipName": "Plan",
           "refersTo": "FulfillmentPlan",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PreviousRequestId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The identifier of the previous fulfillment request. This field is a relationship field.",
           "relationshipName": "PreviousRequest",
           "refersTo": "SalesTransactionFulfillReq",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceObjectIdentifier": {
           "properties": "Filter, Group, idLookup, Nillable, Sort",
@@ -1833,7 +1856,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "type": "string"

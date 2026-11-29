@@ -8,12 +8,12 @@
     "baselineApiVersion": "67.0",
     "source": "dual-org extraction from two fresh prepare_rlm_org 264 orgs (rlm-base__264merged + rlm-base__264fresh, ent shape, API 68.0), diffed against the 262 snapshot the previous refresh was built from",
     "lastRefreshedOn": "2026-08-15",
-    "note": "Custom fields (any __c suffix) excluded by validation tooling. See scripts/erd/schema_diff/262-vs-264-diff.md for the 262->264 delta. The two 264 orgs agreed field-for-field (254 objects / 3913 fields each), so nothing here rests on a single org. 264 retired 8 fields and moved the usage policy bindings onto ProductUsageResourcePolicy, the product-and-resource-specific binding site -- UsageResourcePolicy still carries the same four policy lookups at resource level, so PURP is the new site, not the only one; 52 ERD fields remain absent from the 264 describe snapshot (58 against a live org, which also checks LastViewedDate and LastReferencedDate, fields the snapshot extractor drops) and are the feature-gated / cross-cloud set carried forward from the 262 pass, not 264 removals. Field type, createable/updateable/nillable flags, refersTo, relationshipName and relationshipType were reconciled against that snapshot (scripts/erd/erd_reconcile.py); the 11 objects it does not cover are listed in scripts/erd/schema_diff/264-uncovered-objects.txt and keep their PDF-derived metadata."
+    "note": "Custom fields (any __c suffix) excluded by validation tooling. See scripts/erd/schema_diff/262-vs-264-diff.md for the 262->264 delta. The two 264 orgs agreed field-for-field (254 objects / 3913 fields each), so nothing here rests on a single org. 264 retired 8 fields and moved the usage policy bindings onto ProductUsageResourcePolicy, the product-and-resource-specific binding site -- UsageResourcePolicy still carries the same four policy lookups at resource level, so PURP is the new site, not the only one; 41 ERD fields remain absent from the 264 describe snapshot (50 against a fresh 264 default build read live on 2026-11-29, which also checks LastViewedDate and LastReferencedDate, fields the snapshot extractor drops) and are the feature-gated / cross-cloud set carried forward from the 262 pass, not 264 removals; 11 empty relationship-name stubs (for example Dispute.Invoice beside InvoiceId) were removed, and six tax fields the snapshot has (Quote and QuoteLineItem TotalTaxAmount and TotalPriceWithTax, QuoteLineItem.TaxTreatmentId, TaxEngine.ShouldCaptureTaxesAtHeader) are absent from that default build because tax is off there. Field type, createable/updateable/nillable flags, refersTo, relationshipName and relationshipType were reconciled against that snapshot (scripts/erd/erd_reconcile.py) and then against a fresh 264 default build read live on 2026-11-29 as System Administrator (516 fields corrected, 10 added; fields the live describe reports differently are kept in scripts/erd/schema_diff/264-live-overrides.json; a master-detail is kept unless the describe proves otherwise, because that build reports cascadeDelete false on all 139 reference fields of the ten objects spot-checked, master-detail-like ones included); the 11 objects it does not cover are listed in scripts/erd/schema_diff/264-uncovered-objects.txt and keep their PDF-derived metadata."
   },
   "stats": {
     "totalObjects": 265,
-    "totalRelationships": 1110,
-    "totalFields": 4292,
+    "totalRelationships": 1111,
+    "totalFields": 4291,
     "domains": [
       "Advanced Approvals",
       "Approvals",
@@ -35,7 +35,6 @@
     "Dispute": {
       "domain": "Billing (Core Object)",
       "fields": {
-        "Invoice": {},
         "UsageType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Name of the cloud or function that uses the Billing Dispute Management feature. Valid value is Billing.",
@@ -46,7 +45,8 @@
           "description": "The invoice ID associated with the dispute. This field is a relationship field.",
           "type": "reference",
           "refersTo": "Invoice",
-          "relationshipName": "Invoice"
+          "relationshipName": "Invoice",
+          "relationshipType": "Lookup"
         },
         "ResolutionActionStatus": {
           "description": "The status of the resolution action. Valid values are: • In Progress • Closed",
@@ -106,6 +106,10 @@
         "ResolutionAction": {
           "description": "Resolution Action",
           "type": "picklist"
+        },
+        "Status": {
+          "description": "Status",
+          "type": "picklist"
         }
       },
       "is_standard": true,
@@ -133,7 +137,8 @@
           "description": "Required. The merchant credential setup object in Salesforce. The Tax Calculation API sends the merchant credential's information to the external tax engine that's used for tax calculation. This field is a relationship field.",
           "relationshipName": "MerchantCredential",
           "refersTo": "NamedCredential",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SellerCode": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -165,7 +170,8 @@
           "description": "Required. The tax engine provider that's related to the tax engine record. This field is a relationship field.",
           "relationshipName": "TaxEngineProvider",
           "refersTo": "TaxEngineProvider",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Description": {
           "description": "",
@@ -246,7 +252,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, and LastReferenceDate field is not null, the user accessed this record or list view indirectly.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -274,7 +280,8 @@
           "description": "The ID of the async operation tracker record created by the request. Async operation tracker records contain information about the status of the asynchronous process initiated by the request. This field is a relationship field.",
           "relationshipName": "AsyncOperationTracker",
           "refersTo": "AsyncOperationTracker",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Category": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
@@ -300,29 +307,33 @@
           "properties": "Create, Filter, Group, Nillable, Sort",
           "description": "The ID of the record that’s associated with this error. This field is a polymorphic relationship field.",
           "relationshipName": "PrimaryRecord2",
-          "refersTo": "Account, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineInvoiceLine, CreditMemoLineTax, DebitMemo, DebitMemoLine, InvoiceLine, InvoiceLineTax, LegalEntyAccountingPeriod, Order, PaymentLineInvoice, PaymentLineInvoiceLine, RefundLinePayment, WebCart",
-          "type": "reference"
+          "refersTo": "Account, BillingSchedule, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineInvoiceLine, CreditMemoLineRefund, CreditMemoLineTax, CreditMemoRefund, DebitMemo, DebitMemoLine, InvoiceLine, InvoiceLineTax, LegalEntyAccountingPeriod, Order, PaymentLineInvoice, PaymentLineInvoiceLine, RefundLinePayment, WebCart",
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PrimaryRecordId": {
           "properties": "Create, Filter, Group, Nillable, Sort",
           "description": "The identifier of the primary record associated with the error log. Available in API version 63.0 and later.",
           "relationshipName": "PrimaryRecord",
           "refersTo": "Asset, AsyncOperationTracker, BillingBatchScheduler, BillingSchedule, CardPaymentMethod, CreditMemo, InvBatchDraftToPostedRun, Invoice, InvoiceBatchRun, InvoiceBatchRunRecovery, Order, OrderItem, OrderItemSummary, OrderSummary, Payment, PaymentBatchRun, PaymentGateway, Quote, Refund, RevenueAsyncOperation, RuleLibraryVersion",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RelatedRecord2Id": {
           "properties": "Create, Filter, Group, Nillable, Sort",
           "description": "The ID of a record that can provide additional context about the error. For example, if PrimaryRecordId is the ID of an order, this field could be the ID of an invoice line. This field is a polymorphic relationship field.",
           "relationshipName": "RelatedRecord2",
           "refersTo": "CartItem, CreditMemoLine, CreditMemoLineInvoiceLine, CreditMemoLineTax, DebitMemo, GeneralLedgerAccount, GeneralLedgerAcctAsgntRule, InvoiceLine, InvoiceLineTax, Payment, PaymentLineInvoice, PaymentLineInvoiceLine, Refund, RefundLinePayment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RelatedRecordId": {
           "properties": "Create, Filter, Group, Nillable, Sort",
           "description": "The ID of a record that can provide additional context about the error. For example, if PrimaryRecordId is the ID of an order, this field could be the ID of an order item. This field is a polymorphic relationship field.",
           "relationshipName": "RelatedRecord",
           "refersTo": "Asset, BillingBatchScheduler, BillingSchedule, BillingScheduleGroup, CreditMemo, CreditMemoLine, InvBatchDraftToPostedRun, Invoice, InvoiceBatchRun, InvoiceLine, OrderItem, OrderItemSummary, Payment, PaymentSchedule, PaymentScheduleItem, QuoteLineItem, Refund",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RequestIdentifier": {
           "properties": "Create, Filter, Group, idLookup, Nillable, Sort",
@@ -388,7 +399,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -427,7 +438,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -463,7 +474,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -475,7 +486,8 @@
           "description": "The product usage resource policy associated with the quote line item. This field is a relationship field.",
           "relationshipName": "ProductUsageResourcePolicy",
           "refersTo": "ProductUsageResourcePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "QuoteLineItemId": {
           "properties": "Create, Filter, Group, Sort",
@@ -490,28 +502,32 @@
           "description": "The rating frequency policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "RatingFrequencyPolicy",
           "refersTo": "RatingFrequencyPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageAggregationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage aggregation policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "UsageAggregationPolicy",
           "refersTo": "UsageResourceBillingPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageCommitmentPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage commitment policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "UsageCommitmentPolicy",
           "refersTo": "UsageCommitmentPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageOveragePolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage overage policy associated with the quote line item. This field is a relationship field.",
           "relationshipName": "UsageOveragePolicy",
           "refersTo": "UsageOveragePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -579,7 +595,8 @@
           "description": "The ID of the generated PDF document. This field is a relationship field.",
           "relationshipName": "ContentDocument",
           "refersTo": "ContentDocument",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DateGenerated": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -591,7 +608,8 @@
           "description": "The ID of the document generation process that contains the information used to create the PDF invoice. This field is a relationship field.",
           "relationshipName": "DocumentGenerationProcess",
           "refersTo": "DocumentGenerationProcess",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DocumentNumber": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -651,7 +669,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed a tax engine interaction log record. If this value is null, it’s possible that the user only accessed the tax engine interaction log record or a related list view (LastReferencedDate), but not viewed the tax engine interaction log record itself.",
-          "type": "string"
+          "type": "datetime"
         },
         "ReferenceEntity": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -711,7 +729,8 @@
           "description": "The ID of the tax engine used in the tax calculation process. This field is a relationship field.",
           "type": "reference",
           "refersTo": "TaxEngine",
-          "relationshipName": "TaxEngine"
+          "relationshipName": "TaxEngine",
+          "relationshipType": "Lookup"
         },
         "TaxEngineInteractionLogNumber": {
           "description": "Tax Engine Interaction Log Number",
@@ -783,7 +802,8 @@
           "description": "The billing address of the parent invoice line. Edit access is enabled for this field. You must not modify this field when the invoice line is related to a posted invoice. This field is a relationship field.",
           "type": "reference",
           "refersTo": "InvoiceAddressGroup",
-          "relationshipName": "BillingAddress"
+          "relationshipName": "BillingAddress",
+          "relationshipType": "Lookup"
         },
         "ConvertedNegAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -983,21 +1003,21 @@
     "TransactionJournal": {
       "domain": "Usage Management (Core Object)",
       "fields": {
-        "UsageResource": {},
-        "UsageSummary": {},
         "UsageResourceId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage resource that's associated with the transaction journal. This field is a relationship field.",
           "relationshipName": "UsageResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageSummaryId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage summary that's associated with the transaction journal. Available in API version 64.0 and later. This field is a relationship field.",
           "relationshipName": "UsageSummary",
           "type": "reference",
-          "refersTo": "UsageSummary"
+          "refersTo": "UsageSummary",
+          "relationshipType": "Lookup"
         },
         "UsageType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
@@ -1024,7 +1044,8 @@
           "description": "The ID of the general ledger account for a debit transaction that's related to the transaction journal. This field is a relationship field.",
           "relationshipName": "CreditGeneralLedgerAccount",
           "refersTo": "GeneralLedgerAccount",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Debit": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -1035,7 +1056,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "relationshipName": "DebitGeneralLedgerAccount",
           "refersTo": "GeneralLedgerAccount",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ForeignExchangeGainOrLossType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -1047,7 +1069,8 @@
           "description": "The general ledger account assignment rule used to assign general ledger accounts to transaction journals that’s created for billing transactions. This field is a relationship field.",
           "relationshipName": "GeneralLedgerAcctAsgntRule",
           "refersTo": "GeneralLedgerAcctAsgntRule",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AccountId": {
           "description": "Account ID",
@@ -1080,7 +1103,7 @@
         "ReferenceTransactionRecordId": {
           "description": "Reference Transaction Record ID",
           "type": "reference",
-          "refersTo": "CreditMemo, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineInvoiceLine, CreditMemoLineTax, DebitMemoLine, DebitMemoLineTax, Invoice, InvoiceLine, InvoiceLineTax, Payment, PaymentLineInvoice, PaymentLineInvoiceLine, Refund, RefundLinePayment",
+          "refersTo": "CreditMemo, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineInvoiceLine, CreditMemoLineRefund, CreditMemoLineTax, CreditMemoRefund, DebitMemoLine, DebitMemoLineTax, Invoice, InvoiceLine, InvoiceLineTax, Payment, PaymentLineInvoice, PaymentLineInvoiceLine, Refund, RefundLinePayment",
           "relationshipType": "Lookup",
           "relationshipName": "ReferenceTransactionRecord"
         },
@@ -1150,7 +1173,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view indirectly, but didn’t view it.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1215,7 +1238,8 @@
           "description": "The ID of the attribute picklist value if the attribute is a picklist type. This field is a relationship field.",
           "relationshipName": "AttributePicklistValue",
           "refersTo": "AttributePicklistValue",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AttributeValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1287,21 +1311,24 @@
           "description": "The ID of the parent invoice batch run record of the billing period item. This field is a relationship field.",
           "relationshipName": "InvoiceBatchRun",
           "refersTo": "InvoiceBatchRun",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the parent Invoice record of the Invoice Line record that's generated from the billing period item. This field is a relationship field.",
           "relationshipName": "Invoice",
           "refersTo": "Invoice",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceLineId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the Invoice Line record that's generated from the billing period item. This field is populated only when a billing period item is generated by an invoice batch run. Otherwise, this field is empty. This field is a relationship field.",
           "relationshipName": "InvoiceLine",
           "refersTo": "InvoiceLine",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceStatus": {
           "properties": "Filter, Group, Restricted picklist, Sort",
@@ -1318,14 +1345,16 @@
           "description": "The billing milestone plan item that creates the billing period item. This field is available in API version 63.0 and later with Revenue Cloud Billing license. This field is a relationship field.",
           "relationshipName": "RelatedMilestonePlanItem",
           "refersTo": "BillingMilestonePlanItem",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RelatedUsageBillPeriodItemId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The method for retrieving billing information for usage-based products. This field is available in API version 63.0 and later with Revenue Cloud Billing license. This field is a relationship field.",
           "relationshipName": "RelatedUsageBillPeriodItem",
           "refersTo": "UsageBillingPeriodItem",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UnitOfMeasureId": {
           "description": "Unit of Measure ID",
@@ -1482,7 +1511,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "double"
+          "type": "datetime"
         },
         "LowerBound": {
           "properties": "Create, Filter, Sort, Update",
@@ -1499,14 +1528,16 @@
           "description": "ID of the product whose resource is being used as the associated rate card entry. This field is a relationship field.",
           "relationshipName": "Product",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "ID of the product selling model for the associated rate card entry record. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "refersTo": "ProductSellingModel",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateCardEntryId": {
           "properties": "Create, Filter, Group, Sort",
@@ -1526,14 +1557,16 @@
           "description": "ID of the rate card of the associated rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "ID of the standard unit of measure record of the associated rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureName": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -1568,7 +1601,8 @@
           "description": "The base unit of measure that's used to calculate and display quantities. This field is a relationship field.",
           "relationshipName": "BaseUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Code": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -1580,7 +1614,8 @@
           "description": "The description of the unit of measure class.",
           "relationshipName": "DefaultUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1590,7 +1625,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1644,7 +1679,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "EmailTemplate",
-          "relationshipName": "EmailTemplate"
+          "relationshipName": "EmailTemplate",
+          "relationshipType": "Lookup"
         },
         "LegalEntityCountry": {
           "description": "",
@@ -1810,7 +1846,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view (LastReferencedDate) but didn’t view it.",
-          "type": "currency"
+          "type": "datetime"
         },
         "ListPrice": {
           "properties": "Create, Filter, Nillable",
@@ -1915,7 +1951,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates when the user last viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1953,20 +1989,21 @@
     "Refund": {
       "domain": "Billing (Core Object)",
       "fields": {
-        "LegalEntityAccountingPeriod": {},
         "LegalEntityAccountingPeriodId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The legal entity accounting period related to the refund. This field is a relationship field.",
           "relationshipName": "LegalEntityAccountingPeriod",
           "refersTo": "LegalEntyAccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LegalEntityId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The legal entity related to the refund.",
           "type": "reference",
           "refersTo": "LegalEntity",
-          "relationshipName": "LegalEntity"
+          "relationshipName": "LegalEntity",
+          "relationshipType": "Lookup"
         },
         "CorporateCurrencyCnvAmount": {
           "properties": "Filter, Nillable, Sort, Update",
@@ -2223,7 +2260,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, this record might only have been referenced (LastReferencedDate) and not viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -2242,7 +2279,8 @@
           "description": "Optional. This product represents a delivery charge order product for a delivery using this delivery method. For example, you could create a product that represents an overnight express charge and assign it to an overnight express delivery method.",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "Product"
+          "relationshipName": "Product",
+          "relationshipType": "Lookup"
         },
         "ReferenceNumber": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -2304,20 +2342,23 @@
           "description": "The rate card associated with the quote line rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The standard unit of measure containing the unit for the negotiated rate that's associated with the quote line rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Filter, Group, Nillable, Sort",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         }
       },
       "domainShort": "Transactions",
@@ -2381,7 +2422,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -2613,7 +2654,8 @@
           "description": "The ID of the legal entity record that's related to the tax treatment. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -2630,7 +2672,8 @@
           "description": "The ID of the product that the tax treatment applies to. This field is a relationship field.",
           "relationshipName": "Product",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ShouldUseTaxTreatmentItems": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -2680,7 +2723,8 @@
           "description": "Required. The ID of the billing batch scheduler that's used to schedule the payment batch run. This field is a relationship field.",
           "relationshipName": "BillingBatchScheduler",
           "refersTo": "BillingBatchScheduler",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Comments": {
           "properties": "Filter, Nillable, Sort, Update",
@@ -2791,7 +2835,8 @@
           "description": "The attribute definition the expression set variable is mapped to when creating the enrichment rule. This field is a relationship field.",
           "relationshipName": "AttributeDefinition",
           "refersTo": "AttributeDefinition",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ExpressionSetVarName": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -2832,7 +2877,6 @@
     "AccountBillingAccount": {
       "domain": "Billing (Core Object)",
       "fields": {
-        "Account": {},
         "IsDefaultBillingAccount": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
           "description": "Indicates whether the account is the default billing account (true) or not (false). The default value is false.",
@@ -2877,7 +2921,8 @@
           "description": "The billing address specified in the parent debit memo line. This field is a relationship field.",
           "relationshipName": "BillingAddress",
           "refersTo": "DebitMemoAddress",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CurrencyIsoCode": {
           "properties": "Defaulted on create, Filter, Group, Restricted picklist, Sort",
@@ -2984,7 +3029,8 @@
           "description": "The bill to contact ID of the account that’s related to an invoice. This field is a relationship field.",
           "relationshipName": "BillToContact",
           "refersTo": "Contact",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingAccountId": {
           "properties": "Filter, Group, Sort, Update",
@@ -2998,7 +3044,8 @@
           "description": "The billing arrangement used to generate the invoice. Available in API version 66.0 and later. This field is a relationship field.",
           "relationshipName": "BillingArrangement",
           "refersTo": "BillingArrangement",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CorrelationIdentifier": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -3070,14 +3117,16 @@
           "description": "The ID of the invoice batch to posted run record that generated a posted invoice from a draft invoice. This field is a relationship field.",
           "relationshipName": "InvBatchDraftToPostedRun",
           "refersTo": "InvBatchDraftToPostedRun",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceBatchRunId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the invoice batch run record that generated an invoice. This field is a relationship field.",
           "relationshipName": "InvoiceBatchRun",
           "refersTo": "InvoiceBatchRun",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceDate": {
           "properties": "Filter, Group, Sort, Update",
@@ -3124,14 +3173,16 @@
           "description": "The legal entity accounting period record that’s related to the invoice. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "LegalEntityAccountingPeriod",
           "refersTo": "LegalEntyAccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LegalEntityId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The legal entity used in this invoice. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "NetCreditsApplied": {
           "properties": "Filter, Nillable, Sort",
@@ -3160,7 +3211,8 @@
           "description": "The payment term used for an invoice. This field is a relationship field.",
           "relationshipName": "PaymentTerm",
           "refersTo": "PaymentTerm",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PostedDate": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -3172,21 +3224,24 @@
           "description": "The ID of the Debit Memo, Credit Memo, or Order record that created an invoice. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceEntity",
           "refersTo": "CreditMemo, DebitMemo, Opportunity, Order, OrderSummary, Quote",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SavedPaymentMethodId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the Saved Payment Method record that’s used for the invoice. Available in API version 64.0 and later with the Revenue Cloud Billing license. This field is a relationship field.",
           "relationshipName": "SavedPaymentMethod",
           "refersTo": "SavedPaymentMethod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SequencePolicyId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The sequence policy associated with the invoice. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "SequencePolicy",
           "refersTo": "SequencePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SettlementLevel": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -3370,7 +3425,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the product ramp segment was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -3453,7 +3508,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "int"
+          "type": "datetime"
         },
         "MaximumRolloverCount": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -3505,27 +3560,31 @@
           "description": "The product usage resource policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "ProductUsageResourcePolicy",
           "refersTo": "ProductUsageResourcePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RatingFrequencyPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The rating frequency policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "RatingFrequencyPolicy",
           "refersTo": "RatingFrequencyPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageAggregationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage aggregation policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "UsageAggregationPolicy",
           "refersTo": "UsageResourceBillingPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageCommitmentPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "UsageCommitmentPolicy",
-          "relationshipName": "UsageCommitmentPolicy"
+          "relationshipName": "UsageCommitmentPolicy",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
@@ -3552,7 +3611,6 @@
     "TaxRate": {
       "domain": "Billing (Core Object)",
       "fields": {
-        "LegalEntity": {},
         "ApplicationBasis": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
           "description": "Specifies whether the tax rate is applied on the net or gross amount. Valid values are: • Gross • Net The default value is Gross.",
@@ -3597,7 +3655,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -3887,7 +3946,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -3904,7 +3963,8 @@
           "description": "The parent usage entitlement bucket record that's associated with the entitlement entry. This field is a relationship field.",
           "relationshipName": "ParentEntitlementBucket",
           "refersTo": "UsageEntitlementBucket",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TransactionDate": {
           "properties": "Create, Filter, Sort, Update",
@@ -3926,14 +3986,16 @@
           "description": "The transaction usage entitlement that's associated with this usage entitlement entry. This field is a relationship field.",
           "relationshipName": "TransactionUsageEntitlement",
           "refersTo": "TransactionUsageEntitlement",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TransactionalBucketId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage entitlement bucket that's used to debit the consumption of entitlements. This field is a relationship field.",
           "relationshipName": "TransactionalBucket",
           "refersTo": "UsageEntitlementBucket",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UomId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -3979,14 +4041,16 @@
           "description": "The rating frequency policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "RatingFrequencyPolicy",
           "refersTo": "RatingFrequencyPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageAggregationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage aggregation policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "UsageAggregationPolicy",
           "refersTo": "UsageResourceBillingPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageCommitmentPolicyId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -4000,7 +4064,8 @@
           "description": "The usage overage policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "UsageOveragePolicy",
           "refersTo": "UsageOveragePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
@@ -4029,7 +4094,8 @@
           "description": "The billing address record that’s related to the debit memo line. This field is a relationship field.",
           "relationshipName": "BillingAddress",
           "refersTo": "DebitMemoAddress",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ChargeAmount": {
           "type": "currency"
@@ -4107,14 +4173,16 @@
           "description": "The legal entity accounting period record that’s related to the debit memo line. This field is a relationship field.",
           "relationshipName": "LegalEntityAccountingPeriod",
           "refersTo": "LegalEntyAccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LegalEntityId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The legal entity record that’s related to the debit memo line. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -4126,21 +4194,24 @@
           "description": "The ID of the product or service being debited in the debit memo line. This field is a relationship field.",
           "relationshipName": "Product2",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceRecordId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The record ID associated with the debit memo line record. The record ID is an asset, invoice line, contract, or refund record. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceRecord",
           "refersTo": "Asset, Contract, CreditMemoLine, InvoiceLine, Refund",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ShippingAddressId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The shipping address record that’s related to the debit memo line. This field is a relationship field.",
           "relationshipName": "ShippingAddress",
           "refersTo": "DebitMemoAddress",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "StartDate": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -4152,7 +4223,8 @@
           "description": "The ID of the tax treatment record that’s related to the debit memo line. This field is a relationship field.",
           "relationshipName": "TaxTreatment",
           "refersTo": "TaxTreatment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ShipFromAddressId": {
           "description": "Debit Memo Address ID",
@@ -4273,7 +4345,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "OrderItemGroup",
-          "relationshipName": "ParentOrderItemGroup"
+          "relationshipName": "ParentOrderItemGroup",
+          "relationshipType": "Lookup"
         },
         "SegmentType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -4382,7 +4455,8 @@
           "description": "The ID of the billing address related to this credit memo line. This field is a relationship field.",
           "relationshipName": "BillingAddress",
           "type": "reference",
-          "refersTo": "CreditMemoAddressGroup"
+          "refersTo": "CreditMemoAddressGroup",
+          "relationshipType": "Lookup"
         },
         "CreditMemoId": {
           "description": "Credit Memo ID",
@@ -4659,7 +4733,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed a sequence policy record. If this value is null, it’s possible that the user only accessed the sequence policy record or a related list view (LastReferencedDate), but not viewed the sequence policy record itself.",
-          "type": "long"
+          "type": "datetime"
         },
         "MaximumSequenceNumber": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -4858,7 +4932,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view (LastReferencedDate) but didn’t view it.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -5109,7 +5183,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -5140,7 +5214,8 @@
           "description": "The ID of the Apex adapter used by the tax provider. This field is unique within your organization. This field is a relationship field.",
           "relationshipName": "ApexAdapter",
           "refersTo": "ApexClass",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CustomMetadataTypeApiName": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -5381,7 +5456,8 @@
           "description": "The legal entity related to the payment. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceId": {
           "description": "Invoice ID",
@@ -5487,7 +5563,8 @@
           "description": "Additional details about the tax policy.",
           "relationshipName": "DefaultTaxTreatment",
           "refersTo": "TaxTreatment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -5497,7 +5574,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed a tax treatment item record. If this value is null, it’s possible that the user only accessed the tax treatment item record or a related list view (LastReferencedDate), but not viewed the tax treatment item record itself.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -5592,7 +5669,8 @@
           "description": "The fallout queue that's associated with the fallout task. This field is available in API version 62.0 and later. This field is a relationship field.",
           "relationshipName": "FalloutQueue",
           "refersTo": "Group",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "FlowDefinitionName": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -5659,7 +5737,7 @@
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -5801,7 +5879,8 @@
           "description": "The collection plan item for the payment schedule that’s related to an invoice. This field is a relationship field.",
           "relationshipName": "CollectionPlanItem",
           "refersTo": "CollectionPlanItem",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Comments": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -5813,14 +5892,16 @@
           "description": "When a payment run creates payments from a payment schedule item, it sets the payment’s account to the item’s PaymentAccountId value. When the payment schedule item is created, the item’s PaymentAccountId inherits the schedule’s DefaultPaymentAccountId. However, you can override the PaymentAccountId with a different account as needed. If you do, future payments made from the item use the new account. This field is a relationship field.",
           "relationshipName": "DefaultPaymentAccount",
           "refersTo": "Account",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DefaultPaymentMethodId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "When a payment run creates payments from a payment schedule item, it sets the payment’s payment method to the item’s PaymentMethodId. When the payment schedule item is created, the item’s PaymentMethodId inherits the schedule’s DefaultPaymentMethodId. However, you can override the PaymentMethodId with a different method as needed. If you do, future payments made from the item will use the new method. This field is a polymorphic relationship field.",
           "relationshipName": "DefaultPaymentMethod",
           "refersTo": "CardPaymentMethod, SavedPaymentMethod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -5853,7 +5934,8 @@
           "description": "The object record that receives payments as a result of the related payment schedule items that are processed. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceEntity",
           "refersTo": "CollectionPlan, Contract, Invoice, Order, Quote",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RemainingAmountToBeProcessed": {
           "properties": "Filter, Nillable, Sort",
@@ -6014,7 +6096,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user might have only accessed this record or list view but not viewed it.",
-          "type": "int"
+          "type": "datetime"
         },
         "Maximum": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -6074,7 +6156,8 @@
           "description": "The billing schedule group for the anchor product in a usage-based product. The anchor product contains the grants for the usage-based product. This field is available in API version 63.0 and later with Revenue Cloud Billing license. This field is a relationship field.",
           "relationshipName": "AnchorProdtBillingSchdGrp",
           "refersTo": "BillingScheduleGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillDayOfMonth": {
           "properties": "Filter, Group, Nillable, Sort, Update",
@@ -6086,7 +6169,8 @@
           "description": "The ID of the contact related to the billing schedule group. This field can’t be modified when related billing schedules are in processing. This field is a relationship field.",
           "relationshipName": "BillToContact",
           "refersTo": "Contact",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingAccountId": {
           "type": "reference",
@@ -6103,7 +6187,8 @@
           "description": "Required. The ID of the billing arrangement that’s related to the billing schedule group. Available in API version 66.0 and later. This field is a relationship field.",
           "relationshipName": "BillingArrangement",
           "refersTo": "BillingArrangement",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingMethod": {
           "properties": "Filter, Group, Restricted picklist, Sort",
@@ -6145,7 +6230,8 @@
           "description": "The billing treatment item that's used to configure invoiceable amounts on the billing schedule group. This field is a relationship field.",
           "relationshipName": "BillingTreatment",
           "refersTo": "BillingTreatment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingType": {
           "properties": "Filter, Group, Restricted picklist, Sort",
@@ -6157,7 +6243,8 @@
           "description": "The asset or custom object record associated with the billing schedule group. This field is available in API version 63.0 and later with Revenue Cloud Billing license. This field is a polymorphic relationship field.",
           "relationshipName": "BindingInstance",
           "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CancellationDate": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -6194,7 +6281,8 @@
           "description": "The ID of the legal entity that's related to the billing schedule group. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "NextBillingDateOverride": {
           "properties": "Filter, Group, Nillable, Sort, Update",
@@ -6213,7 +6301,8 @@
           "description": "The ID of the payment term used in this billing schedule group. This field can’t be modified when related billing schedules are in processing. This field is a relationship field.",
           "relationshipName": "PaymentTerm",
           "refersTo": "PaymentTerm",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PeriodBoundary": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -6225,7 +6314,8 @@
           "description": "The product that was charged or ordered to create the billing schedule group. This field is a relationship field.",
           "relationshipName": "Product2",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ProductName": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -6237,28 +6327,32 @@
           "description": "The ID of the proration policy that applies to this billing schedule group. The proration policy defines how time periods are calculated for orders. For example, whether partial periods are allowed. This field is inherited from the shared proration policy for each billing schedule in the billing schedule group. This field is a relationship field.",
           "relationshipName": "ProrationPolicy",
           "refersTo": "ProrationPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceEntityId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The asset used to create the billing schedules in the billing schedule group. This field is a relationship field.",
           "relationshipName": "ReferenceEntity",
           "refersTo": "Asset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceRecordId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the Salesforce record for which the billing schedule group was created. Available in API version 64.0 and later. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceRecord",
           "type": "reference",
-          "refersTo": "Asset"
+          "refersTo": "Asset",
+          "relationshipType": "Lookup"
         },
         "SavedPaymentMethodId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the SavedPaymentMethod record that's used to collect payment for the billing schedule group. Available in API version 64.0 and later. This field is a relationship field.",
           "relationshipName": "SavedPaymentMethod",
           "refersTo": "SavedPaymentMethod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ShipFromAddress": {
           "properties": "Filter, Nillable",
@@ -6280,7 +6374,8 @@
           "description": "The ID of the tax treatment record that's used to calculate tax for the billing schedule group. This value is defined based on the order item's tax policy. This field is a relationship field.",
           "relationshipName": "TaxTreatment",
           "refersTo": "TaxTreatment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TotalBilledAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -6439,7 +6534,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the bundle based adjustment was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -6538,7 +6633,8 @@
           "description": "The ID of the binding object associated with the asset rate card entry. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "BindingObject",
           "refersTo": "Asset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BindingObjectRateOrder": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -6565,21 +6661,24 @@
           "description": "The ID of the rate card entry record containing the catalog rates that's associated with the asset rate card entry. This field is a relationship field.",
           "relationshipName": "RateCardEntry",
           "refersTo": "RateCardEntry",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateCardId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the rate card record that's associated with the asset rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the unit of measure record that's associated with the asset rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "StartDate": {
           "properties": "Create, Filter, Sort, Update",
@@ -6618,7 +6717,8 @@
           "description": "The ID of the flow orchestration instance record that's associated with the approval. This field is a relationship field.",
           "relationshipName": "FlowOrchestrationInstance",
           "refersTo": "FlowOrchestrationInstance",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -6636,8 +6736,9 @@
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "Required. The ID of the related record that's submitted for approval. This field is a polymorphic relationship field.",
           "relationshipName": "RelatedRecord",
-          "refersTo": "Account, AccountBillingAccount, AccountingPeriod, AdAvailabilityViewConfig, Address, AgentWork, AiJobRun, AiJobRunItem, AnalyticsUserAttrFuncTkn, ApprovalSubmission, ApprovalSubmissionDetail, ApprovalWorkItem, ApprovalWorkItemCondition, ApprovalWorkItemCriteria, Assessment, AssessmentDefinition, AssessmentEnvelope, AssessmentEnvelopeItem, AssessmentQuestion, AssessmentQuestionAssignment, AssessmentQuestionResponse, AssessmentQuestionSet, AssessmentQuestionVersion, AssessmentSavedSession, AssessmentSignature, Asset, AssetAction, AssetActionSource, AssetActionSrcPriceAdjustment, AssetContractRelationship, AssetRateAdjustment, AssetRateCardEntry, AssetRelationship, AssetStatePeriod, AssociatedLocation, AsyncOperationTracker, AttrPicklistExcludedValue, AttributeAdjustmentCondition, AttributeBasedAdjRule, AttributeBasedAdjustment, AttributeCategory, AttributeCategoryAttribute, AttributeDefinition, AttributePicklist, AttributePicklistValue, AuditTrailFileExport, AuthFormRequestRecord, AuthorizationForm, AuthorizationFormConsent, AuthorizationFormDataUse, AuthorizationFormText, AutomationPipelineExec, AutomationPipelineExecPart, BatchJob, BatchJobPart, BatchJobPartFailedRecord, BillingAccount, BillingArrangement, BillingArrangementLine, BillingForecast, BillingMilestonePlan, BillingMilestonePlanItem, BillingPolicy, BillingSchedule, BillingScheduleGroup, BillingTreatment, BillingTreatmentItem, BindingObjUsageRsrcPlcy, BindingObjectCustomExt, BindingObjectRateAdjustment, BindingObjectRateCardEntry, BsgRelationship, BundleBasedAdjustment, BusinessBrand, BusinessMilestone, BusinessProfile, BuyerAccount, BuyerGroup, BuyerGroupMember, CalculatedInsightRangeBound, CalculationMatrixActionLog, Campaign, CartAction, CartDeliveryGroupMethodAdj, CartItem, CartItemDetail, CartItemPriceAdjustment, CartRelatedItem, CartTax, CartValidationOutput, Case, CaseComment, CaseParticipant, CaseProceeding, CaseProceedingParticipant, CaseProceedingResult, CaseServiceProcessExtension, ChannelProgram, ChannelProgramLevel, ChannelProgramMember, CollaborationGroup, CollectionPlan, CollectionPlanItem, CollectionPlanReason, CommSubscription, CommSubscriptionChannelType, CommSubscriptionConsent, CommSubscriptionTiming, CommerceConfigRelatedRecord, Contact, ContactPointAddress, ContactPointConsent, ContactPointEmail, ContactPointOttSvc, ContactPointPhone, ContactPointTypeConsent, ContactRequest, ContentDocument, ContentLink, ContentSource, ContentVersion, ContextDefinitionSync, Contract, ContractDocVerContentDoc, ContractDocVersionSection, ContractDocumentReview, ContractDocumentVersion, ContractItemPrice, ContractItemPriceAdjTier, ContractLineItem, ConvEntryRelatedRecordCopy, ConversationApiLog, ConversationApiLogObjSum, ConversationEntryCopy, CostBook, CostBookEntry, Coupon, CouponCodeRedemption, CreditMemo, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineTax, Customer, DataUseLegalBasis, DataUsePurpose, DebitMemo, DebitMemoLine, DebitMemoLineTax, DelegatedAccount, DeliveryEstimationSetup, DevopsActivityLog, DevopsEnvironment, DevopsRequestInfo, DigitalSignature, Dispute, DisputeItem, DocChkItemValidatedTarget, DocClauseContentTokenTrkg, DocGenerationBatchProcess, DocGenerationQueryResult, DocTemplateSectionCondition, DocumentAuthoredContent, DocumentChecklistItem, DocumentClause, DocumentClauseContentToken, DocumentClauseSet, DocumentDecisionRequirement, DocumentEnvelope, DocumentGenerationProcess, DocumentRecipient, DocumentTemplate, DocumentTemplateContentDoc, DocumentTemplateSection, DocumentTemplateToken, DuplicateRecordItem, DuplicateRecordSet, EmailMessage, EmpUserProvisionProcessErr, EngagementAttendee, EngagementChannelType, EngagementInteraction, EngagementTopic, Entitlement, EntitlementContact, EntityMilestone, ExpressionFilter, ExpressionFilterCriteria, ExpressionSetConstraintObj, ExternalEventMapping, ExtlRecShrStagedRecord, FlowOrchestrationInstance, FlowOrchestrationVersion, FulfillmentFalloutRule, FulfillmentOrder, FulfillmentOrderItemAdjustment, FulfillmentOrderItemTax, FulfillmentOrderLineItem, FulfillmentStep, FulfillmentStepDefinition, FulfillmentStepDefinitionGroup, FulfillmentStepDependencyDef, FulfillmentStepJeopardyRule, FulfillmentTaskAssignmentRule, FulfillmentWorkspace, FulfillmentWorkspaceItem, GeneralLdgrAcctPrdSummary, GeneralLedgerAccount, GeneralLedgerAcctAsgntRule, GeneralLedgerJrnlEntryRule, GeneratedDocument, GeneratedDocumentSection, GeoCountry, GeoState, GoalAssignment, GoalDefinition, Idea, Image, IndexRate, Individual, InfoAuthRequestForm, InfoAuthorizationRequest, IntegrationProviderDcsnRqmt, IntegrationProviderExecution, InvBatchDraftToPostedRun, InventoryItemReservation, InventoryReservation, Invoice, InvoiceBatchRun, InvoiceBatchRunCriteria, InvoiceBatchRunRecovery, InvoiceDocument, InvoiceLine, InvoiceLineRelationship, InvoiceLineTax, Knowledge__ka, Knowledge__kav, Lead, LegalEntyAccountingPeriod, LinkedArticle, Location, LocationGroup, LocationGroupAssignment, LocationShippingCarrierMethod, LocationTrustMeasure, Macro, MacroInstruction, MacroUsage, ManagedContentVariant, MerchAccPaymentMethodSet, MerchAccPaymentMethodType, MerchantAccount, MessagingSessionClient, MultipartyInfoAuthRequest, ObjectStateActionDefinition, ObjectStateDefinition, ObjectStateTransition, ObjectStateTransitionAction, ObjectStateValue, Obligation, OmniComponentErrorLog, OmniGlobalAutoNumber, OmniProcessAsmtQuestionVer, OperatingHours, OperatingHoursHoliday, Opportunity, OpportunityRelatedDeleteLog, Order, OrderAction, OrderAdjustmentGroup, OrderChgReasonCategMap, OrderDeliveryGroup, OrderDeliveryMethod, OrderItem, OrderItemAdjustmentLineItem, OrderItemDetail, OrderItemGroup, OrderItemRateAdjustment, OrderItemRateCardEntry, OrderItemRecipient, OrderItemRelationship, OrderItemTaxLineItem, OrderItemUsageRsrcGrant, OrderItemUsageRsrcPlcy, OrderSummary, OrderSummaryAdditionalInfo, OrderSummaryRoutingSchedule, OrgMetricScanSummary, Organization, OutboundEngagementTemplate, OutboundEngmtContentRsrc, PartnerFundAllocation, PartnerFundClaim, PartnerFundRequest, PartnerMarketingBudget, PartyConsent, PaymentAdviceInvoiceRecile, PaymentAdviceReconciliation, PaymentCreditLinePayment, PaymentCreditTransaction, PaymentLink, PaymentSchedule, PaymentScheduleItem, PendingServiceRouting, PersonLifeEvent, PickTicket, PickTicketAssignment, PickTicketProduct, PriceBookEntryDerivedPrice, PriceBookRateCard, PriceRevisionPolicy, PricingAdjBatchJob, PricingAdjBatchJobLog, PricingApiExecution, PricingProcessExecution, ProcessException, ProdtAttrMappedScope, ProdtAttrScope, Product2, ProductAttributeDefinition, ProductCatalog, ProductCategory, ProductCategoryDisqual, ProductCategoryMedia, ProductCategoryProduct, ProductCategoryQualification, ProductClassification, ProductClassificationAttr, ProductComponentGroup, ProductComponentGrpOverride, ProductConfigFlowAssignment, ProductConfigurationFlow, ProductConfigurationRule, ProductDecompEnrichmentRule, ProductDisqualification, ProductFulfillmentDecompRule, ProductFulfillmentScenario, ProductQualification, ProductRampSegment, ProductRelComponentOverride, ProductUsageGrant, ProductUsageResource, ProductUsageResourcePolicy, Promotion, PromotionLineItemRule, PromotionMarketSegment, PromotionPartyUsage, PromotionQualifier, PromotionSegment, PromotionSegmentBuyerGroup, PromotionSegmentSalesStore, PromotionTarget, PromotionTier, PromptAction, PromptError, QuickText, QuickTextUsage, QuotLineItmUsageRsrcPlcy, QuotLineItmUseRsrcGrant, Quote, QuoteClause, QuoteItemTaxItem, QuoteLineDetail, QuoteLineGroup, QuoteLineItem, QuoteLineItemRecipient, QuoteLineRateAdjustment, QuoteLineRateCardEntry, QuoteRecipientGroup, QuoteRecipientGroupMember, RateAdjustmentByAttribute, RateAdjustmentByTier, RateCard, RateCardEntry, RatingFrequencyPolicy, ReceivedDocument, ReceivedDocumentType, RecordActnSelItemExtrc, RecordAlert, RecordAlertActionableTarget, ReportHierarchyObjectField, ReturnOrder, ReturnOrderItemAdjustment, ReturnOrderItemTax, ReturnOrderLineItem, SalesChannel, SalesContractLine, SalesTransactionType, SavedPaymentMethod, SecurityHealthCheckAlertRecipient, SecurityHealthCheckResult, Seller, SeqPolicySelectionCondition, SequenceGapReconciliation, SequencePolicy, ServiceContract, ServiceResource, SetupDataSynchronization, SfdcPartnerSbscrOffer, SfdcPartnerSbscrOfferItem, Shipment, ShipmentItem, ShippingCarrier, ShippingCarrierMethod, ShippingConfigurationSet, ShippingRateArea, ShippingRateGroup, Site, SlackChannelRelatedRecord, SocialPersona, SocialPost, Solution, StandardShippingRate, StreamingChannel, SvcProcProdCatgProdExtrc, TableauHostMapping, TaxRate, TaxTreatmentItem, TenantConsumptionAlert, TimeSlot, Topic, TransactionJournal, TransactionUsageEntitlement, UnitOfMeasure, UnitOfMeasureClass, UnstructuredStorageSpace, UsageBillingPeriodItem, UsageCmtAssetRelatedObj, UsageCommitmentPolicy, UsageEntitlementAccount, UsageEntitlementBucket, UsageEntitlementEntry, UsageGrantRenewalPolicy, UsageGrantRolloverPolicy, UsageOveragePolicy, UsageRatableSumCmtAssetRt, UsageRatableSummary, UsageResource, UsageResourceBillingPolicy, UsageResourcePolicy, UsageSummary, User, UserEsignVendorIdentifier, UserLicense, UserLocalWebServerIdentity, UserLocationAssignment, UserPrioritizedRecord, UserProvisioningRequest, UserServicePresence, ValTfrm, ValTfrmGrp, VideoCall, VideoCallParticipant, VideoCallRecording, WebCart, WebCartActivityLog, WebCartAdjustmentBasis, WebCartAdjustmentGroup, WebCartCollaborator, WebCartCredit, WebStore, WebStoreBuyerGroup, WebStoreCatalog, WebStoreInventorySource, WebStoreNetwork, WorkOrder, WorkOrderLineItem, WorkPlan, WorkPlanTemplate, WorkPlanTemplateEntry, WorkStep, WorkStepTemplate",
-          "type": "reference"
+          "refersTo": "Account, AccountBillingAccount, AccountingPeriod, AdAvailabilityViewConfig, Address, AgentWork, AiJobRun, AiJobRunItem, AnalyticsUserAttrFuncTkn, ApprovalSubmission, ApprovalSubmissionDetail, ApprovalWorkItem, ApprovalWorkItemCondition, ApprovalWorkItemCriteria, Assessment, AssessmentDefinition, AssessmentEnvelope, AssessmentEnvelopeItem, AssessmentQuestion, AssessmentQuestionAssignment, AssessmentQuestionResponse, AssessmentQuestionSet, AssessmentQuestionVersion, AssessmentSavedSession, AssessmentSignature, Asset, AssetAction, AssetActionSource, AssetActionSrcPriceAdjustment, AssetContractRelationship, AssetRateAdjustment, AssetRateCardEntry, AssetRelationship, AssetStatePeriod, AssociatedLocation, AsyncOperationTracker, AttrPicklistExcludedValue, AttributeAdjustmentCondition, AttributeBasedAdjRule, AttributeBasedAdjustment, AttributeCategory, AttributeCategoryAttribute, AttributeDefinition, AttributePicklist, AttributePicklistValue, AuditTrailFileExport, AuthFormRequestRecord, AuthorizationForm, AuthorizationFormConsent, AuthorizationFormDataUse, AuthorizationFormText, BatchJob, BatchJobPart, BatchJobPartFailedRecord, BillingAccount, BillingArrangement, BillingArrangementLine, BillingForecast, BillingMilestonePlan, BillingMilestonePlanItem, BillingPolicy, BillingSchedule, BillingScheduleGroup, BillingTreatment, BillingTreatmentItem, BindingObjUsageRsrcPlcy, BindingObjectCustomExt, BindingObjectRateAdjustment, BindingObjectRateCardEntry, BsgRelationship, BundleBasedAdjustment, BusinessBrand, BusinessMilestone, BusinessProfile, BuyerAccount, BuyerGroup, BuyerGroupMember, CalculatedInsightRangeBound, CalculationMatrixActionLog, Campaign, CartAction, CartDeliveryGroupMethodAdj, CartItem, CartItemDetail, CartItemPriceAdjustment, CartRelatedItem, CartTax, CartValidationOutput, Case, CaseComment, CaseParticipant, CaseProceeding, CaseProceedingParticipant, CaseProceedingResult, CaseServiceProcessExtension, ChannelProgram, ChannelProgramLevel, ChannelProgramMember, CollaborationGroup, CollectionPlan, CollectionPlanItem, CollectionPlanReason, CommSubscription, CommSubscriptionChannelType, CommSubscriptionConsent, CommSubscriptionTiming, CommerceConfigRelatedRecord, Contact, ContactPointAddress, ContactPointConsent, ContactPointEmail, ContactPointOttSvc, ContactPointPhone, ContactPointTypeConsent, ContactRequest, ContentDocument, ContentLink, ContentSource, ContentVersion, ContextDefinitionSync, Contract, ContractDocVerContentDoc, ContractDocVersionSection, ContractDocumentReview, ContractDocumentVersion, ContractItemPrice, ContractItemPriceAdjTier, ContractLineItem, ConvEntryRelatedRecordCopy, ConversationApiLog, ConversationApiLogObjSum, ConversationEntryCopy, CostBook, CostBookEntry, Coupon, CouponCodeRedemption, CreditMemo, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineTax, Customer, DataUseLegalBasis, DataUsePurpose, DebitMemo, DebitMemoLine, DebitMemoLineTax, DelegatedAccount, DeliveryEstimationSetup, DevopsActivityLog, DevopsEnvDeployment, DevopsEnvDeploymentMbr, DevopsEnvironment, DevopsRequestInfo, DigitalSignature, Dispute, DisputeItem, DocChkItemValidatedTarget, DocClauseContentTokenTrkg, DocGenerationBatchProcess, DocGenerationQueryResult, DocTemplateSectionCondition, DocumentAuthoredContent, DocumentChecklistItem, DocumentClause, DocumentClauseContentToken, DocumentClauseSet, DocumentDecisionRequirement, DocumentEnvelope, DocumentGenerationProcess, DocumentRecipient, DocumentTemplate, DocumentTemplateContentDoc, DocumentTemplateSection, DocumentTemplateToken, DuplicateRecordItem, DuplicateRecordSet, EmailMessage, EmpUserProvisionProcessErr, EngagementAttendee, EngagementChannelType, EngagementInteraction, EngagementTopic, Entitlement, EntitlementContact, EntityMilestone, ExpressionFilter, ExpressionFilterCriteria, ExpressionSetConstraintObj, ExternalEventMapping, ExtlRecShrStagedRecord, FlowOrchestrationInstance, FlowOrchestrationVersion, FulfillmentFalloutRule, FulfillmentOrder, FulfillmentOrderItemAdjustment, FulfillmentOrderItemTax, FulfillmentOrderLineItem, FulfillmentStep, FulfillmentStepDefinition, FulfillmentStepDefinitionGroup, FulfillmentStepDependencyDef, FulfillmentStepJeopardyRule, FulfillmentTaskAssignmentRule, FulfillmentWorkspace, FulfillmentWorkspaceItem, GeneralLdgrAcctPrdSummary, GeneralLedgerAccount, GeneralLedgerAcctAsgntRule, GeneralLedgerJrnlEntryRule, GeneratedDocument, GeneratedDocumentSection, GeoCountry, GeoState, GoalAssignment, GoalDefinition, Idea, Image, IndexRate, Individual, InfoAuthRequestForm, InfoAuthorizationRequest, IntegrationProviderDcsnRqmt, IntegrationProviderExecution, InvBatchDraftToPostedRun, InventoryItemReservation, InventoryReservation, Invoice, InvoiceBatchRun, InvoiceBatchRunCriteria, InvoiceBatchRunRecovery, InvoiceDocument, InvoiceLine, InvoiceLineRelationship, InvoiceLineTax, Knowledge__ka, Knowledge__kav, Lead, LegalEntyAccountingPeriod, LinkedArticle, LiveAgentSession, LiveChatTranscript, LiveChatTranscriptEvent, Location, LocationGroup, LocationGroupAssignment, LocationShippingCarrierMethod, LocationTrustMeasure, Macro, MacroInstruction, MacroUsage, ManagedContentVariant, MerchAccPaymentMethodSet, MerchAccPaymentMethodType, MerchantAccount, MessagingSessionClient, MultipartyInfoAuthRequest, ObjectStateActionDefinition, ObjectStateDefinition, ObjectStateTransition, ObjectStateTransitionAction, ObjectStateValue, Obligation, OmniComponentErrorLog, OmniGlobalAutoNumber, OmniProcessAsmtQuestionVer, OperatingHours, OperatingHoursHoliday, Opportunity, OpportunityRelatedDeleteLog, Order, OrderAction, OrderAdjustmentGroup, OrderChgReasonCategMap, OrderDeliveryGroup, OrderDeliveryMethod, OrderItem, OrderItemAdjustmentLineItem, OrderItemDetail, OrderItemGroup, OrderItemRateAdjustment, OrderItemRateCardEntry, OrderItemRecipient, OrderItemRelationship, OrderItemTaxLineItem, OrderItemUsageRsrcGrant, OrderItemUsageRsrcPlcy, OrderSummary, OrderSummaryAdditionalInfo, OrderSummaryRoutingSchedule, OrgMetricScanSummary, Organization, OutboundEngagementTemplate, OutboundEngmtContentRsrc, PartnerFundAllocation, PartnerFundClaim, PartnerFundRequest, PartnerMarketingBudget, PartyConsent, PaymentAdviceInvoiceRecile, PaymentAdviceReconciliation, PaymentCreditLinePayment, PaymentCreditTransaction, PaymentLink, PaymentSchedule, PaymentScheduleItem, PendingServiceRouting, PersonLifeEvent, PickTicket, PickTicketAssignment, PickTicketProduct, PriceBookEntryDerivedPrice, PriceBookRateCard, PriceRevisionPolicy, PricingAdjBatchJob, PricingAdjBatchJobLog, PricingApiExecution, PricingProcessExecution, ProcessException, ProdtAttrMappedScope, ProdtAttrScope, Product2, ProductAttributeDefinition, ProductCatalog, ProductCategory, ProductCategoryDisqual, ProductCategoryMedia, ProductCategoryProduct, ProductCategoryQualification, ProductClassification, ProductClassificationAttr, ProductComponentGroup, ProductComponentGrpOverride, ProductConfigFlowAssignment, ProductConfigurationFlow, ProductConfigurationRule, ProductDecompEnrichmentRule, ProductDisqualification, ProductFulfillmentDecompRule, ProductFulfillmentScenario, ProductQualification, ProductRampSegment, ProductRelComponentOverride, ProductUsageGrant, ProductUsageResource, ProductUsageResourcePolicy, Promotion, PromotionLineItemRule, PromotionMarketSegment, PromotionPartyUsage, PromotionQualifier, PromotionSegment, PromotionSegmentBuyerGroup, PromotionSegmentSalesStore, PromotionTarget, PromotionTier, PromptAction, PromptError, QuickText, QuickTextUsage, QuotLineItmUsageRsrcPlcy, QuotLineItmUseRsrcGrant, Quote, QuoteClause, QuoteLineDetail, QuoteLineGroup, QuoteLineItem, QuoteLineItemRecipient, QuoteLineRateAdjustment, QuoteLineRateCardEntry, QuoteRecipientGroup, QuoteRecipientGroupMember, RateAdjustmentByAttribute, RateAdjustmentByTier, RateCard, RateCardEntry, RatingFrequencyPolicy, ReceivedDocument, ReceivedDocumentType, RecordActnSelItemExtrc, RecordAlert, RecordAlertActionableTarget, ReportHierarchyObjectField, ReturnOrder, ReturnOrderItemAdjustment, ReturnOrderItemTax, ReturnOrderLineItem, SalesChannel, SalesContractLine, SalesTransactionType, SavedPaymentMethod, SecurityHealthCheckAlertRecipient, SecurityHealthCheckResult, Seller, SeqPolicySelectionCondition, SequenceGapReconciliation, SequencePolicy, ServiceContract, ServiceResource, SetupDataSynchronization, SfdcPartnerSbscrOffer, SfdcPartnerSbscrOfferItem, Shipment, ShipmentItem, ShippingCarrier, ShippingCarrierMethod, ShippingConfigurationSet, ShippingRateArea, ShippingRateGroup, Site, SlackChannelRelatedRecord, SocialPersona, SocialPost, Solution, StandardShippingRate, StreamingChannel, SvcProcProdCatgProdExtrc, TableauHostMapping, TaxRate, TaxTreatmentItem, TenantConsumptionAlert, TimeSlot, Topic, TransactionJournal, TransactionUsageEntitlement, UnitOfMeasure, UnitOfMeasureClass, UnstructuredStorageSpace, UsageBillingPeriodItem, UsageCmtAssetRelatedObj, UsageCommitmentPolicy, UsageEntitlementAccount, UsageEntitlementBucket, UsageEntitlementEntry, UsageGrantRenewalPolicy, UsageGrantRolloverPolicy, UsageOveragePolicy, UsageRatableSumCmtAssetRt, UsageRatableSummary, UsageResource, UsageResourceBillingPolicy, UsageResourcePolicy, UsageSummary, User, UserEsignVendorIdentifier, UserLicense, UserLocalWebServerIdentity, UserLocationAssignment, UserPrioritizedRecord, UserProvisioningRequest, UserServicePresence, ValTfrm, ValTfrmGrp, VideoCall, VideoCallParticipant, VideoCallRecording, WebCart, WebCartActivityLog, WebCartAdjustmentBasis, WebCartAdjustmentGroup, WebCartCollaborator, WebCartCredit, WebStore, WebStoreBuyerGroup, WebStoreCatalog, WebStoreInventorySource, WebStoreNetwork, WorkOrder, WorkOrderLineItem, WorkPlan, WorkPlanTemplate, WorkPlanTemplateEntry, WorkStep, WorkStepTemplate",
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CurrencyIsoCode": {
           "properties": "Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -6664,7 +6765,8 @@
           "description": "Required. The ID of the user who submitted the record for approval. This field is a relationship field.",
           "relationshipName": "SubmittedBy",
           "refersTo": "User",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SmartApprvlBasisSubmissionId": {
           "description": "Approval Submission ID",
@@ -6813,7 +6915,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "For internal use only.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -6921,7 +7023,8 @@
           "description": "The ID of the ProductSellingModel record associated with this attribute based adjustment record. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "type": "reference",
-          "refersTo": "ProductSellingModel"
+          "refersTo": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "SellingModelType": {
           "properties": "Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort",
@@ -6953,7 +7056,8 @@
           "description": "The fallout queue that's associated with the fallout task. This field is available in API version 62.0 and later. This field is a relationship field.",
           "relationshipName": "FalloutQueue",
           "refersTo": "Group",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "FlowDefinitionName": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -7031,7 +7135,7 @@
           "type": "datetime"
         },
         "LastViewedDate": {
-          "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
+          "properties": "Autonumber, Defaulted on create, Filter, idLookup, Nillable, Sort",
           "description": "The auto-generated identifier for the quote line item usage resource grant record. For example, QLIURG-00004 or QLIURG-4567.",
           "type": "datetime"
         },
@@ -7051,28 +7155,32 @@
           "description": "The product usage grant associated with the quote line item. This field is a relationship field.",
           "relationshipName": "ProductUsageGrant",
           "refersTo": "ProductUsageGrant",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TokenResourceId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage resource of category Token associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "TokenResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageGrantRefreshPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage grant refresh policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "UsageGrantRefreshPolicy",
           "refersTo": "UsageGrantRenewalPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageGrantRolloverPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage grant rollover policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "UsageGrantRolloverPolicy",
           "refersTo": "UsageGrantRolloverPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -7310,7 +7418,8 @@
           "description": "The timestamp when the current user last accessed a billing policy indirectly, for example, through a list view or related record.",
           "relationshipName": "DefaultBillingTreatment",
           "refersTo": "BillingTreatment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "type": "datetime"
@@ -7318,7 +7427,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed a billing policy. If this value is null, it’s possible that the user only accessed the billing policy or a related list view (LastReferencedDate), but not viewed the accounting period itself.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -7350,20 +7459,23 @@
           "description": "The fulfillment step group that's added to the fulfillment plan when the step is amended. This field is available in API version 62.0 and later. This field is a relationship field.",
           "relationshipName": "AmendGroup",
           "refersTo": "FulfillmentStepDefinitionGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AssignedToId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The user or queue associated with the fulfillment step definition. This field is a polymorphic relationship field.",
           "relationshipName": "AssignedTo",
           "type": "reference",
-          "refersTo": "Group, User"
+          "refersTo": "Group, User",
+          "relationshipType": "Lookup"
         },
         "CancelledGroupId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "FulfillmentStepDefinitionGroup",
-          "relationshipName": "CancelledGroup"
+          "relationshipName": "CancelledGroup",
+          "relationshipType": "Lookup"
         },
         "UsageType": {
           "description": "The details about the business that uses Fulfillment Orchestration. Some examples of UsageBy include Financial Services Cloud and CPQ. Valid values are: • Fulfillment • InsuranceRuleAction • IntegrationOrchestrator • OrderFulfillment • StageManagement",
@@ -7609,7 +7721,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the attribute category was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -7752,7 +7864,8 @@
           "description": "The ID of the accounting period record that's related to a legal entity accounting period. This field is a relationship field.",
           "relationshipName": "AccountingPeriod",
           "refersTo": "AccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ClosureStage": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -7835,7 +7948,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -8075,7 +8188,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -8101,7 +8214,8 @@
           "description": "The name of the fulfillment step dependency definition. This field is a relationship field.",
           "relationshipName": "DependencyDefinition",
           "refersTo": "FulfillmentStepDependencyDef",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DependentStepId": {
           "properties": "Create, Filter, Group, Sort",
@@ -8115,7 +8229,8 @@
           "description": "The name of the fulfillment step that this step depends on. That is, the name of the step that must be executed before this one can run. This field is a relationship field.",
           "relationshipName": "DependsOnStep",
           "refersTo": "FulfillmentStep",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -8205,7 +8320,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "double"
+          "type": "datetime"
         },
         "LowerBound": {
           "properties": "Create, Filter, Sort",
@@ -8462,7 +8577,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -8517,7 +8632,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "For internal use only.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -8603,7 +8718,8 @@
           "description": "Condition ID that's used to determine the task assignment. This field is a polymorphic relationship field.",
           "relationshipName": "Condition",
           "refersTo": "ExpressionSet, Ruleset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DestinationId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -8657,7 +8773,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, and LastReferenceDate field is not null, the user accessed this record or list view indirectly.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -8947,7 +9063,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "Asset",
-          "relationshipName": "Asset"
+          "relationshipName": "Asset",
+          "relationshipType": "Lookup"
         },
         "GrantBindingTargetId": {
           "description": "Grant Binding Target ID",
@@ -9103,7 +9220,8 @@
           "description": "For internal use only. This field is a relationship field.",
           "relationshipName": "AttributePicklistValue",
           "refersTo": "AttributePicklistValue",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AttributeValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -9137,7 +9255,8 @@
           "description": "This field is inherited from the account’s Bill to Account field. This field is a relationship field.",
           "relationshipName": "BillToContact",
           "refersTo": "Contact",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingAccountId": {
           "properties": "Filter, Group, Sort, Update",
@@ -9241,14 +9360,16 @@
           "description": "The legal entity accounting period record that’s related to the credit memo. This field is available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "LegalEntityAccountingPeriod",
           "refersTo": "LegalEntyAccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LegalEntityId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The legal entity related to the credit memo. This field is available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "NetCreditsApplied": {
           "properties": "Filter, Nillable, Sort",
@@ -9272,7 +9393,8 @@
           "description": "The ID of the record that this credit memo was generated from. For example, the order, order summary, or invoice. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceEntity",
           "refersTo": "Invoice, Order, OrderSummary",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SettlementLevel": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -9399,7 +9521,8 @@
           "description": "The ID of the asset this warranty term applies to.",
           "type": "reference",
           "refersTo": "Asset",
-          "relationshipName": "Asset"
+          "relationshipName": "Asset",
+          "relationshipType": "Lookup"
         },
         "ConnectedAppId": {
           "description": "Connected App ID",
@@ -9474,7 +9597,8 @@
           "description": "The billing address of the parent credit memo line. This field is a relationship field.",
           "relationshipName": "BillingAddress",
           "refersTo": "CreditMemoAddressGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CalculationStatus": {
           "properties": "Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort",
@@ -9539,35 +9663,40 @@
           "description": "The ID of the legal entity accounting period record that's related to a credit memo line tax. This field is a relationship field.",
           "relationshipName": "LegalEntityAccountingPeriod",
           "refersTo": "LegalEntyAccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LegalEntityId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the legal entity record that's related to a credit memo line tax. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceEntityItemId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The invoice line tax corresponding to a credit memo line tax. This field is a relationship field.",
           "relationshipName": "ReferenceEntityItem",
           "refersTo": "InvoiceLineTax",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ShipFromAddressId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ship from address specified in the parent credit memo line. Available in API version 64.0 and later. This field is a relationship field.",
           "relationshipName": "ShipFromAddress",
           "refersTo": "CreditMemoAddressGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ShippingAddressId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The shipping address of the parent credit memo line. This field is a relationship field.",
           "relationshipName": "ShippingAddress",
           "refersTo": "CreditMemoAddressGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "StartDate": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -9614,7 +9743,8 @@
           "description": "The ID of the tax treatment record that's related to a credit memo line tax. This field is a relationship field.",
           "relationshipName": "TaxTreatment",
           "type": "reference",
-          "refersTo": "TaxTreatment"
+          "refersTo": "TaxTreatment",
+          "relationshipType": "Lookup"
         },
         "Description": {
           "description": "Description",
@@ -9681,7 +9811,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "description": "Autogenerated identifier for the usage commitment asset related object record.",
@@ -9733,7 +9863,8 @@
           "description": "The unique identifier of the payment gateway for which the payment retry rule must be applied.",
           "type": "reference",
           "refersTo": "PaymentGateway",
-          "relationshipName": "PaymentGateway"
+          "relationshipName": "PaymentGateway",
+          "relationshipType": "Lookup"
         },
         "PaymentRetryRuleSetId": {
           "description": "Payment Retry Rule Set ID",
@@ -9773,7 +9904,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view indirectly, but didn’t view it.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -9797,7 +9928,8 @@
           "description": "The user-entered description for the payment schedule policy.",
           "relationshipName": "DefaultTreatment",
           "refersTo": "PaymentScheduleTreatment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "IsOrgDefault": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -9810,7 +9942,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, and LastReferenceDate is not null, the user accessed this record or list view indirectly.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -9863,7 +9995,8 @@
           "description": "The fulfillment step definition that must be executed before this step. This field is a relationship field.",
           "relationshipName": "DependsOnStepDefinition",
           "refersTo": "FulfillmentStepDefinition",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "FulfillmentStepDefinitionId": {
           "properties": "Create, Filter, Group, Sort",
@@ -9916,7 +10049,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, and LastReferenceDate is not null, the user accessed this record or list view indirectly.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -10104,7 +10237,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -10227,7 +10360,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "textarea"
+          "type": "datetime"
         },
         "Message": {
           "properties": "Create, Nillable, Update",
@@ -10526,7 +10659,8 @@
           "description": "The billing schedule group that's related to the billing milestone plan item. Available in API version 64.0 and later. This field is a relationship field.",
           "relationshipName": "BillingScheduleGroup",
           "refersTo": "BillingScheduleGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Status": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -10566,7 +10700,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed a billing milestone plan item record. If this value is null, it’s possible that the user only accessed the billing milestone plan item record or a related list view (LastReferencedDate), but not viewed the billing milestone plan item record itself.",
-          "type": "date"
+          "type": "datetime"
         },
         "MilestoneAccomplishmentDate": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -10639,7 +10773,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "DisputeItem, FulfillmentOrderLineItem, OrderItem",
-          "relationshipName": "SourceLineItem"
+          "relationshipName": "SourceLineItem",
+          "relationshipType": "Lookup"
         },
         "StepId": {
           "description": "Fulfillment Step ID",
@@ -10783,7 +10918,8 @@
           "description": "The ID of the related invoice record. This field is a relationship field.",
           "relationshipName": "Invoice",
           "refersTo": "Invoice",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -10818,7 +10954,8 @@
           "description": "The ID of the product relationship type record between the main and associated invoice lines.",
           "type": "reference",
           "refersTo": "ProductRelationshipType",
-          "relationshipName": "ProductRelationshipType"
+          "relationshipName": "ProductRelationshipType",
+          "relationshipType": "Lookup"
         }
       },
       "pages": [
@@ -10889,7 +11026,8 @@
           "description": "The account of the customer who made a payment that's related to the payment line invoice line. This field is a relationship field.",
           "relationshipName": "Account",
           "refersTo": "Account",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Amount": {
           "properties": "Create, Filter, Sort",
@@ -11034,7 +11172,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "picklist"
+          "type": "datetime"
         },
         "OwnerId": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -11048,7 +11186,8 @@
           "description": "The product selling model associated with the product usage grant. This field is available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "refersTo": "ProductSellingModel",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ProductUsageGrantNum": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -11067,14 +11206,16 @@
           "description": "The grant renewal policy associated with the product usage grant. This field is a relationship field.",
           "relationshipName": "RenewalPolicy",
           "refersTo": "UsageGrantRenewalPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RolloverPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The grant rollover policy associated with the product usage grant. This field is a relationship field.",
           "relationshipName": "RolloverPolicy",
           "refersTo": "UsageGrantRolloverPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Status": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -11093,7 +11234,8 @@
           "description": "The unit of measure for the quantity granted by the product usage grant. This field is a relationship field.",
           "relationshipName": "UnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageModelType": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -11207,7 +11349,8 @@
           "description": "The identifier of the account. This field is a relationship field.",
           "relationshipName": "Account",
           "type": "reference",
-          "refersTo": "Account"
+          "refersTo": "Account",
+          "relationshipType": "Lookup"
         },
         "ProductId": {
           "description": "Product ID",
@@ -11274,7 +11417,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -11326,7 +11469,8 @@
           "description": "The value specified in the picklist type field that corresponds to the attribute in the AttributePicklistValue object. This field is a relationship field.",
           "relationshipName": "AttributePicklistValue",
           "type": "reference",
-          "refersTo": "AttributePicklistValue"
+          "refersTo": "AttributePicklistValue",
+          "relationshipType": "Lookup"
         },
         "AttributeValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -11362,7 +11506,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -11409,7 +11553,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed an accounting period. If this value is null, it’s possible that the user only accessed the accounting period or a related list view (LastReferencedDate), but not viewed the accounting period itself.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -11524,21 +11668,24 @@
           "description": "The ID of the legal entity accounting period record related to the credit memo line invoice line. This field is a relationship field.",
           "relationshipName": "LegalEntityAccountingPeriod",
           "refersTo": "LegalEntyAccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LegalEntityId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the legal entity record related to the credit memo line invoice line. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RelatedCrMemoLineInvcLineId": {
           "properties": "Create, Filter, Group, Nillable, Sort",
           "description": "Required. Specifies whether the credit memo line has been applied to or unapplied from the invoice line. Valid values are: • Applied",
           "relationshipName": "RelatedCrMemoLineInvcLine",
           "refersTo": "CreditMemoLineInvoiceLine",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UnappliedDateTime": {
           "properties": "Create, Filter, Nillable, Sort",
@@ -11603,7 +11750,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -11660,28 +11807,32 @@
           "description": "The product usage grant associated with the order item. This field is a relationship field.",
           "relationshipName": "ProductUsageGrant",
           "refersTo": "ProductUsageGrant",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TokenResourceId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage resource of category Token associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "TokenResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageGrantRefreshPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage grant refresh policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "UsageGrantRefreshPolicy",
           "refersTo": "UsageGrantRenewalPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageGrantRolloverPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage grant rollover policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "UsageGrantRolloverPolicy",
           "refersTo": "UsageGrantRolloverPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -11820,7 +11971,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -11881,7 +12032,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -11906,7 +12057,8 @@
           "description": "The classification of the source product that's used for decomposition. This field is available in API version 62.0 and later. This field is a relationship field.",
           "relationshipName": "SourceProductClassification",
           "refersTo": "ProductClassification",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SourceClassIdentifier": {
           "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
@@ -11956,7 +12108,8 @@
           "description": "The asset that's associated with the ratable summary. This field is a relationship field.",
           "relationshipName": "Asset",
           "refersTo": "Asset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "EndDateTime": {
           "properties": "Create, Filter, Sort, Update",
@@ -11969,7 +12122,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Filter, Group, idLookup, Sort",
@@ -12086,13 +12239,13 @@
     "BillingAccount": {
       "domain": "Billing (Core Object)",
       "fields": {
-        "SavedPaymentMethod": {},
         "AccountId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "Specifies the account that's related to the billing account. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "Account",
           "refersTo": "Account",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AddTaxIdentificationDetails": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -12102,14 +12255,15 @@
         "BillDayOfMonth": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "A number from 1 to 31 that indicates the billing date. Available in API version 64.0 and later.",
-          "type": "reference"
+          "type": "int"
         },
         "BillToContactId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The contact associated with the billing account. Available in API version 64.0 and later. This field is a relationship field.",
           "type": "reference",
           "refersTo": "Contact",
-          "relationshipName": "BillToContact"
+          "relationshipName": "BillToContact",
+          "relationshipType": "Lookup"
         },
         "BillingResumptionDate": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -12136,14 +12290,16 @@
           "description": "The template used for sending billing account emails. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "EmailTemplate",
           "refersTo": "EmailTemplate",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceDocumentTemplateId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The document template that’s used to generate PDF documents for the invoices that are related to the billing account. Available in API version 66.0 and later. This field is a relationship field.",
           "relationshipName": "InvoiceDocumentTemplate",
           "refersTo": "DocumentTemplate",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "IsDefaultBillingProfile": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -12155,18 +12311,21 @@
           "description": "The payment term associated with the billing account. Available in API version 64.0 and later. This field is a relationship field.",
           "relationshipName": "PaymentTerm",
           "refersTo": "PaymentTerm",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "SavedPaymentMethodId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The saved payment method that’s used to collect payments for the default billing profile of an account when the automatic creation of payment schedules and payment schedule items is turned on. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "SavedPaymentMethod",
           "refersTo": "SavedPaymentMethod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ShippingAddress": {
           "properties": "Filter, Nillable",
-          "description": "The shipping address of the billing account. Available in API version 64.0 and later."
+          "description": "The shipping address of the billing account. Available in API version 64.0 and later.",
+          "type": "address"
         },
         "ShouldAttachInvoiceDocToEmail": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -12240,6 +12399,38 @@
         "PrimaryBillAddr": {
           "description": "Primary Billing Address",
           "type": "address"
+        },
+        "ShippingStreet": {
+          "description": "Shipping Street",
+          "type": "textarea"
+        },
+        "ShippingCity": {
+          "description": "Shipping City",
+          "type": "string"
+        },
+        "ShippingState": {
+          "description": "Shipping State",
+          "type": "string"
+        },
+        "ShippingPostalCode": {
+          "description": "Shipping Postal Code",
+          "type": "string"
+        },
+        "ShippingCountry": {
+          "description": "Shipping Country",
+          "type": "string"
+        },
+        "ShippingLatitude": {
+          "description": "Shipping Latitude",
+          "type": "double"
+        },
+        "ShippingLongitude": {
+          "description": "Shipping Longitude",
+          "type": "double"
+        },
+        "ShippingGeocodeAccuracy": {
+          "description": "Shipping Geocode Accuracy",
+          "type": "picklist"
         }
       },
       "is_standard": true,
@@ -12254,7 +12445,8 @@
           "description": "The general ledger account for a credit transaction that's related to the general ledger account assignment rule. This field is a relationship field.",
           "relationshipName": "CreditGeneralLedgerAccount",
           "refersTo": "GeneralLedgerAccount",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CurrencyIsoCode": {
           "properties": "Create, Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -12266,7 +12458,8 @@
           "description": "The general ledger account for a debit transaction that's related to the general ledger account assignment rule. This field is a relationship field.",
           "relationshipName": "DebitGeneralLedgerAccount",
           "refersTo": "GeneralLedgerAccount",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "FilterCriteria": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -12293,7 +12486,8 @@
           "description": "The legal entity that's related to the general ledger account assignment rule. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -12336,12 +12530,12 @@
           "type": "double"
         },
         "AppliedPriceAdjustmentDate": {
-          "properties": "Filter, Sort",
+          "properties": "Create, Filter, Sort",
           "description": "The date and time on which the price adjustment was applied to the asset.",
           "type": "datetime"
         },
         "AssetActionSourceId": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The ID of the asset action source related to the asset for which the price adjustment was applied. This field is a relationship field.",
           "relationshipName": "AssetActionSource",
           "relationshipType": "Master-Detail",
@@ -12353,7 +12547,8 @@
           "description": "The ID of the asset that this price adjustment applies to. This field is a relationship field.",
           "relationshipName": "Asset",
           "refersTo": "Asset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -12361,19 +12556,19 @@
           "type": "string"
         },
         "PriceAdjustmentCauseId": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The ID of the record that caused the price adjustment. This field is a polymorphic relationship field.",
           "relationshipName": "PriceAdjustmentCause",
           "refersTo": "Promotion",
           "type": "reference"
         },
         "PriceAdjustmentSource": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
           "description": "Specifies the source of price adjustment. Possible values are: • Discretionary—Reserved for future use. • Promotion • Rule—Reserved for future use. • System—Reserved for future use.",
           "type": "picklist"
         },
         "PrioritySequence": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort",
           "description": "The priority sequence of the applied price adjustment. AssetContractRelationship Represents a relationship between an asset and a contract. This object is available in API version 60.0 and later. Supported Calls create(), delete(), describeLayout(), describeSObjects(), getDeleted(), getUpdated(), query(), retrieve(), update(), upsert()",
           "type": "int"
         },
@@ -12398,7 +12593,6 @@
     "Order": {
       "domain": "Transaction Management (Core Object)",
       "fields": {
-        "FulfillmentPlan": {},
         "SalesTransactionType": {
           "type": "picklist"
         },
@@ -12787,6 +12981,10 @@
         "IsLargeDeal": {
           "description": "Large Deal",
           "type": "boolean"
+        },
+        "OrderManagementReferenceIdentifier": {
+          "description": "Order Management Reference Identifier",
+          "type": "string"
         }
       },
       "is_standard": true,
@@ -12831,7 +13029,8 @@
           "description": "The legal entity that's used to assign the treatment to order items when the parent billing policy's BillingTreatmentSelection field value is LegalEntity. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -13014,20 +13213,21 @@
     "RefundLinePayment": {
       "domain": "Billing (Core Object)",
       "fields": {
-        "LegalEntityAccountingPeriod": {},
         "LegalEntityAccountingPeriodId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The legal entity accounting period related to the refund. This field is a relationship field.",
           "relationshipName": "LegalEntityAccountingPeriod",
           "refersTo": "LegalEntyAccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LegalEntityId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The legal entity related to the refund.",
           "type": "reference",
           "refersTo": "LegalEntity",
-          "relationshipName": "LegalEntity"
+          "relationshipName": "LegalEntity",
+          "relationshipType": "Lookup"
         },
         "PaymentId": {
           "description": "Payment ID",
@@ -13255,7 +13455,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "double"
+          "type": "datetime"
         },
         "LowerBound": {
           "properties": "Create, Filter, Sort, Update",
@@ -13477,7 +13677,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date and time that the asset was last viewed.",
-          "type": "double"
+          "type": "datetime"
         },
         "Latitude": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -13499,7 +13699,8 @@
           "description": "The asset’s location. Typically, this location is the place where the asset is stored, such as a warehouse or van. If you have access to the location entity, it doesn’t necessarily mean you can access the location id field. To access the location, you must have userHasLocation user access.",
           "type": "reference",
           "refersTo": "Location",
-          "relationshipName": "Location"
+          "relationshipName": "Location",
+          "relationshipType": "Lookup"
         },
         "Longitude": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -13863,7 +14064,6 @@
     "Quote": {
       "domain": "Transaction Management (Core Object)",
       "fields": {
-        "Account": {},
         "AdjustmentDistributionLogic": {
           "description": "Specifies how the overall discount amount is distributed among all the quote line items that have prices associated with them. The amount distributed is either the value specified in the AppliedDiscountAmount field or the difference between the values in the calculated TotalPrice and the user-specified TotalPriceOverride fields. Valid values are: • Equal—Distributes the discount amount equally among all the quote line items. • Proportionate—Distributes the discount amount in proportion to the ListPriceTotal values of the quote line items. Available in API version 65.0 and later.",
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -13893,7 +14093,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "Account",
-          "relationshipName": "PartnerAccount"
+          "relationshipName": "PartnerAccount",
+          "relationshipType": "Lookup"
         },
         "TotalPriceOverride": {
           "description": "The value that the TotalPrice field must be set to by applying overall discounts. Transaction Management calculates the overall discount amount by finding the difference between the value in the calculated TotalPrice field and the value in this field. It then uses the logic specified in the AdjustmentDistributionLogic field to distribute the discount amount among all the quote line items that have prices associated with them. Available in API version 65.0 and later.",
@@ -14375,7 +14576,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed a billing milestone plan record. If this value is null, it’s possible that the user only accessed the billing milestone plan record or a related list view (LastReferencedDate), but not viewed the billing milestone plan record itself.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "type": "string"
@@ -14495,7 +14696,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -14537,7 +14738,8 @@
           "description": "An expression set or a decision matrix that calculates the destination value. This field is a polymorphic relationship field.",
           "relationshipName": "CalculationDefinition",
           "refersTo": "DecisionMatrixDefinition, ExpressionSet",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CalculationMethod": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -14562,7 +14764,8 @@
           "description": "For internal use only. This field is a relationship field.",
           "relationshipName": "DestinationAttributeDefinition",
           "refersTo": "AttributeDefinition",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DestinationAttributeIdentifier": {
           "properties": "Create, Filter, Group, idLookup, Nillable, Sort, Update",
@@ -14594,7 +14797,8 @@
           "description": "For internal use only. This field is a relationship field.",
           "relationshipName": "ListMappingGroup",
           "refersTo": "ValTfrmGrp",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -14616,7 +14820,8 @@
           "description": "For internal use only. This field is a relationship field.",
           "type": "reference",
           "refersTo": "AttributeDefinition",
-          "relationshipName": "SourceAttributeDefinition"
+          "relationshipName": "SourceAttributeDefinition",
+          "relationshipType": "Lookup"
         },
         "SourceType": {
           "description": "Source Type",
@@ -14664,7 +14869,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -14723,7 +14928,8 @@
           "description": "The ID of the parent group for a nested quote line group. This field is a relationship field.",
           "relationshipName": "ParentQuoteLineGroup",
           "refersTo": "QuoteLineGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "QuoteId": {
           "properties": "Create, Filter, Group, Sort",
@@ -14822,7 +15028,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -14908,7 +15114,8 @@
           "description": "The identifier of the input list of values. This field is a relationship field.",
           "relationshipName": "InputPicklistValue",
           "refersTo": "AttributePicklistValue",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InputString": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -14945,7 +15152,8 @@
           "description": "The identifier of the output list of values. This field is a relationship field.",
           "relationshipName": "OutputPicklistValue",
           "refersTo": "AttributePicklistValue",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "OutputString": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -14989,7 +15197,8 @@
           "description": "The most recent payment gateway log created after a payment gateway request is sent to process a payment based on the payment schedule item. This field is a relationship field.",
           "relationshipName": "LastPaymentGatewayLog",
           "refersTo": "PaymentGatewayLog",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -15011,14 +15220,16 @@
           "description": "The account assigned to payments made from the payment schedule item. When a payment schedule item is created, its PaymentAccountId inherits the payment schedule’s DefaultPaymentAccountId. However, you can provide a new PaymentAccountId at any time. If you change the PaymentAccountId, only payments made after the change use the new account. This field is a relationship field.",
           "relationshipName": "PaymentAccount",
           "refersTo": "Account",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PaymentBatchRunId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The payment batch run that evaluated the payment schedule item for payment processing. This field is a relationship field.",
           "relationshipName": "PaymentBatchRun",
           "refersTo": "PaymentBatchRun",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PaymentGatewayErrorCategory": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
@@ -15040,14 +15251,16 @@
           "description": "The payment that a payment run created for the payment schedule item after picking up the parent payment schedule. This field is unique within your organization. This field is a relationship field.",
           "relationshipName": "Payment",
           "refersTo": "Payment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PaymentMethodId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The payment method assigned to payments created from the payment schedule item. When a payment schedule item is created, its PaymentMethodId inherits the payment schedule’s DefaultPaymentMethodId. However, you can provide a new PaymentMethodId at any time. If you change the PaymentMethodId, only payments made after the change use the new account. This field is a polymorphic relationship field.",
           "relationshipName": "PaymentMethod",
           "refersTo": "CardPaymentMethod, SavedPaymentMethod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PaymentProcessingMessage": {
           "properties": "Filter, Nillable, Sort",
@@ -15144,7 +15357,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -15188,21 +15401,24 @@
           "description": "This field is related to an InvoiceAddressGroup field containing the billing address for the invoice line. For example, one InvoiceAddressGroup field is related to the invoiceLine's BillingAddressID field, and another InvoiceAddressGroup field is related to the invoiceLine's ShippingAddressId field. This field is a relationship field.",
           "relationshipName": "BillingAddress",
           "refersTo": "InvoiceAddressGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingScheduleGroupId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the billing schedule group for the invoice line. This field is a relationship field.",
           "relationshipName": "BillingScheduleGroup",
           "refersTo": "BillingScheduleGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingScheduleId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the billing schedule for the invoice line. Edit access is enabled for this field. You must not modify this field when the invoice line is related to a posted invoice. This field is a relationship field.",
           "relationshipName": "BillingSchedule",
           "refersTo": "BillingSchedule",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ChargeAmount": {
           "properties": "Filter, Nillable, Sort, Update",
@@ -15284,7 +15500,8 @@
           "description": "The ID of the record that the invoice line corresponds to. This field is a polymorphic relationship field.",
           "relationshipName": "GroupReferenceEntityItem",
           "refersTo": "DebitMemoLine, OrderItem, OrderItemAdjustmentLineItem, OrderItemDetail, OrderItemSummary, QuoteLineDetail, QuoteLineItem",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "HasMultipleItems": {
           "properties": "Defaulted on create, Filter, Group, Sort",
@@ -15319,14 +15536,16 @@
           "description": "The ID of the legal entity accounting period record used in this invoice line. This field is a relationship field.",
           "relationshipName": "LegalEntityAccountingPeriod",
           "refersTo": "LegalEntyAccountingPeriod",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LegalEntityId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the legal entity record used in this invoice line. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LineAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -15353,21 +15572,24 @@
           "description": "The ID of the parent invoice line record. This field is a relationship field.",
           "relationshipName": "ParentInvoiceLine",
           "refersTo": "InvoiceLine",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Product2Id": {
           "properties": "Filter, Nillable, Sort, Update",
           "description": "The number of units of the order product that created the invoice line.",
           "relationshipName": "Product2",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceEntityItemId": {
           "properties": "Filter, Group, Nillable, Sort, Update",
           "description": "The order item or adjustment item that created the invoice line. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceEntityItem",
           "refersTo": "DebitMemoLine, OrderItem, OrderItemAdjustmentLineItem, OrderItemDetail, OrderItemSummary, QuoteLineDetail, QuoteLineItem",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceEntityItemType": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -15384,7 +15606,8 @@
           "description": "The ID of the shipping address record associated with the invoice line. This field is a relationship field.",
           "relationshipName": "ShippingAddress",
           "refersTo": "InvoiceAddressGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TaxAmount": {
           "properties": "Filter, Nillable, Sort, Update",
@@ -15401,14 +15624,16 @@
           "description": "The type of the invoice line. Valid values are: • Adjustment • Charge",
           "relationshipName": "TaxTreatment",
           "refersTo": "TaxTreatment",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The unit of measure of the product associated with the invoice line. Available in API version 63.0 and later. This field is a relationship field.",
           "relationshipName": "UnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UnitPrice": {
           "properties": "Filter, Nillable, Sort, Update",
@@ -15546,7 +15771,8 @@
           "description": "For internal use only.",
           "relationshipName": "ExecutionUser",
           "refersTo": "User",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -15611,7 +15837,8 @@
           "description": "The invoice line ID associated with the dispute. This field is a relationship field.",
           "relationshipName": "InvoiceLine",
           "refersTo": "InvoiceLine",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "DisputeId": {
           "description": "Dispute ID",
@@ -15663,7 +15890,8 @@
           "description": "The product selling model associated with this policy. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "refersTo": "ProductSellingModel",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ProductUsageResourceId": {
           "properties": "Create, Filter, Group, Sort",
@@ -15678,14 +15906,16 @@
           "description": "The rating frequency policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "RatingFrequencyPolicy",
           "refersTo": "RatingFrequencyPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageAggregationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage aggregation policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "UsageAggregationPolicy",
           "type": "reference",
-          "refersTo": "UsageResourceBillingPolicy"
+          "refersTo": "UsageResourceBillingPolicy",
+          "relationshipType": "Lookup"
         },
         "UsageCommitmentPolicyId": {
           "description": "Reference to UsageCommitmentPolicy",
@@ -15718,7 +15948,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, and LastReferenceDate is not null, the user accessed this record or list view indirectly.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -15737,7 +15967,8 @@
           "description": "The ID of the related payment schedule policy. This field is a relationship field.",
           "type": "reference",
           "refersTo": "PaymentSchedulePolicy",
-          "relationshipName": "PaymentSchedulePolicy"
+          "relationshipName": "PaymentSchedulePolicy",
+          "relationshipType": "Lookup"
         },
         "Status": {
           "description": "Payment Schedule Treatment Status",
@@ -15827,7 +16058,8 @@
           "description": "The ID of the relationship type between the main and associated billing schedule group. This field is a relationship field.",
           "relationshipName": "ProductRelationshipType",
           "refersTo": "ProductRelationshipType",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         }
       },
       "domainShort": "Billing",
@@ -15878,14 +16110,16 @@
           "description": "The identifier of the plan. This field is a relationship field.",
           "relationshipName": "Plan",
           "refersTo": "FulfillmentPlan",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PreviousRequestId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The identifier of the previous fulfillment request. This field is a relationship field.",
           "relationshipName": "PreviousRequest",
           "refersTo": "SalesTransactionFulfillReq",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceObjectIdentifier": {
           "properties": "Filter, Group, idLookup, Nillable, Sort",
@@ -16107,20 +16341,23 @@
           "description": "The rate card associated with the order item rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The standard unit of measure containing the unit for the negotiated rate that's associated with the order item rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Filter, Group, Nillable, Sort",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         }
       },
       "pages": [
@@ -16162,7 +16399,8 @@
           "description": "The legal entity that's related to the general ledger account assignment rule. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Filter, Group, idLookup, Sort",
@@ -16216,7 +16454,8 @@
           "description": "The default unit of measure for the given resource. The default value can be overridden with an alternate default unit of measure for a given resource. This field is a relationship field.",
           "relationshipName": "DefaultUnitOfMeasure",
           "type": "reference",
-          "refersTo": "UnitOfMeasure"
+          "refersTo": "UnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -16226,7 +16465,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -16250,21 +16489,24 @@
           "description": "The usage resource of Category Token that’s used to charge this usage resource. For example, you can select a usage resource Credits (Token category) to rate the usage resource Data (Usage category). This field is available in API version 65.0 and later.",
           "relationshipName": "TokenResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UnitOfMeasureClassId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The unit of measure class that's used with the resource to define the units in which this resource is measured. This field is a relationship field.",
           "relationshipName": "UnitOfMeasureClass",
           "refersTo": "UnitOfMeasureClass",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageDefinitionProductId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The product associated with the usage resource to retrieve tax policy, calculate rating during overages, and other invoicing actions. This field is a relationship field.",
           "relationshipName": "UsageDefinitionProduct",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Description": {
           "description": "",
@@ -16477,7 +16719,6 @@
     "Payment": {
       "domain": "Billing (Core Object)",
       "fields": {
-        "LegalEntityAccountingPeriod": {},
         "CorporateCurrencyCnvAmount": {
           "properties": "Filter, Nillable, Sort, Update",
           "description": "The payment amount in corporate currency.",
@@ -16522,7 +16763,8 @@
           "description": "The legal entity accounting period related to the payment. This field is a relationship field.",
           "type": "reference",
           "refersTo": "LegalEntyAccountingPeriod",
-          "relationshipName": "LegalEntityAccountingPeriod"
+          "relationshipName": "LegalEntityAccountingPeriod",
+          "relationshipType": "Lookup"
         },
         "PaymentGroupId": {
           "description": "Payment Group ID",
@@ -16766,7 +17008,8 @@
           "description": "ID of the original credit memo invoice application for a credit memo invoice application that represents an unapplied credit memo. This field is a relationship field.",
           "relationshipName": "AssociatedLine",
           "refersTo": "CreditMemoInvApplication",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "CreditMemoBalance": {
           "properties": "Filter, Nillable, Sort",
@@ -16870,7 +17113,8 @@
           "description": "The usage resource that's associated with the transaction journal. This field is a relationship field.",
           "relationshipName": "UsageResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageEntitlementBucketId": {
           "description": "Usage Entitlement Bucket ID",
@@ -16984,7 +17228,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the proration policy was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort",
@@ -17036,7 +17280,8 @@
           "description": "The ID of a custom product target for a usage-based quote line item, order Item, or asset allocation. This field is a polymorphic relationship field.",
           "relationshipName": "BindingInstanceTarget",
           "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Discount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -17058,7 +17303,8 @@
           "description": "The ID of the related legal entity. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Mrr": {
           "properties": "Create, Filter, Sort, Update",
@@ -17235,7 +17481,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the billing arrangement record was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -17353,7 +17599,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -17439,7 +17685,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed a sequence policy selection condition record. If this value is null, it’s possible that the user only accessed the sequence policy selection condition record or a related list view (LastReferencedDate), but not viewed the sequence policy selection condition record itself.",
-          "type": "picklist"
+          "type": "datetime"
         },
         "Operator": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -17499,7 +17745,8 @@
           "description": "The billing milestone plan associated with the billing schedule. This field is available in API version 63.0 and later with Revenue Cloud Billing license. This field is a relationship field.",
           "relationshipName": "BillingMilestonePlan",
           "refersTo": "BillingMilestonePlan",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingPeriodAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -17544,7 +17791,8 @@
           "description": "The billing treatment item that's used to configure invoiceable amounts on the billing schedule. This field is a relationship field.",
           "relationshipName": "BillingTreatmentItem",
           "refersTo": "BillingTreatmentItem",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BillingType": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -17571,14 +17819,16 @@
           "description": "The batch job that posts all invoices with a status as Draft that are generated by the invoice batch run associated with the billing schedule. This field is a relationship field.",
           "relationshipName": "InvBatchDraftToPostedRun",
           "refersTo": "InvBatchDraftToPostedRun",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceBatchRunId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The invoice batch run that evaluated the billing schedule and its billing period items to generate an invoice. This field is a relationship field.",
           "relationshipName": "InvoiceBatchRun",
           "refersTo": "InvoiceBatchRun",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "InvoiceGroupType": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -17615,7 +17865,8 @@
           "description": "If the billing schedule is an amended or canceled billing schedule, then this field shows the original billing schedule. Otherwise, this field is null. This field is a relationship field.",
           "relationshipName": "OriginalBillingSchedule",
           "refersTo": "BillingSchedule",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "PendingAmount": {
           "properties": "Filter, Nillable, Sort",
@@ -17642,14 +17893,16 @@
           "description": "The parent order of the order item that created the billing schedule. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceEntity",
           "refersTo": "Order, OrderSummary, Quote",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceEntityItemId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The order item or asset that created the billing schedule. This field is a polymorphic relationship field.",
           "relationshipName": "ReferenceEntityItem",
           "refersTo": "DebitMemoLine, OrderItem, OrderItemAdjustmentLineItem, OrderItemDetail, OrderItemSummary, QuoteLineDetail, QuoteLineItem",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ReferenceItem": {
           "properties": "Filter, Group, idLookup, Sort",
@@ -17677,7 +17930,8 @@
           "properties": "Filter, Group, Nillable, Sort",
           "type": "reference",
           "refersTo": "UnitOfMeasure",
-          "relationshipName": "UnitOfMeasure"
+          "relationshipName": "UnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
@@ -17774,7 +18028,7 @@
         },
         "SegmentType": {
           "description": "Segment Type",
-          "type": "picklist"
+          "type": "string"
         },
         "SegmentName": {
           "description": "Segment Name",
@@ -17903,7 +18157,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The most recent date when a user viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "type": "string"
@@ -18028,7 +18282,8 @@
           "description": "PricebookEntry is used as a lookup for price information in order to pre-populate OrderItem's ListPrice and UnitPrice.",
           "type": "reference",
           "refersTo": "PricebookEntry",
-          "relationshipName": "PricebookEntry"
+          "relationshipName": "PricebookEntry",
+          "relationshipType": "Lookup"
         },
         "PricingTermCount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -18045,14 +18300,16 @@
           "description": "Specifies the product selling model type. Foreignkey to ProductSellingModel entity.",
           "type": "reference",
           "refersTo": "ProductSellingModel",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "ProrationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the ProrationPolicy used for pricing.",
           "type": "reference",
           "refersTo": "ProrationPolicy",
-          "relationshipName": "ProrationPolicy"
+          "relationshipName": "ProrationPolicy",
+          "relationshipType": "Lookup"
         },
         "Quantity": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -18087,7 +18344,8 @@
           "description": "Lookup to Tax Treatment entity. It's used to calculate tax.",
           "type": "reference",
           "refersTo": "TaxTreatment",
-          "relationshipName": "TaxTreatment"
+          "relationshipName": "TaxTreatment",
+          "relationshipType": "Lookup"
         },
         "TotalLineAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -18311,7 +18569,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the configuration rule record was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Filter, Group, idLookup, Sort",
@@ -25385,7 +25643,7 @@
       "source": "AssetAction",
       "target": "Asset",
       "field": "AssetId",
-      "type": "master-detail"
+      "type": "lookup"
     },
     {
       "source": "InvoiceLine",
@@ -30161,6 +30419,12 @@
       "source": "OrderItem",
       "target": "OrderItem",
       "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "BillingSchedule",
+      "field": "PrimaryRecord2Id",
       "type": "lookup"
     }
   ]

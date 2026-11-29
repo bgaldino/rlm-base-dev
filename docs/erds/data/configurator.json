@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-28",
+    "verifiedOn": "2026-11-29",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -214,7 +214,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the configuration rule record was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Filter, Group, idLookup, Sort",

@@ -260,6 +260,7 @@ erDiagram
     RefundLinePayment }o--|| Payment : PaymentId
     RefundLinePayment }o--|| Refund : RefundId
     RevenueTransactionErrorLog }o--|| BillingScheduleGroup : BillingScheduleGroupId
+    RevenueTransactionErrorLog }o--|| BillingSchedule : PrimaryRecord2Id
     RevenueTransactionErrorLog }o--|| CreditMemoInvApplication : PrimaryRecord2Id
     RevenueTransactionErrorLog }o--|| CreditMemoLine : PrimaryRecord2Id
     RevenueTransactionErrorLog }o--|| CreditMemoLineInvoiceLine : PrimaryRecord2Id

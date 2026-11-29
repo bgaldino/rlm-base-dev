@@ -49,7 +49,7 @@ def load(path):
 def main():
     erd = load(os.path.join(ERD_DIR, "erd-data.json"))
     snap = load(os.path.join(SD, "264-schema.json"))
-    objs = snap["objects"]
+    objs = rec.load_snapshot_objects(os.path.join(SD, "264-schema.json"))  # live overrides merged
 
     print("field metadata agrees with the 264 describe snapshot")
     drift = rec.reconcile(erd, objs)
@@ -105,6 +105,48 @@ def main():
           rec.desired({"type": "reference", "refersTo": "Account", "relationshipType": "Lookup"}, live)
           .get("relationshipType") == "Master-Detail"
           and "relationshipType" not in rec.desired(md, live))
+    required = dict(nillable, nillable=False, cascadeDelete=False)
+    check("control_required_reference_with_cascadeDelete_false_keeps_the_erd_value",
+          "relationshipType" not in rec.desired(md, required)
+          and "relationshipType" not in rec.desired({"type": "reference", "refersTo": "Account"}, required))
+    check("control_new_reference_type_follows_the_reconcile_rule",
+          rec.new_reference_type(True, False) == "Master-Detail"
+          and rec.new_reference_type(False, True) == "Lookup"
+          and rec.new_reference_type(None, True) == "Lookup"
+          and rec.new_reference_type(False, False) is None
+          and rec.new_reference_type(None, False) is None)
+    # The callers use it: a new required reference with cascadeDelete false gets no relationshipType.
+    req = {"name": "ZzRequired", "fields": [
+        {"name": "AccountId", "type": "reference", "label": "Account", "referenceTo": ["Account"],
+         "relationshipName": "Account", "nillable": False, "cascadeDelete": False}]}
+    scratch = {"objects": {}, "relationships": []}
+    validator.build_object_entries(scratch, {"zzrequired": req}, "Transaction Management (Core Object)")
+    built = scratch["objects"]["ZzRequired"]["fields"]["AccountId"]
+    target = {"objects": {"Quote": {"domain": "x", "fields": {}}}, "relationships": []}
+    info = validator.FieldInfo("ZzAccountId", "reference", "Account", ["Account"], "ZzAccount",
+                               False, True, False, cascade_delete=False)
+    validator.patch_erd(target, [validator.ObjectDiff("Quote", "x", rels_in_org_not_erd=[info])])
+    check("control_callers_omit_relationshipType_on_a_new_required_reference",
+          "relationshipType" not in built
+          and "relationshipType" not in target["objects"]["Quote"]["fields"]["ZzAccountId"])
+    with open(os.path.join(SD, "264-live-overrides.json"), encoding="utf-8") as fh:
+        over = json.load(fh)["objects"]
+    # org_view defaults absent flags to True; an override that carries no flags must not meet
+    # ERD `properties`, or the gate would demand flags nobody captured.
+    invented = [f"{o}.{f}" for o, fs in over.items() for f, raw in fs.items()
+                if "createable" not in raw and "properties" in erd["objects"].get(o, {}).get("fields", {}).get(f, {})]
+    check("override_without_flags_meets_no_erd_properties", not invented, ", ".join(invented))
+    with tempfile.TemporaryDirectory() as td:
+        for snap_name, objs_ in (("x-schema.json", {"Account": {"fields": {}}}),
+                                 ("x-live-overrides.json", {"NotCaptured": {"fields": {}}})):
+            with open(os.path.join(td, snap_name), "w", encoding="utf-8") as fh:
+                json.dump({"objects": objs_}, fh)
+        try:
+            rec.load_snapshot_objects(os.path.join(td, "x-schema.json"))
+            raised = False
+        except ValueError:
+            raised = True
+    check("control_override_for_an_uncaptured_object_is_refused", raised)
     check("control_properties_prose_and_spellings_normalize",
           rec.split_properties("Createable, Nillable (Available in API version 64.0 and later), Updateable")
           == (["Create", "Nillable", "Update"], {"Nillable": "Available in API version 64.0 and later"}))

@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-28",
+    "verifiedOn": "2026-11-29",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -28,7 +28,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -53,21 +53,21 @@
     "TransactionJournal": {
       "domain": "Usage Management (Core Object)",
       "fields": {
-        "UsageResource": {},
-        "UsageSummary": {},
         "UsageResourceId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage resource that's associated with the transaction journal. This field is a relationship field.",
           "relationshipName": "UsageResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageSummaryId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage summary that's associated with the transaction journal. Available in API version 64.0 and later. This field is a relationship field.",
           "relationshipName": "UsageSummary",
           "type": "reference",
-          "refersTo": "UsageSummary"
+          "refersTo": "UsageSummary",
+          "relationshipType": "Lookup"
         },
         "UsageType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
@@ -94,7 +94,8 @@
           "description": "The ID of the general ledger account for a debit transaction that's related to the transaction journal. This field is a relationship field.",
           "relationshipName": "CreditGeneralLedgerAccount",
           "refersTo": "GeneralLedgerAccount",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Debit": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -105,7 +106,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "relationshipName": "DebitGeneralLedgerAccount",
           "refersTo": "GeneralLedgerAccount",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ForeignExchangeGainOrLossType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -117,7 +119,8 @@
           "description": "The general ledger account assignment rule used to assign general ledger accounts to transaction journals that’s created for billing transactions. This field is a relationship field.",
           "relationshipName": "GeneralLedgerAcctAsgntRule",
           "refersTo": "GeneralLedgerAcctAsgntRule",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AccountId": {
           "description": "Account ID",
@@ -150,7 +153,7 @@
         "ReferenceTransactionRecordId": {
           "description": "Reference Transaction Record ID",
           "type": "reference",
-          "refersTo": "CreditMemo, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineInvoiceLine, CreditMemoLineTax, DebitMemoLine, DebitMemoLineTax, Invoice, InvoiceLine, InvoiceLineTax, Payment, PaymentLineInvoice, PaymentLineInvoiceLine, Refund, RefundLinePayment",
+          "refersTo": "CreditMemo, CreditMemoInvApplication, CreditMemoLine, CreditMemoLineInvoiceLine, CreditMemoLineRefund, CreditMemoLineTax, CreditMemoRefund, DebitMemoLine, DebitMemoLineTax, Invoice, InvoiceLine, InvoiceLineTax, Payment, PaymentLineInvoice, PaymentLineInvoiceLine, Refund, RefundLinePayment",
           "relationshipType": "Lookup",
           "relationshipName": "ReferenceTransactionRecord"
         },
@@ -217,7 +220,8 @@
           "description": "The base unit of measure that's used to calculate and display quantities. This field is a relationship field.",
           "relationshipName": "BaseUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Code": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -229,7 +233,8 @@
           "description": "The description of the unit of measure class.",
           "relationshipName": "DefaultUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -239,7 +244,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -388,7 +393,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "int"
+          "type": "datetime"
         },
         "MaximumRolloverCount": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -448,7 +453,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -465,7 +470,8 @@
           "description": "The parent usage entitlement bucket record that's associated with the entitlement entry. This field is a relationship field.",
           "relationshipName": "ParentEntitlementBucket",
           "refersTo": "UsageEntitlementBucket",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TransactionDate": {
           "properties": "Create, Filter, Sort, Update",
@@ -487,14 +493,16 @@
           "description": "The transaction usage entitlement that's associated with this usage entitlement entry. This field is a relationship field.",
           "relationshipName": "TransactionUsageEntitlement",
           "refersTo": "TransactionUsageEntitlement",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TransactionalBucketId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage entitlement bucket that's used to debit the consumption of entitlements. This field is a relationship field.",
           "relationshipName": "TransactionalBucket",
           "refersTo": "UsageEntitlementBucket",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UomId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -540,14 +548,16 @@
           "description": "The rating frequency policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "RatingFrequencyPolicy",
           "refersTo": "RatingFrequencyPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageAggregationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage aggregation policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "UsageAggregationPolicy",
           "refersTo": "UsageResourceBillingPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageCommitmentPolicyId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -561,7 +571,8 @@
           "description": "The usage overage policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "UsageOveragePolicy",
           "refersTo": "UsageOveragePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
@@ -741,7 +752,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -778,7 +789,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "Asset",
-          "relationshipName": "Asset"
+          "relationshipName": "Asset",
+          "relationshipType": "Lookup"
         },
         "GrantBindingTargetId": {
           "description": "Grant Binding Target ID",
@@ -930,7 +942,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "description": "Autogenerated identifier for the usage commitment asset related object record.",
@@ -1001,7 +1013,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1068,7 +1080,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "picklist"
+          "type": "datetime"
         },
         "OwnerId": {
           "properties": "Create, Defaulted on create, Filter, Group, Sort, Update",
@@ -1082,7 +1094,8 @@
           "description": "The product selling model associated with the product usage grant. This field is available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "refersTo": "ProductSellingModel",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ProductUsageGrantNum": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1101,14 +1114,16 @@
           "description": "The grant renewal policy associated with the product usage grant. This field is a relationship field.",
           "relationshipName": "RenewalPolicy",
           "refersTo": "UsageGrantRenewalPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RolloverPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The grant rollover policy associated with the product usage grant. This field is a relationship field.",
           "relationshipName": "RolloverPolicy",
           "refersTo": "UsageGrantRolloverPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Status": {
           "properties": "Create, Filter, Group, Restricted picklist, Sort, Update",
@@ -1127,7 +1142,8 @@
           "description": "The unit of measure for the quantity granted by the product usage grant. This field is a relationship field.",
           "relationshipName": "UnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageModelType": {
           "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
@@ -1194,7 +1210,8 @@
           "description": "The asset that's associated with the ratable summary. This field is a relationship field.",
           "relationshipName": "Asset",
           "refersTo": "Asset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "EndDateTime": {
           "properties": "Create, Filter, Sort, Update",
@@ -1207,7 +1224,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Filter, Group, idLookup, Sort",
@@ -1337,7 +1354,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1411,7 +1428,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Date and time when the current user last viewed or modified this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1445,7 +1462,8 @@
           "description": "The product selling model associated with this policy. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "refersTo": "ProductSellingModel",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ProductUsageResourceId": {
           "properties": "Create, Filter, Group, Sort",
@@ -1460,14 +1478,16 @@
           "description": "The rating frequency policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "RatingFrequencyPolicy",
           "refersTo": "RatingFrequencyPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageAggregationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage aggregation policy associated with the usage resource. This field is a relationship field.",
           "relationshipName": "UsageAggregationPolicy",
           "type": "reference",
-          "refersTo": "UsageResourceBillingPolicy"
+          "refersTo": "UsageResourceBillingPolicy",
+          "relationshipType": "Lookup"
         },
         "UsageCommitmentPolicyId": {
           "description": "Reference to UsageCommitmentPolicy",
@@ -1509,7 +1529,8 @@
           "description": "The default unit of measure for the given resource. The default value can be overridden with an alternate default unit of measure for a given resource. This field is a relationship field.",
           "relationshipName": "DefaultUnitOfMeasure",
           "type": "reference",
-          "refersTo": "UnitOfMeasure"
+          "refersTo": "UnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "LastReferencedDate": {
           "properties": "Filter, Nillable, Sort",
@@ -1519,7 +1540,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1543,21 +1564,24 @@
           "description": "The usage resource of Category Token that’s used to charge this usage resource. For example, you can select a usage resource Credits (Token category) to rate the usage resource Data (Usage category). This field is available in API version 65.0 and later.",
           "relationshipName": "TokenResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UnitOfMeasureClassId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The unit of measure class that's used with the resource to define the units in which this resource is measured. This field is a relationship field.",
           "relationshipName": "UnitOfMeasureClass",
           "refersTo": "UnitOfMeasureClass",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageDefinitionProductId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The product associated with the usage resource to retrieve tax policy, calculate rating during overages, and other invoicing actions. This field is a relationship field.",
           "relationshipName": "UsageDefinitionProduct",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Description": {
           "description": "",
@@ -1584,7 +1608,8 @@
           "description": "The usage resource that's associated with the transaction journal. This field is a relationship field.",
           "relationshipName": "UsageResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageEntitlementBucketId": {
           "description": "Usage Entitlement Bucket ID",
@@ -1725,7 +1750,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",

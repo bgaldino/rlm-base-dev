@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-28",
+    "verifiedOn": "2026-11-29",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -59,7 +59,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view (LastReferencedDate) but didn’t view it.",
-          "type": "currency"
+          "type": "datetime"
         },
         "ListPrice": {
           "properties": "Create, Filter, Nillable",
@@ -112,7 +112,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Indicates when the user last viewed this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -202,7 +202,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -291,7 +291,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user might have only accessed this record or list view but not viewed it.",
-          "type": "int"
+          "type": "datetime"
         },
         "Maximum": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -379,7 +379,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the bundle based adjustment was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -539,7 +539,8 @@
           "description": "The ID of the ProductSellingModel record associated with this attribute based adjustment record. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "type": "reference",
-          "refersTo": "ProductSellingModel"
+          "refersTo": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "SellingModelType": {
           "properties": "Defaulted on create, Filter, Group, Nillable, Restricted picklist, Sort",
@@ -640,7 +641,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -848,7 +849,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "textarea"
+          "type": "datetime"
         },
         "Message": {
           "properties": "Create, Nillable, Update",
@@ -984,7 +985,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1154,7 +1155,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "double"
+          "type": "datetime"
         },
         "LowerBound": {
           "properties": "Create, Filter, Sort, Update",
@@ -1332,7 +1333,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, it’s possible that this record was referenced (LastReferencedDate) and not viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1392,7 +1393,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -1475,7 +1476,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the proration policy was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort",

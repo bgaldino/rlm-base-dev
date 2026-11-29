@@ -764,8 +764,8 @@ foundations:
       path: docs/erds/erd-data.json
       query_cli: scripts/ai/query_erd.py
       object_count: 265
-      field_count: 4292
-      relationship_count: 1110
+      field_count: 4291
+      relationship_count: 1111
       api_version: v68.0
       release: "264"
 

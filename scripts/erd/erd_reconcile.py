@@ -16,9 +16,16 @@ Reconciled from the org (describe vocabulary, one spelling each):
     refersTo          the org `referenceTo`, comma-joined (polymorphic targets included)
     relationshipName  the org `relationshipName` of a reference field; an org that reports it null
                       removes the ERD's (no traversal name exists)
-    relationshipType  `Lookup` / `Master-Detail`. An org that reports `cascadeDelete` decides it; an
-                      org that does not (the committed snapshot) can only contradict a master-detail
-                      that is nillable. A master-detail is never flattened to a lookup without evidence.
+    relationshipType  `Lookup` / `Master-Detail`. `cascadeDelete: true` makes a master-detail. A nillable
+                      reference is a lookup (a master-detail is never nillable) when the source
+                      carries `cascadeDelete` or the ERD's Master-Detail contradicts it; a snapshot
+                      field without the flag is otherwise left as it is. A required reference
+                      with a field-level `cascadeDelete: false` is NOT evidence of a lookup: the
+                      field-level flag was false on every reference of a fresh 264 build (2026-11-29),
+                      master-detail-like ones included, so the ERD value is kept. A master-detail is
+                      never flattened without evidence. The parent's `childRelationships[].cascadeDelete`
+                      is true for those children, but standard lookups such as Task.WhatId cascade too,
+                      so it is not used here.
 Not reconciled: `description` is documentation prose and no describe field adjudicates it.
 
     python scripts/erd/erd_reconcile.py normalize   # vocabulary only (no org); rewrites erd-data.json + shards
@@ -83,6 +90,38 @@ def org_view(raw: dict) -> dict:
             "cascadeDelete": raw.get("cascadeDelete")}  # None when the source does not carry it
 
 
+def load_snapshot_objects(path) -> Dict[str, dict]:
+    """The `objects` of a committed describe snapshot, with its live overrides merged over it.
+
+    `<release>-schema.json` is a capture of earlier orgs; `<release>-live-overrides.json` (same folder,
+    optional) holds the describe fields a later fresh build reported differently or in addition. The
+    live describe is ground truth for the release, so an override wins field by field."""
+    import json
+    from pathlib import Path
+    path = Path(path)
+    objects = json.loads(path.read_text(encoding="utf-8"))["objects"]
+    extra = path.with_name(path.name.replace("-schema.json", "-live-overrides.json"))
+    if extra != path and extra.exists():
+        for name, fields in json.loads(extra.read_text(encoding="utf-8"))["objects"].items():
+            if name not in objects:  # adding an object here would change what counts as uncovered
+                raise ValueError(f"{extra.name}: {name} is not in {path.name}; capture it there first")
+            objects[name]["fields"].update(fields)
+    return objects
+
+
+def new_reference_type(cascade_delete, nillable) -> Optional[str]:
+    """`relationshipType` for a reference the ERD does not have yet: Master-Detail on
+    `cascadeDelete: true`, Lookup when nillable (a nillable field is never master-detail), otherwise
+    None (omit it: a required reference with a false or missing flag is not evidence of either).
+    Unlike `desired()`, a missing flag on a nillable field still gives Lookup: there is no ERD value
+    to keep. The edge row in `relationships` defaults an untyped field to `lookup`."""
+    if cascade_delete:
+        return "Master-Detail"
+    if nillable:
+        return "Lookup"
+    return None
+
+
 def split_refers(value) -> List[str]:
     if not value:
         return []
@@ -121,12 +160,16 @@ def desired(field: dict, org: dict) -> dict:
         elif not org["relationshipName"] and org["relationshipNameKnown"] and "relationshipName" in field:
             want["relationshipName"] = None  # the org has no traversal name: an ERD one is invented
         cur = REL_TYPES.get(str(field.get("relationshipType", "")).lower(), field.get("relationshipType"))
-        if org["cascadeDelete"] is not None:
-            new = "Master-Detail" if org["cascadeDelete"] else "Lookup"
-        elif cur == "Master-Detail" and org["nillable"]:
+        if org["cascadeDelete"]:
+            new = "Master-Detail"
+        elif org["nillable"] and (org["cascadeDelete"] is not None or cur == "Master-Detail"):
             new = "Lookup"  # a master-detail field is never nillable
         else:
-            new = cur  # unknown to this source: keep what is there, never invent one
+            # A field-level `cascadeDelete: false` on a required reference is not evidence of a
+            # lookup: a fresh 264 build (2026-11-29) reported it false on all 139 reference fields of
+            # ten Revenue Cloud objects, including the master-detail-like QuoteLineItem.QuoteId and
+            # OrderItem.OrderId. Keep what is there, never invent one.
+            new = cur
         if new is not None and new != field.get("relationshipType"):
             want["relationshipType"] = new
     elif (org["type"] or "").lower() != "reference" and org["type"]:
