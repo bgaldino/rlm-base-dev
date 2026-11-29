@@ -99,7 +99,8 @@ tag's attribute is mapped on `OrderEntitiesMapping` before filtering on it; a ta
 not hydrated on an Order [inferred]. A custom header field mapped on both
 the Quote and Order mappings was read on Orders (`commitment-term-discount.md`, header gate). `SubscriptionTermUnit` is mapped on `QuoteEntitiesMapping` but not on `OrderEntitiesMapping`, and
 `OrderItem` has no such field. `SubscriptionTerm`, `PricingTermUnit`, `SellingModelType` and `PricingSource` are
-mapped on both [Measured: 2026-11-29, 264, fresh scratch, one org; SOQL on `ContextAttributeMapping`].
+mapped on both [Measured: 2026-11-29, 264, fresh scratch, one org; mappings by SOQL on `ContextAttributeMapping`,
+the `OrderItem` field list by describe].
 
 Each term criterion was priced alone on a new Order created by Place with pricing (System), through a clone of the
 default procedure named in Revenue Settings, not through an Order plan, and not on a reprice of a saved Order

@@ -76,10 +76,9 @@ object), but it is still **required** on create like every other source type.
 >   fresh scratch, one org].
 > - **A toolkit row appended to that Setup-built table**, onto its already Active version (refreshed, not
 >   re-activated). The data endpoint listed it, and it answered No Match while the Setup-uploaded row still matched
->   [Measured: 2026-11-29, 264, fresh scratch, one org]. This comparison changes both the upload path and the
->   activation path, so on its own it does not separate them. What carries the inference is the toolkit-only tables
->   above, which were uploaded, then activated, and still failed. So the toolkit's upload path is the likely cause,
->   not the activation path [inferred].
+>   [Measured: 2026-11-29, 264, fresh scratch, one org]. The row sat in the Setup version, so `filterResultBy`
+>   (Output Order) and the version `UploadStatus` (Completed) were the Setup values, and it still answered No Match
+>   [Measured: 2026-11-29, 264, fresh scratch, one org].
 > - **Other differences.** The Setup table's `filterResultBy` was Output Order and the toolkit tables' First Match.
 >   The table-level `uploadStatus` the loader waits on read Completed for both. The version record
 >   (`DecisionTableFileImportVersion.UploadStatus`, `decisionTableFileImportVersions[].uploadStatus` in `Metadata`)
@@ -87,7 +86,8 @@ object), but it is still **required** on create like every other source type.
 >   264, fresh scratch, one org].
 >
 > Why the toolkit's rows do not reach the lookup is not established, and other pricing elements were not tested.
-> [Open: why rows loaded through the Connect `/file` upload are not returned by a lookup while Setup-uploaded rows are]
+> [Open: which toolkit step keeps the rows out of the lookup: activate a toolkit-uploaded Draft version with Setup's
+> Activate, and a Setup-uploaded Draft version with activate_decision_table.py, then look one up]
 > Setup-uploaded rows in a toolkit-created table were not tried. [Open: upload rows through Setup into a
 > toolkit-created table and look one up]
 >
