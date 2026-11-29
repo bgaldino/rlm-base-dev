@@ -91,8 +91,10 @@ org, state that explicitly and mark the change **unverified** (PR label
 | `configure_core_pricing_setup` | Default Pricing Procedure on CorePricingSetup page | Shadow DOM combobox, no API |
 | `configure_product_discovery_settings` | Default Catalog on Product Discovery Settings page | Shadow DOM combobox, no API |
 | `enable_analytics` | CRM Analytics + Data Sync toggle | "Enable CRM Analytics" button on `InsightsSetupGettingStarted/home`, found and clicked by in-page shadow-DOM JavaScript only (VF iframe removed in 262+), no API |
+| `enable_clm_context_service` | Context Service for Salesforce Contracts (CLM General Settings) | lightning-input switch, no Metadata API field |
 | `enable_document_builder` | Document Builder toggle | Shadow DOM, no API |
 | `enable_constraints_settings` | Transaction Type, Asset Context, Constraints Engine | Shadow DOM, no API |
+| `enable_timeline` | Timeline feature toggle (Feature Settings → Timeline); needed before the billing_ui flexipages that use the timeline component deploy, and can't be turned off again | Aura toggle; skipped on TSO builds, whose template is expected to set `Industries.settings` `enableTimelinePref` |
 | `reorder_app_launcher` | App Launcher ordering | SortOrder is platform read-only |
 
 ### E2E tests — what they validate

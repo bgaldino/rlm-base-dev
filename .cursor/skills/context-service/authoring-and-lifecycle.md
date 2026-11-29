@@ -140,10 +140,17 @@ Standard RC contexts this repo extends (see the `extend_context_*` tasks):
 Sales Transaction, Product Discovery, Cart, Billing, Fulfillment Asset,
 Collection Plan Segment, Rate Management, Rating Discovery, Contracts, Contracts
 Extraction, Asset. **Availability varies by edition** — the foundational ones
-(Sales Transaction, Product Discovery) are always present; **Cart** and **plain
-Contracts** (non-extraction) are the ones most likely to be absent on a lean
-edition and skip. Confirm what a given org actually provisioned with
-`list_contexts.py` before assuming a base exists.
+(Sales Transaction, Product Discovery) are always present; **Cart** is the one
+most likely to be absent on a lean edition and skip. **Plain Contracts**
+(non-extraction) depends on an org setting, not the edition: its base,
+`ContractsContextDefinition__stdctx`, exists only while Setup > Contract Lifecycle
+Management > General Settings > **Context Service for Salesforce Contracts** is on,
+and that setting is off on a fresh org. With `clm` on, step 1 of
+`extend_context_definitions` (`enable_clm_context_service`, a Robot step) turns it
+on, so the Contracts extension is created and activated. Run alone on an org where
+the setting is off, `extend_context_contracts` still logs `UNKNOWN_EXCEPTION` and
+skips. Details: [salesforce-contracts → setup-and-diagnostics](../salesforce-contracts/setup-and-diagnostics.md#context-service-for-salesforce-contracts). Confirm what a
+given org actually provisioned with `list_contexts.py` before assuming a base exists.
 
 Only an absent base with `allow_skip_if_unavailable` is a skip. Once the definition
 exists, the task **fails** (it does not log and pass) when it cannot read the
@@ -164,7 +171,8 @@ applied again on every rerun, and no shipped `extend_context_*` task sets one.
 **Edition-optional vs. always-present (`allow_skip_if_unavailable`).** Most
 `extend_context_*` tasks set `allow_skip_if_unavailable: true` so they no-op
 gracefully when the standard base context is not provisioned on the target
-edition: Cart, Billing, Fulfillment Asset, Collection Plan Segment, Rate
+edition (or, for Contracts, while the CLM Context Service setting is off; see
+above): Cart, Billing, Fulfillment Asset, Collection Plan Segment, Rate
 Management, Rating Discovery, Contracts, Contracts Extraction. Three do **not**
 set the flag and will hard-fail if their base is missing:
 `extend_context_sales_transaction` and `extend_context_product_discovery` (both
