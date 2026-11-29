@@ -29,11 +29,14 @@ deploys only under those flags.
   the org was created, on any snapshot that is not expired, completed and is on the active
   snapshot. A rebuild runs on a snapshot that is not active yet: one that ended any other way
   fails the task, and one that completed is waited on until its snapshot is active. Step 34
-  fails the build if it cannot start the index build (``rebuild_search_index`` defaults ``raise_on_failure`` to true). The
-  check confirms an index built in this org, not a particular build: on a fresh org that can
-  only be step 34's, but on a rerun against the same org an earlier build counts until the
-  new one shows in flight. If no build is in flight or finished, the task fails after a
-  short grace rather than waiting out the timeout.
+  fails the build if it cannot start the index build (``rebuild_search_index`` defaults ``raise_on_failure`` to true).
+  When it starts one, ``rebuild_search_index`` saves the server time of its request in the
+  CCI org config, and only builds finished after it count: on a rerun against the same org an
+  earlier build neither passes nor fails the wait. The org config reaches this task in the
+  same flow run and in a separate ``cci task run``, as the build harness runs each step.
+  With no request time saved (the index rebuilt another way), any build finished since the
+  org was created counts. If no build is in flight or finished, the task fails after a short
+  grace rather than waiting out the timeout.
 
 A connection error or an HTTP 5xx is retried at the next poll. Anything still pending at
 ``timeout_seconds`` fails the task, naming what is pending; ``check_org_readiness`` reports
@@ -44,7 +47,7 @@ import time
 
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_text, project_api_version, requested_names
-from tasks.rlm_rebuild_search_index import PCM_INDEX_SNAPSHOTS_PATH, _parse_time
+from tasks.rlm_rebuild_search_index import PCM_INDEX_SNAPSHOTS_PATH, REQUESTED_AT_KEY, _parse_time
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -58,7 +61,8 @@ except ImportError:  # allow import without cumulusci (e.g. offline tests)
 DONE = "done"
 WAITING = "waiting"
 FAILED = "failed"
-# A search index with no build running and none finished since the org was created after
+# A search index with no build running and none finished since the org was created (or since
+# rebuild_search_index's request) after
 # this long: rebuild_search_index never started one, so waiting longer will not help.
 NO_INDEX_BUILD_GRACE_SECONDS = 120
 # Decision tables still pending with no refresh running and no change in what is pending
@@ -208,21 +212,27 @@ def decision_table_state(result, expected):
                   "running and none Stale or Failed."), notes
 
 
-def search_index_state(snapshots_response, org_created):
+def search_index_state(snapshots_response, org_created, requested_at=None):
     """(state, detail) for the search index from ``GET connect/pcm/index/snapshots``.
 
     Reads the build logs as ``index_readiness`` does: the status field can say IN_PROGRESS
     after a build completed. Done needs no build in flight on any snapshot that is not
     expired, and the newest build finished there since the org was created (an earlier one
     was inherited from a template, not built here) to have COMPLETED on the active snapshot.
+    With ``requested_at`` (when ``rebuild_search_index`` last asked for a build), only builds
+    finished after it count, so an earlier build neither passes nor fails the wait.
     A rebuild runs on a snapshot that is not active yet: if it ended any other way the wait
     fails, and if it completed the wait holds until that snapshot is active. WAITING details
     start with "No index build" when nothing is running and nothing has finished since the
-    org was created, which the caller times out early.
+    cutoff, which the caller times out early.
     """
     created = _parse_time(org_created)
     if created is None:
         raise ValueError(f"Organization.CreatedDate is unreadable: {org_created!r}")
+    cutoff, cutoff_text = created, f"the org was created ({org_created})"
+    requested = _parse_time(requested_at)
+    if requested is not None and requested > created:
+        cutoff, cutoff_text = requested, f"rebuild_search_index requested a build ({requested_at})"
     snapshots = (snapshots_response or {}).get("snapshots") or []
 
     def logs_of(selected):
@@ -239,12 +249,12 @@ def search_index_state(snapshots_response, org_created):
     if running:
         statuses = sorted({str(log.get("indexBuildStatus")) for log in running})
         return WAITING, f"An index build is in progress ({', '.join(statuses)})."
-    # Judged by the newest build finished since the org was created, on any snapshot that is
+    # Judged by the newest build finished since the cutoff, on any snapshot that is
     # not expired: a rebuild starts on a snapshot that is not active yet (the deployment response
     # reads activationStatus NONE), and can fail, or complete, before that snapshot is active.
-    since = [log for log in live if finished(log) and finished(log) > created]
+    since = [log for log in live if finished(log) and finished(log) > cutoff]
     if not since:
-        return WAITING, f"No index build is running or has finished since the org was created ({org_created})."
+        return WAITING, f"No index build is running or has finished since {cutoff_text}."
     latest = max(since, key=finished)
     if latest.get("indexBuildStatus") != "COMPLETED":
         return FAILED, (f"The index build ended {latest.get('indexBuildStatus')} at {latest.get('completionTime')}: "
@@ -311,6 +321,11 @@ class WaitForOrgReadiness(BaseSalesforceTask):
         self.logger.info(f"Waiting on the {len(expected)} decision tables {REFRESH_FLOW} refreshes for these "
                          f"flags: {', '.join(expected)}")
         probe = decision_table_probe(expected)
+        # Saved by rebuild_search_index (step 34) in the org config, so it reaches this task in the
+        # same flow run and in a separate `cci task run`, as the build harness runs each step.
+        requested_at = (getattr(self.org_config, "config", None) or {}).get(REQUESTED_AT_KEY)
+        if requested_at:
+            self.logger.info(f"Counting only index builds finished after rebuild_search_index's request at {requested_at}.")
 
         def get(path, **params):
             try:
@@ -361,7 +376,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                         self.logger.info(f"{label}: {'; '.join(new)}")
                         logged.update((label, n) for n in new)
                 try:
-                    index = search_index_state(get(PCM_INDEX_SNAPSHOTS_PATH, numberOfIndexLogs=25), created)
+                    index = search_index_state(get(PCM_INDEX_SNAPSHOTS_PATH, numberOfIndexLogs=25), created, requested_at)
                 except (ValueError, AttributeError, TypeError) as e:
                     raise CumulusCIException(f"Unexpected search index snapshots response: {e}")
             except _Transient as e:

@@ -3379,7 +3379,7 @@ tasks:
 
   rebuild_search_index:
     group: Revenue Lifecycle Management
-    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
+    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
   check_search_index_readiness:
@@ -3406,9 +3406,9 @@ tasks:
       the same check, every one of those tables is built in this org with no refresh
       running and none Stale or Failed, and the search index has no build in flight and
       its newest build finished in this org completed and is on the active snapshot (one
-      completed on a snapshot not active yet is waited on). That is any build completed in this org, not
-      necessarily the one rebuild_search_index just started: on a rerun, an earlier
-      build counts until the new one shows in flight. Fails at once on a
+      completed on a snapshot not active yet is waited on). Only builds finished after
+      rebuild_search_index's last request count (it saves the time in the CCI org config),
+      so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a
       failed index build, after two minutes if no index build is running or finished,
       after five minutes if tables are still pending with no refresh running and nothing
       changing, and after timeout_seconds (default 1200) naming what is still pending. A

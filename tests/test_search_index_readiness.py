@@ -5,6 +5,8 @@ The cases that matter are the two the index status field gets wrong or can't see
   264 org);
 - a completed build that predates the org, which is what a Trialforce-spun org inherits
   from its template.
+The rebuild task also saves the server time of its request in the org config, for
+wait_for_org_readiness to bound its index check to builds after it (todo 545).
 Stdlib only. Run with: python tests/test_search_index_readiness.py
 """
 import importlib.util
@@ -333,6 +335,56 @@ class OptionValues(unittest.TestCase):
         # Every boolean option goes through soql_utils.option_flag; the old offline fallback read
         # "maybe" as False and "on" as False, where CumulusCI refuses one and accepts the other.
         self.assertFalse(hasattr(mod, "process_bool_arg"))
+
+
+class RebuildRecordsTheRequestTime(unittest.TestCase):
+    """A started build saves the server time of the request in the org config (todo 545)."""
+
+    def run_rebuild(self, headers, save_error=None):
+        import types
+
+        class Org(types.SimpleNamespace):
+            def save(self):
+                self.saves += 1
+                if save_error:
+                    raise save_error
+
+        resp = _Response(201, {"snapshot": {"id": "1Av", "activationStatus": "ACTIVE"}})
+        resp.headers = headers
+        task = object.__new__(mod.RebuildSearchIndex)
+        task.options = {}
+        task.project_config = types.SimpleNamespace(project__package__api_version="68.0")
+        task.org_config = Org(instance_url="https://x", access_token="t", config={}, saves=0)
+        warnings = []
+        task.logger = types.SimpleNamespace(info=lambda *a: None, warning=warnings.append)
+        fake = types.ModuleType("requests")
+        fake.post = lambda url, **kw: resp
+        fake.RequestException = OSError
+        with unittest.mock.patch.dict(sys.modules, {"requests": fake}):
+            result = mod.RebuildSearchIndex._run_task(task)
+        return result, task.org_config, warnings
+
+    def test_the_date_header_is_saved_and_returned(self):
+        result, org, warnings = self.run_rebuild({"Date": "Sun, 29 Nov 2026 11:45:59 GMT"})
+        self.assertEqual(result["requested_at"], "2026-11-29T11:45:59.000Z")
+        self.assertEqual(org.config[mod.REQUESTED_AT_KEY], "2026-11-29T11:45:59.000Z")
+        self.assertEqual(org.saves, 1)
+        self.assertEqual(warnings, [])
+        # The wait reads it with the same parser as the build logs' timestamps.
+        self.assertEqual(mod._parse_time(result["requested_at"]).isoformat(), "2026-11-29T11:45:59+00:00")
+
+    def test_no_readable_date_saves_nothing_and_warns(self):
+        for headers in ({}, {"Date": "yesterday"}):
+            with self.subTest(headers=headers):
+                result, org, warnings = self.run_rebuild(headers)
+                self.assertIsNone(result["requested_at"])
+                self.assertEqual((org.config, org.saves), ({}, 0))
+                self.assertEqual(len(warnings), 1)
+
+    def test_a_save_that_fails_warns_and_keeps_the_value_for_this_run(self):
+        result, org, warnings = self.run_rebuild({"Date": "Sun, 29 Nov 2026 11:45:59 GMT"}, OSError("read-only"))
+        self.assertEqual(org.config[mod.REQUESTED_AT_KEY], "2026-11-29T11:45:59.000Z")
+        self.assertIn("read-only", warnings[0])
 
 
 if __name__ == "__main__":
