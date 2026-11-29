@@ -74,8 +74,14 @@ def apex_str(value: str) -> str:
 
 
 def query_object(soql: str) -> Optional[str]:
-    """The object a SOQL query reads (its first FROM), or None."""
-    match = re.search(r"\bFROM\s+(\w+)", soql or "", re.IGNORECASE)
+    """The object a SOQL query reads (its outer FROM), or None. Subqueries are stripped first."""
+    text = soql or ""
+    while True:
+        stripped = re.sub(r"\([^()]*\)", " ", text)
+        if stripped == text:
+            break
+        text = stripped
+    match = re.search(r"\bFROM\s+(\w+)", text, re.IGNORECASE)
     return match.group(1) if match else None
 
 
@@ -128,7 +134,13 @@ private class {name} {{
 
         System.runAs(u) {{
             Map<String, Object> crud = new Map<String, Object>();
-            for (Schema.DescribeSObjectResult d : Schema.describeSObjects(objects)) {{
+            for (String n : objects) {{
+                Schema.SObjectType t = Schema.getGlobalDescribe().get(n);
+                if (t == null) {{
+                    crud.put(n, 'unknown object');
+                    continue;
+                }}
+                Schema.DescribeSObjectResult d = t.getDescribe();
                 crud.put(d.getName(), new Map<String, Object>{{
                     'read' => d.isAccessible(), 'create' => d.isCreateable(),
                     'edit' => d.isUpdateable(), 'delete' => d.isDeletable()}});
@@ -171,6 +183,7 @@ private class {name} {{
                 Map<String, Object> res = new Map<String, Object>{{'object' => insertObject}};
                 try {{
                     Schema.SObjectType t = Schema.getGlobalDescribe().get(insertObject);
+                    if (t == null) throw new IllegalArgumentException('unknown object ' + insertObject);
                     Map<String, Schema.SObjectField> fields = t.getDescribe().fields.getMap();
                     SObject rec = t.newSObject();
                     Map<String, Object> vals = (Map<String, Object>) JSON.deserializeUntyped(insertValues);
@@ -224,10 +237,13 @@ def create_class(org: str, version: str, name: str, body: str) -> str:
     """Create (and compile) the class; return its Id. Pinned to the project API version."""
     payload = {"Name": name, "Body": body, "ApiVersion": float(version)}
     out = sf_json(create_cmd(org, version), stdin=json.dumps(payload))
-    result = out.get("result") or {}
+    result = out.get("result")
+    if not result or not isinstance(result, dict):
+        # sf failed before any HTTP call (unknown or expired --target-org): no result, only a message.
+        raise ProbeError(f"creating {name} failed: {out.get('message') or json.dumps(out)[:1500]}")
     # On an HTTP error sf --json nests the response under result.body, beside the headers;
     # only the body is reported.
-    body_out = result.get("body", result) if isinstance(result, dict) else result
+    body_out = result.get("body", result)
     if isinstance(body_out, dict) and body_out.get("id"):
         return body_out["id"]
     raise ProbeError(f"creating {name} failed: {json.dumps(body_out)[:1500]}")

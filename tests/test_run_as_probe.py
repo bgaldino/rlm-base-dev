@@ -109,6 +109,22 @@ class ApexSourceTest(unittest.TestCase):
         src = probe.build_apex("TmpRunAsProbe_1", USER, SOQL, "", "Contract", {})
         self.assertIn(probe.apex_str(json.dumps(["Contract"])), src)
 
+    def test_query_object_is_the_outer_from_not_a_subquerys(self):
+        self.assertEqual(probe.query_object("SELECT Id, (SELECT Id FROM Contacts) FROM Account"), "Account")
+        self.assertEqual(probe.query_object(
+            "SELECT Id, (SELECT Id, (SELECT Id FROM X) FROM Contacts) FROM Account WHERE Name != 'a'"), "Account")
+        self.assertEqual(probe.query_object("SELECT COUNT() FROM Contract"), "Contract")
+        src = probe.build_apex("TmpRunAsProbe_1", USER, "SELECT Id, (SELECT Id FROM Contacts) FROM Account")
+        self.assertIn(probe.apex_str(json.dumps(["Account"])), src)
+
+    def test_an_unknown_object_is_reported_not_thrown(self):
+        # Schema.describeSObjects throws on an invalid name, so the probe would die before reporting.
+        src = probe.build_apex("TmpRunAsProbe_1", USER, SOQL, "", "NoSuchObject__x", {})
+        self.assertNotIn("describeSObjects", src)
+        self.assertIn("Schema.SObjectType t = Schema.getGlobalDescribe().get(n);", src)
+        self.assertIn("crud.put(n, 'unknown object');", src)
+        self.assertIn("throw new IllegalArgumentException('unknown object ' + insertObject);", src)
+
     def test_class_name_has_the_temporary_prefix_and_fits(self):
         name = probe.class_name(datetime(2026, 11, 30, 1, 2, 3, tzinfo=timezone.utc))
         self.assertEqual(name, "TmpRunAsProbe_20261130010203")
@@ -198,6 +214,16 @@ class MainTest(unittest.TestCase):
         self.assertIn("Unexpected token", err)
         self.assertNotIn("SECRETCOOKIE", err)
         self.assertEqual(len(fake.calls), 1)  # nothing created, nothing to delete
+
+    def test_sf_failing_before_any_http_call_reports_its_message(self):
+        # An unknown or expired --target-org: sf --json carries no result, only a message.
+        fake = FakeSf(create=done({"status": 1, "name": "NoOrgFound",
+                                   "message": "No authorization information found for bad-alias."}, 1))
+        code, _, err = run_main(["--target-org", "bad-alias", "--username", USER, "--query", SOQL], fake)
+        self.assertEqual(code, 1)
+        self.assertIn("No authorization information found for bad-alias.", err)
+        self.assertNotIn("{}", err)
+        self.assertEqual(len(fake.calls), 1)
 
     def test_usage_errors(self):
         for argv in (["--username", USER, "--query", SOQL],
