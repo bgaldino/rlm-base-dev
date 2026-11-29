@@ -80,10 +80,12 @@ quote UI (`ui-group-ramp.md`, measured on 264).
    `AGENTS.md`).
 9. **A group-ramped bundle added by API (`AddProducts` into ramped segments) with a one-time or evergreen child cannot be
    amended** (`PlaceSalesTransactionPersistException`) [Measured: 2026-11-05/06, 264, scratch, one org]; cancel failed too where tried. Built in the quote UI and ramp-stamped, the
-   one-time shape amended [Measured: 2026-11-05/06, 264, scratch, one org]. Quote UI-built bundles that stayed unstamped,
-   Evergreen children and roots included, amended and cancelled per segment [Measured: 2026-11-29, 264, fresh scratch, one org]
+   one-time shape amended [Measured: 2026-11-05/06, 264, scratch, one org]. A ramp-stamped UI-built bundle with an Evergreen child
+   was not amended. On the first 2026-11-29 org, quote UI-built bundles that stayed unstamped (One-Time, Evergreen,
+   nested and Term roots, Evergreen children included) amended and cancelled per segment [Measured: 2026-11-29, 264,
+   fresh scratch]; the second org's unstamped shapes were not ordered, and its roots were only early-renewed
    ([`../product-catalog-modeling/selling-models-and-lifecycle.md`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root); stamping: [ui-group-ramp.md step 4](ui-group-ramp.md#steps)). Detail and the assetization shapes:
-   [bundle-children-lifecycle.md](bundle-children-lifecycle.md#amend-and-cancel-limitation).
+   [bundle-children-lifecycle.md](bundle-children-lifecycle.md#amend-and-cancel-limitation). Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
 10. **In a UI-built Compound group ramp, a segment's uplift applies to every ramp-stamped line in it, unrounded**
     (One-Time and Evergreen lines too, whose `TotalPrice` doesn't follow the uplifted net; `UnitPriceUplift` 0 on a line
     exempts it). **A partial line edit re-applies the uplift to untouched ramp lines** (net prices move, totals don't):

@@ -2,8 +2,8 @@
 
 > Sub-file of `.cursor/skills/ramped-quotes/SKILL.md`. Measured 2026-11-05/06 on one 264 scratch org
 > (Enterprise, API 68.0), **Quote** output; sections and bullets dated 2026-11-11 come from fresh 264 `ent-sb0`
-> scratch orgs. Rows say whether the bundle was built by API or in the quote UI (the quote UI-built rows are
-> ramp-stamped bundles); the two paths gave different amend results (see the matrix). Unstamped quote UI-built
+> scratch orgs. Rows say whether the bundle was built by API or in the quote UI (the quote UI-built rows of the amend
+> matrix are ramp-stamped bundles); the two paths gave different amend results (see the matrix). Unstamped quote UI-built
 > bundles amended per segment instead; see [`../product-catalog-modeling/selling-models-and-lifecycle.md`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root). "API-built" means the bundle was added with
 > `AddProducts` into already-ramped segments; the EditGroup-then-clone shape is covered separately below. Treat
 > each row as a measurement, not a root cause. Re-verify on the target org.

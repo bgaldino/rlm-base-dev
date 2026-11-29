@@ -69,8 +69,10 @@ These runs changed steps 1, 3 and 4 below and added
      selling model. A REST insert cannot store a non-editable row with a blank scale method (it stores Proportional) [Measured: 2026-11-29, 264, fresh scratch],
      but a data load can: `QB-COMPLETE`'s default Term child `QB-DB` reads non-editable with a blank method, and that
      bundle was stamped [Measured: 2026-11-29, 264, second fresh scratch]. So a non-editable blank row sits on a stamped
-     bundle, but on a Term child beside an editable One-Time row; every non-editable One-Time child measured was
-     Proportional, so for a One-Time child whether the scale method or the fixed quantity decides was not separable. That an Evergreen child behaves like a One-Time child,
+     bundle, but on a Term child beside an editable One-Time row. Every One-Time child measured non-editable alone or
+     beside only Term children was Proportional; the first org's non-editable Constant One-Time child sat beside a
+     Proportional sibling, so for a One-Time child whether the scale method or the fixed quantity decides was not
+     separable. That an Evergreen child behaves like a One-Time child,
      and that a non-term root alone leaves a bundle unstamped, are inferred [inferred]. [Open: build a One-Time root
      and an Evergreen root with editable children, a Term root with only an editable One-Time child, and Term roots
      with only a non-editable and only an editable Evergreen child, and read the ramp identifiers; build component
