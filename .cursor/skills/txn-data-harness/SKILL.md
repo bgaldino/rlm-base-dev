@@ -310,7 +310,7 @@ billing-ready account for the target dataset.
 Use `lifecycle.place_sales_transaction(..., bundle_links=lifecycle.resolve_bundle_links(client, lines))`
 with the root as `lines[0]` and each chosen child after it. It sends one Place call
 with a line per root and child, one `QuoteLineRelationship` per pair, pricing
-`System` and configuration `Skip` (`Force` needs catalogued products). Placed live
+`System` and configuration `Skip`. Placed live
 on 264 with non-default children of `QB-BDL-STND` (not included in the bundle
 price) and of `QB-BDL-R750` (included in the bundle price): each quote held exactly
 the chosen lines and their relationships. It chooses child products only, not

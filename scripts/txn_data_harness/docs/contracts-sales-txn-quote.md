@@ -146,7 +146,7 @@ one line per root and per child plus one `QuoteLineRelationship` per pair, with
 `resolve_bundle_links(client, lines)` reads the root's `ProductRelatedComponent`
 rows (`lines[0]` is the root, every later line a child);
 `place_sales_transaction(..., bundle_links=links)` adds the relationships and the
-Skip preference. `Force` configuration needs the products in a catalog.
+Skip preference.
 
 | Relationship field | Value |
 |--------------------|-------|

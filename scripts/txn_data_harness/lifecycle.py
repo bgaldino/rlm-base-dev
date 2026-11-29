@@ -200,8 +200,7 @@ def place_sales_transaction(
 
     ``bundle_links`` places a bundle with a saved composition in the same call:
     one ``QuoteLineRelationship`` per parent-child pair, with configuration
-    ``Skip`` so the configurator neither adds nor removes components (``Force``
-    needs the products in a catalog). Build the links with
+    ``Skip`` so the configurator neither adds nor removes components. Build the links with
     :func:`resolve_bundle_links`.
 
     Each :class:`LineItem` becomes a QuoteLineItem in the place graph, so a
