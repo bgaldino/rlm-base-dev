@@ -239,16 +239,16 @@ Extract rating and rates data from an org into CSV files
 14. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
 15. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-16. **flow** `prepare_billing_portal`
 17. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
 18. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
 19. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+20. **flow** `prepare_billing_portal`
 
 ---
 
 ### `prepare_billing_portal`
 
-Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, patches the network email placeholder, deploys unpackaged/post_billing_portal, and reverts the placeholder before publishing.
+Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, patches the network email placeholder, deploys unpackaged/post_billing_portal, and reverts the placeholder before publishing. When billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax, sample_data, not refresh), it then creates a sample portal user and assigns it the Billing Experience Cloud User license and permission set.
 
 **Steps:**
 
@@ -263,6 +263,13 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `placeholder_email`: `billing-portal-sender@example.com`
 5. **task** `publish_community`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal`
    - `name`: `Billing Portal`
+6. **task** `create_billing_portal_sample_user`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+7. **task** `assign_permission_set_licenses`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+   - `api_names`: `['BillingAdvancedExpCloudUserPsl']`
+   - `user_alias`: `billport`
+8. **task** `assign_permission_sets`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+   - `api_names`: `['BillingExperienceCloudUser']`
+   - `user_alias`: `billport`
 
 ---
 

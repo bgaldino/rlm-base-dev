@@ -2133,6 +2133,19 @@ tasks:
       url_path_prefix: "billing"
       skip_existing: true
 
+  create_billing_portal_sample_user:
+    group: Revenue Lifecycle Management
+    description: >
+      Create one sample Self-Service Billing Portal user: a Customer Community Plus user (alias
+      billport) for the bill-to contact of Sample Standalone Policyholder's default billing account,
+      which seed_billing_arrangement_sample creates. Gives the account owner the CEO role when it has
+      none (a Customer Community Plus user needs one). Idempotent: skips when the contact already has
+      a user. prepare_billing_portal then assigns the BillingAdvancedExpCloudUserPsl license and the
+      BillingExperienceCloudUser permission set to it.
+    class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
+    options:
+      path: scripts/apex/createBillingPortalSampleUser.apex
+
   deploy_post_billing_portal:
     group: Revenue Lifecycle Management
     description: Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal.
@@ -4325,8 +4338,8 @@ flows:
       15:
         task: apply_context_billing_order
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
-      16:
-        flow: prepare_billing_portal
+      # There is no step 16: prepare_billing_portal moved to step 20, after the sample accounts
+      # (step 19) its sample portal user needs (todo 256). Steps 17-19 keep the numbers docs cite.
       17:
         # After every billing setting is deployed (step 1 turns on dispute management), so the
         # RLM_RCB aggregate includes the fields those settings add (todo 292).
@@ -4341,6 +4354,8 @@ flows:
         # qb-tax and qb-billing records and the QB-API-FLEX product; creates no invoice.
         task: seed_billing_arrangement_sample
         when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
+      20:
+        flow: prepare_billing_portal
 
   prepare_prm:
     group: Revenue Lifecycle Management
@@ -4446,7 +4461,11 @@ flows:
       Every step is gated on both billing and billing_portal, so with billing false this
       flow is a no-op. When billing and billing_portal are both true, creates the community;
       when billing_portal_deploy is also true, patches the network email placeholder, deploys
-      unpackaged/post_billing_portal, and reverts the placeholder before publishing.
+      unpackaged/post_billing_portal, and reverts the placeholder before publishing. When
+      billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax,
+      sample_data, not refresh), it then
+      creates a sample portal user and assigns it the Billing Experience Cloud User license
+      and permission set.
     steps:
       1:
         task: create_billing_portal
@@ -4472,6 +4491,28 @@ flows:
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal
         options:
           name: "Billing Portal"
+      6:
+        # Sample portal user on the account seed_billing_arrangement_sample creates, so the
+        # gate matches that seed's. It also needs billing_portal_deploy: the bundle makes the
+        # Customer Community Plus User profile a site member and allows standard external
+        # profiles for user creation (todo 256).
+        task: create_billing_portal_sample_user
+        when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
+      7:
+        # The license comes before the permission set it licenses.
+        task: assign_permission_set_licenses
+        when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
+        options:
+          api_names:
+            - BillingAdvancedExpCloudUserPsl
+          user_alias: billport
+      8:
+        task: assign_permission_sets
+        when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
+        options:
+          api_names:
+            - BillingExperienceCloudUser
+          user_alias: billport
 
   prepare_tax:
     group: Revenue Lifecycle Management

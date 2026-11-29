@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**273 tasks** across **9 groups**.
+**274 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*182 task(s)*
+*183 task(s)*
 
 ### `activate_agents`
 
@@ -1358,6 +1358,18 @@
 - `template`: `Self-Service Billing Portal`
 - `url_path_prefix`: `billing`
 - `skip_existing`: `True`
+
+---
+
+### `create_billing_portal_sample_user`
+
+**Description:** Create one sample Self-Service Billing Portal user: a Customer Community Plus user (alias billport) for the bill-to contact of Sample Standalone Policyholder's default billing account, which seed_billing_arrangement_sample creates. Gives the account owner the CEO role when it has none (a Customer Community Plus user needs one). Idempotent: skips when the contact already has a user. prepare_billing_portal then assigns the BillingAdvancedExpCloudUserPsl license and the BillingExperienceCloudUser permission set to it.
+
+**Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/createBillingPortalSampleUser.apex`
 
 ---
 

@@ -16,9 +16,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `agents` | `True` | 10 flow step(s) |
 | `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 9 flow step(s) |
-| `billing` | `True` | 26 flow step(s) |
-| `billing_portal` | `False` | 5 flow step(s) |
-| `billing_portal_deploy` | `True` | 3 flow step(s) |
+| `billing` | `True` | 29 flow step(s) |
+| `billing_portal` | `False` | 8 flow step(s) |
+| `billing_portal_deploy` | `True` | 6 flow step(s) |
 | `billing_ui` | `True` | 4 flow step(s) |
 | `breconfig` | `False` | 2 flow step(s) |
 | `calmdelete` | `True` | 1 flow step(s) |
@@ -46,15 +46,15 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 14 flow step(s) |
-| `qb` | `True` | 41 flow step(s) |
+| `qb` | `True` | 44 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 28 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 13 flow step(s) |
-| `refresh` | `False` | 13 flow step(s) |
-| `sample_data` | `True` | 2 flow step(s) |
-| `tax` | `True` | 12 flow step(s) |
+| `refresh` | `False` | 16 flow step(s) |
+| `sample_data` | `True` | 5 flow step(s) |
+| `tax` | `True` | 15 flow step(s) |
 | `trial` | `False` | — |
 | `tso` | `False` | 19 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
@@ -118,6 +118,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 5 → `publish_community`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_idempotency_tests` step 12 → `test_qb_billing_idempotency`
 - `run_q3_idempotency_tests` step 8 → `test_q3_billing_idempotency`
@@ -129,12 +132,18 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 5 → `publish_community`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 
 ### `billing_portal_deploy` (default: `True`)
 
 - `prepare_billing_portal` step 2 → `patch_network_email_for_deploy`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 
 ### `billing_ui` (default: `True`)
 
@@ -389,6 +398,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
 - `prepare_prm` step 8 → `insert_quantumbit_prm_data`
 - `prepare_prm_pricing` step 4 → `insert_quantumbit_prm_pricing_data`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
@@ -478,6 +490,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 4 → `create_sequence_policies`
 - `prepare_billing` step 18 → `create_invoice_schedulers`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
@@ -491,6 +506,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_scratch` step 1 → `insert_scratch_data`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 
 ### `tax` (default: `True`)
 
@@ -498,6 +516,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 3 → `insert_q3_billing_data`
 - `prepare_billing` step 4 → `create_sequence_policies`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 - `prepare_tax` step 1 → `create_tax_engine`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`

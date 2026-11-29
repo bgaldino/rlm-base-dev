@@ -413,6 +413,8 @@ The following table shows the sequence of all permission-related steps across th
 | 7.15 | `prepare_quantumbit` > `assign_permission_sets` | `DRO_Integrations` | `quantumbit` + `dro` |
 | 10.10 | `prepare_docgen` > `assign_permission_sets` | `RLM_DocGen` | `docgen` |
 | 13.14 | `prepare_billing` > `assign_permission_sets` | `RLM_BillingUI`, `RLM_BillingUIAssetAttributes`, `RLM_CollectionsDashboard` | `billing_ui` |
+| 13.20.7 | `prepare_billing` > `prepare_billing_portal` > `assign_permission_set_licenses` | `BillingAdvancedExpCloudUserPsl`, to the sample portal user (alias `billport`), not the running user | `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
+| 13.20.8 | `prepare_billing` > `prepare_billing_portal` > `assign_permission_sets` | `BillingExperienceCloudUser`, to the sample portal user (alias `billport`), not the running user | `billing_portal` + `billing_portal_deploy` + `qb` + `tax` + `sample_data`, not `refresh` |
 | 14.5 | `prepare_collections` > `assign_permission_sets` | `RLM_CollectionsUI` | `collections` |
 | 20.1 | `prepare_tso` > `assign_permission_set_groups` | Copilot + Catalog PSGs (4) | `tso` |
 | 20.4 | `prepare_tso` > `assign_permission_sets` | TSO permission sets (11) | `tso` |
