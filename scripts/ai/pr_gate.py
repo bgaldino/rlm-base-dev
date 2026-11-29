@@ -405,6 +405,27 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="do_not_rules",
+        cmd=["python", "scripts/ai/check_do_not_rules.py"],
+        # AGENTS.md's DO NOT items 2-7, checked as states of the tree (todo 532): no force-app
+        # profile layout or app grants, no force-app actionOverrides, no unapproved Insert +
+        # deleteOldData, no access token as a target org, no EmailTemplatePage template, no real
+        # network email. Item 5 reads every .py and .sh file, so like private_refs it always runs
+        # (under a second).
+        triggers=["scripts/ai/check_do_not_rules.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
+        name="post_ux_generated",
+        cmd=["python", "scripts/ai/check_do_not_rules.py", "--post-ux"],
+        # AGENTS.md DO NOT item 1 (todo 532): unpackaged/post_ux/ must equal a fresh assembly of
+        # templates/ by scripts/ux/ux_tool.py, which reads cumulusci.yml's flag defaults (PyYAML).
+        # Selected by everything that assembly reads or that it is compared against.
+        triggers=["scripts/ai/check_do_not_rules.py", "templates/", "unpackaged/post_ux/",
+                  "scripts/ux/", "cumulusci.yml"],
+        deps=["PyYAML"], gating=True,
+    ),
+    dict(
         name="skill_staleness",
         cmd=["python", "scripts/ai/check_skill_staleness.py"],
         # Stale release pins, links into an older docs/salesforce/<n>/ snapshot that the active

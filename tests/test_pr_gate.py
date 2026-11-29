@@ -286,21 +286,22 @@ for _probe in ("force-app/main/default/namedCredentials/X.namedCredential-meta.x
           "yaml_offline_suites" in selected_names([_probe]), selected_names([_probe]))
 # Local Markdown links can target any repository file, a numbered branch or a private-tree
 # citation can appear in any tracked text file, and a file force-added anywhere .dockerignore
-# excludes drops out of a local image. The five cheap whole-repo checks (navigation baseline,
-# release_refs, dockerignore, private_refs, api_version_pins) therefore run for every non-empty change, while
-# unrelated expensive checks stay skipped.
+# excludes drops out of a local image, and an AGENTS.md DO NOT item (an access token as a target
+# org) can be broken in any .py or .sh file. The six cheap whole-repo checks (navigation baseline,
+# release_refs, dockerignore, private_refs, api_version_pins, do_not_rules) therefore run for every
+# non-empty change, while unrelated expensive checks stay skipped.
 # docker/compose.yaml used to be that path; it forwards RLM_AWS_ACCOUNT_ID now, which
 # yaml_offline_suites asserts (todo 481), so a file nothing reads stands in for it.
 sel = selected_names(["docker/motd.sh"])
-check("an otherwise unrelated path selects only the five whole-repo baselines",
+check("an otherwise unrelated path selects only the six whole-repo baselines",
       sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs",
-              "api_version_pins"}, sel)
+              "api_version_pins", "do_not_rules"}, sel)
 # docker/Dockerfile used to be that unrelated path; it names the Node major line now, so it selects
 # the one cheap check that compares it with .nvmrc — and still nothing expensive.
 sel = selected_names(["docker/Dockerfile"])
 check("a Dockerfile change selects the Node-line check and nothing expensive",
       sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs",
-              "api_version_pins", "node_line"}, sel)
+              "api_version_pins", "do_not_rules", "node_line"}, sel)
 # A trigger list mirroring .dockerignore once let a force-added file under an excluded path skip
 # the suite that checks every tracked file still reaches the image (PR review, todo 357).
 for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
@@ -413,7 +414,7 @@ CMD_WORDS = {"python", "-m", "pytest", "-q", "check", "--check"}
 # Words admitted only for the one check that declares them, not for CHECKS at large — the
 # scoping the global CMD_WORDS set cannot express.
 PER_CHECK_EXTRA_WORDS = {"plan_readme_consistency": {"--strict"}, "data_plan_audit": {"audit"},
-                         "doc_snapshot_footers": {"--active"}}
+                         "doc_snapshot_footers": {"--active"}, "post_ux_generated": {"--post-ux"}}
 bad_words = sorted({w for c in pr_gate.CHECKS for w in (c["cmd"] or ())
                     if w not in CMD_WORDS
                     and w not in PER_CHECK_EXTRA_WORDS.get(c["name"], set())
@@ -6236,6 +6237,149 @@ check("an empty change set is a clean pass, not an error", code == 0, out[-300:]
 code, out = run_gate("--changed-files-from", "/no/such/file")
 check("an unreadable change list is a tool error (exit 2)", code == 2, code)
 
+print("\nAGENTS.md DO NOT items (check_do_not_rules.py, todo 532)")
+# Each item gets a seeded violation, which must fail with the item's AGENTS.md text and the file
+# (and line), and the legitimate shape of the same file, which must pass. Throwaway trees only.
+import json as _json  # noqa: E402
+import check_do_not_rules as dnr  # noqa: E402
+
+
+def write_tree(root, files):
+    for rel, text in files.items():
+        path = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+
+def dnr_findings(files):
+    """Items 2-7 over a throwaway tree holding `files` ({path: text})."""
+    with tempfile.TemporaryDirectory() as root:
+        write_tree(root, files)
+        return dnr.tree_findings(root, list(files))
+
+
+def fails_with(item, where, out):
+    """Exactly one finding, at `where`, quoting item `item`'s AGENTS.md text."""
+    return (len(out) == 1 and out[0].startswith(where + ":")
+            and f"AGENTS.md DO NOT item {item}: {dnr.RULES[item]}" in out[0])
+
+
+_PROFILE = "force-app/main/default/profiles/Admin.profile-meta.xml"
+for _tag in ("layoutAssignments", "applicationVisibilities"):
+    _xml = f"<Profile>\n  <classAccesses/>\n  <{_tag}>\n  </{_tag}>\n</Profile>\n"
+    check(f"item 2: <{_tag}> in a force-app profile fails, with the item's text and line",
+          fails_with(2, f"{_PROFILE}:3", dnr_findings({_PROFILE: _xml})), dnr_findings({_PROFILE: _xml}))
+    check(f"item 2: the same <{_tag}> in templates/profiles/ passes",
+          dnr_findings({"templates/profiles/base/Admin.profile-meta.xml": _xml}) == [])
+check("item 2: a force-app profile with only classAccesses passes",
+      dnr_findings({_PROFILE: "<Profile>\n  <classAccesses/>\n</Profile>\n"}) == [])
+
+_OBJECT = "force-app/main/default/objects/Quote/Quote.object-meta.xml"
+_overrides = "<CustomObject>\n  <actionOverrides>\n  </actionOverrides>\n</CustomObject>\n"
+check("item 3: actionOverrides in a force-app object file fails",
+      fails_with(3, f"{_OBJECT}:2", dnr_findings({_OBJECT: _overrides})), dnr_findings({_OBJECT: _overrides}))
+check("item 3: the same object file under templates/objects/ passes",
+      dnr_findings({"templates/objects/Quote/Quote.object-meta.xml": _overrides}) == [])
+
+
+def export_json(operation, delete_old):
+    obj = {"query": "SELECT Id, Name FROM Product2", "operation": operation,
+           "externalId": "Name"}
+    if delete_old is not None:
+        obj["deleteOldData"] = delete_old
+    return _json.dumps({"objectSets": [{"objects": [obj]}]})
+
+
+_PLAN = "datasets/sfdmu/qb/en-US/qb-x/export.json"
+check("item 4: an object with Insert and deleteOldData: true fails, naming the plan and object",
+      fails_with(4, f"{_PLAN} (Product2)", dnr_findings({_PLAN: export_json("Insert", True)})),
+      dnr_findings({_PLAN: export_json("Insert", True)}))
+check("item 4: and the failure says how to record an explicit approval",
+      "APPROVED_INSERT_DELETE" in "".join(dnr_findings({_PLAN: export_json("Insert", True)})))
+check("item 4: Upsert with deleteOldData, Insert without it, and Upsert alone all pass",
+      dnr_findings({_PLAN: export_json("Upsert", True)}) == []
+      and dnr_findings({_PLAN: export_json("Insert", None)}) == []
+      and dnr_findings({_PLAN: export_json("Upsert", None)}) == [])
+_approved_plan, _approved_object = sorted(dnr.APPROVED_INSERT_DELETE)[0]
+check("item 4: an approved (plan, object) pair passes",
+      dnr_findings({_approved_plan: export_json("Insert", True).replace("Product2", _approved_object)})
+      == [])
+
+_TASK = "tasks/rlm_x.py"
+_token_line = 'cmd = ["sf", "data", "query", "--target-org", self.org_config.access_token]\n'
+check("item 5: a target org given an access token fails, with the line",
+      fails_with(5, f"{_TASK}:2", dnr_findings({_TASK: "import os\n" + _token_line})),
+      dnr_findings({_TASK: "import os\n" + _token_line}))
+check("item 5: the shell spelling fails too",
+      fails_with(5, "scripts/x.sh:1", dnr_findings({"scripts/x.sh": 'sf org display --target-org "$SF_ACCESS_TOKEN"\n'})))
+check("item 5: the username as the target org, a comment naming both, and tests/ all pass",
+      dnr_findings({_TASK: 'cmd = ["sf", "--target-org", self.org_config.username]\n'
+                           "    # never pass the access_token as --target-org\n",
+                    "tests/test_x.py": _token_line}) == [])
+
+_PAGE = "templates/flexipages/standalone/approvals/RLM_Template.flexipage-meta.xml"
+check("item 6: an EmailTemplatePage flexipage under templates/flexipages/ fails",
+      fails_with(6, f"{_PAGE}:2", dnr_findings({_PAGE: "<FlexiPage>\n  <type>EmailTemplatePage</type>\n</FlexiPage>\n"})))
+check("item 6: a record page there, and an EmailTemplatePage outside templates/, pass",
+      dnr_findings({_PAGE: "<FlexiPage>\n  <type>RecordPage</type>\n</FlexiPage>\n",
+                    "unpackaged/post_approvals/flexipages/RLM_Template.flexipage-meta.xml":
+                        "<FlexiPage>\n  <type>EmailTemplatePage</type>\n</FlexiPage>\n"}) == [])
+
+_NETWORK = "unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml"
+check("item 7: a real email in rlm.network-meta.xml fails, naming the address",
+      fails_with(7, f"{_NETWORK}:2", dnr_findings(
+          {_NETWORK: "<Network>\n  <emailSenderAddress>jane.doe@company.io</emailSenderAddress>\n</Network>\n"}))
+      and "jane.doe@company.io" in "".join(dnr_findings(
+          {_NETWORK: "<Network>\n  <emailSenderAddress>jane.doe@company.io</emailSenderAddress>\n</Network>\n"})))
+check("item 7: the placeholder passes",
+      dnr_findings({_NETWORK: f"<Network>\n  <emailSenderAddress>{dnr.NETWORK_PLACEHOLDER}"
+                              "</emailSenderAddress>\n</Network>\n"}) == [])
+
+
+def post_ux(committed, fresh):
+    """Item 1 for a committed post_ux tree and a fresh assembly ({path under post_ux: text})."""
+    with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as out:
+        write_tree(root, {f"{dnr.POST_UX}/{k}": v for k, v in committed.items()})
+        write_tree(out, fresh)
+        return dnr.post_ux_findings(root, [f"{dnr.POST_UX}/{k}" for k in committed], out)
+
+
+_page = "flexipages/RLM_Account_Record_Page.flexipage-meta.xml"
+_assembled = {_page: "<FlexiPage/>\n",
+              "assembly_manifest.json": '{"assembled_at": "2026-11-29T00:00:00Z", "assembled": []}'}
+_committed = dict(_assembled, **{"assembly_manifest.json":
+                                 '{"assembled_at": "2026-11-01T00:00:00Z", "assembled": []}',
+                                 "drift_report.json": "{}"})
+check("item 1: post_ux equal to a fresh assembly passes; the manifest timestamp and the "
+      "gitignored drift files do not count", post_ux(_committed, _assembled) == [],
+      post_ux(_committed, _assembled))
+check("item 1: a hand edit to a post_ux file fails, naming it and the item's text",
+      fails_with(1, f"{dnr.POST_UX}/{_page}", post_ux(dict(_committed, **{_page: "<FlexiPage>x</FlexiPage>\n"}),
+                                                     _assembled)))
+check("item 1: a post_ux file the assembler does not produce fails",
+      fails_with(1, f"{dnr.POST_UX}/layouts/X.layout-meta.xml",
+                 post_ux(dict(_committed, **{"layouts/X.layout-meta.xml": "<Layout/>\n"}), _assembled)))
+check("item 1: a file the assembler produces but post_ux lacks fails",
+      fails_with(1, f"{dnr.POST_UX}/{_page}",
+                 post_ux({k: v for k, v in _committed.items() if k != _page}, _assembled)))
+check("item 1: a manifest that differs in more than its timestamp fails",
+      fails_with(1, f"{dnr.POST_UX}/assembly_manifest.json",
+                 post_ux(dict(_committed, **{"assembly_manifest.json":
+                                             '{"assembled_at": "x", "assembled": [1]}'}), _assembled)))
+_usage = io.StringIO()
+with redirect_stdout(_usage):
+    _usage_code = dnr.main(["--bogus"])
+check("check_do_not_rules.py refuses an unknown argument as a tool error (exit 2), so the "
+      "--post-ux word PER_CHECK_EXTRA_WORDS admits cannot be misspelled into the other mode",
+      _usage_code == 2, _usage_code)
+check("do_not_rules runs on every change, and post_ux_generated on a template or a post_ux edit "
+      "but not on a docs-only one",
+      "do_not_rules" in selected_names(["docker/motd.sh"])
+      and {"post_ux_generated"} <= selected_names(["templates/flexipages/x.xml"])
+      and {"post_ux_generated"} <= selected_names(["unpackaged/post_ux/flexipages/x.xml"])
+      and "post_ux_generated" not in selected_names(["docs/guides/x.md"]))
+
 print("\n" + "=" * 100)
 if FAILED:
     print(f"{len(FAILED)} FAILED: {', '.join(FAILED)}")
@@ -6263,7 +6407,7 @@ if FAILED:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 895
+EXPECTED = 926
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "
@@ -6282,7 +6426,7 @@ _NUM_WORDS = {13: "thirteen", 14: "fourteen", 15: "fifteen", 16: "sixteen", 17: 
               27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine", 30: "thirty",
               31: "thirty-one", 32: "thirty-two", 33: "thirty-three",
               34: "thirty-four", 35: "thirty-five", 36: "thirty-six", 37: "thirty-seven", 38: "thirty-eight", 39: "thirty-nine",
-              40: "forty", 41: "forty-one"}
+              40: "forty", 41: "forty-one", 42: "forty-two"}
 _actual = len(pr_gate.CHECKS)
 # A word boundary that also rejects a trailing hyphen, so the pattern for a smaller number word
 # does not match inside a hyphenated compound of a larger one: "two of the twenty" must NOT
