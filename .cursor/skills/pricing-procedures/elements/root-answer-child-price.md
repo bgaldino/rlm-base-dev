@@ -157,10 +157,14 @@ it has no Help article and was never exercised
   [Measured: 2026-11-29, 264, fresh scratch, one org]
   ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables).
 - How the root answer reaches the header: nothing in the 264 snapshot documents a copy, and the line attribute
-  object can't carry an Apex trigger. `QuoteLineItemAttribute` is not triggerable (describe) [Measured: 2026-11-29, 264, fresh
-  scratch, one org], so no Apex trigger can be placed on the attribute object itself. A record-triggered flow on it
-  was not tried; it is expected to be unavailable for the same reason [inferred]. [Open: whether Flow Builder offers
-  `QuoteLineItemAttribute` as a record-triggered flow object] A synchronous copy built as an after-save
+  object allows no Apex trigger
+  ([`../../constraint-models/computed-attribute-and-setup.md`](../../constraint-models/computed-attribute-and-setup.md)
+  item 4; [`../../constraint-models/configurator-behavior.md`](../../constraint-models/configurator-behavior.md) →
+  Triggers and derived values). A record-triggered flow on it was not tried; it is expected to be unavailable for
+  the same reason [inferred]. The flow half of the "trigger or record-triggered flow" statement in
+  [`../../document-generation/quote-line-attributes-and-rep-access.md`](../../document-generation/quote-line-attributes-and-rep-access.md)
+  rests on the same describe result. [Open: whether Flow Builder offers `QuoteLineItemAttribute` as a
+  record-triggered flow object] A synchronous copy built as an after-save
   trigger on `QuoteLineItem` read the root's answer and wrote it to the header field, which route 2 was keyed on.
   All through Place, on saved quotes [Measured: 2026-11-29, 264, fresh scratch, one org; route 2 only]:
   - A Place POST (`pricingPref` System, configuration Force, rules on) that created the bundle with the answer
@@ -174,11 +178,13 @@ it has no Help article and was never exercised
   `QuoteLineItem` runs before the configurator writes the attribute rows, so it copies the previous save's value,
   while a record-triggered flow on `QuoteLineItem` on the asynchronous after-commit path copies the current value
   ([`../../constraint-models/computed-attribute-and-setup.md`](../../constraint-models/computed-attribute-and-setup.md)
-  → *CML cannot write a custom context tag*, with its recursion guard). Two ways to get the answer onto the header:
-  have the rep enter the header value, or copy it with that async after-commit flow. With the synchronous trigger
-  above, the child took the uplift only after two Force reprices following the answer.
-  [Open: whether an async after-commit copy plus one Force reprice gives the uplift] Route 3 reads the same header
-  tag, so the same lag is expected [inferred].
+  → *CML cannot write a custom context tag*). Two ways to get the answer onto the header: have the rep enter the
+  header value, or copy it with an async after-commit `QuoteLineItem` flow. The second is untested for a header
+  target: the measured flow wrote a field on the triggering line, and its recursion guard assumes that same record
+  [inferred]. With the synchronous trigger above, the child took the uplift only after two Force reprices following
+  the answer. [Open: build an async after-commit QuoteLineItem flow that writes the header; read the header after
+  one save, then check whether one Force reprice gives the uplift] Route 3 reads the same header tag, so the same lag
+  is expected [inferred].
 - An uplift through a Price Adjustment Matrix: a row of type Percentage with value -5 was accepted and applied as
   x 1.05, the same convention as Attribute-Based Price [Measured: 2026-11-29, 264, fresh scratch]. An Override row
   set the net unit price to the row's value (Override 27,000 on a list of 30,000 priced 27,000, headless and on a

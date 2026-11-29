@@ -476,8 +476,8 @@ exactly one row unless Output Resolution is on
   On a saved line, criteria 3 and 4 likely exclude a One Time line already, because it carries no term
   [inferred]. On the headless line, which carried the term, the unguarded overlay (one clone per org) priced it at list with no error
   [Measured: 2026-11-29, 264, fresh scratch, two orgs]. No measured case needed criterion 11. Keep it before criterion 2 as a cheap precaution: the Configuration
-  section traces an interpreted filter path (missing-values error) and a compiled one (silent drop), and which one
-  the main filter takes is undetermined [inferred].
+  section traces an interpreted filter path (missing-values error) and a compiled one (silent drop) [Platform
+  behaviour, traced; see [Configuration](#configuration)].
   [Open: through the unguarded clone, price a headless One Time line whose only deciding criterion is 2, and read the waterfall or debug output for which filter path ran]
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the

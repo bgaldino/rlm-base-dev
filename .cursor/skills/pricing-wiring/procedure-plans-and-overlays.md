@@ -94,13 +94,13 @@ attribute, or an Order mapping rule with no `sObjectField` (shipped Order rules 
 - A malformed filter returns the rule engine's real message instead, so the generic text points to
   hydration.
 
-Rule: a procedure that prices Orders must not read a declared tag that has a Quote-lens attribute row and no
+Rule: a procedure that prices Orders must not read a declared tag whose attribute has a Quote-lens row and no
 Order-lens row. On another org that combination failed Order pricing with the generic "couldn't fetch the data"
-message, a field-less Order-lens row for the tag cleared it although it leaves the tag empty, and a declared tag
-with no row on either lens passed [Measured: 2026-11-12, 264, scratch, one org]
+message, a field-less Order-lens row for the tag's attribute cleared it although it leaves the tag empty, and a declared
+tag whose attribute had no row on either lens passed [Measured: 2026-11-12, 264, scratch, one org]
 ([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → the Order lens;
 [`../rlm-business-apis/backdated-asset-lifecycle.md`](../rlm-business-apis/backdated-asset-lifecycle.md)). Check a
-tag's rows on both lenses before filtering on it. A custom header field mapped on both
+tag's attribute rows on both lenses before filtering on it. A custom header field mapped on both
 the Quote and Order mappings was read on Orders (`commitment-term-discount.md`, header gate). `SubscriptionTermUnit` is mapped on `QuoteEntitiesMapping` but not on `OrderEntitiesMapping`, and
 `OrderItem` has no such field. `SubscriptionTerm`, `PricingTermUnit`, `SellingModelType` and `PricingSource` are
 mapped on both [Measured: 2026-11-29, 264, fresh scratch, one org; mappings by SOQL on `ContextAttributeMapping`,
@@ -115,8 +115,9 @@ default procedure named in Revenue Settings, not through an Order plan, and not 
   line through that group (a new quote by Place, `pricingPref` System).
 - A group filtering `ItemSubscriptionTerm IsNotNull` priced the Order through the group.
 
-On a new Order priced through Revenue Settings, the unit criterion is the one that fails. Its tag has a Quote-lens
-row and no Order-lens row, the case the rule above describes; that this is the mechanism here was not bisected
+On a new Order priced through Revenue Settings, the unit criterion is the one that fails. Its tag, `ItemSubscriptionTermUnit`,
+reads attribute `SubscriptionTermUnit`, which has a Quote-lens row and no Order-lens row, the case the rule above
+describes; that this is the mechanism here was not bisected
 [inferred]. The same result on an active Order plan is expected but was not run
 [inferred]. [Open: price an Order through an active Order plan with ItemSubscriptionTerm alone]
 
