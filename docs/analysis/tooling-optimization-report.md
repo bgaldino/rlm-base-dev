@@ -8,7 +8,7 @@
 
 - Overall status: **PASS**
 - Required files: **6/6** present
-- Skills inventoried: **230** Markdown files under `.cursor/skills/`
+- Skills inventoried: **251** Markdown files under `.cursor/skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
 - AGENTS.md skill references: **7** checked, **0** missing
 - Generated CCI references: **3/3** present
@@ -52,9 +52,13 @@
 - `.cursor/skills/billing-operations/verification.md`
 - `.cursor/skills/billing-setup/SKILL.md`
 - `.cursor/skills/billing-setup/measured-264.md`
+- `.cursor/skills/billing-setup/milestone-billing.md`
+- `.cursor/skills/billing-setup/order-to-billing-flow-entry-conditions.md`
+- `.cursor/skills/billing-setup/payment-terms.md`
 - `.cursor/skills/billing-setup/shipped-billing.md`
 - `.cursor/skills/build-harness/SKILL.md`
 - `.cursor/skills/cci-orchestration/SKILL.md`
+- `.cursor/skills/cci-orchestration/common-workflows.md`
 - `.cursor/skills/cci-orchestration/custom-task-authoring.md`
 - `.cursor/skills/cci-orchestration/feature-flags.md`
 - `.cursor/skills/cci-orchestration/flows-reference.md`
@@ -69,6 +73,7 @@
 - `.cursor/skills/collections/troubleshooting.md`
 - `.cursor/skills/collections/verification.md`
 - `.cursor/skills/constraint-models/SKILL.md`
+- `.cursor/skills/constraint-models/cml-examples.md`
 - `.cursor/skills/constraint-models/computed-attribute-and-setup.md`
 - `.cursor/skills/constraint-models/configurator-behavior.md`
 - `.cursor/skills/constraint-models/import-and-deploy.md`
@@ -85,6 +90,7 @@
 - `.cursor/skills/decision-tables/discovery.md`
 - `.cursor/skills/decision-tables/examples-and-platform-facts.md`
 - `.cursor/skills/decision-tables/lifecycle-and-refresh.md`
+- `.cursor/skills/decision-tables/qualification-table-refresh.md`
 - `.cursor/skills/decision-tables/refresh-permissions.md`
 - `.cursor/skills/df-workshop-setup/SKILL.md`
 - `.cursor/skills/doc-consistency/SKILL.md`
@@ -115,6 +121,7 @@
 - `.cursor/skills/implementation-planning/acceptance-chain.md`
 - `.cursor/skills/implementation-planning/build-order.md`
 - `.cursor/skills/implementation-planning/concept-map.md`
+- `.cursor/skills/implementation-planning/golden-tests.md`
 - `.cursor/skills/implementation-planning/knowledge-sources.md`
 - `.cursor/skills/implementation-planning/plan-template.md`
 - `.cursor/skills/implementation-planning/prediction-checks.md`
@@ -153,9 +160,11 @@
 - `.cursor/skills/pricing-procedures/elements/stop-pricing.md`
 - `.cursor/skills/pricing-procedures/elements/volume-and-tier-discount.md`
 - `.cursor/skills/pricing-procedures/operations-and-troubleshooting.md`
+- `.cursor/skills/pricing-procedures/pricing-preference-and-plan-cache.md`
 - `.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md`
 - `.cursor/skills/pricing-procedures/runtime-and-observability.md`
 - `.cursor/skills/pricing-setup/SKILL.md`
+- `.cursor/skills/pricing-setup/attribute-adjustment-bulk-load.md`
 - `.cursor/skills/pricing-setup/contract-pricing.md`
 - `.cursor/skills/pricing-setup/cost-books.md`
 - `.cursor/skills/pricing-setup/elevated-data-access.md`
@@ -183,6 +192,8 @@
 - `.cursor/skills/product-catalog-modeling/attributes-and-classifications.md`
 - `.cursor/skills/product-catalog-modeling/bundles-and-cardinality.md`
 - `.cursor/skills/product-catalog-modeling/catalogs-and-loading.md`
+- `.cursor/skills/product-catalog-modeling/commercial-patterns.md`
+- `.cursor/skills/product-catalog-modeling/discovery-and-clone.md`
 - `.cursor/skills/product-catalog-modeling/selling-models-and-lifecycle.md`
 - `.cursor/skills/product-catalog-modeling/verified-behavior.md`
 - `.cursor/skills/qb-demo-script/SKILL.md`
@@ -235,9 +246,13 @@
 - `.cursor/skills/schema-validation/SKILL.md`
 - `.cursor/skills/schema-validation/release-data-plan-audit.md`
 - `.cursor/skills/sfdmu-data-plans/SKILL.md`
+- `.cursor/skills/sfdmu-data-plans/csv-locations-and-remedies.md`
 - `.cursor/skills/sfdmu-data-plans/object-plan-mapping.md`
 - `.cursor/skills/sfdmu-data-plans/plan-dependency-graph.md`
+- `.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md`
+- `.cursor/skills/sfdmu-data-plans/self-lookup-and-multipass.md`
 - `.cursor/skills/skill-authoring/SKILL.md`
+- `.cursor/skills/skill-authoring/cursor-rules-and-consumption.md`
 - `.cursor/skills/todo-tracker/SKILL.md`
 - `.cursor/skills/toolchain/SKILL.md`
 - `.cursor/skills/toolchain/managed-workstations.md`
@@ -247,9 +262,15 @@
 - `.cursor/skills/transaction-line-editor/SKILL.md`
 - `.cursor/skills/transaction-line-editor/import-lines-and-refresh.md`
 - `.cursor/skills/transaction-line-editor/page-configuration.md`
+- `.cursor/skills/transaction-line-editor/quoting-agent.md`
 - `.cursor/skills/transaction-line-editor/runtime-behavior.md`
 - `.cursor/skills/troubleshooting/SKILL.md`
+- `.cursor/skills/troubleshooting/data-and-deploy-errors.md`
+- `.cursor/skills/troubleshooting/feature-and-transaction-errors.md`
 - `.cursor/skills/troubleshooting/large-deal-preprocess-reference.md`
+- `.cursor/skills/troubleshooting/permissions-and-context-errors.md`
+- `.cursor/skills/troubleshooting/pricing-and-rating-errors.md`
+- `.cursor/skills/troubleshooting/usage-and-billing-errors.md`
 - `.cursor/skills/txn-data-harness/SKILL.md`
 - `.cursor/skills/usage-consumption/SKILL.md`
 - `.cursor/skills/usage-consumption/building-usage-assets.md`
