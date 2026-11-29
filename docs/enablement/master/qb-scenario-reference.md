@@ -195,7 +195,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-pricing/CurrencyType.csv`
 
 **Per-LE Tax Treatments** also provisioned via `qb-tax`.
 
-Source: `datasets/sfdmu/qb/en-US/qb-billing/LegalEntity.csv` + `BillingTreatment.csv` + `qb-tax/LegalEntity.csv`
+Source: `datasets/sfdmu/qb/en-US/qb-tax/LegalEntity.csv` (qb-tax creates the legal entities) + `qb-billing/BillingTreatment.csv`. `qb-billing/LegalEntity.csv` holds only the names, which qb-billing reads Readonly.
 
 ---
 
