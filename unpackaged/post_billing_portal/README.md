@@ -89,8 +89,12 @@ Steps 6-8 create one sample customer so the portal can be shown right after a bu
   `@example.org` username and email) for the bill-to contact of the default billing account of
   `Sample Standalone Policyholder`. `seed_billing_arrangement_sample` creates that account earlier
   in `prepare_billing`; see `datasets/sfdmu/qb/en-US/qb-billing/README.md`.
-- A Customer Community Plus user needs the account owner to have a role. When the owner (the build
-  user) has none, the script gives it the `CEO` role that `force-app` deploys.
+- The account must be owned by the user running the build. If another user owns it, the script
+  stops with an error and changes nothing; reassign the account to the build user, or delete it so
+  `seed_billing_arrangement_sample` recreates it.
+- A Customer Community Plus user needs the account owner to have a role. When the running user has
+  none, the script gives it the `CEO` role that `force-app` deploys. It never changes another user's
+  role.
 - The license comes before the permission set: `BillingExperienceCloudUser` is licensed by
   `BillingAdvancedExpCloudUserPsl`.
 - Rerunning the flow creates nothing: the script skips a contact that already has a user, and the

@@ -2138,9 +2138,10 @@ tasks:
     description: >
       Create one sample Self-Service Billing Portal user: a Customer Community Plus user (alias
       billport) for the bill-to contact of Sample Standalone Policyholder's default billing account,
-      which seed_billing_arrangement_sample creates. Gives the account owner the CEO role when it has
-      none (a Customer Community Plus user needs one). Idempotent: skips when the contact already has
-      a user. prepare_billing_portal then assigns the BillingAdvancedExpCloudUserPsl license and the
+      which seed_billing_arrangement_sample creates. Stops without changing anything when another user
+      owns that account; otherwise gives the running user (the owner) the CEO role when it has none (a
+      Customer Community Plus user needs the owner to have one). Idempotent: skips when the contact
+      already has a user. prepare_billing_portal then assigns the BillingAdvancedExpCloudUserPsl license and the
       BillingExperienceCloudUser permission set to it.
     class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
     options:

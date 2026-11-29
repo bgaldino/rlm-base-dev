@@ -11,8 +11,10 @@
  * prepare_billing_portal (assign_permission_set_licenses and assign_permission_sets with
  * user_alias billport), which skip assignments that exist.
  *
- * A Customer Community Plus user needs the account owner to have a role. When the owner has
- * none, the script gives the owner the CEO role that force-app deploys.
+ * The account must be owned by the user running the build. Otherwise the script stops before it
+ * changes anything: it only ever touches the running user, never an owner found by account name.
+ * A Customer Community Plus user needs the account owner to have a role, so when the running user
+ * has none, the script gives it the CEO role that force-app deploys.
  */
 
 String accountName = 'Sample Standalone Policyholder';
@@ -38,16 +40,23 @@ if (!existing.isEmpty()) {
     return;
 }
 
-User owner = [SELECT Id, UserRoleId FROM User WHERE Id = :billingAccount.Account.OwnerId];
+// Only the running user's role is ever changed, so the account must be the running user's.
+if (billingAccount.Account.OwnerId != UserInfo.getUserId()) {
+    throw new System.AsyncException('The sample portal user needs ' + accountName + ' to be owned by the user '
+        + 'running the build, and it is owned by another user. Nothing was changed. Reassign the account to '
+        + 'the user running the build, or delete it so seed_billing_arrangement_sample recreates it.');
+}
+
+User owner = [SELECT Id, UserRoleId FROM User WHERE Id = :UserInfo.getUserId()];
 if (owner.UserRoleId == null) {
     List<UserRole> ceo = [SELECT Id FROM UserRole WHERE DeveloperName = 'CEO' LIMIT 1];
     if (ceo.isEmpty()) {
-        throw new System.AsyncException('The owner of ' + accountName + ' has no role and the CEO role is missing. '
+        throw new System.AsyncException('The user running the build has no role and the CEO role is missing. '
             + 'A Customer Community Plus user needs the account owner to have a role.');
     }
     owner.UserRoleId = ceo[0].Id;
     update owner;
-    System.debug('BILLING_PORTAL_USER gave the account owner the CEO role.');
+    System.debug('BILLING_PORTAL_USER gave the running user (the account owner) the CEO role.');
 }
 
 Contact contact = [SELECT Id, FirstName, LastName FROM Contact WHERE Id = :billingAccount.BillToContactId];
