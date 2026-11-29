@@ -69,15 +69,16 @@ object), but it is still **required** on create like every other source type.
 >   returns none, the version's `UploadStatus` stays empty, and after activation and refresh the lookup answers No
 >   Match. Setup's version page (Upload CSV → Done → Add Data) sends the version number: its Add Data posts the file
 >   with `versionNumber` and `deleteAllRows`/`replaceAllRows` false (read from the page's network calls).
-> - **The measurement.** Four tables, all created with `create_decision_table.py` and activated with
->   `activate_decision_table.py`, one row each. Rows posted with `?versionNumber=1` (by the API, or by Setup's Upload
+> - **The measurement.** Four tables, all created with `create_decision_table.py` (Filter Result By First Match)
+>   and activated with `activate_decision_table.py`, one row each. Rows posted with `?versionNumber=1` (by the API, or by Setup's Upload
 >   CSV and Add Data) answered Single Match; the row posted without it answered No Match. The uploader, which now
 >   sends the version, loaded a row that answered Single Match after `activate_decision_table.py`. A row posted with
 >   `?versionNumber=1` onto an already Active version answered No Match until `refresh_decision_table.py
 >   --version-number 1`, then Single Match. [Measured: 264 scratch org, 2026-11-30]
 > - **What this rules out.** The table definition and the toolkit's create and activate. The earlier differences
 >   between Setup-built and toolkit-built tables (`filterResultBy`, `fieldPath`, the table's `LastSyncDate`) do not
->   matter for the lookup; only the version's `UploadStatus` differed because of the cause above.
+>   matter for the lookup (First Match tables matched here, and an Output Order table built in Setup matched on
+>   2026-11-29); only the version's `UploadStatus` differed because of the cause above.
 > - **History.** Before the uploader sent the version, its rows answered No Match on 264 (lookup API, and a Price
 >   Adjustment Matrix step that returned no adjustments with no error), while a table built and filled in Setup
 >   matched and its Price Adjustment Matrix priced a bundle child on a saved quote [Measured: 2026-11-29, 264, fresh
