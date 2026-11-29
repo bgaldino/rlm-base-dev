@@ -416,11 +416,46 @@ python scripts/ai/check_skill_staleness.py FILE...    # these files only
 Output is `path:line: rule: message`; exit 0 clean, 1 findings, 2 tool error. Tests:
 `tests/test_check_skill_staleness.py`.
 
+### `check_do_not_rules.py`
+
+Fails on the items of AGENTS.md's **DO NOT — Safety Guards** list that a script can check
+(todo 532). Each is checked as a state of the tree, not a pattern in the diff: no base ref is
+needed, every gate mode runs it the same way, and a violation cannot sit in the tree because it
+arrived some other way. Each finding names the file, the line where there is one, and the item's
+AGENTS.md text.
+
+| Item | Check | pr_gate check |
+|---|---|---|
+| 1 post_ux | `unpackaged/post_ux/` equals a fresh `ux_tool.py assemble` of `templates/`, except the manifest's `assembled_at`. A hand edit fails, and so does a template change committed without its regenerated output. | `post_ux_generated` (needs PyYAML; selected by `templates/`, `unpackaged/post_ux/`, `scripts/ux/`, `cumulusci.yml`) |
+| 2 profiles | No `layoutAssignments` or `applicationVisibilities` in a `force-app/` profile. | `do_not_rules` (always runs) |
+| 3 objects | No `actionOverrides` in a `force-app/` object file. | `do_not_rules` |
+| 4 SFDMU | No object entry with `Insert` and `deleteOldData: true` unless its (plan, object) pair is in `APPROVED_INSERT_DELETE`. After the user approves one explicitly, add the pair there with the reason, so the approval is on the record. | `do_not_rules` |
+| 5 access token | No `.py` or `.sh` line (comments aside) naming an access token together with a target org. `tests/` is not scanned. | `do_not_rules` |
+| 6 flexipages | No `<type>EmailTemplatePage</type>` under `templates/flexipages/`. | `do_not_rules` |
+| 7 network email | No email in an `rlm.network-meta.xml` but the placeholder `rlm-network-sender@example.com`. | `do_not_rules` |
+
+Review-only, with the reason:
+
+- **8 (no commit or push to `main`, `preview/*`, `release/*`)**: a push is not in any diff or tree.
+  Branch protection and the required `Mechanical checks` status enforce it.
+- **9 (Robot dryrun is not verification)**: whether a Robot or `tasks/rlm_*.py` change is
+  behavioral, and whether a live run happened, is judgement and org state. The
+  `blocked: needs-live-verification` label is a PR fact the gate cannot read.
+
+Every rule had no finding on main and on each of the last 50 merged PRs' trees when it was added.
+
+```bash
+python scripts/ai/check_do_not_rules.py             # items 2-7; exit 1 on findings
+python scripts/ai/check_do_not_rules.py --post-ux   # item 1 (runs the assembler)
+```
+
+Exit 0 clean, 1 findings, 2 tool error. Tests: `tests/test_pr_gate.py`.
+
 ### `pr_gate.py`
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of forty-two validators a given diff should have run.
+of forty-four validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -677,18 +712,19 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 42 checks in about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 44 checks in about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
 one ran, because no optional dependency was missing; a machine blocked on one (`docgen_suite` or
 `harness_suites`) reports it rather than counting it, and its total is lower.
 
-The three always-run checks added since: `private_refs` (one `git grep` of the private-tree
-citations) takes under a second, `dockerignore` about three (measured 2026-11-10), and
-`api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24).
+The four always-run checks added since: `private_refs` (one `git grep` of the private-tree
+citations) takes under a second, `dockerignore` about three (measured 2026-11-10),
+`api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24), and
+`do_not_rules` under a second (measured 2026-11-29).
 
-Verified by `tests/test_pr_gate.py` (901 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (932 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
@@ -707,7 +743,7 @@ empty stdout, indistinguishable from a clean tree, so it would drop uncommitted 
 the selection and, in the CCI-reference check, report "no drift" and pass — `--untracked-files=all`
 dropped, the setuptools co-requirement dropped or emitted after the package that needs it,
 a directory claim swallowing shell suites again, `pyproject.toml` removed from either
-pytest-driven check's triggers, each of the forty-two trigger lists narrowed back off an input its
+pytest-driven check's triggers, each of the forty-four trigger lists narrowed back off an input its
 check reads or a script it runs, and each of the four read-enumeration shapes stopped being recognised (directory
 arguments unexpanded, rooted single segments unseen, chain prefixes unfiltered, a root
 directory counted as a read). The rest of the corpus — the figure given below, counted
