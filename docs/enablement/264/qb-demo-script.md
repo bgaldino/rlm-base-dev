@@ -145,7 +145,7 @@ This will kickoff the process which will take roughly 2-10 minutes.
 ### Refresh Decision Tables
 In the meantime, navigate back to the Revenue Cloud App Homepage and find the **Decision Table Manager** section.
 It lists every decision table with a freshness verdict. Click **Refresh all shown** — that is the direct replacement for the old refresh-all flow, and it is enabled straight away. (**Refresh selected** stays disabled until you tick rows, and **Refresh stale only** until something is actually stale.) The component then polls until they finish.
-**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See `feature-index.md` Pricing section. **264 caveat:** CSV tables built with the repo's decision-table scripts did not match in a Price Adjustment Matrix on one fresh 264 scratch org (2026-11-29); use an SObject-sourced table there (see the [decision-tables skill](../../../.cursor/skills/decision-tables/examples-and-platform-facts.md)).
+**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See `feature-index.md` Pricing section. **264 caveat:** rows loaded with the repo's decision-table scripts before 2026-11-30 were posted without a file-import version, so the lookup didn't match them; the uploader now loads into the version and its rows match in the lookup, but a Price Adjustment Matrix over them hasn't been re-run (see the [decision-tables skill](../../../.cursor/skills/decision-tables/examples-and-platform-facts.md)).
 ![placeholder][img-PLACEHOLDER-refresh-decision-tables]
 :::
 ::: {.column}
