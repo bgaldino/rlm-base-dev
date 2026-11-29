@@ -12,10 +12,11 @@ Documentation     Configure Revenue Settings page: set default procedures (Prici
 ...               it shows a pill. All selectors are scoped to the parent <li> to avoid
 ...               cross-section interference (preventing accidental Asset Context changes).
 ...
-...               Every requested setting is set or the suite fails. A missing section, input or
-...               option is an error, never a skipped step: a run that reached a login page
-...               instead of Revenue Settings once passed with nothing set, and quotes on that
-...               org could not be priced (todo 497).
+...               Every requested section, input, option and Save button must be found, or the
+...               suite fails; a procedure picked from the combobox is read back from its pill.
+...               A missing one is an error, never a skipped step: a run that reached a login page
+...               instead of Revenue Settings once passed with nothing set, and quotes on that org
+...               could not be priced (todo 497).
 Resource          ../../resources/SetupToggles.robot
 Suite Setup       Open Browser For Setup
 Suite Teardown    Close Browser After Setup
