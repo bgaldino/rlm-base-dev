@@ -11,8 +11,9 @@
  * prepare_billing_portal (assign_permission_set_licenses and assign_permission_sets with
  * user_alias billport), which skip assignments that exist.
  *
- * The account must be owned by the user running the build. Otherwise the script stops before it
- * changes anything: it only ever touches the running user, never an owner found by account name.
+ * The bill-to contact must be on that account, and the account must be owned by the user running
+ * the build. Otherwise the script stops before it changes anything: it only ever touches the
+ * running user, never an owner found by account name.
  * A Customer Community Plus user needs the account owner to have a role, so when the running user
  * has none, the script gives it the CEO role that force-app deploys.
  */
@@ -22,7 +23,7 @@ String userAlias = 'billport';
 String profileName = 'Customer Community Plus User';
 
 List<BillingAccount> billingAccounts = [
-    SELECT Id, AccountId, Account.OwnerId, BillToContactId
+    SELECT Id, AccountId, Account.OwnerId, BillToContactId, BillToContact.AccountId
     FROM BillingAccount
     WHERE Account.Name = :accountName AND IsDefaultBillingProfile = true AND BillToContactId != null
     ORDER BY CreatedDate
@@ -38,6 +39,12 @@ List<User> existing = [SELECT Id, Username FROM User WHERE ContactId = :billingA
 if (!existing.isEmpty()) {
     System.debug('BILLING_PORTAL_USER exists ' + existing[0].Username + '; nothing created.');
     return;
+}
+
+// The portal user belongs to the bill-to contact's account, so that must be the account checked below.
+if (billingAccount.BillToContact.AccountId != billingAccount.AccountId) {
+    throw new System.AsyncException('The sample portal user needs the bill-to contact of ' + accountName
+        + '\'s default billing account to be on that account, and it is on another account. Nothing was changed.');
 }
 
 // Only the running user's role is ever changed, so the account must be the running user's.
