@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-The Invoice "Apply Payment" flows ship in three bundles that can each be deployed on their own
-(post_billing, post_payments, post_collections), so each carries its own copy. Whichever bundle
+The Invoice "Apply Payment" flows ship in two bundles that can each be deployed on their own
+(post_billing, post_collections), so each carries its own copy. Whichever bundle
 deploys last wins, so a fix made in one copy and not the others silently reverts. This fails
 when the copies drift.
 
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-BUNDLES = ("post_billing", "post_payments", "post_collections")
+BUNDLES = ("post_billing", "post_collections")
 FLOWS = ("RLM_Apply_Payments_on_Invoice", "RLM_Apply_Payment_To_Invoice_Lines")
 
 failures = []
