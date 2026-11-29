@@ -16,7 +16,7 @@
   not blank lines already on the quote (one 264 org, 2026-11-06, test model, standalone Term Annual
   products; order and amend of the blank lines not measured). See
   [constraint-models → Ramp groups and segments](../constraint-models/SKILL.md#ramp-groups-and-segments).
-  The bundles tested in ramped segments, added in the quote UI or cloned, kept ramp ids on every line; see
+  Some bundles tested in ramped segments, added in the quote UI or cloned, kept ramp ids on every line; others added in the quote UI did not ([ui-group-ramp.md](ui-group-ramp.md#steps) step 4); see
   [Cloning a segment that holds a bundle](bundle-children-lifecycle.md#cloning-a-segment-that-holds-a-bundle).
 - **DO NOT** allow only one instance per type on a virtual transaction (`Quote`) container in a group ramp.
   The container sees every segment's lines at once: the configurator is handed every line of the quote in one
