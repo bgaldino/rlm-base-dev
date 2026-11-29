@@ -142,7 +142,7 @@ and were measured on bundles added with `AddProducts`, not on this clone-built s
 | Ramped bundle, term child | 1 Asset with N AssetStatePeriods |
 | One-time child in N segments, API-built | N separate Assets (1 ASP each, no end date) + N AssetRelationships |
 | One-time child in all 3 segments, quote UI-built, ramp-stamped | 1 Asset with 3 AssetStatePeriods (quantity 1, 2, 3; the last has no end date) |
-| Quote UI-built, unstamped (shapes in [ui-group-ramp.md step 4](ui-group-ramp.md#steps)) | One Asset per line per segment, one ASP each; One-Time and Evergreen ones open-ended ([`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)) |
+| Quote UI-built, unstamped, ordered shapes only (the first 2026-11-29 org's Term, One-Time, Evergreen and nested roots; the second org's One-Time and Evergreen roots; other shapes in [ui-group-ramp.md step 4](ui-group-ramp.md#steps) were not ordered) | One Asset per line per segment, one ASP each; One-Time and Evergreen ones open-ended ([`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)) |
 | One-time child in segment 1 only (either path) | 1 Asset, 1 ASP, no end date |
 | Evergreen child in N segments, API-built | N separate Assets, no end date (ASP and relationship counts not checked) |
 
