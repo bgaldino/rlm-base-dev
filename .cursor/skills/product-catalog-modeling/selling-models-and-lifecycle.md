@@ -4,7 +4,7 @@
 > sold over time and which lifecycle flags it carries, and for product images (`DisplayUrl`). Proration *setup* is in
 > [`../pricing-setup/proration-and-selling-models.md`](../pricing-setup/proration-and-selling-models.md);
 > this file covers the modeling choice. Source tags follow the parent skill's convention.
-> Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day. A 2026-11-29 tag reading "fresh ent-sb0 scratch org" is a third org.
+> Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day. Other 2026-11-29 tags name their own org.
 
 ## Choose the selling model from the pricing basis
 
@@ -156,7 +156,7 @@ recurs (One Time, Term Defined or Evergreen), then check the source for these:
 | ramps the bundle, or renews it early | Early renewal of ramped assets takes a term-defined bundle whose children are all term-defined: a ramped bundle renewed early cannot contain one-time or evergreen child assets. [Help: ind.qocal_early_renewal_of_ramped_assets.htm] Measured amend limits for mixed children are in [`../ramped-quotes/bundle-children-lifecycle.md`](../ramped-quotes/bundle-children-lifecycle.md#amend-and-cancel-limitation). |
 
 One Time children renew as No Change, quantity 0, whatever the root's model. [Help: ind.qocal_asset_lifecycle_considerations.htm]
-Early renewal of a usage-based asset needs a Term Defined selling model; it is not available for One Time or Evergreen. [Help: ind.qocal_renew_usage_based_assets_early.htm] It is also refused on an org with the Revenue Cloud Billing license, which every repo scratch shape has [Measured: 2026-11-29, 264, fresh scratch] ([`asset-lifecycle-changes/amendments-and-attributes.md`](../asset-lifecycle-changes/amendments-and-attributes.md)).
+Early renewal of a usage-based asset needs a Term Defined selling model; it is not available for One Time or Evergreen. [Help: ind.qocal_renew_usage_based_assets_early.htm] It is also refused on an org with the Revenue Cloud Billing license, which every repo scratch shape has [Measured: 2026-11-29, 264, fresh default ent-sb0 build of 2026-11-26] ([`asset-lifecycle-changes/amendments-and-attributes.md`](../asset-lifecycle-changes/amendments-and-attributes.md)).
 No snapshot article says how a Term Defined or Evergreen root renews its Evergreen
 children. One shape is measured, a locked configurable bundle with a Term Defined root: its
 Evergreen child came through at quantity 0 ([`bundles-and-cardinality.md`](bundles-and-cardinality.md#static-kit-or-locked-configurable-bundle-when-children-recur)).
