@@ -245,7 +245,7 @@ computes reach the level after it runs (§1, amendments).
   is measured beyond the API-applier case above ([limitations.md](limitations.md)).
 - A round-wide header discount stays out of the level: `DiscountDistributionService` spreads
   it to lines after the level is set (above). A discount on a group row was measured through the Place API:
-  a group created with Discount 10 in the same request as its lines copied 10 into each line's own `Discount`,
+  a group created with Discount 10 in the same request as its lines copied 10 into each line's own `Discount` [Measured: 2026-11-29, 264, fresh scratch],
   so it should count toward the level [inferred]. No approval level was read. A later PATCH of the group changed no line
   [Measured: 2026-11-29, 264, fresh scratch] (see `transaction-line-editor/SKILL.md`, Open items, item 6).
   [Open: a group edit in the STLE, and its effect on the approval level.] Don't count on a group discount to keep a

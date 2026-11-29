@@ -137,12 +137,12 @@ the filter must be the first child, one filter per group].
     [Repo: measured 2026-10-29, 264, default procedure].
   - Measured for the no-contract case: the group added nothing to the renewal lines (see Open questions) [Measured: 2026-11-29, 264, fresh scratch]. The uplift (group 24) and this group select
     disjoint lines [inferred]. A renewal line from a Last Transaction asset gets **no term discount from
-    this group**; it carries the 6% only if the price it starts from already includes it. Inferred from the filters, not measured [inferred]:
-    without a contract price it takes the uplift. With one, group 26 writes the contract price
+    this group**; it carries the 6% only if the price it starts from already includes it. Without a contract price it takes the uplift [Measured: 2026-11-29, 264, fresh scratch].
+    Inferred from the filters, not measured [inferred]: with a contract price, group 26 writes the contract price
     over the uplifted net, so it ends at the contract price without the uplift. A renewal line
     from a list-price asset takes no uplift and passes criterion 9, so it gets the 6% if its
     term meets the threshold (the renewal takes its term from the asset or the contract [Help:
-    ind.qocal_renew_assets.htm]). As built, one renewal line does not get both [inferred].
+    ind.qocal_renew_assets.htm]); the measured as-is renewals carried term 1 Annual, so on them the threshold was not met [Measured: 2026-11-29, 264, fresh scratch]. As built, one renewal line does not get both [inferred].
   - Letting `Renew` lines through criterion 9 would reward a renewal's own commitment. If the
     price the renewal starts from already includes an earlier 6%, it would take the 6% a second
     time. Help's "uplifts after discounts" would put the group before group 24 rather than at
