@@ -5,7 +5,9 @@ and starts a Product Catalog search index build (step 34). Both run asynchronous
 a few minutes, and until both finish the catalog cannot be browsed: a Place Sales
 Transaction made right after a build is refused with INVALID_API_INPUT "Could not find
 product with ID" (todo 312). This task polls until both have finished, so a build that
-reports success is usable.
+reports success is usable. It is step 38, run when ``quantumbit`` or ``tso`` is on: the
+decision table check reads ``RLM_DecisionTableManagerController``, which ``deploy_post_utils``
+deploys only under those flags.
 
 - Decision tables: the task waits on exactly the tables step 33 refreshes. It reads them
   from ``refresh_all_decision_tables`` in the project config, evaluating each step's
@@ -262,9 +264,10 @@ class _Transient(Exception):
 class WaitForOrgReadiness(BaseSalesforceTask):
     """Wait until decision table refreshes and the search index build have finished.
 
-    Polls every ``poll_seconds`` until both are done (see the module docstring; tables are
-    rechecked every poll, the index until it reads done). Fails at ``timeout_seconds``, at once on a failed index build, or after a
-    grace on decision tables still pending with no refresh running. Changes nothing.
+    Polls every ``poll_seconds`` until both are done in the same check (see the module
+    docstring; both are rechecked every poll). Fails at ``timeout_seconds``, at once on a
+    failed index build, or after a grace on decision tables still pending with no refresh
+    running. Changes nothing.
     """
 
     task_options = {
@@ -326,7 +329,8 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                         created = get("query", q="SELECT CreatedDate FROM Organization")["records"][0]["CreatedDate"]
                     except (KeyError, IndexError, TypeError):
                         raise CumulusCIException("Could not read Organization.CreatedDate.")
-                # Tables are rechecked every poll, so done means both done in the same check.
+                # Both are rechecked every poll, so done means both done in the same check: an index
+                # read done early (an earlier build) still sees a rebuild that shows up later.
                 result = get("tooling/executeAnonymous", anonymousBody=probe)
                 state, detail, notes = decision_table_state(result, expected)
                 message = result.get("exceptionMessage") or ""
@@ -344,11 +348,10 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                     if new:
                         self.logger.info(f"{label}: {'; '.join(new)}")
                         logged.update((label, n) for n in new)
-                if index[0] != DONE:
-                    try:
-                        index = search_index_state(get(PCM_INDEX_SNAPSHOTS_PATH, numberOfIndexLogs=25), created)
-                    except (ValueError, AttributeError, TypeError) as e:
-                        raise CumulusCIException(f"Unexpected search index snapshots response: {e}")
+                try:
+                    index = search_index_state(get(PCM_INDEX_SNAPSHOTS_PATH, numberOfIndexLogs=25), created)
+                except (ValueError, AttributeError, TypeError) as e:
+                    raise CumulusCIException(f"Unexpected search index snapshots response: {e}")
             except _Transient as e:
                 transient = True
                 self.logger.warning(f"{e}; retrying at the next check.")

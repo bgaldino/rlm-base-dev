@@ -133,7 +133,7 @@ Run these after a build, or after the post-spin checks above. Use the CCI alias.
    `harness.py resume --run-id <run_id> --scenario <scenario> --keep-orgs` instead.
 2. **Decision tables and the search index are ready.**
    `cci flow run check_org_readiness --org <cci-alias>`. Steps 33 and 34 of the build queue the
-   decision-table refreshes and the index build, and step 38 (`wait_for_org_readiness`) waits
+   decision-table refreshes and the index build, and step 38 (`wait_for_org_readiness`, run when `quantumbit` or `tso` is on) waits
    for both, so after a full build no table it refreshed reads Stale (a table whose feature flag is off was never built and can still read Stale). After a partial run or a
    later load, a table can read Stale until its refresh finishes: after
    `cci flow run refresh_all_decision_tables`, `cci task run wait_for_org_readiness --org <cci-alias>` waits for that. A table reported `Not comparable` is not a failure: the check declined to guess, so compare it by hand if it matters.

@@ -694,7 +694,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 35. **task** `empty_recycle_bin`  `when: org_config.scratch`
 36. **flow** `prepare_mcp`
 37. **flow** `stamp_git_commit`
-38. **task** `wait_for_org_readiness`
+38. **task** `wait_for_org_readiness`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
 
 ---
 

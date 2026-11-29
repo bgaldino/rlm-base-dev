@@ -3379,7 +3379,7 @@ tasks:
 
   rebuild_search_index:
     group: Revenue Lifecycle Management
-    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step) waits for this build; set raise_on_failure false to warn and continue.
+    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
   check_search_index_readiness:
@@ -3412,7 +3412,9 @@ tasks:
       after five minutes if tables are still pending with no refresh running and nothing
       changing, and after timeout_seconds (default 1200) naming what is still pending. A
       refresh status it does not recognise counts as running. Retries connection errors
-      and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org.
+      and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso
+      is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys
+      only under those flags.
     class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
 
   fix_scratch_org_identity:
@@ -3848,7 +3850,10 @@ flows:
       38:
         # Last, so steps 33 and 34's async decision table refreshes and index build have
         # the longest head start: a build that reports success can be transacted against.
+        # Gated like deploy_post_utils (prepare_quantumbit, prepare_tso): the wait reads
+        # RLM_DecisionTableManagerController, which that bundle deploys.
         task: wait_for_org_readiness
+        when: project_config.project__custom__quantumbit or project_config.project__custom__tso
 
   prepare_core:
     group: Revenue Lifecycle Management

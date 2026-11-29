@@ -12,7 +12,8 @@ started have both finished. What matters:
 - a running refresh, a table not built in this org, a Stale table or a Failed one is not
   done; an expected table missing from the org or not Active is skipped and logged, as the
   refresh task skips it;
-- tables are rechecked every poll, so a refresh that starts late is still waited on;
+- tables and the index are rechecked every poll, so a refresh that starts late is still
+  waited on, and so is a rebuild that shows up after an earlier build read done;
 - a refresh counts as running unless its status is a finished one, so the sObject's
   "In Progress" (with a space) and any unknown status keep the wait going;
 - a missing index build fails after a short grace; tables still pending with no refresh
@@ -356,6 +357,15 @@ class Polling(unittest.TestCase):
         self.logger = task.logger
         dt, index = iter(dt_results), iter(index_results)
         calls = []
+        last_index = []
+
+        def next_index():
+            # The index is read every poll; once the canned list runs out it keeps its last state.
+            item = next(index, None) if index_results else None
+            if item is None:
+                return last_index[-1]
+            last_index.append(item)
+            return item
 
         def fake_get(url, headers=None, params=None, timeout=None):
             calls.append(url)
@@ -363,7 +373,7 @@ class Polling(unittest.TestCase):
                 return _Response({"records": [{"CreatedDate": ORG_CREATED}]})
             if url.endswith("/tooling/executeAnonymous"):
                 return _reply(next(dt))
-            return _reply(next(index))
+            return _reply(next_index())
 
         clock = iter(range(0, 100000, 30))
         requests = types.SimpleNamespace(get=fake_get, RequestException=_RequestException)
@@ -373,7 +383,7 @@ class Polling(unittest.TestCase):
             result = task._run_task()
         return result, calls
 
-    def test_waits_until_both_finish_rechecking_tables_but_not_a_finished_index(self):
+    def test_waits_until_both_finish_in_the_same_check(self):
         building = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("IN_PROGRESS", None))
         result, calls = self.run_task(
             [probe(table("Price Book Entries"), table("Asset Rate", "Stale", "InProgress")), DONE_TABLES, DONE_TABLES],
@@ -381,6 +391,25 @@ class Polling(unittest.TestCase):
         self.assertIn("elapsed_seconds", result)
         self.assertEqual(sum(u.endswith("executeAnonymous") for u in calls), 3)
         self.assertEqual(sum(u.endswith("snapshots") for u in calls), 3)
+
+    def test_a_rebuild_that_shows_up_after_an_earlier_build_read_done_is_waited_on(self):
+        # Rerun: the first poll sees only the earlier build; step 34's rebuild shows up later.
+        earlier = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
+        rebuilding = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("IN_PROGRESS", None))
+        rebuilt = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("COMPLETED", "2026-10-28T10:00:00.000Z"))
+        refreshing = probe(table("Price Book Entries"), table("Asset Rate", "Stale", "In Progress"))
+        result, calls = self.run_task([refreshing, refreshing, DONE_TABLES, DONE_TABLES],
+                                      [earlier, rebuilding, rebuilding, rebuilt])
+        self.assertIn("elapsed_seconds", result)
+        self.assertEqual(sum(u.endswith("snapshots") for u in calls), 4)
+
+    def test_a_rebuild_that_fails_after_an_earlier_build_read_done_fails(self):
+        earlier = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
+        failed = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"),
+                           log("FAILED", "2026-10-28T10:00:00.000Z", message="Catalog unavailable"))
+        refreshing = probe(table("Price Book Entries"), table("Asset Rate", "Stale", "In Progress"))
+        with self.assertRaisesRegex(Exception, "Catalog unavailable"):
+            self.run_task([refreshing, DONE_TABLES], [earlier, failed])
 
     def test_a_refresh_that_starts_after_tables_looked_done_is_waited_on(self):
         building = snapshots(log("IN_PROGRESS", None))

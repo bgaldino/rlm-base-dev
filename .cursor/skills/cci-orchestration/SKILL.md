@@ -296,7 +296,7 @@ prepare_rlm_org
 ├── 35. empty_recycle_bin (scratch orgs only)
 ├── 36. prepare_mcp [child steps gated on mcp; custom server on mcp_custom_server]
 ├── 37. stamp_git_commit
-└── 38. wait_for_org_readiness (waits for steps 33-34's async work)
+└── 38. wait_for_org_readiness [quantumbit or tso] (waits for steps 33-34's async work)
 ```
 
 `[child steps gated on <flag>]` means the flag turns that sub-flow's work off, but
