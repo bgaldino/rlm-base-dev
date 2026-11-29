@@ -164,7 +164,7 @@
             <defaultSelectedChoiceReference>Scope_Full</defaultSelectedChoiceReference>
             <fieldText>Scope</fieldText>
             <fieldType>RadioButtons</fieldType>
-            <helpText>&lt;p&gt;Both scopes delete the account&apos;s orders, contracts and assets, with their usage records (summaries, entitlements, buckets and transaction journals), and what the options below select. Full also deletes the account&apos;s quotes and opportunities. Transactional keeps them, so a quote can be ordered again, except quotes built on the account&apos;s assets (renewals and amendments), renewal opportunities and any opportunity left with no quote. No scope keeps an asset: clearing an asset&apos;s usage does not give it its allowance back.&lt;/p&gt;</helpText>
+            <helpText>&lt;p&gt;Both scopes delete the account&apos;s orders, contracts and assets, with their usage records (summaries, entitlements, buckets and transaction journals), and what the options below select. Full also deletes the account&apos;s quotes and opportunities. Transactional keeps them, so a quote can be ordered again, except quotes built on the account&apos;s assets (renewals and amendments), renewal opportunities, and an opportunity whose quotes are all deleted. No scope keeps an asset: clearing an asset&apos;s usage does not give it its allowance back.&lt;/p&gt;</helpText>
             <inputsOnNextNavToAssocScrn>UseStoredValues</inputsOnNextNavToAssocScrn>
             <isRequired>true</isRequired>
             <styleProperties>
