@@ -141,7 +141,7 @@ and were measured on bundles added with `AddProducts`, not on this clone-built s
 
 | Line | Result |
 |---|---|
-| Ramped bundle, term child | 1 Asset with N AssetStatePeriods |
+| Ramped bundle (API-built or ramp-stamped), term child | 1 Asset with N AssetStatePeriods |
 | One-time child in N segments, API-built | N separate Assets (1 ASP each, no end date) + N AssetRelationships |
 | One-time child in all 3 segments, quote UI-built, ramp-stamped | 1 Asset with 3 AssetStatePeriods (quantity 1, 2, 3; the last has no end date) |
 | Quote UI-built, unstamped, ordered shapes only (the first 2026-11-29 org's Term, One-Time, Evergreen and nested roots; the second org's One-Time and Evergreen roots; other shapes in [ui-group-ramp.md step 4](ui-group-ramp.md#steps) were not ordered) | One Asset per line per segment, one ASP each; One-Time and Evergreen ones open-ended ([`product-catalog-modeling`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)) [Measured: 2026-11-29, 264, fresh scratch and second fresh scratch] |
@@ -267,7 +267,8 @@ This runbook builds the API (unstamped) shape; some quote UI-built shapes are un
    - Amend (API-built): if the child was left in every segment, pick a date on or after the last segment's one-time Asset start.
      Earlier dates fail with a 400 date-window error, which is not the persist failure in step 7. (Inferred for cancel;
      not measured.)
-   - Amend (UI-built): the child is one Asset from segment 1. An amend inside period 1 succeeded at quote level with the
+   - Amend (UI-built, ramp-stamped): the child is one Asset from segment 1. An unstamped UI-built bundle gives one
+     asset per segment instead; amend each segment's root inside its own period (see the Assetization shape table). An amend inside period 1 succeeded at quote level with the
      child in all segments, on a bundle whose segment 2-3 discount was applied by API (not ordered; see the matrix bullets).
 7. **Expect the persist failure when a one-time or evergreen child is present (API-built).** Amend and cancel both return
    `success:false` with `PlaceSalesTransactionPersistException` (cancel was tested on the one-time, segment-1-only

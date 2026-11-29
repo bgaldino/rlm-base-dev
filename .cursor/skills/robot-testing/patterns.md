@@ -2,7 +2,7 @@
 
 Detailed patterns for Robot Framework tests in this repository.
 
-Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day. Tags reading "scratch org" on that date are other runs on the "fresh scratch" org.
+Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
 
 ---
 
