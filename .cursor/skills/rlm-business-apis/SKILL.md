@@ -82,7 +82,7 @@ is under `configurationOptions`). Those PATCHes then ran with
 `configurationMethod` only, so this says nothing about rules-on requests nested as documented
 [Measured: 2026-11-12, 264, scratch].
 
-**Picklist attributes in a Place PATCH.** A Place PATCH of a picklist attribute applied only when the attribute carried `AttributePicklistValueId`; without it the value silently stayed at the default [Measured: 2026-11-29, 264, fresh scratch].
+**Picklist attributes in a Place PATCH.** A Place PATCH of a picklist attribute (configuration rules off) applied only when the attribute carried `AttributePicklistValueId`; without it the value silently stayed at the default [Measured: 2026-11-29, 264, fresh scratch].
 
 **Line discounts in a Place PATCH.** On scratch orgs whose pricing
 procedures were customised [Measured: 2026-11-12, 264, scratch], with Place PATCHes on existing `QuoteLineItem`s (`pricingPref: Force`,

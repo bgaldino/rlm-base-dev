@@ -69,6 +69,7 @@ restore the step labels (README → *Labels are Connect-clobbered*).
 - Two expression-set creates in parallel failed `INTERNAL_ERROR` (one observation); run them one at a time.
 - An overlay whose two matrix steps used the same input name with different decision-table types failed "Specify a valid data type for the TermYears variable." and left the clone version inactive.
 - The label-restore step of `apply_expression_set_overlay.py` failed on a Price Adjustment Matrix step whose input names end in `__c` ("ClimateZone__c isn't a valid variable name"), after the overlay itself had applied and activated.
+
 [Measured: 2026-11-29, 264, fresh scratch]
 
 ### Several overlays on one procedure: merge locally, import once

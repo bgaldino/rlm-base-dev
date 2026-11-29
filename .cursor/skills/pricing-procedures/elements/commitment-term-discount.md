@@ -108,7 +108,7 @@ the filter must be the first child, one filter per group].
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
   filter) [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Without it, an amendment that keeps the prior net
-  unit price would lose another 6%. Renewals priced as expected through the clone; criterion 9 was not removed and amendments were not run [Open: amendments through the clone; see Open questions, "Renewal behavior"].
+  unit price would lose another 6%. Renewals through the clone priced at the sold net x 1.02 with no second 6% [Measured: 2026-11-29, 264, fresh scratch]; criterion 9 was not removed and amendments were not run [Open: amendments through the clone; see Open questions, "Renewal behavior"].
 - **What criterion 9 means for a renewal** (for example a renewal of a 48-month asset at +2%):
   - The shipped default prices a last-transaction line on its own path. When its `NetUnitPrice`
     is null, `ListContainer` (step 8) assigns `InputUnitPrice` to it, the setup Help gives for
@@ -228,7 +228,7 @@ ordering, Shipped). Treat the position as the source's requirement and model it 
   1,000.01 before the manual discount, and a 10% discount then gave 900.009 (900.0045 without the step). The
   result after the discount was not rounded again (900.009, and 6.7067 for 10.005 at 33%). The waterfall shows
   the step by its label with the input, the rounded output and the rule [Measured: 2026-11-29, 264, fresh scratch].
-  A second Rounding Values step after the discount groups should land the discounted net on the cent; it was not run [inferred].
+  A second Rounding Values step after the discount groups was not run; it is expected to land the discounted net on the cent [inferred].
 
 ## Overlay shape
 
@@ -411,16 +411,16 @@ Term values in this table are illustrative; the measured runs used a different t
 
 ## Route (a): Price Adjustment Matrix
 
-The matrix route works with an SObject-sourced decision table and not with a CSV table. Bands as rows of a custom
+The matrix route worked with an SObject-sourced decision table and not with a CSV table built with the repo toolkit; a CSV table uploaded through Setup was not tried. Bands as rows of a custom
 object (term years as a Number field, adjustment type and value as fields), the table built on that object,
 registered on the pricing recipe as a Price Adjustment Matrix table, and the matrix input bound to
 `ItemSubscriptionTerm`: lines at 1 to 5 Annual priced 3%, 5%, 5%, 6% and 6% off, one row resolving per line
-[Measured: 2026-11-29, 264, fresh scratch]. The same bands in a CSV-upload table applied nothing: the step ran with
+[Measured: 2026-11-29, 264, fresh scratch]. The same bands in a toolkit-built CSV table applied nothing: the step ran with
 the term passed and returned no adjustments, with no error. The decision-table lookup API returned No Match for
 every CSV table tried (Number/Number, String/String and Number/String input and output types, plus an all-String table, after a refresh, rows listed by the data endpoint and the version
 active) and Single Match for the SObject tables; the recipe mapping has no output
 column fields to map, and the column data type did not matter. The
-platform stored every CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch]. The CSV table as built by the toolkit is therefore the cause of the no-match [inferred]. Use an SObject-sourced table for a matrix [inferred].
+platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch]. The CSV table as built by the toolkit is therefore the cause of the no-match [inferred]. Use an SObject-sourced table for a matrix [inferred].
 
 When the bands must be data (for example 12–23 months 3%, 24–47 months 5%, 48+ months 6%), use a
 Price Adjustment Matrix over a custom decision table whose input columns are keyed on the term
@@ -428,8 +428,7 @@ Price Adjustment Matrix over a custom decision table whose input columns are key
 ind.pricing_calculate_product_prices_using_price_adjustment_matrix.htm]. It needs a decision table
 registered on the pricing recipe and refreshed after each band change, and each line must resolve to
 exactly one row unless Output Resolution is on
-([`price-adjustment-matrix.md`](price-adjustment-matrix.md)). Make the bands non-overlapping.
-The measured bands above were term-year rows; keep them non-overlapping so one row resolves per line.
+([`price-adjustment-matrix.md`](price-adjustment-matrix.md)). Make the bands non-overlapping so one row resolves per line.
 
 ## Open questions
 
@@ -439,7 +438,7 @@ The measured bands above were term-year rows; keep them non-overlapping so one r
   line error and an unchanged price, alone and beside a Term Defined line that took the discount in the same
   request [Measured: 2026-11-29, 264, fresh scratch]. The pricing result carried the One Time line's
   `PricingTermUnit` as an empty string, so the comparison saw a non-matching value, not an empty tag [inferred]; a Term
-  Defined line with an empty `ItemPricingSource` likewise passed criterion 9. An unchanged price still cannot tell a silent drop from a non-match. That was a headless request; whether
+  Defined line with an empty `ItemPricingSource` likewise passed criterion 9 [Measured: 2026-11-29, 264, fresh scratch]. An unchanged price still cannot tell a silent drop from a non-match. That was a headless request; whether
   a saved One Time quote line reaches the filter as empty text or as null was not checked, so keep criterion 11
   before criterion 2.
 - What a Place-created line and a UI group-ramp segment line carry is measured

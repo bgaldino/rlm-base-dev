@@ -173,9 +173,9 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
    got the rule's message (warning marker, "Your attention, please.") and an error-log row was written ("Invalid
    Configuration. Please see Configurator ErrorMessage for details."). Neither changed quantities or attributes
    [Measured: 2026-11-29, 264, fresh scratch]. [Open: whether Reprice All validates configuration in cases other than a bundle saved in violation of a rule and made stale by an API edit]
-   Reprice All's request shape is Force pricing with configuration skipped [Platform behaviour, traced]. To validate, use the banner's Refresh; the configurator was not run for this [inferred].
+   Reprice All's request shape is Force pricing with configuration skipped [Platform behaviour, traced]. To validate, use the banner's Refresh; the configurator was not tried.
 3. How renewal and cancellation lines display in the STLE. Measured on a renewal and a cancellation quote built from one-line Term Annual assets: each showed one line and no
-   detail rows (no expand control). The renewal line showed quantity 1, the renewal term's dates, the list price and
+   detail rows; the renewal line had no expand control. The renewal line showed quantity 1, the renewal term's dates, the list price and
    the net and total from its detail; Sales Price and Net Unit Price were blank, because the parent line's unit
    prices are null and the price sits on `QuoteLineDetail`. The cancellation line showed quantity -1, the cancellation
    date to the asset end, the list price, blank Sales and Net Unit Price, and the prorated credit as a negative Net

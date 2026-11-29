@@ -54,7 +54,7 @@ Measured traps:
   **Measured in the STLE: bundle children can be selected and bulk edited.** Each child row has its
   own checkbox; with four children of one bundle ticked (root unticked), an Adjustment Type edit on one
   of them went to all four, with no "apply to selected" prompt, and Save stored it on each child (repo
-  quote page, Instant Pricing on; off wasn't measured) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. Move Selected Items on child lines refuses them, and moves a bundle from its root (see the parent's Open items); the
+  quote page, Instant Pricing on; off wasn't measured) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. Move Selected Items on child lines refuses them, and moves a bundle from its root (see the parent's Open items) [Measured: 2026-11-29, 264, fresh scratch]; the
   legacy TLE wasn't measured. For automation: a pointer click on the checkbox ticked it; a click on
   the element reference didn't.
   **Bulk Delete** can't be used on a quote or order with a group ramp schedule
@@ -158,7 +158,7 @@ Use Reprice All when pricing was skipped at commit, validation errors stopped a 
 adjustments need a refresh, or usage resource grants on a quote line were deleted (it rebuilds them)
 [Help: ind.qocal_reprice_all_quotes_and_orders]. The same article also lists bundle configurations
 needing a refresh, though it says Reprice All skips configuration; for configuration use Refresh
-Prices (Help's action name; measured only as the banner's Refresh link) (and see the parent's Open items, item 2). Any update to an order or its products outside the
+Prices (Help's action name, measured only as the banner's Refresh link; see the parent's Open items, item 2). Any update to an order or its products outside the
 line editor, including Description, sets the validation result to Transaction Incomplete, and the order
 must be repriced before activation; the same applies to quote lines
 [Help: ind.qocal_limitations_for_using_quote_and_order_capture].
