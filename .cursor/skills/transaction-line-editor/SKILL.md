@@ -54,8 +54,8 @@ Ground new claims with [`revenue-cloud-docs`](../revenue-cloud-docs/SKILL.md).
    [Help: ind.qocal_adjustment_type_column].
 5. **Reprice after anything that changed lines outside the editor.** API, Process Builder, trigger
    and manual field updates invalidate the pricing status and need Reprice All [Help:
-   ind.qocal_limitations_for_using_quote_and_order_capture]. A header-only Place PATCH, even of a
-   field pricing reads, left the line prices unchanged until Reprice All [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. Under System pricing, a graph-style Place request is priced
+   ind.qocal_limitations_for_using_quote_and_order_capture]. A header-only Place PATCH under System pricing, even of a
+   field pricing reads, left the line prices unchanged until Reprice All [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]; a header-only PATCH with `pricingPref` `Force` did reprice (`runtime-behavior.md` section 4). Under System pricing, a graph-style Place request is priced
    only if it includes a line (or line attribute) record; a request carrying a context id is priced
    whenever lines exist (not measured). Reprice All uses Force pricing [Platform behaviour, traced].
    Reprice All re-runs pricing only; Refresh Prices also re-runs configuration and taxes [Help:

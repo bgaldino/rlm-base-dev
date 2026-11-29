@@ -161,7 +161,7 @@ prediction: a decision, a rule decision record row, a spike's must-hit or a gold
     the measured runs), so carry both values through a mapping or record a decision.
 12. **State the line inputs a pricing step filters on,** as the placing script sends them. A
     commitment-term step read `SubscriptionTerm`, and a line placed with start and end dates alone
-    had none, so it got no discount; a header-only Place change didn't reprice (`pricing-procedures`
+    had none, so it got no discount; a header-only Place change under System pricing didn't reprice, a Force PATCH did (`pricing-procedures`
     → `elements/commitment-term-discount.md`, Line inputs on real quotes). State them for every way
     the plan creates lines: segment lines of a UI-built group ramp carried a term of 1 (same file,
     Line inputs on real quotes; for the fix and its limit, `concept-map.md`, Discount for a longer

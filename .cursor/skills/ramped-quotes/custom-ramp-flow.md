@@ -43,7 +43,7 @@ requirement are carried from desk notes, not re-read on a live org; check Revenu
 
 No setting ramps a rampable product when it is added [Help: ind.qocal_configure_ramp_segments.htm].
 - **Group ramps (design path):** build the schedule first, then add products from segment 1's Browse Catalogs with
-  *Current and Subsequent Segments*: one add places the product in every segment with ramp identity
-  ([ui-group-ramp.md](ui-group-ramp.md)). A product added at quote level lands in the first, unramped group.
+  *Current and Subsequent Segments*: one add places a rampable product in every segment with ramp identity; bundles added the same way landed unstamped on 2026-11-29
+  ([ui-group-ramp.md](ui-group-ramp.md)) [Measured: 2026-11-29, 264, fresh scratch]. A product added at quote level lands in the first, unramped group.
 - **Automation:** an after-insert flow or queueable on `QuoteLineItem` that calls the ramp Connect resources
   (create ramp deal, group ramp actions). [Open: untested here; needs a recursion guard and batching, because Place saves async and reprices]

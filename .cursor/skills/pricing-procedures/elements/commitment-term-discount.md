@@ -108,7 +108,7 @@ the filter must be the first child, one filter per group].
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
   filter) [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Without it, an amendment that keeps the prior net
-  unit price would lose another 6%. Renewals through the clone priced at the sold net x 1.02 with no second 6% [Measured: 2026-11-29, 264, fresh scratch]; criterion 9 was not removed and amendments were not run [Open: amendments through the clone; see Open questions, "Renewal behavior"].
+  unit price would lose another 6%. Renewals through the clone without a contract price priced at the sold net x 1.02 with no second 6% (with a contract price they ended at the contract price) [Measured: 2026-11-29, 264, fresh scratch]; criterion 9 was not removed and amendments were not run [Open: amendments through the clone; see Open questions, "Renewal behavior"].
 - **What criterion 9 means for a renewal** (for example a renewal of a 48-month asset at +2%):
   - The shipped default prices a last-transaction line on its own path. When its `NetUnitPrice`
     is null, `ListContainer` (step 8) assigns `InputUnitPrice` to it, the setup Help gives for
@@ -423,12 +423,12 @@ The matrix route worked with an SObject-sourced decision table and not with a CS
 object (term years as a Number field, adjustment type and value as fields), the table built on that object,
 registered on the pricing recipe as a Price Adjustment Matrix table, and the matrix input bound to
 `ItemSubscriptionTerm`: lines at 1 to 5 Annual priced 3%, 5%, 5%, 6% and 6% off, one row resolving per line
-[Measured: 2026-11-29, 264, fresh scratch]. The same bands in a toolkit-built CSV table applied nothing: the step ran with
+[Measured: 2026-11-29, 264, fresh scratch, one org]. The same bands in a toolkit-built CSV table applied nothing: the step ran with
 the term passed and returned no adjustments, with no error. The decision-table lookup API returned No Match for
 every CSV table tried (Number/Number, String/String and Number/String input and output types, plus an all-String table, after a refresh, rows listed by the data endpoint and the version
 active) and Single Match for the SObject tables; the recipe mapping has no output
 column fields to map, and the column data type did not matter. The
-platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch]. The CSV table as built by the toolkit is therefore the cause of the no-match [inferred]. Use an SObject-sourced table for a matrix [inferred].
+platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. On the one org tested, the toolkit-built CSV table is therefore the likely cause of the no-match [inferred]; a Setup-uploaded CSV table was not tried. Use an SObject-sourced table for a matrix [inferred].
 
 When the bands must be data (for example 12–23 months 3%, 24–47 months 5%, 48+ months 6%), use a
 Price Adjustment Matrix over a custom decision table whose input columns are keyed on the term

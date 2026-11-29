@@ -318,7 +318,7 @@ configure one bundle in the configurator with rules on.
 
 The main open items marked `[Open: ...]` in this skill and its sub-files; each sub-file keeps the full list of its own:
 
-- **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes. The mixed shapes (One-Time or Evergreen root, Term root with One-Time or Evergreen children under Quantity Scale Method blank, Constant or Proportional, nested bundles) were built as UI group ramps and taken through amend and cancel: unstamped, repeated per segment [Measured: 2026-11-29, 264, fresh scratch]; what remains open is the CML-referenced bundle that stamped on 2026-11-11. Early renewal of those is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm].
+- **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes. The mixed shapes (One-Time or Evergreen root, Term root with One-Time or Evergreen children under Quantity Scale Method blank, Constant or Proportional, nested bundles) were built as UI group ramps and taken through amend and cancel: unstamped, repeated per segment [Measured: 2026-11-29, 264, fresh scratch]; [Open: rebuild the CML-referenced bundle that stamped on 2026-11-11 and read its identifiers]. Early renewal of those is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm].
   See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
 - **Static kits and locked configurable bundles.** Invoices and billing of each child, how a locked bundle's children
   amend and whether the lock holds on its renewal, a static kit child with several selling-model options, and which `bundlevalidation` messages block an order beyond a

@@ -300,7 +300,7 @@ values warn for forward compatibility; invalid structural values such as column
 API v67 adds `decisionTableFileImportVersions[]` and `isVersioned`. When a spec
 omits `isVersioned`, the toolkit defaults it to `False` — except for `CsvUpload`
 tables, which are versioned by nature and default to `True` unless the spec
-explicitly sets `isVersioned: false`. On 264 a toolkit CSV create with `isVersioned` false was stored as versioned anyway, so the override is not honored (see `examples-and-platform-facts.md`, CSV-upload row) [Measured: 2026-11-29, 264, fresh scratch].
+explicitly sets `isVersioned: false`. On 264 a toolkit CSV create with `isVersioned` false was stored as versioned anyway, so the override is not honored (see `examples-and-platform-facts.md`, CSV-upload row) [Measured: 2026-11-29, 264, fresh scratch, one org].
 
 These Metadata/Tooling enum sets are the source of truth for canonical specs and
 `validate_spec()`, which the offline tests exercise with no org.

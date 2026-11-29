@@ -75,7 +75,7 @@ Measured 2026-11-11 on fresh 264 `ent-sb0` scratch orgs (two orgs; not reproduce
 and One-Time children, CML rules on, added with Browse Catalogs → *Current and Subsequent Segments* on a
 three-segment Annual ramp.
 
-- **Every child lands in every segment, with ramp identity.** One-Time and Evergreen children too: each segment
+- **Every child lands in every segment, with ramp identity (this org's bundle; bundles with no constraint model landed unstamped on 2026-11-29, below).** One-Time and Evergreen children too: each segment
   held the same set of products, every line with a `RampIdentifier` (a split, below, adds extra instances).
 - **An Evergreen child is one period per segment** (`PricingTermCount` 1 on each segment's line).
 - **A One-Time child is quoted once per segment.** Each segment's line is a separate quote line, so the platform
@@ -211,7 +211,7 @@ before any later change even where earlier-dated amends are otherwise allowed [P
 
 ## `Product2.CanRamp`
 
-Line-ramp flag; group ramps need none to build. Through the Browse Catalogs dialog, bundles (which cannot carry it) landed unstamped and a simple `CanRamp` true term product was stamped [Measured: 2026-11-29, 264, fresh scratch]; an earlier run stamped a `CanRamp` false term product, so whether the flag decides stamping is open. On the test org it describes as `createable=false, updateable=false` and direct
+Line-ramp flag; group ramps need none to build. Through the Browse Catalogs dialog, bundles (which cannot carry it) landed unstamped and a simple `CanRamp` true term product was stamped [Measured: 2026-11-29, 264, fresh scratch]; an earlier run stamped a `CanRamp` false term product [Measured: 2026-11-05/06, 264, scratch]. [Open: whether the flag decides stamping; see `ui-group-ramp.md` step 4] On the test org it describes as `createable=false, updateable=false` and direct
 writes were refused through REST, `sf data update record`, Bulk API and Apex, so a line-ramped bundle's amend could not be
 tested by flipping it. The four QB simple products that carry it true came from the qb-pcm plan (its Product2 CSV has a
 `CanRamp` column); how that load sets it was not re-verified. It follows `ProductRampSegment` rows: inserting one set it true on a simple Term Annual product, and the platform refused a segment on a bundle or a One-Time or Evergreen product [Measured: 2026-11-29, 264, fresh scratch].

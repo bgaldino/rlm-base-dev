@@ -143,8 +143,8 @@ it has no Help article and was never exercised
   a clone of the default pricing procedure with Revenue Settings pointed at the clone: a Quote Text field mapped
   into the sales transaction context as a `SalesTransaction` tag, a List Group filtered on the child's product and
   the header tag (with an `IsNotNull` guard), then a Formula (route 2) or a Price Adjustment Matrix keyed on the
-  header tag and the product (route 3). After a header-only edit of the field, the lines did not reprice by
-  themselves; Reprice All repriced them, and only the filtered child took the uplift (another child was unchanged; a header value with no matching row, or a blank one, priced at list with no error). The same
+  header tag and the product (route 3). After a header-only edit of the field (a sObject PATCH, not a Place PATCH), the lines did not reprice by
+  themselves; Reprice All repriced them (a Place PATCH with `pricingPref` `Force` did too, see [`runtime-behavior.md`](../../transaction-line-editor/runtime-behavior.md) section 4), and only the filtered child took the uplift (another child was unchanged; a header value with no matching row, or a blank one, priced at list with no error). The same
   quote under the default procedure priced at list. Route 3 worked over an SObject-sourced decision table, and a toolkit-built CSV table
   returned no rows (a Setup-uploaded CSV table is untested; see [`commitment-term-discount.md` -> Route (a)](commitment-term-discount.md#route-a-price-adjustment-matrix))
   [Measured: 2026-11-29, 264, fresh scratch].

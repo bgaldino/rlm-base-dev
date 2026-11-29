@@ -325,6 +325,6 @@ Renewal and cancellation lines in the STLE [Measured: 2026-11-29, 264, fresh scr
    detail-row pricing if they appear.
 7. Don't count on Reprice All producing a visible change: on an already-priced quote with nothing
    changed since, a measured run showed none, and a click sent while the grid still reads "Quote Line Items (0)" (loading) does nothing: wait for the line count first [Measured: 2026-11-29, 264, fresh scratch]. After changing a header field that pricing reads, do click it:
-   a header-only Place PATCH left the lines' prices alone (section 4). After changing prices or the
+   a header-only Place PATCH under System pricing left the lines' prices alone, while a Force PATCH repriced them (section 4). After changing prices or the
    catalog, refresh the decision tables first [Help: ind.qocal_limitations_for_using_quote_and_order_capture]; Reprice All alone
    may not show the new price.
