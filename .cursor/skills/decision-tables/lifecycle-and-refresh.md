@@ -269,6 +269,9 @@ create (auto-mints version 1)  →  upload CSV (two-phase, append)
    `CompletedWithErrors` / `Failed`; the platform does not identify individual
    rejected rows, so dump the rows only when row-level inspection is needed.
    See the full upload contract in `authoring-and-data-model.md` → *CSV Based tables*.
+   **For a table a pricing procedure reads, build and fill the table in Setup instead of this
+   recipe:** toolkit-loaded rows answered No Match; a table built and filled in Setup matched. See
+   `authoring-and-data-model.md` → *CSV Based tables* (**Pricing lookups**).
 3. **Activate** with `activate_decision_table.py`. For a CsvUpload table the
    lifecycle engine PATCHes the unambiguous file-import version's
    `versionStatus` through Connect; the table's own `Status` cascades to
