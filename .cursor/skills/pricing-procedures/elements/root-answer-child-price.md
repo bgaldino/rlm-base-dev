@@ -155,7 +155,7 @@ it has no Help article and was never exercised
   [Measured: 2026-11-29, 264, fresh scratch, one org]
   ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables).
 - How the root answer reaches the header: nothing in the 264 snapshot documents a copy, and the line attribute
-  object can't carry one. `QuoteLineItemAttribute` is not triggerable (describe) [Measured: 2026-11-29, 264, fresh
+  object can't carry an Apex trigger. `QuoteLineItemAttribute` is not triggerable (describe) [Measured: 2026-11-29, 264, fresh
   scratch, one org], so no Apex trigger can be placed on the attribute object itself. A record-triggered flow on it
   was not tried; it is expected to be unavailable for the same reason [inferred]. [Open: whether Flow Builder offers
   `QuoteLineItemAttribute` as a record-triggered flow object] A copy built as an after-save
@@ -164,8 +164,8 @@ it has no Help article and was never exercised
   - A Place POST (`pricingPref` System, configuration Force, rules on) that created the bundle with the answer
     left the header blank. The likely reason is that the attribute rows did not exist yet when the line trigger
     ran [inferred].
-  - A Place PATCH of only the root's answer (`pricingPref` System, configuration Force, rules on) left the header
-    holding the previous answer.
+  - A Place PATCH of only the root's answer (`pricingPref` System, configuration Force, rules on) set the header to
+    the previous answer (it was blank after the POST).
   - After the first header-only Place PATCH with `pricingPref` `Force`, the header read the current answer and the
     child's price was unchanged; after the second, the child took the uplift. That the first reprice priced with
     the header value from before its own copy is the likely reason [inferred].

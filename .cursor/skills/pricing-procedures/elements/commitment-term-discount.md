@@ -103,7 +103,7 @@ the filter must be the first child, one filter per group].
   the outcome. Which path the shipped main filter takes is undetermined, so an unguarded empty field
   can be dropped silently or fail the step depending on the path. The overlay and the measured result
   below do not have the guard; the 2026-11-11 build did, and priced One Time lines without error
-  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch, two orgs]; the pricing result returned `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch], yet the tag reached the filter as null (see [Open questions](#open-questions)). No error was raised, which is not what the traced error path above predicts for this case. An unchanged price cannot tell a silent drop from a non-match.
+  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch, two orgs]; the pricing result returned `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]. A probe group filtering `PricingTermUnit` IsNull took the same line and one filtering IsNotNull did not (see [Open questions](#open-questions)). No error was raised; if the filter reads the tag as null rather than empty, that is not what the traced error path above predicts for this case [inferred]. An unchanged price cannot tell a silent drop from a non-match.
   A saved One Time quote line, through the same clone set in Revenue Settings, also priced unchanged with no error, but it carried no term, so the term criteria could have excluded it on their own [inferred]; see [Open questions](#open-questions).
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
@@ -436,7 +436,7 @@ refresh [Measured: 2026-11-29, 264, fresh scratch, one org]. So the toolkit's up
 tables as such [inferred]. For a matrix, use an SObject-sourced table or a CSV table filled through Setup; the term
 bands themselves were measured only over the SObject table.
 
-An Override row works as a set price: a matrix row with adjustment type `Override` and value 27,000 priced a line
+An Override row set the line's net to the row's value: a matrix row with adjustment type `Override` and value 27,000 priced a line
 whose list is 30,000 at 27,000, headless and on a saved quote (Place, `pricingPref` System, procedure set in Revenue
 Settings), beside a Percentage row in the same table that took
 its 10% off [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table]. The line carried no other
@@ -464,8 +464,9 @@ exactly one row unless Output Resolution is on
   A later run compared a saved One Time quote line (Place, `pricingPref` System, procedure set in Revenue Settings)
   with the same line headless, through probe groups keyed
   on the line's SKU [Measured: 2026-11-29, 264, fresh scratch, one org]:
-  - On both, a group filtering `PricingTermUnit` IsNull took the line and one filtering IsNotNull did not, so the
-    filter sees the tag as null in both forms, even though the headless result echoes an empty string.
+  - On both, a group filtering `PricingTermUnit` IsNull took the line and one filtering IsNotNull did not, although
+    the headless result echoes the tag as an empty string. That the filter reads it as null, not empty, is the
+    likely reading [inferred].
   - The saved line kept no term: Place stored `SubscriptionTerm` and `SubscriptionTermUnit` empty though 4
     Annual was sent, and the line's `PricingTermUnit` field was empty.
   - Through the clone with criteria 1 and 11 removed, Revenue Settings pointed at it, the saved One Time line
@@ -474,8 +475,8 @@ exactly one row unless Output Resolution is on
 
   On a saved line, criteria 3 and 4 likely exclude a One Time line already, because it carries no term
   [inferred]. On the headless line, which carried the term, the unguarded clone priced it at list with no error
-  [Measured: 2026-11-29, 264, fresh scratch, two orgs]. No measured case needed criterion 11. Keep it before criterion 2 as a cheap precaution, since the traced missing-values error
-  path was not hit [inferred].
+  [Measured: 2026-11-29, 264, fresh scratch, two orgs]. No measured case needed criterion 11. Keep it before criterion 2 as a cheap precaution: the traced missing-values error
+  path was not hit, but not ruled out either [inferred].
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the
   line editor writes when a rep adds a line by hand was not measured; check a real quote line

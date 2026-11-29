@@ -163,7 +163,7 @@ the List Price element, not a zero-adjustment matrix [inferred]: see the cost-bo
 read by a matrix step carries the matrix type and a price-valued table carries the list price type
 [Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json] [inferred].
 
-The matrix route to a term discount applied nothing over a CSV table whose rows the repo toolkit loaded, and worked over an SObject-sourced table [Measured: 2026-11-29, 264, fresh scratch, one org]; a matrix over a CSV table whose rows were uploaded through Setup also priced [Measured: 2026-11-29, 264, fresh scratch, a second org]. See
+The matrix route to a term discount applied nothing over a CSV table whose rows the repo toolkit loaded, and worked over an SObject-sourced table [Measured: 2026-11-29, 264, fresh scratch, one org]; a zone-uplift matrix over a CSV table whose rows were uploaded through Setup also priced (term bands were not tried over it) [Measured: 2026-11-29, 264, fresh scratch, a second org]. See
 [commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).
 Plan-cache and refresh steps after changing the procedure:
 [`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).

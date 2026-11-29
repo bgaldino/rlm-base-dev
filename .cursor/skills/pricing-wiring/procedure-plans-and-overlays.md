@@ -110,8 +110,11 @@ default procedure named in Revenue Settings, not through an Order plan, and not 
   line through that group (a new quote by Place, `pricingPref` System).
 - A group filtering `ItemSubscriptionTerm IsNotNull` priced the Order through the group.
 
-So the unit criterion is the one that fails; that its tag has no Order mapping is the likely reason [inferred]. A commitment-term group that
-filters on it
+On a new Order priced through Revenue Settings, the unit criterion is the one that fails; that its tag has no Order
+mapping is the likely reason [inferred]. The same result on an active Order plan is expected but was not run
+[inferred]. [Open: price an Order through an active Order plan with ItemSubscriptionTerm alone]
+
+A commitment-term group that filters on `ItemSubscriptionTermUnit`
 ([`../pricing-procedures/elements/commitment-term-discount.md`](../pricing-procedures/elements/commitment-term-discount.md))
 needs an Order variant without the unit criteria, keyed on `ItemSubscriptionTerm` and `PricingTermUnit` instead
 [inferred].

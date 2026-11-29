@@ -61,7 +61,7 @@ sub-resources. `sourceObject` is the literal string `"CSV"` (there is no backing
 object), but it is still **required** on create like every other source type.
 
 > **Pricing lookups: load CSV rows through Setup, not the toolkit uploader.** Rows loaded with
-> `upload_decision_table_data.py` never matched at runtime: the BRE decision-table lookup API answered No Match
+> `upload_decision_table_data.py` did not match in any table tried: the BRE decision-table lookup API answered No Match
 > and a Price Adjustment Matrix step returned no adjustments, with no error, though the data endpoint listed
 > the rows and the version was Active and refreshed [Measured: 2026-11-29, 264, fresh scratch, two orgs].
 > A CSV table built and filled through Setup did match. Its rows answered Single Match, and a Price Adjustment Matrix
@@ -100,8 +100,8 @@ The upload **appends** to the current version and completes asynchronously. The
 loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
 `CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Use
 `dump_decision_table_data.py` when row-level inspection is needed.
-⚠ On 264, rows loaded this way are listed by `/data` but are not returned by a lookup (see **Pricing lookups**
-above) [Measured: 2026-11-29, 264, fresh scratch, two orgs]. The table-level `uploadStatus` this loader waits
+⚠ On 264, rows loaded this way were listed by `/data` but were not returned by a lookup in any table tried (see
+**Pricing lookups** above) [Measured: 2026-11-29, 264, fresh scratch, two orgs]. The table-level `uploadStatus` this loader waits
 on read Completed all the same [Measured: 2026-11-29, 264, fresh scratch, one org]. Load rows a lookup must find
 through Setup's Upload CSV.
 
