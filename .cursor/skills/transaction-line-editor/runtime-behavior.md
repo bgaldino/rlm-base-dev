@@ -166,7 +166,7 @@ must be repriced before activation; the same applies to quote lines
 Measured: **Reprice All on a quote whose lines are already priced changed nothing** and showed "The prices
 were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. The message's
 mention of configuration is unexplained: Reprice All sends Force pricing with configuration skipped (traced
-request shape) [Platform behaviour, traced], and a bundle saved in violation of a constraint rule got no line message and no error log from Reprice All, while the banner's Refresh link on an identical quote did run the rules [Measured: 2026-11-29, 264, fresh scratch]. So Reprice All does not validate configuration despite the toast; use Refresh.
+request shape) [Platform behaviour, traced], and a bundle saved in violation of a constraint rule got no line message and no error log from Reprice All, while the banner's Refresh link on an identical quote did run the rules [Measured: 2026-11-29, 264, fresh scratch]. Reprice All therefore does not validate configuration despite the toast [inferred]; use Refresh.
 
 Measured: **a header-only Place PATCH doesn't reprice the lines.** A Place PATCH that changed only a quote
 header field, one the pricing procedure reads through the sales transaction context, saved the field

@@ -307,7 +307,7 @@ Checklist:
 - [`elements/root-answer-child-price.md`](elements/root-answer-child-price.md) — a child line's
   price driven by an answer on the bundle root (for example a regional uplift on some children):
   the documented routes (CML `parent()` into a price-impacting child attribute, Formula-Based
-  Pricing over a header tag, a Price Adjustment Matrix), each cited; route 1 measured end to end.
+  Pricing over a header tag, a Price Adjustment Matrix), each cited; routes 1 to 3 measured (route 3 needs an SObject-sourced decision table; a CSV table returned no rows).
 - [`elements/price-revision-compound-uplift.md`](elements/price-revision-compound-uplift.md)
   — compound ramp uplift on Price Revision: prerequisites, ramp-path bindings, tracked
   default vs the 264 template, the compounding arithmetic, rounding after the uplift, and what

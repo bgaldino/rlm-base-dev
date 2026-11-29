@@ -85,7 +85,7 @@ Rank field first.
 
 ### Place refuses every quote: "We couldn't find the default pricing procedure."
 
-**Cause:** a `configure_revenue_settings` run that failed part-way (`ElementClickInterceptedException`, a spinner over the combobox) left the Revenue Settings pricing procedure unresolvable [Measured: 2026-11-29, 264, fresh scratch].
+**Seen once:** after a `configure_revenue_settings` run failed (`ElementClickInterceptedException`, a spinner over the combobox), Place refused every quote with this message; a rerun of the task fixed it [Measured: 2026-11-29, 264, fresh scratch; one observation].
 **Fix:** rerun the task, and confirm quotes place before testing anything else ([`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md)).
 
 ### Prices look plausible, but a procedure change did not take effect

@@ -171,7 +171,7 @@ Plan-cache and refresh steps after changing the procedure:
 ## Troubleshooting
 | Symptom | Cause | Fix |
 |---|---|---|
-| Nothing applied | Table not mapped in recipe, inactive, or stale; or a CSV-upload table, which returns no rows at runtime on 264 [Measured: 2026-11-29, 264, fresh scratch] | Map/activate/refresh; rebuild as an SObject-sourced table |
+| Nothing applied | Table not mapped in recipe, inactive, or stale; or a CSV-upload table, which returns no rows at runtime on 264 [Measured: 2026-11-29, 264, fresh scratch] | Map/activate/refresh; for a CSV-upload table, an SObject-sourced table is the working alternative [inferred] |
 | `DUPLICATE_VALUE_FOUND_IN_LOOKUP` | Multiple matches, no resolution | Tighten keys or enable resolution |
 | `RESOLUTION_STRATEGY_NOT_VALID` | Resolution on, strategy blank, several rows | Set strategy constant |
 | `RESOLUTION_STRATEGY_NOT_ACTIVE` | Strategy missing, inactive, or not a Price Adjustment Matrix strategy | Activate or fix the record [Core] |

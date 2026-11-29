@@ -145,9 +145,10 @@ it has no Help article and was never exercised
   header tag and the product (route 3). After a header-only edit of the field, the lines did not reprice by
   themselves; Reprice All repriced them, and only the filtered child took the uplift (another child and the root
   were unchanged; a header value with no matching row, or a blank one, priced at list with no error). The same
-  quote under the default procedure priced at list. Route 3 needs an SObject-sourced decision table: a CSV table
-  returned no rows (see [`commitment-term-discount.md` -> Route (a)](commitment-term-discount.md#route-a-price-adjustment-matrix)).
-  [Measured: 2026-11-29, 264, fresh scratch] How the root answer reaches the header (a rep enters it, or
+  quote under the default procedure priced at list. Route 3 worked over an SObject-sourced decision table, and a CSV table
+  returned no rows (see [`commitment-term-discount.md` -> Route (a)](commitment-term-discount.md#route-a-price-adjustment-matrix))
+  [Measured: 2026-11-29, 264, fresh scratch].
+  How the root answer reaches the header (a rep enters it, or
   automation copies it from the root line) is still open; nothing in the 264 snapshot documents a copy.
 - An uplift through a Price Adjustment Matrix: a row of type Percentage with value -5 was accepted and applied as
   x 1.05, the same convention as Attribute-Based Price [Measured: 2026-11-29, 264, fresh scratch]. An Override row

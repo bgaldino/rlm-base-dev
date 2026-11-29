@@ -103,11 +103,12 @@ the filter must be the first child, one filter per group].
   the outcome. Which path the shipped main filter takes is undetermined, so an unguarded empty field
   can be dropped silently or fail the step depending on the path. The overlay and the measured result
   below do not have the guard; the 2026-11-11 build did, and priced One Time lines without error
-  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Without it, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch]; a saved quote line was not checked (see [Open questions](#open-questions)).
+  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Without it, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch].
+  A saved quote line was not checked (see [Open questions](#open-questions)).
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
   filter) [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Without it, an amendment that keeps the prior net
-  unit price would lose another 6%. Measured only with the criterion in place (see Open questions).
+  unit price would lose another 6%. Measured on renewals through the term clone; amendments were not run (see Open questions).
 - **What criterion 9 means for a renewal** (for example a 48-month renewal at +2%):
   - The shipped default prices a last-transaction line on its own path. When its `NetUnitPrice`
     is null, `ListContainer` (step 8) assigns `InputUnitPrice` to it, the setup Help gives for
@@ -225,9 +226,9 @@ ordering, Shipped). Treat the position as the source's requirement and model it 
 - Measured with the step before the Manual Discount groups (one top-level Rounding Values step, `NetUnitPrice` ->
   `NetUnitPrice`, half up, no `Precision` on a multicurrency org): a fractional input of 1,000.005 was rounded to
   1,000.01 before the manual discount, and a 10% discount then gave 900.009 (900.0045 without the step). The
-  result after the discount was not rounded again (900.009, and 6.7067 for 10.005 at 33%), so add a second
-  Rounding Values step after the discount groups if the discounted net must land on the cent. The waterfall shows
+  result after the discount was not rounded again (900.009, and 6.7067 for 10.005 at 33%). The waterfall shows
   the step by its label with the input, the rounded output and the rule [Measured: 2026-11-29, 264, fresh scratch].
+  A second Rounding Values step after the discount groups should land the discounted net on the cent; it was not run [inferred].
 
 ## Overlay shape
 
@@ -417,9 +418,9 @@ registered on the pricing recipe as a Price Adjustment Matrix table, and the mat
 [Measured: 2026-11-29, 264, fresh scratch]. The same bands in a CSV-upload table applied nothing: the step ran with
 the term passed and returned no adjustments, with no error. The decision-table lookup API returned No Match for
 every CSV table tried (all type combinations, after a refresh, rows listed by the data endpoint and the version
-active) and Single Match for the SObject tables, so the CSV table is the cause; the recipe mapping has no output
-column fields to map, and the column data type did not matter [Measured: 2026-11-29, 264, fresh scratch]. The
-platform stored every CSV table as versioned. Use an SObject-sourced table for a matrix.
+active) and Single Match for the SObject tables; the recipe mapping has no output
+column fields to map, and the column data type did not matter. The
+platform stored every CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch]. The CSV table is therefore the cause of the no-match [inferred]. Use an SObject-sourced table for a matrix [inferred].
 
 When the bands must be data (for example 12–23 months 3%, 24–47 months 5%, 48+ months 6%), use a
 Price Adjustment Matrix over a custom decision table whose input columns are keyed on the term
@@ -447,8 +448,9 @@ The measured bands above were term-year rows; keep them non-overlapping so one r
   before relying on one.
 - Amendment and renewal behavior (criterion 9). Measured through the term clone with Revenue Settings pointed at it: an asset sold at 4 Annual (net 6% off) and one
   at 3 Annual (no discount) were renewed as-is with a Flat policy and a 2% uplift. The renewals priced at the sold
-  price x 1.02: the 4-year renewal kept the original 6% (28,200 x 1.02, illustrative list 30,000) and the 3-year one
-  did not (30,000 x 1.02). The group added nothing to either renewal line, and the same renewal quotes priced
+  price x 1.02: the 4-year renewal started from the sold net, which already included the 6% (28,200 x 1.02,
+  illustrative list 30,000), so the renewal added only the 2% uplift and not a second 6%; the 3-year one started from
+  30,000 (30,000 x 1.02). The group added nothing to either renewal line, and the same renewal quotes priced
   identically under the default procedure. The renewal line carried a term of 1 Annual, the renewal term, so the
   term criteria would also exclude it [Measured: 2026-11-29, 264, fresh scratch]. The contract-price variant was not
   run [Open: repeat with a contract price on the renewal line; expected to end at the contract price without the
