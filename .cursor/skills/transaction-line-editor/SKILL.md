@@ -189,12 +189,12 @@ Each check below runs in the quote UI. Items 2 to 6 were run on 2026-11-29 and n
    empty [Measured: 2026-11-29, 264, fresh scratch]. A bundle therefore moves as a whole, from its root [inferred].
    Selecting children and bulk editing them in the STLE was measured earlier: an Adjustment Type edit went to every selected child [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] (see `runtime-behavior.md` section 2).
    [Open: the legacy TLE was not tested; on a TLE page (needs one, as in item 5), select bundle child lines and move them.]
-5. The STLE filters on child lines are measured; Group By needs a legacy TLE page (neither repo page has one; build one in App Builder on a scratch org).
+5. The STLE column search on child lines is measured; Advanced Filters, predefined filters and Group By are not (Group By needs a legacy TLE page; neither repo page has one; build one in App Builder on a scratch org).
    Measured: the STLE column search (Expand Search, Equals) on a bundle child's product name returned the whole bundle in its
    group: the root and every child, the non-matching children included. The same search on a top-level line's name
    returned only that line [Measured: 2026-11-29, 264, fresh scratch]. Child lines are therefore reachable by the column
    filter, through their bundle, not individually, unlike Help's statement that filtering excludes child items [inferred].
-   Advanced Filters were not tried.
+   [Open: in the STLE, try Advanced Filters and any predefined filter on a child-only value and read whether the whole bundle shows.]
    [Open: on a legacy TLE page, group a bundle quote by each offered column and read where the child lines land.]
 6. Whether a discount entered on a group row reaches bundle child lines in that group.
    Measured: a group created with Discount 10 in the same Place request as its lines copied 10 into every line's own Discount, bundle children

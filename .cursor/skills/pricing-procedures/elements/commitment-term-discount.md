@@ -9,7 +9,7 @@
 > `ind.pricing_add_the_price_adjustment_matrix_element.htm`; dev guide
 > `actions-obj-run-salesforce-headless-pricing.md`; shipped `RLM_DefaultPricingProcedure`; a live
 > run on a 264 scratch org (QuantumBit build) on 2026-11-10; real quotes and headless runs on a
-> fresh 264 ent-sb0 scratch org on 2026-11-11; a build on a 264 scratch org on 2026-11-16; and a 264 (USA796) ent-sb0 harness build on 2026-11-26.
+> fresh 264 ent-sb0 scratch org on 2026-11-11; a build on a 264 scratch org on 2026-11-16; a 264 (USA796) ent-sb0 harness build on 2026-11-26; and a fresh 264 ent-sb0 scratch run on 2026-11-29 (rounding, Price Adjustment Matrix, One Time guard, renewal).
 >
 > Tags follow the skill's legend: Help, Dev guide and Repo name the source, and a Measured tag
 > gives the date, release and org kind of a live result: a headless pricing run (request and
@@ -17,7 +17,7 @@
 > or a save. The 2026-11-10 run was on a scratch org. The 2026-11-11 run, on a fresh ent-sb0
 > scratch org, priced real quotes (Place Sales Transaction, configuration rules on, and a group
 > ramp built in the quote UI) as well as headless requests. The 2026-11-16 build was on one scratch org.
-> The 2026-11-26 run was on one ent-sb0 harness build.
+> The 2026-11-26 run was on one ent-sb0 harness build. The 2026-11-29 run was on one fresh scratch org.
 
 A commitment-term discount gives an extra percentage off a subscription line because the customer
 commits to a long term. The rule modeled here: **annual Term Defined subscriptions committed for 48
@@ -103,7 +103,7 @@ the filter must be the first child, one filter per group].
   the outcome. Which path the shipped main filter takes is undetermined, so an unguarded empty field
   can be dropped silently or fail the step depending on the path. The overlay and the measured result
   below do not have the guard; the 2026-11-11 build did, and priced One Time lines without error
-  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Without it, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch].
+  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch].
   A saved quote line was not checked (see [Open questions](#open-questions)).
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
@@ -137,12 +137,12 @@ the filter must be the first child, one filter per group].
     [Repo: measured 2026-10-29, 264, default procedure].
   - Measured for the no-contract case: the group added nothing to the renewal lines (see Open questions) [Measured: 2026-11-29, 264, fresh scratch]. The uplift (group 24) and this group select
     disjoint lines [inferred]. A renewal line from a Last Transaction asset gets **no term discount from
-    this group**; it carries the 6% only if the price it starts from already includes it.
-    Without a contract price it takes the uplift. With one, group 26 writes the contract price
+    this group**; it carries the 6% only if the price it starts from already includes it. Inferred from the filters, not measured [inferred]:
+    without a contract price it takes the uplift. With one, group 26 writes the contract price
     over the uplifted net, so it ends at the contract price without the uplift. A renewal line
     from a list-price asset takes no uplift and passes criterion 9, so it gets the 6% if its
     term meets the threshold (the renewal takes its term from the asset or the contract [Help:
-    ind.qocal_renew_assets.htm]). As built, one renewal line does not get both.
+    ind.qocal_renew_assets.htm]). As built, one renewal line does not get both [inferred].
   - Letting `Renew` lines through criterion 9 would reward a renewal's own commitment. If the
     price the renewal starts from already includes an earlier 6%, it would take the 6% a second
     time. Help's "uplifts after discounts" would put the group before group 24 rather than at
@@ -405,7 +405,7 @@ Term values in this table are illustrative; the measured runs used a different t
 | Pricing fails `Invalid criteria reference 14. Operands list size: 12` | Criteria not numbered 1..N | Renumber contiguously and fix the logic string |
 | A header switch change has no effect | A header-only Place PATCH did not reprice the lines | Reprice All in the line editor |
 | Discount applied twice on an amendment | Criterion 9 removed | Keep `ItemPricingSource NotEquals 'LastTransaction'` |
-| A renewal line of a 48-month asset gets the uplift but not the 6% | The measured renewal line carried term 1 Annual, so the term criteria exclude it; criterion 9 also skips lines from a Last Transaction asset, which this repo makes the default source | Expected as built; the measured renewal also carried term 1, so the term criteria exclude it too [Measured: 2026-11-29, 264, fresh scratch]. Criterion 9's own effect was not isolated [inferred]. See criterion 9 → renewals and Open questions |
+| A renewal line of a 48-month asset gets the uplift but no second 6% | Criterion 9 skips lines from a Last Transaction asset, which this repo makes the default source [inferred], and the measured renewal line carried term 1 Annual, so the term criteria exclude it [Measured: 2026-11-29, 264, fresh scratch]. The renewal kept the original 6% only through its starting price (28,200 × 1.02); criterion 9's own effect was not isolated | Expected as built; see criterion 9 → renewals and Open questions |
 | Totals do not move with the unit price | Group placed after the term pricing groups, or Subscription Price reads `ListPrice` | Move it before `Applyproratedpricingtotermdefinedlines`; bind Subscription Price's Net Unit Price to `NetUnitPrice` |
 | Off by a cent | Single `ROUND`, or no `ROUND` | Keep both: `ROUND(ROUND(NetUnitPrice, 2) * 0.94, 2)` |
 
@@ -417,7 +417,7 @@ registered on the pricing recipe as a Price Adjustment Matrix table, and the mat
 `ItemSubscriptionTerm`: lines at 1 to 5 Annual priced 3%, 5%, 5%, 6% and 6% off, one row resolving per line
 [Measured: 2026-11-29, 264, fresh scratch]. The same bands in a CSV-upload table applied nothing: the step ran with
 the term passed and returned no adjustments, with no error. The decision-table lookup API returned No Match for
-every CSV table tried (all type combinations, after a refresh, rows listed by the data endpoint and the version
+every CSV table tried (Number/Number, String/String and Number/String input and output types, plus an all-String table, after a refresh, rows listed by the data endpoint and the version
 active) and Single Match for the SObject tables; the recipe mapping has no output
 column fields to map, and the column data type did not matter. The
 platform stored every CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch]. The CSV table is therefore the cause of the no-match [inferred]. Use an SObject-sourced table for a matrix [inferred].

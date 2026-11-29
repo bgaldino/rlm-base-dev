@@ -60,7 +60,7 @@ SObject — they are loaded from an uploaded CSV and read back through Connect
 sub-resources. `sourceObject` is the literal string `"CSV"` (there is no backing
 object), but it is still **required** on create like every other source type.
 
-> **Pricing lookups:** a CSV table did not match at runtime on 264. The BRE decision-table lookup API
+> **Pricing lookups:** a CSV table did not match at runtime on a fresh 264 scratch org (one org). The BRE decision-table lookup API
 > answered No Match for every CSV table tried, and a Price Adjustment Matrix step over one returned no
 > adjustments, with no error. SObject-sourced tables answered Single Match. The platform also stored each CSV table
 > as versioned [Measured: 2026-11-29, 264, fresh scratch]. Other pricing elements were not tested. For a
@@ -299,7 +299,7 @@ values warn for forward compatibility; invalid structural values such as column
 API v67 adds `decisionTableFileImportVersions[]` and `isVersioned`. When a spec
 omits `isVersioned`, the toolkit defaults it to `False` — except for `CsvUpload`
 tables, which are versioned by nature and default to `True` unless the spec
-explicitly sets `isVersioned: false`.
+explicitly sets `isVersioned: false`. On 264 a CSV create with `isVersioned` false was stored as versioned anyway, so the override is not honored (see `examples-and-platform-facts.md`, CSV-upload row) [Measured: 2026-11-29, 264, fresh scratch].
 
 These Metadata/Tooling enum sets are the source of truth for canonical specs and
 `validate_spec()`, which the offline tests exercise with no org.

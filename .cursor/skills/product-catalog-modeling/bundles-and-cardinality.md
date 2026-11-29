@@ -197,7 +197,7 @@ number of distinct children. [Help: ind.product_catalog_cardinality_examples.htm
 | Proportional | Child = parent qty × child qty; with *Allow quantity changes* on, editable only in the configurator during a **new sale**, read-only in the line editor | **Read-only** in the configurator: the original ratio stays for the asset's life; change the parent quantity instead |
 
 Help: Proportional is the default when *Allow quantity changes* is off at creation, None when
-on; child quantities are read-only in the runtime cart when the method is Constant or
+on. (On 264 a REST insert stored Proportional only with `IsQuantityEditable` false, and stored blank with it true, so the table's editable Proportional row was not reproduced by API; the PCM UI was not checked [Measured: 2026-11-29, 264, fresh scratch].) child quantities are read-only in the runtime cart when the method is Constant or
 "Default" (a value its own list of methods does not include). [Help: ind.product_catalog_product_relationships.htm; ind.product_catalog_local_cardinality.htm]
 In the 264 API the picklist holds only `Constant` and `Proportional`; writing `None` is
 rejected (`INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST`). An editable row is left blank for None,

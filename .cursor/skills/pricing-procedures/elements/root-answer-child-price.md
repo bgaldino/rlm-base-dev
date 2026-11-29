@@ -117,7 +117,7 @@ values illustrative):
   ([`formula-based-pricing.md`](formula-based-pricing.md) → Rules and limits).
 - Put the formula in a List Group whose filter keeps only the affected lines
   ([`list-group-and-list-operation.md`](list-group-and-list-operation.md)), write `NetUnitPrice`,
-  and guard a null header value with `ISNULL`.
+  and guard a null header value with `ISNULL` in the formula, or with an `IsNotNull` criterion in the List Group filter (the measured build used the filter criterion; a null header priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch]).
 
 ## Route 3: Price Adjustment Matrix over a custom table
 
