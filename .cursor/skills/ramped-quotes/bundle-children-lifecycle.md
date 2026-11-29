@@ -17,11 +17,9 @@ A group-ramped term bundle (root + term child + one-time child). Add the bundle 
   child gets neither** when added with `AddProducts` into already-ramped segments, so no contiguity check applied to it in
   the test, and a segment 2-only delete of it was accepted. (Lines present before EditGroup and then cloned were stamped,
   one-time child included; see [Cloning a segment that holds a bundle](#cloning-a-segment-that-holds-a-bundle). Amend and cancel on that shape were not measured.)
-  Built in the quote UI (Browse Catalogs, *Current and Subsequent Segments*), a one-time child of a term bundle with an
-  editable component row and no non-editable One-Time sibling (as on the 2026-11-05/06 bundles) **was** stamped; an
-  editable One-Time child beside non-editable (Constant or Proportional) One-Time siblings was not [Measured: 2026-11-29,
-  264, fresh scratch], and other shapes were not either, see
-  [ui-group-ramp.md step 4](ui-group-ramp.md#steps). An API delete of only the segment 2 line of such a stamped child was refused ("You can't delete ramped line items
+  Built in the quote UI (Browse Catalogs, *Current and Subsequent Segments*), whether a term bundle's one-time child was stamped depended on the bundle's shape: some were, some were not,
+  see
+  [ui-group-ramp.md step 4](ui-group-ramp.md#steps). An API delete of only the segment 2 line of a stamped one-time child was refused ("You can't delete ramped line items
   selectively. Include all related ramped line items from subsequent group ramp segments and try again.").
 - In the quote UI the same result is reachable for an **optional** child: open the bundle's configurator in segment 2, untick the
   child, save. The dialog says "Configuration changes will apply to current and all future segments", and the child stayed
@@ -90,7 +88,7 @@ three-segment Annual ramp.
   editable One-Time default child, no Evergreen child), added the same way, had every line stamped in every segment,
   the One-Time child included. A Term root no model references, with a Term and a One-Time child whose quantities are
   editable, was stamped too, so a bundle can be stamped without a model [Measured: 2026-11-29, 264, second fresh
-  scratch]. An Evergreen child was in none of the stamped bundles [Open: rebuild a model-referenced bundle with an
+  scratch]. An Evergreen child was in none of the bundles stamped on 2026-11-29 [Open: rebuild a model-referenced bundle with an
   editable Evergreen child and read its ramp identifiers]. Whether a bundle is stamped depends on its shape; the
   shapes measured, stamped and unstamped, and what they do and don't settle are in
   [ui-group-ramp.md step 4](ui-group-ramp.md#steps).
