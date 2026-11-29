@@ -395,7 +395,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                            (("Decision tables", tables), ("Search index", index)) if state != DONE]
                 raise CumulusCIException(
                     f"Still pending after {elapsed}s; the catalog cannot be transacted against until these "
-                    f"finish. {' '.join(pending)} If an index build has shown in progress for the whole wait, it "
-                    f"may be stuck: run rebuild_search_index. Rerun wait_for_org_readiness, or check with "
+                    f"finish. {' '.join(pending)} If an index build has shown in progress, or a completed "
+                    f"one has waited for activation, for the whole wait, it may be stuck: run rebuild_search_index. Rerun wait_for_org_readiness, or check with "
                     f"check_org_readiness.")
             time.sleep(poll)

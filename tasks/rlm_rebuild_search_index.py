@@ -63,10 +63,11 @@ def index_readiness(snapshots_response, org_created):
     COMPLETED. It can run on a snapshot that is not active yet: on a fresh 264 org,
     ``rebuild_search_index`` started its build on a snapshot at activationStatus NONE.
 
-    The newest finished build is taken from every snapshot that is not expired, because a
-    rebuild can end before its snapshot is active. A later build that did not complete is
-    named in the detail of a Ready verdict, and is the verdict when nothing completed here. A
-    build completed here on a snapshot not active yet reads Building until it activates.
+    The newest build finished since the org was created is taken from every snapshot that is
+    not expired, because a rebuild can end before its snapshot is active. If it did not
+    complete, it is named in the detail of a Ready verdict, and is the verdict when no active
+    build was completed here. If it completed on a snapshot not active yet while no active
+    build was completed here, the verdict is Building until it activates.
 
     A completed build counts only if it finished after the org was created. The entities
     behind this endpoint are org data, so a spun org may show the template's build for an
@@ -97,10 +98,11 @@ def index_readiness(snapshots_response, org_created):
     live = logs_of([s for s in snapshots if s.get("activationStatus") != "EXPIRED"])
     terminal = {"COMPLETED", "FAILED"}
     running = [l for l in live if l.get("indexBuildStatus") not in terminal and not finished(l)]
-    dated_live = [l for l in live if finished(l)]
+    # Builds finished before the org was created were inherited: they say nothing about this org.
+    dated_live = [l for l in live if finished(l) and finished(l) > created]
     newest = max(dated_live, key=finished) if dated_live else None
     # Built here but its snapshot not active yet: activation follows, so not a reason to rebuild.
-    awaiting = (newest is not None and newest.get("indexBuildStatus") == "COMPLETED" and finished(newest) > created
+    awaiting = (newest is not None and newest.get("indexBuildStatus") == "COMPLETED"
                 and not any(newest is l for l in logs))
     awaiting_detail = (f"A build completed at {newest.get('completionTime')} on a snapshot that is not active yet. "
                        "Check again in a few minutes.") if awaiting else ""

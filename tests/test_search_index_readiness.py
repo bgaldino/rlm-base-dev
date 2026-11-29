@@ -120,6 +120,14 @@ class IndexReadiness(unittest.TestCase):
         ]}
         self.assertEqual(self.verdict(response), mod.BUILDING)
 
+    def test_an_inherited_failure_on_a_snapshot_not_yet_active_is_not_this_orgs_verdict(self):
+        response = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-09-01T10:00:00.000Z")]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [log("FAILED", "2026-09-02T10:00:00.000Z")]}]},
+        ]}
+        self.assertEqual(self.verdict(response), mod.NOT_BUILT_HERE)
+        self.assertEqual(self.verdict({"snapshots": [response["snapshots"][1]]}), mod.NO_INDEX)
+
     def test_a_build_running_on_a_snapshot_not_yet_active_is_building(self):
         response = {"snapshots": [
             {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log("COMPLETED", "2026-09-01T10:00:00.000Z")]}]},
