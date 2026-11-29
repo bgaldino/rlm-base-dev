@@ -288,7 +288,9 @@ create (auto-mints version 1)  →  upload CSV (two-phase, append)
    [Measured: 264 scratch org, 2026-11-30].
 
 Read rows with `dump_decision_table_data.py` (Connect `/data` GET), optionally
-using `--filter Field:Value` for exact, case-sensitive matching.
+using `--filter Field:Value` for exact, case-sensitive matching. Pass
+`--version-number N` to read one version: the unscoped GET also lists rows that
+belong to no version, which the lookup never sees.
 
 > ⚠ **Teardown order — deactivate the version before the table.**
 > `deactivate_decision_table.py` uses the version-aware lifecycle engine: it

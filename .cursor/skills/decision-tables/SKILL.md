@@ -64,8 +64,9 @@ lifecycle work through the standalone `scripts/decision_tables/` toolkit. Read
 6. **"Not comparable" is a refusal, not a failure.** It means the freshness check
    declined to guess. Only **Stale** is a positive finding.
 7. **Definition and data are separate layers.** Editing columns or source bindings does
-   not synchronize source rows; refresh (or CSV upload, where applicable) updates the
-   materialized data layer.
+   not synchronize source rows; refresh updates the materialized data layer. A CSV
+   upload loads rows into a file-import version, which reach the lookup when a Draft
+   version is activated or after an Active version is refreshed.
 8. **Deactivate before modifying an Active definition.** Run deactivate, update, and
    activate as separate commands so each platform failure returns independently. All
    mutators preview by default and require `--confirm` to write.

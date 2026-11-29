@@ -332,10 +332,14 @@ def get_decision_table_data(
     *,
     row_filter: Optional[str] = None,
     limit: Optional[int] = None,
+    version_number: Optional[int] = None,
     target_org: str,
     api_version: str = DEFAULT_API_VERSION,
 ) -> Any:
     """GET the uploaded rows of a CsvUpload table (``.../{id}/data``, v62+).
+
+    Without ``version_number`` the GET also lists rows that belong to no
+    file-import version, which the lookup never sees; pass it to read one version.
 
     Accepts an optional ``row_filter`` (``"Field:Value"``) and ``limit``. Returns
     the parsed envelope ``{"rows":[{"id","rowData":{…}}],"totalRows":<count>}``.
@@ -345,6 +349,8 @@ def get_decision_table_data(
     paging.
     """
     query: List[str] = []
+    if version_number is not None:
+        query.append(f"versionNumber={int(version_number)}")
     if row_filter:
         query.append(f"filter={quote(row_filter)}")
     if limit is not None:
@@ -509,9 +515,10 @@ class Transport:
 
     def get_decision_table_data(self, record_id: str, *,
                                 row_filter: Optional[str] = None,
-                                limit: Optional[int] = None) -> Any:
+                                limit: Optional[int] = None,
+                                version_number: Optional[int] = None) -> Any:
         # Reads always execute (non-mutating), even under dry_run.
         return get_decision_table_data(
-            record_id, row_filter=row_filter,
-            limit=limit, target_org=self.target_org, api_version=self.api_version,
+            record_id, row_filter=row_filter, limit=limit, version_number=version_number,
+            target_org=self.target_org, api_version=self.api_version,
         )

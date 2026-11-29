@@ -260,10 +260,11 @@ class _FakeTransport:
         self.upload_submitted = True
         return {"message": "We are uploading and processing the CSV file."}
 
-    def get_decision_table_data(self, record_id, *, row_filter=None, limit=None):
+    def get_decision_table_data(self, record_id, *, row_filter=None, limit=None,
+                                version_number=None):
         # A read — always executes, even under dry_run.
-        self.csv_data_calls.append({"record_id": record_id,
-                                    "row_filter": row_filter, "limit": limit})
+        self.csv_data_calls.append({"record_id": record_id, "row_filter": row_filter,
+                                    "limit": limit, "version_number": version_number})
         if isinstance(self.csv_data, Exception):
             raise self.csv_data
         if self.csv_data is not None:
@@ -1157,6 +1158,12 @@ def test_dump_cli_filter_flag(tmp_dummy=None):
     check("dump --filter drops limit (guard)",
           t.csv_data_calls and t.csv_data_calls[-1]["limit"] is None, t.csv_data_calls)
     check("dump --filter note in json", "ignored" in out, out[:400])
+    rc, out = _run_cli_with_fake(
+        dump_cli, ["--target-org", "x", "--developer-name", "RLM_CsvUploadTable",
+                   "--version-number", "2", "--json"], t)
+    check("dump --version-number exits 0", rc == 0, out[:300])
+    check("dump --version-number threads version_number",
+          t.csv_data_calls and t.csv_data_calls[-1]["version_number"] == 2, t.csv_data_calls)
 
 
 def _all_types_spec(**over):

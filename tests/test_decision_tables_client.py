@@ -180,6 +180,7 @@ def test_csv_transport_shapes_and_timeout():
             "0lDxx", row_filter="Region:North West", limit=5,
             target_org="x",
         )
+        _client.get_decision_table_data("0lDxx", version_number=1, target_org="x")
     finally:
         _client.sobjects_request = original_sobject
         _client.connect_request = original_connect
@@ -196,6 +197,10 @@ def test_csv_transport_shapes_and_timeout():
     check("CSV data GET URL-encodes the filter and keeps the limit",
           "filter=Region%3ANorth%20West" in captured[2][1]
           and "limit=5" in captured[2][1], captured[2])
+    check("CSV data GET without a version stays unscoped",
+          "versionNumber" not in captured[2][1], captured[2])
+    check("CSV data GET scoped to one version",
+          captured[3][1].endswith("/data?versionNumber=1"), captured[3])
 
     _client.subprocess.run = lambda *a, **k: (_ for _ in ()).throw(
         subprocess.TimeoutExpired(a[0] if a else ["sf"], k.get("timeout", 9))

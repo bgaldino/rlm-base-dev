@@ -149,7 +149,8 @@ the count against the CSV to detect silent drops.
 `GET connect/business-rules/decision-table/{id}/data[?filter=Field:Value][&limit=N]`
 → `{"rows":[{"id":"1FI…","rowData":{…}}], "totalRows":N}`. Row ids are
 `1FI`-prefixed; `rowData` values are typed. The dump CLI exposes `--filter` for
-CSV-backed tables.
+CSV-backed tables, and `--version-number N` (`?versionNumber=N`) to read one version:
+without it the GET also lists rows that belong to no version, which the lookup never sees.
 
 - **`filter=Field:Value`** is an **exact, case-sensitive equality** on the stored
   value: `Region:North` ≠ `Region:north`, and there is **no substring /
