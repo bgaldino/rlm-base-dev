@@ -247,6 +247,36 @@ def main():
     check("reference_to_scalar_clears_relationship_attributes",
           h == {"type": "string"} and not e2["relationships"], f"{h} {e2['relationships']}")
 
+    print("reconcile and import never write a value the shard schema rejects")
+    ib = {"type": "boolean", "properties": "Create, Nillable, Update"}
+    ib_org = rec.org_view({"type": "boolean", "nillable": False, "createable": False, "updateable": False})
+    rec.apply(ib, rec.desired(ib, ib_org))
+    check("removing_every_property_token_drops_the_attribute",
+          ib == {"type": "boolean"} and not rec.desired(ib, ib_org), str(ib))
+    stale = {"type": "reference", "refersTo": "OrderItem", "relationshipName": "Invented", "relationshipType": "Lookup"}
+    rec.apply(stale, rec.desired(stale, rec.org_view(
+        {"type": "reference", "referenceTo": ["OrderItem"], "relationshipName": None})))
+    check("describe_null_relationship_name_removes_a_stale_one", "relationshipName" not in stale, str(stale))
+    kept = {"type": "reference", "refersTo": "OrderItem", "relationshipName": "Parent", "relationshipType": "Lookup"}
+    check("source_without_relationship_name_keeps_the_erd_one",
+          not rec.desired(kept, rec.org_view({"type": "reference", "referenceTo": ["OrderItem"]})))
+    e3 = {"objects": {"A": {"fields": {"f": {"type": "string", "properties": ""}}}}, "relationships": []}
+    rec.normalize_vocabulary(e3)
+    check("normalize_drops_an_empty_property_set", e3["objects"]["A"]["fields"]["f"] == {"type": "string"},
+          str(e3["objects"]["A"]["fields"]["f"]))
+    e4 = {"objects": {"A": {"fields": {"f": {"type": "string", "properties": "Create, (Available in API version 64.0)"}}}},
+          "relationships": []}
+    rec.normalize_vocabulary(e4)
+    check("normalize_skips_a_bare_parenthetical", e4["objects"]["A"]["fields"]["f"] == {"type": "string", "properties": "Create"},
+          str(e4["objects"]["A"]["fields"]["f"]))
+    sample = {"objects": {}, "relationships": []}
+    validator.build_object_entries(sample, {"zz": {"name": "ZzLine", "fields": [
+        {"name": "ParentLineId", "type": "reference", "label": "Parent", "referenceTo": ["ZzLine"],
+         "relationshipName": None}]}}, "Transaction Management (Core Object)")
+    check("import_omits_a_null_relationship_name",
+          "relationshipName" not in sample["objects"]["ZzLine"]["fields"]["ParentLineId"],
+          str(sample["objects"]["ZzLine"]["fields"]["ParentLineId"]))
+
     check("api_version_annotations_survive_in_data",
           bool(erd["objects"]["FulfillmentPlan"]["fields"]["SourceIdentifier"].get("propertyNotes"))
           and bool(erd["objects"]["ProductFulfillmentScenario"]["fields"]["ProductId"].get("propertyNotes")))

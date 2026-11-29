@@ -338,7 +338,8 @@ def build_object_entries(erd_data: dict, describes: Dict[str, dict], domain: str
             entry = {"description": fi.label or "", "type": fi.type or "string"}
             if fi.reference_to:
                 entry["refersTo"] = ", ".join(fi.reference_to)
-                entry["relationshipName"] = fi.relationship_name
+                if fi.relationship_name:  # a describe null means no traversal name; the schema wants a string
+                    entry["relationshipName"] = fi.relationship_name
                 entry["relationshipType"] = (
                     "Master-Detail" if raw[fi.name].get("cascadeDelete") else "Lookup")
             fields[fi.name] = entry

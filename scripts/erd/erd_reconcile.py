@@ -11,9 +11,11 @@ Reconciled from the org (describe vocabulary, one spelling each):
     type              the describe `type` (`dateTime` -> `datetime`, `Boolean` -> `boolean`, ...)
     properties        only the tokens a describe can adjudicate: Create, Update, Nillable. Other tokens
                       (Filter, Group, Sort, idLookup, Autonumber, picklist tokens) have no describe
-                      counterpart and are kept as written. Fields with no `properties` stay without.
+                      counterpart and are kept as written. Fields with no `properties` stay without, and a
+                      field whose last token is removed loses the attribute (never `""`).
     refersTo          the org `referenceTo`, comma-joined (polymorphic targets included)
-    relationshipName  the org `relationshipName` of a reference field
+    relationshipName  the org `relationshipName` of a reference field; an org that reports it null
+                      removes the ERD's (no traversal name exists)
     relationshipType  `Lookup` / `Master-Detail`. An org that reports `cascadeDelete` decides it; an
                       org that does not (the committed snapshot) can only contradict a master-detail
                       that is nillable. A master-detail is never flattened to a lookup without evidence.
@@ -58,6 +60,8 @@ def split_properties(text: str) -> Tuple[List[str], Dict[str, str]]:
         m = NOTE_RE.match(raw)
         base, note = (m.group(1).strip(), m.group(2).strip()) if m else (raw, None)
         base = TOKEN_ALIASES.get(base.lower(), base)
+        if not base:
+            continue  # a bare parenthetical names no flag to annotate; an empty token breaks the schema
         if base not in tokens:
             tokens.append(base)
         if note:
@@ -75,6 +79,7 @@ def org_view(raw: dict) -> dict:
             "updateable": bool(raw.get("updateable", True)), "createable": bool(raw.get("createable", True)),
             "referenceTo": list(raw.get("referenceTo") or []),
             "relationshipName": raw.get("relationshipName"),
+            "relationshipNameKnown": "relationshipName" in raw,  # an explicit null clears a stale name
             "cascadeDelete": raw.get("cascadeDelete")}  # None when the source does not carry it
 
 
@@ -101,8 +106,8 @@ def desired(field: dict, org: dict) -> dict:
                 tokens.append(tok)
             if not org[key] and tok in tokens:
                 tokens.remove(tok)
-        props = join_properties(tokens)
-        if props != field.get("properties"):
+        props = join_properties(tokens) or None  # no surviving token: drop `properties`, never ""
+        if props != (field.get("properties") or None):
             want["properties"] = props
         notes = {k: v for k, v in notes.items() if k in tokens}
         if notes != (field.get("propertyNotes") or {}):
@@ -113,6 +118,8 @@ def desired(field: dict, org: dict) -> dict:
             want["refersTo"] = refers
         if org["relationshipName"] and field.get("relationshipName") != org["relationshipName"]:
             want["relationshipName"] = org["relationshipName"]
+        elif not org["relationshipName"] and org["relationshipNameKnown"] and "relationshipName" in field:
+            want["relationshipName"] = None  # the org has no traversal name: an ERD one is invented
         cur = REL_TYPES.get(str(field.get("relationshipType", "")).lower(), field.get("relationshipType"))
         if org["cascadeDelete"] is not None:
             new = "Master-Detail" if org["cascadeDelete"] else "Lookup"
@@ -132,7 +139,7 @@ def desired(field: dict, org: dict) -> dict:
 
 def apply(field: dict, want: dict) -> None:
     for k, v in want.items():
-        if (k == "propertyNotes" and not v) or (k in REFERENCE_ATTRS and v is None):
+        if (k == "propertyNotes" and not v) or (k in REFERENCE_ATTRS + ("properties",) and v is None):
             field.pop(k, None)
         else:
             field[k] = v
@@ -232,7 +239,11 @@ def normalize_vocabulary(erd: dict) -> int:
                     del f["type"]  # not a type (a misread neighbouring column); unknown beats wrong
             if "properties" in f:
                 tokens, notes = split_properties(f["properties"])
-                f["properties"] = join_properties(tokens)
+                props = join_properties(tokens)
+                if props:
+                    f["properties"] = props
+                else:
+                    del f["properties"]  # prose only: the schema has no empty property set
                 if notes:
                     f["propertyNotes"] = notes
             if f.get("relationshipType"):
