@@ -160,21 +160,25 @@ it has no Help article and was never exercised
   object can't carry an Apex trigger. `QuoteLineItemAttribute` is not triggerable (describe) [Measured: 2026-11-29, 264, fresh
   scratch, one org], so no Apex trigger can be placed on the attribute object itself. A record-triggered flow on it
   was not tried; it is expected to be unavailable for the same reason [inferred]. [Open: whether Flow Builder offers
-  `QuoteLineItemAttribute` as a record-triggered flow object] A copy built as an after-save
+  `QuoteLineItemAttribute` as a record-triggered flow object] A synchronous copy built as an after-save
   trigger on `QuoteLineItem` read the root's answer and wrote it to the header field, which route 2 was keyed on.
   All through Place, on saved quotes [Measured: 2026-11-29, 264, fresh scratch, one org; route 2 only]:
   - A Place POST (`pricingPref` System, configuration Force, rules on) that created the bundle with the answer
-    left the header blank. The likely reason is that the attribute rows did not exist yet when the line trigger
-    ran [inferred].
+    left the header blank.
   - A Place PATCH of only the root's answer (`pricingPref` System, configuration Force, rules on) set the header to
     the previous answer (it was blank after the POST).
   - After the first header-only Place PATCH with `pricingPref` `Force`, the header read the current answer and the
-    child's price was unchanged; after the second, the child took the uplift. That the first reprice priced with
-    the header value from before its own copy is the likely reason [inferred].
+    child's price was unchanged; after the second, the child took the uplift.
 
-  So the child took the uplift only after two Force reprices following the answer. Have the rep enter the header
-  value, or reprice twice after the copy and check the child [inferred]. Route 3 reads the same header tag, so the
-  same lag is expected [inferred].
+  This is the lag already measured for synchronous copies: a before-save or synchronous after-save step on
+  `QuoteLineItem` runs before the configurator writes the attribute rows, so it copies the previous save's value,
+  while a record-triggered flow on `QuoteLineItem` on the asynchronous after-commit path copies the current value
+  ([`../../constraint-models/computed-attribute-and-setup.md`](../../constraint-models/computed-attribute-and-setup.md)
+  → *CML cannot write a custom context tag*, with its recursion guard). Two ways to get the answer onto the header:
+  have the rep enter the header value, or copy it with that async after-commit flow. With the synchronous trigger
+  above, the child took the uplift only after two Force reprices following the answer.
+  [Open: whether an async after-commit copy plus one Force reprice gives the uplift] Route 3 reads the same header
+  tag, so the same lag is expected [inferred].
 - An uplift through a Price Adjustment Matrix: a row of type Percentage with value -5 was accepted and applied as
   x 1.05, the same convention as Attribute-Based Price [Measured: 2026-11-29, 264, fresh scratch]. An Override row
   set the net unit price to the row's value (Override 27,000 on a list of 30,000 priced 27,000, headless and on a
