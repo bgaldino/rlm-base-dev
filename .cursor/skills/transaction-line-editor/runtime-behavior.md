@@ -290,7 +290,7 @@ Measured:
 - **The configurator, with Product Validation on, flagged a saved bundle on open.** A bundle placed with rules off in violation of a constraint
   rule opened in Configure with "Errors (1)", the rule's message and Save & Exit disabled; Reprice All on the same
   kind of quote ran no rules. Cancel left the quote unchanged and wrote no error log [Measured: 2026-11-29, 264,
-  fresh scratch]. Help says that with the toggle on the rules run on every change, and that Validate runs them
+  fresh scratch]. Help says that with the toggle on the rules run on every change in the product selection, and that Validate runs them
   manually [Help: ind.product_configurator_product_validation_enable].
 
 ## 7. Amendment, renewal and cancellation lines
