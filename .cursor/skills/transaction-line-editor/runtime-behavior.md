@@ -79,8 +79,8 @@ Measured traps:
 - **STLE filters:** predefined All Lines, Errored Lines, Ramped Lines, Unconfigured Lines; advanced
   filters take up to 5 conditions with AND/OR, scoped to all or selected groups. The most recently
   applied of a column filter and a predefined or advanced filter wins
-  [Help: ind.qocal_filter_line_items_with_standard_and_advanced_filters]. Choosing a predefined filter with unsaved
-  edits first asks to discard them [Measured: 2026-11-29, 264, fresh scratch].
+  [Help: ind.qocal_filter_line_items_with_standard_and_advanced_filters]. Choosing Errored Lines with unsaved
+  edits first asked to discard them [Measured: 2026-11-29, 264, fresh scratch]; the other predefined filters were not tried.
 - **Variation products:** quick add lists variations, not their parents. Row action **Change** replaces
   the line with a new one and drops its discounts and adjustments [Help: ind.qocal_product_variation_use_in_transaction_management].
 
