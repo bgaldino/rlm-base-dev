@@ -26,7 +26,7 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <actionCalls>
-        <description>Calls an action that sends an email to the account owner and the user who activated the order if the flow can’t get the order, its account, the account’s existing renewal opportunities, or the renewable assets summary.</description>
+        <description>Calls an action that sends an email to the account owner and the user who activated the order if the flow can’t get the order, its account, the account’s existing renewal opportunities, the order’s lines, or the renewable assets summary.</description>
         <name>SendErrorEmailGetRenewableAssetsSummaryFailed</name>
         <label>Send Error Email If Get Renewable Assets Summary Fails</label>
         <locationX>0</locationX>
