@@ -521,7 +521,9 @@
         1170
       ],
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Asset sharing: the asset sharing model preference, which needs the Asset Sharing org permission",
+      "note": "An owner-based sharing rule on Asset. Like AssetShare it exists only with the asset sharing model preference on [Core: AssetOwnerSharingRule entity orgAccess and the asset sharing model preference, 264]. The developer guide: \"To enable access to this object for your org, contact Salesforce customer support.\" [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetownersharingrule.htm.md]. The repo's org definitions do not request it [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "AssetShare": {
       "domain": "Transaction Management",
@@ -554,7 +556,9 @@
         }
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Asset sharing: the asset sharing model preference, which needs the Asset Sharing org permission",
+      "note": "The standard share object of Asset. The entity exists only with the asset sharing model preference on, which needs the Asset Sharing org permission [Core: AssetShare entity orgAccess and the asset sharing model preference, 264]. The developer guide lists it as a standard object with no enablement note [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetshare.htm.md]. The repo's org definitions do not request the permission [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "OrderItemUsageRsrcPlcy": {
       "domain": "Transaction Management",
@@ -1286,7 +1290,9 @@
         }
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Field Service, or another warranty-bearing feature (Warranty Lifecycle Management, asset management)",
+      "note": "A warranty object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetwarranty.htm.md]; the entity is reachable with Field Service or one of several industry asset or warranty features [Core: AssetWarranty entity orgAccess, 264]. None of those is a Revenue Cloud feature. The repo's org definitions turn none on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "AssetDowntimePeriod": {
       "domain": "Transaction Management",
@@ -1379,7 +1385,9 @@
         "LowerBound": {}
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Field Service enabled in Setup",
+      "note": "A Field Service asset object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetdowntimeperiod.htm.md]; the entity is reachable only with Field Service enabled (org permission and Setup preference) [Core: AssetDowntimePeriod entity orgAccess, 264]. Field Service is not a Revenue Cloud feature. The repo's org definitions do not turn it on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "ContractItemPriceAdjTier": {
       "domain": "Transaction Management",
@@ -3291,32 +3299,27 @@
     "AssetTag": {
       "domain": "Transaction Management",
       "fields": {
-        "AttributePicklistValueId": {
-          "properties": "Filter, Group, Nillable, Sort",
-          "description": "The value specified in the picklist type field that corresponds to the attribute in the AttributePicklistValue object. This field is a relationship field.",
-          "relationshipName": "AttributePicklistValue",
-          "relationshipType": "Lookup",
-          "refersTo": "AttributePicklistValue",
-          "type": "string"
-        },
-        "AttributeValue": {
-          "properties": "Filter, Group, Nillable, Sort",
-          "description": "The value of the asset state period attribute. For example, a shirt can have the value of blue, which indicates the shirt's color, or it can have the value of small, which indicates the shirt's size. You can use this field to filter records only if the DataType value in the related AttributeDefinitionId record is Text. If the DataType value is Picklist, use the value in the AttributePicklistValueId field for filtering. You can’t use this field to filter records if the DataType value is Checkbox, Currency, Date, Datetime, Multipicklist, Number, or Percent.",
-          "type": "reference"
-        },
         "ItemId": {
           "properties": "Create, Filter",
           "description": "ID of the tagged item.",
-          "type": "string"
+          "type": "reference",
+          "refersTo": "Asset"
         },
         "Name": {
           "properties": "Create, Filter",
           "description": "Name of the tag. If this value does not already exist, a new TagDefinition is created and becomes the parent of this Tag object. Otherwise, a TagDefinition with the same name becomes the parent of this Tag object. Parent relationships are created automatically.",
-          "type": "reference"
+          "type": "string"
         },
         "TagDefinitionId": {
           "properties": "Filter",
-          "description": "Defines the visibility of a tag. Valid values: • Public—The tag can be viewed and manipulated by all users in an organization. • Personal—The tag can be viewed or manipulated only by a user with a matching OwnerId."
+          "description": "ID of the parent TagDefinition object that owns the tag.",
+          "type": "reference",
+          "refersTo": "TagDefinition"
+        },
+        "Type": {
+          "properties": "Create, Filter, Restricted picklist",
+          "description": "Defines the visibility of a tag. Valid values: Public (viewable and editable by all users in the org) and Personal (only by a user with a matching OwnerId).",
+          "type": "picklist"
         }
       },
       "pages": [
@@ -3326,7 +3329,7 @@
       "domainShort": "Transactions",
       "isStandard": false,
       "gatedBy": "Tags: personal or public tags enabled in Setup (Tag Settings)",
-      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Core: AssetTag SOAP describe golden file, associateEntityType Tag, associateParentEntity Asset, 264] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Core: TagDefinition entity orgAccess and the tagging org feature, 264]. The repo's org definitions turn neither on, so a full build does not describe it [inferred]. Its field rows came from the PDF and were never describe-verified: the developer guide lists ItemId, Name, TagDefinitionId and Type, not AttributePicklistValueId or AttributeValue."
+      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Core: AssetTag SOAP describe golden file, associateEntityType Tag, associateParentEntity Asset, 264] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Core: TagDefinition entity orgAccess and the tagging org feature, 264]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]. Its field rows are the developer guide's (ItemId, Name, TagDefinitionId, Type), not describe-verified; ItemId's Asset target comes from the Core golden file, since the guide names no target. The PDF-derived AttributePicklistValueId and AttributeValue rows were misreads of the neighbouring AssetStatePeriodAttribute page and were removed."
     },
     "AssetAction": {
       "domain": "Transaction Management",

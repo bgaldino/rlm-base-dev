@@ -786,7 +786,8 @@
         "BillingScheduleGroupId": {
           "type": "reference",
           "refersTo": "BillingScheduleGroup",
-          "relationshipName": "BillingScheduleGroup"
+          "relationshipName": "BillingScheduleGroup",
+          "relationshipType": "Lookup"
         },
         "Status": {
           "description": "Required. Specifies whether billing schedules created from this billing treatment item are based on a flat amount or a percentage of the order item's total amount. Valid values are: • FlatAmount • Percentage • Remainder BillingPeriodItem Represents a payment period for an invoice. The billing period item is used to pass billing information to an invoice line. This object is available in API version 62.0 and later. Important:  Where possible, we changed noninclusive terms to align with our company value of Equality. We maintained certain terms to avoid any effect on customer implementations.",
@@ -5958,7 +5959,8 @@
         "BillingPolicyId": {
           "type": "reference",
           "refersTo": "BillingPolicy",
-          "relationshipName": "BillingPolicy"
+          "relationshipName": "BillingPolicy",
+          "relationshipType": "Lookup"
         },
         "CanChangeBillingFrequency": {
           "properties": "Create, Filter, Sort, Update",

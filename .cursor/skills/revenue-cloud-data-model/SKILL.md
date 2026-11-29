@@ -10,24 +10,29 @@ description: >-
 
 # Revenue Cloud Data Model
 
-Revenue Cloud v68.0 (Winter '27 / Release 264) — **265 objects, 4,291 platform fields, 1,111 relationships** across 9 domains.
+Revenue Cloud v68.0 (Winter '27 / Release 264) — **265 objects, 4,290 platform fields, 1,111 relationships** across 9 domains.
 `tests/test_erd_doc_counts.py` holds these totals to `docs/erds/erd-data.json`.
 
 The ERD reflects **canonical Revenue Cloud platform schema only**. Custom fields (any `__c` suffix, including project-deployed `RLM_*__c` and managed-package fields) are excluded by validation tooling so the schema stays platform-pure.
 
+**Verified 2026-11-29 against** one fresh 264 default build, captured as the committed
+`scripts/erd/schema_diff/264-schema.json` (256 objects / 3,958 fields).
+
 **Verified 2026-08-15 against:**
 - Two fresh `prepare_rlm_org` 264 scratch orgs — `rlm-base__264merged` and
   `rlm-base__264fresh` (Winter '27, API v68, `ent` shape). They agreed
-  field-for-field (object and field counts in `scripts/erd/schema_diff/264-schema.json`),
-  so no figure here rests on a single org.
+  field-for-field (254 objects / 3,913 fields each); that capture has since been replaced.
 - The committed 262 snapshot `scripts/erd/schema_diff/262-schema.json` as baseline —
   the same artifact the previous refresh was built from, and the same org shape, so
-  the delta is not confounded by shape differences.
+  that pass's delta was not confounded by shape differences. The committed diff now
+  targets the 2026-11-29 tax-off build, so six of its removals are a feature artifact
+  (see the tax caveat in `scripts/erd/schema_diff/262-vs-264-diff.md`).
 - Core UDD source and the 127-entity orphan classification carried forward from the
   262 pass (`.agents/artifacts/topics/orphan-fields/`); not re-run for 264.
 
 **262 → 264 delta:** counts are in the generated
-`scripts/erd/schema_diff/262-vs-264-diff.md`. All 8 field removals are in the usage domain, and
+`scripts/erd/schema_diff/262-vs-264-diff.md`. It reports 14 field removals; six are tax fields
+a tax-off build does not describe, not retirements. The other 8 are in the usage domain, and
 **7 of the 8** are one coherent
 change rather than attrition — 264 moved the usage policy bindings off the definition
 and runtime objects and onto `ProductUsageResourcePolicy`, the
@@ -39,7 +44,8 @@ often got wrong — see the table below.
 carries the same four lookups (`RatingFrequencyPolicyId`,
 `UsageAggregationPolicyId`, `UsageCommitmentPolicyId`, `UsageOveragePolicyId`) in a
 264 org, bound at **resource** level rather than product-and-resource. Verified on
-`rlm-base__264merged` and `rlm-base__264fresh`. When you need the policy that applies
+`rlm-base__264merged` and `rlm-base__264fresh` (2026-08-15) and in the committed 2026-11-29
+snapshot. When you need the policy that applies
 to a specific product's use of a resource, read PURP; `UsageResourcePolicy` is the
 resource-wide default.
 
@@ -211,7 +217,7 @@ For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
 
 ## Source Data
 
-- `docs/erds/erd-data.json` — canonical machine-readable schema (265 objects, 4,291 fields, 1,111 relationships, custom fields excluded)
+- `docs/erds/erd-data.json` — canonical machine-readable schema (265 objects, 4,290 fields, 1,111 relationships, custom fields excluded)
 - `docs/erds/contracts-erd-data.json` — separately sourced Contracts CLM viewer extension; see its 264 schema provenance before treating feature-gated visibility as universal
 - `docs/erds/*.mermaid` — per-domain ERD diagrams
 - `docs/erds/revenue-cloud-erd.html` — interactive force-directed graph viewer
@@ -225,7 +231,7 @@ For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
   `--patch` only ever adds and cannot reduce the field gap. Trust the generated report over
   any count quoted in prose.
 - `scripts/erd/schema_diff/{260,262,264}-schema.json` — fresh-org schema snapshots, **one committed per release**; 264 is the current one. Field metadata in these files is a **dict keyed by field name**, not a list — an accessor written for a list returns `None` for every field and any check built on it silently passes
-- ⚠ **The second-org cross-validation is not a committed artifact.** The 264 capture is dual-sourced, but only one snapshot is kept; the second extraction is reproducible rather than stored, so the repo does not carry two 2 MB snapshots per release. To re-confirm, extract the ERD's own object list from a second org of the same release and diff:
+- ⚠ **The second-org cross-validation is not a committed artifact.** The 2026-08-15 capture was dual-sourced, and its second extraction was not stored, so the repo does not carry two 2 MB snapshots per release. The committed 2026-11-29 capture is a single build with no second-org check. To cross-validate it, extract the ERD's own object list from a second org of the same release and diff:
 
   ```bash
   python scripts/erd/schema_diff/extract_schema.py --org <second-alias> \
@@ -236,8 +242,9 @@ For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
   straight from `erd-data.json`, which is what you want. `--all-objects` fails outright
   with `EXCEEDED_ID_LIMIT`, because `EntityDefinition` does not support `queryMore()`.
   Re-run on 2026-08-15 against `rlm-base__264fresh`: 254 objects / 3,913 fields,
-  **0 field-set and 0 `referenceTo` differences** vs the committed capture. The 9
-  objects reported missing are the documented feature-gated set, not a discrepancy.
+  **0 field-set and 0 `referenceTo` differences** vs the capture then committed. The 9
+  objects reported missing were the documented feature-gated set, not a discrepancy. The two
+  Recipient objects joined the ERD on 2026-11-28, and the 2026-11-29 capture describes them.
   Full workflow in `.cursor/skills/schema-validation/SKILL.md`
 - `scripts/erd/schema_diff/262-vs-264-diff.md` — current verified release delta (262 → 264), including the SFDMU plan `--impact` cross-reference
 - `scripts/erd/schema_diff/260-vs-262-diff.md` — previous release delta, kept for history

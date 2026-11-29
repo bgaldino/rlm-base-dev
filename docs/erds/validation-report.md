@@ -6,12 +6,13 @@ Generated: 2026-11-29 18:34:16
 > (System Administrator, 2026-11-29), made **before** `--patch`. It is the evidence behind the
 > reconcile, not the state after it. Applied afterwards: the 10 missing fields were added; the 516
 > disagreements were corrected, except that 219 of the 447 `relationshipType` ones were not applied
-> (the build reports `cascadeDelete: false` on all 139 reference fields of the ten objects spot
-> checked, so a required reference keeps its ERD value and only a nillable one becomes Lookup); a test custom object that the build's polymorphic
-> `RelatedRecordId` list named was left out of `refersTo`; and 11 of the 61 "not found in org"
-> fields (empty relationship-name stubs such as `Dispute.Invoice`) were removed. The other 50 are
-> feature-gated, cross-cloud or tax-gated fields kept on purpose. Rerun the validator against a fresh
-> build to regenerate this file.
+> (the build reports `cascadeDelete: false` on every field, master-detail-like ones included, so a
+> required reference keeps its ERD value and only a nillable one becomes Lookup); the 8 objects under
+> *Not Found* were given `gatedBy`, so a rerun lists all nine under *Absent as Expected*; a test
+> custom object that the build's polymorphic `RelatedRecordId` list named was left out of `refersTo`;
+> and 11 of the 61 "not found in org" fields (empty relationship-name stubs such as
+> `Dispute.Invoice`) were removed. The other 50 are feature-gated, cross-cloud or tax-gated fields
+> kept on purpose. Rerun the validator against a fresh build to regenerate this file.
 
 ## Summary
 

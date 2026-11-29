@@ -72,10 +72,10 @@ Usage:
         --orgs rlm-base__264ent,rlm-base__264pde \\
         --aggressive --dry-run
 
-    # NB: the 264 refresh used 264merged + 264fresh, which are BOTH Enterprise.
+    # NB: the 2026-08-15 264 pass used 264merged + 264fresh, which are BOTH Enterprise.
     # Its orphan verdicts therefore rest on a pair that could not disagree about a
     # shape-gated field. Nothing was deleted on that basis — the 8 retirements came
-    # from the 262->264 release diff and the remaining 58 were kept and classified —
+    # from the 262->264 release diff and the rest were kept and classified —
     # but do not cite that pass as a model for --aggressive --apply.
 
     # Include custom (__c) fields in the comparison — only when intentionally

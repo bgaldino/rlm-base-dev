@@ -49,8 +49,7 @@ def load(path):
 def main():
     erd = load(os.path.join(ERD_DIR, "erd-data.json"))
     snap = load(os.path.join(SD, "264-schema.json"))
-    objs = rec.load_snapshot_objects(os.path.join(SD, "264-schema.json"))  # live overrides merged
-
+    objs = snap["objects"]
     print("field metadata agrees with the 264 describe snapshot")
     drift = rec.reconcile(erd, objs)
     check("no_field_disagrees_with_the_snapshot", not drift,
@@ -69,8 +68,8 @@ def main():
     check("uncovered_objects_file_lists_every_object_the_snapshot_lacks",
           listed == rec.uncovered(erd, objs), f"file {len(listed)} vs computed {len(rec.uncovered(erd, objs))}")
     note = erd["metadata"]["note"]
-    m = re.search(r"\((\d+) objects / (\d+) fields each\)", note)
-    check("metadata_note_org_pair_counts_match_the_snapshot",
+    m = re.search(r"\((\d+) objects / (\d+) fields\)", note)
+    check("metadata_note_snapshot_counts_match",
           bool(m) and (int(m.group(1)), int(m.group(2))) == (
               snap["metadata"]["object_count"], snap["metadata"]["total_fields"]),
           f"note {m.groups() if m else None}, snapshot {snap['metadata']['object_count']}/{snap['metadata']['total_fields']}")
@@ -146,24 +145,6 @@ def main():
     check("control_callers_omit_relationshipType_on_a_new_required_reference",
           "relationshipType" not in built
           and "relationshipType" not in target["objects"]["Quote"]["fields"]["ZzAccountId"])
-    with open(os.path.join(SD, "264-live-overrides.json"), encoding="utf-8") as fh:
-        over = json.load(fh)["objects"]
-    # org_view defaults absent flags to True; an override that carries no flags must not meet
-    # ERD `properties`, or the gate would demand flags nobody captured.
-    invented = [f"{o}.{f}" for o, fs in over.items() for f, raw in fs.items()
-                if "createable" not in raw and "properties" in erd["objects"].get(o, {}).get("fields", {}).get(f, {})]
-    check("override_without_flags_meets_no_erd_properties", not invented, ", ".join(invented))
-    with tempfile.TemporaryDirectory() as td:
-        for snap_name, objs_ in (("x-schema.json", {"Account": {"fields": {}}}),
-                                 ("x-live-overrides.json", {"NotCaptured": {"fields": {}}})):
-            with open(os.path.join(td, snap_name), "w", encoding="utf-8") as fh:
-                json.dump({"objects": objs_}, fh)
-        try:
-            rec.load_snapshot_objects(os.path.join(td, "x-schema.json"))
-            raised = False
-        except ValueError:
-            raised = True
-    check("control_override_for_an_uncaptured_object_is_refused", raised)
     check("control_properties_prose_and_spellings_normalize",
           rec.split_properties("Createable, Nillable (Available in API version 64.0 and later), Updateable")
           == (["Create", "Nillable", "Update"], {"Nillable": "Available in API version 64.0 and later"}))

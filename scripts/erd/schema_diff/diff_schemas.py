@@ -122,11 +122,12 @@ def bounded_sides(baseline: dict, target: dict) -> dict:
     """Map org alias -> selection mode, for each side built from a fixed object list.
 
     A snapshot enumerated from `erd-data.json` or `--objects FILE` has its key set
-    decided before the org is queried, so `objects_added` can only ever be 0 — true by
-    construction, not measured. A snapshot with no `object_selection` is *unknown* and
-    counted as bounded on purpose: assuming an unlabelled snapshot was exhaustive is
-    the fail-open direction, and every snapshot committed before that field existed
-    would silently regain a bare, authoritative-looking 0.
+    decided before the org is queried, so `objects_added` and `objects_removed` count only
+    differences between the two lists — not measured against either org. A snapshot
+    with no `object_selection` is *unknown* and counted as bounded on purpose: assuming
+    an unlabelled snapshot was exhaustive is the fail-open direction, and every snapshot
+    committed before that field existed would silently regain a bare,
+    authoritative-looking 0.
     """
     out = {}
     for meta in (baseline.get("metadata", baseline), target.get("metadata", target)):
@@ -394,8 +395,8 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
     lines.append("")
     lines.append("## Summary")
     lines.append("")
-    # Marked, not printed bare: a fixed object list makes `objects_added: 0` true by
-    # construction. Shares bounded_sides() with the JSON's `objects_measured` flag so the
+    # Marked, not printed bare: with a fixed object list the object rows compare two
+    # lists, not two orgs. Shares bounded_sides() with the JSON's `objects_measured` flag so the
     # two renderings of the same fact cannot drift apart.
     bounded = bounded_sides({"metadata": b_meta}, {"metadata": t_meta})
     obj_note = " *(fixed list: see discovered rows)*" if bounded else ""
@@ -422,7 +423,8 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
             f"> **Object additions and removals are not measured by this report.** "
             f"These snapshots were enumerated from a fixed object list ({which}), so "
             f"their key sets were decided before either org was queried and the object "
-            f"rows above can only ever be 0. The discovered rows come from `referenceTo` "
+            f"rows above count only differences between the two lists, not schema "
+            f"changes. The discovered rows come from `referenceTo` "
             f"targets and are a lower bound: an added object that nothing points at stays "
             f"invisible. For a census, enumerate independently — "
             f"`sf sobject list --sobject all --target-org <alias> --json`, which unlike "
@@ -446,7 +448,8 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
 
     # Objects added
     if diff["objects_added"]:
-        lines.append("## Objects Added (new in target)")
+        lines.append("## Objects Added (in the target's object list only)" if bounded
+                     else "## Objects Added (new in target)")
         lines.append("")
         for obj in diff["objects_added"]:
             lines.append(f"- `{obj}`")
@@ -454,10 +457,11 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
 
     # Objects removed
     if diff["objects_removed"]:
-        lines.append("## Objects Removed (missing from target)")
+        lines.append("## Objects Removed (in the baseline's object list only)" if bounded
+                     else "## Objects Removed (missing from target)")
         lines.append("")
         for obj in diff["objects_removed"]:
-            lines.append(f"- `{obj}` **ACTION REQUIRED**")
+            lines.append(f"- `{obj}`" if bounded else f"- `{obj}` **ACTION REQUIRED**")
         lines.append("")
 
     # Per-object field changes
@@ -515,13 +519,15 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
             plans_str = ", ".join(f"`{p}`" for p in impact["plans"])
             change = impact["change"]
             if change == "removed":
-                action = "Remove from plans"
+                action = ("Object only in the baseline's list: verify before acting" if bounded
+                          else "Remove from plans")
             elif change == "added":
                 # An added-object hit means a maintained plan already
                 # references a name that didn't exist in the baseline. That's
                 # almost always a typo or a forward-looking plan worth
                 # double-checking.
-                action = "Verify plan references this new object intentionally"
+                action = ("Object only in the target's list: verify before acting" if bounded
+                          else "Verify plan references this new object intentionally")
             elif impact.get("fields_removed"):
                 action = f"Update CSV headers: remove {', '.join(impact['fields_removed'])}"
             elif impact.get("type_changed"):

@@ -207,7 +207,8 @@
           "type": "reference",
           "refersTo": "AttributeBasedAdjRule",
           "description": "ID of the attribute based adjustment rule associated with this rate adjustment by attribute record.",
-          "relationshipName": "AttributeBasedAdjRule"
+          "relationshipName": "AttributeBasedAdjRule",
+          "relationshipType": "Lookup"
         },
         "EffectiveFrom": {
           "type": "datetime",
@@ -225,13 +226,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product whose resource is being used as the associated rate card entry.",
-          "relationshipName": "Product"
+          "relationshipName": "Product",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "type": "reference",
           "refersTo": "ProductSellingModel",
           "description": "ID of the product selling model for the associated rate card entry.",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "RateCardEntryId": {
           "type": "reference",
@@ -247,13 +250,15 @@
           "type": "reference",
           "refersTo": "RateCard",
           "description": "ID of the rate card of the associated rate card entry.",
-          "relationshipName": "RateCard"
+          "relationshipName": "RateCard",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "type": "reference",
           "refersTo": "UnitOfMeasure",
           "description": "ID of the standard unit of measure record of the associated rate card entry.",
-          "relationshipName": "RateUnitOfMeasure"
+          "relationshipName": "RateUnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureName": {
           "type": "string",
@@ -263,7 +268,8 @@
           "type": "reference",
           "refersTo": "UsageResource",
           "description": "ID of the resource selected for the associated rate card entry.",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -512,13 +518,15 @@
           "type": "reference",
           "refersTo": "UnitOfMeasureClass",
           "description": "ID of the default unit of measure classification record associated with this rate card entry.",
-          "relationshipName": "DefaultUnitOfMeasureClass"
+          "relationshipName": "DefaultUnitOfMeasureClass",
+          "relationshipType": "Lookup"
         },
         "DefaultUnitOfMeasureId": {
           "type": "reference",
           "refersTo": "UnitOfMeasure",
           "description": "ID of the default unit of measure record associated with this rate card entry.",
-          "relationshipName": "DefaultUnitOfMeasure"
+          "relationshipName": "DefaultUnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "EffectiveFrom": {
           "type": "datetime",
@@ -536,13 +544,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product associated with the resource for which the rate is specified.",
-          "relationshipName": "Product"
+          "relationshipName": "Product",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "type": "reference",
           "refersTo": "ProductSellingModel",
           "description": "ID of the product selling model associated with this rate card entry.",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "Rate": {
           "type": "double",
@@ -566,7 +576,8 @@
           "type": "reference",
           "refersTo": "UnitOfMeasureClass",
           "description": "ID of the unit of measure classification record associated with this rate card entry.",
-          "relationshipName": "RateUnitOfMeasureClass"
+          "relationshipName": "RateUnitOfMeasureClass",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "type": "reference",
@@ -586,13 +597,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product associated with the resource for which the rate is specified.",
-          "relationshipName": "UsageProduct"
+          "relationshipName": "UsageProduct",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "type": "reference",
           "refersTo": "UsageResource",
           "description": "ID of the resource associated with this rate card entry.",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
