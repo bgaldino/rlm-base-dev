@@ -478,7 +478,7 @@ exactly one row unless Output Resolution is on
   [Measured: 2026-11-29, 264, fresh scratch, two orgs]. No measured case needed criterion 11. Keep it before criterion 2 as a cheap precaution: the Configuration
   section traces an interpreted filter path (missing-values error) and a compiled one (silent drop) [Platform
   behaviour, traced; see [Configuration](#configuration)].
-  [Open: through the unguarded clone, price a headless One Time line whose only deciding criterion is 2, and read the waterfall or debug output for which filter path ran]
+  [Open: rerun the measured headless One Time line through the unguarded clone with debug logging and read which filter path ran]
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the
   line editor writes when a rep adds a line by hand was not measured; check a real quote line
