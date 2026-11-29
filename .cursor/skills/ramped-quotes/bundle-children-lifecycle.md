@@ -75,7 +75,7 @@ Measured 2026-11-11 on fresh 264 `ent-sb0` scratch orgs (two orgs; a 2026-11-29 
 and One-Time children, CML rules on, added with Browse Catalogs → *Current and Subsequent Segments* on a
 three-segment Annual ramp.
 
-- **Every child lands in every segment, with ramp identity (this org's bundle; on 2026-11-29 a Term-root bundle whose only child was a One-Time child with a non-editable quantity landed unstamped, below).** One-Time and Evergreen children too: each segment
+- **Every child lands in every segment, with ramp identity (this org's bundle; on 2026-11-29 a Term-root bundle whose only child was a One-Time child with a non-editable (stored Proportional) quantity landed unstamped, below).** One-Time and Evergreen children too: each segment
   held the same set of products, every line with a `RampIdentifier` (a split, below, adds extra instances).
 - **An Evergreen child is one period per segment** (`PricingTermCount` 1 on each segment's line).
 - **A One-Time child is quoted once per segment.** Each segment's line is a separate quote line, so the platform
@@ -88,8 +88,9 @@ three-segment Annual ramp.
   the One-Time child included. A Term root no model references, with a Term and a One-Time child whose quantities are
   editable, was stamped too, so a bundle can be stamped without a model. A Term root whose only child was a
   non-editable One-Time child (stored Proportional) was not stamped, while one whose only child was a non-editable
-  Term child was; a Term root with both children non-editable was not [Measured: 2026-11-29, 264, second fresh
-  scratch]. An Evergreen
+  Term child (also stored Proportional) was; a Term root with both children non-editable was not [Measured:
+  2026-11-29, 264, second fresh scratch]. Whether the stored scale method or the fixed quantity decides is not
+  separable (see [ui-group-ramp.md step 4](ui-group-ramp.md#steps)). An Evergreen
   child was not in either stamped bundle [Open: rebuild a model-referenced bundle with an editable Evergreen child
   and read its ramp identifiers]. The measured shapes are in [ui-group-ramp.md step 4](ui-group-ramp.md#steps); the
   unstamped ones are in
@@ -207,7 +208,7 @@ before any later change even where earlier-dated amends are otherwise allowed [P
   (renewal quote created, not ordered): the root and its One-Time and Evergreen children came in as No Change at
   quantity 0, and the Term child renewed for a year from the renewal start. A ramped renewal of all three segments'
   roots together was refused because its start fell before the later segments' assets began [Measured: 2026-11-29,
-  264, second fresh scratch]. Every child of these roots had a non-editable quantity.
+  264, second fresh scratch]. Every child of these roots had a non-editable quantity (stored Proportional).
 - `rampOptionsDetails {segmentType, durationInMonths}`: `durationInMonths` is the **total** ramp duration (12 gave one
   segment on a 24-month span; use 24 for two yearly segments).
 - Dates for `initiateRenewal` use `yyyy-MM-dd'T'HH:mm:ss` (a bare date is `INVALID_DATE_FORMAT`).

@@ -50,7 +50,7 @@ These runs changed steps 1, 3 and 4 below and added
      `CanRamp` false (a shipped one and one created by REST) were ramp-stamped in every segment, like a `CanRamp` true
      one [Measured: 2026-11-29, 264, second fresh scratch], as in the 2026-11-05/06 run on another 264 org. A standalone
      one-time product landed in every segment unstamped (2026-11-05/06).
-   - **A non-editable One-Time child left a Term-root bundle unstamped; a non-editable Term child did not.** Every
+   - **A non-editable (stored Proportional) One-Time child left a Term-root bundle unstamped; a non-editable (also stored Proportional) Term child did not.** Every
      bundle landed in every segment, and [Measured: 2026-11-29, 264, second fresh scratch, one org]:
      - stamped, root and every child: a Term Annual root with a Term and a One-Time child, both with editable
        quantities (Quantity Scale Method blank); a Term root whose only child is a Term child with a non-editable
@@ -68,10 +68,12 @@ These runs changed steps 1, 3 and 4 below and added
      method or the fixed quantity decides was not separable. That an Evergreen child behaves like a One-Time child,
      and that a non-term root alone leaves a bundle unstamped, are inferred [inferred]. [Open: build a One-Time root
      and an Evergreen root with editable children, a Term root with only an editable One-Time child, and Term roots
-     with only a non-editable and only an editable Evergreen child, and read the ramp identifiers] The 2026-11-05/06
-     bundles that stamped had a blank scale method; each Term-root shape that stayed unstamped on the first
-     2026-11-29 org had a One-Time or Evergreen child with Constant or Proportional, which fits the earlier conflict
-     better than `CanRamp` does [inferred].
+     with only a non-editable and only an editable Evergreen child, and read the ramp identifiers; build component
+     rows in the PCM UI (an editable Proportional row, or a non-editable blank one if the UI allows it) to separate
+     the scale method from the fixed quantity] The 2026-11-05/06 bundles that stamped had a blank scale method; each
+     Term-root shape that stayed unstamped on the first 2026-11-29 org had a One-Time or Evergreen child with Constant
+     or Proportional. That explains the difference between the 2026-11-05/06 bundles (stamped) and the first
+     2026-11-29 org's Term-root bundles (unstamped) better than `CanRamp` does [inferred].
    - Bundles with a one-time child, added through Browse Catalogs (measured 2026-11-05/06 on the same org): adds failed with `UNKNOWN_EXCEPTION` until `IsDefault`
      was set true on the `ProductSellingModelOption` rows of the bundle and its children (which row matters wasn't
      isolated). Unticking an optional child in segment 2 or 3's configurator removed it from that segment and later ones
