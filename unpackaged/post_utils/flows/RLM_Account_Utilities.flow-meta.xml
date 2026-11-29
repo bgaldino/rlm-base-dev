@@ -85,7 +85,7 @@
     </choices>
     <choices>
         <name>Scope_Transactional</name>
-        <choiceText>Transactional: keep the opportunities and quotes</choiceText>
+        <choiceText>Transactional: keep opportunities and quotes, except renewals and amendments</choiceText>
         <dataType>String</dataType>
         <value>
             <stringValue>transactional</stringValue>
