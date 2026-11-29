@@ -56,7 +56,7 @@ def _sample_sobject(transport, sobject, fields, limit):
                       f"fell back to Id-only.")
 
 
-def _dump_csv_upload(transport, table, out, limit, row_filter=None):
+def _dump_csv_upload(transport, table, out, limit, row_filter=None, version_number=None):
     """Populate ``out`` from a CsvUpload table's Connect ``.../{id}/data`` GET.
 
     The rows live in an uploaded CSV, not on a queryable SObject, so this reads the
@@ -87,6 +87,7 @@ def _dump_csv_upload(transport, table, out, limit, row_filter=None):
     try:
         resp = transport.get_decision_table_data(
             record_id, limit=effective_limit, row_filter=row_filter,
+            version_number=version_number,
         )
     except DecisionTableClientError as exc:
         # Degrade only when the parsed error carries one of the known-benign codes
@@ -109,6 +110,11 @@ def _dump_csv_upload(transport, table, out, limit, row_filter=None):
                 "(exact + case-sensitive equality; an unknown field silently "
                 "returns 0 rows — confirm the column name and value case)."
             )
+        elif version_number is not None:
+            out["notes"].append(
+                f"Version {version_number} has 0 rows. Rows that belong to no version are "
+                "not counted; rerun without --version-number to compare."
+            )
         else:
             out["notes"].append(
                 "CsvUpload table has 0 uploaded rows (definition present, CSV data "
@@ -125,7 +131,7 @@ def _dump_csv_upload(transport, table, out, limit, row_filter=None):
     out["samples"]["CSV (uploaded rows)"] = samples
 
 
-def dump_data(transport, defn, limit, row_filter=None):
+def dump_data(transport, defn, limit, row_filter=None, version_number=None):
     """Return a dict describing the data-layer sample for a loaded definition.
 
     ``row_filter`` applies only to the CsvUpload branch; other source types ignore
@@ -167,7 +173,8 @@ def dump_data(transport, defn, limit, row_filter=None):
             if fallback_note:
                 out["notes"].append(fallback_note)
     elif source_type == "CsvUpload":
-        _dump_csv_upload(transport, table, out, limit, row_filter=row_filter)
+        _dump_csv_upload(transport, table, out, limit, row_filter=row_filter,
+                         version_number=version_number)
     elif source_type == "ContextDefinition":
         out["notes"].append(
             "ContextDefinition-backed table: rows are hydrated by a Context "
@@ -210,6 +217,11 @@ def main(argv=None) -> int:
              "column (e.g. Region:North). Unknown field → 0 rows (no error). When "
              "set, --limit is dropped (filter+limit can throw UNKNOWN_EXCEPTION).",
     )
+    parser.add_argument(
+        "--version-number", type=int,
+        help="CsvUpload only — read one file-import version's rows. Without it the GET "
+             "also lists rows that belong to no version, which the lookup never sees.",
+    )
     parser.add_argument("--api-version", default=DEFAULT_API_VERSION,
                         help=f"API version (default {DEFAULT_API_VERSION}).")
     parser.add_argument("--json", action="store_true", help="Emit the dump as JSON.")
@@ -218,7 +230,8 @@ def main(argv=None) -> int:
     transport = Transport(args.target_org, api_version=args.api_version)
     try:
         defn = load_definition(transport, args.developer_name)
-        dump = dump_data(transport, defn, args.limit, row_filter=args.row_filter)
+        dump = dump_data(transport, defn, args.limit, row_filter=args.row_filter,
+                         version_number=args.version_number)
     except (DecisionTableClientError, ResolveError) as exc:
         eprint(f"Error: {exc}")
         return 1

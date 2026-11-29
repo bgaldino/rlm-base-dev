@@ -175,11 +175,12 @@ def test_csv_transport_shapes_and_timeout():
     _client.connect_request = fake_connect
     try:
         _client.content_version_insert("Rows", "Region\nNorth\n", target_org="x")
-        _client.upload_decision_table_csv("0lDxx", "068xx", target_org="x")
+        _client.upload_decision_table_csv("0lDxx", "068xx", 2, target_org="x")
         _client.get_decision_table_data(
             "0lDxx", row_filter="Region:North West", limit=5,
             target_org="x",
         )
+        _client.get_decision_table_data("0lDxx", version_number=1, target_org="x")
     finally:
         _client.sobjects_request = original_sobject
         _client.connect_request = original_connect
@@ -188,12 +189,18 @@ def test_csv_transport_shapes_and_timeout():
     check("ContentVersion body contains the exact base64 CSV",
           base64.b64decode(cv_body["VersionData"]).decode("utf-8") == "Region\nNorth\n",
           cv_body)
-    check("CSV upload POSTs a bare append body (fileId only, no version query)",
-          captured[1][1].endswith("/file")
+    # Without ?versionNumber the rows belong to no version and the lookup answers
+    # No Match (measured on a 264 scratch org, 2026-11-30).
+    check("CSV upload POSTs fileId to /file scoped to the version",
+          captured[1][1].endswith("/file?versionNumber=2")
           and captured[1][2] == {"fileId": "068xx"}, captured[1])
     check("CSV data GET URL-encodes the filter and keeps the limit",
           "filter=Region%3ANorth%20West" in captured[2][1]
           and "limit=5" in captured[2][1], captured[2])
+    check("CSV data GET without a version stays unscoped",
+          "versionNumber" not in captured[2][1], captured[2])
+    check("CSV data GET scoped to one version",
+          captured[3][1].endswith("/data?versionNumber=1"), captured[3])
 
     _client.subprocess.run = lambda *a, **k: (_ for _ in ()).throw(
         subprocess.TimeoutExpired(a[0] if a else ["sf"], k.get("timeout", 9))

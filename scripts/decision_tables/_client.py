@@ -261,14 +261,18 @@ def sobjects_request(
 #   1. Insert a ``ContentVersion`` holding the CSV (first row = column headers
 #      matching the INPUT/OUTPUT ``fieldName``s) → a ``068…`` ContentVersion id.
 #   2. POST that id to the table's ``/file`` sub-resource:
-#      ``connect/business-rules/decision-table/{0lD…}/file`` with
-#      ``{"fileId":"068…"}`` — the rows are **appended** to the table's current
-#      (single) version. The import is **async**
+#      ``connect/business-rules/decision-table/{0lD…}/file?versionNumber=N`` with
+#      ``{"fileId":"068…"}`` — the rows are **appended** to file-import version N.
+#      ⚠ Without ``versionNumber`` the POST still succeeds and the unscoped data
+#      GET lists the rows, but they belong to no version (``?versionNumber=N``
+#      returns none) and the lookup answers No Match. Setup's Add Data sends the
+#      version number too. The import is **async**
 #      (``Metadata.uploadStatus``: UploadInProgress → Completed/…), but rows are
 #      queryable via the data GET within seconds.
 #
 # The ``/data`` **GET** (v62+) reads rows back:
-#   ``.../{0lD…}/data[?filter=Field:Value][&limit=N]``
+#   ``.../{0lD…}/data[?versionNumber=N][&filter=Field:Value][&limit=N]``
+#   (unscoped, it also lists rows that belong to no version; scope it to check a load)
 #   → ``{"rows":[{"id":"1FI…","rowData":{…}}],"totalRows":<count returned>}``.
 # ⚠ ``totalRows`` is the count of rows IN THE RESPONSE (not a grand total) and
 # ``offset`` is unreliable — read once with an optional ``limit``, never page by
@@ -302,6 +306,7 @@ def content_version_insert(
 def upload_decision_table_csv(
     record_id: str,
     file_id: str,
+    version_number: int,
     *,
     target_org: str,
     api_version: str = DEFAULT_API_VERSION,
@@ -310,10 +315,12 @@ def upload_decision_table_csv(
 ) -> Any:
     """POST a ContentVersion ``file_id`` to a table's ``/file`` sub-resource (async).
 
-    Rows are appended. The import is asynchronous; callers must poll
-    ``Metadata.uploadStatus`` rather than treating this response as completion.
+    Rows are appended to file-import version ``version_number``; rows posted
+    without it belong to no version and never reach the lookup. The import is
+    asynchronous; callers must poll ``Metadata.uploadStatus`` rather than
+    treating this response as completion.
     """
-    path = f"{CONNECT_BASE}/{record_id}/file"
+    path = f"{CONNECT_BASE}/{record_id}/file?versionNumber={int(version_number)}"
     body = {"fileId": file_id}
     return connect_request(
         "POST", path, body,
@@ -326,10 +333,14 @@ def get_decision_table_data(
     *,
     row_filter: Optional[str] = None,
     limit: Optional[int] = None,
+    version_number: Optional[int] = None,
     target_org: str,
     api_version: str = DEFAULT_API_VERSION,
 ) -> Any:
     """GET the uploaded rows of a CsvUpload table (``.../{id}/data``, v62+).
+
+    Without ``version_number`` the GET also lists rows that belong to no
+    file-import version, which the lookup never sees; pass it to read one version.
 
     Accepts an optional ``row_filter`` (``"Field:Value"``) and ``limit``. Returns
     the parsed envelope ``{"rows":[{"id","rowData":{…}}],"totalRows":<count>}``.
@@ -339,6 +350,8 @@ def get_decision_table_data(
     paging.
     """
     query: List[str] = []
+    if version_number is not None:
+        query.append(f"versionNumber={int(version_number)}")
     if row_filter:
         query.append(f"filter={quote(row_filter)}")
     if limit is not None:
@@ -492,9 +505,10 @@ class Transport:
         )
 
     def upload_decision_table_csv(self, record_id: str, file_id: str,
+                                  version_number: int,
                                   *, dry_run: Optional[bool] = None) -> Any:
         return upload_decision_table_csv(
-            record_id, file_id,
+            record_id, file_id, version_number,
             target_org=self.target_org, api_version=self.api_version,
             dry_run=self.dry_run if dry_run is None else dry_run,
             logger=self.logger,
@@ -502,9 +516,10 @@ class Transport:
 
     def get_decision_table_data(self, record_id: str, *,
                                 row_filter: Optional[str] = None,
-                                limit: Optional[int] = None) -> Any:
+                                limit: Optional[int] = None,
+                                version_number: Optional[int] = None) -> Any:
         # Reads always execute (non-mutating), even under dry_run.
         return get_decision_table_data(
-            record_id, row_filter=row_filter,
-            limit=limit, target_org=self.target_org, api_version=self.api_version,
+            record_id, row_filter=row_filter, limit=limit, version_number=version_number,
+            target_org=self.target_org, api_version=self.api_version,
         )

@@ -64,8 +64,9 @@ lifecycle work through the standalone `scripts/decision_tables/` toolkit. Read
 6. **"Not comparable" is a refusal, not a failure.** It means the freshness check
    declined to guess. Only **Stale** is a positive finding.
 7. **Definition and data are separate layers.** Editing columns or source bindings does
-   not synchronize source rows; refresh (or CSV upload, where applicable) updates the
-   materialized data layer.
+   not synchronize source rows; refresh updates the materialized data layer. A CSV
+   upload loads rows into a file-import version, which reach the lookup when a Draft
+   version is activated or after an Active version is refreshed.
 8. **Deactivate before modifying an Active definition.** Run deactivate, update, and
    activate as separate commands so each platform failure returns independently. All
    mutators preview by default and require `--confirm` to write.
@@ -127,7 +128,7 @@ All mutators preview by default and write only with `--confirm`.
 | Compare orgs/specs | `diff_decision_tables.py` |
 | Trace recipe-table mappings | `trace_decision_table.py` |
 | Sample the materialized data layer | `dump_decision_table_data.py` |
-| Upload `CsvUpload` rows | `upload_decision_table_data.py` (for a table a pricing lookup reads, build and fill the table in Setup instead: toolkit-loaded rows answered No Match on 264; see `authoring-and-data-model.md` → *CSV Based tables*) |
+| Upload `CsvUpload` rows | `upload_decision_table_data.py` (loads into a file-import version, `--version-number` when there are several. Then refresh an Active version with `refresh_decision_table.py --version-number N`; activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows loaded without a version answer No Match; see `authoring-and-data-model.md` → *CSV Based tables*) |
 | Create/update/activate/deactivate/delete | Preview-by-default Tooling commands under `scripts/decision_tables/` |
 | Build-critical deploy and refresh | CCI tasks and flows in `cumulusci.yml` |
 

@@ -14,7 +14,7 @@
 The need: a child line's price depends on an answer given on the bundle root. Example: a kit
 bundle asks for a ClimateZone on the root, and its Installation and Warranty child lines take a climate-zone
 uplift. The documented routes move the answer to a place a pricing element reads: onto the child
-line itself, or onto the header. Routes 1, 2 and 3 work live (routes 2 and 3 with the answer on a header field; route 3 worked over an SObject-sourced decision table and over a CSV table built and filled in Setup, not over CSV rows loaded with the toolkit uploader; see [open questions](#open-questions)).
+line itself, or onto the header. Routes 1, 2 and 3 work live (routes 2 and 3 with the answer on a header field; route 3 worked over an SObject-sourced decision table and over a CSV table built and filled in Setup, not over CSV rows the toolkit uploader loaded before it sent a file-import version; see [open questions](#open-questions)).
 
 ## Route 1: CML copies the answer to a child attribute, then Attribute-Based Price
 
@@ -132,7 +132,8 @@ values illustrative):
   attribute is marked [inferred] in that file.
 - Choose this route when business users must maintain the uplifts as data.
 - Measured live over an SObject-sourced table and over a CSV table built and filled in Setup. CSV rows
-  loaded with the toolkit uploader returned none
+  loaded with the toolkit uploader returned none, because it posted them without a file-import version; the
+  uploader now sends the version and its rows answer the lookup API (not re-priced through this route)
   ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables).
   See [Open questions](#open-questions).
 
@@ -154,7 +155,8 @@ it has no Help article and was never exercised
   discount row [Measured: 2026-11-29, 264, fresh scratch, two orgs]. On the second org it also worked over a CSV table built and filled in Setup: on a saved
   quote (Place, `pricingPref` System, procedure set in Revenue Settings), a header value Hot and the child's SKU matched the row, and the bundle child priced × 1.05. A CSV table
   filled with the toolkit uploader matched nothing in the same request
-  [Measured: 2026-11-29, 264, fresh scratch, one org]
+  [Measured: 2026-11-29, 264, fresh scratch, one org]; its rows had no file-import version, which the uploader
+  now sends [Measured: 264 scratch org, 2026-11-30]
   ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables).
 - How the root answer reaches the header: nothing in the 264 snapshot documents a copy, and the line attribute
   object allows no Apex trigger

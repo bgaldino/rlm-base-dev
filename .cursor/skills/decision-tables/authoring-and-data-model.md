@@ -60,43 +60,30 @@ SObject — they are loaded from an uploaded CSV and read back through Connect
 sub-resources. `sourceObject` is the literal string `"CSV"` (there is no backing
 object), but it is still **required** on create like every other source type.
 
-> **Pricing lookups: build and fill a CSV table in Setup, not with the toolkit.** In short: toolkit-loaded rows
-> answered No Match; a table built and filled in Setup matched. This is the one full account; other files point here.
+> **Rows must be loaded into a version, or the lookup never sees them.** This is the one full account; other files
+> point here.
 >
-> - **Toolkit-only tables** (created with `create_decision_table.py`, filled with `upload_decision_table_data.py`
->   while the version was Draft, then activated with `activate_decision_table.py`). The BRE decision-table lookup
->   API answered No Match and a Price Adjustment Matrix step returned no adjustments, with no error, though the data
->   endpoint listed the rows, the version was Active and a refresh had Completed [Measured: 2026-11-29, 264, fresh
->   scratch, two orgs]. On the org where the term-band tables were built, every input/output column-type combination tried also answered No Match
->   [Measured: 2026-11-29, 264, fresh scratch, one org].
-> - **A table built and filled in Setup** (Setup → Decision Tables → New, the wizard below; rows uploaded onto its
->   Draft version with the version page's Upload CSV and Add Data, then that page's Activate). Its row answered
->   Single Match, and a Price Adjustment Matrix over it priced a bundle child on a saved quote (Place, `pricingPref`
->   System, the procedure set in Revenue Settings; Percentage −5 applied as × 1.05) [Measured: 2026-11-29, 264,
->   fresh scratch, one org].
-> - **A toolkit row appended to that Setup-built table**, onto its already Active version (refreshed, not
->   re-activated). The data endpoint listed it, and it answered No Match while the Setup-uploaded row still matched
->   [Measured: 2026-11-29, 264, fresh scratch, one org]. The row sat in the Setup table and version, so the Setup
->   values held for it: `filterResultBy` Output Order, version `UploadStatus` Completed, every column's `fieldPath`
->   null and the table's `LastSyncDate` null, also after the refresh. It still answered No Match
->   [Measured: 2026-11-29, 264, fresh scratch, one org].
-> - **Other differences**, between the Setup table and the toolkit CSV table [Measured: 2026-11-29, 264, fresh
->   scratch, one org]; the appended row above already had the Setup values for each of them:
->   - `filterResultBy`: Output Order on the Setup table (the wizard default), First Match on the toolkit CSV table.
->     First Match came from its measurement spec, not from the toolkit.
->   - `decisionTableParameters[].fieldPath`: null on every Setup column; equal to the column name on every column of
->     the toolkit CSV table. Toolkit create sets it: it defaults `fieldPath` to `fieldName` [Repo: scripts/decision_tables/_payload.py].
->   - Table-level `DecisionTable.LastSyncDate`: null on the Setup table, even after its refresh; set on the toolkit
->     CSV table.
->   - Upload status: the table-level `uploadStatus` the loader waits on read Completed for both. The version record
->     (`DecisionTableFileImportVersion.UploadStatus`, `decisionTableFileImportVersions[].uploadStatus` in
->     `Metadata`) read Completed for the Setup-uploaded version and was empty for the toolkit-filled one.
->
-> Why the toolkit's rows do not reach the lookup is not established, and other pricing elements were not tested.
-> [Open: which toolkit step keeps the rows out of the lookup: activate a toolkit-uploaded Draft version with Setup's
-> Activate, and a Setup-uploaded Draft version with activate_decision_table.py, then look one up]
-> Setup-uploaded rows in a toolkit-created table (its columns carry a `fieldPath`) were not tried. [Open: upload
-> rows through Setup into a toolkit-created table and look one up]
+> - **The cause.** A CSV table's rows belong to a file-import version, and the lookup reads the Active version. The
+>   Connect `/file` POST takes the version as a `versionNumber` query parameter. Without it the POST is still
+>   accepted, the upload reaches Completed and the unscoped `/data` GET lists the rows, but `/data?versionNumber=N`
+>   returns none, the version's `UploadStatus` stays empty, and after activation and refresh the lookup answers No
+>   Match. Setup's version page (Upload CSV → Done → Add Data) sends the version number: its Add Data posts the file
+>   with `versionNumber` and `deleteAllRows`/`replaceAllRows` false (read from the page's network calls).
+> - **The measurement.** Four tables, all created with `create_decision_table.py` (Filter Result By First Match)
+>   and activated with `activate_decision_table.py`, one row each. Rows posted with `?versionNumber=1` (by the API, or by Setup's Upload
+>   CSV and Add Data) answered Single Match; the row posted without it answered No Match. The uploader, which now
+>   sends the version, loaded a row that answered Single Match after `activate_decision_table.py`. A row posted with
+>   `?versionNumber=1` onto an already Active version answered No Match until `refresh_decision_table.py
+>   --version-number 1`, then Single Match. [Measured: 264 scratch org, 2026-11-30]
+> - **What this rules out.** The table definition and the toolkit's create and activate. The earlier differences
+>   between Setup-built and toolkit-built tables (`filterResultBy`, `fieldPath`, the table's `LastSyncDate`) do not
+>   matter for the lookup (First Match tables matched here, and an Output Order table built in Setup matched on
+>   2026-11-29); only the version's `UploadStatus` differed because of the cause above.
+> - **History.** Before the uploader sent the version, its rows answered No Match on 264 (lookup API, and a Price
+>   Adjustment Matrix step that returned no adjustments with no error), while a table built and filled in Setup
+>   matched and its Price Adjustment Matrix priced a bundle child on a saved quote [Measured: 2026-11-29, 264, fresh
+>   scratch, one org]. A Price Adjustment Matrix over rows loaded by the fixed uploader was not re-run; the lookup
+>   API was. [Open: price a quote line over a table filled by the fixed uploader]
 >
 > The Setup wizard: Basic Details (Application Usage Pricing; Decision Table Type Advanced, stored as `type`
 > `MediumVolume`, while Standard is `LowVolume`; "Create Decision Table"). Then Condition & Results (source CSV;
@@ -110,17 +97,23 @@ object), but it is still **required** on create like every other source type.
 1. Insert a `ContentVersion` holding the CSV as base64 — its first row must be
    the column headers, matching the table's INPUT/OUTPUT `fieldName`s. Body
    `{"Title", "PathOnClient", "VersionData"}` → returns a `068…` id.
-2. POST that id to the table's Connect `/file` sub-resource:
-   `POST connect/business-rules/decision-table/{0lD…}/file`
-   with a bare `{"fileId":"068…"}`. Response:
-   *"We are uploading and processing the CSV file."*
+2. POST that id to the table's Connect `/file` sub-resource, scoped to a version:
+   `POST connect/business-rules/decision-table/{0lD…}/file?versionNumber=N`
+   with `{"fileId":"068…"}`. Response:
+   *"We are uploading and processing the CSV file."* A `versionNumber` key in the
+   body is rejected (`JSON_PARSER_ERROR`); it is a query parameter. Omitting it
+   loads rows that no lookup reads (see the callout above).
 
-The upload **appends** to the current version and completes asynchronously. The
-loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
-`CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Use
-`dump_decision_table_data.py` when row-level inspection is needed.
-⚠ On 264, toolkit-loaded rows answered No Match; a table built and filled in Setup matched. For a table a pricing
-lookup reads, build and fill it in Setup (see **Pricing lookups** above).
+The loader uses the table's only version, or the one `--version-number` names when
+there are several. The upload **appends** to that version and completes
+asynchronously. The loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
+`CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Then refresh an
+Active version (`refresh_decision_table.py --version-number N`), or activate a Draft one
+(`activate_decision_table.py` when it is the table's only version; that command only
+activates a sole version, and does nothing on a table that is already Active, so with
+several versions activate in Setup on the version page), before the lookup
+returns the rows. The loader prints the step that fits. Use `dump_decision_table_data.py` when row-level
+inspection is needed.
 
 > ⚠ **Do not use `deleteAllRows:true`.** It can finish with `uploadStatus=Failed`
 > while leaving existing rows intact. Observed on Release 262 / API v67.0 and
@@ -150,14 +143,16 @@ coercion drops that **row** silently (see below). Confirmed encodings:
 An upload with a mix of valid + invalid rows loads **only the valid rows** and
 finishes `uploadStatus = CompletedWithErrors`. The dropped rows surface **no
 per-row error** — neither the `/data` GET nor the `Metadata` reports which rows
-failed, only the aggregate status. Dump the rows back after the load and compare
-the count against the CSV to detect silent drops.
+failed, only the aggregate status. Dump the version's rows back after the load
+(`--version-number N`) and compare the count against the CSV to detect silent drops;
+the unscoped read also counts rows that belong to no version.
 
 **Read — the data GET** (`dump_decision_table_data.py`):
-`GET connect/business-rules/decision-table/{id}/data[?filter=Field:Value][&limit=N]`
+`GET connect/business-rules/decision-table/{id}/data[?versionNumber=N][&filter=Field:Value][&limit=N]`
 → `{"rows":[{"id":"1FI…","rowData":{…}}], "totalRows":N}`. Row ids are
 `1FI`-prefixed; `rowData` values are typed. The dump CLI exposes `--filter` for
-CSV-backed tables.
+CSV-backed tables, and `--version-number N` (`?versionNumber=N`) to read one version:
+without it the GET also lists rows that belong to no version, which the lookup never sees.
 
 - **`filter=Field:Value`** is an **exact, case-sensitive equality** on the stored
   value: `Region:North` ≠ `Region:north`, and there is **no substring /
@@ -174,9 +169,10 @@ CSV-backed tables.
 > grand total, and `offset` is unreliable — do **not** build an offset pager.
 > Use `filter` to narrow and `limit` to cap; read once.
 
-**Versions.** Creating a CSV table creates its initial file-import version;
-re-uploading appends to that version rather than creating another one. The
-toolkit therefore does not expose an upload-version selector.
+**Versions.** Creating a CSV table mints file-import version 1. The uploader
+posts with `?versionNumber=N`: the table's only version by default, or the one
+`--version-number` names when there are several. Re-uploading appends to that
+version rather than creating another one.
 
 **Row-level edit is not supported.** Load rows through `/file`; the toolkit does
 not use `/data` POST.
