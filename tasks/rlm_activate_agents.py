@@ -7,8 +7,8 @@ wrapper for that endpoint — preferred over hand-rolled HTTP callouts because
 the Salesforce CLI maintains it.
 
 The agent list is sourced from disk: anything under
-``unpackaged/post_agents/aiAuthoringBundles/<Name>/`` is treated as an agent
-that should be activated. ``bundles_path`` and its default match
+``unpackaged/post_agents/aiAuthoringBundles/<Name>/``, except
+``EXCLUDED_BUNDLES``, is treated as an agent that should be activated. ``bundles_path`` and its default match
 ``publish_agents`` so the two tasks always discover the same set.
 """
 from pathlib import Path
@@ -29,7 +29,7 @@ DEFAULT_BUNDLES_PATH = "unpackaged/post_agents/aiAuthoringBundles"
 
 class ActivateAgents(BaseSalesforceTask):
     """Run ``sf agent activate`` for each RLM agent under
-    ``unpackaged/post_agents/aiAuthoringBundles``.
+    ``unpackaged/post_agents/aiAuthoringBundles``, except ``EXCLUDED_BUNDLES``.
 
     Without ``--version``, the CLI activates the latest published version,
     which is the behavior we want — the previously-active version is

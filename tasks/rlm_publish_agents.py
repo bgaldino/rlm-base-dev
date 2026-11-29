@@ -40,7 +40,7 @@ FALLBACK_API_VERSION = "68.0"
 
 class PublishAgents(BaseSalesforceTask):
     """Run ``sf agent publish authoring-bundle`` for each bundle under
-    ``unpackaged/post_agents/aiAuthoringBundles``.
+    ``unpackaged/post_agents/aiAuthoringBundles``, except ``EXCLUDED_BUNDLES``.
 
     The set of bundles is discovered from disk so adding a new authoring
     bundle does not require touching this file.

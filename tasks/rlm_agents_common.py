@@ -17,8 +17,8 @@ except ImportError:
     CommandException = Exception
 
 
-# Bundles present on disk but deliberately excluded from *compilation* — i.e.
-# from ``publish_agents`` and ``activate_agents``. Add a bundle's api-name here
+# Bundles present on disk but deliberately excluded from ``publish_agents``,
+# ``activate_agents`` and ``deactivate_agents``. Add a bundle's api-name here
 # only when it is on disk but cannot compile; keep its source so it can return.
 #
 # Todo 538: ``RLM_Quoting_Assistant`` and ``RLM_Revenue_Quote_Management`` are

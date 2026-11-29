@@ -58,10 +58,10 @@ Driven by the `prepare_agents` flow (`cumulusci.yml`):
 2. `deploy_agents_settings` → `unpackaged/post_agents/settings`
 3. `deploy_agent_classes` → `unpackaged/post_agents/classes` (Apex invocable services used by Product Configuration flows; now consumed by the Quoting Assistant only)
 4. `deploy_agent_flows` → `unpackaged/post_agents/flows` (custom autolaunched flows backing Product Configuration actions; now consumed by the Quoting Assistant only)
-5. `deactivate_agents` → deactivates each discovered agent so it can be re-published idempotently (tolerates not-yet-deployed or already-inactive agents)
+5. `deactivate_agents` → deactivates each discovered agent (except `EXCLUDED_BUNDLES`) so it can be re-published idempotently (tolerates not-yet-deployed or already-inactive agents)
 6. `deploy_agents` → the authoring bundles under `unpackaged/post_agents/aiAuthoringBundles`
-7. `publish_agents` → runs `sf agent publish authoring-bundle` for each `aiAuthoringBundles/<Name>/` so the platform compiles the bundle into a runnable `BotVersion`
-8. `activate_agents` → runs `sf agent activate` for each authoring bundle
+7. `publish_agents` → runs `sf agent publish authoring-bundle` for each `aiAuthoringBundles/<Name>/` (except `EXCLUDED_BUNDLES`) so the platform compiles the bundle into a runnable `BotVersion`
+8. `activate_agents` → runs `sf agent activate` for each authoring bundle (except `EXCLUDED_BUNDLES`)
 9. `deploy_agent_permission_sets` → `unpackaged/post_agents/permissionsets` (must run **after** publish/activate: each PS's `<agentAccesses>` compiles to a `botDefinition` reference)
 10. `assign_permission_sets` → `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` (the `ps_aea` anchor)
 

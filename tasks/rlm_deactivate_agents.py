@@ -36,8 +36,9 @@ DEFAULT_BUNDLES_PATH = "unpackaged/post_agents/aiAuthoringBundles"
 
 
 class DeactivateAgents(BaseSalesforceTask):
-    """Run ``sf agent deactivate`` for each RLM agent, tolerating agents that
-    are already inactive or not yet deployed.
+    """Run ``sf agent deactivate`` for each RLM agent except
+    ``EXCLUDED_BUNDLES``, tolerating agents that are already inactive or not
+    yet deployed.
     """
 
     CLI_TIMEOUT_SECONDS = 300
