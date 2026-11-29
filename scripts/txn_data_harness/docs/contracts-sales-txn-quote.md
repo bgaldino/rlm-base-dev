@@ -121,8 +121,10 @@ default-configured bundle on your pricebook):
 - Only **default-configured** bundles are exercised. Bundles with mandatory slots
   requiring user choice (no default, or required attributes with no default
   value) are expected to fail at PST place — a scenario YAML has no way to express
-  those choices. From Python, pick the children and place them with `bundle_links`
-  (below).
+  those choices. For a slot with no default child, pick the child from Python and
+  place it with `bundle_links` (below). `bundle_links` chooses child products only;
+  it sets no attribute values, so a required attribute with no default is still
+  unsupported.
 - The YAML's `quantity:` / `discount_percent:` apply to the **root** line only.
   Child quantities and prices come from the bundle definition.
 - One BillingSchedule is created per child component slot at activation, **not**
@@ -152,12 +154,19 @@ Skip preference. `Force` configuration needs the products in a catalog.
 | `ProductRelatedComponentId`, `ProductRelationshipTypeId` | From the root's `ProductRelatedComponent` row for that child |
 | `AssociatedQuoteLinePricing` | Required (`REQUIRED_FIELD_MISSING` without it): `IncludedInBundlePrice` when the component's `DoesBundlePriceIncludeChild` is true, else `NotIncludedInBundlePrice` |
 
-Live check (fresh default 264 scratch build, `Infinitech`): `QB-BDL-STND` (One-Time
-root) with `QB-SUPP-1000` (Term Annual) and `QB-TRN-ESSNTLS` (One-Time) gave 3
-quote lines, 2 relationships and `CalculationStatus` `CompletedWithPricing`. The
-Term Annual child needs `BillingFrequency` (Annual here; Monthly was refused
-without a billing treatment). Each refused call still committed an empty Quote
-header, as above: delete those too.
+Live checks (fresh default 264 scratch build, `Infinitech`, 2026-11-30), each with
+two **non-default** children chosen in place of the bundle's defaults:
+
+| Root | Chosen children | `AssociatedQuoteLinePricing` | Result |
+|------|-----------------|------------------------------|--------|
+| `QB-BDL-STND` (One-Time, 0) | `QB-SUPP-1005` (Term Annual, 30,000), `QB-TRN-FUND` (One-Time, 6,500) | `NotIncludedInBundlePrice` (both) | 3 lines, 2 relationships, `CompletedWithPricing`, `GrandTotal` 36,500 |
+| `QB-BDL-R750` (One-Time, 3,899) | `QB-HD 4TB` (799), `QB-MEM 16GB` (599), both One-Time | `IncludedInBundlePrice` (both) | 3 lines, 2 relationships, `CompletedWithPricing`, `GrandTotal` 3,899: the children kept their unit price with `NetUnitPrice` 0, and the root carried the price |
+
+Each quote held exactly the chosen lines: no default child (`QB-SUPP-1000`,
+`QB-TRN-ESSNTLS`; `QB-HD 1TB`, `QB-MEM 8GB` and the other R750 defaults) was
+added. The Term Annual child needs `BillingFrequency` (Annual here; Monthly was
+refused without a billing treatment). Each refused call still committed an empty
+Quote header, as above: delete those too.
 
 #### Selling models — line date rules (✅ VERIFIED LIVE)
 
