@@ -97,8 +97,9 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
   Transaction PATCH of either was rejected too, with "id header missing" and "No quote found in the record list",
   which may reflect the request's shape rather than a lock. When the amend
   action creates the quote, the lines arrive with it, so the book can't be set first [Measured: 2026-11-26, 264
-  scratch org]. Amending into an existing quote on another book (`amendRecordId` / `outputRecordId`, see
-  [cancel-swap-and-linking.md](cancel-swap-and-linking.md)) wasn't tried.
+  scratch org]. Amending into an existing quote on another book (`amendRecordId`, see
+  [cancel-swap-and-linking.md](cancel-swap-and-linking.md); the Connect amend's `outputRecordId`, see
+  `transaction-line-editor` → page-configuration.md) wasn't tried.
 - **An entry price change moved the list price only, on the asset measured.** Raising the entry's price from 1000
   to 1200 moved the amendment line's `ListPrice` to 1200 after a forced reprice, but `UnitPrice` and
   `NetUnitPrice` stayed 1000 [Measured: 2026-11-26, 264 scratch org, one asset]. That asset's `PricingSource`

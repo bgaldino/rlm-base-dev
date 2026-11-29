@@ -385,7 +385,7 @@ a fresh batch with a new run id (by design).
 
 ## Known limitations
 
-- **Bundles — default configuration only.** The harness submits one flat input
+- **Bundles from a scenario: default configuration only.** The harness submits one flat input
   line per `products:` entry; PST expands a bundle's default component graph
   server-side, so default-configured bundle SKUs (example: `QB-COMPLETE`) place,
   activate, and post cleanly in the bundled QB dataset. You cannot drive
