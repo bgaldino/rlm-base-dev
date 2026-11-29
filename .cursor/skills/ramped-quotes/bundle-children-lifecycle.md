@@ -267,9 +267,10 @@ This runbook builds the API (unstamped) shape; some quote UI-built shapes are un
    - Amend (API-built): if the child was left in every segment, pick a date on or after the last segment's one-time Asset start.
      Earlier dates fail with a 400 date-window error, which is not the persist failure in step 7. (Inferred for cancel;
      not measured.)
-   - Amend (UI-built, ramp-stamped): the child is one Asset from segment 1. An unstamped UI-built bundle gives one
-     asset per segment instead; amend each segment's root inside its own period (see the Assetization shape table). An amend inside period 1 succeeded at quote level with the
+   - Amend (UI-built, ramp-stamped): the child is one Asset from segment 1. An amend inside period 1 succeeded at quote level with the
      child in all segments, on a bundle whose segment 2-3 discount was applied by API (not ordered; see the matrix bullets).
+   - Amend (UI-built, unstamped): one asset per line per segment; amend each segment's root dated inside its own period
+     (see the Assetization shape table) [Measured: 2026-11-29, 264, fresh scratch].
 7. **Expect the persist failure when a one-time or evergreen child is present (API-built).** Amend and cancel both return
    `success:false` with `PlaceSalesTransactionPersistException` (cancel was tested on the one-time, segment-1-only
    shape). Judge by `success:false` in the body, not the HTTP status. For a one-time child, the failure
