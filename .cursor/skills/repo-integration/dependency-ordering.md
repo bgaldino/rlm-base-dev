@@ -70,7 +70,7 @@ Reverse dependency order (children before parents):
 5. Delete pricing data
 6. Delete PCM data (products last)
 
-A build activates qb-billing's treatments, and Active billing treatments can never be deleted, so neither can the LegalEntity they look up: steps 3 and 4 cannot be fully undone on a built org, and a full teardown means a fresh org. Nothing in the repo deletes qb-tax records, and `delete_draft_billing_records` removes only Draft billing records. See [the plan dependency graph](../sfdmu-data-plans/plan-dependency-graph.md#deletion-order).
+A build activates qb-billing's treatments, and Active billing treatments can never be deleted. An Active LegalEntity cannot be deleted either, and it cannot be set Inactive while it has an accounting period (qb-billing loads them) or is the org-wide default (measured on a 264 scratch org, 2026-11-30). So steps 3 and 4 cannot be fully undone on a built org, and a full teardown means a fresh org. Nothing in the repo deletes qb-tax records, and `delete_draft_billing_records` removes only Draft billing records. See [the plan dependency graph](../sfdmu-data-plans/plan-dependency-graph.md#deletion-order).
 
 ---
 
