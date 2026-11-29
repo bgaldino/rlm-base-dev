@@ -95,8 +95,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `billing` (default: `True`)
 
-- `extend_context_definitions` step 4 → `extend_context_billing`
-- `extend_context_definitions` step 5 → `extend_context_collection_plan_segment`
+- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_billing`
+- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_collection_plan_segment`
 - `prepare_large_stx` step 4 → `seed_large_deal_billing_treatment`
 - `prepare_billing` step 1 → `deploy_post_billing`
 - `prepare_billing` step 2 → `insert_billing_data`
@@ -155,8 +155,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `clm` (default: `True`)
 
 - `assign_feature_psls` step 1 → `assign_permission_set_licenses`
-- `extend_context_definitions` step 7 → `extend_context_contracts`
-- `extend_context_definitions` step 8 → `extend_context_contracts_extraction`
+- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_contracts`
+- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_contracts_extraction`
 - `prepare_clm` step 1 → `insert_clm_data`
 - `prepare_clm` step 2 → `insert_clm_clause_sets`
 
@@ -175,7 +175,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `commerce` (default: `False`)
 
-- `extend_context_definitions` step 3 → `extend_context_cart`
+- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_cart`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
 
 ### `constraints` (default: `True`)
@@ -210,7 +210,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `dro` (default: `True`)
 
 - `prepare_core` step 15 → `create_dro_rule_library`
-- `extend_context_definitions` step 6 → `extend_context_fulfillment_asset`
+- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_fulfillment_asset`
 - `prepare_quantumbit` step 15 → `assign_permission_sets`
 - `prepare_dro` step 1 → `manage_fulfillment_scope_cnfg`
 - `prepare_dro` step 2 → `insert_qb_dro_data`
@@ -456,8 +456,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `rating` (default: `True`)
 
-- `extend_context_definitions` step 9 → `extend_context_rate_management`
-- `extend_context_definitions` step 10 → `extend_context_rating_discovery`
+- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_rate_management`
+- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_rating_discovery`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
 - `prepare_rating` step 2 → `insert_qb_rating_entitlements_data`
 - `prepare_rating` step 3 → `insert_q3_rating_data`
