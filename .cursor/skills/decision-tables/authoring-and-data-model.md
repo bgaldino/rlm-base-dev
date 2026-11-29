@@ -119,8 +119,8 @@ The upload **appends** to the current version and completes asynchronously. The
 loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
 `CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Use
 `dump_decision_table_data.py` when row-level inspection is needed.
-⚠ On 264, toolkit-loaded rows answered No Match; a table built and filled in Setup matched. For a table a lookup
-must read, build and fill it in Setup (see **Pricing lookups** above).
+⚠ On 264, toolkit-loaded rows answered No Match; a table built and filled in Setup matched. For a table a pricing
+lookup reads, build and fill it in Setup (see **Pricing lookups** above).
 
 > ⚠ **Do not use `deleteAllRows:true`.** It can finish with `uploadStatus=Failed`
 > while leaving existing rows intact. Observed on Release 262 / API v67.0 and

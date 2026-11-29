@@ -161,9 +161,7 @@ it has no Help article and was never exercised
   ([`../../constraint-models/computed-attribute-and-setup.md`](../../constraint-models/computed-attribute-and-setup.md)
   item 4; [`../../constraint-models/configurator-behavior.md`](../../constraint-models/configurator-behavior.md) →
   Triggers and derived values). A record-triggered flow on it was not tried; it is expected to be unavailable for
-  the same reason [inferred]. The flow half of the "trigger or record-triggered flow" statement in
-  [`../../document-generation/quote-line-attributes-and-rep-access.md`](../../document-generation/quote-line-attributes-and-rep-access.md)
-  rests on the same describe result. [Open: whether Flow Builder offers `QuoteLineItemAttribute` as a
+  the same reason [inferred]. [Open: whether Flow Builder offers `QuoteLineItemAttribute` as a
   record-triggered flow object] A synchronous copy built as an after-save
   trigger on `QuoteLineItem` read the root's answer and wrote it to the header field, which route 2 was keyed on.
   All through Place, on saved quotes [Measured: 2026-11-29, 264, fresh scratch, one org; route 2 only]:
