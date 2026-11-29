@@ -92,8 +92,10 @@ Help says an amended or renewed asset keeps its price book and currency [Help:
   refused with `JSON_PARSER_ERROR` (unrecognized field) [Measured: 2026-11-26, 264 scratch org].
 - **The quote's price book can't change once it has lines.** A PATCH of `Quote.Pricebook2Id` to another active
   book was refused with `INVALID_FIELD_FOR_INSERT_UPDATE`, "You cannot modify the quote price book on quotes
-  which have quote line items". `QuoteLineItem.PricebookEntryId` isn't writable
-  (`INVALID_FIELD_FOR_INSERT_UPDATE`), and a Place Sales Transaction PATCH of either was refused. When the amend
+  which have quote line items". A PATCH of an existing line's
+  `QuoteLineItem.PricebookEntryId` returned `INVALID_FIELD_FOR_INSERT_UPDATE` (not writable). A Place Sales
+  Transaction PATCH of either was rejected too, with "id header missing" and "No quote found in the record list",
+  which may reflect the request's shape rather than a lock. When the amend
   action creates the quote, the lines arrive with it, so the book can't be set first [Measured: 2026-11-26, 264
   scratch org]. Amending into an existing quote on another book (`amendRecordId` / `outputRecordId`, see
   [cancel-swap-and-linking.md](cancel-swap-and-linking.md)) wasn't tried.

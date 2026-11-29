@@ -120,8 +120,9 @@ default-configured bundle on your pricebook):
 
 - Only **default-configured** bundles are exercised. Bundles with mandatory slots
   requiring user choice (no default, or required attributes with no default
-  value) are expected to fail at PST place — the harness has no way to express
-  those choices.
+  value) are expected to fail at PST place — a scenario YAML has no way to express
+  those choices. From Python, pick the children and place them with `bundle_links`
+  (below).
 - The YAML's `quantity:` / `discount_percent:` apply to the **root** line only.
   Child quantities and prices come from the bundle definition.
 - One BillingSchedule is created per child component slot at activation, **not**
