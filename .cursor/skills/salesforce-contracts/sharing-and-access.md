@@ -59,6 +59,8 @@ one Activated [Measured: 2026-11-27, 264, QuantumBit scratch build]. A Sales Rep
 Draft contract in All Contracts; a System Administrator with no department saw both. The PATCH that sets `active` to true on the
 Tooling API returned `UNKNOWN_EXCEPTION` with an error id and left the rule inactive; activating from the UI worked, so activate
 there. Find it under Setup, Object Manager, Contract, Restriction Rules (it is not a top-level Setup page).
+[Open: the active-rule cap on Performance and Unlimited editions (not testable on an Enterprise org); behavior with
+two rules matching one user.]
 
 A Metadata API deploy also activates a rule: a `RestrictionRule` (`restrictionRules/<Name>.rule`) deployed with
 `<active>true</active>`, record filter `CustomerSignedTitle = '<value>'` (a plain text field) and user criteria on
@@ -66,13 +68,11 @@ A Metadata API deploy also activates a rule: a `RestrictionRule` (`restrictionRu
 department saw 1 of the 2 contracts it owned, a System Administrator saw both, and before the rule existed the same user saw
 both [Measured: 2026-11-30, 264 scratch org, fresh default build; counts from `scripts/run_as_probe.py`]. Deleting the active
 rule through the Tooling API also worked. On that build `ContractType` had no field access for the System Administrator (an
-insert setting it was refused with `INVALID_FIELD_FOR_INSERT_UPDATE`), so the `ContractType` rule above needs that field's
-access first; a plain text field such as `CustomerSignedTitle` works without it.
+insert setting it was refused with `INVALID_FIELD_FOR_INSERT_UPDATE`), so loading contracts for the `ContractType` rule above
+needs that field's access first; a plain text field such as `CustomerSignedTitle` needed nothing extra.
 
 To check what one user sees or can edit (a rule, a permission set, sharing) without logging in as them, run
 `scripts/run_as_probe.py` as that user; see `apex-security-hardening` → **Run-as probe**.
-[Open: the active-rule cap on Performance and Unlimited editions (not testable on an Enterprise org); behavior with
-two rules matching one user.]
 
 ## When none of these fits
 
