@@ -102,8 +102,9 @@ def _resolve_version(defn, requested):
 def _next_step(defn, version_number):
     """Say how the loaded rows reach the lookup, from the version's status.
 
-    activate_decision_table.py only handles a table with one version, so a Draft
-    version in a table with several is activated in Setup instead."""
+    activate_decision_table.py only activates a table's sole version (on a table that is
+    already Active it does nothing), so a Draft version in a table with several is
+    activated in Setup instead."""
     versions = [v for v in (defn.get("metadata") or {}).get("decisionTableFileImportVersions") or []
                 if isinstance(v, dict) and isinstance(v.get("versionNumber"), int)]
     status = next((v.get("versionStatus") for v in versions
@@ -114,7 +115,8 @@ def _next_step(defn, version_number):
     if len(versions) == 1:
         return f"Activate version {version_number} with activate_decision_table.py."
     return (f"Activate version {version_number} in Setup on its version page: "
-            "activate_decision_table.py refuses tables with several versions.")
+            "activate_decision_table.py only activates a table's sole version "
+            "(on a table that is already Active it does nothing).")
 
 
 def _wait_for_upload_status(transport, record_id, previous_status):

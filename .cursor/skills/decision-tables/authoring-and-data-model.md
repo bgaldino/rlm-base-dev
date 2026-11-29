@@ -108,8 +108,9 @@ there are several. The upload **appends** to that version and completes
 asynchronously. The loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
 `CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Then refresh an
 Active version (`refresh_decision_table.py --version-number N`), or activate a Draft one
-(`activate_decision_table.py` when it is the table's only version; that command refuses
-tables with several, so activate those in Setup on the version page), before the lookup
+(`activate_decision_table.py` when it is the table's only version; that command only
+activates a sole version, and does nothing on a table that is already Active, so with
+several versions activate in Setup on the version page), before the lookup
 returns the rows. The loader prints the step that fits. Use `dump_decision_table_data.py` when row-level
 inspection is needed.
 
