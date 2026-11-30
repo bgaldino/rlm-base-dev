@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**46 flows** across **5 groups**.
+**47 flows** across **5 groups**.
 
 ---
 
@@ -167,6 +167,17 @@ Extract rating and rates data from an org into CSV files
 1. **task** `extract_qb_rating_data`
 2. **task** `extract_qb_rating_entitlements_data`
 3. **task** `extract_qb_rates_data`
+
+---
+
+### `load_clm_data_prod`
+
+Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan, then the DocumentClauseSet rows. Not part of any build flow, and unlike prepare_clm it ignores the clm and clm_data flags. insert_clm_clause_sets uses the REST API and resolves categories per org, so it needs no prod variant.
+
+**Steps:**
+
+1. **task** `insert_clm_data_prod`
+2. **task** `insert_clm_clause_sets`
 
 ---
 
