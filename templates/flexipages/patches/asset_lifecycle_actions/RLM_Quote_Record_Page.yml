@@ -1,0 +1,11 @@
+feature: asset_lifecycle_actions
+feature_flag: asset_lifecycle_actions
+# Adds Add Filtered Assets (flow RLM_AddFilteredAssets) to the Quote record page highlights
+# panel, after Sync to Opportunity, which the utils patch places (this tier applies after it).
+# Gated in scripts/ux/_flags.py on quantumbit and asset_lifecycle_actions, the same as the
+# prepare_quantumbit step that deploys the flow.
+patches:
+  - type: insert_action
+    after: "Quote.RLM_SyncQuoteToOpportunity"
+    actions:
+      - "Quote.RLM_AddFilteredAssets"

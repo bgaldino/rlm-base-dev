@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**45 feature flags**, **84 configuration values**, **44 YAML anchors** under `project.custom`.
+**46 feature flags**, **84 configuration values**, **44 YAML anchors** under `project.custom`.
 
 ---
 
@@ -16,6 +16,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `agents` | `True` | 10 flow step(s) |
 | `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 9 flow step(s) |
+| `asset_lifecycle_actions` | `False` | 3 flow step(s) |
 | `billing` | `True` | 29 flow step(s) |
 | `billing_portal` | `False` | 8 flow step(s) |
 | `billing_portal_deploy` | `True` | 6 flow step(s) |
@@ -38,7 +39,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `mcp_custom_server` | `True` | 2 flow step(s) |
 | `payments` | `True` | 8 flow step(s) |
 | `pde` | `False` | — |
-| `personas` | `True` | 14 flow step(s) |
+| `personas` | `True` | 15 flow step(s) |
 | `prm` | `True` | 26 flow step(s) |
 | `prm_exp_bundle` | `False` | 4 flow step(s) |
 | `prm_pricing` | `True` | 16 flow step(s) |
@@ -48,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `q3` | `False` | 14 flow step(s) |
 | `qb` | `True` | 44 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 29 flow step(s) |
+| `quantumbit` | `True` | 32 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 13 flow step(s) |
@@ -92,6 +93,12 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 11 → `assign_permission_sets`
 - `run_qb_extracts` step 13 → `extract_qb_approvals_data`
 - `run_qb_idempotency_tests` step 14 → `test_qb_approvals_idempotency`
+
+### `asset_lifecycle_actions` (default: `False`)
+
+- `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
+- `prepare_quantumbit` step 17 → `assign_permission_sets`
+- `prepare_personas` step 16 → `assign_permission_sets`
 
 ### `billing` (default: `True`)
 
@@ -296,6 +303,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 13 → `assign_permission_sets`
 - `prepare_personas` step 14 → `assign_permission_sets`
 - `prepare_personas` step 15 → `verify_personas_org_wide_defaults`
+- `prepare_personas` step 16 → `assign_permission_sets`
 
 ### `prm` (default: `True`)
 
@@ -446,6 +454,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_quantumbit` step 13 → `deploy_post_setup_guide`
 - `prepare_quantumbit` step 14 → `assign_permission_sets`
 - `prepare_quantumbit` step 15 → `assign_permission_sets`
+- `prepare_quantumbit` step 16 → `deploy_post_asset_lifecycle_actions`
+- `prepare_quantumbit` step 17 → `assign_permission_sets`
 - `prepare_constraints` step 1 → `insert_qb_transactionprocessingtypes_data`
 - `prepare_approvals` step 1 → `deploy_post_approvals`
 - `prepare_approvals` step 2 → `create_approval_email_templates`
@@ -460,6 +470,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_personas` step 12 → `assign_permission_sets`
 - `prepare_personas` step 13 → `assign_permission_sets`
 - `prepare_personas` step 14 → `assign_permission_sets`
+- `prepare_personas` step 16 → `assign_permission_sets`
 
 ### `rates` (default: `True`)
 
