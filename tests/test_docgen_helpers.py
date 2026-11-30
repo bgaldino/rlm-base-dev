@@ -349,3 +349,10 @@ class TestFilterFields:
 
     def test_scalar_passthrough(self):
         assert filter_fields(42, {"a"}) == 42
+
+
+if __name__ == "__main__":
+    # A pytest-style suite: run directly, it would otherwise exit 0 having collected nothing.
+    # Hand the file to pytest so `python tests/test_docgen_helpers.py` runs it like the gate does.
+    import pytest
+    sys.exit(pytest.main(["-q", __file__]))

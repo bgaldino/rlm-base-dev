@@ -21,6 +21,7 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 import scripts.context_service.definition.validate_context_plan as V  # noqa: E402
 from scripts.context_service.definition.validate_context_plan import (  # noqa: E402
@@ -31,16 +32,14 @@ from scripts.context_service.definition.validate_context_plan import (  # noqa: 
     Severity,
 )
 
-RESULTS = []
 
 
 # ----------------------------------------------------------------------
 # Harness
 # ----------------------------------------------------------------------
 
-def check(name, condition):
-    RESULTS.append((name, bool(condition)))
-    print(f"  [{'PASS' if condition else 'FAIL'}] {name}")
+harness = Harness("validator")
+check = harness.check
 
 
 def _validate(plan):
@@ -511,16 +510,7 @@ def test_create_new_plan_skips_parity():
 # ----------------------------------------------------------------------
 
 def main():
-    tests = [v for k, v in sorted(globals().items())
-             if k.startswith("test_") and callable(v)]
-    print(f"Running {len(tests)} validator test groups...\n")
-    for t in tests:
-        t()
-    print()
-    passed = sum(1 for _, ok in RESULTS if ok)
-    total = len(RESULTS)
-    print(f"{passed}/{total} checks passed.")
-    return 0 if passed == total else 1
+    return harness.run_groups(globals())
 
 
 if __name__ == "__main__":

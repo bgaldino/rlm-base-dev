@@ -156,3 +156,10 @@ def test_wired_into_prepare_billing_behind_the_billing_flag():
              if s.get("task") == "create_invoice_schedulers"]
     assert len(steps) == 1
     assert "project_config.project__custom__billing" in steps[0]["when"]
+
+
+if __name__ == "__main__":
+    # A pytest-style suite: run directly, it would otherwise exit 0 having collected nothing.
+    # Hand the file to pytest so `python tests/test_create_invoice_schedulers.py` runs it like the gate does.
+    import pytest
+    sys.exit(pytest.main(["-q", __file__]))

@@ -872,6 +872,8 @@ CHECKS = [
         # gap survived — so the suite now asserts import coverage too, and the sweep behind that rule
         # found this to be the only instance.
         triggers=["tasks/rlm_expression_set_connect.py", "tasks/rlm_cml.py",
+                  # tests/test_expression_set_schema.py imports the shared check() aggregator.
+                  "tests/_harness.py",
                   # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
@@ -1031,11 +1033,10 @@ CHECKS = [
     ),
     dict(
         name="docgen_suite",
-        # The one pytest-style suite directly under tests/ (the harness directories below
-        # hold ~30 more): pytest collects it and it has no __main__ block, so
-        # `python tests/test_docgen_helpers.py` exits 0 having run zero tests once pytest is
-        # installed (and ModuleNotFoundError before that). A silent green, so it is invoked
-        # through pytest, not the repo's usual `python tests/<name>.py`.
+        # A pytest-style suite directly under tests/ (the harness directories below hold ~30
+        # more). Its tests are methods of `class Test…` bodies, so it is invoked through pytest;
+        # its `__main__` hands the file to pytest.main, so `python tests/<name>.py` runs it too
+        # (before that, a direct run exited 0 having run nothing).
         cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
@@ -1128,9 +1129,9 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
-        # Two pytest-style suites (test_ functions, no __main__) that `python tests/<name>.py`
-        # would exit 0 on without running — the silent-green trap. Invoked through pytest for
-        # that reason. test_billing_portal_config asserts prepare_billing_portal's step gating
+        # pytest-style suites (module-level test_ functions), invoked through pytest. The two
+        # that had no `__main__` (billing_portal_config, create_invoice_schedulers) now end with
+        # one that hands the file to pytest.main, so a direct `python tests/<name>.py` runs them. test_billing_portal_config asserts prepare_billing_portal's step gating
         # (billing + billing_portal on all steps; billing_portal_deploy only on the bundle
         # steps); test_generate_cci_reference pins _scan_when_clauses' exact-flag matching, so
         # cumulusci.yml and generate_cci_reference.py are its triggers. test_create_invoice_schedulers
@@ -1220,6 +1221,7 @@ STDLIB_SUITES = [
     "tests/test_df_workshop_replay.py",
     "tests/test_expression_sets_toolkit.py",
     "tests/test_fix_scratch_identity.py",
+    "tests/test_harness.py",
     "tests/test_implementation_planning_ledger.py",
     "tests/test_manage_expression_sets_constraint_activation.py",
     "tests/test_manage_expression_sets_filters.py",
