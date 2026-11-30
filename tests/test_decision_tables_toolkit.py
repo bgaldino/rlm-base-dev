@@ -53,17 +53,12 @@ import scripts.decision_tables.upload_decision_table_data as upload_cli  # noqa:
 import scripts.decision_tables.dump_decision_table_data as dump_cli  # noqa: E402
 import scripts.decision_tables._lifecycle as _lifecycle  # noqa: E402
 
-_PASS = 0
-_FAIL = 0
 
 
-def check(label, condition, detail=""):
-    global _PASS, _FAIL
-    if condition:
-        _PASS += 1
-    else:
-        _FAIL += 1
-        print(f"  FAIL: {label}" + (f"  ({detail})" if detail else ""))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("decision tables toolkit")
+check = harness.check
 
 
 # --------------------------------------------------------------------------- #
@@ -2276,8 +2271,7 @@ def main():
     import shutil
     shutil.rmtree(tmpdir, ignore_errors=True)
 
-    print(f"\n{_PASS} passed, {_FAIL} failed.")
-    return 1 if _FAIL else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":

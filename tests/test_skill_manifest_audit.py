@@ -55,18 +55,12 @@ for _var in [v for v in os.environ
              or v.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))]:
     os.environ.pop(_var)
 
-PASSED = 0
-FAILED = []
 
 
-def check(label, condition, detail=""):
-    global PASSED
-    if condition:
-        PASSED += 1
-        print(f"  [PASS] {label}")
-    else:
-        FAILED.append(label)
-        print(f"  [FAIL] {label}" + (f"\n         {detail}" if detail else ""))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("skill manifest audit", expected=30)
+check = harness.check
 
 
 class _Resolved:
@@ -257,13 +251,4 @@ with TemporaryDirectory() as parent:
           found.path is None and [p for p, _ in found.rejected] == [grown],
           (found.path, found.identity, found.rejected))
 
-print("\n" + "=" * 100)
-if FAILED:
-    print(f"{len(FAILED)} FAILED: {', '.join(FAILED)}")
-    sys.exit(1)
-EXPECTED = 30
-if PASSED != EXPECTED:
-    print(f"{PASSED} checks passed but {EXPECTED} were expected — update EXPECTED "
-          "deliberately when adding or removing a check")
-    sys.exit(1)
-print(f"{PASSED}/{EXPECTED} checks passed")
+sys.exit(harness.finish())

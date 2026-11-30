@@ -62,17 +62,12 @@ from scripts.expression_sets.export_expression_set_overlay import build_overlay 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-_PASS = 0
-_FAIL = 0
 
 
-def check(label, condition, detail=""):
-    global _PASS, _FAIL
-    if condition:
-        _PASS += 1
-    else:
-        _FAIL += 1
-        print(f"  FAIL: {label}" + (f"  ({detail})" if detail else ""))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("expression sets toolkit")
+check = harness.check
 
 
 def _param(name, value, *, input=False, output=False, ptype="Parameter"):
@@ -3533,8 +3528,7 @@ def main():
                test_preview_log_prefix, test_import_labels_block,
                test_submit_wait_split):
         fn()
-    print(f"\n{_PASS} passed, {_FAIL} failed.")
-    return 1 if _FAIL else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":

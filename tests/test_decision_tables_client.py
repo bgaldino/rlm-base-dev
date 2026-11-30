@@ -14,17 +14,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.decision_tables import _client  # noqa: E402
 
-_PASS = 0
-_FAIL = 0
 
 
-def check(label, condition, detail=""):
-    global _PASS, _FAIL
-    if condition:
-        _PASS += 1
-    else:
-        _FAIL += 1
-        print(f"  FAIL: {label}" + (f"  ({detail})" if detail else ""))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("decision tables client")
+check = harness.check
 
 
 def _completed(*, returncode=0, stdout="", stderr=""):
@@ -224,8 +219,7 @@ def main():
         test_csv_transport_shapes_and_timeout,
     ):
         test()
-    print(f"\n{_PASS} passed, {_FAIL} failed.")
-    return 1 if _FAIL else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":
