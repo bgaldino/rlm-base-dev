@@ -123,6 +123,7 @@ Set Procedure Field
     IF    ${is_select}
         Scroll Element Into View    ${select_el}
         Sleep    0.5s
+        _Wait For Spinners Gone
         Select From List By Label    ${select_el}    ${target_value}
         Sleep    2s    reason=Allow selection to persist
         Capture Page Screenshot
@@ -135,7 +136,7 @@ Set Procedure Field
     IF    ${is_cb}
         Scroll Element Into View    ${cb_trigger}
         Sleep    0.5s
-        Click Element    ${cb_trigger}
+        _Click With Retry    ${cb_trigger}
         Sleep    2s    reason=Allow dropdown to populate
         Capture Page Screenshot
         # Search for the target option using multiple patterns
@@ -158,7 +159,7 @@ Set Procedure Field
             ${opt_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${option}    timeout=5s
         END
         IF    ${opt_found}
-            Click Element    ${option}
+            _Click With Retry    ${option}
             Sleep    2s    reason=Allow selection to apply
             Capture Page Screenshot
             _Pill In Step Should Be    ${step_li}    ${step_title}    ${target_value}
@@ -176,17 +177,19 @@ Set Procedure Field
             ...        return 'visible_options:[' + result.join('|') + '] total=' + opts.length;
             ...    })()
             Log    WARNING: Option "${target_value}" not found for "${step_title}". ${all_opts}    WARN
-            Press Keys    ${cb_trigger}    ESCAPE
+            _Wait For Spinners Gone
+            Press Keys    ${NONE}    ESCAPE
         END
     END
     # Fallback: try clicking the step title again and re-check
     Log    No dropdown found on first attempt. Clicking step title again.    WARN
-    Click Element    ${title_span}
+    _Click With Retry    ${title_span}
     Sleep    3s    reason=Retry: allow content to render
     ${is_select2}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${select_el}    timeout=8s
     IF    ${is_select2}
         Scroll Element Into View    ${select_el}
         Sleep    0.5s
+        _Wait For Spinners Gone
         Select From List By Label    ${select_el}    ${target_value}
         Sleep    2s
         Capture Page Screenshot
@@ -197,12 +200,12 @@ Set Procedure Field
     IF    ${is_cb2}
         Scroll Element Into View    ${cb_trigger}
         Sleep    0.5s
-        Click Element    ${cb_trigger}
+        _Click With Retry    ${cb_trigger}
         Sleep    2s
         ${option2}=    Set Variable    xpath=(//*[@role='option' and normalize-space(.)='${target_value}'])[1]
         ${opt_found2}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${option2}    timeout=10s
         IF    ${opt_found2}
-            Click Element    ${option2}
+            _Click With Retry    ${option2}
             Sleep    2s
             Capture Page Screenshot
             _Pill In Step Should Be    ${step_li}    ${step_title}    ${target_value}
@@ -343,6 +346,41 @@ _Remove Pill In Step
     Wait Until Page Does Not Contain Element    ${step_li}//span[contains(@class, 'slds-pill__label')]
     ...    timeout=10s    error=The "${step_title}" pill was still present 10s after its remove button was clicked.
     Sleep    1s    reason=Allow the combobox to render in place of the pill
+    # Not fatal here: the next click waits again and retries.
+    Run Keyword And Ignore Error    _Wait For Spinners Gone
+
+_Wait For Spinners Gone
+    [Documentation]    Waits until no Lightning spinner is visible. Clearing or saving a
+    ...    procedure shows a spinner over the step; a click that lands while it is up fails
+    ...    with ElementClickInterceptedException and, after a clear, leaves the org with no value.
+    [Arguments]    ${timeout}=30s
+    Wait Until Keyword Succeeds    ${timeout}    1s    _No Spinner Visible
+
+_No Spinner Visible
+    [Documentation]    Counts visible spinners with XPath: document.evaluate reaches nodes that
+    ...    LWC synthetic shadow hides from querySelectorAll.
+    ${count}=    Execute JavaScript
+    ...    var xp = "//lightning-spinner | //*[contains(concat(' ', normalize-space(@class), ' '), ' slds-spinner ')"
+    ...        + " or contains(concat(' ', normalize-space(@class), ' '), ' slds-spinner_container ')]";
+    ...    var snap = document.evaluate(xp, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    ...    var n = 0;
+    ...    for (var i = 0; i < snap.snapshotLength; i++) {
+    ...        var e = snap.snapshotItem(i);
+    ...        if (e.getClientRects().length > 0 && window.getComputedStyle(e).visibility !== 'hidden') { n++; }
+    ...    }
+    ...    return n;
+    Should Be Equal As Integers    ${count}    0    A Lightning spinner is still visible.
+
+_Click With Retry
+    [Documentation]    Clicks once spinners are gone, making up to 5 attempts, so a late spinner
+    ...    that intercepts the click is waited out and the click is tried again.
+    [Arguments]    ${locator}
+    Wait Until Keyword Succeeds    5x    2s    _Click After Spinners    ${locator}
+
+_Click After Spinners
+    [Arguments]    ${locator}
+    _Wait For Spinners Gone
+    Click Element    ${locator}
 
 _Pill In Step Should Be
     [Documentation]    Fails unless the step's pill reads exactly the expected value.
