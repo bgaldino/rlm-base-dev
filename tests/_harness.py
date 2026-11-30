@@ -1,8 +1,9 @@
 """Shared check() aggregator for the top-level script suites (`python tests/<name>.py`).
 
-These suites are deliberately not collected by pytest (see `pyproject.toml`): they record results
-with `check()` instead of raising, so under pytest their `test_*` functions would false-pass. Each
-suite used to carry its own copy of the aggregator. This module is the one copy, so a fix to how a
+A suite that records results with `check()` is deliberately not collected by pytest (see
+`pyproject.toml`): its checks never raise, so under pytest its `test_*` functions would false-pass.
+An assert-style suite run by `run_tests` raises on failure, so pytest may run it too. Each suite
+used to carry its own copy of the aggregator. This module is the one copy, so a fix to how a
 run is counted reaches every suite that imports it.
 
 Usage, in a suite whose `test_*` functions are its check groups:
@@ -17,6 +18,9 @@ Usage, in a suite whose `test_*` functions are its check groups:
 
     if __name__ == "__main__":
         sys.exit(harness.run_groups(globals()))
+
+A suite whose `test_*` functions use plain `assert` ends with `sys.exit(harness.run_tests(globals()))`:
+each test is then one check, passing when it returns.
 
 A suite whose checks compare a value with an expected one can bind `check = harness.equal`
 (`check(label, got, want)`). A suite that calls its groups itself ends with `sys.exit(harness.finish())` instead. (If it calls
@@ -101,6 +105,34 @@ class Harness:
             except (Exception, SystemExit) as exc:  # noqa: BLE001 - a raising group is a result
                 traceback.print_exc()
                 self.check(f"{label} ran without raising", False, f"{type(exc).__name__}: {exc}")
+        print()
+        return self.finish()
+
+    def run_tests(self, namespace: Optional[Dict[str, object]] = None,
+                  tests: Optional[Iterable[Callable[[], None]]] = None) -> int:
+        """Run assert-style tests, then `finish()`. Returns the exit status.
+
+        Each test is one check, named after the function: it passes when the test returns and fails
+        when it raises (a failed `assert`, any other exception, or `SystemExit`). Use it for a suite
+        whose `test_*` functions assert rather than call `check()`; `run_groups` records only the
+        failures of such a suite, so its passing tests would count as zero checks. Takes the suite's
+        `globals()` or an explicit list, like `run_groups`.
+        """
+        self._hook()
+        if tests is None:
+            tests = [v for k, v in sorted((namespace or {}).items())
+                     if k.startswith("test_") and callable(v)]
+        tests = list(tests)
+        print(f"Running {len(tests)} {self.name} tests...\n")
+        for test in tests:
+            label = getattr(test, "__name__", repr(test))
+            try:
+                test()
+            except (Exception, SystemExit) as exc:  # noqa: BLE001 - a raising test is a failed check
+                traceback.print_exc()
+                self.check(label, False, f"{type(exc).__name__}: {exc}")
+            else:
+                self.check(label, True)
         print()
         return self.finish()
 

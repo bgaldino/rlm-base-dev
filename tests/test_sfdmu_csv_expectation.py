@@ -2327,8 +2327,11 @@ def own_case_count_is_quoted_correctly(total):
     return [] if int(quoted.group(1)) == total else [f"README says {quoted.group(1)}, suite has {total}"]
 
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+
 def main() -> int:
-    failures = []
+    harness = Harness("sfdmu csv expectation")
     all_cases = [("root-CSV expectation", CASES),
                  ("useSeparatedCSVFiles gates pass-2+ override coverage", USE_SEPARATED_CSV_FILES),
                  ("useSeparatedCSVFiles is read with JS truthiness, not Python's",
@@ -2393,24 +2396,12 @@ def main() -> int:
     all_cases.append(("this suite's own size, as quoted in prose", [
         (f"scripts/ai/README.md says this suite pins both directions in {total} cases",
          False, own_case_count_is_quoted_correctly(total))]))
-    print("=" * 100)
     for group, cases in all_cases:
         print(f"-- {group}")
         for label, expect_finding, found in cases:
-            ok = bool(found) == expect_finding
-            if not ok:
-                failures.append(label)
-            print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
-            if not ok:
-                print(f"         expected a finding={expect_finding}, got={found or 'none'}")
-    print("=" * 100)
-    if failures:
-        for label in failures:
-            print(f"FAILED: {label}")
-        print(f"\n{total - len(failures)}/{total} checks passed")
-        return 1
-    print(f"{total}/{total} checks passed")
-    return 0
+            harness.check(label, bool(found) == expect_finding,
+                          f"expected a finding={expect_finding}, got={found or 'none'}")
+    return harness.finish()
 
 
 if __name__ == "__main__":

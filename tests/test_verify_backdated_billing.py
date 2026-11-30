@@ -29,12 +29,12 @@ spec.loader.exec_module(vb)
 vb.log = lambda msg: None
 vb.TODAY = dt.date(2026, 10, 28)
 
-_failures = []
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("verify backdated billing")
 
 
-def expect(label, got, want):
-    if got != want:
-        _failures.append(f"{label}: got {got!r}, want {want!r}")
+expect = harness.equal
 
 
 def sched(qty, sid="S1", start="2026-08-01", period=270.0):
@@ -470,9 +470,4 @@ expect("ramps have no UI-order mode",
 expect("a no-op Monthly frequency change is refused",
        args_error("--scenario", "billing-frequency", "--to-frequency", "Monthly"), True)
 
-if _failures:
-    print("FAIL")
-    for f in _failures:
-        print(f"  {f}")
-    sys.exit(1)
-print("PASS test_verify_backdated_billing")
+sys.exit(harness.finish())

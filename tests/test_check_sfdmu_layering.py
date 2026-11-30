@@ -965,14 +965,14 @@ CASES = LOOKUP_CASES + SHARED_CASES + INTRA_CASES + [
     ("the live tree passes", True, live_tree_passes())]
 
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+
 def main() -> int:
-    failures = [label for label, expect, found in CASES if bool(found) != expect]
+    harness = Harness("check sfdmu layering")
     for label, expect, found in CASES:
-        print(f"  [{'FAIL' if label in failures else 'PASS'}] {label}")
-        if label in failures:
-            print(f"         expected a finding={expect}, got={found or 'none'}")
-    print(f"{len(CASES) - len(failures)}/{len(CASES)} checks passed")
-    return 1 if failures else 0
+        harness.check(label, bool(found) == expect, f"expected a finding={expect}, got={found or 'none'}")
+    return harness.finish()
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=52)
+harness = Harness("shared harness mechanism", expected=61)
 check = harness.check
 
 
@@ -50,6 +50,31 @@ def test_passing_and_failing_runs():
         def test_a(): h.check("one", True); h.check("two", False, "why")
         sys.exit(h.run_groups(globals()))
     """, 1, "1 FAILED: two", "[FAIL] two — why")
+
+
+def test_run_tests_counts_each_assert_test_once():
+    expect("assert tests that pass", """
+        h = Harness("demo")
+        def test_a(): assert 1 + 1 == 2
+        def test_b(): pass
+        sys.exit(h.run_tests(globals()))
+    """, 0, "2/2 checks passed.", "[PASS] test_a")
+    expect("a failed assert", """
+        h = Harness("demo")
+        def test_a(): assert 1 + 1 == 2
+        def test_b(): assert 1 == 2, "one is not two"
+        sys.exit(h.run_tests(globals()))
+    """, 1, "1 FAILED: test_b", "AssertionError: one is not two")
+    expect("a test exiting 0", """
+        h = Harness("demo")
+        def test_a(): sys.exit(0)
+        def test_b(): pass
+        sys.exit(h.run_tests(globals()))
+    """, 1, "1 FAILED: test_a")
+    expect("no tests", """
+        h = Harness("demo")
+        sys.exit(h.run_tests(globals()))
+    """, 1, "NO CHECKS RAN")
 
 
 def test_equal_compares_and_names_both_values():
@@ -193,27 +218,9 @@ def test_output_errors_cannot_turn_a_failure_into_a_pass():
 # --- New suites use the shared harness (todo 568) -------------------------------------------------
 # Every top-level suite either imports `_harness`, or hands itself to a test framework in its
 # `__main__` (`pytest.main`, or `unittest.main` for a unittest TestCase suite). A suite that does
-# none of these keeps its own accounting, which is how
-# the hand-rolled copies drifted. LEGACY_SUITES are the ones that predate this rule. The list only
-# shrinks: a new suite outside both models fails here, and so does a listed suite that has migrated
-# (remove it from the list).
-LEGACY_SUITES = frozenset((
-    "test_billing_flow_copies.py",
-    "test_build_quote_ramp_args.py",
-    "test_check_plan_readme_consistency.py",
-    "test_check_plan_readme_discovery.py",
-    "test_check_sfdmu_layering.py",
-    "test_cml_tool.py",
-    "test_empty_recycle_bin.py",
-    "test_generate_cci_reference.py",
-    "test_generate_plan_readme.py",
-    "test_project_api_version.py",
-    "test_repair_pricing_schedules_toggle.py",
-    "test_rlm_mcp_configure.py",
-    "test_sf_cli.py",
-    "test_sfdmu_csv_expectation.py",
-    "test_verify_backdated_billing.py",
-))
+# none of these keeps its own accounting, which is how the hand-rolled copies drifted. Every suite
+# that predated the rule has migrated, so there is no exemption list: a suite outside these models
+# fails here.
 
 
 def suite_model(path):
@@ -235,15 +242,11 @@ def suite_model(path):
 def test_new_suites_use_the_shared_harness():
     suites = sorted(n for n in os.listdir(HERE) if n.startswith("test_") and n.endswith(".py"))
     models = {n: suite_model(os.path.join(HERE, n)) for n in suites}
-    new_other = [n for n in suites if models[n] == "other" and n not in LEGACY_SUITES]
-    check("every top-level suite outside LEGACY_SUITES imports tests/_harness.py or hands itself to a "
+    new_other = [n for n in suites if models[n] == "other"]
+    check("every top-level suite imports tests/_harness.py or hands itself to a "
           "framework (a __main__ that calls pytest.main or unittest.main); give a new suite "
           "`from _harness import Harness`",
           not new_other, ", ".join(new_other))
-    stale = sorted(n for n in LEGACY_SUITES if models.get(n) != "other")
-    check("every LEGACY_SUITES entry still exists and still keeps its own accounting; remove the "
-          "ones that migrated or were deleted, so the list only shrinks",
-          not stale, ", ".join(stale))
 
 
 if __name__ == "__main__":

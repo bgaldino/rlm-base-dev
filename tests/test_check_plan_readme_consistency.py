@@ -520,8 +520,11 @@ OBJECT_NAME_CASE_INSENSITIVE = [
 ]
 
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+
 def main() -> int:
-    failures = []
+    harness = Harness("check plan readme consistency")
     all_cases = [
         ("object_name() is case-insensitive and subquery-aware (shared extractor)",
          OBJECT_NAME_CASE_INSENSITIVE),
@@ -541,25 +544,12 @@ def main() -> int:
         ("a comma-joined Pass cell is reported, not parsed as a single larger number", COMMA_PASS),
         ("missing-object coverage is tracked per-pass, not just per-name", PER_PASS_COVERAGE),
     ]
-    print("=" * 100)
     for group, cases in all_cases:
         print(f"-- {group}")
         for label, expect_finding, found in cases:
             ok = bool(found) == bool(expect_finding) if isinstance(expect_finding, bool) else found == expect_finding
-            if not ok:
-                failures.append(label)
-            print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
-            if not ok:
-                print(f"         expected={expect_finding}, got={found}")
-    print("=" * 100)
-    total = sum(len(c) for _, c in all_cases)
-    if failures:
-        for label in failures:
-            print(f"FAILED: {label}")
-        print(f"\n{total - len(failures)}/{total} checks passed")
-        return 1
-    print(f"{total}/{total} checks passed")
-    return 0
+            harness.check(label, ok, f"expected={expect_finding}, got={found}")
+    return harness.finish()
 
 
 if __name__ == "__main__":

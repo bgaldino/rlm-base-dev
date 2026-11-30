@@ -238,19 +238,7 @@ def test_task_wrapper_refuses_bad_options_by_name_before_any_request():
         assert calls == [] and warnings == [], (options, calls, warnings)
 
 
-def main():
-    tests =[(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
-    failed = 0
-    for name, fn in tests:
-        try:
-            fn()
-            print(f"  PASS  {name}")
-        except Exception as exc:  # a check that blows up is a failure, not a crash
-            failed += 1
-            print(f"  FAIL  {name}  {type(exc).__name__}: {exc}")
-    print(f"{len(tests) - failed}/{len(tests)} checks passed")
-    return 1 if failed else 0
-
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(Harness("empty recycle bin").run_tests(globals()))
