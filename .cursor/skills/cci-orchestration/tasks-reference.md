@@ -2409,7 +2409,7 @@
 
 ### `insert_clm_data_prod`
 
-**Description:** Insert CLM Data to Production. Does not load the DocumentClauseSet rows: a prod load also needs insert_clm_clause_sets run separately.
+**Description:** Insert CLM Data to Production. Loads the qb-clm plan only, not the DocumentClauseSet rows (their Category is a per-org picklist, see insert_clm_clause_sets). For a complete prod load run the load_clm_data_prod flow, which adds insert_clm_clause_sets.
 
 **Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
 

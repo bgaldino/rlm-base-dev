@@ -117,6 +117,7 @@ definitions; state values, transitions and transition actions are insert-only
 `insert_clm_clause_sets` step then inserts the missing document clause sets (always
 as Draft, leaving existing sets alone). Neither provides complete clause bodies or
 document templates.
+A non-scratch (prod) load runs the `load_clm_data_prod` flow: `insert_clm_data_prod` alone skips clause sets.
 The `clm_data` flag is separate from the `clm` feature flag.
 
 ## Validation Checks
