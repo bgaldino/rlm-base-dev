@@ -8,7 +8,7 @@ Three opt-in actions for changing sold assets, deployed by `deploy_post_asset_li
 | **Add Filtered Assets** | Quote record page | Adds the account's assets that can still be amended, and only those, to the quote |
 | **Renewal Quantity** | Asset field + Quote flow | Records the quantity an asset should renew at; a renewal quote's line is set to it once the quote is priced |
 
-The `asset_lifecycle_actions` flexipage patches (`templates/flexipages/patches/asset_lifecycle_actions/`) place the quick actions, show Renewal Quantity on the Asset page after Current Quantity, and show Renewal Quantity Applied at the end of the Quote page's Quote Information section. They are gated in `scripts/ux/_flags.py` on the same two flags.
+The `asset_lifecycle_actions` flexipage patches (`templates/flexipages/patches/asset_lifecycle_actions/`) place the quick actions, show Renewal Quantity on the Asset page after Current Quantity, and show Renewal Quantity Applied after Description in the Quote page's Quote Information section. They are gated in `scripts/ux/_flags.py` on the same two flags.
 
 ## Amend Assets
 
