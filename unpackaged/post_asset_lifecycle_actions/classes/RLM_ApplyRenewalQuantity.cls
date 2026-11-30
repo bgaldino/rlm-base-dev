@@ -1,0 +1,172 @@
+/**
+ * Applies the renewal quantity recorded on assets (Asset.RLM_Renewal_Quantity__c) to a renewal
+ * quote's lines, then marks the quote (Quote.RLM_Renewal_Quantity_Applied__c).
+ *
+ * A renewal quote's line for an asset has a QuoteAction of Type 'Renew' whose SourceAssetId is
+ * that asset. For each such line whose asset has a renewal quantity above 0 that differs from the
+ * line's quantity, one Place Sales Transaction call per quote patches the quote (the flag) and
+ * each line's Quantity, with configuration Skip and pricing Force, so the changed lines are
+ * repriced. Lines whose asset has no renewal quantity keep the quantity the renewal gave them.
+ *
+ * The flag is set whenever the quote has Renew lines, even when nothing differs, so the
+ * after-commit flow that calls this (RLM_Apply_Renewal_Quantity) runs once per quote. A quote
+ * with no Renew lines is left alone.
+ *
+ * Runs as the calling user: the queries are WITH USER_MODE and the flag update is user mode,
+ * so the user needs permission set RLM_AssetLifecycleActions.
+ */
+public with sharing class RLM_ApplyRenewalQuantity {
+
+    public class Request {
+        @InvocableVariable(label='Quote Id' required=true)
+        public Id quoteId;
+    }
+
+    public class Result {
+        @InvocableVariable(label='Quote Id')
+        public Id quoteId;
+        @InvocableVariable(label='Lines Changed' description='Renew lines set to their asset\'s renewal quantity')
+        public Integer linesChanged = 0;
+        @InvocableVariable(label='Success')
+        public Boolean isSuccess = true;
+        @InvocableVariable(label='Error Message')
+        public String errorMessage;
+    }
+
+    // Sends the Place Sales Transaction call. A test replaces it, since the call can't run in a
+    // test; the live check covers the real call.
+    @TestVisible
+    private static TransactionPlacer placer = new TransactionPlacer();
+
+    public virtual class TransactionPlacer {
+        // Returns null on success, otherwise the error text.
+        public virtual String place(Id quoteId, Map<Id, Decimal> newQuantityByLine) {
+            RevSalesTrxn.PlaceSalesTransactionResponse response = RevSalesTrxn.PlaceSalesTransactionExecutor.execute(
+                new RevSalesTrxn.GraphRequest('applyRenewalQuantity', graphNodes(quoteId, newQuantityByLine)),
+                RevSalesTrxn.PricingPreferenceEnum.FORCE,
+                RevSalesTrxn.ConfigurationExecutionEnum.SKIP,
+                new RevSalesTrxn.ConfigurationOptionsInput(),
+                null
+            );
+            return response.isSuccess ? null : errorText(response.errorResponse);
+        }
+    }
+
+    @InvocableMethod(
+        label='Apply Renewal Quantity'
+        description='Sets each Renew line of a renewal quote to its asset\'s Renewal Quantity and reprices the quote.'
+    )
+    public static List<Result> apply(List<Request> requests) {
+        List<Result> results = new List<Result>();
+        if (requests == null || requests.isEmpty()) {
+            return results;
+        }
+        Set<Id> quoteIds = new Set<Id>();
+        for (Request r : requests) {
+            if (r != null && r.quoteId != null) {
+                quoteIds.add(r.quoteId);
+            }
+        }
+
+        Map<Id, List<QuoteLineItem>> renewLinesByQuote = new Map<Id, List<QuoteLineItem>>();
+        String readError;
+        try {
+            for (QuoteLineItem line : [
+                SELECT Id, QuoteId, Quantity, QuoteAction.SourceAsset.RLM_Renewal_Quantity__c
+                FROM QuoteLineItem
+                WHERE QuoteId IN :quoteIds AND QuoteAction.Type = 'Renew'
+                WITH USER_MODE
+                ORDER BY QuoteId
+            ]) {
+                if (!renewLinesByQuote.containsKey(line.QuoteId)) {
+                    renewLinesByQuote.put(line.QuoteId, new List<QuoteLineItem>());
+                }
+                renewLinesByQuote.get(line.QuoteId).add(line);
+            }
+        } catch (QueryException e) {
+            // A user without the fields' access (permission set RLM_AssetLifecycleActions) lands
+            // here; on 264 a user-mode query naming a field the user can't read failed with
+            // "Variable does not exist: tmpVar1" rather than a field-access message.
+            readError = 'The renewal lines could not be read as the running user (does the user have permission set RLM_AssetLifecycleActions?): ' + e.getMessage();
+        }
+
+        for (Request r : requests) {
+            Result result = new Result();
+            result.quoteId = r == null ? null : r.quoteId;
+            if (result.quoteId == null) {
+                result.isSuccess = false;
+                result.errorMessage = 'No quote Id was given.';
+            } else if (readError != null) {
+                result.isSuccess = false;
+                result.errorMessage = readError;
+            } else if (renewLinesByQuote.containsKey(result.quoteId)) {
+                applyToQuote(result, changedQuantities(renewLinesByQuote.get(result.quoteId)));
+            }
+            results.add(result);
+        }
+        return results;
+    }
+
+    @TestVisible
+    private static void applyToQuote(Result result, Map<Id, Decimal> newQuantityByLine) {
+        if (newQuantityByLine.isEmpty()) {
+            Database.SaveResult saved = Database.update(
+                new Quote(Id = result.quoteId, RLM_Renewal_Quantity_Applied__c = true),
+                false,
+                AccessLevel.USER_MODE
+            );
+            if (!saved.isSuccess()) {
+                result.isSuccess = false;
+                result.errorMessage = saved.getErrors()[0].getMessage();
+            }
+            return;
+        }
+        String error = placer.place(result.quoteId, newQuantityByLine);
+        if (error == null) {
+            result.linesChanged = newQuantityByLine.size();
+        } else {
+            result.isSuccess = false;
+            result.errorMessage = error;
+        }
+    }
+
+    // Lines whose asset has a renewal quantity above 0 that differs from the line's quantity.
+    @TestVisible
+    private static Map<Id, Decimal> changedQuantities(List<QuoteLineItem> renewLines) {
+        Map<Id, Decimal> changed = new Map<Id, Decimal>();
+        for (QuoteLineItem line : renewLines) {
+            Decimal target = line.QuoteAction?.SourceAsset?.RLM_Renewal_Quantity__c;
+            if (target != null && target > 0 && target != line.Quantity) {
+                changed.put(line.Id, target);
+            }
+        }
+        return changed;
+    }
+
+    // The graph: a PATCH of the quote setting the flag, then a PATCH of each changed line's Quantity.
+    @TestVisible
+    private static List<RevSalesTrxn.RecordWithReferenceRequest> graphNodes(Id quoteId, Map<Id, Decimal> newQuantityByLine) {
+        List<RevSalesTrxn.RecordWithReferenceRequest> nodes = new List<RevSalesTrxn.RecordWithReferenceRequest>();
+        RevSalesTrxn.RecordResource quoteNode = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'PATCH', quoteId);
+        quoteNode.fieldValues = new Map<String, Object>{ 'RLM_Renewal_Quantity_Applied__c' => true };
+        nodes.add(new RevSalesTrxn.RecordWithReferenceRequest('refQuote', quoteNode));
+        Integer index = 0;
+        for (Id lineId : newQuantityByLine.keySet()) {
+            RevSalesTrxn.RecordResource lineNode = new RevSalesTrxn.RecordResource(QuoteLineItem.getSObjectType(), 'PATCH', lineId);
+            lineNode.fieldValues = new Map<String, Object>{ 'Quantity' => newQuantityByLine.get(lineId) };
+            nodes.add(new RevSalesTrxn.RecordWithReferenceRequest('refLine' + index++, lineNode));
+        }
+        return nodes;
+    }
+
+    @TestVisible
+    private static String errorText(List<Object> errorResponse) {
+        List<String> errors = new List<String>();
+        if (errorResponse != null) {
+            for (Object e : errorResponse) {
+                errors.add(JSON.serialize(e));
+            }
+        }
+        return errors.isEmpty() ? 'Place Sales Transaction failed without an error message.' : String.join(errors, '; ');
+    }
+}
