@@ -1050,6 +1050,68 @@ def test_add_facet_field_reverse_fails_when_a_duplicate_survives():
     assert reverse_patch(org, patch, ET.fromstring(f'<FlexiPage xmlns="{NS}"/>'), None) == FAILED
 
 
+def _dynamic_forms_section_page():
+    """A Dynamic Forms section as Salesforce writes it: the fieldSection's
+    ``columns`` facet holds flexipage:column components, and each column's
+    ``body`` facet holds the field instances."""
+    def field(name):
+        return f"<itemInstances><fieldInstance><fieldItem>Record.{name}</fieldItem></fieldInstance></itemInstances>"
+
+    def component(name, props):
+        return (
+            "<itemInstances><componentInstance>"
+            + "".join(
+                f"<componentInstanceProperties><name>{k}</name><value>{v}</value></componentInstanceProperties>"
+                for k, v in props.items()
+            )
+            + f"<componentName>{name}</componentName></componentInstance></itemInstances>"
+        )
+
+    def facet(name, items):
+        return f"<flexiPageRegions>{items}<name>{name}</name><type>Facet</type></flexiPageRegions>"
+
+    return ET.fromstring(
+        f'<FlexiPage xmlns="{NS}">'
+        + facet("Facet-body1", field("Name") + field("Description"))
+        + facet("Facet-body2", field("Status"))
+        + facet("Facet-cols", component("flexipage:column", {"body": "Facet-body1"})
+                + component("flexipage:column", {"body": "Facet-body2"}))
+        + facet("Facet-sections", component("flexipage:fieldSection",
+                                            {"columns": "Facet-cols", "label": "Quote Information"}))
+        + "</FlexiPage>"
+    )
+
+
+def _facet_fields(root, facet_name):
+    from scripts.ux._patch_ops import _facet_regions, _field_item
+
+    region = next(r for r in _facet_regions(root) if r.findtext(f"{{{NS}}}name") == facet_name)
+    return [_field_item(i) for i in region.findall(f"{{{NS}}}itemInstances")]
+
+
+def test_add_facet_field_with_after_lands_in_the_column_body():
+    from scripts.ux._patch_ops import apply_patch
+
+    root = _dynamic_forms_section_page()
+    patch = {"type": "add_facet_field", "facet": "Quote Information", "after": "Name", "fields": ["New__c"]}
+    apply_patch(root, patch, logging.getLogger("test_ux"))
+    assert _facet_fields(root, "Facet-body1") == ["Record.Name", "Record.New__c", "Record.Description"]
+    assert _facet_fields(root, "Facet-cols") == [None, None]  # only the two columns
+
+
+def test_add_facet_field_without_after_is_refused():
+    """The columns facet holds flexipage:column components, not fields: a field
+    item put there fails to deploy ("field isn't allowed in the Facet region")."""
+    from scripts.ux._patch_ops import apply_patch
+
+    root = _dynamic_forms_section_page()
+    before = ET.tostring(root)
+    patch = {"type": "add_facet_field", "facet": "Quote Information", "fields": ["New__c"]}
+    with pytest.raises(UxError, match="'after'"):
+        apply_patch(root, patch, logging.getLogger("test_ux"))
+    assert ET.tostring(root) == before
+
+
 def test_add_component_refresh_carries_org_properties():
     from scripts.ux._patch_ops import PagePair, refresh_patch
 

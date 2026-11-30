@@ -506,44 +506,12 @@ def _make_field_instance_item(field_api_name: str) -> ET.Element:
     return item
 
 
-def _facet_columns_uuid(regions: List[ET.Element], facet_label: str) -> Optional[str]:
-    """The ``columns`` facet name of the fieldSection labelled ``facet_label``."""
-    found = None
-    for region in regions:
+def _insert_facet_fields(root: ET.Element, fields: List[str], after: str) -> bool:
+    """Insert field instances after the ``after`` field. False if it is missing."""
+    for region in findall_elem(root, "flexiPageRegions"):
         for item in findall_elem(region, "itemInstances"):
-            ci = find_elem(item, "componentInstance")
-            if ci is None:
-                continue
-            props = {
-                child_text(p, "name"): child_text(p, "value")
-                for p in findall_elem(ci, "componentInstanceProperties")
-                if find_elem(p, "name") is not None and find_elem(p, "value") is not None
-            }
-            if props.get("label") == facet_label and props.get("columns"):
-                found = props["columns"]
-    return found
-
-
-def _insert_facet_fields(root: ET.Element, fields: List[str], after, facet_label) -> bool:
-    """Insert field instances after the ``after`` field, or at the end of the
-    ``facet_label`` section's columns facet. False if the anchor is missing."""
-    regions = findall_elem(root, "flexiPageRegions")
-    if after:
-        for region in regions:
-            for item in findall_elem(region, "itemInstances"):
-                if _field_item(item) == f"Record.{after}":
-                    at = list(region).index(item) + 1
-                    for j, field in enumerate(fields):
-                        region.insert(at + j, _make_field_instance_item(field))
-                    return True
-        return False
-    if facet_label:
-        target = _facet_columns_uuid(regions, facet_label)
-        for region in _facet_regions(root):
-            name_el = find_elem(region, "name")
-            if target and name_el is not None and name_el.text == target:
-                # Insert before the <name> element (which is at the end)
-                at = list(region).index(name_el)
+            if _field_item(item) == f"Record.{after}":
+                at = list(region).index(item) + 1
                 for j, field in enumerate(fields):
                     region.insert(at + j, _make_field_instance_item(field))
                 return True
@@ -551,16 +519,26 @@ def _insert_facet_fields(root: ET.Element, fields: List[str], after, facet_label
 
 
 def _apply_add_facet_field(root: ET.Element, patch: Patch, logger) -> None:
-    """Skips fields already present in any Facet region (idempotent)."""
+    """Skips fields already present in any Facet region (idempotent).
+
+    ``after`` is required. A section's ``columns`` facet holds flexipage:column
+    components, not fields, and a field item placed there fails to deploy
+    ("The Record.<field> field isn't allowed in the Facet-... region"), so
+    there is no append-to-section mode: ``facet`` only labels the patch."""
     fields = patch.get("fields", [])
     after = patch.get("after")
-    facet_label = patch.get("facet")
     if not fields:
         raise UxError(f"add_facet_field patch missing 'fields': {patch}")
+    if not after:
+        raise UxError(
+            "add_facet_field patch needs 'after': name a field already in the target "
+            "column and the new fields go after it (a section's columns facet cannot "
+            f"hold fields): {patch}"
+        )
     existing = set(get_facet_field_items(root))
     fields = [f for f in fields if f not in existing]
-    if fields and not _insert_facet_fields(root, fields, after, facet_label):
-        logger.warning(f"add_facet_field: anchor '{after or facet_label}' not found")
+    if fields and not _insert_facet_fields(root, fields, after):
+        logger.warning(f"add_facet_field: anchor '{after}' not found")
 
 
 def _reverse_add_facet_field(root, patch, template_root, logger) -> str:
