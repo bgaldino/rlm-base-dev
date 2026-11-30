@@ -25,7 +25,7 @@ unit-price derivations.
 | (function) | `selectedFunction` | `Literal` | yes | Always `Get` in shipped XML [Repo]. Core's formal parameters for this element do not read it; write `Get` and treat it as a fixed marker [Core] |
 | (legacy section count) | `sectionCount` | `Literal` | yes | Shipped as `0` in every step [Repo] |
 | Hide in waterfall | `HideWaterfall` | `Literal` | yes | `false` shipped [Repo] |
-| Real time | `IsRealTime` | `Literal` | yes | `false` shipped [Repo]. Core does not declare it as a parameter of this element and only lookup-backed elements read it; write `false` as shipped and treat it as inert here [Core][inferred]; `true` changed no output [Measured: 2026-11-30, 264, fresh scratch build] |
+| Real time | `IsRealTime` | `Literal` | yes | `false` shipped [Repo]. Core does not declare it as a parameter of this element and only lookup-backed elements read it; write `false` as shipped and treat it as inert here [Core][inferred]; `true` changed no output in one run [Measured: 2026-11-30, 264, fresh scratch build] |
 | Output Variable | `Output Variable` | `Parameter` | no | Legacy single-formula output kept for backward compatibility; core still registers it as an optional output. New steps use `formula-section-0-output`; keep it only when copying an older step [Repo][Core] |
 | (write back) | `writeBackData` | `Literal` | no | `[]` in some steps [Repo]. Core's formal parameters for this element do not include it; leave `[]` or omit [inferred]; `[]` ships on these steps, so `[]` is safe as shipped [inferred], not measured separately (the measured failure below used `true`). Searched core rules-engine metadata and runtime for `writeBackData`: no handler found [Core]; it appears as `[]` in 2 shipped procedures (PRM, Recalc) [Repo] |
 
@@ -126,15 +126,17 @@ context tag before a procedure can reference it ([`../../context-service/SKILL.m
 ## Measured
 Copies of the default procedure, cost-margin formula, one quote line (qty 3).
 - `IsRealTime` `true` on all three formula steps: Completed, same list, net, cost and margin as the
-  default, so it is inert here.
+  default, so it changed no output in this run.
   [Measured: 2026-11-30, 264, fresh scratch build]
-- I appended `writeBackData` as a Literal with value `true` to each of the three steps; the default
+- `writeBackData` was appended as a Literal with value `true` to each of the three steps; the default
   has no such parameter, so nothing was duplicated. It saved through Connect, then every run failed
   with `SF-Pricing-00021` ("couldn't process your JSON structure for the element FormulaBasedPricing").
-  So a `true` literal is accepted on save and breaks execution; do not add one. The shipped `[]` form
+  So a `true` literal is accepted on save, and the element's JSON parse rejects it at run time;
+  do not add one. The shipped `[]` form
   was not measured.
   [Measured: 2026-11-30, 264, fresh scratch build]
 
 ## Open questions
-- `writeBackData`: no handler found in core (searched). [Core] Whether `[]` or other values do anything
+- `writeBackData`: no handler found in core (searched) [Core], yet the element's JSON parse rejects
+  `true`, so do not read the missing handler as inert. Whether `[]` or other values do anything
   was not measured.
