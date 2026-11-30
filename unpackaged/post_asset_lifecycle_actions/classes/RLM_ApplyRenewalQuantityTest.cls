@@ -68,7 +68,7 @@ private class RLM_ApplyRenewalQuantityTest {
     }
 
     @IsTest
-    static void graphHasTheQuoteNodeAndOneNodePerChangedLine() {
+    static void graphHasTheQuoteAndOneNodePerChangedLine() {
         Id quoteId = fakeId(Quote.getSObjectType(), 1);
         Map<Id, Decimal> changes = new Map<Id, Decimal>{
             fakeId(QuoteLineItem.getSObjectType(), 1) => 6,
@@ -76,7 +76,9 @@ private class RLM_ApplyRenewalQuantityTest {
         };
 
         // The RevSalesTrxn types can't be serialized or read back in a test, so this checks the
-        // node count; the live run checks what Place Sales Transaction does with them.
+        // node count; the live run checks what Place Sales Transaction does with them. The flag is
+        // not in the graph (its quote node changes no field): it is set after a successful call, so
+        // a failed line can't set it.
         System.assertEquals(3, RLM_ApplyRenewalQuantity.graphNodes(quoteId, changes).size());
     }
 

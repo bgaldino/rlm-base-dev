@@ -6,15 +6,17 @@
  * that asset. For each such line still at the asset's CurrentQuantity (today's quantity; a line on an
  * asset whose quantity changes before the renewal start won't match and is left alone)
  * whose asset has a renewal quantity above 0 that differs from it, one Place Sales Transaction
- * call per quote patches the quote (the flag) and
- * each line's Quantity, with configuration Skip and pricing Force, so the changed lines are
- * repriced. Lines whose asset has no renewal quantity keep the quantity the renewal gave them, and
+ * call per quote patches each line's Quantity, with configuration Skip and pricing Force, so the
+ * changed lines are repriced. Lines whose asset has no renewal quantity keep the quantity the renewal gave them, and
  * a line whose quantity was already changed (by a rep, or an earlier apply carried onto a deep clone
  * of the quote) is left as it is.
  *
- * The flag is set whenever the quote has Renew lines, even when nothing differs, so the
- * after-commit flow that calls this (RLM_Apply_Renewal_Quantity) runs once per quote. A quote
- * with no Renew lines is left alone.
+ * The flag is set, in one update after the calls, on every quote with Renew lines whose call
+ * succeeded or that needed none, so the after-commit flow that calls this
+ * (RLM_Apply_Renewal_Quantity) runs once per quote. It is not part of the graph: Place Sales
+ * Transaction can commit the header while a line fails, which would set the flag with the line
+ * unapplied. A failed quote keeps the flag off, so its next pricing tries again. A quote with no
+ * Renew lines is left alone.
  *
  * Runs as the calling user: the queries are WITH USER_MODE and the flag update is user mode,
  * so the user needs permission set RLM_AssetLifecycleActions.
@@ -97,8 +99,8 @@ public with sharing class RLM_ApplyRenewalQuantity {
             readError = 'The renewal lines could not be read as the running user (does the user have permission set RLM_AssetLifecycleActions?): ' + e.getMessage();
         }
 
-        // Quotes whose Renew lines need no change only get the flag, in one update after the loop.
-        List<Result> flagOnly = new List<Result>();
+        // Quotes to mark: those needing no change and those whose Place Sales Transaction succeeded.
+        List<Result> toMark = new List<Result>();
         for (Request r : requests) {
             Result result = new Result();
             result.quoteId = r == null ? null : r.quoteId;
@@ -110,15 +112,16 @@ public with sharing class RLM_ApplyRenewalQuantity {
                 result.errorMessage = readError;
             } else if (renewLinesByQuote.containsKey(result.quoteId)) {
                 Map<Id, Decimal> changes = changedQuantities(renewLinesByQuote.get(result.quoteId));
-                if (changes.isEmpty()) {
-                    flagOnly.add(result);
-                } else {
+                if (!changes.isEmpty()) {
                     placeChanges(result, changes);
+                }
+                if (result.isSuccess) {
+                    toMark.add(result);
                 }
             }
             results.add(result);
         }
-        markApplied(flagOnly);
+        markApplied(toMark);
         return results;
     }
 
@@ -174,12 +177,13 @@ public with sharing class RLM_ApplyRenewalQuantity {
         return changed;
     }
 
-    // The graph: a PATCH of the quote setting the flag, then a PATCH of each changed line's Quantity.
+    // The graph: the quote with no field changes (Place Sales Transaction refuses a graph without
+    // it: "No quote found in the record list."), then a PATCH of each changed line's Quantity.
     @TestVisible
     private static List<RevSalesTrxn.RecordWithReferenceRequest> graphNodes(Id quoteId, Map<Id, Decimal> newQuantityByLine) {
         List<RevSalesTrxn.RecordWithReferenceRequest> nodes = new List<RevSalesTrxn.RecordWithReferenceRequest>();
         RevSalesTrxn.RecordResource quoteNode = new RevSalesTrxn.RecordResource(Quote.getSObjectType(), 'PATCH', quoteId);
-        quoteNode.fieldValues = new Map<String, Object>{ 'RLM_Renewal_Quantity_Applied__c' => true };
+        quoteNode.fieldValues = new Map<String, Object>();
         nodes.add(new RevSalesTrxn.RecordWithReferenceRequest('refQuote', quoteNode));
         Integer index = 0;
         for (Id lineId : newQuantityByLine.keySet()) {
