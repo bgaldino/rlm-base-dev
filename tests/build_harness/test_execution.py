@@ -93,8 +93,12 @@ def test_run_command_can_suppress_stdout(tmp_path, capsys) -> None:
     assert "hidden-line" in log_path.read_text(encoding="utf-8")
 
 
-def _fake_sf(monkeypatch, *, stdout="", returncode=0, stderr="", raises=None, list_payload=None):
-    """Fake `subprocess.run`: `sf org display` gets the given outcome; `sf org list` gets list_payload."""
+def _fake_sf(monkeypatch, *, stdout="", returncode=0, stderr="", raises=None, list_payload=None, query=None):
+    """Fake `subprocess.run`: `sf org display` gets the given outcome; `sf org list` gets list_payload.
+
+    `sf data query` gets `query` when given: a (stdout, returncode) pair, or an exception to raise.
+    Without it the query succeeds.
+    """
     calls = []
 
     class _Result:
@@ -103,6 +107,12 @@ def _fake_sf(monkeypatch, *, stdout="", returncode=0, stderr="", raises=None, li
     def _run(command, **kwargs):
         calls.append((command, kwargs))
         result = _Result()
+        if command[:3] == ["sf", "data", "query"]:
+            if isinstance(query, BaseException):
+                raise query
+            result.stdout, result.returncode = query if query is not None else ('{"status": 0, "result": {}}', 0)
+            result.stderr = ""
+            return result
         if command[:3] == ["sf", "org", "list"]:
             result.returncode, result.stderr = (0, "") if list_payload is not None else (1, "")
             result.stdout = json.dumps(list_payload) if list_payload is not None else ""
@@ -129,6 +139,50 @@ def test_probe_org_present_uses_sf_not_cci(tmp_path, monkeypatch) -> None:
     assert command[:3] == ["sf", "org", "display"]
     assert "cci" not in command
     assert kwargs["timeout"] == ORG_PROBE_TIMEOUT_SECONDS
+    query, query_kwargs = calls[1]
+    assert query[:3] == ["sf", "data", "query"]
+    assert query[query.index("--target-org") + 1] == "rlm-base__demo"
+    assert query_kwargs["timeout"] == ORG_PROBE_TIMEOUT_SECONDS
+
+
+_ACTIVE_DISPLAY = json.dumps({"status": 0, "result": {"status": "Active"}})
+
+
+def test_probe_org_revoked_token_is_error_not_present(tmp_path, monkeypatch) -> None:
+    # Measured 2026-11-30: after the CLI's OAuth grant was revoked, `sf org display`
+    # still exited 0 and the first query failed with this error.
+    refused = json.dumps({"status": 1, "name": "Error", "message": "Unable to refresh session due to: Error authenticating with the refresh token due to: expired access/refresh token"})
+    _fake_sf(monkeypatch, stdout=_ACTIVE_DISPLAY, query=(refused, 1))
+    result = probe_org(tmp_path, "rlm-base__demo")
+    assert result["state"] == "error"
+    assert "expired access/refresh token" in result["detail"]
+    assert "log in to the org again" in result["detail"]
+
+
+def test_probe_org_query_timeout_is_timeout(tmp_path, monkeypatch) -> None:
+    _fake_sf(monkeypatch, stdout=_ACTIVE_DISPLAY, query=subprocess.TimeoutExpired(cmd=["sf"], timeout=45))
+    result = probe_org(tmp_path, "rlm-base__demo")
+    assert result["state"] == "timeout"
+    assert "45" in result["detail"]
+
+
+def test_probe_org_query_unparseable_output_is_error(tmp_path, monkeypatch) -> None:
+    _fake_sf(monkeypatch, stdout=_ACTIVE_DISPLAY, query=("not json", 1))
+    result = probe_org(tmp_path, "rlm-base__demo")
+    assert result["state"] == "error"
+    assert "without JSON output" in result["detail"]
+
+
+def test_probe_org_without_authenticate_skips_the_query(tmp_path, monkeypatch) -> None:
+    calls = _fake_sf(monkeypatch, stdout=_ACTIVE_DISPLAY, query=("not json", 1))
+    assert probe_org(tmp_path, "rlm-base__demo", authenticate=False)["state"] == "present"
+    assert not any(c[:3] == ["sf", "data", "query"] for c, _ in calls)
+
+
+def test_probe_org_gone_org_skips_the_query(tmp_path, monkeypatch) -> None:
+    calls = _fake_sf(monkeypatch, stdout=json.dumps({"status": 0, "result": {"status": "Expired"}}))
+    assert probe_org(tmp_path, "rlm-base__demo")["state"] == "missing"
+    assert not any(c[:3] == ["sf", "data", "query"] for c, _ in calls)
 
 
 def test_probe_org_timeout_is_not_missing(tmp_path, monkeypatch) -> None:
