@@ -152,8 +152,9 @@ project_config:
     prm_pricing: true            # PRM pricing metadata overlay (decision tables, flows, expression sets)
 ```
 
-`prepare_prm` deploys this bundle (steps 2, 3 and 5) and assigns `RLM_PRM` (step 7) only when `prm`,
-`prm_exp_bundle` and `tso` are all true. No step assigns `RLM_Partner_Community_User_Perm_Set`. On a default (non-TSO) scratch build, `deploy_post_prm` run by hand
+`prepare_prm` runs `patch_network_email_for_deploy`, `deploy_post_prm`, `revert_network_email_after_deploy`
+and the `assign_permission_sets` step that assigns `RLM_PRM` only when `prm`, `prm_exp_bundle` and `tso` are all
+true. No step assigns `RLM_Partner_Community_User_Perm_Set`. On a default (non-TSO) scratch build, `deploy_post_prm` run by hand
 fails on the site content: "couldn't validate componentAttributes in rlm1/views/viewVouchers.json ... attribute
 [scope]" [Measured: 2026-11-30, 264].
 
@@ -171,8 +172,9 @@ deployed [Measured: 2026-11-30]:
 3. Assign `RLM_Partner_Community_User_Perm_Set` (approval status read-only, no API access; see below).
 4. Assign the **Product Catalog Management Partner Community User** permission set license
    (`ProductCatalogManagementPCPsl`), then the standard permission set that needs it,
-   `ProductCatalogManagementPCUser`. It grants `ProductDiscoveryUser` and the Partner Community catalog
-   permissions.
+   `ProductCatalogManagementPCUser`. The profile and `RLM_Partner_Community_User_Perm_Set` already list
+   `ProductDiscoveryUser` and the Partner Community catalog permissions, but configuring a bundle worked only once
+   the license and this set were assigned. Which of the set's permissions matters was not isolated.
 5. Set the `rlm` site to Live. `publish_community` left it Under Construction. The site was set Live before
    the partner signed in; whether a partner can sign in to it while it is Under Construction was not tried.
 
@@ -181,20 +183,30 @@ server error occurred. Ask your Salesforce admin for help." The configure call r
 `PRODUCT_DISCOVERY_SERVICE_FAILED`. With the license and the set, the partner configured QuantumBit Complete
 Solution and saved it with its child lines priced.
 
-**Approval status is read-only for partners, and the set grants no API access** (todo 560). Before, the set let a
-partner edit `Quote.RLM_Approval_Status__c` and call the API. As the partner, both a user-mode update and the
-`RLM_AA_Set_Quote_Status` flow (started from Apex) set the partner's own quote to Approved [Measured:
-2026-11-30, 264, Apex run-as test, rolled back]. That would satisfy the Presented/Accepted approval guard without
-an approval. The set now has the field read-only, like the internal sales rep sets, and `ApiEnabled` off.
-- With these changes deployed, the user-mode update is refused ("fields being inaccessible ...
-  RLM_Approval_Status__c").
-- Started from Apex, the flow still sets the status. Flow record updates don't apply field security there, so
-  read-only alone doesn't block the flow. A partner can't run Apex, and without API access it can't call the
-  flow through the REST API, the route an authenticated partner would have used.
-- The partner still configured and saved a bundle afterwards [Measured: 2026-11-30, 264].
+**A partner cannot set a quote's approval status** (todo 560). Before, `RLM_Partner_Community_User_Perm_Set` let a
+partner edit `Quote.RLM_Approval_Status__c` and call the API, and nothing stopped a partner from running the
+`RLM_AA_Set_Quote_Status` flow. As the partner, both a user-mode update and that flow (started from Apex) set the
+partner's own quote to Approved [Measured: 2026-11-30, 264, Apex run-as test, rolled back]. That would satisfy the
+Presented/Accepted approval guard without an approval. Three changes close it:
+- The set has the field read-only, like the internal sales rep sets. The user-mode update is now refused ("fields
+  being inaccessible ... RLM_Approval_Status__c").
+- The set has `ApiEnabled` off, so a partner cannot reach the API. Calling the flow over REST as a partner was
+  not tested.
+- The flow ends without updating when its running user is external (see
+  [`composable-quote-approvals.md`](../../docs/features/composable-quote-approvals.md#quote-approval-status)).
+  Started from Apex as the partner, it now leaves the status unchanged.
+  Field security alone did not block it: before this check, the same run still set Approved with the field
+  read-only.
 
-The approval flows write the status from orchestration background steps, not as the submitter. A partner
-submitting a quote for approval was not tested.
+[Measured: 2026-11-30, 264, TSO-shaped scratch build] After these changes:
+- The partner still configured and saved a bundle.
+- A sales rep's Advanced Approvals submission still set the quote to Pending; Automated Process wrote it.
+- The partner quote page's **Submit for Approval** is the standard approval action. It answered "No applicable
+  approval process was found" for a partner quote at approval level 1. The repo's Advanced Approvals action
+  (`RLM_Submit_for_Approval`) is not on the partner page, so partners don't submit to `RLM_Quote_Smart_Approval`
+  from the site.
+- The site's generic flow page (`/s/flow/RLM_AA_Set_Quote_Status`), opened as the partner before the flow check
+  was added, ran the flow but passed it no inputs, and the status stayed blank.
 
 A sales rep gets the matching permissions from `RLM_Sales_Representative` (`PricingDiscovery`,
 `ProductCatalogApiAccess`, `ViewProductCatalogObjects`, `DerivedPricing`, `DecimalQuantityRuntime`). The
