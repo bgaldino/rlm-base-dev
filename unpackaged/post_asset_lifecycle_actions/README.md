@@ -1,0 +1,72 @@
+# Asset Lifecycle Actions
+
+Three opt-in actions for changing sold assets, deployed by `deploy_post_asset_lifecycle_actions` at the end of `prepare_quantumbit` when both `quantumbit` and `asset_lifecycle_actions` are on. `asset_lifecycle_actions` is off by default, so a default build ships none of this. Each one covers something the standard UI does not; the gap and the measurements behind it are in the VOC batch evidence (todo 451) and todo 565.
+
+| Action | Where | What it does |
+|--------|-------|--------------|
+| **Amend Assets** | Opportunity record page | Amends root assets into a quote linked to that opportunity |
+| **Add Filtered Assets** | Quote record page | Adds the account's assets that can still be amended, and only those, to the open quote |
+| **Renewal Quantity** | Asset field + Quote flow | Records the quantity an asset should renew at; a renewal quote's line is set to it once the quote is priced |
+
+The quick actions are placed by the `asset_lifecycle_actions` flexipage patches (`templates/flexipages/patches/asset_lifecycle_actions/`), gated in `scripts/ux/_flags.py` on the same two flags.
+
+## Amend Assets
+
+**Entry point:** QuickAction `Opportunity.RLM_AmendFromOpportunity` → Flow `RLM_AmendFromOpportunity` → standard action Initiate Amendment.
+
+The standard Amend in the Managed Asset Viewer has no opportunity choice: it creates a quote with no opportunity, or a new one. This action starts from an opportunity record that already exists, so the deal can be opened before the quote:
+
+- It refuses a closed opportunity, or one with no account.
+- It lists the account's root assets under lifecycle management that still have quantity, for multiple selection, with an amendment start date and one quantity change.
+- It calls Initiate Amendment with `amendOpportunityId` set to the opportunity and output Quote, then opens the quote.
+
+The quantity change applies to every selected asset (Initiate Amendment takes one value per call). For different changes per asset, enter 0 and edit the lines on the quote. Select the bundle root; its components come with it.
+
+Verified live (264, ent-sb0 build, 2026-11-30): on an open opportunity, one bundle root, quantity change 1, gave a quote linked to that opportunity with an Amend line +1 for the root and No Change lines for its components.
+
+## Add Filtered Assets
+
+**Entry point:** QuickAction `Quote.RLM_AddFilteredAssets` → Flow `RLM_AddFilteredAssets` → standard action Initiate Amendment.
+
+The line editor's Add Assets modal has fixed columns and lists every account asset, including fully cancelled ones and assets already on the quote, which it shows disabled. This action lists only what can be added:
+
+- assets of the quote's account under lifecycle management (`HasLifecycleManagement`);
+- with quantity left (`CurrentQuantity > 0`), so fully cancelled assets are left out;
+- root assets only (`ParentId` blank);
+- not already the source asset of one of the quote's actions (`QuoteAction.SourceAssetId`).
+
+It calls Initiate Amendment with `amendRecordId` set to the quote (quantity change 0, the chosen start date), which adds the assets to this quote rather than creating a new one. The dev guide lists `amendRecordId` only as an output, but as an input it adds to the given quote; the same is documented for the Connect amend resource as `outputRecordId`. Refresh the quote to see the new lines.
+
+Verified live (264, ent-sb0 build, 2026-11-30): on an empty quote it listed the account's bundle root, and adding it gave No Change lines for the root and its components; run again on the same quote, it said there were no eligible assets.
+
+## Renewal Quantity
+
+**Components:** field `Asset.RLM_Renewal_Quantity__c`, field `Quote.RLM_Renewal_Quantity_Applied__c`, Flow `RLM_Apply_Renewal_Quantity` (Quote, after save, async after commit), Apex `RLM_ApplyRenewalQuantity`.
+
+Revenue Cloud has no renewal quantity on the asset: a renewal always proposes the asset's current quantity. Record the quantity the customer will renew at on the asset, ahead of time. When a renewal quote for it is priced (`CalculationStatus` becomes `CompletedWithPricing` and the quote's flag is still off), the flow runs `RLM_ApplyRenewalQuantity` after the save:
+
+- For each line whose quote action is Renew and whose source asset has a renewal quantity above 0 that differs from the line, one Place Sales Transaction call per quote sets the line's quantity and the flag, with configuration Skip and pricing Force, so the changed lines are repriced.
+- Lines whose asset has no value keep the quantity the renewal gave them. Set the value on each bundle component that should change, not only on the root.
+- The flag is set even when nothing differs, so the flow runs once per quote. Clear it to apply the assets' values again on the next pricing. A quote with no Renew lines is left alone.
+
+Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 100 with Renewal Quantity 50 renewed at 50, repriced from 4,500 to 2,250; the other lines, with no value, kept their quantities; the flag was set.
+
+**Who it runs as.** The flow runs as the user whose change priced the renewal quote, and the class reads and writes in user mode. That user needs permission set `RLM_AssetLifecycleActions` (the build gives it to the running user and, with `personas`, the sales rep). Without it the step returns an error and changes nothing: the quote keeps the renewal's quantities and its flag stays off, with no message on the quote (measured: the step ran for an admin without the set and left the quote as it was).
+
+## Permission set
+
+`RLM_AssetLifecycleActions` grants read and edit on the two fields (deployed through the Metadata API, so no profile has them), class access to `RLM_ApplyRenewalQuantity`, and Asset read with the Account and Contact read the platform requires for it. The actions otherwise run with the user's own access to quotes and the amend and renew actions.
+
+## Components
+
+| Component | Purpose |
+|-----------|---------|
+| Flow `RLM_AmendFromOpportunity` + QuickAction `Opportunity.RLM_AmendFromOpportunity` | Amend Assets |
+| Flow `RLM_AddFilteredAssets` + QuickAction `Quote.RLM_AddFilteredAssets` | Add Filtered Assets |
+| Field `Asset.RLM_Renewal_Quantity__c` | The quantity to renew at; blank renews at the current quantity |
+| Field `Quote.RLM_Renewal_Quantity_Applied__c` | Set once the renewal quantities were applied to the quote |
+| Flow `RLM_Apply_Renewal_Quantity` | Async after-save Quote flow that calls the class once per priced renewal quote |
+| Apex `RLM_ApplyRenewalQuantity` + `RLM_ApplyRenewalQuantityTest` | The invocable that applies the quantities |
+| Permission set `RLM_AssetLifecycleActions` | See above |
+
+The flows use the quote redirect component from `post_utils`, which `prepare_quantumbit` deploys first.
