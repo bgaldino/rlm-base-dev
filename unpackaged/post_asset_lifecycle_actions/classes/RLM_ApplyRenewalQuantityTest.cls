@@ -3,9 +3,15 @@ private class RLM_ApplyRenewalQuantityTest {
 
     // A QuoteLineItem with its QuoteAction.SourceAsset populated, built through JSON because
     // the relationship can't be assigned on an in-memory record.
+    // The renewal proposes the asset's current quantity, so by default the line is at it.
     private static QuoteLineItem renewLine(Id lineId, Decimal quantity, Decimal renewalQuantity) {
+        return renewLine(lineId, quantity, renewalQuantity, quantity);
+    }
+
+    private static QuoteLineItem renewLine(Id lineId, Decimal quantity, Decimal renewalQuantity, Decimal currentQuantity) {
         Map<String, Object> asset = new Map<String, Object>{
             'attributes' => new Map<String, Object>{ 'type' => 'Asset' },
+            'CurrentQuantity' => currentQuantity,
             'RLM_Renewal_Quantity__c' => renewalQuantity
         };
         Map<String, Object> action = new Map<String, Object>{
@@ -50,12 +56,14 @@ private class RLM_ApplyRenewalQuantityTest {
             renewLine(fakeId(QuoteLineItem.getSObjectType(), 2), 10, 10),
             renewLine(fakeId(QuoteLineItem.getSObjectType(), 3), 10, null),
             renewLine(fakeId(QuoteLineItem.getSObjectType(), 4), 10, 0),
-            renewLine(fakeId(QuoteLineItem.getSObjectType(), 5), 10, -2)
+            renewLine(fakeId(QuoteLineItem.getSObjectType(), 5), 10, -2),
+            // Changed after the renewal (by a rep, or a deep clone of an applied quote): kept.
+            renewLine(fakeId(QuoteLineItem.getSObjectType(), 6), 8, 6, 10)
         };
 
         Map<Id, Decimal> changed = RLM_ApplyRenewalQuantity.changedQuantities(lines);
 
-        System.assertEquals(1, changed.size(), 'Only the line whose asset asks for a different positive quantity changes: ' + changed);
+        System.assertEquals(1, changed.size(), 'Only the line still at the asset\'s quantity whose asset asks for a different positive quantity changes: ' + changed);
         System.assertEquals(6, changed.get(changedLine));
     }
 
@@ -76,7 +84,7 @@ private class RLM_ApplyRenewalQuantityTest {
     static void errorTextJoinsErrorsAndNeverReturnsBlank() {
         System.assertEquals('Place Sales Transaction failed without an error message.', RLM_ApplyRenewalQuantity.errorText(null));
         System.assertEquals('Place Sales Transaction failed without an error message.', RLM_ApplyRenewalQuantity.errorText(new List<Object>()));
-        System.assertEquals('"first"; "second"', RLM_ApplyRenewalQuantity.errorText(new List<Object>{ 'first', 'second' }));
+        System.assertEquals('(first, second)', RLM_ApplyRenewalQuantity.errorText(new List<Object>{ 'first', 'second' }));
     }
 
     @IsTest
@@ -128,6 +136,25 @@ private class RLM_ApplyRenewalQuantityTest {
             sent = newQuantityByLine;
             return error;
         }
+    }
+
+    private class ThrowingPlacer extends RLM_ApplyRenewalQuantity.TransactionPlacer {
+        public override String place(Id quoteId, Map<Id, Decimal> newQuantityByLine) {
+            throw new CalloutException('graph rejected');
+        }
+    }
+
+    @IsTest
+    static void aThrowingPlaceSalesTransactionFailsOnlyThatQuote() {
+        RLM_ApplyRenewalQuantity.placer = new ThrowingPlacer();
+        RLM_ApplyRenewalQuantity.Result result = new RLM_ApplyRenewalQuantity.Result();
+        result.quoteId = fakeId(Quote.getSObjectType(), 1);
+
+        RLM_ApplyRenewalQuantity.placeChanges(result, new Map<Id, Decimal>{ fakeId(QuoteLineItem.getSObjectType(), 1) => 6 });
+
+        System.assertEquals(false, result.isSuccess);
+        System.assertEquals(0, result.linesChanged);
+        System.assertEquals('Place Sales Transaction failed: graph rejected', result.errorMessage);
     }
 
     @IsTest
