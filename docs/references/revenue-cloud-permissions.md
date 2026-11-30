@@ -358,12 +358,21 @@ These permission sets are stored as metadata in this repository but are not assi
 | Permission Set | Deployed From | Purpose |
 |---|---|---|
 | `RLM_QB_Admin_Class_Access` | `unpackaged/post_quantumbit/` | Apex class access for QB admin |
-| `RLM_Partner_Community_User_Perm_Set` | `unpackaged/post_prm/` | Partner community user FLS; read on the Quote and QuoteLineItem estimated-tax fields only with `quote_est_tax` and `tax` |
+| `RLM_Partner_Community_User_Perm_Set` | `unpackaged/post_prm/` | Partner community user FLS; read on the Quote and QuoteLineItem estimated-tax fields only with `quote_est_tax` and `tax`. `Quote.RLM_Approval_Status__c` is read-only and `ApiEnabled` is off; with the external-user check in `RLM_AA_Set_Quote_Status`, a partner cannot set a quote's approval status (todo 560; see the post_prm README) |
 | `RLM_BillingCollectionsRead` | `unpackaged/post_personas/` | Read-only collection plans for the billing personas: assigned to a Billing Operations, Billing Admin or Credit Memo Operations user **next to** their persona group (see *Persona PSGs*). Needs `BillingAdvancedPsl` on the assignee |
 | `RLM_BillingInvoiceDocuments` | `unpackaged/post_personas/` | Not assigned to any user by the build: it is a component of the `RLM_Billing_Admin` and `RLM_Billing_Operations` persona groups. Invoice Batch Run read with View All (and its scheduler and run-criteria chain), Access Libraries, and the invoice data mappers' reads (Product2, UnitOfMeasure, three Account fields), for invoice documents; see [Billing personas and invoice documents](#billing-personas-and-invoice-documents) |
 | `RLM_BillingAccountFieldAccess` | `unpackaged/pre/3_permissionsetgroups/` | A component of `RLM_RCB` and of the billing persona groups (`RLM_Billing_Admin`, `RLM_Billing_Operations`, `RLM_Credit_Memo_Operations`), not assigned on its own; see the `RLM_RCB` table above |
 | `RLM_DeleteInvoices` | `unpackaged/pre/3_permissionsetgroups/` | A component of `RLM_RCB` only, not assigned on its own; see the `RLM_RCB` table above |
 | `TwinField_Permissions` | `unpackaged/post_context/` | Twin field FLS for context definitions (present in repo; not deployed by any standard task/flow — deploy manually if needed) |
+
+**Partner users need a catalog license as well as `RLM_Partner_Community_User_Perm_Set`.** The build creates no
+partner users. A partner who configures products in the Partner Central site also needs the **Product Catalog
+Management Partner Community User** permission set license (`ProductCatalogManagementPCPsl`) and the standard
+permission set `ProductCatalogManagementPCUser`. The profile and the set already list `ProductDiscoveryUser` and the
+catalog permissions; which of `ProductCatalogManagementPCUser`'s permissions matters was not isolated. Without them, configuring a
+bundle fails with "An internal server error occurred" (`PRODUCT_DISCOVERY_SERVICE_FAILED`) [Measured: 2026-11-30,
+264, TSO-shaped scratch build]. The Partner Community license refuses the sales rep's equivalents. Setup steps:
+[`unpackaged/post_prm/README.md`](../../unpackaged/post_prm/README.md#partner-users).
 
 ### Tableau Permission Sets (`rlm_tableaunext_ps_api_names`) -- Not Assigned by Default
 
