@@ -156,18 +156,12 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
   start; Standard User is not recommended for a billing persona. An
   admin can set a stalled `DocGenerationBatchProcess` to `Canceled`; the run then reads Canceled.
   Batch files are created and owned by the org's admin user and shared to the invoice as Viewer,
-  and a Standard User persona opened one. A persona's PDF is the template frame only, with
-  Success status, when the org has not cached the invoice data mappers' definitions (for example,
-  no admin has generated an invoice document yet, or the data mapper record was edited): the
-  shipped sets cannot read `OmniDataTransform` [Measured: 2026-11-30, run-as probe], which
-  generation appears to need `[inferred]`.
-  Measured on demand; batch PDFs `[inferred: batch not re-run]`. Assign
-  Omnistudio User (`OmniStudioExecution`) with the OmniStudio license next to the group; a Read
-  grant on the objects alone did not open them, and the set needs that license, so it is not in
-  the build's set (todo 556) [Measured: 2026-11-30, 264 scratch org,
-  Login As persona, UI button].
+  and a Standard User persona opened one. A Standard User persona's PDF came out as the
+  template frame only, with Success status, while the org had not cached the invoice data
+  mappers' definitions; Omnistudio User with the OmniStudio license, assigned next to the group,
+  fixed it (todo 556; measurements and what is inferred are in the reference linked below).
   On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
-  persona, UI buttons]. Bisection table and sets:
+  persona, UI buttons]. That run did not control for the data mapper cache (todo 556). Bisection table and sets:
   [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents).
 - **Fetching an invoice PDF through the API.** [Measured: 2026-10-15, 264, harness build, API 68.0]
   [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org, API 68.0]
