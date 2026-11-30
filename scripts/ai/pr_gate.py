@@ -771,7 +771,9 @@ CHECKS = [
         cmd=["python", "tests/test_cci_task_option_values.py"],
         # Task options in cumulusci.yml are values, not {description, required} specs (todo 492).
         triggers=["cumulusci.yml", "tasks/rlm_assign_permission_set_groups.py",
-                  "tests/test_cci_task_option_values.py"],
+                  "tests/test_cci_task_option_values.py",
+                  # the suite imports the shared check() aggregator (todo 568)
+                  "tests/_harness.py"],
         deps=["cumulusci"], gating=True,
     ),
     dict(

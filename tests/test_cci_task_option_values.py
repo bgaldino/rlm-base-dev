@@ -33,11 +33,12 @@ from cumulusci.core.exceptions import TaskOptionsError  # noqa: E402
 
 SPEC_KEYS = {"description", "required"}
 
-RESULTS = []
 
 
-def check(name, ok, detail=""):
-    RESULTS.append((name, bool(ok), detail))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("cci task option values")
+check = harness.check
 
 
 def spec_valued_options(config):
@@ -100,11 +101,7 @@ def main():
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
             fn()
-    failed = [r for r in RESULTS if not r[1]]
-    for name, ok, detail in RESULTS:
-        print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail and not ok else ""))
-    print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} passed")
-    return 1 if failed else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":
