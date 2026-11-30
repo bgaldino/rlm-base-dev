@@ -180,6 +180,8 @@ org on the PRs that touch them:
   or only an older snapshot has (unless the block names that release).
 - `tests/test_doc_build_steps.py`: flow-step citations.
 - `check_release_refs.py` (every tracked file, rules included): branches named by release number.
+- `tests/test_erd_doc_counts.py` (revenue-cloud-data-model and schema-validation only): the ERD object
+  counts those skills quote, against `erd-data.json`.
 
 No check reads rules (`.cursor/rules/*.mdc`) for release facts, though some carry release claims.
 
@@ -189,8 +191,8 @@ externalIds, record counts) against its `export.json` and CSVs; a README with no
 skipped.
 
 Checking that the `Object.Field` names a skill writes exist in the release was tried and left manual.
-Of 416 backticked names in the skills (each whole span `` `Object.Field` ``, both parts starting
-with a capital), 244 resolved against the committed `264-schema.json`; 123 named
+Of 417 backticked names in the skills (before this section added its own) (each whole span `` `Object.Field` ``, both parts starting
+with a capital), 244 resolved against the committed `264-schema.json`; 124 named
 an object the snapshot doesn't cover (standard objects such as Opportunity, Apex types) and 49 a field
 it lacks, mostly the repo's own custom fields, placeholders and fields the text says the release
 removed [Measured: 2026-11-30, 264, committed snapshot]. Nearly every miss would need a manual call.
