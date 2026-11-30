@@ -38,7 +38,9 @@ What it guarantees. Each of these is a failure an earlier hand-rolled copy repor
 - The exit hook uses `os._exit`, because `sys.exit` inside an exit hook does not change the
   process status. The status is decided before any output, and forced in a `finally`, so an
   output error can't turn a failure into exit 0.
-- The summary is one outcome line, never a structural failure next to a success verdict.
+- The summary never prints a success verdict next to a failure. A failing run lists its failed
+  checks and, when the count is also wrong, says so on a second line: a change that broke one
+  check and silenced another must show both.
 """
 from __future__ import annotations
 
@@ -103,7 +105,7 @@ class Harness:
         return self.finish()
 
     def finish(self) -> int:
-        """Close the accounting and print one outcome line. Returns 0 only for a valid pass."""
+        """Close the accounting and print the outcome. Returns 0 only for a valid pass."""
         self._hook()
         total = len(self.results)
         failures = [label for label, ok in self.results if not ok]
@@ -115,14 +117,17 @@ class Harness:
             passed = total - len(failures)
             if total == 0:
                 print("NO CHECKS RAN: an empty run proves nothing.")
-            elif failures:
-                print(f"{passed}/{total} checks passed. {len(failures)} FAILED: {', '.join(failures)}")
-            elif miscounted:
-                print(f"CHECK COUNT: {total} registered, expected exactly {self.expected}. Fewer "
-                      "means a check was removed or a loop's data went empty; more means checks "
-                      "were added without raising `expected`.")
             else:
-                print(f"{passed}/{total} checks passed.")
+                # Failures and a wrong count are both reported: a change that breaks one rule and
+                # silences another would otherwise show only the break.
+                if failures:
+                    print(f"{passed}/{total} checks passed. {len(failures)} FAILED: {', '.join(failures)}")
+                if miscounted:
+                    print(f"CHECK COUNT: {total} registered, expected exactly {self.expected}. Fewer "
+                          "means a check was removed or a loop's data went empty; more means checks "
+                          "were added without raising `expected`.")
+                if not (failures or miscounted):
+                    print(f"{passed}/{total} checks passed.")
             sys.stdout.flush()
             sys.stderr.flush()
         except Exception:  # noqa: BLE001 - output is best-effort; the status is not
