@@ -62,14 +62,16 @@ Given these probes, the task would stop on a fresh build, first at the missing p
 with a quote, at the missing recommendation objects, and report which. [inferred]
 On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
 `refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264, scratch org]
-The Revenue Insights org preference (UI-only) is the likely cause. [inferred] On an org that has it on, the
+The Revenue Insights org preference (UI-only) is the likely cause. [inferred] Revenue Insights can be
+turned on only in an org with Data Cloud, which a build cannot provision, so no build can include it and
+the `quote_id` path is always a post-build step on such an org [Owner, 2026-11-30]. On an org that has it on, the
 object is describable and the refresh is supported, but each quote has a second gate,
 `Quote.IsRevenueRecommendationEnabled` (updateable boolean): when false, the refresh answers `isSuccess`
 true with `refreshStatus` FAILURE and "Revenue recommendations aren't enabled for this quote".
 [Measured: 2026-11-30, 264, an org with Revenue Insights on]
 The task checks the field before any write, skips the check on an org without it, and never sets it.
-[Open: confirm turning Revenue Insights on makes the object describable on a fresh build; control: the
-same probes before and after enabling it]
+[Open: on a freshly built org with Data Cloud, confirm turning Revenue Insights on afterwards makes the
+object describable; control: the same probes before and after enabling it]
 
 ## Setup flow: `prepare_promotions`
 
@@ -110,10 +112,12 @@ Activation compiles the rule into one library and ties the promotion to it: a pr
 library with no tags cannot be activated later, so create a new promotion instead. [Measured: 2026-11-30,
 264, scratch org]
 
-Measured on a scratch org that already had the library built by hand with the same calls: the flow ran end
-to end, the library step took the reuse branch, and the verify query found the Active library.
-[Measured: 2026-11-30, 264, scratch org] [Open: run the flow on a fresh org so the library step takes the
-create branch; control: RuleLibrary and mapping counts before and after (unit tests cover creation)]
+On a fresh build of main (default flags) with no promotions library, the flow ran end to end: the library
+step took the create branch (`GlobalPromotionsManagement`, 20 tag mappings, version 1 Active, verified by
+query) and the promotion was created and activated. A rerun reused the context, the library ("nothing
+changed") and the promotion; afterwards there was one promotions library and one promotion.
+[Measured: 2026-11-30, 264, fresh build] On a scratch org whose library was built by hand with the same
+calls, the library step took the reuse branch. [Measured: 2026-11-30, 264, scratch org]
 
 ## Apply
 
@@ -129,8 +133,8 @@ the rerun reused the promotion and verified again, and revert deactivated it, re
 was Applied again. The first apply on a quote with the flag false created and activated the promotion
 and then failed at the refresh; verify fails correctly when the line's selling model differs from the
 definition's or the incumbent offers the larger discount (the largest discount wins).
-[Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py] [Open: the same chain on a fresh build with
-Revenue Insights turned on]
+[Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py] [Open: the same chain on a freshly built org
+with Data Cloud after Revenue Insights is turned on]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.
@@ -181,9 +185,27 @@ state file there is nothing to revert. Dry run lists what each operation would c
 
 Deactivate and reactivate both matter: reverting only the new promotion leaves a line with no promotion when
 the incumbent was switched off. [Measured: 2026-09-08, 264, demo org, not a fresh build] The `Promotion`
-row stays; delete it by hand for a full teardown. Revert also leaves the created rule library in place: it is
-shared and other promotions may use it, and the task has no library delete path. [Repo: tasks/rlm_promotions.py]
-[Open: delete a promotion and its compiled rule, and a library; control: the rule library after the delete]
+row stays; the task never deletes a promotion or a library. [Repo: tasks/rlm_promotions.py]
+
+## Delete (by hand)
+
+A promotion deletes as an ordinary record, in this order: revert (or refresh) the quotes it applies to,
+deactivate it, then delete it. Both other orders are refused. An active promotion: "You can't delete an
+active promotion. Deactivate the promotion and try again." An inactive one that is still the Applied
+promotion on a quote line: "could not be completed because it is associated with the following quote line
+price adjustments". After the delete, a refresh left the incumbent Applied and no recommendation named the
+deleted promotion, and a new promotion with the same name and rule name was created, compiled, applied and
+reverted normally. [Measured: 2026-11-30, 264, an org with Revenue Insights on]
+
+A rule library that has had a promotion compiled into it cannot be deleted. With an active promotion in it
+the delete answers "A rule library with ruleset cannot be deleted"; after the promotion was deactivated,
+then deleted, and the library's version set Inactive, it still answers "GlobalPromotionsForRLM usageType
+is already in use in subtype-association". [Measured: 2026-11-30, 264, fresh build, a second library made
+for the test] A library no promotion was ever compiled into deletes with an sObject DELETE on the
+`RuleLibrary` row: one with no version (the case step 4 stops on), one with a Draft version, and one whose
+Active version had no tag mappings. Activating a version with no mappings is accepted, which is how an
+incomplete Active library arises. [Measured: 2026-11-30, 264, an org with Revenue Insights on] So a library
+that has held a promotion stays; leave it in place and point `ruleLibraryName` at the library you want.
 
 ## Run record
 

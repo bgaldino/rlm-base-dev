@@ -122,8 +122,10 @@ Example 1 — apply a promotion to one quote line and prove it.
    Matching: the line's selling model must equal the definition's, and the largest discount wins; a
    smaller discount or another selling model leaves the incumbent Applied and verify fails.
    [Measured: 2026-11-30, 264, an org with Revenue Insights on]
-   [Repo: tasks/rlm_promotions.py] [Open: the same on a fresh build with Revenue Insights turned on;
-   promotion and library delete paths]
+   [Repo: tasks/rlm_promotions.py] [Open: the same on a freshly built org with Data Cloud after Revenue
+   Insights is turned on] A build cannot include Revenue Insights: it needs Data Cloud [Owner, 2026-11-30].
+   Deleting by hand (revert, deactivate, then delete; a library that has held a promotion cannot be
+   deleted) is in the runbook's Delete section.
 
 Example 2 — a second promotion with the same discount does not take over.
 
