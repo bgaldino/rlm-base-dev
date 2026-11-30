@@ -453,7 +453,7 @@ class FlowTests(unittest.TestCase):
         t = self.task([], quote_flag=False, operation="status", quote_id="q1")
         t._run_task()
         self.assertFalse(self.writes(t))
-        self.assertFalse(any("FROM Quote WHERE" in str(c) for c in t.calls))
+        self.assertFalse(any(c[1].endswith("/Quote/describe") for c in t.calls))
 
     def test_quote_describe_error_is_not_a_missing_field(self):
         t = self.task([], quote_flag=True, operation="apply", quote_id="q1")
@@ -730,4 +730,6 @@ class FlowWiringTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    import pytest
+
+    sys.exit(pytest.main(["-q", __file__]))

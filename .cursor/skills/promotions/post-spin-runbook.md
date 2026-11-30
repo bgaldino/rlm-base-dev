@@ -133,8 +133,9 @@ path could not run (`QuoteLineItemRecommendation` not describable, refresh answe
 type"). On an org with Revenue Insights on and the quote's `IsRevenueRecommendationEnabled` true, apply with
 `quote_id`, rerun and revert were run live: apply ended "Applied: line ... resulting in a $1500.0 discount",
 the rerun reused the promotion and verified again, and revert deactivated it, refreshed, and the incumbent
-was Applied again. The first apply on a quote with the flag false created and activated the promotion
-and then failed at the refresh; verify fails correctly when the line's selling model differs from the
+was Applied again. Before the per-quote check existed, an apply on a quote with the flag false created and
+activated the promotion and then failed at the refresh; the task now refuses that quote before any write.
+Verify fails correctly when the line's selling model differs from the
 definition's or the incumbent offers the larger discount (the largest discount wins).
 [Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py]
 [Open: the same chain on a freshly built org with Data Cloud after Revenue Insights is turned on]
