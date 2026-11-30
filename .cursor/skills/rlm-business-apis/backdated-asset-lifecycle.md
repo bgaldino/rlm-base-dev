@@ -179,8 +179,13 @@ Set `Status = Activated` on each returned order (create the order from a returne
   billing address and bill to contact associated with the account, and try again."*
   - This differs from new-sale orders on 262, which activated without them (txn-data-harness:
     `scripts/txn_data_harness/docs/contracts-sales-txn-quote.md`).
-  - On 264, one new-sale order activated without Order billing fields (`building-usage-assets.md`).
-    Whether new-sale orders need a bill-to contact wasn't isolated.
+  - On 264, one quote-created new-sale order activated with billing not gating
+    (`building-usage-assets.md`), and the harness's direct order reached a Posted invoice
+    (txn-data-harness: `followups.md`). A direct-Place new-sale order on 264 without an
+    AppUsageAssignment, on an account with addresses and a contact, activated with a shipping
+    address only; one with no address fields, on an account with neither, was refused with a
+    variant of that message that also names the shipping address
+    [Measured: 2026-11-30, 264, fresh default scratch build].
 
 Fill them from the Account (`Billing*`, `Shipping*`) and any account Contact for
 `BillToContactId`.

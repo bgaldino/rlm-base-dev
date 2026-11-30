@@ -177,15 +177,33 @@ sf data query -o <sf-alias> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnit
 ```
 
 **OrderItem body for Place Sales Transaction** (`/connect/rev/sales-transaction/actions/place`). Send an
-`Order` with an `OrderAction` (`Type=Add`) and give each `OrderItem` its `OrderActionId`; use `ServiceDate`,
-not a quote-style start date. In the 264 schema snapshot (from describe) `OrderItem` has no
+`Order` with an `OrderAction` (`Type=Add`); an `OrderItem`'s `OrderActionId` is optional (below). Use
+`ServiceDate`, not a quote-style start date. In the 264 schema snapshot (from describe) `OrderItem` has no
 `SubscriptionTermUnit` and carries `BillingFrequency2`, where `QuoteLineItem` has `BillingFrequency`.
 [Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md, scripts/erd/schema_diff/264-schema.json]
-[Open: a live 264 Place with this body; the contract doc predates 264 and was not re-verified]
+A Place with `OrderAction` + `ServiceDate` + `BillingFrequency2` priced; `BillingFrequency2` is stored and
+drives billing schedules after activation. `BillingFrequency` on an `OrderItem` is rejected
+(`INVALID_FIELD`) and fails the whole Place. `OrderActionId` is optional: with an `OrderAction` in the graph,
+lines without it are linked automatically; with none in the graph, lines get none and the RLM
+AppUsageAssignment is refused ("OrderActionId is required for this Order"). `OrderItem.SubscriptionTerm`
+counts in the selling model's unit (12 on a Term Annual model is 12 years).
+[Measured: 2026-11-30, 264, fresh default scratch build]
+An order with no address fields, on an account with no addresses or contacts, was refused ("Enter the
+billing address, shipping address, and bill to contact associated with the account"); on an account that
+has addresses and a contact, the same Place activated with only a shipping address on the order. Those
+orders had no AppUsageAssignment and activated as plain orders, so this does not test the RLM activation
+gate or billing schedules. [Measured: 2026-11-30, 264, fresh default scratch build]
+The harness writes shipping only [Repo: scripts/txn_data_harness/lifecycle.py], and its direct order, with
+an AppUsageAssignment, reached a Posted invoice on 264
+(`scripts/txn_data_harness/docs/contracts-sales-txn-order.md`). [Measured: 2026-11-25, 264, scratch org,
+Line Level]
 
 ### Pricing APIs
 - `POST /connect/core-pricing/pricing` — Calculate prices for a transaction
-- `GET /connect/core-pricing/waterfall/{lineItemId}/{executionId}` — Pricing waterfall (audit trail)
+- `GET /connect/core-pricing/waterfall/{ref}/{executionId}` — Pricing waterfall (audit trail); `ref` is the
+  `PriceWaterfallIdentifier` part before its last colon, used as stored; for a line created by a Place
+  graph it is the graph referenceId, and the line record id fails
+  (`pricing-procedures` -> runtime-and-observability.md)
 - Rate Management uses `/connect/core-rating/rate-plan` for usage-based pricing
 
 ### Billing APIs

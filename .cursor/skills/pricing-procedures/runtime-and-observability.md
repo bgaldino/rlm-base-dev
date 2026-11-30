@@ -19,7 +19,7 @@ Headless call shapes (v68.0): `POST /connect/contexts` (metadata + data as a JSO
 returns `contextId`), `POST /connect/core-pricing/price-contexts/{contextId}` with
 `{"procedureName": "<name>", "configurationOverrides": {...}}` (returns an `executionId`),
 `GET /connect/core-pricing/waterfall/{ref}/{executionId}` (`ref` is the part of
-`PriceWaterfallIdentifier` before its last colon, not the line record id; measured below), and
+`PriceWaterfallIdentifier` before its last colon, used as stored; measured below), and
 `POST /connect/contexts/query-tags` with `{"contextId","tags":[...]}` to read results. Naming a
 procedure bypasses the procedure plan. Waterfall needs the waterfall setting on (below). This
 multi-call chain is not exercised in this repo; the single-call action below was run by hand
@@ -93,10 +93,11 @@ line's record id and from a `PricingApiExecution.ExecutionKey` returned
 `FETCH_EXPLAINABILITY_LOG_ERROR` is the fetch path's catch-all for an exception while reading the log;
 bad input returns `INVALID_INPUT` instead. [Core: PricingServiceImpl] An id with no stored waterfall
 rows is the likely trigger. [inferred]
-[Open: does Order Place store waterfall rows under the OrderItem id; settle by placing an order and
-fetching `OrderItem.PriceWaterfallIdentifier`, with a quote line as the control. A returned waterfall for
-the order line confirms rows are stored; the same error on the order line while the quote line succeeds
-supports the missing-rows cause]
+Order lines read the same way: the part of `OrderItem.PriceWaterfallIdentifier` before the last colon is
+the Place graph referenceId (for example `refOrderLine1`), and the part after it is the execution id.
+That call returned 21-22 steps for both a Draft and an Activated order; the OrderItem id returned
+`FETCH_EXPLAINABILITY_LOG_ERROR`, as the QuoteLineItem id does for a quote (its referenceId works).
+[Measured: 2026-11-30, 264, fresh default scratch build]
 
 Each step's input parameters carry the hydrated input values it consumed, including a field the
 quote's rep cannot read (Elevated Data Access); anyone who can open the line can read it in the
