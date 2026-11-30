@@ -731,14 +731,7 @@ def test_no_overlay_class_remains():
     assert not hasattr(rlm_mcp, "DeployMcpOverlay")
 
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
 if __name__ == "__main__":
-    failures = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-                print(f"PASS {name}")
-            except AssertionError as exc:
-                failures += 1
-                print(f"FAIL {name}: {exc}")
-    sys.exit(1 if failures else 0)
+    sys.exit(Harness("rlm mcp configure").run_tests(globals()))

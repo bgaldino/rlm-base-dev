@@ -400,16 +400,18 @@ CASES = [
 ]
 
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+
 def main():
-    failures = 0
+    harness = Harness("sf cli")
     for name, fn in CASES:
         try:
             problems = fn()
         except Exception as exc:  # a crash is a failure, not a pass
             problems = [f"crashed: {exc!r}"]
-        print(("FAIL " if problems else "PASS ") + name + ("" if not problems else ": " + "; ".join(problems)))
-        failures += bool(problems)
-    return 1 if failures else 0
+        harness.check(name, not problems, "; ".join(problems))
+    return harness.finish()
 
 
 if __name__ == "__main__":

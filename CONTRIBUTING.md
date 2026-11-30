@@ -174,8 +174,8 @@ aggregator, `from _harness import Harness` (see `tests/_harness.py`), rather tha
 it reports a raising group, an aborted run, an empty run and a check after the summary as
 failures, which hand-rolled copies have each reported as passes. This is enforced:
 `tests/test_harness.py` fails on any top-level suite that neither imports `_harness` nor hands
-itself to a test framework (`pytest.main`, or `unittest.main` for a unittest TestCase suite),
-unless it is on `LEGACY_SUITES`, the shrinking list of suites that predate the rule. The build-harness suite needs
+itself to a test framework (`pytest.main`, or `unittest.main` for a unittest TestCase suite).
+A suite of plain `assert` tests ends with `sys.exit(harness.run_tests(globals()))`. The build-harness suite needs
 `pip install -r scripts/build_harness/tui/requirements.txt`, and txn-data-harness
 additionally needs `requests` and `PyYAML`.
 

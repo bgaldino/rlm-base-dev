@@ -516,7 +516,8 @@ CHECKS = [
         # SFDMUValidator's delegated primitives (normalize_object_sets, ...) that now live in the
         # module (pack 191) — a parser-only edit changes the parsing this suite pins.
         triggers=["tests/test_check_plan_readme_consistency.py",
-                  "scripts/ai/check_plan_readme_consistency.py", "scripts/sfdmu_export.py"],
+                  "scripts/ai/check_plan_readme_consistency.py", "scripts/sfdmu_export.py",
+                  "tests/_harness.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -530,7 +531,7 @@ CHECKS = [
         # isolated synthetic git repo per case (tests/test_branch_scope.py's pattern), so it
         # does not read this checkout's real datasets/sfdmu/ tree.
         triggers=["tests/test_check_plan_readme_discovery.py",
-                  "scripts/ai/check_plan_readme_consistency.py"],
+                  "scripts/ai/check_plan_readme_consistency.py", "tests/_harness.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -544,7 +545,8 @@ CHECKS = [
         # scripts/sfdmu_export.py: runs generate_plan_readme.py -> check_plan_readme_consistency.py
         # -> SFDMUValidator's delegated primitives, now in the module (pack 191).
         triggers=["tests/test_generate_plan_readme.py", "scripts/ai/generate_plan_readme.py",
-                  "scripts/ai/check_plan_readme_consistency.py", "scripts/sfdmu_export.py"],
+                  "scripts/ai/check_plan_readme_consistency.py", "scripts/sfdmu_export.py",
+                  "tests/_harness.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -613,7 +615,7 @@ CHECKS = [
         # primitives to the module (pack 191) — a parser-only edit changes the validator behavior
         # this suite asserts (root-CSV expectation, live baseline) without touching the validator.
         triggers=["scripts/validate_sfdmu_v5_datasets.py", "scripts/sfdmu_export.py",
-                  "tests/test_sfdmu_csv_expectation.py",
+                  "tests/test_sfdmu_csv_expectation.py", "tests/_harness.py",
                   "tests/test_pr_gate.py", "datasets/sfdmu/",
                   "AGENTS.md", "scripts/ai/", "docs/features/", ".cursor/skills/"],
         deps=[], gating=True,
@@ -1158,7 +1160,7 @@ CHECKS = [
                   "tests/test_generate_cci_reference.py", "pyproject.toml",
                   "tasks/rlm_billing.py", "tasks/soql_utils.py",
                   "datasets/sfdmu/qb/en-US/qb-billing/InvoiceSchedulers.json",
-                  "tests/test_create_invoice_schedulers.py"],
+                  "tests/test_create_invoice_schedulers.py", "tests/_harness.py"],
         deps=["pytest", "PyYAML", "requests"], gating=True,
     ),
     dict(

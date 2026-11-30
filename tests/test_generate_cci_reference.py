@@ -118,14 +118,7 @@ def test_scan_when_clauses_reads_a_flow_step_tasks_own_gates():
     assert usage == {"billing": ["`synthetic` step 1 → `coordinator` → `bill`"]}
 
 
-def main():
-    """Run the test functions without pytest, so the file also works as a script (todo 384)."""
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
-    for test in tests:
-        test()
-    print(f"{len(tests)} tests passed")
-    return 0
-
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(Harness("generate cci reference").run_tests(globals()))

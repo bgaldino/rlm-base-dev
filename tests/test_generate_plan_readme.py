@@ -410,8 +410,11 @@ GENERATE_BLOCK = [
 ]
 
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+
 def main() -> int:
-    failures = []
+    harness = Harness("generate plan readme")
     all_cases = [
         ("generator/checker shared optional source round trips", SHARED_OPTIONAL_SOURCES),
         ("write_readme: fresh write / narrative-preserving regen / skip-without-force / --force / dup-markers",
@@ -419,25 +422,11 @@ def main() -> int:
         ("resolve_pass_csv mirrors the pass-1-always-root, pass-N-separated-override rule", RESOLVE_PASS_CSV),
         ("generate_block: per-object record counts, Readonly dash, missing-CSV flag", GENERATE_BLOCK),
     ]
-    print("=" * 100)
     for group, cases in all_cases:
         print(f"-- {group}")
         for label, expect, got in cases:
-            ok = got == expect
-            if not ok:
-                failures.append(label)
-            print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
-            if not ok:
-                print(f"         expected={expect}, got={got}")
-    print("=" * 100)
-    total = sum(len(c) for _, c in all_cases)
-    if failures:
-        for label in failures:
-            print(f"FAILED: {label}")
-        print(f"\n{total - len(failures)}/{total} checks passed")
-        return 1
-    print(f"{total}/{total} checks passed")
-    return 0
+            harness.check(label, got == expect, f"expected={expect}, got={got}")
+    return harness.finish()
 
 
 if __name__ == "__main__":

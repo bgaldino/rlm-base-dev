@@ -29,7 +29,7 @@ class FakeTransport:
         return {}
 
 
-def main():
+def test_cml_tool():
     rep = cml_tool.size_report("a" * 600 + "é", 1000)  # é is two bytes
     assert rep["bytes"] == 602 and rep["percent"] == 60.2 and not rep["over"], rep
     assert cml_tool.size_report("a" * 11, 10)["over"]
@@ -117,8 +117,10 @@ def main():
         except cml_tool.ExpressionSetClientError:
             continue
         raise AssertionError(f"spec accepted: {bad}")
-    print("test_cml_tool: ok")
+
+
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(Harness("cml tool").run_tests(globals()))

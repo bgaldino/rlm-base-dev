@@ -413,19 +413,7 @@ def test_helper_default_and_error():
     assert project_api_version(types.SimpleNamespace(project__package__api_version="69.0"), option="  ") == "69.0"
 
 
-def main():
-    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
-    failed = 0
-    for name, fn in tests:
-        try:
-            fn()
-            print(f"  PASS  {name}")
-        except Exception as exc:  # noqa: BLE001
-            failed += 1
-            print(f"  FAIL  {name}  {type(exc).__name__}: {exc}")
-    print(f"{len(tests) - failed}/{len(tests)} checks passed")
-    return 1 if failed else 0
-
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(Harness("project api version").run_tests(globals()))

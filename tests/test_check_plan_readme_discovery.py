@@ -137,9 +137,11 @@ def _case_explicit_target_outside_repo_reports_cleanly():
         return with_readme, no_readme
 
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+
 def main() -> int:
-    failures = []
-    print("=" * 100)
+    harness = Harness("check plan readme discovery")
     print("-- find_plan_dirs([]) discovers on export.json alone, tracked-ness blind")
 
     with_readme, no_readme = _case_walk_finds_readme_less_and_untracked_alike()
@@ -153,9 +155,7 @@ def main() -> int:
          any(p.endswith("untracked-scratch") for p in no_readme)),
     ]
     for label, ok in checks:
-        if not ok:
-            failures.append(label)
-        print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
+        harness.check(label, ok)
 
     print("-- tracked_plan_dirs() narrows no_readme to git-tracked plans only")
     tracked = _case_tracked_plan_dirs_excludes_gitignored_scratch()
@@ -166,26 +166,13 @@ def main() -> int:
          not any(p.endswith("untracked-scratch") for p in tracked)),
     ]
     for label, ok in checks:
-        if not ok:
-            failures.append(label)
-        print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
+        harness.check(label, ok)
 
     print("-- an explicit target outside REPO_ROOT is skipped cleanly, not a raw git crash")
     with_readme_out, no_readme_out = _case_explicit_target_outside_repo_reports_cleanly()
-    ok = with_readme_out == [] and no_readme_out == []
-    if not ok:
-        failures.append("outside-repo target reported cleanly with no dirs")
-    print(f"  [{'PASS' if ok else 'FAIL'}] outside-repo target reported cleanly with no dirs")
-
-    print("=" * 100)
-    total = 3 + 2 + 1
-    if failures:
-        for label in failures:
-            print(f"FAILED: {label}")
-        print(f"\n{total - len(failures)}/{total} checks passed")
-        return 1
-    print(f"{total}/{total} checks passed")
-    return 0
+    harness.check("outside-repo target reported cleanly with no dirs",
+                  with_readme_out == [] and no_readme_out == [], (with_readme_out, no_readme_out))
+    return harness.finish()
 
 
 if __name__ == "__main__":
