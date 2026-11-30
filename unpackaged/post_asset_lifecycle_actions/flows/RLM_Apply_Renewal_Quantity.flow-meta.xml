@@ -21,7 +21,7 @@
     </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
-    <description>Runs once per renewal quote after it is priced (Calculation Status Completed With Pricing, or Completed With Tax where estimated tax is on, while Renewal Quantity Applied is false), on an asynchronous path after the save commits. Applies each asset&apos;s Renewal Quantity to its Renew line through the RLM_ApplyRenewalQuantity Apex action, which also sets the Renewal Quantity Applied flag so the quote is not processed again. Quotes without Renew lines are left alone.</description>
+    <description>Runs once per renewal quote after it is priced (Calculation Status Completed With Pricing while Renewal Quantity Applied is false), on an asynchronous path after the save commits. Applies each asset&apos;s Renewal Quantity to its Renew line through the RLM_ApplyRenewalQuantity Apex action, which also sets the Renewal Quantity Applied flag so the quote is not processed again. Quotes without Renew lines are left alone.</description>
     <environments>Default</environments>
     <interviewLabel>RLM Apply Renewal Quantity {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM Apply Renewal Quantity</label>
@@ -48,7 +48,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <doesRequireRecordChangedToMeetCriteria>true</doesRequireRecordChangedToMeetCriteria>
-        <filterLogic>1 AND (2 OR 3)</filterLogic>
+        <filterLogic>and</filterLogic>
         <filters>
             <field>RLM_Renewal_Quantity_Applied__c</field>
             <operator>EqualTo</operator>
@@ -61,13 +61,6 @@
             <operator>EqualTo</operator>
             <value>
                 <stringValue>CompletedWithPricing</stringValue>
-            </value>
-        </filters>
-        <filters>
-            <field>CalculationStatus</field>
-            <operator>EqualTo</operator>
-            <value>
-                <stringValue>CompletedWithTax</stringValue>
             </value>
         </filters>
         <object>Quote</object>
