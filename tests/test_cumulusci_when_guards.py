@@ -52,7 +52,7 @@ print("cumulusci.yml when: guards")
 # falsy Undefined. Extracting every `<namespace>.<attribute>` and requiring project_config
 # attributes to be exactly `project__custom__<declared flag>` closes that hole.
 #
-# ⚠ Scanned across EVERY flow, not just this one. The marginal cost is one extra loop and
+# ⚠ Scanned across EVERY flow, not just refresh_all_decision_tables (where it started). The marginal cost is one extra loop and
 # widening it is what found the psg_debug defect below on the first run.
 # ⚠ Validate the COMPLETE org_config reference, not just the namespace. Allowlisting
 # `org_config` wholesale lets `org_config.scrtch` through — and CCI's OrgConfig resolves an

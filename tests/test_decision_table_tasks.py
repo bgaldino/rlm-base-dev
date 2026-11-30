@@ -14,7 +14,6 @@ FileBasedAnonymousApexTask shipped with `salesforce_task = False`. That defect c
 then recurred twice more in this feature, which is what this file is for.
 """
 import importlib.util
-import os
 import re
 import sys
 from pathlib import Path
