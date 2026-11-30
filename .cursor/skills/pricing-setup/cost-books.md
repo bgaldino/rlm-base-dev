@@ -4,7 +4,7 @@
 > `ind.pricing_define_costs_in_cost_books.htm`, `ind.pricing_price_books_and_cost_books.htm`,
 > `ind.pricing_calculate_margin_by_using_a_standard_cost_book.htm`;
 > `datasets/sfdmu/qb/en-US/qb-pricing/README.md`, `.cursor/skills/pricing-wiring/SKILL.md`. Not live-verified except
-> where tagged [Measured] (2026-11-11, a fresh 264 ent-sb0 scratch org).
+> where tagged [Measured] (2026-11-11 and 2026-11-30, fresh 264 scratch orgs).
 
 A cost book records what a product costs you; each cost book entry is a cost factor stored against a
 product record. It is optional and independent of selling price.
@@ -25,7 +25,8 @@ for you and no direct reference exists, but a decision table over the cost entri
 Since 264 Help also carries an illustrative worked example of that custom wiring, which says it is not a packaged feature or a supported
 configuration path: custom cost and margin fields on the quote line, context attributes and mapping for the cost, a decision table
 that looks up the cost, and a procedure lookup element [Help: ind.pricing_calculate_margin_by_using_a_standard_cost_book.htm]. It computes margin in a formula
-field, where the repo computes it in the procedure. Treat cost-based pricing as custom wiring, not a supported-by-default feature: the default pricing usage type has no cost book element and the pricing runtime reads no cost book entries. [Core]
+field, where the repo computes it in the procedure. Treat cost-based pricing as custom wiring, not a supported-by-default feature: the default pricing usage type has no cost book element and the runtime reads no cost book entries itself, only
+the decision table over them. [Core]
 
 ## Set it up
 
@@ -49,9 +50,11 @@ Creating an entry from the cost book record pre-fills the book; from the Cost Bo
 ## How pricing uses it
 
 - Not read by default tables; requires a decision table on `CostBookEntry` (shipped `RLM_CostBookEntries`, mapped to `NGPDefaultRecipe` as a recipe table mapping). [Repo: ../pricing-wiring/SKILL.md]
-- The default procedure's cost step populated `ItemUnitCost__std` from the entry, and cost and margin
-  followed; Help's "cannot be referenced in pricing procedures" does not hold for the shipped wiring.
-  A product with no entry priced Completed, with blank cost and margin and no error. [Measured: 2026-11-30, 264, fresh scratch build]
+- The cost step reads the `RLM_CostBookEntries` decision table, the indirect route described above.
+  It populated `ItemUnitCost__std` (231.28) and cost and margin followed. A product with no entry
+  priced Completed with blank cost and margin and no error. This confirms the indirect route and does
+  not contradict Help's "cannot be referenced directly".
+  [Measured: 2026-11-30, 264, fresh scratch build]
 - The List Price step outputs the cost to a cost variable (`ItemUnitCost__std` in the shipped default procedure), not to `ListPrice`. [Repo]
 - The shipped Cost Book Entries table has only two inputs, `ProductId` and `CurrencyIsoCode` [Repo:
   unpackaged/pre/5_decisiontables/RLM_CostBookEntries.decisionTable-meta.xml; the cost step

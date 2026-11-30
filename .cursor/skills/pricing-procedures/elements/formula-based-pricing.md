@@ -25,9 +25,9 @@ unit-price derivations.
 | (function) | `selectedFunction` | `Literal` | yes | Always `Get` in shipped XML [Repo]. Core's formal parameters for this element do not read it; write `Get` and treat it as a fixed marker [Core] |
 | (legacy section count) | `sectionCount` | `Literal` | yes | Shipped as `0` in every step [Repo] |
 | Hide in waterfall | `HideWaterfall` | `Literal` | yes | `false` shipped [Repo] |
-| Real time | `IsRealTime` | `Literal` | yes | `false` shipped [Repo]. Core does not declare it as a parameter of this element and only lookup-backed elements read it; write `false` as shipped and treat it as inert here [Core][inferred] |
+| Real time | `IsRealTime` | `Literal` | yes | `false` shipped [Repo]. Core does not declare it as a parameter of this element and only lookup-backed elements read it; write `false` as shipped and treat it as inert here [Core][inferred]; `true` changed no output [Measured: 2026-11-30, 264, fresh scratch build] |
 | Output Variable | `Output Variable` | `Parameter` | no | Legacy single-formula output kept for backward compatibility; core still registers it as an optional output. New steps use `formula-section-0-output`; keep it only when copying an older step [Repo][Core] |
-| (write back) | `writeBackData` | `Literal` | no | `[]` in some steps [Repo]. Core's formal parameters for this element do not include it; leave `[]` or omit [inferred]. Searched core rules-engine metadata and runtime for `writeBackData`: no handler found; it appears as `[]` in 2 shipped procedures (PRM, Recalc) [Repo] |
+| (write back) | `writeBackData` | `Literal` | no | `[]` in some steps [Repo]. Core's formal parameters for this element do not include it; leave `[]` or omit [inferred]; `[]` ships on these steps, so `[]` is safe as shipped [inferred], not measured separately (the measured failure below used `true`). Searched core rules-engine metadata and runtime for `writeBackData`: no handler found [Core]; it appears as `[]` in 2 shipped procedures (PRM, Recalc) [Repo] |
 
 Operators and functions: Help points to "Operators and Functions in Expression Sets" (not in the snapshot) [Help]. Shipped XML uses `+ - * /`, `IF` and `ISNULL` only (one `IF ( ISNULL (` formula in the PRM procedure); `ROUND` and `NOTNULL` do not appear in any shipped procedure [Repo]. Core rewrites `ROUND(`, `ISNULL(` and `ISNOTNULL(` (case-insensitive, `(` after optional spaces) to its own engine variants before validating and loading a formula [Core]; the null-check function is `ISNOTNULL`, and `NOTNULL` is not rewritten, so do not rely on it [Core]. A formula that is exactly one list function (SUM, AVG, MIN, MAX) over a multi-value tag aggregates that line's child values [Core]. Results are computed at scale 16; a `Percent` output is multiplied by 100, and a formula that is just a single `Percent` tag returns that tag divided by 100 [Core]. The Expression field holds 4,000 characters; a formula longer than that fails to save [Core].
 
@@ -123,12 +123,18 @@ QuoteLineItem field on an INPUTOUTPUT context attribute, the value persists to t
 [Measured: 2026-11-26, 264, ent-sb0 harness build]. A new attribute needs its own
 context tag before a procedure can reference it ([`../../context-service/SKILL.md`](../../context-service/SKILL.md)).
 
+## Measured
+Copies of the default procedure, cost-margin formula, one quote line (qty 3).
+- `IsRealTime` `true` on all three formula steps: Completed, same list, net, cost and margin as the
+  default, so it is inert here.
+  [Measured: 2026-11-30, 264, fresh scratch build]
+- I appended `writeBackData` as a Literal with value `true` to each of the three steps; the default
+  has no such parameter, so nothing was duplicated. It saved through Connect, then every run failed
+  with `SF-Pricing-00021` ("couldn't process your JSON structure for the element FormulaBasedPricing").
+  So a `true` literal is accepted on save and breaks execution; do not add one. The shipped `[]` form
+  was not measured.
+  [Measured: 2026-11-30, 264, fresh scratch build]
+
 ## Open questions
-- `IsRealTime` and `writeBackData` semantics: no handler found in core (searched `writeBackData`).
-  Measured on copies of the default procedure (cost-margin formula, one quote line):
-  - `IsRealTime` `true` on all three formula steps: Completed, same list, net, cost and margin as the
-    default. It is inert here. [Measured: 2026-11-30, 264, fresh scratch build]
-  - An extra `writeBackData` literal saved through Connect, then failed every run with
-    `SF-Pricing-00021` ("couldn't process your JSON structure for the element FormulaBasedPricing"),
-    so it is not inert: an unknown parameter is accepted on save and breaks execution. Do not add it.
-    [Measured: 2026-11-30, 264, fresh scratch build]
+- `writeBackData`: no handler found in core (searched). [Core] Whether `[]` or other values do anything
+  was not measured.

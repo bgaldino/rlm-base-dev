@@ -45,7 +45,7 @@ Builder name is Price Tracking; the stored `actionType` is `MinimumPrice`
 
 | Rule | Source |
 |---|---|
-| Help: every run or simulation saves its result to Product Price History Log, and a larger same-day price "overwrites" the maximum entry. Core: only Save and Save and Get write history (Get only reads the range table), and the overwrite is the net effect of the purge job below, not an inline overwrite. So a Get-only step may record nothing; verify on the org. | [Help][Core] |
+| Help: every run or simulation saves its result to Product Price History Log, and a larger same-day price "overwrites" the maximum entry. Core: only Save and Save and Get write history (Get only reads the range table), and the overwrite is the net effect of the purge job below, not an inline overwrite. So a Get-only step may record nothing: it wrote 0 rows (see Measured). | [Help][Core] |
 | Product Price Range stores the min/max for the configured duration and is the source for Get / Save & Get. | [Help] |
 | The save only inserts a Product Price History Log row (range, day, tracked price, currency) per call; it never overwrites inline, for minimum or maximum tracking. A save with no matching range row creates a new range first. Whether a second same-day insert for the same range is rejected by a uniqueness check is not confirmed. | [Core][inferred] |
 | A scheduled purge job later reads rows created since its previous run, grouped by range and day. Per group it keeps one row at the minimum price (if minimum tracking is on) and one at the maximum price (if maximum tracking is on); ties keep the lowest record name, and one row survives when both are equal. All other rows for that range and day are deleted. It then recomputes the range's recorded min/max over the configured duration (null when 0). So within a day only the minimum and/or maximum row remain, per enabled tracking. | [Core] |
@@ -118,15 +118,23 @@ None. Discover live:
 
 ## Measured
 - Enabling: deploy an `IndustriesPricing` settings file (type `IndustriesPricingSettings`, mdapi
-  `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. Before it,
-  `ProductPriceRange` and `ProductPriceHistoryLog` do not exist; after it both do. [Measured: 2026-11-30, 264, fresh scratch build]
+  `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. The deploy succeeded
+  and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
+  earlier precheck on the same org, before the deploy, found neither sObject.
+  [Measured: 2026-11-30, 264, fresh scratch build]
 - Step shape that saved and ran: `MinimumPrice` after List Price, inputs `ProductId`, `PricebookId`,
   `ProductSellingModelId`, `CurrencyIsoCode`, the Product Price Range Entries V2 table; Save adds
-  `TrackedPrice` and `TransactionDate`. An output bound to a name that is not a context tag is refused
-  on save ("Select either a context tag or constant"). [Measured: 2026-11-30, 264, fresh scratch build]
+  `TrackedPrice` and `TransactionDate`. Outputs bound to a name that is not a context tag
+  (`ItemMaxRecordedPrice`) or declared as a variable were refused on save ("Select either a context
+  tag or constant", and "A context variable ... already exists" for `ItemRecordedPrice`).
+  [Measured: 2026-11-30, 264, fresh scratch build]
 - Get, run twice: 0 range rows and 0 history rows. Save and Get, run twice: 1 range row and 2 history
   rows (one per run, tracked price 450, written asynchronously). Core holds, Help ("every run
-  writes") does not; the larger-same-day-overwrite claim was not exercised (one price only). [Measured: 2026-11-30, 264, fresh scratch build]
+  writes") does not. The larger-same-day-overwrite claim was not exercised (one price only).
+  [Measured: 2026-11-30, 264, fresh scratch build]
+- Maximum-price tracking was off (only `enableLowestPriceCompliance` was set), so the step had no
+  `MaxRecordedPrice` output and the `SavedMaxRecordedPrice` path was not exercised.
+  [Measured: 2026-11-30, 264, fresh scratch build]
 
 ## Open questions
 - Whether a second same-day insert for the same range hits a uniqueness check: not found in the entity definition (the purge behavior itself is settled, see Rules).
