@@ -27,10 +27,15 @@ Salesforce uses **three separate selections**; they are not the same setting.
 python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> --type PricingProcedure --versions
 ```
 
-- The Revenue Settings default is set in the Setup UI (Help documents no API). For a build with no
-  browser step, the Robot task `configure_revenue_settings` (`-o pricing_procedure "<name>"`; see
-  `tasks/rlm_configure_revenue_settings.py`) drives the same page. [Repo: tasks/rlm_configure_revenue_settings.py]
-  [Open: does a Metadata, Tooling or Connect path set the default procedure; settle by searching those APIs for the Revenue Settings default]
+- The Revenue Settings default is an org value (`QocalPricingProcedure`) that the Setup page's Aura
+  controller writes (an empty value clears it). [Core: RevLifecycleMgmtController] No Metadata, Connect or
+  REST path for it was found, and `RevenueManagementSettings` documents no such field.
+  [Metadata API: `meta-revenuemanagementsettings`] [inferred] For a build with no browser step, the Robot
+  task `configure_revenue_settings` (`-o pricing_procedure "<name>"`) drives the same page.
+  [Repo: tasks/rlm_configure_revenue_settings.py]
+  [Open: is there an API path that sets or reads the value; settle by running the task, then looking for the
+  value in a Metadata retrieve of the Revenue Management settings and in a Tooling query; control: an org
+  where the task has not run]
 - Salesforce ships a **template, not an executable procedure**. Clone from App Launcher >
   Expression Set Templates > pick template > Save As (new procedure or new version); for quotes
   and orders clone the "Revenue Management Default Pricing Procedure" template. [Help]
