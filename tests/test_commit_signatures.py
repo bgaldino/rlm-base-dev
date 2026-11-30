@@ -34,6 +34,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("commit signatures")
 check = harness.check
+
+
 def commit(sha, verified=True, reason="valid", name="Ada Author", login="ada",
            message="feat: a change\n\nbody"):
     c = {"sha": sha, "author": {"login": login} if login else None,

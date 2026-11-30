@@ -58,6 +58,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("repo paths")
 check = harness.check
+
+
 def git(cwd, *args):
     proc = subprocess.run(["git"] + list(args), cwd=cwd, capture_output=True,
                           text=True, env=GIT_ENV)

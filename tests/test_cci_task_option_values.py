@@ -34,7 +34,6 @@ from cumulusci.core.exceptions import TaskOptionsError  # noqa: E402
 SPEC_KEYS = {"description", "required"}
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("cci task option values")

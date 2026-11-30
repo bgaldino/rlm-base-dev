@@ -32,7 +32,6 @@ import erd_shards  # noqa: E402
 import validate_erd_against_org as validator  # noqa: E402
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("erd field gate")

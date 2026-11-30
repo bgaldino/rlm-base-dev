@@ -56,7 +56,6 @@ for _var in [v for v in os.environ
     os.environ.pop(_var)
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("skill manifest audit", expected=30)

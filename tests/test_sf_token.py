@@ -21,6 +21,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("sf token")
 check = harness.check
+
+
 def _completed(returncode=0, stdout="", stderr=""):
     return subprocess.CompletedProcess(args=[], returncode=returncode,
                                        stdout=stdout, stderr=stderr)

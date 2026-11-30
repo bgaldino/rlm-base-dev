@@ -30,7 +30,6 @@ M = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(M)
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("check classification attrs")

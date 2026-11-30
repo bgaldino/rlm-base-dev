@@ -38,7 +38,6 @@ from cumulusci.core.config import OrgConfig, ScratchOrgConfig  # noqa: E402
 from cumulusci.core.exceptions import TaskOptionsError  # noqa: E402
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("sfdmu id lookup wiring")

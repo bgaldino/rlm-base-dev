@@ -92,6 +92,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("workflow policy")
 check = harness.check
+
+
 def pinned(value) -> bool:
     if not isinstance(value, str):
         return False

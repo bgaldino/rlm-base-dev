@@ -30,6 +30,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("docker publish")
 check = harness.check
+
+
 def parse_outputs(text):
     """$GITHUB_OUTPUT as a dict, including `name<<DELIM` multi-line values."""
     out, lines, i = {}, text.splitlines(), 0

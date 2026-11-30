@@ -41,7 +41,6 @@ CTX = SimpleNamespace(logger=SimpleNamespace(info=lambda *_: None))
 FAKE = "000000000000"  # obviously fake; never a real account
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("external credentials")

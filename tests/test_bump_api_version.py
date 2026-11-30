@@ -33,6 +33,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("bump api version")
 check = harness.check
+
+
 # The current target, read from the project's own source of truth rather than restated here.
 CURRENT = re.search(r'^\s*api_version:\s*"([0-9]{2}\.0)"', (ROOT / "cumulusci.yml").read_text(encoding="utf-8"), re.M).group(1)
 

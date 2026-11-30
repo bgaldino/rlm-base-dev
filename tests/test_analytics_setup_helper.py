@@ -30,6 +30,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("analytics setup helper")
 check = harness.check
+
+
 # Same hierarchy as selenium.common.exceptions: both subclass WebDriverException.
 class WebDriverException(Exception):
     pass

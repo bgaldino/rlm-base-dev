@@ -41,7 +41,6 @@ NS = "{http://soap.sforce.com/2006/04/metadata}"
 CTX = SimpleNamespace(logger=SimpleNamespace(info=lambda *_: None))
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("deploy with fragments")

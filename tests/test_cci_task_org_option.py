@@ -33,7 +33,6 @@ ORG_USE = re.compile(
 )
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("cci task org option")

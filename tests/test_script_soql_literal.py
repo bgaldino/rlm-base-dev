@@ -22,7 +22,6 @@ from scripts.soql_literal import is_record_id, soql_quote, soql_text  # noqa: E4
 from tasks.soql_utils import soql_quote as task_soql_quote  # noqa: E402
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("script soql literal")

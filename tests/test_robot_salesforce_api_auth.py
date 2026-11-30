@@ -64,7 +64,6 @@ _spec.loader.exec_module(m)
 sf_token = sys.modules["sf_token"]
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("robot salesforce api auth")

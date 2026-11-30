@@ -44,7 +44,6 @@ from tasks.rlm_cml import (  # noqa: E402
 )
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("rlm cml import failure")

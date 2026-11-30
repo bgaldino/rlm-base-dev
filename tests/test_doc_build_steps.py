@@ -149,7 +149,6 @@ _AT_ROOT = re.compile(r"`([a-z][a-z0-9_]*)`[^|`\n]{0,12}?\bat\s+step\s+(\d+)(?![
 _SKIP_PARTS = {".git", "node_modules", ".venv", ".harness", ".agents", "__pycache__"}
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("doc build steps")

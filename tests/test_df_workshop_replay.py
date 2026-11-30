@@ -32,7 +32,6 @@ ins = _load("df_insert", "insert_workshop_quotes.py")
 ext = _load("df_extract", "extract_workshop_quotes.py")
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("df workshop replay")

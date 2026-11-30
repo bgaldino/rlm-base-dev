@@ -40,8 +40,6 @@ from tasks import rlm_agents_common as common  # noqa: E402
 CommandException = common.CommandException
 
 
-
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("agents common")

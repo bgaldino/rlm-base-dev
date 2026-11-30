@@ -19,6 +19,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("snapshot attribution")
 check = harness.check
+
+
 URL = "https://developer.salesforce.com/docs/atlas.en-us.x.meta/x/a.htm"
 FM = f"---\npage_id: a.htm\ntitle: A\nsource_url: {URL}\nfetched_at: 2026-08-24\n---\n\n"
 BODY = "# A\n\nBody.\n\n```\ncode\n```\n"

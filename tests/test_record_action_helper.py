@@ -26,6 +26,8 @@ from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run dire
 
 harness = Harness("record action helper")
 check = harness.check
+
+
 class _FakeBuiltIn:
     driver = None
 

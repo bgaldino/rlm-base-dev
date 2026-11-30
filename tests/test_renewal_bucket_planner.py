@@ -21,7 +21,6 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("renewal bucket planner")

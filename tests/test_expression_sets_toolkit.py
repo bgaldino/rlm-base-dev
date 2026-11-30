@@ -63,7 +63,6 @@ from scripts.expression_sets.export_expression_set_overlay import build_overlay 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("expression sets toolkit")
