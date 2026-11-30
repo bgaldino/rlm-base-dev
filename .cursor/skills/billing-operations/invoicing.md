@@ -156,9 +156,13 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
   start; Standard User is not recommended for a billing persona. An
   admin can set a stalled `DocGenerationBatchProcess` to `Canceled`; the run then reads Canceled.
   Batch files are created and owned by the org's admin user and shared to the invoice as Viewer,
-  and a Standard User persona opened one. A persona's PDFs were the template frame only on a
-  default build's standalone invoices, while an admin's on-demand PDF of a sibling invoice was
-  complete (open, todo 556) [Measured: 2026-11-30, 264 scratch org, Login As persona, UI buttons].
+  and a Standard User persona opened one. A persona's PDF is the template frame only, with
+  Success status, when the org has not cached the invoice data mappers' definitions (no admin
+  has generated an invoice document yet, or the data mapper record was edited): generation then
+  reads `OmniDataTransform` as the generating user, which the shipped sets cannot read. Assign
+  Omnistudio User (`OmniStudioExecution`) with the OmniStudio license next to the group; it needs
+  that license, so it is not in the build's set (todo 556) [Measured: 2026-11-30, 264 scratch org,
+  Login As persona, UI button].
   On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
   persona, UI buttons]. Bisection table and sets:
   [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents).
