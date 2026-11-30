@@ -838,7 +838,8 @@ when = commerce[0].get("when", "") if commerce else ""
 # Use that engine when it is importable so the check is faithful. Python `eval` is the
 # fallback, and the two differ in a way that matters: Jinja2 resolves an unknown attribute
 # to a falsy Undefined and raises nothing, while `eval` raises AttributeError. The
-# unknown-flag check below closes that gap in BOTH engines, which is why it is not optional.
+# unknown-flag check in tests/test_cumulusci_when_guards.py closes that gap in BOTH engines,
+# across every flow, which is why it is not optional.
 try:
     from jinja2.sandbox import ImmutableSandboxedEnvironment
 
@@ -907,27 +908,6 @@ else:
         when,
     )
 
-# ⚠ The one thing Jinja2 swallows silently is a flag name that does not exist: it is
-# Undefined, therefore falsy, therefore the step never runs — and nothing errors. That is
-# bit-for-bit the bug this branch exists to fix, so a typo in any `when:` would reintroduce
-# it invisibly. Checked by name against the real flag list, which needs no engine at all.
-#
-# ⚠ Match the WHOLE reference, not just `project__custom__<name>`. A malformed PREFIX —
-# `project__custom_rating`, one underscore short — produces no match for the narrow pattern,
-# so an unknown-flag scan finds nothing to complain about and the typo sails through as a
-# falsy Undefined. Extracting every `<namespace>.<attribute>` and requiring project_config
-# attributes to be exactly `project__custom__<declared flag>` closes that hole.
-#
-# ⚠ Scanned across EVERY flow, not just this one. The marginal cost is one extra loop and
-# widening it is what found the psg_debug defect below on the first run.
-# ⚠ Validate the COMPLETE org_config reference, not just the namespace. Allowlisting
-# `org_config` wholesale lets `org_config.scrtch` through — and CCI's OrgConfig resolves an
-# unknown attribute to None rather than raising, so under Jinja2 that typo is falsy and the
-# guarded step is silently skipped. That is bit-for-bit the defect class this check exists to
-# catch, just in the other namespace. Verified live 2026-07-27: `org_config.scrtch` -> None.
-# CumulusCI puts exactly two names in the when: context (flowrunner.py:511-513), and these are
-# the only org_config attributes the repo uses; a static set needs no CumulusCI import, so the
-# offline suite stays offline.
 # The repo-wide cumulusci.yml when: guard lint that used to follow here is now
 # tests/test_cumulusci_when_guards.py (todo 568).
 
