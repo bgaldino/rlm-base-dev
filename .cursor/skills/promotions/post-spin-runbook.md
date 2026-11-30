@@ -62,9 +62,14 @@ Given these probes, the task would stop on a fresh build, first at the missing p
 with a quote, at the missing recommendation objects, and report which. [inferred]
 On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
 `refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264, scratch org]
-The Revenue Insights org preference (UI-only) is the likely cause. [inferred] [Open: confirm Revenue Insights on makes
-QuoteLineItemRecommendation describable and the refresh supported; control: the same probes before and
-after enabling it]
+The Revenue Insights org preference (UI-only) is the likely cause. [inferred] On an org that has it on, the
+object is describable and the refresh is supported, but each quote has a second gate,
+`Quote.IsRevenueRecommendationEnabled` (updateable boolean): when false, the refresh answers `isSuccess`
+true with `refreshStatus` FAILURE and "Revenue recommendations aren't enabled for this quote".
+[Measured: 2026-11-30, 264, an org with Revenue Insights on]
+The task checks the field before any write, skips the check on an org without it, and never sets it.
+[Open: confirm turning Revenue Insights on makes the object describable on a fresh build; control: the
+same probes before and after enabling it]
 
 ## Setup flow: `prepare_promotions`
 
@@ -116,11 +121,16 @@ Run live without a quote on an org that has a promotions library: create (rule c
 activate, rerun ("Reusing existing promotion", configuration unchanged), status, revert (promotion off,
 existing promotions untouched) and a second revert ("Already reverted"). Control, `IsActive` of the new
 promotion: false before apply, true after apply, false after revert, unchanged after the second revert.
-[Measured: 2026-11-30, 264, scratch org, no quote] The refresh, verify and match path (`quote_id`) could not
-run: the org had no quote, `QuoteLineItemRecommendation` was not describable and `refreshQuoteRecommendations`
-answered "Unsupported action type". [Repo: tasks/rlm_promotions.py] [Open: run apply with `quote_id` and
-revert with `quote_id` on an org with Revenue Insights on; control: each promotion's `IsActive` and the
-verify query before and after every step]
+[Measured: 2026-11-30, 264, scratch org, no quote] On a scratch org without Revenue Insights the `quote_id`
+path could not run (`QuoteLineItemRecommendation` not describable, refresh answered "Unsupported action
+type"). On an org with Revenue Insights on and the quote's `IsRevenueRecommendationEnabled` true, apply with
+`quote_id`, rerun and revert were run live: apply ended "Applied: line ... resulting in a $1500.0 discount",
+the rerun reused the promotion and verified again, and revert deactivated it, refreshed, and the incumbent
+was Applied again. The first apply on a quote with the flag false created and activated the promotion
+and then failed at the refresh; verify fails correctly when the line's selling model differs from the
+definition's or the incumbent offers the larger discount (the largest discount wins).
+[Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py] [Open: the same chain on a fresh build with
+Revenue Insights turned on]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.

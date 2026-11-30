@@ -92,7 +92,8 @@ class FlowTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def task(self, promos, applied=None, libs=None, absent=(), refresh=None, org_id="00Dorg", **options):
+    def task(self, promos, applied=None, libs=None, absent=(), refresh=None, org_id="00Dorg", quote_flag="no field",
+             **options):
         t = mod.ManagePromotions.__new__(mod.ManagePromotions)
         t.options = dict(definition=self.path, **options)
         t.logger = mock.Mock()
@@ -103,10 +104,16 @@ class FlowTests(unittest.TestCase):
 
         def api(method, path, **kw):
             t.calls.append((method, path, kw.get("json")))
+            if path.endswith("/Quote/describe"):
+                return resp({"fields": [] if quote_flag == "no field" else
+                             [{"name": "IsRevenueRecommendationEnabled"}]})
             if path.endswith("/describe"):
                 return resp({}, 404 if any(path.split("/")[-2] == a for a in absent) else 200)
             if path == "/query/":
                 q = kw["params"]["q"]
+                if "FROM Quote WHERE" in q:
+                    return resp({"records": [] if quote_flag == "missing" else
+                                 [{"Id": "q1", "IsRevenueRecommendationEnabled": quote_flag is True}]})
                 if "FROM RuleLibraryVersion" in q:
                     return resp({"records": [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]})
                 if "FROM RuleLibrary" in q:
@@ -425,6 +432,33 @@ class FlowTests(unittest.TestCase):
             self.task([], absent=("QuoteLineItemRecommendation",), operation="apply", quote_id="q1")._run_task()
         t = self.task([], absent=("Promotion",), operation="apply")
         with self.assertRaisesRegex(Exception, "Not available on this org: Promotion"):
+            t._run_task()
+        self.assertFalse(self.writes(t))
+
+    def test_quote_with_recommendations_off_is_refused_before_any_write(self):
+        for extra in ({}, {"dry_run": "true"}, {"operation": "revert"}, {"operation": "status"}):
+            promos = []
+            t = self.task(promos, quote_flag=False, **dict({"operation": "apply", "quote_id": "q1"}, **extra))
+            with self.assertRaisesRegex(Exception, "Revenue recommendations switched off"):
+                t._run_task()
+            self.assertFalse(self.writes(t), extra)
+            self.assertEqual(promos, [])
+
+    def test_quote_with_recommendations_on_proceeds(self):
+        promos = []
+        applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
+        self.task(promos, applied, quote_flag=True, operation="apply", quote_id="q1")._run_task()
+        self.assertEqual(self.active(promos), {"P": True})
+
+    def test_missing_quote_field_skips_the_check(self):
+        promos = []
+        applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
+        self.task(promos, applied, operation="apply", quote_id="q1")._run_task()
+        self.assertEqual(self.active(promos), {"P": True})
+
+    def test_quote_not_found_is_a_plain_error(self):
+        t = self.task([], quote_flag="missing", operation="apply", quote_id="q1")
+        with self.assertRaisesRegex(Exception, "Quote q1 was not found"):
             t._run_task()
         self.assertFalse(self.writes(t))
 

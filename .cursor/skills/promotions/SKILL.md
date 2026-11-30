@@ -109,12 +109,21 @@ Example 1 — apply a promotion to one quote line and prove it.
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <alias> -o definition <file> -o quote_id <QuoteId>`.
 3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.
-   Run live without a quote: create, activate, rerun, revert and a second revert behave as described. The
-   `quote_id` path is unavailable on the scratch org tried: `QuoteLineItemRecommendation` is not describable
-   and `refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264,
-   scratch org] The Revenue Insights preference (UI-only) is the likely cause. [inferred]
-   [Repo: tasks/rlm_promotions.py] [Open: apply and revert with `quote_id` on an org with Revenue Insights
-   on; control: each promotion's `IsActive` and the verify query before and after each step]
+   Run live without a quote: create, activate, rerun, revert and a second revert behave as described.
+   With `quote_id` on an org that has Revenue Insights on, apply, rerun and revert were run live: apply
+   printed "Applied: line ... resulting in a $1500.0 discount", the rerun reused the promotion and still
+   verified, and revert deactivated it and the incumbent was Applied again. [Measured: 2026-11-30, 264, an org with Revenue Insights on]
+   There are two gates. The org gate: on a scratch org without it `QuoteLineItemRecommendation` was not
+   describable and `refreshQuoteRecommendations` answered "Unsupported action type"
+   [Measured: 2026-11-30, 264, scratch org]; the UI-only Revenue Insights preference as its cause is
+   [inferred]. The per-quote gate: `Quote.IsRevenueRecommendationEnabled` false makes the refresh answer
+   `isSuccess` true with `refreshStatus` FAILURE ("Revenue recommendations aren't enabled for this quote")
+   [Measured: 2026-11-30, 264, an org with Revenue Insights on]; the task refuses such a quote before any write and never sets the field itself.
+   Matching: the line's selling model must equal the definition's, and the largest discount wins; a
+   smaller discount or another selling model leaves the incumbent Applied and verify fails.
+   [Measured: 2026-11-30, 264, an org with Revenue Insights on]
+   [Repo: tasks/rlm_promotions.py] [Open: the same on a fresh build with Revenue Insights turned on;
+   promotion and library delete paths]
 
 Example 2 — a second promotion with the same discount does not take over.
 
