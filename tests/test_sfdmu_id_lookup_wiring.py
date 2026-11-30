@@ -37,15 +37,12 @@ import tasks.rlm_sfdmu as rs  # noqa: E402
 from cumulusci.core.config import OrgConfig, ScratchOrgConfig  # noqa: E402
 from cumulusci.core.exceptions import TaskOptionsError  # noqa: E402
 
-_failures: list[str] = []
 
 
-def check(label: str, got, want) -> None:
-    if got == want:
-        print(f"  ok   {label}")
-    else:
-        print(f"  FAIL {label}\n       got:  {got!r}\n       want: {want!r}")
-        _failures.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("sfdmu id lookup wiring")
+check = harness.equal
 
 
 print("sfdmu_cli_org")
@@ -984,8 +981,4 @@ check("a real increase still fails",
       (["Widget: count increased from 1 to 2 (not idempotent)"], []))
 check("equal counts pass", compare(["Widget"], {"Widget": 2}, {"Widget": 2}), ([], []))
 
-print("=" * 60)
-if _failures:
-    print(f"FAIL: {len(_failures)} check(s) failed")
-    sys.exit(1)
-print("All checks passed")
+sys.exit(harness.finish())

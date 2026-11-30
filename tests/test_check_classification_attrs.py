@@ -29,15 +29,12 @@ spec = importlib.util.spec_from_file_location("cca", REPO / "scripts" / "check_c
 M = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(M)
 
-_failures = []
 
 
-def check(label, got, want):
-    ok = got == want
-    print(f"  {'ok  ' if ok else 'FAIL'} {label}")
-    if not ok:
-        _failures.append(label)
-        print(f"       got:  {got!r}\n       want: {want!r}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("check classification attrs")
+check = harness.equal
 
 
 check("norm None is blank", M.norm(None), "")
@@ -180,8 +177,4 @@ with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.St
 M.subprocess.run = _saved
 check("unwritable --json exits 2", json_code, 2)
 
-print("=" * 60)
-if _failures:
-    print(f"FAIL: {len(_failures)} check(s) failed")
-    sys.exit(1)
-print("All checks passed")
+sys.exit(harness.finish())

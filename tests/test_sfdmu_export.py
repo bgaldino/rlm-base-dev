@@ -23,15 +23,12 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import sfdmu_export as se  # noqa: E402
 
-_failures: list[str] = []
 
 
-def check(label: str, got, want) -> None:
-    if got == want:
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}: got {got!r}, want {want!r}")
-        _failures.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("sfdmu export")
+check = harness.equal
 
 
 # --- normalize_object_sets ---------------------------------------------------
@@ -270,8 +267,4 @@ check("split: a NEW kind of error on a listed object still fails", [i["object"] 
 known, unknown = se.split_known_row_errors(_items, {})
 check("split: nothing listed -> everything fails", (len(known), len(unknown)), (0, 3))
 
-print("=" * 60)
-if _failures:
-    print(f"FAIL: {len(_failures)} check(s) failed")
-    sys.exit(1)
-print("All checks passed")
+sys.exit(harness.finish())

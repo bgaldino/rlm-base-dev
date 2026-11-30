@@ -26,15 +26,12 @@ import sfdmu_conditional_steps as cs  # noqa: E402
 
 STEP = "Stage New Tenant for Provisioning - Platform"
 PLAN = REPO / "datasets/sfdmu/qb/en-US/qb-dro"
-_failures: list[str] = []
 
 
-def check(label: str, got, want) -> None:
-    if got == want:
-        print(f"  ok   {label}")
-    else:
-        print(f"  FAIL {label}\n       got:  {got!r}\n       want: {want!r}")
-        _failures.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("sfdmu conditional steps")
+check = harness.equal
 
 
 def fresh_plan() -> pathlib.Path:
@@ -189,8 +186,4 @@ plan = fresh_plan()
 (plan / "conditional_steps.json").unlink()
 check("a plan with no conditions file is a no-op", cs.apply_conditions(str(plan), fake_query(False)), [])
 
-print("=" * 60)
-if _failures:
-    print(f"FAIL: {len(_failures)} check(s) failed")
-    sys.exit(1)
-print("All checks passed")
+sys.exit(harness.finish())

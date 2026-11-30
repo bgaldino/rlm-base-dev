@@ -21,15 +21,12 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import sfdmu_id_lookups as il  # noqa: E402
 
-_failures: list[str] = []
 
 
-def check(label: str, got, want) -> None:
-    if got == want:
-        print(f"  ok   {label}")
-    else:
-        print(f"  FAIL {label}\n       got:  {got!r}\n       want: {want!r}")
-        _failures.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("sfdmu id lookups")
+check = harness.equal
 
 
 KEYS = ["ProductUsageResource.Product.StockKeepingUnit", "ProductUsageResource.UsageResource.Code"]
@@ -332,8 +329,4 @@ for label, bad in (("a literal in a split object's WHERE", {"objectSets": [{"obj
     except ValueError:
         got = "ValueError"
     check(f"prepare_extraction_export refuses {label}", got, "ValueError")
-print("=" * 60)
-if _failures:
-    print(f"FAIL: {len(_failures)} check(s) failed")
-    sys.exit(1)
-print("All checks passed")
+sys.exit(harness.finish())

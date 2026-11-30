@@ -18,7 +18,8 @@ Usage, in a suite whose `test_*` functions are its check groups:
     if __name__ == "__main__":
         sys.exit(harness.run_groups(globals()))
 
-A suite that calls its groups itself ends with `sys.exit(harness.finish())` instead. (If it calls
+A suite whose checks compare a value with an expected one can bind `check = harness.equal`
+(`check(label, got, want)`). A suite that calls its groups itself ends with `sys.exit(harness.finish())` instead. (If it calls
 `finish()` without passing the status on, a failed run still exits 1: the exit hook enforces it.)
 
 What it guarantees. Each of these is a failure an earlier hand-rolled copy reported as a pass:
@@ -73,6 +74,10 @@ class Harness:
         suffix = f" — {detail}" if (detail and not ok) else ""
         print(f"  [{'PASS' if ok else 'FAIL'}] {label}{suffix}")
         return ok
+
+    def equal(self, label: str, got, want) -> bool:
+        """`check()` for an expected value: passes when `got == want`; a failure names both."""
+        return self.check(label, got == want, f"got {got!r}, want {want!r}")
 
     def run_groups(self, namespace: Optional[Dict[str, object]] = None,
                    groups: Optional[Iterable[Callable[[], None]]] = None) -> int:
