@@ -47,7 +47,7 @@ Revenue Cloud has no renewal quantity on the asset: a renewal always proposes th
 
 - For each line whose quote action is Renew and whose source asset has a renewal quantity above 0 that differs from the line, one Place Sales Transaction call per quote sets the line's quantity and the flag, with configuration Skip and pricing Force, so the changed lines are repriced.
 - Lines whose asset has no value keep the quantity the renewal gave them. Set the value on each bundle component that should change, not only on the root.
-- The flag is set even when nothing differs, so the flow runs once per quote. Clear it to apply the assets' values again on the next pricing. A quote with no Renew lines is left alone.
+- The flag is set even when nothing differs, so the flow runs once per quote. To apply the assets' values again, set them first, then clear the flag: on a priced quote, clearing it makes the flow apply them right after that save and set the flag again, not at the next pricing. A quote with no Renew lines is left alone.
 - The asset's value is not cleared when it is applied, since a second renewal quote for the same asset should get it too. It therefore applies again at the asset's next renewal: clear it once the renewal is done. The field's help text says the same.
 
 Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 100 with Renewal Quantity 50 renewed at 50, repriced from 4,500 to 2,250; the other lines, with no value, kept their quantities; the flag was set.

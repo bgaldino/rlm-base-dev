@@ -3,7 +3,7 @@ feature_flag: asset_lifecycle_actions
 # Adds Add Filtered Assets (flow RLM_AddFilteredAssets) to the Quote record page highlights
 # panel, after Sync to Opportunity, which the utils patch places (this tier applies after it),
 # and shows Renewal Quantity Applied (Quote.RLM_Renewal_Quantity_Applied__c) at the end of
-# Quote Information, so it can be cleared to apply the assets' renewal quantities again.
+# Quote Information, so it can be cleared to apply the assets' renewal quantities again (on a priced quote that applies them at once).
 # Gated in scripts/ux/_flags.py on quantumbit and asset_lifecycle_actions, the same as the
 # prepare_quantumbit step that deploys the flow.
 patches:
