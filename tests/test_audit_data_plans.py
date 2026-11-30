@@ -41,15 +41,12 @@ spec = importlib.util.spec_from_file_location("audit_data_plans", REPO / "script
 A = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(A)
 
-_failures = []
 
 
-def check(label, got, want):
-    ok = got == want
-    print(f"  {'ok  ' if ok else 'FAIL'} {label}")
-    if not ok:
-        _failures.append(label)
-        print(f"       got:  {got!r}\n       want: {want!r}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("audit data plans")
+check = harness.equal
 
 
 def field(type_="string", createable=True, updateable=True, nillable=True, defaulted=False,
@@ -1228,5 +1225,4 @@ for t in (test_findings, test_required_missing_column, test_deep_paths_and_exter
           test_system_fields_and_dead_columns, test_classify, test_merge,
           test_compact_describe, test_captured_snapshot_passes_its_own_check, test_main, test_committed_snapshot):
     t()
-print(f"\n{len(_failures)} failure(s)")
-sys.exit(1 if _failures else 0)
+sys.exit(harness.finish())

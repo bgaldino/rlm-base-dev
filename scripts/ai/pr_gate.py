@@ -626,7 +626,7 @@ CHECKS = [
         # inputs only, green on a clean tree — so it gates for its own reason. Triggers are
         # exactly the files the suite reads: the module, the validator (its delegation
         # assertions), and the suite itself.
-        triggers=["scripts/sfdmu_export.py", "scripts/validate_sfdmu_v5_datasets.py",
+        triggers=["tests/_harness.py", "scripts/sfdmu_export.py", "scripts/validate_sfdmu_v5_datasets.py",
                   "tests/test_sfdmu_export.py"],
         deps=[], gating=True,
     ),
@@ -782,7 +782,7 @@ CHECKS = [
         # LoadSFDMUData's parent-Id lookup step (todo 298): the sf CLI org is never the access
         # token, and Ids resolve in a temp copy that leaves the tracked plan untouched. Also
         # DeleteSFDMUData's named-sobjects teardown of the all-Upsert qb-pricing plan.
-        triggers=["tasks/rlm_sfdmu.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
+        triggers=["tests/_harness.py", "tasks/rlm_sfdmu.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
                   "tasks/soql_utils.py",  # rlm_sfdmu's boolean and sobjects options (todo 488)
                   "datasets/sfdmu/qb/en-US/qb-rating-entitlements/",
                   "datasets/sfdmu/qb/en-US/qb-rating/",

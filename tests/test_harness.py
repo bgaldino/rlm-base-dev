@@ -17,7 +17,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=45)
+harness = Harness("shared harness mechanism", expected=49)
 check = harness.check
 
 
@@ -50,6 +50,19 @@ def test_passing_and_failing_runs():
         def test_a(): h.check("one", True); h.check("two", False, "why")
         sys.exit(h.run_groups(globals()))
     """, 1, "1 FAILED: two", "[FAIL] two — why")
+
+
+def test_equal_compares_and_names_both_values():
+    expect("equal passes on a match", """
+        h = Harness("demo")
+        h.equal("same", [1, 2], [1, 2])
+        sys.exit(h.finish())
+    """, 0, "[PASS] same")
+    expect("equal fails on a mismatch", """
+        h = Harness("demo")
+        h.equal("different", 1, 2)
+        sys.exit(h.finish())
+    """, 1, "[FAIL] different — got 1, want 2")
 
 
 def test_raising_groups_are_results():
@@ -182,14 +195,12 @@ LEGACY_SUITES = frozenset((
     "test_add_product_sentences.py",
     "test_agent_launch_checks.py",
     "test_analytics_setup_helper.py",
-    "test_audit_data_plans.py",
     "test_billing_flow_copies.py",
     "test_branch_scope.py",
     "test_bsg_modal_dates_source.py",
     "test_build_quote_ramp_args.py",
     "test_bump_api_version.py",
     "test_cci_task_org_option.py",
-    "test_check_classification_attrs.py",
     "test_check_node_ca.py",
     "test_check_permission_set_dependencies.py",
     "test_check_plan_readme_consistency.py",
@@ -199,14 +210,12 @@ LEGACY_SUITES = frozenset((
     "test_check_sfdmu_layering.py",
     "test_check_skill_staleness.py",
     "test_claude_hooks.py",
-    "test_clm_clause_sets.py",
     "test_cml_tool.py",
     "test_collection_plan_page_fields.py",
     "test_collections_dashboard_access.py",
     "test_commit_signatures.py",
     "test_context_service_node_mapping_merge.py",
     "test_decision_table_tasks.py",
-    "test_df_workshop_replay.py",
     "test_docker_publish.py",
     "test_dockerignore.py",
     "test_empty_recycle_bin.py",
@@ -220,7 +229,6 @@ LEGACY_SUITES = frozenset((
     "test_project_api_version.py",
     "test_project_memory_schema.py",
     "test_record_action_helper.py",
-    "test_renewal_bucket_planner.py",
     "test_repair_pricing_schedules_toggle.py",
     "test_repo_paths.py",
     "test_rlm_configure_search_index.py",
@@ -231,17 +239,11 @@ LEGACY_SUITES = frozenset((
     "test_search_index_readiness.py",
     "test_sf_cli.py",
     "test_sf_token.py",
-    "test_sfdmu_conditional_steps.py",
     "test_sfdmu_csv_expectation.py",
-    "test_sfdmu_export.py",
-    "test_sfdmu_id_lookup_wiring.py",
-    "test_sfdmu_id_lookups.py",
-    "test_sfdmu_product_view.py",
     "test_snapshot_attribution.py",
     "test_toolchain_audit.py",
     "test_ui_check.py",
     "test_update_toolchain_sf.py",
-    "test_validate_keys_targets.py",
     "test_validate_setup_sf.py",
     "test_verify_backdated_billing.py",
     "test_wait_for_org_readiness.py",

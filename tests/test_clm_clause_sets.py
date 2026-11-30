@@ -15,12 +15,12 @@ _spec = importlib.util.spec_from_file_location("_clm_clause_sets", REPO / "tasks
 mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 
-failures = []
 
 
-def check(label, got, want):
-    if got != want:
-        failures.append(f"{label}: got {got!r}, want {want!r}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("clm clause sets")
+check = harness.equal
 
 
 check("category value is the 15 character Id", mod.category_value("0zMWt0000001L5dMAE"), "0zMWt0000001L5d")
@@ -36,7 +36,7 @@ check("the same name under another category is not skipped",
       [r["Name"] for r in mod.missing_rows(rows, cats, {("A", "0zMWt0000001L5e")})], ["A", "B"])
 try:
     mod.missing_rows([("A", "Nope", "en_US")], cats, set())
-    failures.append("an unknown category must raise")
+    harness.check("an unknown category must raise", False)
 except Exception as exc:
     check("unknown category names the row", "'A'" in str(exc) and "'Nope'" in str(exc), True)
 
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text("Name,DefaultLanguage\nA,en_US\n")
     try:
         mod.plan_rows(str(p))
-        failures.append("a CSV without the category column must raise")
+        harness.check("a CSV without the category column must raise", False)
     except Exception:
         pass
 
@@ -103,7 +103,4 @@ check("the warning names the count", "16 of 20" in task.logger.warnings[0], True
 task._run_task()
 check("second run inserts nothing", len(task.sf.sets), 20)
 
-if failures:
-    print("\n".join(failures))
-    sys.exit(1)
-print("OK")
+sys.exit(harness.finish())
