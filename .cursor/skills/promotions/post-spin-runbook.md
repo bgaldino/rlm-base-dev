@@ -32,8 +32,9 @@ count `RuleLibrary` and `Promotion` rows; control: the source org's counts]
 ## Org prerequisites
 
 The task checks that `Promotion` and `RuleLibrary` are describable (and `QuoteLineItemRecommendation` when a
-quote is given), and that exactly one rule library with `UsageType = 'GlobalPromotionsForRLM'` exists. It
-creates no licence, setting or library.
+quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForRLM'` exists (the library named
+`GlobalPromotionsManagement` when several do). The task creates no licence, setting or library;
+the `prepare_promotions` flow does that first (next section).
 
 Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build harness, stopped at
 `prepare_rlm_org` step 23 (`prepare_agents`, internal error, reproduced on one resume), so steps 24 onward
@@ -58,21 +59,59 @@ through browser automation, which that search cannot fully rule out. [Open: repe
 complete build; control: the same probes on this partial build]
 Given these probes, the task would stop on a fresh build, first at the missing promotions rule library and,
 with a quote, at the missing recommendation objects, and report which. [inferred]
-What provisions the promotions library and the recommendation objects is not established.
-[Open: find the setting or licence that makes
-QuoteLineItemRecommendation describable and the refresh action supported; control: the same probes
-before and after enabling it] [Open: find how the `GlobalPromotionsForRLM` library is created; control:
-RuleLibrary rows before and after]. The create-activate-refresh-verify chain was not run end to end on a
-fresh build for these reasons.
+The recommendation objects and the refresh action sit behind the Revenue Insights org preference, which is
+UI-only; it was off on the scratch org used to test the flow, and the recommendation objects stayed absent.
+[Measured: 2026-11-30, 264, scratch org] [Open: confirm Revenue Insights on makes
+QuoteLineItemRecommendation describable and the refresh supported; control: the same probes before and
+after enabling it]
+
+## Setup flow: `prepare_promotions`
+
+On demand only; no other flow, default flag or build-harness step calls it. Five steps, each safe to rerun:
+
+1. `deploy_promotions_settings` deploys `IndustriesUnifiedPromotions` settings (Evaluation, ForRevenueCloud,
+   ProductCatalogManagement, UnifiedPromotions).
+2. `extend_context_promotions` creates the context `ExtendedCartEligiblePromotion` by extending the standard
+   cart context, with the attribute `CartLineProductSellingModel__c` tagged `productSellingModel__c`
+   (the `__c` suffix is mandatory in an extended context).
+3. `apply_context_promotions` applies the context plan `Promotions`.
+4. `create_promotions_rule_library` creates the library `GlobalPromotionsManagement` when no library of
+   usage type `GlobalPromotionsForRLM` exists, and reuses an existing one untouched. It fails loudly on any
+   error and verifies by query that an Active library with the required mappings
+   (`accountId`, `contactId`, `productSellingModel`) exists afterwards.
+5. `manage_promotions` with the same options as a standalone run.
+
+Why Python and REST, not an Apex script like the DRO and Configurator libraries: the core service that
+creates the promotions library and its mappings in one call is reachable only from Setup home, and its
+Connect routes (`/global-promotions-management/rule-library` and
+`/global-promotions-management/context-definition`) answer 404 to POST. [Measured: 2026-11-30, 264, scratch org] That they are UI-tier-only is [inferred]. The
+generic routes work, so the task calls them: POST `/connect/context-definitions`, POST `/sobjects/RuleLibrary`
+(a Draft version is created), POST `/connect/context-rules/context-tag-mappings/rule-library-api-name/<api>/
+version-number/<n>`, then PATCH the `RuleLibraryVersion` to Active. A Python task also reuses the
+describe, query and verify helpers of `manage_promotions`, and the existing DRO scripts only `System.debug`
+errors, which this setup must not. The usage type accepts only a subset of the mapping names; the task keeps
+the accepted subset and maps `productSellingModel` to the custom tag. [Repo: tasks/rlm_promotions.py]
+
+Activation compiles the rule into one library and ties the promotion to it: a promotion compiled into a
+library with no tags cannot be activated later, so create a new promotion instead. [Measured: 2026-11-30,
+264, scratch org]
+
+Measured on a scratch org that already had the library built by hand with the same calls: the flow ran end
+to end, the library step took the reuse branch, and the verify query found the Active library.
+[Measured: 2026-11-30, 264, scratch org] [Open: run the flow on a fresh org so the library step takes the
+create branch; control: RuleLibrary and mapping counts before and after (unit tests cover creation)]
 
 ## Apply
 
 Run live without a quote on an org that has a promotions library: create (rule compiled into the library),
 activate, rerun ("Reusing existing promotion", configuration unchanged), status, revert (promotion off,
-existing promotions untouched) and a second revert ("Already reverted"). [Measured: 2026-11-30, 264, demo org,
-no quote] The refresh, verify and match path (`quote_id`) was not run live: a new quote would not place on that
-org ("procedure has no active version"). [Repo: tasks/rlm_promotions.py] [Open: run apply with `quote_id` and
-revert with `quote_id`; control: each promotion's `IsActive` and the verify query before and after every step]
+existing promotions untouched) and a second revert ("Already reverted"). Control, `IsActive` of the new
+promotion: false before apply, true after apply, false after revert, unchanged after the second revert.
+[Measured: 2026-11-30, 264, scratch org, no quote] The refresh, verify and match path (`quote_id`) could not
+run: the org had no quote, `QuoteLineItemRecommendation` was not describable and `refreshQuoteRecommendations`
+answered "Unsupported action type". [Repo: tasks/rlm_promotions.py] [Open: run apply with `quote_id` and
+revert with `quote_id` on an org with Revenue Insights on; control: each promotion's `IsActive` and the
+verify query before and after every step]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.
@@ -123,8 +162,9 @@ state file there is nothing to revert. Dry run lists what each operation would c
 
 Deactivate and reactivate both matter: reverting only the new promotion leaves a line with no promotion when
 the incumbent was switched off. [Measured: 2026-09-08, 264, demo org, not a fresh build] The `Promotion`
-row stays; delete it by hand for a full teardown. [Open: delete a promotion and its compiled rule; control:
-the rule library after the delete]
+row stays; delete it by hand for a full teardown. Revert also leaves the created rule library in place: it is
+shared and other promotions may use it, and the task has no library delete path. [Repo: tasks/rlm_promotions.py]
+[Open: delete a promotion and its compiled rule, and a library; control: the rule library after the delete]
 
 ## Run record
 

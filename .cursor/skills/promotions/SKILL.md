@@ -22,8 +22,8 @@ libraries and `Promotion` rows are not known to survive a spin or clone, so run 
 afterwards [Measured: 2026-11-10, 264, demo org record dates, not a clone test]. [Open: spin an org from a
 template of an org with a populated promotions library and count RuleLibrary and Promotion rows; control:
 the source org's counts]
-The repo ships the setup as the `manage_promotions` task, which is in no flow and has no feature flag.
-[Repo: cumulusci.yml]
+The repo ships the setup as the on-demand flow `prepare_promotions` (settings, context, rule library, then
+`manage_promotions`). No other flow calls it and it has no feature flag. [Repo: cumulusci.yml]
 
 ## Quick Rules
 
@@ -38,8 +38,10 @@ The repo ships the setup as the `manage_promotions` task, which is in no flow an
    discount is a non-deterministic tie. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 5. **Pass the org prerequisites before creating anything.** The feature objects can be absent; the task
    reports which. Facts and open checks: [post-spin-runbook.md](post-spin-runbook.md#org-prerequisites).
-6. **Run it as `cci task run manage_promotions --org <alias> -o definition <file>`.** Rerun is safe; revert
-   is `-o operation revert`. Runbook: [post-spin-runbook.md](post-spin-runbook.md).
+6. **Run `cci flow run prepare_promotions --org <alias>` once, then `cci task run manage_promotions --org
+   <alias> -o definition <file>`.** The flow creates the library when absent and reuses an existing one,
+   never modifying or deleting a library or promotion. Rerun is safe; revert is `-o operation revert` and
+   leaves the library in place. Runbook: [post-spin-runbook.md](post-spin-runbook.md).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
    rows show the result.
@@ -48,8 +50,8 @@ The repo ships the setup as the `manage_promotions` task, which is in no flow an
 
 ## DO NOT
 
-- **DO NOT** add promotion setup to `prepare_rlm_org`, any flow, a feature flag, a dataset, an SFDMU plan,
-  an `unpackaged/` bundle or a build-harness step. The prerequisites are absent on a fresh build and the data is
+- **DO NOT** add promotion setup to `prepare_rlm_org`, any other flow, a default-on feature flag, a dataset,
+  an SFDMU plan or a build-harness step. `prepare_promotions` and its settings bundle stay on demand. The prerequisites are absent on a fresh build and the data is
   not known to survive a spin.
 - **DO NOT** insert `Promotion` rows with SFDMU or the sObject API and expect a match; the rule is never
   compiled. [Measured: 2026-09-08, 264, demo org, not a fresh build]
@@ -104,9 +106,10 @@ Example 1 — apply a promotion to one quote line and prove it.
 2. `cci task run manage_promotions --org <alias> -o definition <file> -o quote_id <QuoteId>`.
 3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.
    Run live without a quote: create, activate, rerun, revert and a second revert behave as described. The
-   `quote_id` refresh and match path is not yet run live. [Measured: 2026-11-30, 264, demo org, no quote]
-   [Repo: tasks/rlm_promotions.py] [Open: apply and revert with `quote_id`; control: each promotion's
-   `IsActive` and the verify query before and after each step]
+   `quote_id` path is unavailable on the scratch org tried: `QuoteLineItemRecommendation` is not describable
+   because the Revenue Insights org preference is UI-only. [Measured: 2026-11-30, 264, scratch org]
+   [Repo: tasks/rlm_promotions.py] [Open: apply and revert with `quote_id` on an org with Revenue Insights
+   on; control: each promotion's `IsActive` and the verify query before and after each step]
 
 Example 2 — a second promotion with the same discount does not take over.
 
@@ -123,8 +126,8 @@ Example 3 — a line stays skipped.
 ## Validation Checks
 
 - `python tests/test_promotions_task.py` passes (offline).
-- `cci task run manage_promotions --help` lists the options; the task appears in no flow:
-  `rg -n 'manage_promotions' cumulusci.yml` shows only its own definition.
+- `prepare_promotions` is called by no flow: `rg -n 'prepare_promotions' cumulusci.yml` shows only its own
+  definition.
 - Every `[Open:` item is listed by `rg -n '\[Open:' .cursor/skills/promotions`.
 - After a live run: the verify query returns a row for the new promotion, and a second run creates no
   second promotion.

@@ -3,7 +3,8 @@
 The four-call chain that makes the quote-recommendation engine apply a real promotion, with request
 shapes. Placeholders in angle brackets; discover each value with the query shown. Rules for which
 promotion wins and which lines can match are in [matching-and-tie-rules.md](matching-and-tie-rules.md).
-The runnable form is the `manage_promotions` task ([post-spin-runbook.md](post-spin-runbook.md)).
+The runnable form is the `prepare_promotions` flow (library setup) and the `manage_promotions` task
+([post-spin-runbook.md](post-spin-runbook.md)).
 
 ## Why a bare insert does not work
 

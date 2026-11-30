@@ -34,6 +34,26 @@ except ImportError:  # pragma: no cover - offline test environment
     TaskOptionsError = Exception
 
 REQUEST_TIMEOUT = 120
+LIBRARY_USAGE_TYPE = "GlobalPromotionsForRLM"
+LIBRARY_NAME = "GlobalPromotionsManagement"  # the name the Setup home step "Create Rule Library" uses
+LIBRARY_CONTEXT = "ExtendedCartEligiblePromotion"
+# (mapping name, tag name): the subset of the Setup home mappings that usage type GlobalPromotionsForRLM accepts,
+# plus productSellingModel, which the GetRewardsBasedOnSellingModel template needs and which only a custom __c
+# tag can supply on an extended context definition.
+LIBRARY_TAG_MAPPINGS = (
+    ("cartLineProduct", "cartLineProduct"), ("cartLineProductId", "cartLineProductId"),
+    ("cartLineProductCode", "cartLineProductCode"),
+    ("cartLineProductStockKeepingUnit", "cartLineProductStockKeepingUnit"),
+    ("cartLineProductCategory", "cartLineProductCategory"), ("cartLineProductCategoryId", "cartLineProductCategoryId"),
+    ("cartLineItemId", "cartLineItemId"), ("currencyISOCode", "currencyISOCode"),
+    ("activityStartDate", "activityStartDate"), ("sourceLocation", "sourceLocation"),
+    ("sourceLocationId", "sourceLocationId"), ("engagementChannelId", "engagementChannelId"),
+    ("engagementChannel", "engagementChannel"), ("contactId", "contactId"), ("accountId", "accountId"),
+    ("contactLastName", "contactLastName"), ("contactEmail", "contactEmail"),
+    ("cartLineCouponCode", "cartLineCouponCode__std"), ("shouldEvaluatePromotions", "shouldEvaluatePromotions__std"),
+    ("productSellingModel", "productSellingModel__c"),
+)
+REQUIRED_MAPPINGS = ("accountId", "contactId", "productSellingModel")
 OPERATIONS = ("apply", "revert", "status")
 DISCOUNT_TYPES = ("AmountOff", "PercentageOff")
 REQUIRED_KEYS = ("name", "promotionCode", "productCode", "sellingModel", "discountType", "discountValue")
@@ -160,31 +180,8 @@ def build_payload(defn: Dict, product: Dict, model: Dict, library: Dict) -> Dict
     return {"promotionDetails": details, "rules": [rule]}
 
 
-class ManagePromotions(BaseSalesforceTask):
-    """Apply, revert or report one promotion from a definition file (manual; in no flow)."""
-
-    task_options = {
-        "operation": {"description": "apply (default), revert or status.", "required": False},
-        "definition": {
-            "description": "Path to the promotion definition JSON (see scripts/promotions/promotion.example.json).",
-            "required": True,
-        },
-        "quote_id": {
-            "description": "Quote to refresh recommendations on and verify against. Omit to skip refresh and verify.",
-            "required": False,
-        },
-        "reactivate": {
-            "description": "Revert only, and only when this org's <definition>.<org id>.state.json written by apply is missing: "
-                           "comma-separated incumbent names to reactivate, or 'none'. Refused when the file exists.",
-            "required": False,
-        },
-        "deactivate_promotion": {
-            "description": "Revert with -o reactivate only: also switch the promotion off. Never done otherwise "
-                           "without the state file's record that apply switched it on.",
-            "required": False,
-        },
-        "dry_run": {"description": "Resolve and report only; make no change.", "required": False},
-    }
+class PromotionsOrgApi(BaseSalesforceTask):
+    """REST helpers shared by the promotions tasks (callers set self.api to the project API version)."""
 
     # --- HTTP -------------------------------------------------------------------------------------
     def _api(self, method: str, path: str, **kwargs):
@@ -217,13 +214,40 @@ class ManagePromotions(BaseSalesforceTask):
             raise CommandException(f"{what} reported success=false: {resp.text[:500]}")
         return body
 
-    # --- Resolution -------------------------------------------------------------------------------
     def _sobject_exists(self, name: str) -> bool:
         status = self._api("GET", f"/sobjects/{name}/describe").status_code
         if status not in (200, 404):
             raise CommandException(f"Describe {name} answered HTTP {status}; cannot tell whether it exists")
         return status == 200
 
+
+class ManagePromotions(PromotionsOrgApi):
+    """Apply, revert or report one promotion from a definition file (manual; in no flow)."""
+
+    task_options = {
+        "operation": {"description": "apply (default), revert or status.", "required": False},
+        "definition": {
+            "description": "Path to the promotion definition JSON (see scripts/promotions/promotion.example.json).",
+            "required": True,
+        },
+        "quote_id": {
+            "description": "Quote to refresh recommendations on and verify against. Omit to skip refresh and verify.",
+            "required": False,
+        },
+        "reactivate": {
+            "description": "Revert only, and only when this org's <definition>.<org id>.state.json written by apply is missing: "
+                           "comma-separated incumbent names to reactivate, or 'none'. Refused when the file exists.",
+            "required": False,
+        },
+        "deactivate_promotion": {
+            "description": "Revert with -o reactivate only: also switch the promotion off. Never done otherwise "
+                           "without the state file's record that apply switched it on.",
+            "required": False,
+        },
+        "dry_run": {"description": "Resolve and report only; make no change.", "required": False},
+    }
+
+    # --- Resolution -------------------------------------------------------------------------------
     def _preflight(self, quote_given: bool):
         """Report which objects the feature needs; refuse when the creation prerequisites are absent."""
         needed = ["Promotion", "RuleLibrary"] + (["QuoteLineItemRecommendation"] if quote_given else [])
@@ -240,6 +264,8 @@ class ManagePromotions(BaseSalesforceTask):
         libs = self._query("SELECT Id, Name FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'")
         wanted = defn.get("ruleLibraryName")
         libs = [l for l in libs if not wanted or l["Name"] == wanted]
+        if not wanted and len(libs) > 1:  # prefer the library create_promotions_rule_library makes
+            libs = [l for l in libs if l["Name"] == LIBRARY_NAME] or libs
         if len(libs) != 1:
             raise CommandException(
                 f"Expected exactly one promotions rule library (UsageType GlobalPromotionsForRLM"
@@ -436,3 +462,88 @@ class ManagePromotions(BaseSalesforceTask):
         if quote_id:
             self._refresh(quote_id)
         self.logger.info("Reverted. The Promotion record is kept; delete it by hand if wanted.")
+
+
+class CreatePromotionsRuleLibrary(PromotionsOrgApi):
+    """Create the promotions rule library with its tag mappings and an Active version, or reuse one (on demand)."""
+
+    task_options = {}
+
+    def _mappings(self, api_name: str, version: str) -> List[str]:
+        path = f"/connect/context-rules/context-tag-mappings/rule-library-api-name/{api_name}/version-number/{version}"
+        body = self._check(self._api("GET", path), f"Read tag mappings of {api_name}") or {}
+        return [m.get("mappingName") for m in body.get("ruleLibraryTagMappings", [])]
+
+    def _versions(self, library_id: str) -> List[Dict]:
+        return self._query(
+            "SELECT Id, VersionNumber, Status FROM RuleLibraryVersion "
+            f"WHERE RuleLibraryId = {soql_quote(library_id)} ORDER BY VersionNumber DESC"
+        )
+
+    def _is_complete(self, lib: Dict) -> bool:
+        """Active latest version carrying every mapping the promotion create and activate calls need."""
+        versions = self._versions(lib["Id"])
+        if not versions or versions[0]["Status"] != "Active":
+            return False
+        have = self._mappings(lib["ApiName"], str(int(float(versions[0]["VersionNumber"]))))
+        return all(name in have for name in REQUIRED_MAPPINGS)
+
+    def _finish(self, lib: Dict, version: Dict):
+        """Add the missing mappings to a Draft version and activate it (a Draft was never usable)."""
+        number = str(int(float(version["VersionNumber"])))
+        have = self._mappings(lib["ApiName"], number)
+        missing = [m for m in LIBRARY_TAG_MAPPINGS if m[0] not in have]
+        if missing:
+            body = {"contextTagMappings": {"ruleLibraryTagMappingInputList": [
+                {"mappingName": m, "tagName": t} for m, t in missing]}}
+            path = (f"/connect/context-rules/context-tag-mappings/rule-library-api-name/{lib['ApiName']}"
+                    f"/version-number/{number}")
+            self._check(self._api("POST", path, json=body), f"Create tag mappings on {lib['ApiName']}")
+            self.logger.info("Created %d tag mapping(s) on %s", len(missing), lib["ApiName"])
+        self._check(self._api("PATCH", f"/sobjects/RuleLibraryVersion/{version['Id']}", json={"Status": "Active"}),
+                    f"Activate version {number} of {lib['ApiName']}")
+        self.logger.info("Activated version %s of %s", number, lib["ApiName"])
+
+    def _run_task(self):
+        self.api = project_api_version(self.project_config, TaskOptionsError)
+        if not self._sobject_exists("RuleLibrary"):
+            raise CommandException("RuleLibrary is not available on this org; see the promotions skill, Org prerequisites.")
+        libs = self._query("SELECT Id, ApiName, Name FROM RuleLibrary "
+                           f"WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")
+        complete = [l for l in libs if self._is_complete(l)]
+        if complete:
+            self.logger.info("Reusing promotions rule library %s (Active version with the required tag mappings); "
+                             "nothing changed", complete[0]["Name"])
+        else:
+            ours = next((l for l in libs if l["ApiName"] == LIBRARY_NAME), None)
+            if ours:
+                versions = self._versions(ours["Id"])
+                if not versions or versions[0]["Status"] != "Draft":
+                    raise CommandException(
+                        f"Library {LIBRARY_NAME} exists with an Active version but lacks required tag mappings "
+                        f"({', '.join(REQUIRED_MAPPINGS)}). This task never edits an Active library; create a new "
+                        "one under another name or fix it in Setup.")
+                self.logger.info("Finishing library %s left in Draft by an earlier run", LIBRARY_NAME)
+                self._finish(ours, versions[0])
+            else:
+                ctx = self._query(f"SELECT DeveloperName FROM ContextDefinition WHERE DeveloperName = '{LIBRARY_CONTEXT}'")
+                if not ctx:
+                    raise CommandException(
+                        f"Context definition {LIBRARY_CONTEXT} is missing; run the earlier prepare_promotions steps "
+                        "(extend_context_promotions, apply_context_promotions) first.")
+                resp = self._api("POST", "/sobjects/RuleLibrary", json={
+                    "Name": LIBRARY_NAME, "ApiName": LIBRARY_NAME, "UsageType": LIBRARY_USAGE_TYPE,
+                    "ContextDefinitionName": LIBRARY_CONTEXT})
+                body = self._check(resp, "Create rule library") or {}
+                lib = {"Id": body.get("id"), "ApiName": LIBRARY_NAME}
+                versions = self._versions(lib["Id"])
+                if not versions:
+                    raise CommandException(f"Rule library {LIBRARY_NAME} was created without a version")
+                self.logger.info("Created rule library %s", LIBRARY_NAME)
+                self._finish(lib, versions[0])
+        verified = [l for l in self._query("SELECT Id, ApiName, Name FROM RuleLibrary "
+                                          f"WHERE UsageType = '{LIBRARY_USAGE_TYPE}'") if self._is_complete(l)]
+        if not verified:
+            raise CommandException("After this step no promotions rule library has an Active version with the "
+                                   f"required tag mappings ({', '.join(REQUIRED_MAPPINGS)}).")
+        self.logger.info("Verified by query: promotions rule library %s is Active with its tag mappings", verified[0]["Name"])

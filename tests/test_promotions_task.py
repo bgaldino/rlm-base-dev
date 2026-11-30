@@ -456,5 +456,170 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(seen, ["/query/", "/query/01g-2000"])
 
 
+class LibraryTaskTests(unittest.TestCase):
+    """CreatePromotionsRuleLibrary against a recorder of the org's libraries, versions and mappings."""
+
+    def task(self, libs=None, versions=None, mappings=None, context=True, describe=200):
+        t = mod.CreatePromotionsRuleLibrary.__new__(mod.CreatePromotionsRuleLibrary)
+        t.logger = mock.Mock()
+        t.calls = []
+        t.project_config = SimpleNamespace(project__package__api_version="68.0")
+        t.libs = libs if libs is not None else []
+        t.versions = versions if versions is not None else {}
+        t.maps = mappings if mappings is not None else {}
+
+        def api(method, path, **kw):
+            t.calls.append((method, path, kw.get("json")))
+            if path.endswith("/describe"):
+                return resp({}, describe)
+            if path == "/query/":
+                q = kw["params"]["q"]
+                if "FROM RuleLibraryVersion" in q:
+                    lid = q.split("RuleLibraryId = '")[1].split("'")[0]
+                    return resp({"records": t.versions.get(lid, [])})
+                if "FROM RuleLibrary" in q:
+                    return resp({"records": [dict(l) for l in t.libs]})
+                if "FROM ContextDefinition" in q:
+                    return resp({"records": [{"DeveloperName": mod.LIBRARY_CONTEXT}] if context else []})
+            if method == "GET" and "context-tag-mappings" in path:
+                name = path.split("rule-library-api-name/")[1].split("/")[0]
+                return resp({"ruleLibraryTagMappings": [{"mappingName": m} for m in t.maps.get(name, [])]})
+            if method == "POST" and path == "/sobjects/RuleLibrary":
+                t.libs.append({"Id": "new", "ApiName": mod.LIBRARY_NAME, "Name": mod.LIBRARY_NAME})
+                t.versions["new"] = [{"Id": "v1", "VersionNumber": 1.0, "Status": "Draft"}]
+                return resp({"id": "new", "success": True})
+            if method == "POST" and "context-tag-mappings" in path:
+                name = path.split("rule-library-api-name/")[1].split("/")[0]
+                t.maps.setdefault(name, []).extend(m["mappingName"] for m in
+                                                   kw["json"]["contextTagMappings"]["ruleLibraryTagMappingInputList"])
+                return resp({"ids": ["x"]})
+            if method == "PATCH" and "/RuleLibraryVersion/" in path:
+                for v in t.versions.values():
+                    for r in v:
+                        if r["Id"] == path.rsplit("/", 1)[1]:
+                            r["Status"] = kw["json"]["Status"]
+                return resp(None, 204)
+            raise AssertionError((method, path))
+
+        t._api = api
+        return t
+
+    @staticmethod
+    def writes(t):
+        return [c for c in t.calls if c[0] in ("POST", "PATCH")]
+
+    def test_creates_library_with_mappings_and_activates_it(self):
+        t = self.task()
+        t._run_task()
+        created = [c for c in t.calls if c[1] == "/sobjects/RuleLibrary"][0][2]
+        self.assertEqual(created["UsageType"], "GlobalPromotionsForRLM")
+        self.assertEqual(created["ContextDefinitionName"], "ExtendedCartEligiblePromotion")
+        self.assertTrue(set(mod.REQUIRED_MAPPINGS) <= set(t.maps[mod.LIBRARY_NAME]))
+        self.assertEqual(t.versions["new"][0]["Status"], "Active")
+
+    def test_rerun_reuses_and_writes_nothing(self):
+        t = self.task()
+        t._run_task()
+        t2 = self.task(libs=t.libs, versions=t.versions, mappings=t.maps)
+        t2._run_task()
+        self.assertEqual(self.writes(t2), [])
+
+    def test_reuses_any_complete_library_of_the_usage_type(self):
+        lib = {"Id": "o", "ApiName": "Other", "Name": "Other"}
+        t = self.task(libs=[lib], versions={"o": [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]},
+                      mappings={"Other": list(mod.REQUIRED_MAPPINGS)})
+        t._run_task()
+        self.assertEqual(self.writes(t), [])
+
+    def test_incomplete_active_library_is_not_reused_or_edited(self):
+        bare = {"Id": "o", "ApiName": "Bare", "Name": "Bare"}
+        t = self.task(libs=[bare], versions={"o": [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]})
+        t._run_task()  # a new library is created beside it; the bare one is untouched
+        self.assertFalse([c for c in self.writes(t) if "Bare" in c[1] or c[1].endswith("/RuleLibraryVersion/v")])
+        self.assertEqual(t.maps.get("Bare"), None)
+        self.assertEqual(t.versions["o"][0]["Status"], "Active")
+
+    def test_active_library_with_our_name_but_missing_mappings_fails(self):
+        ours = {"Id": "o", "ApiName": mod.LIBRARY_NAME, "Name": mod.LIBRARY_NAME}
+        t = self.task(libs=[ours], versions={"o": [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]})
+        with self.assertRaisesRegex(Exception, "never edits an Active library"):
+            t._run_task()
+        self.assertEqual(self.writes(t), [])
+
+    def test_draft_left_by_a_failed_run_is_finished(self):
+        ours = {"Id": "o", "ApiName": mod.LIBRARY_NAME, "Name": mod.LIBRARY_NAME}
+        t = self.task(libs=[ours], versions={"o": [{"Id": "v", "VersionNumber": 1, "Status": "Draft"}]},
+                      mappings={mod.LIBRARY_NAME: ["accountId"]})
+        t._run_task()
+        self.assertEqual(t.versions["o"][0]["Status"], "Active")
+        self.assertEqual(t.maps[mod.LIBRARY_NAME].count("accountId"), 1)
+
+    def test_missing_context_definition_fails_before_any_write(self):
+        t = self.task(context=False)
+        with self.assertRaisesRegex(Exception, "ExtendedCartEligiblePromotion is missing"):
+            t._run_task()
+        self.assertEqual(self.writes(t), [])
+
+    def test_failed_activation_raises_and_is_not_swallowed(self):
+        t = self.task()
+        real = t._api
+        t._api = lambda m, p, **kw: resp([{"message": "boom"}], 400) if m == "PATCH" else real(m, p, **kw)
+        with self.assertRaisesRegex(Exception, "Activate version"):
+            t._run_task()
+
+    def test_unavailable_object_is_reported(self):
+        with self.assertRaisesRegex(Exception, "RuleLibrary is not available"):
+            self.task(describe=404)._run_task()
+
+    def test_resolve_prefers_the_library_this_task_creates(self):
+        libs = [{"Id": "l1", "Name": "Bare"}, {"Id": "l2", "Name": mod.LIBRARY_NAME}]
+        ft = FlowTests()
+        ft.setUp()
+        self.addCleanup(ft.tearDown)
+        self.assertEqual(ft.task([], libs=libs, operation="apply")._resolve(DEFN)[0]["id"], "l2")
+
+
+class FlowWiringTests(unittest.TestCase):
+    """prepare_promotions is on demand only: no flow, step or default flag reaches it."""
+
+    @classmethod
+    def setUpClass(cls):
+        import yaml
+        cls.cfg = yaml.safe_load((REPO / "cumulusci.yml").read_text())
+
+    def test_flow_runs_the_whole_setup_in_order(self):
+        steps = self.cfg["flows"]["prepare_promotions"]["steps"]
+        self.assertEqual([steps[k]["task"] for k in sorted(steps)],
+                         ["deploy_promotions_settings", "extend_context_promotions", "apply_context_promotions",
+                          "create_promotions_rule_library", "manage_promotions"])
+
+    def test_no_other_flow_references_the_flow_or_its_tasks(self):
+        ours = {"prepare_promotions", "deploy_promotions_settings", "extend_context_promotions",
+                "apply_context_promotions", "create_promotions_rule_library", "manage_promotions"}
+        for name, flow in self.cfg["flows"].items():
+            if name == "prepare_promotions":
+                continue
+            for step in flow.get("steps", {}).values():
+                self.assertFalse(ours & {step.get("task"), step.get("flow")}, f"{name} runs promotions setup")
+
+    def test_prepare_rlm_org_never_reaches_it(self):
+        flows = self.cfg["flows"]
+
+        def reach(name, seen):
+            for step in flows[name].get("steps", {}).values():
+                sub = step.get("flow")
+                if sub and sub not in seen:
+                    seen.add(sub)
+                    reach(sub, seen)
+            return seen
+
+        self.assertNotIn("prepare_promotions", reach("prepare_rlm_org", set()))
+
+    def test_flow_has_no_default_on_flag_guard(self):
+        steps = self.cfg["flows"]["prepare_promotions"]["steps"]
+        self.assertFalse([s for s in steps.values() if "when" in s])
+        self.assertNotIn("promotions", " ".join(self.cfg["project"]["custom"]))
+
+
 if __name__ == "__main__":
     unittest.main()
