@@ -512,9 +512,6 @@ Deploy persona metadata (profiles, permission set groups, permission sets) and a
    - `api_names`: `['RLM_UsageUploader']`
    - `user_alias`: `salesrep`
 15. **task** `verify_personas_org_wide_defaults`  `when: project_config.project__custom__personas`
-16. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
-   - `api_names`: `['RLM_AssetLifecycleActions']`
-   - `user_alias`: `salesrep`
 
 ---
 

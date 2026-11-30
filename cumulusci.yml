@@ -5192,21 +5192,9 @@ flows:
           user_alias: salesrep
       15:
         # Verify the persona Org-Wide Defaults actually landed (raises on mismatch).
-        # Runs after all sharing-relevant persona setup, so it confirms the final sharing state;
-        # later steps only assign permission sets, which change no sharing.
+        # Runs last so it confirms the final sharing state after all persona setup.
         task: verify_personas_org_wide_defaults
         when: project_config.project__custom__personas
-      16:
-        # The asset lifecycle actions' set (prepare_quantumbit step 17 gives it to the
-        # admin). The renewal quantity flow runs as whoever's change priced the renewal
-        # quote, so for a rep without the set it silently changes nothing (the flag stays off).
-        # After the OWD check: assigning a permission set changes no sharing.
-        task: assign_permission_sets
-        when: project_config.project__custom__personas and project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions
-        options:
-          api_names:
-            - RLM_AssetLifecycleActions
-          user_alias: salesrep
 
   run_qb_extracts:
     group: Data Management - Extract

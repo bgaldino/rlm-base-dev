@@ -56,7 +56,7 @@ Revenue Cloud has no renewal quantity on the asset: a renewal proposes the asset
 
 Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 100 with Renewal Quantity 50 renewed at 50, repriced from 4,500 to 2,250; the other lines, with no value, kept their quantities; the flag was set.
 
-**Who it runs as.** The flow runs as the user whose change priced the renewal quote, and the class reads and writes in user mode. That user needs permission set `RLM_AssetLifecycleActions` (the build gives it to the running user and, with `personas`, the sales rep). Without it the step returns an error and changes nothing: the quote keeps the renewal's quantities and its flag stays off, with no message on the quote (measured: the step ran for an admin without the set and left the quote as it was).
+**Who it runs as.** The flow runs as the user whose change priced the renewal quote, and the class reads and writes in user mode. That user needs permission set `RLM_AssetLifecycleActions`; the build gives it to the running user only. It is deliberately not given to the `personas` sales rep: on a persona build Asset is Read/Write org-wide and the rep can edit assets, so with the set one rep could set Renewal Quantity on another rep's asset and change that rep's renewal quote, which Opportunity sharing (Private) otherwise keeps from them. Give the set only to users who should decide renewal quantities. Without it the step returns an error and changes nothing: the quote keeps the renewal's quantities and its flag stays off, with no message on the quote (measured: the step ran for an admin without the set and left the quote as it was).
 
 ## Permission set
 
