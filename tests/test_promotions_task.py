@@ -584,6 +584,48 @@ class LibraryTaskTests(unittest.TestCase):
             t._run_task()
         self.assertEqual(self.writes(t), [])
 
+    def _two(self, a_api, b_api, a_complete=True, b_complete=True, a_name=None):
+        a = {"Id": "a", "ApiName": a_api, "Name": a_name or a_api}
+        b = {"Id": "b", "ApiName": b_api, "Name": b_api}
+        active = [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]
+        maps = {}
+        if a_complete:
+            maps[a_api] = list(mod.REQUIRED_MAPPINGS)
+        if b_complete:
+            maps[b_api] = list(mod.REQUIRED_MAPPINGS)
+        return [a, b], {"a": active, "b": active}, maps
+
+    def _resolve_with(self, libs, versions, maps):
+        t = self.task(libs=libs, versions=versions, mappings=maps, cls=mod.ManagePromotions)
+        orig = t._query
+        t._query = lambda q: ([{"Id": "p", "Name": "Prod", "ProductCode": "PC"}] if "FROM Product2" in q else
+                              [{"Id": "m", "Name": "SM"}] if "FROM ProductSellingModel" in q else orig(q))
+        return t._resolve(DEFN)
+
+    def test_two_complete_libraries_none_named_fail_in_both_tasks_without_writes(self):
+        libs, versions, maps = self._two("One", "Two")
+        t = self.task(libs=libs, versions=versions, mappings=maps)
+        with self.assertRaisesRegex(Exception, "found 2 complete"):
+            t._run_task()
+        self.assertEqual(self.writes(t), [])
+        with self.assertRaisesRegex(Exception, "found 2"):
+            self._resolve_with(libs, versions, maps)
+
+    def test_two_complete_libraries_the_named_one_wins_in_both_tasks(self):
+        libs, versions, maps = self._two("One", mod.LIBRARY_NAME)
+        t = self.task(libs=libs, versions=versions, mappings=maps)
+        t._run_task()
+        self.assertEqual(self.writes(t), [])
+        self.assertEqual(self._resolve_with(libs, versions, maps)[0]["id"], "b")
+
+    def test_incomplete_named_library_loses_to_another_complete_one(self):
+        libs, versions, maps = self._two(mod.LIBRARY_NAME, "Other", a_complete=False)
+        self.assertEqual(self._resolve_with(libs, versions, maps)[0]["id"], "b")
+
+    def test_the_preference_reads_ApiName_not_Name(self):
+        libs, versions, maps = self._two(mod.LIBRARY_NAME, "Other", a_name="Renamed in Setup")
+        self.assertEqual(self._resolve_with(libs, versions, maps)[0]["id"], "a")
+
     def test_resolve_prefers_a_complete_library_over_an_incomplete_one(self):
         other = {"Id": "o", "ApiName": "Other", "Name": "Other"}
         bare = {"Id": "b", "ApiName": "Bare", "Name": "Bare"}

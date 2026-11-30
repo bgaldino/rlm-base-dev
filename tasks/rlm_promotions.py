@@ -239,9 +239,16 @@ class PromotionsOrgApi(BaseSalesforceTask):
         have = self._mappings(lib["ApiName"], str(int(float(versions[0]["VersionNumber"]))))
         return all(name in have for name in REQUIRED_MAPPINGS)
 
+    def _pick_library(self, libs: List[Dict]) -> List[Dict]:
+        """The one selection rule for both tasks: complete libraries first, then ApiName GlobalPromotionsManagement.
+
+        Returns every library left after both preferences, so the caller can count them (one is a pick)."""
+        libs = [l for l in libs if self._is_complete(l)] or libs
+        return [l for l in libs if l["ApiName"] == LIBRARY_NAME] or libs
+
 
 class ManagePromotions(PromotionsOrgApi):
-    """Apply, revert or report one promotion from a definition file (manual; in no flow)."""
+    """Apply, revert or report one promotion from a definition file (manual; in no default build flow; step 5 of the on-demand prepare_promotions flow)."""
 
     task_options = {
         "operation": {"description": "apply (default), revert or status.", "required": False},
@@ -284,9 +291,7 @@ class ManagePromotions(PromotionsOrgApi):
         wanted = defn.get("ruleLibraryName")
         libs = [l for l in libs if not wanted or l["Name"] == wanted]
         if not wanted and len(libs) > 1:
-            # same rule as create_promotions_rule_library: a complete library first, then the one it creates
-            libs = [l for l in libs if self._is_complete(l)] or libs
-            libs = [l for l in libs if l["Name"] == LIBRARY_NAME] or libs
+            libs = self._pick_library(libs)
         if len(libs) != 1:
             raise CommandException(
                 f"Expected exactly one promotions rule library (UsageType GlobalPromotionsForRLM"
@@ -514,8 +519,15 @@ class CreatePromotionsRuleLibrary(PromotionsOrgApi):
                            f"WHERE UsageType = '{LIBRARY_USAGE_TYPE}' ORDER BY CreatedDate")
         complete = [l for l in libs if self._is_complete(l)]
         if complete:
+            picked = self._pick_library(complete)
+            if len(picked) != 1:
+                raise CommandException(
+                    f"Expected exactly one promotions rule library (UsageType {LIBRARY_USAGE_TYPE}), found "
+                    f"{len(picked)} complete ones ({', '.join(l['ApiName'] for l in picked)}) and none has ApiName "
+                    f"{LIBRARY_NAME}. manage_promotions could not tell which to use; name one with ruleLibraryName "
+                    "(matched against the library Name) and run manage_promotions on its own.")
             self.logger.info("Reusing promotions rule library %s (Active version with the required tag mappings); "
-                             "nothing changed", complete[0]["Name"])
+                             "nothing changed", picked[0]["Name"])
         else:
             ours = next((l for l in libs if l["ApiName"] == LIBRARY_NAME), None)
             if ours:

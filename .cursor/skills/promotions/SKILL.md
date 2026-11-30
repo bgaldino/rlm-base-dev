@@ -42,7 +42,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
    [-o manage_promotions__quote_id <id>]`.** Its last step is `manage_promotions`, so the flow applies the
    promotion once; use the standalone `cci task run manage_promotions --org <alias> -o definition <file>`
    only for later promotions or `-o operation revert`. The library step reuses a complete library, creates
-   one beside an incomplete one, and never edits or deletes a library or promotion. Rerun is safe; revert
+   one beside an incomplete one, and never edits an Active library, never deletes one, and never touches a promotion. Rerun is safe; revert
    leaves the library in place. Runbook: [post-spin-runbook.md](post-spin-runbook.md).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
@@ -84,7 +84,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
 | [matching-and-tie-rules.md](matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
 | [post-spin-runbook.md](post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
 
-Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no flow), the example
+Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 5 of the on-demand `prepare_promotions` flow), the example
 definition `scripts/promotions/promotion.example.json`, and `tests/test_promotions_task.py`.
 [Repo: tasks/rlm_promotions.py]
 
@@ -129,8 +129,8 @@ Example 3 — a line stays skipped.
 ## Validation Checks
 
 - `python tests/test_promotions_task.py` passes (offline).
-- `prepare_promotions` is called by no flow: `rg -n 'prepare_promotions' cumulusci.yml` shows only its own
-  definition.
+- No other flow runs it: `FlowWiringTests` in `tests/test_promotions_task.py` fails if any flow has a
+  `flow: prepare_promotions` step or a promotions task step outside `prepare_promotions`.
 - Every `[Open:` item is listed by `rg -n '\[Open:' .cursor/skills/promotions`.
 - After a live run: the verify query returns a row for the new promotion, and a second run creates no
   second promotion.

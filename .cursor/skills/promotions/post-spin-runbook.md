@@ -32,8 +32,9 @@ count `RuleLibrary` and `Promotion` rows; control: the source org's counts]
 ## Org prerequisites
 
 The task checks that `Promotion` and `RuleLibrary` are describable (and `QuoteLineItemRecommendation` when a
-quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForRLM'` exists (the library named
-`GlobalPromotionsManagement` when several do). The task creates no licence, setting or library;
+quote is given), and that a rule library with `UsageType = 'GlobalPromotionsForRLM'` exists. When several do,
+it takes a complete one first, then the one with ApiName `GlobalPromotionsManagement`, or the definition's
+`ruleLibraryName`, which is matched against the library Name. The task creates no licence, setting or library;
 the `prepare_promotions` flow does that first (next section).
 
 Measured on one PARTIAL fresh build: the ent-sb0 build shape through the build harness, stopped at
@@ -81,7 +82,9 @@ On demand only; no other flow, default flag or build-harness step calls it. Five
    creates `GlobalPromotionsManagement` beside any incomplete one. It finishes a Draft it left behind, and
    fails on an incomplete Active library with that name or one without a version (it never edits or deletes
    an Active library). It fails loudly and verifies by query that a complete library exists afterwards.
-   `manage_promotions` picks a complete library, then the one named `GlobalPromotionsManagement`.
+   Both tasks share one rule: a complete library first, then ApiName `GlobalPromotionsManagement`. With
+   several complete libraries and none so named, this step fails (as `manage_promotions` would) instead of
+   guessing; name one with `ruleLibraryName` and run `manage_promotions` on its own.
 5. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
    `cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
    [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here;
