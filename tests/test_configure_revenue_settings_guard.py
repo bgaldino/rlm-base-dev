@@ -74,8 +74,9 @@ def main():
     check("the base context itself passes", _passes(_runner([BASE_CONTEXT], {})))
     check("a chained extension passes", _passes(_runner(["A"], {"A": "B", "B": BASE_CONTEXT})))
     msg = _refused(_runner(["RLM_ProductDiscoveryContext"],
-                           {"RLM_ProductDiscoveryContext": "ProductDiscoveryContext__stdctx"}))
-    check("another context is refused", msg is not None)
+                           {"RLM_ProductDiscoveryContext": "ProductDiscoveryContext__stdctx",
+                            "ProductDiscoveryContext__stdctx": None}))
+    check("another context is refused as not an extension", bool(msg) and "not an extension" in msg, str(msg))
     check("the refusal names the rule and the context",
           bool(msg) and BASE_CONTEXT in msg and "RLM_ProductDiscoveryContext" in msg, str(msg))
     msg = _refused(_runner([], {}))
@@ -84,6 +85,9 @@ def main():
     msg = _refused(_runner(["A"], {"A": "B", "B": "A"}))
     check("an inheritance cycle terminates and says it could not resolve the chain",
           bool(msg) and "could not resolve" in msg and "not an extension" not in msg, str(msg))
+    msg = _refused(_runner(["A"], {"A": "Gone"}))
+    check("a parent with no context definition row says it was not found, not that it is not an extension",
+          bool(msg) and "'Gone'" in msg and "was not found" in msg and "not an extension" not in msg, str(msg))
     chain = {f"C{i}": f"C{i + 1}" for i in range(6)}
     chain["C6"] = BASE_CONTEXT
     msg = _refused(_runner(["C0"], chain))

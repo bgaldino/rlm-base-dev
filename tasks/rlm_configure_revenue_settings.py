@@ -68,7 +68,13 @@ def check_pricing_procedure_context(query, label):
                 "SELECT InheritedFrom FROM ContextDefinition "
                 f"WHERE DeveloperName = {soql_quote(current)}"
             )
-            current = parents[0].get("InheritedFrom") if parents else None
+            if not parents:
+                raise TaskOptionsError(
+                    f"Pricing procedure '{label}': context definition '{current}' (from "
+                    f"'{ctx}') was not found, so its inheritance from {BASE_CONTEXT} "
+                    f"could not be checked.{shared} Revenue Settings was not changed."
+                )
+            current = parents[0].get("InheritedFrom")
         if current == BASE_CONTEXT:
             continue
         if current:
