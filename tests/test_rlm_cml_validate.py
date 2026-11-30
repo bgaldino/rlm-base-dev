@@ -27,15 +27,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tasks.rlm_cml import ValidateCML  # noqa: E402
 
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("rlm cml validate")
+check = harness.check
 
 
 class _Log:
@@ -241,8 +238,4 @@ for name, rx in (("EXTERN_RE", EXTERN_RE), ("FIELD_RE", FIELD_RE),
     check(f"{name} rejects 28 stacked annotations in under a second",
           elapsed < 1.0, f"{elapsed:.2f}s")
 
-print()
-if FAILURES:
-    print(f"{len(FAILURES)} FAILING CHECK(S): " + "; ".join(FAILURES))
-    sys.exit(1)
-print("All checks passed.")
+sys.exit(harness.finish())

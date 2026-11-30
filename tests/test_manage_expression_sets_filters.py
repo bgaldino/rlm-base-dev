@@ -25,15 +25,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("manage expression sets filters")
+check = harness.check
 
 
 class FakeResponse:
@@ -251,8 +248,4 @@ check("operation None is refused as unknown", err is not None and "Unknown opera
 _, err = run({"operation": "   "})
 check("blank operation is refused as unknown", err is not None and "Unknown operation" in str(err), repr(err))
 
-print()
-if FAILURES:
-    print(f"{len(FAILURES)} check(s) failed")
-    sys.exit(1)
-print("all checks passed")
+sys.exit(harness.finish())

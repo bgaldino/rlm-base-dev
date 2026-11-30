@@ -19,15 +19,12 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("qb usage report")
+check = harness.check
 
 
 spec = importlib.util.spec_from_file_location("qb_usage", REPO / "scripts/qb_usage.py")
@@ -114,7 +111,4 @@ check("and says no monthly bucket covers the day",
 before = bucket_lines(run_report(datetime.date(2026, 9, 30)))
 check("--as-of before the asset starts lists nothing", before == [], "\n".join(before))
 
-if FAILURES:
-    print(f"\n{len(FAILURES)} failure(s)")
-    sys.exit(1)
-print("\nall passed")
+sys.exit(harness.finish())

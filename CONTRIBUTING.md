@@ -172,7 +172,10 @@ python -m pytest tests/build_harness tests/txn_data_harness # harness suites —
 the harness suites are the pytest-collected ones. A new top-level suite imports the shared
 aggregator, `from _harness import Harness` (see `tests/_harness.py`), rather than writing its own:
 it reports a raising group, an aborted run, an empty run and a check after the summary as
-failures, which hand-rolled copies have each reported as passes. The build-harness suite needs
+failures, which hand-rolled copies have each reported as passes. This is enforced:
+`tests/test_harness.py` fails on any top-level suite that neither imports `_harness` nor hands
+itself to `pytest.main`, unless it is on `LEGACY_SUITES`, the shrinking list of suites that predate
+the rule. The build-harness suite needs
 `pip install -r scripts/build_harness/tui/requirements.txt`, and txn-data-harness
 additionally needs `requests` and `PyYAML`.
 

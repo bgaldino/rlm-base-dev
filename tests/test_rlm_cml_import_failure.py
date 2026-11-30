@@ -43,15 +43,12 @@ from tasks.rlm_cml import (  # noqa: E402
     describe_esc_import_failure,
 )
 
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("rlm cml import failure")
+check = harness.check
 
 
 print("A successful import reports nothing")
@@ -282,8 +279,4 @@ check("no raise", raised is None, repr(raised))
 check("deletes nothing", not rec.deleted, repr(rec.deleted))
 check("uploads nothing", not rec.uploaded, repr(rec.uploaded))
 
-print()
-if FAILURES:
-    print(f"{len(FAILURES)} FAILING CHECK(S): " + "; ".join(FAILURES))
-    sys.exit(1)
-print("All checks passed.")
+sys.exit(harness.finish())
