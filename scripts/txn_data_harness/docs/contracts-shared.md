@@ -95,7 +95,8 @@ of these is a real ordering hazard observed on a live R262 scratch org:
    `Order.BillToContactId` or `Order.Billing*` address fields for activation,
    BillingSchedule generation, invoice generation, or posting: those fields remained
    null while the invoice reached `Posted`.
-   On 264 a manually built direct-Place order needed billing fields and a bill-to contact
+   On 264 a direct-Place order without `AppUsageAssignment`, on an account with addresses
+   and a contact, activated with shipping only
    [Measured: 2026-11-30, 264, fresh default scratch build];
    see `contracts-sales-txn-order.md` → Activate Order.
 

@@ -206,11 +206,16 @@ The PATCH body, response (204 No Content), and fields are identical.
   preconditions on this R262 org; the direct-order path therefore mirrors the
   same shipping-only address write unless a future org/release proves otherwise.
   On 264 this harness path (which writes shipping only) still reached a Posted invoice
-  [Measured: 2026-11-25, 264, scratch org, Line Level], while a manually built
-  direct-Place order needed billing and shipping addresses and a bill-to contact to
-  activate [Measured: 2026-11-30, 264, fresh default scratch build];
-  which one it refused without wasn't isolated. [Open: why that order differed (its
-  account or its path); control: the harness direct order on the same account]
+  [Measured: 2026-11-25, 264, scratch org, Line Level]. A manually built direct-Place
+  order with no address fields, on an account with no addresses or contacts, was refused
+  ("Enter the billing address, shipping address, and bill to contact associated with the
+  account"); on an account with addresses and a contact the same Place activated with
+  shipping only,
+  shipping plus `BillToContactId`, or shipping plus billing. Those orders had no
+  `AppUsageAssignment` and activated as plain orders, so this does not test the RLM
+  activation gate or billing schedules
+  [Measured: 2026-11-30, 264, fresh default scratch build]. The harness's guard already
+  refuses an account with no shipping address.
 - **Effect:** identical to the quote-path activation — fires
   `AssetizationAsyncJob` (`AsyncOperationTracker.ReferenceEntityId =
   <orderId>` reaches `Status=Completed`), creates one `BillingSchedule`

@@ -479,7 +479,8 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   still null. Contract anchor:
   `contracts-sales-txn-quote.md` → *Activate Order* and
   `contracts-shared.md` → *Mandatory pre-activation ordering*.
-  On 264 a manually built direct-Place order needed billing fields and a bill-to contact
+  On 264 a direct-Place order without `AppUsageAssignment`, on an account with addresses
+  and a contact, activated with shipping only
   [Measured: 2026-11-30, 264, fresh default scratch build];
   see `contracts-sales-txn-order.md` → Activate Order.
 

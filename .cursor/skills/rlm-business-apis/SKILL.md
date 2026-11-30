@@ -185,13 +185,18 @@ A Place with `OrderAction` + `ServiceDate` + `BillingFrequency2` priced; `Billin
 drives billing schedules after activation. `BillingFrequency` on an `OrderItem` is rejected
 (`INVALID_FIELD`) and fails the whole Place. `OrderActionId` is optional: with an `OrderAction` in the graph,
 lines without it are linked automatically; with none in the graph, lines get none and the RLM
-AppUsageAssignment is refused ("OrderActionId is required for this Order"). This manually built direct-Place
-order needed billing and shipping addresses and a bill-to contact to activate; which one it refused
-without wasn't isolated. `OrderItem.SubscriptionTerm` counts in the selling model's unit
-(12 on a Term Annual model is 12 years). [Measured: 2026-11-30, 264, fresh default scratch build]
-The harness's own direct order, which writes shipping only, reached a Posted invoice on 264, so the
-difference is open (`scripts/txn_data_harness/docs/contracts-sales-txn-order.md`).
-[Measured: 2026-11-25, 264, scratch org, Line Level]
+AppUsageAssignment is refused ("OrderActionId is required for this Order"). `OrderItem.SubscriptionTerm`
+counts in the selling model's unit (12 on a Term Annual model is 12 years).
+[Measured: 2026-11-30, 264, fresh default scratch build]
+An order with no address fields, on an account with no addresses or contacts, was refused ("Enter the
+billing address, shipping address, and bill to contact associated with the account"); on an account that
+has addresses and a contact, the same Place activated with only a shipping address on the order. Those
+orders had no AppUsageAssignment and activated as plain orders, so this does not test the RLM activation
+gate or billing schedules. [Measured: 2026-11-30, 264, fresh default scratch build]
+The harness writes shipping only [Repo: scripts/txn_data_harness/lifecycle.py], and its direct order, with
+an AppUsageAssignment, reached a Posted invoice on 264
+(`scripts/txn_data_harness/docs/contracts-sales-txn-order.md`). [Measured: 2026-11-25, 264, scratch org,
+Line Level]
 
 ### Pricing APIs
 - `POST /connect/core-pricing/pricing` — Calculate prices for a transaction
