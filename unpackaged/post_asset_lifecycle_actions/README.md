@@ -47,9 +47,9 @@ Revenue Cloud has no renewal quantity on the asset: a renewal always proposes th
 
 - For each line whose quote action is Renew, that is still at its asset's current quantity (what the renewal proposed), and whose asset has a renewal quantity above 0 that differs from it, one Place Sales Transaction call per quote sets the line's quantity and the flag, with configuration Skip and pricing Force, so the changed lines are repriced.
 - Lines whose asset has no value keep the quantity the renewal gave them. Set the value on each bundle component that should change, not only on the root.
-- A line at any other quantity is left as it is: a rep changed it, a value was already applied, or the quote is a deep clone of a renewal quote (a clone comes back with the flag off and reprices, so without this its negotiated quantities would be reset).
+- A line at any other quantity is left as it is: a rep changed it, a value was already applied, or it is on a deep clone of a renewal quote whose quantities were changed. A line a rep set back to the asset's current quantity can't be told from an untouched one, so it does change.
 - The flag is set even when nothing differs, so the flow runs once per quote. Clearing it on a priced quote runs the flow again right after that save, but only lines still at their asset's current quantity change; edit the others on the quote. A quote with no Renew lines is left alone.
-- If Place Sales Transaction fails, that quote's result carries the error and the quote is left as it was; other quotes in the same batch are not affected.
+- If Place Sales Transaction returns an error or throws, the error goes into that quote's result rather than stopping the batch. A governor-limit error can't be caught and fails the whole batch. No failed call was measured.
 - The asset's value is not cleared when it is applied, since a second renewal quote for the same asset should get it too. It therefore applies again at the asset's next renewal: clear it once the renewal is done. The field's help text says the same.
 
 Verified live (264, ent-sb0 build, 2026-11-30): a component asset at quantity 100 with Renewal Quantity 50 renewed at 50, repriced from 4,500 to 2,250; the other lines, with no value, kept their quantities; the flag was set.

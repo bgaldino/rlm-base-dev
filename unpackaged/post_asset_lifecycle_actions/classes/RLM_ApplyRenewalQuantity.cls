@@ -8,8 +8,8 @@
  * call per quote patches the quote (the flag) and
  * each line's Quantity, with configuration Skip and pricing Force, so the changed lines are
  * repriced. Lines whose asset has no renewal quantity keep the quantity the renewal gave them, and
- * a line whose quantity was already changed (by a rep, or on a deep clone of a renewal quote, which
- * comes back with the flag off) is left as it is.
+ * a line whose quantity was already changed (by a rep, or an earlier apply carried onto a deep clone
+ * of the quote) is left as it is.
  *
  * The flag is set whenever the quote has Renew lines, even when nothing differs, so the
  * after-commit flow that calls this (RLM_Apply_Renewal_Quantity) runs once per quote. A quote
