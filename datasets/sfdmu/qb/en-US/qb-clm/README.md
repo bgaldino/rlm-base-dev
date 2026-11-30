@@ -13,9 +13,9 @@
 | 1 | ClauseCatgConfiguration | 1 | Upsert | DeveloperName | 2 |
 | 2 | ObjectStateDefinition | 1 | Upsert | Name | 2 |
 | 3 | ObjectStateActionDefinition | 1 | Upsert | Name | 10 |
-| 4 | ObjectStateValue | 1 | Upsert | Name;ObjectStateDefinition.Name | 24 |
-| 5 | ObjectStateTransition | 1 | Upsert | Name;ObjectStateDefinition.Name | 47 |
-| 6 | ObjectStateTransitionAction | 1 | Upsert | Name;ObjectStateDefinition.Name | 40 |
+| 4 | ObjectStateValue | 1 | Upsert | Name;ObjectStateDefinition.Name | 23 |
+| 5 | ObjectStateTransition | 1 | Upsert | Name;ObjectStateDefinition.Name | 44 |
+| 6 | ObjectStateTransitionAction | 1 | Upsert | Name;ObjectStateDefinition.Name | 38 |
 
 ## Required source CSVs
 
@@ -28,9 +28,9 @@
 ClauseCatgConfiguration.csv              # 2 records
 ObjectStateDefinition.csv                # 2 records
 ObjectStateActionDefinition.csv          # 10 records
-ObjectStateValue.csv                     # 24 records
-ObjectStateTransition.csv                # 47 records
-ObjectStateTransitionAction.csv          # 40 records
+ObjectStateValue.csv                     # 23 records
+ObjectStateTransition.csv                # 44 records
+ObjectStateTransitionAction.csv          # 38 records
 ```
 <!-- generate_plan_readme:end -->
 
@@ -44,4 +44,4 @@ ObjectStateTransitionAction.csv          # 40 records
 - **Existing rows are skipped** (`skipExistingRecords`) for `ObjectStateValue`, `ObjectStateTransition` and `ObjectStateTransitionAction`: the platform rejects an edit under an active Object State Definition. A change to a CSV row that already exists on an org is therefore not applied. To apply one, deactivate the definition (Setup, Object State Definitions), change or remove the row on the org, reload, and reactivate. No repo task does this; it is a manual step, and it is the platform's rule, not the plan's.
 - **State lookups** use the parent's full key (`FromState.$$Name$ObjectStateDefinition.Name`, value `Draft;Legal`). A bare state name made SFDMU invent placeholder parents, which loaded as blank rejected rows.
 - **`ReferenceRecordAccessType`** takes the picklist values `Read Only`, `DML` and `Modify Only` (the CSV had `ReadOnly` and a literal `null`).
-- **`legalS2` is not shipped.** A `ReferenceObject` action needs an OmniScript named `SalesforceContractsCustomAction`, and no qb build ships one, so the action cannot insert. Its `Negotiating_To_CustomLegalS2` transition action is omitted with it; the transition itself loads.
+- **`legalS2` and the `CustomLegalS2` state are not shipped.** `legalS2` was a `ReferenceObject` action, which needs an OmniScript named `SalesforceContractsCustomAction`; no qb build ships one, so the action cannot insert. It was the only way into `CustomLegalS2`, so the plan no longer ships that state, the three transitions into and out of it, or the two transition actions on its outgoing transitions (todo 455). Every object in this plan is an Upsert with no `deleteOldData`, so an org loaded before this change keeps those rows; removing them is the manual deactivate, delete and reactivate step above.
