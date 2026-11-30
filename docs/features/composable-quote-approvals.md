@@ -94,19 +94,19 @@ standard `Quote.Status`). The flow's decision `Which_Outcome` sends `Recalled` t
 which assigns no value. Cancel clears the field on purpose: a canceled submission leaves the
 quote with no approval status, and there is no `Canceled` value on the field.
 
-`RLM_AA_Set_Quote_Status` first checks its running user (decision `Caller_Check`). It ends without updating
-when `$User.UserType` is `PowerPartner`, `PowerCustomerSuccess`, `CustomerSuccess`, `CspLitePortal` or `Guest`
-(todo 560), so a portal user who can run flows cannot set a quote's approval status through it. The
-orchestration's background steps run as Automated Process, which the check lets through. After the change, a
-sales rep's submission still set `Pending`, and the flow started as a partner left the status unchanged
-[Measured: 2026-11-30, 264, TSO-shaped scratch build].
-
 It lives outside `RLM_Quote_Smart_Approval` on purpose. The Help docs offer two
 patterns: a recall path inside the approval flow for recall, and a record-triggered
 flow on Approval Submission for cancel
 (`docs/salesforce/264/help/articles/ind.sf_contracts_aa_configure.htm.md`). One
 record-triggered flow handles both, and leaves the orchestration, its active
 version and its Smart Approvals eligibility unchanged.
+
+`RLM_AA_Set_Quote_Status` first checks its running user (decision `Caller_Check`). It ends without updating
+when `$User.UserType` is `PowerPartner`, `PowerCustomerSuccess`, `CustomerSuccess`, `CspLitePortal` or `Guest`
+(todo 560), so a portal user who can run flows cannot set a quote's approval status through it. The
+orchestration's background steps run as Automated Process, which the check lets through. After the change, a
+sales rep's submission still set `Pending`, and the flow started as a partner left the status unchanged
+[Measured: 2026-11-30, 264, TSO-shaped scratch build].
 
 ## Exit Condition Pattern
 

@@ -186,8 +186,10 @@ Solution and saved it with its child lines priced.
 **A partner cannot set a quote's approval status** (todo 560). Before, `RLM_Partner_Community_User_Perm_Set` let a
 partner edit `Quote.RLM_Approval_Status__c` and call the API, and nothing stopped a partner from running the
 `RLM_AA_Set_Quote_Status` flow. As the partner, both a user-mode update and that flow (started from Apex) set the
-partner's own quote to Approved [Measured: 2026-11-30, 264, Apex run-as test, rolled back]. That would satisfy the
-Presented/Accepted approval guard without an approval. Three changes close it:
+partner's own quote to Approved [Measured: 2026-11-30, 264, Apex run-as test, rolled back]. That marks the quote
+Approved without an approval, which would satisfy any guard that reads the status (for example the
+Presented/Accepted validation rule pattern in the advanced-approvals skill, which the repo does not ship). Three
+changes close it:
 - The set has the field read-only, like the internal sales rep sets. The user-mode update is now refused ("fields
   being inaccessible ... RLM_Approval_Status__c").
 - The set has `ApiEnabled` off, so a partner cannot reach the API. Calling the flow over REST as a partner was
