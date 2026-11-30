@@ -608,9 +608,8 @@ def main():
     try:
         runtime, steps = resolve_flow()
     except Exception as exc:  # noqa: BLE001 — any failure here invalidates the audit
-        detail = str(exc) or "no message"
-        print(f"  [FAIL] flow resolution: {type(exc).__name__}: {detail}")
-        return 1
+        check("flow resolution", False, f"{type(exc).__name__}: {str(exc) or 'no message'}")
+        return harness.finish()
 
     declared = {"flows": set(runtime.project_config.flows or {}),
                 "tasks": set(runtime.project_config.tasks or {})}

@@ -147,8 +147,8 @@ def load():
     }
     missing = [k for k, v in d.items() if v is None]
     if missing:
-        print(f"FATAL: could not read CSVs for: {', '.join(missing)}")
-        sys.exit(2)
+        check("the plan CSVs it reads are present", False, f"could not read: {', '.join(missing)}")
+        sys.exit(harness.finish())
     return d
 
 
