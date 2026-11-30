@@ -863,6 +863,8 @@ CHECKS = [
         # gap survived — so the suite now asserts import coverage too, and the sweep behind that rule
         # found this to be the only instance.
         triggers=["tasks/rlm_expression_set_connect.py", "tasks/rlm_cml.py",
+                  # tests/test_expression_set_schema.py imports the shared check() aggregator.
+                  "tests/_harness.py",
                   # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
                   "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
                   "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
@@ -968,6 +970,8 @@ CHECKS = [
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
         triggers=["tasks/", "cumulusci.yml", "scripts/ai/skill_manifest.py",
+                  # the shared check() aggregator, for the suites here that import it
+                  "tests/_harness.py",
                   ".claude/skill-manifest.yml",
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   # test_prepare_constraints_validation.py asserts the shipped model set under here.
@@ -1119,8 +1123,8 @@ CHECKS = [
     ),
     dict(
         # pytest-style suites (module-level test_ functions), invoked through pytest. The two
-        # without a check() aggregator end with a `__main__` that hands the file to
-        # pytest.main, so a direct `python tests/<name>.py` runs them as well. test_billing_portal_config asserts prepare_billing_portal's step gating
+        # that had no `__main__` (billing_portal_config, create_invoice_schedulers) now end with
+        # one that hands the file to pytest.main, so a direct `python tests/<name>.py` runs them. test_billing_portal_config asserts prepare_billing_portal's step gating
         # (billing + billing_portal on all steps; billing_portal_deploy only on the bundle
         # steps); test_generate_cci_reference pins _scan_when_clauses' exact-flag matching, so
         # cumulusci.yml and generate_cci_reference.py are its triggers. test_create_invoice_schedulers

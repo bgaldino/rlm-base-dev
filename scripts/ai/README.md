@@ -535,10 +535,10 @@ exclusion is a written decision rather than an oversight. A directory claim cove
 `.py` files beneath it, since the checks that claim directories invoke pytest: a shell suite
 added under `tests/build_harness/` stays unlisted until someone runs it or records why not.
 
-Three suites directly under `tests/` are pytest-style (`test_docgen_helpers.py`,
-`test_billing_portal_config.py`, `test_create_invoice_schedulers.py`); the two harness
-directories hold roughly 30 more. Run as `python tests/<name>.py`, they used to exit **0 having run
-nothing**, because nothing at module level calls their tests. Each now ends with a `__main__` that
+Three pytest-style suites directly under `tests/` had no `__main__` (`test_docgen_helpers.py`,
+`test_billing_portal_config.py`, `test_create_invoice_schedulers.py`). Run as
+`python tests/<name>.py`, they used to exit **0 having run nothing**, because nothing at module
+level calls their tests. Each now ends with a `__main__` that
 hands the file to `pytest.main`, so a direct run runs them (and fails with `ImportError` where
 pytest is missing). The gate still invokes them through pytest.
 

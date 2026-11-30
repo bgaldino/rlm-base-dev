@@ -18,13 +18,15 @@ Usage, in a suite whose `test_*` functions are its check groups:
     if __name__ == "__main__":
         sys.exit(harness.run_groups(globals()))
 
-A suite that calls its groups itself uses `harness.finish()` as its last statement instead.
+A suite that calls its groups itself ends with `sys.exit(harness.finish())` instead. (If it calls
+`finish()` without passing the status on, a failed run still exits 1: the exit hook enforces it.)
 
 What it guarantees. Each of these is a failure an earlier hand-rolled copy reported as a pass:
 - A group that raises, including `SystemExit(0)`, is recorded as a failed check and the run goes
   on to the other groups, so a raise neither stops the accounting nor reads as success.
-- A run that never reaches `finish()` (an exception outside the groups, a stray `sys.exit` or
-  `os._exit` skipped) is reported as ABORTED by an exit hook, and the process exits 1.
+- A run that never reaches `finish()` (an exception outside the groups, a stray `sys.exit`) is
+  reported as ABORTED by an exit hook, and the process exits 1. `os._exit` skips every exit hook,
+  so nothing here can catch it; don't call it from a suite.
 - A run with zero checks fails: an empty run proves nothing.
 - `expected=N` makes the count exact, in both directions. It is opt-in, because only a suite that
   keeps the number current can use it. A loop whose data goes empty drops checks without failing
@@ -50,6 +52,7 @@ class Harness:
         self.expected = expected
         self.results: List[Tuple[str, bool]] = []
         self.finished_at: Optional[int] = None
+        self.status: Optional[int] = None
         self._hooked = False
 
     def _hook(self) -> None:
@@ -97,6 +100,7 @@ class Harness:
         miscounted = self.expected is not None and total != self.expected
         status = 1 if (total == 0 or failures or miscounted) else 0
         self.finished_at = total
+        self.status = status
         try:
             passed = total - len(failures)
             if total == 0:
@@ -117,6 +121,13 @@ class Harness:
 
     def _at_exit(self) -> None:
         if self.finished_at is not None and len(self.results) == self.finished_at:
+            if self.status:
+                # A failed run whose status was not passed to sys.exit: enforce it.
+                try:
+                    sys.stdout.flush()
+                    sys.stderr.flush()
+                finally:
+                    os._exit(1)
             return
         try:
             if self.finished_at is None:
