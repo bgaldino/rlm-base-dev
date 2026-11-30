@@ -275,7 +275,7 @@ class ManagePromotions(PromotionsOrgApi):
     }
 
     # --- Resolution -------------------------------------------------------------------------------
-    def _preflight(self, quote_id: Optional[str]):
+    def _preflight(self, quote_id: Optional[str], operation: str = "apply"):
         """Report which objects the feature needs; refuse when the creation prerequisites are absent."""
         needed = ["Promotion", "RuleLibrary"] + (["QuoteLineItemRecommendation"] if quote_id else [])
         absent = [n for n in needed if not self._sobject_exists(n)]
@@ -286,14 +286,13 @@ class ManagePromotions(PromotionsOrgApi):
                 f"Not available on this org: {', '.join(absent)}. This task creates no licence or setting; "
                 "see the promotions skill, Org prerequisites."
             )
-        if quote_id:
-            self._check_quote(quote_id)
+        if quote_id and operation != "status":  # status only reads; apply and revert refresh the quote
+            self._check_quote(quote_id, operation)
 
-    def _check_quote(self, quote_id: str):
+    def _check_quote(self, quote_id: str, operation: str):
         """Refuse before any write when the quote has Revenue recommendations switched off (a per-quote gate)."""
-        resp = self._api("GET", "/sobjects/Quote/describe")
-        fields = (resp.json() or {}).get("fields", []) if resp.status_code == 200 else []
-        if not any(f.get("name") == "IsRevenueRecommendationEnabled" for f in fields):
+        body = self._check(self._api("GET", "/sobjects/Quote/describe"), "Describe Quote") or {}
+        if not any(f.get("name") == "IsRevenueRecommendationEnabled" for f in body.get("fields", [])):
             self.logger.info("  Quote.IsRevenueRecommendationEnabled: not on this org; per-quote check skipped")
             return
         rows = self._query(f"SELECT Id, IsRevenueRecommendationEnabled FROM Quote WHERE Id = {soql_quote(quote_id)}")
@@ -302,8 +301,9 @@ class ManagePromotions(PromotionsOrgApi):
         if not rows[0].get("IsRevenueRecommendationEnabled"):
             raise CommandException(
                 f"Quote {quote_id} has Revenue recommendations switched off (Quote.IsRevenueRecommendationEnabled "
-                "is false), so the refresh would fail after the promotion was created. Switch it on for this quote, "
-                "or pass another quote.")
+                "is false), so the refresh would fail after the promotion was changed. Switch it on for this quote, "
+                "or pass another quote" + (", or revert without -o quote_id (no refresh)." if operation == "revert"
+                                           else "."))
 
     def _resolve(self, defn: Dict):
         libs = self._query("SELECT Id, ApiName, Name FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'")
@@ -384,7 +384,7 @@ class ManagePromotions(PromotionsOrgApi):
 
         self.logger.info("Promotions %s on %s (definition %s)%s", operation, self.org_config.username, path,
                          " [dry run]" if dry_run else "")
-        self._preflight(quote_id)
+        self._preflight(quote_id, operation)
         promo = self._promotion(defn["name"])
 
         if operation == "status":

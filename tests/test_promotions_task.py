@@ -436,13 +436,32 @@ class FlowTests(unittest.TestCase):
         self.assertFalse(self.writes(t))
 
     def test_quote_with_recommendations_off_is_refused_before_any_write(self):
-        for extra in ({}, {"dry_run": "true"}, {"operation": "revert"}, {"operation": "status"}):
+        for extra in ({}, {"dry_run": "true"}, {"operation": "revert"}, {"operation": "revert", "dry_run": "true"}):
             promos = []
             t = self.task(promos, quote_flag=False, **dict({"operation": "apply", "quote_id": "q1"}, **extra))
             with self.assertRaisesRegex(Exception, "Revenue recommendations switched off"):
                 t._run_task()
             self.assertFalse(self.writes(t), extra)
             self.assertEqual(promos, [])
+
+    def test_revert_refusal_offers_revert_without_quote(self):
+        t = self.task([], quote_flag=False, operation="revert", quote_id="q1")
+        with self.assertRaisesRegex(Exception, "revert without -o quote_id"):
+            t._run_task()
+
+    def test_status_reads_a_quote_with_recommendations_off(self):
+        t = self.task([], quote_flag=False, operation="status", quote_id="q1")
+        t._run_task()
+        self.assertFalse(self.writes(t))
+        self.assertFalse(any("FROM Quote WHERE" in str(c) for c in t.calls))
+
+    def test_quote_describe_error_is_not_a_missing_field(self):
+        t = self.task([], quote_flag=True, operation="apply", quote_id="q1")
+        real = t._api
+        t._api = lambda m, p, **kw: resp({}, 500) if p.endswith("/Quote/describe") else real(m, p, **kw)
+        with self.assertRaisesRegex(Exception, "Describe Quote failed"):
+            t._run_task()
+        self.assertFalse(self.writes(t))
 
     def test_quote_with_recommendations_on_proceeds(self):
         promos = []

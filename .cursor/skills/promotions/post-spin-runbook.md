@@ -64,12 +64,14 @@ On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not 
 `refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264, scratch org]
 The Revenue Insights org preference (UI-only) is the likely cause. [inferred] Revenue Insights can be
 turned on only in an org with Data Cloud, which a build cannot provision, so no build can include it and
-the `quote_id` path is always a post-build step on such an org [Owner, 2026-11-30]. On an org that has it on, the
-object is describable and the refresh is supported, but each quote has a second gate,
+the `quote_id` path is always a post-build step on such an org [Owner, 2026-11-30]. On an org that has it
+on, the object is describable and the refresh is supported, but each quote has a second gate,
 `Quote.IsRevenueRecommendationEnabled` (updateable boolean): when false, the refresh answers `isSuccess`
 true with `refreshStatus` FAILURE and "Revenue recommendations aren't enabled for this quote".
 [Measured: 2026-11-30, 264, an org with Revenue Insights on]
-The task checks the field before any write, skips the check on an org without it, and never sets it.
+Apply and revert with `quote_id` check the field before any write and refuse when it is false (revert can
+run without `quote_id` instead, with no refresh); status only reads. The check is skipped on an org
+without the field, and the task never sets it. [Repo: tasks/rlm_promotions.py]
 [Open: on a freshly built org with Data Cloud, confirm turning Revenue Insights on afterwards makes the
 object describable; control: the same probes before and after enabling it]
 
@@ -100,8 +102,9 @@ On demand only; no other flow, default flag or build-harness step calls it. Five
 Why Python and REST, not an Apex script like the DRO and Configurator libraries: the core service that
 creates the promotions library and its mappings in one call is reachable only from Setup home, and its
 Connect routes (`/global-promotions-management/rule-library` and
-`/global-promotions-management/context-definition`) answer 404 to POST. [Measured: 2026-11-30, 264, scratch org] That they are UI-tier-only is [inferred]. The
-generic routes work, so the task calls them: POST `/connect/context-definitions`, POST `/sobjects/RuleLibrary`
+`/global-promotions-management/context-definition`) answer 404 to POST. [Measured: 2026-11-30, 264,
+scratch org] That they are UI-tier-only is [inferred]. The generic routes work, so the task calls them:
+POST `/connect/context-definitions`, POST `/sobjects/RuleLibrary`
 (a Draft version is created), POST `/connect/context-rules/context-tag-mappings/rule-library-api-name/<api>/
 version-number/<n>`, then PATCH the `RuleLibraryVersion` to Active. A Python task also reuses the
 describe, query and verify helpers of `manage_promotions`, and the existing DRO scripts only `System.debug`
@@ -133,8 +136,8 @@ the rerun reused the promotion and verified again, and revert deactivated it, re
 was Applied again. The first apply on a quote with the flag false created and activated the promotion
 and then failed at the refresh; verify fails correctly when the line's selling model differs from the
 definition's or the incumbent offers the larger discount (the largest discount wins).
-[Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py] [Open: the same chain on a freshly built org
-with Data Cloud after Revenue Insights is turned on]
+[Measured: 2026-11-30, 264, an org with Revenue Insights on] [Repo: tasks/rlm_promotions.py]
+[Open: the same chain on a freshly built org with Data Cloud after Revenue Insights is turned on]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.

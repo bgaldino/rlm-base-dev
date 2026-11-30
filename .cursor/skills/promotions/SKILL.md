@@ -44,8 +44,9 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
    only for later promotions or `-o operation revert`. The library step reuses a complete library, creates
    `GlobalPromotionsManagement` when none is complete (finishing a Draft it left), and never edits an Active
    library, never deletes one, and never touches a promotion; the cases that stop it (several complete
-   libraries, none named `GlobalPromotionsManagement`; an incomplete Active `GlobalPromotionsManagement`, or one with no version) are
-   in runbook step 4. Rerun is safe; revert leaves the library in place. Runbook: [post-spin-runbook.md](post-spin-runbook.md).
+   libraries, none named `GlobalPromotionsManagement`; an incomplete Active `GlobalPromotionsManagement`,
+   or one with no version) are in runbook step 4. Rerun is safe; revert leaves the library in place.
+   Runbook: [post-spin-runbook.md](post-spin-runbook.md).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
    rows show the result.
@@ -55,8 +56,8 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
 ## DO NOT
 
 - **DO NOT** add promotion setup to `prepare_rlm_org`, any other flow, a default-on feature flag, a dataset,
-  an SFDMU plan or a build-harness step. `prepare_promotions` and its settings bundle stay on demand. The prerequisites are absent on a fresh build and the data is
-  not known to survive a spin.
+  an SFDMU plan or a build-harness step. `prepare_promotions` and its settings bundle stay on demand. The
+  prerequisites are absent on a fresh build and the data is not known to survive a spin.
 - **DO NOT** insert `Promotion` rows with SFDMU or the sObject API and expect a match; the rule is never
   compiled. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 - **DO NOT** use the promotion clone endpoint to copy a working promotion; it does not recompile the
@@ -86,8 +87,9 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
 | [matching-and-tie-rules.md](matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
 | [post-spin-runbook.md](post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
 
-Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 5 of the on-demand `prepare_promotions` flow), the example
-definition `scripts/promotions/promotion.example.json`, and `tests/test_promotions_task.py`.
+Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 5
+of the on-demand `prepare_promotions` flow), the example definition
+`scripts/promotions/promotion.example.json`, and `tests/test_promotions_task.py`.
 [Repo: tasks/rlm_promotions.py]
 
 ## Mechanism in one paragraph
@@ -112,13 +114,16 @@ Example 1 — apply a promotion to one quote line and prove it.
    Run live without a quote: create, activate, rerun, revert and a second revert behave as described.
    With `quote_id` on an org that has Revenue Insights on, apply, rerun and revert were run live: apply
    printed "Applied: line ... resulting in a $1500.0 discount", the rerun reused the promotion and still
-   verified, and revert deactivated it and the incumbent was Applied again. [Measured: 2026-11-30, 264, an org with Revenue Insights on]
+   verified, and revert deactivated it and the incumbent was Applied again.
+   [Measured: 2026-11-30, 264, an org with Revenue Insights on]
    There are two gates. The org gate: on a scratch org without it `QuoteLineItemRecommendation` was not
    describable and `refreshQuoteRecommendations` answered "Unsupported action type"
    [Measured: 2026-11-30, 264, scratch org]; the UI-only Revenue Insights preference as its cause is
    [inferred]. The per-quote gate: `Quote.IsRevenueRecommendationEnabled` false makes the refresh answer
    `isSuccess` true with `refreshStatus` FAILURE ("Revenue recommendations aren't enabled for this quote")
-   [Measured: 2026-11-30, 264, an org with Revenue Insights on]; the task refuses such a quote before any write and never sets the field itself.
+   [Measured: 2026-11-30, 264, an org with Revenue Insights on]; apply and revert refuse such a quote
+   before any write (revert can run without `quote_id`), status still reads it, and the task never sets
+   the field.
    Matching: the line's selling model must equal the definition's, and the largest discount wins; a
    smaller discount or another selling model leaves the incumbent Applied and verify fails.
    [Measured: 2026-11-30, 264, an org with Revenue Insights on]
