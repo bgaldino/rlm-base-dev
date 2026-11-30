@@ -159,10 +159,12 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
   and a Standard User persona opened one. A persona's PDF is the template frame only, with
   Success status, when the org has not cached the invoice data mappers' definitions (for example,
   no admin has generated an invoice document yet, or the data mapper record was edited): the
-  shipped sets cannot read `OmniDataTransform`, which generation appears to need `[inferred]`.
+  shipped sets cannot read `OmniDataTransform` [Measured: 2026-11-30, run-as probe], which
+  generation appears to need `[inferred]`.
   Measured on demand; batch PDFs `[inferred: batch not re-run]`. Assign
-  Omnistudio User (`OmniStudioExecution`) with the OmniStudio license next to the group; it needs
-  that license, so it is not in the build's set (todo 556) [Measured: 2026-11-30, 264 scratch org,
+  Omnistudio User (`OmniStudioExecution`) with the OmniStudio license next to the group; a Read
+  grant on the objects alone did not open them, and the set needs that license, so it is not in
+  the build's set (todo 556) [Measured: 2026-11-30, 264 scratch org,
   Login As persona, UI button].
   On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
   persona, UI buttons]. Bisection table and sets:
