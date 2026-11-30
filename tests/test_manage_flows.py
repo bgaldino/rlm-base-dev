@@ -22,15 +22,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("manage flows")
+check = harness.check
 
 
 class FakeResponse:
@@ -393,8 +390,4 @@ for opt in ("status", "process_type"):
 _, err = run([], {"operation": "list", "status": []})
 check("an empty-list status is refused too", err is not None and "single value" in str(err), repr(err))
 
-print()
-if FAILURES:
-    print(f"{len(FAILURES)} check(s) failed")
-    sys.exit(1)
-print("all checks passed")
+sys.exit(harness.finish())

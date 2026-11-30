@@ -21,15 +21,12 @@ sys.path.insert(0, str(REPO))
 from scripts.soql_literal import is_record_id, soql_quote, soql_text  # noqa: E402
 from tasks.soql_utils import soql_quote as task_soql_quote  # noqa: E402
 
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("script soql literal")
+check = harness.check
 
 
 def load(name, relpath):
@@ -122,7 +119,4 @@ check("an --asset with a trailing newline is refused", refused("--asset", ID18 +
 check("an --order with a trailing newline is refused", refused("--asset", ID18, "--order", "801e600000BopYr\n"))
 check("an --asset with a quote is refused", refused("--asset", "02ie6000003'WQn"))
 
-if FAILURES:
-    print(f"\n{len(FAILURES)} failure(s)")
-    sys.exit(1)
-print("\nPASS test_script_soql_literal")
+sys.exit(harness.finish())

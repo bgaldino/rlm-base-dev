@@ -40,13 +40,12 @@ TAX_FIELDS = {
 NS = "{http://soap.sforce.com/2006/04/metadata}"
 CTX = SimpleNamespace(logger=SimpleNamespace(info=lambda *_: None))
 
-failures = []
 
 
-def check(label, condition, detail=""):
-    print(f"  {'PASS' if condition else 'FAIL'}  {label}{'' if condition else ' — ' + str(detail)}")
-    if not condition:
-        failures.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("deploy with fragments")
+check = harness.check
 
 
 def raises(fn):
@@ -321,8 +320,4 @@ check("prepare_core, then prepare_tax, then prepare_prm",
 prm = [s for s in flows["prepare_prm"]["steps"].values() if s.get("task") == "deploy_post_prm"]
 check("prepare_prm deploys post_prm in one step", len(prm) == 1, prm)
 
-print()
-if failures:
-    print(f"{len(failures)} failed: {', '.join(failures)}")
-    sys.exit(1)
-print("All checks passed.")
+sys.exit(harness.finish())

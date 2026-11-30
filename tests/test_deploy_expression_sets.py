@@ -32,13 +32,12 @@ _spec = importlib.util.spec_from_file_location(
 mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 
-failures = []
 
 
-def check(label, condition, detail=""):
-    print(f"  {'PASS' if condition else 'FAIL'}  {label}{'' if condition else ' — ' + str(detail)}")
-    if not condition:
-        failures.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("deploy expression sets")
+check = harness.check
 
 
 SOURCE_DIR = REPO / "force-app" / "main" / "default" / "expressionSetDefinition"
@@ -509,8 +508,4 @@ finally:
 check("the option is declared on the task",
       "version_check" in mod.DeployExpressionSets.task_options)
 
-print()
-if failures:
-    print(f"{len(failures)} check(s) FAILED")
-    sys.exit(1)
-print("all checks passed")
+sys.exit(harness.finish())

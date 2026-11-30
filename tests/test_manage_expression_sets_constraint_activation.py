@@ -22,15 +22,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("manage expression sets constraint activation")
+check = harness.check
 
 
 class FakeResponse:
@@ -189,8 +186,4 @@ fake, result = run(None, "Active")
 check("raises with the skip text", isinstance(result, Exception) and "not found by ApiName" in str(result),
       repr(result))
 
-print()
-if FAILURES:
-    print(f"{len(FAILURES)} check(s) failed")
-    sys.exit(1)
-print("all checks passed")
+sys.exit(harness.finish())

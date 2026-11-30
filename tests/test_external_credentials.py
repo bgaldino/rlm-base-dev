@@ -40,13 +40,12 @@ NS = "{http://soap.sforce.com/2006/04/metadata}"
 CTX = SimpleNamespace(logger=SimpleNamespace(info=lambda *_: None))
 FAKE = "000000000000"  # obviously fake; never a real account
 
-failures = []
 
 
-def check(label, condition, detail=""):
-    print(f"  {'PASS' if condition else 'FAIL'}  {label}{'' if condition else ' — ' + str(detail)}")
-    if not condition:
-        failures.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("external credentials")
+check = harness.check
 
 
 def raises(fn):
@@ -358,8 +357,4 @@ check("the dev container forwards it from the editor's environment",
       DEVCONTAINER.get("remoteEnv", {}).get("RLM_AWS_ACCOUNT_ID") == "${localEnv:RLM_AWS_ACCOUNT_ID}",
       DEVCONTAINER.get("remoteEnv"))
 
-print()
-if failures:
-    print(f"{len(failures)} failed: {', '.join(failures)}")
-    sys.exit(1)
-print("All checks passed.")
+sys.exit(harness.finish())
