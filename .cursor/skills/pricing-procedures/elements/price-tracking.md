@@ -116,6 +116,18 @@ None. Discover live:
 - `ind.pricing_set_price_history_tracking.htm`: enablement only; enable min and/or max, duration up to 30 days (default 7); changing it resets the daily jobs and can distort history and prices [Help].
 - `ind.pricing_price_tracking_actions.htm`: defines Get, Save, Save & Get only; reflected above.
 
+## Measured
+- Enabling: deploy an `IndustriesPricing` settings file (type `IndustriesPricingSettings`, mdapi
+  `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. Before it,
+  `ProductPriceRange` and `ProductPriceHistoryLog` do not exist; after it both do. [Measured: 2026-11-30, 264, fresh scratch build]
+- Step shape that saved and ran: `MinimumPrice` after List Price, inputs `ProductId`, `PricebookId`,
+  `ProductSellingModelId`, `CurrencyIsoCode`, the Product Price Range Entries V2 table; Save adds
+  `TrackedPrice` and `TransactionDate`. An output bound to a name that is not a context tag is refused
+  on save ("Select either a context tag or constant"). [Measured: 2026-11-30, 264, fresh scratch build]
+- Get, run twice: 0 range rows and 0 history rows. Save and Get, run twice: 1 range row and 2 history
+  rows (one per run, tracked price 450, written asynchronously). Core holds, Help ("every run
+  writes") does not; the larger-same-day-overwrite claim was not exercised (one price only). [Measured: 2026-11-30, 264, fresh scratch build]
+
 ## Open questions
 - Whether a second same-day insert for the same range hits a uniqueness check: not found in the entity definition (the purge behavior itself is settled, see Rules).
 - Relation to Price History settings: confirm in a live Builder.

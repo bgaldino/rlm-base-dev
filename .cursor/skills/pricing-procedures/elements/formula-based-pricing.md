@@ -124,4 +124,11 @@ QuoteLineItem field on an INPUTOUTPUT context attribute, the value persists to t
 context tag before a procedure can reference it ([`../../context-service/SKILL.md`](../../context-service/SKILL.md)).
 
 ## Open questions
-- `IsRealTime` and `writeBackData` semantics on this element: no handler found in core (searched `writeBackData`); they look inert as shipped. Confirm live only if you need non-default values.
+- `IsRealTime` and `writeBackData` semantics: no handler found in core (searched `writeBackData`).
+  Measured on copies of the default procedure (cost-margin formula, one quote line):
+  - `IsRealTime` `true` on all three formula steps: Completed, same list, net, cost and margin as the
+    default. It is inert here. [Measured: 2026-11-30, 264, fresh scratch build]
+  - An extra `writeBackData` literal saved through Connect, then failed every run with
+    `SF-Pricing-00021` ("couldn't process your JSON structure for the element FormulaBasedPricing"),
+    so it is not inert: an unknown parameter is accepted on save and breaks execution. Do not add it.
+    [Measured: 2026-11-30, 264, fresh scratch build]

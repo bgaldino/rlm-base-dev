@@ -49,6 +49,9 @@ Creating an entry from the cost book record pre-fills the book; from the Cost Bo
 ## How pricing uses it
 
 - Not read by default tables; requires a decision table on `CostBookEntry` (shipped `RLM_CostBookEntries`, mapped to `NGPDefaultRecipe` as a recipe table mapping). [Repo: ../pricing-wiring/SKILL.md]
+- The default procedure's cost step populated `ItemUnitCost__std` from the entry, and cost and margin
+  followed; Help's "cannot be referenced in pricing procedures" does not hold for the shipped wiring.
+  A product with no entry priced Completed, with blank cost and margin and no error. [Measured: 2026-11-30, 264, fresh scratch build]
 - The List Price step outputs the cost to a cost variable (`ItemUnitCost__std` in the shipped default procedure), not to `ListPrice`. [Repo]
 - The shipped Cost Book Entries table has only two inputs, `ProductId` and `CurrencyIsoCode` [Repo:
   unpackaged/pre/5_decisiontables/RLM_CostBookEntries.decisionTable-meta.xml; the cost step
