@@ -199,6 +199,14 @@ edits the flow [Repo: `docs/features/composable-quote-approvals.md`].
   for roll-up and percent as for Number: with a "greater than" condition, a roll-up or percent value lower than the approved one
   auto-approved and a larger value went to review; a picklist condition (not equal to a constant) went to
   review when the value changed and auto-approved when it did not [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
+- Whether an external (Partner Community) user can set a quote's approval status: no. The shipped partner permission
+  set grants `Quote.RLM_Approval_Status__c` read-only, and the status-setting flow ends without updating when its
+  caller is an external user type, so a partner's own update is refused and the flow leaves the status unchanged.
+  An internal rep's submission still sets Pending (the flow runs as Automated Process). The partner page's Submit for
+  Approval is the standard action and, for a partner quote at approval level 1, finds no applicable approval
+  process; the repo's `RLM_Submit_for_Approval` action is not on the partner page
+  [Measured: 2026-11-30, 264, TSO-shaped scratch build]
+  [Repo: `docs/features/composable-quote-approvals.md`, `unpackaged/post_prm/README.md`].
 - Whether `ApprovalDelegation` appears once delegation is turned on: it does
   ([approval-operations.md](approval-operations.md) → Delegation) [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
   A delegate can approve the delegator's items through `reviewApprovalWorkItem` while they stay

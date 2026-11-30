@@ -228,7 +228,7 @@ Read the one your decision needs:
   selling models and options, component selling models, `IsAssetizable`,
   `IsSoldOnlyWithOtherProds`, ramps and their lifecycle effects, and product images
   (`DisplayUrl`).
-- [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs.
+- [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs, or testing a partner user's bundle configure.
 - [`catalogs-and-loading.md`](catalogs-and-loading.md) — read when organizing catalogs and
   categories, coding them, using `Family`, or turning the model into a plan.
 - [`discovery-and-clone.md`](discovery-and-clone.md) — read when deciding how reps find products:
