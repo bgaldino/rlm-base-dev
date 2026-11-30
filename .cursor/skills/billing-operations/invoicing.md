@@ -149,8 +149,12 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
   minimal custom profile, presses **Generate Invoice Documents** and the batch process stays
   `New`; the same user moved to the Standard User profile completes.
   None of the user or object permissions Standard User has over Minimum Access fixed it, in a set
-  or on a minimal custom profile, and no permission was found to add; Standard User is the only non-admin profile
-  measured to work, so give a persona who runs batch generation the Standard User profile. An
+  or on a minimal custom profile, and no permission was found to add. Standard User is the only
+  non-admin profile measured to work, but it brings broad CRM permissions unrelated to invoicing
+  (Export Reports, Mass Email, Account and Contact create and edit, among others). So keep the
+  persona on its minimal profile: an admin runs batch generation (an admin's batch started at
+  once) and the persona uses on-demand generation. Move a persona to Standard User only if it
+  must run batch itself and that wider access is acceptable. An
   admin can set a stalled `DocGenerationBatchProcess` to `Canceled`; the run then reads Canceled.
   Batch files are created and owned by the org's admin user and shared to the invoice as Viewer,
   and a Standard User persona opened one. A persona's PDFs were the template frame only on a
