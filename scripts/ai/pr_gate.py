@@ -966,6 +966,7 @@ CHECKS = [
     dict(
         name="yaml_offline_suites",
         cmd=["python", "tests/test_decision_table_tasks.py",
+             "tests/test_cumulusci_when_guards.py",
              "tests/test_deactivate_changed_decision_tables.py",
              "tests/test_clm_clause_sets.py",
              "tests/test_fulfillment_scope_tolerance.py",
@@ -990,6 +991,7 @@ CHECKS = [
                   # test_prepare_constraints_validation.py asserts the shipped model set under here.
                   "datasets/constraints/qb/",
                   "tests/test_decision_table_tasks.py",
+                  "tests/test_cumulusci_when_guards.py",
                   "tests/test_deactivate_changed_decision_tables.py",
                   "tests/test_clm_clause_sets.py",
                   "unpackaged/pre/5_decisiontables/",
