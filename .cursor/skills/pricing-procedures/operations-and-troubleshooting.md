@@ -154,7 +154,7 @@ output resolution on the element.
 Map variables to context tags; a Write Back section stores the result in a tag. With resolution
 on a **List Price or Price Tracking** element, every product needs a matching Price Book
 decision-table row: no match is a configuration error that stops pricing that line (no zero
-default). [Help]
+default). [Help] Price Adjustment Matrix resolves over its own adjustment table instead. [Help]
 [Measured: 2026-11-30, 264, fresh scratch build] One probe on a missing product row: no error in the
 overall response (line-level messages not read). Both arms (resolution on and off) returned the
 same stale totals, so the probe cannot tell a stopped line (Help) from kept values (Core) [inferred].
@@ -171,8 +171,7 @@ priced it at quantity 1, then quantity was set to 3 without repricing. The Subto
 decoded; the first matches the default and the second equals the stored 450, so the no-match step
 probably wrote no Subtotal [inferred]. Saving resolution on without `ResolutionStrategy` and
 `UseAsList` fails with `UseAsList is a required variable in the {1} step.` ("{1}" came back
-unfilled) [Measured: 2026-11-30, 264, fresh scratch build] Price Adjustment Matrix resolves over its
-own adjustment table instead.
+unfilled) [Measured: 2026-11-30, 264, fresh scratch build].
 [inferred from Repo] Shipped XML carries the flag as
 `IsOutputResolutionEnabled` (Literal `false`) on ListPrice. [Repo]
 
