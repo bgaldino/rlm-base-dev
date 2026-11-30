@@ -1,8 +1,9 @@
 """Shared check() aggregator for the top-level script suites (`python tests/<name>.py`).
 
-These suites are deliberately not collected by pytest (see `pyproject.toml`): they record results
-with `check()` instead of raising, so under pytest their `test_*` functions would false-pass. Each
-suite used to carry its own copy of the aggregator. This module is the one copy, so a fix to how a
+A suite that records results with `check()` is deliberately not collected by pytest (see
+`pyproject.toml`): its checks never raise, so under pytest its `test_*` functions would false-pass.
+An assert-style suite run by `run_tests` raises on failure, so pytest may run it too. Each suite
+used to carry its own copy of the aggregator. This module is the one copy, so a fix to how a
 run is counted reaches every suite that imports it.
 
 Usage, in a suite whose `test_*` functions are its check groups:

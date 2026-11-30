@@ -26,8 +26,8 @@ for flow in FLOWS:
     if not missing:
         reference = paths[0].read_bytes()
         drifted = [str(p.relative_to(REPO)) for p in paths[1:] if p.read_bytes() != reference]
+    problem = (f"missing {', '.join(missing)}" if missing else
+               f"differs from unpackaged/post_billing/flows/: {', '.join(drifted)}")
     harness.check(f"{flow} is identical in {', '.join(BUNDLES)}", not (missing or drifted),
-                  f"missing {', '.join(missing)}" if missing else
-                  f"differs from unpackaged/post_billing/flows/: {', '.join(drifted)}. Edit the "
-                  "post_billing copy, then copy it to the other bundles.")
+                  f"{problem}. Edit the post_billing copy, then copy it to the other bundles.")
 sys.exit(harness.finish())
