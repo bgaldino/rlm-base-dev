@@ -88,12 +88,13 @@ OPTION_BUILDERS = (
     ("visible", ChromeDebugHelper.get_visible_chrome_options),
 )
 
-RESULTS = []
 ENV_VARS = ("CHROME_BINARY", "CHROME_BIN", "CHROMEDRIVER_PATH", "PATH")
 
 
-def check(name, ok, detail=""):
-    RESULTS.append((name, bool(ok), detail))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("validate setup chrome")
+check = harness.check
 
 
 def _task(tmp):
@@ -556,15 +557,7 @@ def main():
             else:
                 os.environ[var] = value
 
-    width = max(len(n) for n, _, _ in RESULTS)
-    failed = 0
-    print("validate_setup Chrome override invariants\n" + "=" * (width + 60))
-    for name, ok, detail in RESULTS:
-        print(f"  {'PASS' if ok else 'FAIL'}  {name:<{width}}  {detail}")
-        failed += 0 if ok else 1
-    print("=" * (width + 60))
-    print(f"{len(RESULTS) - failed}/{len(RESULTS)} checks passed")
-    return 1 if failed else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":

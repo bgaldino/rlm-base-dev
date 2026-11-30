@@ -47,11 +47,12 @@ from tasks.rlm_apex_file import (  # noqa: E402
 # The message-content assertions alongside them discriminate the branches under
 # either interpreter, which is why both are asserted rather than the type alone.
 
-RESULTS = []
 
 
-def check(name, ok, detail=""):
-    RESULTS.append((name, bool(ok), detail))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("rlm apex file")
+check = harness.check
 
 
 def extract(log_text):
@@ -445,15 +446,7 @@ def main():
                 f"check raised {type(exc).__name__}: {exc}",
             )
 
-    width = max(len(n) for n, _, _ in RESULTS)
-    failed = 0
-    print("rlm_apex_file task invariants\n" + "=" * (width + 60))
-    for name, ok, detail in RESULTS:
-        print(f"  {'PASS' if ok else 'FAIL'}  {name:<{width}}  {detail}")
-        failed += 0 if ok else 1
-    print("=" * (width + 60))
-    print(f"{len(RESULTS) - failed}/{len(RESULTS)} checks passed")
-    return 1 if failed else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":

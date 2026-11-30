@@ -31,11 +31,12 @@ MCP = REPO / "scripts" / "mcp"
 sys.path.insert(0, str(MCP))
 
 SECRET = "SUPERSECRET-consumer-value-123"
-RESULTS = []
 
 
-def check(name, ok, detail=""):
-    RESULTS.append((name, bool(ok), detail))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("mcp scripts security")
+check = harness.check
 
 
 def mode(p):
@@ -810,12 +811,7 @@ def main():
         os.umask(umask)
         os.environ.clear()
         os.environ.update(saved)
-    width = max(len(n) for n, _, _ in RESULTS)
-    for n, ok, d in RESULTS:
-        print(f"  {'PASS' if ok else 'FAIL'}  {n:<{width}}  {'' if ok else d}")
-    failed = sum(1 for _, ok, _ in RESULTS if not ok)
-    print(f"{len(RESULTS) - failed}/{len(RESULTS)} checks passed")
-    return 1 if failed else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":
