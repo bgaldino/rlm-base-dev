@@ -37,7 +37,7 @@ an API update of a line's `Description` set the quote's `ValidationResult` to `T
 
 ## A rep can't generate, or prints blanks
 
-Two separate access layers apply, and the shipped seeded rep lacks both for the shipped proposal template
+Several access layers apply. The shipped seeded rep lacks the first two for the shipped proposal template
 [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]:
 
 | Symptom | Cause | Fix |
@@ -45,6 +45,14 @@ Two separate access layers apply, and the shipped seeded rep lacks both for the 
 | Every generation fails: "contentVersion ... user does not have access" | The rep can't read the template's `ContentDocument` | Share it with the rep, or add the rep to the library that holds it. Sharing one template's document turned three failures into three successes; the shipped-template control failed the same way until shared |
 | Generation succeeds but a field prints blank, no error | No field-level security on a printed field | Grant read on every printed field in a permission set. Granting it gave full parity with the admin's output |
 | `DocumentTemplate` not visible, or `DocGenRuntimeUser` can't be granted | The separately licensed DocGen set is missing | See Runtime permissions in [SKILL.md](SKILL.md) |
+| Generation reports Success but the PDF is empty (the template frame only), no error | The data mapper's definition was not cached, and the user can't read `OmniDataTransform` and `OmniDataTransformItem` (no Omnistudio runtime access) [Measured: 2026-11-30, 264, fresh default scratch build] | Assign the Omnistudio User permission set (`OmniStudioExecution`) and its licence. See the cold-cache note below |
+
+Cold data-mapper cache [Measured: 2026-11-30, 264, fresh default scratch build]. When a data mapper's
+definition is not cached, server-side generation loads `OmniDataTransform` and `OmniDataTransformItem` as the
+generating user. A user without Omnistudio runtime access then gets a Success with an empty PDF instead of an
+error. Any earlier run by a user who can read those objects, such as an admin, warms the cache and hides the
+gap. Editing the data mapper record drops the cache. To test a persona's access, edit the data mapper record
+and generate as the persona before any admin run. A persona that passed on a warm cache has not been tested.
 
 Which library membership a persona should hold is [Open: add the rep to the library holding the template, then generate as that rep and confirm no content-access error].
 Child row order can vary between runs of the same quote [Open: generate the same quote three times and diff the child row order].

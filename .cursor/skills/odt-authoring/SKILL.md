@@ -43,6 +43,11 @@ DocumentTemplate lifecycle, token rendering, or final output verification.
   `InputObjectQuerySequence` value — queries define hierarchy; mappings define fields.
 - **DO NOT** skip `OutputObjectName` on any item — the engine silently drops items
   without it rather than erroring.
+- **DO NOT** read an admin's successful generation as proof that a persona can generate. A cold
+  ODT is loaded as the generating user, and a user without Omnistudio runtime access gets a
+  Success with an empty PDF. An admin run warms the cache and hides this; editing the ODT record
+  drops it. Test the persona first, on a cold cache
+  (`document-generation/quote-line-attributes-and-rep-access.md`).
 - **DO NOT** create depth-uneven hierarchies (sibling branches at different depths) —
   the engine flattens them unpredictably. See the depth-uniformity rule in
   `document-generation/extract-engine-reference.md`.

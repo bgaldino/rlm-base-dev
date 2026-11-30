@@ -22,6 +22,7 @@ Read when output is blank, wrong, or generation errors. Run the Before generatio
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | All tokens blank | Extract failing (duplicates, NPE) | Check for duplicate object queries, null OutputObjectName |
+| Success with an empty (frame-only) PDF for one user while an admin's run is full | Cold data-mapper cache, and the user lacks Omnistudio runtime access [Measured: 2026-11-30, 264, fresh default scratch build] | Assign Omnistudio User with its licence; test cold ([quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md)) |
 | `getOutputObjectName() is null` | Item missing OutputObjectName | Set `OutputObjectName: "json"` on all items |
 | "mandatory details missing" in UI | Same as above, or missing InputFieldName on object queries | Add required fields |
 | `[object Object]` for images | Org below Release 256 (DocGen 1.0) `[inferred: threshold not in the 264 snapshot]` | Upgrade org; or use RTB_ with HTML `<img>` as fallback |
