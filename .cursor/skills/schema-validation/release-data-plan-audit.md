@@ -62,13 +62,14 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
    report's counts in the release's todo pack.
 7. **Check the ERD against the same org.**
    ```bash
-   python scripts/erd/validate_erd_against_org.py --org <sf alias> --report docs/erds/validation-report.md
+   python scripts/erd/validate_erd_against_org.py --org <sf alias> --report /tmp/<release>-erd-validation.md
+   diff docs/erds/validation-report.md /tmp/<release>-erd-validation.md
    ```
    Read it as `docs/erds/README.md` → Maintenance, step 6 describes: the target is zero new gaps against
-   the committed report, not zero gaps. It stays a separate script rather than an audit section: it
-   reads `docs/erds/erd-data.json`, not the plans; it covers ERD objects no plan declares; it has its own
-   baseline and its own `--patch`; and an audit section would fail a data-plan run on ERD drift. Log its
-   counts beside the audit's.
+   the committed report, not zero gaps; refresh the committed report the way that page says. It stays a
+   separate script rather than an audit section: it reads `docs/erds/erd-data.json`, not the plans; it
+   covers ERD objects no plan declares; and it has its own baseline, its own exit code (1 on any gap or
+   drift) and its own `--patch`. Log its counts beside the audit's.
 
 ## Checks
 
@@ -172,19 +173,26 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
 
 ## Release claims in skills and rules
 
-The audit reads plans, not prose. What in skills and rules can be checked without an org is already
-checked by `pr_gate` on the PRs that touch it:
+The audit reads plans, not prose. For skills (`.cursor/skills/**/*.md`), `pr_gate` checks what needs no
+org on the PRs that touch them:
 - `check_skill_staleness.py`: "Verified on" pins older than the active release, links into an older
-  `docs/salesforce/<N>/` snapshot, and Help ids no snapshot has.
+  `docs/salesforce/<N>/` snapshot whose page the active snapshot also has, and Help ids no snapshot has.
 - `check_plan_readme_consistency.py --strict`: each plan README's objects, operations and externalIds
   against its `export.json`.
 - `tests/test_doc_build_steps.py`: flow-step citations and the permissions assignment table.
 
-A claim about how the release behaves can't be read off a describe: an object or field that exists
-says nothing about what the platform does with it, and the 264 upgrade found wrong claims in a runbook
-only by running it. There is no mechanical sweep for that. When a skill is next touched in a release,
-re-run what it asserts on the step 1 org, or tag the claim with the release it was measured on
-(`[Measured: <date>, <release>]`, per `skill-authoring`).
+Rules (`.cursor/rules/*.mdc`) are not scanned, though some carry release claims.
+
+Checking that the `Object.Field` names a skill writes exist in the release was tried and left manual.
+Of 416 backticked names in the skills, 244 resolved against the committed `264-schema.json`; 123 named
+an object the snapshot doesn't cover (standard objects such as Opportunity, Apex types) and 49 a field
+it lacks, mostly the repo's own custom fields, placeholders and fields the text says the release
+removed [Measured: 2026-11-30, 264, committed snapshot]. Nearly every miss would need a manual call.
+
+A claim about how the release behaves can't be read off a describe either: the 264 upgrade found wrong
+claims in a runbook only by running it. So when a skill or rule is next touched in a release, re-run
+what it asserts on the step 1 org, or tag the claim with where it was measured
+(`[Measured: <date>, <release>, <org shape>]`, per `skill-authoring`).
 
 ## 264 run (todo 321)
 
