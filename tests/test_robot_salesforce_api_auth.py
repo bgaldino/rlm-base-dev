@@ -63,17 +63,12 @@ m = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(m)
 sf_token = sys.modules["sf_token"]
 
-_PASS = 0
-_FAIL = 0
 
 
-def check(label, condition, detail=""):
-    global _PASS, _FAIL
-    if condition:
-        _PASS += 1
-    else:
-        _FAIL += 1
-        print(f"  FAIL: {label}" + (f"  ({detail})" if detail else ""))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("robot salesforce api auth")
+check = harness.check
 
 
 class _Capture(logging.Handler):
@@ -247,8 +242,7 @@ def main():
         test_through_the_real_helper,
     ):
         test()
-    print(f"\n{_PASS} passed, {_FAIL} failed.")
-    return 1 if _FAIL else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":

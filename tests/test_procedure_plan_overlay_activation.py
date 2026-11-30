@@ -24,15 +24,12 @@ sys.modules.setdefault("requests", types.ModuleType("requests"))
 sys.modules["cumulusci"] = None  # use the module's no-CumulusCI fallback (BaseSalesforceTask = object)
 from tasks.rlm_apply_procedure_plan_overlay import ApplyProcedurePlanOverlay  # noqa: E402
 
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("procedure plan overlay activation")
+check = harness.check
 
 
 class FakeLogger:
@@ -128,11 +125,7 @@ def main():
             fn()
         except Exception as exc:  # a check that blows up is a failure, not a crash
             check(fn.__name__, False, f"check raised {type(exc).__name__}: {exc}")
-    if FAILURES:
-        print(f"\n{len(FAILURES)} failure(s)")
-        return 1
-    print("\nAll checks passed.")
-    return 0
+    return harness.finish()
 
 
 if __name__ == "__main__":
