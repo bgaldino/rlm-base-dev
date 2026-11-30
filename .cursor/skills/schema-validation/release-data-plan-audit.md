@@ -176,10 +176,12 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
 The audit reads plans, not prose. For skills (`.cursor/skills/**/*.md`), `pr_gate` checks what needs no
 org on the PRs that touch them:
 - `check_skill_staleness.py`: "Verified on" pins older than the active release, links into an older
-  `docs/salesforce/<N>/` snapshot whose page the active snapshot also has, and Help ids no snapshot has.
+  `docs/salesforce/<N>/` snapshot whose page the active snapshot also has, and Help ids no snapshot has
+  or only an older snapshot has (unless the block names that release).
 - `tests/test_doc_build_steps.py`: flow-step citations.
+- `check_release_refs.py` (every tracked file, rules included): branches named by release number.
 
-Rules (`.cursor/rules/*.mdc`) are not scanned, though some carry release claims.
+No check reads rules (`.cursor/rules/*.mdc`) for release facts, though some carry release claims.
 
 For plan READMEs, `pr_gate`'s `plan_readme_consistency` (`check_plan_readme_consistency.py --strict`,
 run when `datasets/sfdmu/` changes) checks each README's objects, operations, externalIds and counts
