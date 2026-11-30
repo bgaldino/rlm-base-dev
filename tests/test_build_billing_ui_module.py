@@ -34,18 +34,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "scripts" / "build_billing_ui_module.py"
 
-_passed = 0
-_total = 0
 
 
-def check(name, cond, detail=""):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  PASS  {name}")
-    else:
-        print(f"  FAIL  {name}" + (f" — {detail}" if detail else ""))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("build billing ui module")
+check = harness.check
 
 
 def _load_module():
@@ -319,8 +313,7 @@ def main():
     test_partial_source_fails(m)
     test_bundle_flexipages_go_to_the_module(m)
     print("=" * 80)
-    print(f"{_passed}/{_total} checks passed")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":

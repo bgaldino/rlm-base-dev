@@ -31,17 +31,12 @@ from tasks.rlm_extend_stdctx import (  # noqa: E402
 )
 
 
-_passed = _total = 0
 
 
-def check(label, cond):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("extend stdctx")
+check = harness.check
 
 
 class _NullLogger:
@@ -564,8 +559,7 @@ def main():
     print(f"Running {len(tests)} test groups...\n")
     for t in tests:
         t()
-    print(f"\n{_passed}/{_total} checks passed.")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":

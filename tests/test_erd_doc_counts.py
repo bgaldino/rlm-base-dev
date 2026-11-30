@@ -207,17 +207,12 @@ MERMAID_TO_DOMAIN = {
     "approvals": "Approvals",
 }
 
-_passed = _total = 0
 
 
-def check(label, cond, detail=""):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}  {detail}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("erd doc counts")
+check = harness.check
 
 
 def fold(raw):
@@ -845,7 +840,7 @@ def main():
     # Counted like any other check, so the summary cannot read "N/N passed" next to a
     # non-zero exit. `ran` is sampled before the call, so the pin does not count itself.
     print()
-    ran = _total
+    ran = len(harness.results)
     check("check_count_is_pinned", ran == EXPECTED_CHECKS,
           f"ran {ran} checks, expected {EXPECTED_CHECKS} — a citation, row, headline "
           "or file left the audit; if the change was deliberate, update "
@@ -853,11 +848,11 @@ def main():
 
     print("=" * 116)
     print(
-        f"{_passed}/{_total} checks passed  ({totals['objects']} objects / "
-        f"{totals['fields']:,} fields / {totals['relationships']} relationships "
-        f"across {len(per_domain)} domains, {triples} triple citations)"
+        f"({totals['objects']} objects / {totals['fields']:,} fields / "
+        f"{totals['relationships']} relationships across {len(per_domain)} domains, "
+        f"{triples} triple citations)"
     )
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":

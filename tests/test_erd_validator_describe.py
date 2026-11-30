@@ -27,14 +27,12 @@ sys.path.insert(0, os.path.join(REPO, "scripts", "erd"))
 import sf_describe  # noqa: E402
 import validate_erd_against_org as v  # noqa: E402
 
-_passed = _total = 0
 
 
-def check(label, cond, detail=""):
-    global _passed, _total
-    _total += 1
-    _passed += bool(cond)
-    print(f"  [{'PASS' if cond else 'FAIL'}] {label}  {'' if cond else detail}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("erd validator describe")
+check = harness.check
 
 
 # The envelope sf prints on stdout under --json when the REST describe answers 404 (SfCommandError.toJson).
@@ -373,8 +371,7 @@ def main():
           and "default: 4" in text and "NOT_FOUND" in text, text[-400:])
 
     print("=" * 100)
-    print(f"{_passed}/{_total} checks passed")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":

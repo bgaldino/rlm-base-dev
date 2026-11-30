@@ -22,17 +22,12 @@ from scripts.doc_snapshot._core import OptionsError, as_bool, read_manifest, yam
 from scripts.doc_snapshot.dev_guide import DevGuideSnapshot  # noqa: E402
 from scripts.doc_snapshot.help_portal import HelpSnapshot  # noqa: E402
 
-_passed = _total = 0
 
 
-def check(label, cond):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("doc snapshot presets")
+check = harness.check
 
 
 def raises(exc, fn, *args, **kwargs):
@@ -542,8 +537,7 @@ def main():
     check("bootstrap drops api_version from a site preset (a fact about the release)",
           "rlm" in boot and "api_version" not in boot and "site_url" in boot)
 
-    print(f"\n{_passed}/{_total} checks passed.")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 def _quiet(fn, *args):
