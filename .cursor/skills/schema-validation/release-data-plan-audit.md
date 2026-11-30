@@ -18,6 +18,12 @@ declarations against `sobject describe`.
 - **A suspected platform change mid-release:** audit live against a fresh build and compare with the
   committed snapshot's result.
 
+**Which plans.** The audit reads every tracked plan (qb, q3, mfg and the shared plans) against the
+snapshot, but the snapshot comes from a qb build only: q3 and mfg are not built for the audit (owner
+decision, 2026-11-30). A q3 or mfg field on an object the qb build has is audited like any other; an
+object only q3 or mfg features add reads as `object-missing`, stays triaged, and its fields go
+unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with qb.
+
 ## Steps
 
 1. **Build a feature-complete org.** Use the build harness on the usual shape with every optional data
@@ -29,7 +35,7 @@ declarations against `sobject describe`.
    python scripts/audit_data_plans.py snapshot --target-org <sf alias or username> \
        --out scripts/erd/schema_diff/<release>-plan-describe.json
    ```
-   For objects that org lacks (q3's or mfg's features, a different edition), capture a second org and
+   For objects that org lacks (a different edition or shape), capture a second org and
    add it: `snapshot --target-org <other> --merge <release>-plan-describe.json --out <same path>`. The
    merge adds objects, fields and picklist values; the first org's attributes win.
 3. **Run the audit.**
@@ -150,8 +156,8 @@ declarations against `sobject describe`.
   build failed at `prepare_clm` (qb-clm, todo 346). Record the failure as a finding, advance the
   harness checkpoint past the step (`checkpoint.json`: `failed_step` null, `last_successful_step`
   the failed step) and `harness.py resume --keep-orgs` (resume also deletes the org on success otherwise), so the remaining plans load and are audited.
-- **mfg-only objects** (AAF, rebates) aren't on a qb build. Merge a snapshot from an org that has them;
-  until then they are triaged as `object-missing` in `KNOWN_FINDINGS`, and a new plan object the
+- **mfg-only objects** (AAF, rebates) aren't on a qb build, and mfg isn't built for the audit (see
+  **Which plans**), so they stay triaged as `object-missing` in `KNOWN_FINDINGS`; a new plan object the
   describe lacks fails the audit.
 - **The snapshot must match the active release and API version.** `audit` exits 2 on a snapshot whose
   `metadata` records another `release` or `api_version`, or lacks either; recapture it with `snapshot`
