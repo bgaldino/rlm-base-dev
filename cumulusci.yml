@@ -1615,7 +1615,7 @@ tasks:
       Opportunity (Initiate Amendment with the opportunity), Add Filtered Assets on Quote (root
       lifecycle assets with quantity, not already on the quote, added with Initiate Amendment),
       and Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a
-      renewal quote's lines once it is priced. Needs post_utils (its quote redirect component).
+      renewal quote's lines once it is priced. Needs post_utils (Amend Assets uses its quote redirect component).
     class_path: cumulusci.tasks.salesforce.Deploy
     options:
       path: unpackaged/post_asset_lifecycle_actions
@@ -4147,9 +4147,9 @@ flows:
         options:
           api_names: *ps_dro_integrations
       16:
-        # Opt-in asset lifecycle actions. After post_utils (step 1): the flows use its
+        # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
         # quote redirect component. Before prepare_ux (prepare_rlm_org step 30), which places
-        # the quick actions on the Opportunity and Quote pages.
+        # the quick actions and the two fields on the Asset, Opportunity and Quote pages.
         task: deploy_post_asset_lifecycle_actions
         when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions
       17:
