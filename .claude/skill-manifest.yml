@@ -569,6 +569,16 @@ foundations:
       purpose: "USER_MODE/CRUD-FLS conversion + permission-set self-sufficiency audit for Apex features"
       consumed_by_pmos: []
 
+    - id: apex-authoring
+      path: .cursor/skills/apex-authoring/SKILL.md
+      purpose: "Apex class and test authoring: sharing, Id validation, bulk-safe SOQL/DML, error handling"
+      consumed_by_pmos: []
+
+    - id: lwc-authoring
+      path: .cursor/skills/lwc-authoring/SKILL.md
+      purpose: "LWC authoring: class bindings, modal/control accessibility, render performance, lint and Jest"
+      consumed_by_pmos: []
+
     - id: audit-review
       path: .cursor/skills/audit-review/SKILL.md
       purpose: "PR review-response + pre-merge audit playbook: audit lens, completeness sweeps by finding class, verify-before-trust"
