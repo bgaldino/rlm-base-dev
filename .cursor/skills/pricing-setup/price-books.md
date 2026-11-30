@@ -41,7 +41,7 @@ For pricing adjustment batch jobs, price adjustment schedules need effective dat
 ## How pricing uses it
 
 - The [List Price element](../pricing-procedures/elements/list-price.md) looks up the Price Book Entries (V2) decision table with product, price book, selling model and (multicurrency) currency as inputs and writes `ListPrice`. [Help, Repo]
-- No matching row means the element leaves earlier values untouched, so a missing PBE shows as an unchanged or zero price, not an error. [Help] Exception: with output resolution enabled on the List Price step, a missing row is a configuration error that stops pricing the line. [Help] [Measured: 2026-11-30, 264, fresh scratch build] One probe saw Completed with no error in the overall response (line-level not read) and prior values kept, see [output resolution](../pricing-procedures/operations-and-troubleshooting.md#4-procedure-output-resolution).
+- No matching row means the element leaves earlier values untouched, so a missing PBE shows as an unchanged or zero price, not an error. [Help] Exception: with output resolution enabled on the List Price step, a missing row is a configuration error that stops pricing the line. [Help] One probe saw no error in the overall response (line-level not read) [Measured: 2026-11-30, 264, fresh scratch build], see [output resolution](../pricing-procedures/operations-and-troubleshooting.md#4-procedure-output-resolution).
 - The decision table must be Active, mapped to the pricing recipe and Fresh. Predefined tables come from the recipe: [create or use predefined lookup tables](../decision-tables/SKILL.md). [Help: ind.pricing_create_or_use_predefined_lookup_tables.htm]
 - Multicurrency: to add the Currency field to a predefined decision table, deactivate the table, add the field, reactivate. To enable multicurrency with active pricing procedures on predefined tables, deactivate the procedure, enable multicurrency, then reactivate. [Help]
 - Refresh and sync rules: [import-export-and-bulk-data.md](./import-export-and-bulk-data.md#after-load-refresh-rule).
@@ -66,7 +66,7 @@ Then confirm the decision table is Fresh ([decision-tables](../decision-tables/S
 | Symptom | Cause | Fix |
 |---|---|---|
 | Line prices at 0 or stays at earlier value | No PBE for product + book + selling model + currency, or table stale | Query PBE; refresh the table |
-| Line errors and stops pricing (Help; one probe saw no error in the overall response, line-level not read [Measured: 2026-11-30, 264, fresh scratch build], see [output resolution](../pricing-procedures/operations-and-troubleshooting.md#4-procedure-output-resolution)) | Output resolution on and no PBE row for the product | Add the PBE, refresh, or turn off output resolution |
+| Line errors and stops pricing (Help; one probe saw no error in the overall response, see [output resolution](../pricing-procedures/operations-and-troubleshooting.md#4-procedure-output-resolution)) | Output resolution on and no PBE row for the product | Add the PBE, refresh, or turn off output resolution |
 | New PBE ignored | Decision table not refreshed after insert | Refresh/sync |
 | Cannot change selling model on a PBE | Platform rule | Create a new PBE; migrated entries need support |
 | Bundle components price wrongly | Components in a different book than the bundle | Put all in the same book |

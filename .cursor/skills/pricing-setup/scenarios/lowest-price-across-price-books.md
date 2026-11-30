@@ -35,5 +35,7 @@ The waterfall shows the smallest list price among the price books that hold Lapt
 
 1. Simulate with Laptop and its selling model.
 2. Compare with `sf data query --target-org <sf_alias> -q "SELECT Pricebook2Id, UnitPrice FROM PricebookEntry WHERE Product2Id = '<id>' AND ProductSellingModelId = '<model id>' AND Pricebook2Id IN ('<book id>', '<book id>') AND IsActive = true"`, restricted to the simulated selling model and the price books the procedure reads (in a multicurrency org also filter `CurrencyIsoCode` to the simulation's currency); the waterfall price must equal that minimum.
-3. With output resolution on, Help says every product needs a matching price book row or that line errors (one probe saw no error in the overall response, line-level not read, see [output resolution](../../pricing-procedures/operations-and-troubleshooting.md#4-procedure-output-resolution))
-   (see the output-resolution section linked above).
+3. With output resolution on, every product needs a matching price book row or that line errors.
+   [Help] One probe saw no error in the overall response (line-level not read)
+   [Measured: 2026-11-30, 264, fresh scratch build], see
+   [output resolution](../../pricing-procedures/operations-and-troubleshooting.md#4-procedure-output-resolution).
