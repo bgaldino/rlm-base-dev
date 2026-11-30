@@ -1895,7 +1895,7 @@
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
-        <editable>true</editable>
+        <editable>false</editable>
         <field>Quote.RLM_Approval_Status__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -3057,7 +3057,7 @@
         <name>AmendAssets</name>
     </userPermissions>
     <userPermissions>
-        <enabled>true</enabled>
+        <enabled>false</enabled>
         <name>ApiEnabled</name>
     </userPermissions>
     <userPermissions>

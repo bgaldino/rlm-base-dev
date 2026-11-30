@@ -168,7 +168,7 @@ deployed [Measured: 2026-11-30]:
    tried.
 2. Create a contact on a partner account (`IsPartner`), then a user for it on the
    `RLM Custom Partner Community User` profile.
-3. Assign `RLM_Partner_Community_User_Perm_Set`.
+3. Assign `RLM_Partner_Community_User_Perm_Set` (approval status read-only, no API access; see below).
 4. Assign the **Product Catalog Management Partner Community User** permission set license
    (`ProductCatalogManagementPCPsl`), then the standard permission set that needs it,
    `ProductCatalogManagementPCUser`. It grants `ProductDiscoveryUser` and the Partner Community catalog
@@ -178,9 +178,23 @@ deployed [Measured: 2026-11-30]:
 
 Without step 4, a partner can open a quote and Browse Catalogs, but configuring a bundle fails with "An internal
 server error occurred. Ask your Salesforce admin for help." The configure call returns
-`PRODUCT_DISCOVERY_SERVICE_FAILED`. With the license but without the set, the quote's line table did not render
-its saved lines. With both, the partner configured QuantumBit Complete Solution and saved it with its child
-lines priced.
+`PRODUCT_DISCOVERY_SERVICE_FAILED`. With the license and the set, the partner configured QuantumBit Complete
+Solution and saved it with its child lines priced.
+
+**Approval status is read-only for partners, and the set grants no API access** (todo 560). Before, the set let a
+partner edit `Quote.RLM_Approval_Status__c` and call the API. As the partner, both a user-mode update and the
+`RLM_AA_Set_Quote_Status` flow (started from Apex) set the partner's own quote to Approved [Measured:
+2026-11-30, 264, Apex run-as test, rolled back]. That would satisfy the Presented/Accepted approval guard without
+an approval. The set now has the field read-only, like the internal sales rep sets, and `ApiEnabled` off.
+- With these changes deployed, the user-mode update is refused ("fields being inaccessible ...
+  RLM_Approval_Status__c").
+- Started from Apex, the flow still sets the status. Flow record updates don't apply field security there, so
+  read-only alone doesn't block the flow. A partner can't run Apex, and without API access it can't call the
+  flow through the REST API, the route an authenticated partner would have used.
+- The partner still configured and saved a bundle afterwards [Measured: 2026-11-30, 264].
+
+The approval flows write the status from orchestration background steps, not as the submitter. A partner
+submitting a quote for approval was not tested.
 
 A sales rep gets the matching permissions from `RLM_Sales_Representative` (`PricingDiscovery`,
 `ProductCatalogApiAccess`, `ViewProductCatalogObjects`, `DerivedPricing`, `DecimalQuantityRuntime`). The
