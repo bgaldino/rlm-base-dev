@@ -1570,8 +1570,8 @@ if os.path.exists(workflow):
           "timeout-minutes" not in gate_job
           or (str(gate_job["timeout-minutes"]).isdigit()
               and int(gate_job["timeout-minutes"]) >= 10), gate_job.get("timeout-minutes"))
-    # Two loops below run once per step, so adding a step moves the total count and the invariant at
-    # the bottom of this file fails with "raise EXPECTED". That is deliberate and not a derivation:
+    # Two loops below run once per step, so adding a step moves the total count and the run fails
+    # with a CHECK COUNT line until EXPECTED, at the bottom of this file, is raised. That is deliberate and not a derivation:
     # deriving the terms from the workflow made them self-cancel, which is how a silenced loop kept
     # the count intact. Raising the literal by hand is the review step the failure exists to force.
 
@@ -3108,8 +3108,8 @@ if os.path.exists(workflow):
     # Unconditional, which it was not: guarding this with `if "while" in shell` made the rule
     # conditional on the very token it protects, so replacing the loop with a one-shot
     # `set +e; …; code=$?` that never exits with `$code` skipped *both* checks. That mutation was
-    # caught only by the total-count invariant — and its failure message says "update EXPECTED
-    # deliberately", so the natural response to it merges the defect. A guard that disappears with
+    # caught only by the total-count invariant — and its failure message then said "update EXPECTED
+    # deliberately", so the natural response to it merged the defect. A guard that disappears with
     # the thing it guards is worse than no guard, because the suite still reports success.
     check("the checker's exit code is what the step exits with, whatever the retry shape",
           re.search(r'if \[ "\$code" -ne 2 \]; then exit "\$code"; fi', shell), shell)
