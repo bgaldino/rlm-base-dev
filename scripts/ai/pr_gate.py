@@ -818,6 +818,9 @@ CHECKS = [
                   # tests/test_deploy_expression_sets.py reads it: what it excludes
                   # is never deployed, so the read-back must not expect it.
                   ".forceignore",
+                  # tests/test_configure_revenue_settings_guard.py asserts the task's default pricing
+                  # procedure label equals this suite's default, so an edit to either must run it.
+                  "robot/rlm-base/tests/setup/configure_revenue_settings.robot",
                   ".agents/", ".claude/", ".cursor/", "docs/references/",
                   "AGENTS.md", "CLAUDE.md", "README.md",
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
@@ -1196,6 +1199,7 @@ STDLIB_SUITES = [
     "tests/test_claude_hooks.py",
     "tests/test_cml_tool.py",
     "tests/test_commit_signatures.py",
+    "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
     "tests/test_context_payload.py",
