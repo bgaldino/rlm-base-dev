@@ -3,7 +3,7 @@ private class RLM_ApplyRenewalQuantityTest {
 
     // A QuoteLineItem with its QuoteAction.SourceAsset populated, built through JSON because
     // the relationship can't be assigned on an in-memory record.
-    // The renewal proposes the asset's current quantity, so by default the line is at it.
+    // In the measured renewal the line came at the asset's CurrentQuantity, so by default it is at it.
     private static QuoteLineItem renewLine(Id lineId, Decimal quantity, Decimal renewalQuantity) {
         return renewLine(lineId, quantity, renewalQuantity, quantity);
     }

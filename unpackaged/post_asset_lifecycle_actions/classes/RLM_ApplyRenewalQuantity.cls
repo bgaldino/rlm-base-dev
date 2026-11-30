@@ -3,7 +3,8 @@
  * quote's lines, then marks the quote (Quote.RLM_Renewal_Quantity_Applied__c).
  *
  * A renewal quote's line for an asset has a QuoteAction of Type 'Renew' whose SourceAssetId is
- * that asset. For each such line still at the asset's current quantity (what the renewal proposed)
+ * that asset. For each such line still at the asset's CurrentQuantity (today's quantity; a line on an
+ * asset whose quantity changes before the renewal start won't match and is left alone)
  * whose asset has a renewal quantity above 0 that differs from it, one Place Sales Transaction
  * call per quote patches the quote (the flag) and
  * each line's Quantity, with configuration Skip and pricing Force, so the changed lines are

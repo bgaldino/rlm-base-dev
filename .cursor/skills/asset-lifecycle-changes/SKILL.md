@@ -168,7 +168,7 @@ group allows one plan. A swap of the component asset is refused ("the asset is a
 pick one in the plan and measure it.
 
 **"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**
-A renewal always proposes the asset's current quantity, and the standard Amend creates its own quote
+A renewal proposes the asset's own quantity, and the standard Amend creates its own quote
 with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships both as actions
 ([unpackaged/post_asset_lifecycle_actions/README.md](../../../unpackaged/post_asset_lifecycle_actions/README.md)):
 a Renewal Quantity on the asset that is applied to the renewal quote's Renew lines once it is priced
