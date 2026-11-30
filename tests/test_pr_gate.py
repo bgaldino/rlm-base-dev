@@ -156,9 +156,9 @@ def body_of(src, marker, label):
 
     Three rules scope themselves to one function by splitting on its `def` line and taking `[1]`. That
     index is a crash whenever the function is renamed — a legitimate refactor, since nothing pins those
-    names — and a crash here is worse than a failure: the suite's own count is an invariant ("N checks
-    ran and N were expected"), so an exception partway through discards every remaining assertion *and*
-    the invariant that would have reported their absence. A consistent rename of
+    names — and a crash here is worse than a failure: it discards every remaining assertion, and the
+    run then reports only that it aborted, not which rules never ran. Before the shared harness it
+    discarded the count check that would have reported their absence too. A consistent rename of
     `run_cci_reference_drift` aborted the run at 456 of 503 with no `[FAIL]` printed at all. Two earlier
     rounds each shipped one of these; collecting the pattern in one place is the only way the next
     caller inherits the guard instead of repeating the bug.
@@ -4574,8 +4574,8 @@ tooling_check = check_named("agent_tooling")
 check("the agent_tooling check still exists under that name", tooling_check is not None)
 check("the required-file list is non-trivial", len(required) > 8, len(required))
 # `check_named` returns None rather than raising, but the line after each call used to dereference it
-# anyway — `selects(None, …)` subscripts None and aborts the suite one check *after* reporting the
-# finding, which discards every later check including the count invariant. A missing check now reads as
+# anyway — `selects(None, …)` subscripted None and aborted the suite one check *after* reporting the
+# finding, which discarded every later check including the count invariant. A missing check now reads as
 # "nothing selects it", so the finding is reported twice and the run continues.
 missed_required = ([r for r in required if not pr_gate.selects(tooling_check, [r])]
                    if tooling_check else list(required))
