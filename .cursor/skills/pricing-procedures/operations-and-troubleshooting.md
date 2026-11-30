@@ -69,14 +69,16 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   greater rank wins, whatever the version number. None kept: "Ensure that this procedure has at
   least one active version." Enabling needs a rank unused by any other enabled version, even with
   disjoint dates ("N rank is already in use"), and never null ("Enter a valid rank"), so Core's
-  tie and null-rank branches are unreachable [Live, 264]. A named version number or id is returned
+  tie and null-rank branches are unreachable [Measured: 264, live org, date not
+  recorded]. A named version number or id is returned
   if its dates match, regardless of rank [Core]. Help (discovery) [Help]: give the wanted version
   the larger rank. [Measured: 2026-11-30, 264, fresh scratch build] A describe of the
-  `runSalesforceHeadlessPricing` invocable action lists no version input (inputs:
+  `runSalesforceHeadlessPricing` invocable action has no separate version input (inputs:
   `contextDefinitionId`, `contextMappingId`, `pricingProcedureId`, `pricingData`, `isSkipWaterfall`,
   `useSessionScopedContext`, `persistContext`, `taggedData`, `discoveryProcedure`, `skipDiscovery`,
-  `effectiveDate`, `displayContext`, `isHighVolumeLineItems`), so that action cannot test the
-  named-version rule. [Open: the Connect core-pricing endpoint was not checked.]
+  `effectiveDate`, `displayContext`, `isHighVolumeLineItems`), so the named-version rule was not
+  tested through it. [Open: whether `pricingProcedureId` accepts a version id; the Connect core-pricing
+  endpoint was not checked.]
   An enabled version cannot be edited; deactivate, edit, re-enable.
 - If an active procedure plan version references the expression set, deploys are locked until
   that plan version is deactivated ([`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md)
@@ -154,14 +156,17 @@ on a **List Price or Price Tracking** element, every product needs a matching Pr
 decision-table row: no match is a configuration error that stops pricing that line (no zero
 default). [Help] [Measured: 2026-11-30, 264, fresh scratch build] One probe disagrees with Help.
 Clone of `RLM_DefaultPricingProcedure` changed only in `Getbasepricesfrompricebook`: `Product2Id`
-bound to `CurrencyIsoCode` so no row matches, output resolution on (`MAX(ListPrice)`, with
-`ResolutionStrategy` and `UseAsList` set) or off. The cost-book List Price step and the contract
-List Price steps were left in place. `runSalesforceHeadlessPricing` on a quantity 3 line stored as
-ListPrice 450, Subtotal 450, TotalPrice 450 returned `pricingProcessStatus` Completed and
-`pricingProcessErrors` `[]` (overall response; line-level messages not read), ListPrice 450 and
-TotalAmount 450, equal to the stored values. The default procedure on the same line gave
-TotalAmount 1350. [Open: line-level error surfaces (waterfall, Debug Details), and a repeat with
-the other List Price steps removed.] Saving resolution on without `ResolutionStrategy` and
+bound to `CurrencyIsoCode` so no row matches. The cost-book List Price step and the contract
+List Price steps were left in place. Both arms ran on the same quote line (the quote's only line):
+resolution on (`MAX(ListPrice)`, with `ResolutionStrategy` and `UseAsList` set) and resolution off,
+each priced through `runSalesforceHeadlessPricing` at quantity 3, and each returned
+`pricingProcessStatus` Completed, `pricingProcessErrors` `[]` (overall response; line-level
+messages not read), ListPrice 450, TotalAmount 450 and Subtotal `[1350, 450]`. The line's stored
+values were ListPrice 450, Subtotal 450 and TotalPrice 450 at quantity 3: the harness priced it at
+quantity 1 and the quantity was then set to 3 without repricing, so the stored Subtotal is stale.
+The default procedure on the same line gave TotalAmount 1350. Inferred, not traced: the no-match
+step wrote no Subtotal, so the totals stayed at the stored 450. [Open: line-level error surfaces
+(waterfall, Debug Details), and a repeat with the other List Price steps removed.] Saving resolution on without `ResolutionStrategy` and
 `UseAsList` fails: `UseAsList is a required variable in the {1} step.` Price Adjustment
 Matrix resolves over its own adjustment table instead.
 [inferred from Repo] Shipped XML carries the flag as
