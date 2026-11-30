@@ -90,6 +90,8 @@ public with sharing class RLM_ApplyRenewalQuantity {
             readError = 'The renewal lines could not be read as the running user (does the user have permission set RLM_AssetLifecycleActions?): ' + e.getMessage();
         }
 
+        // Quotes whose Renew lines need no change only get the flag, in one update after the loop.
+        List<Result> flagOnly = new List<Result>();
         for (Request r : requests) {
             Result result = new Result();
             result.quoteId = r == null ? null : r.quoteId;
@@ -100,33 +102,47 @@ public with sharing class RLM_ApplyRenewalQuantity {
                 result.isSuccess = false;
                 result.errorMessage = readError;
             } else if (renewLinesByQuote.containsKey(result.quoteId)) {
-                applyToQuote(result, changedQuantities(renewLinesByQuote.get(result.quoteId)));
+                Map<Id, Decimal> changes = changedQuantities(renewLinesByQuote.get(result.quoteId));
+                if (changes.isEmpty()) {
+                    flagOnly.add(result);
+                } else {
+                    placeChanges(result, changes);
+                }
             }
             results.add(result);
         }
+        markApplied(flagOnly);
         return results;
     }
 
+    // One Place Sales Transaction call per quote: each quote is its own graph.
     @TestVisible
-    private static void applyToQuote(Result result, Map<Id, Decimal> newQuantityByLine) {
-        if (newQuantityByLine.isEmpty()) {
-            Database.SaveResult saved = Database.update(
-                new Quote(Id = result.quoteId, RLM_Renewal_Quantity_Applied__c = true),
-                false,
-                AccessLevel.USER_MODE
-            );
-            if (!saved.isSuccess()) {
-                result.isSuccess = false;
-                result.errorMessage = saved.getErrors()[0].getMessage();
-            }
-            return;
-        }
+    private static void placeChanges(Result result, Map<Id, Decimal> newQuantityByLine) {
         String error = placer.place(result.quoteId, newQuantityByLine);
         if (error == null) {
             result.linesChanged = newQuantityByLine.size();
         } else {
             result.isSuccess = false;
             result.errorMessage = error;
+        }
+    }
+
+    // Sets the flag on the given results' quotes in one user-mode update and reports each failure.
+    @TestVisible
+    private static void markApplied(List<Result> results) {
+        if (results.isEmpty()) {
+            return;
+        }
+        List<Quote> quotes = new List<Quote>();
+        for (Result result : results) {
+            quotes.add(new Quote(Id = result.quoteId, RLM_Renewal_Quantity_Applied__c = true));
+        }
+        List<Database.SaveResult> saved = Database.update(quotes, false, AccessLevel.USER_MODE);
+        for (Integer i = 0; i < saved.size(); i++) {
+            if (!saved[i].isSuccess()) {
+                results[i].isSuccess = false;
+                results[i].errorMessage = saved[i].getErrors()[0].getMessage();
+            }
         }
     }
 

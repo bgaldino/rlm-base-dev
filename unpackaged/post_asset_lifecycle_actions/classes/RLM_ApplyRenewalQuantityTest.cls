@@ -104,7 +104,7 @@ private class RLM_ApplyRenewalQuantityTest {
                 CloseDate = Date.today().addDays(30)
             );
             insert opportunity;
-            Quote quote = new Quote(Name = 'RLM Apply Renewal Quantity Test', OpportunityId = opportunity.Id);
+            Quote quote = new Quote(Name = 'RLM Apply Renewal Quantity Test', OpportunityId = opportunity.Id, Pricebook2Id = Test.getStandardPricebookId(), Status = 'Draft');
             insert quote;
 
             RLM_ApplyRenewalQuantity.Request request = new RLM_ApplyRenewalQuantity.Request();
@@ -138,7 +138,7 @@ private class RLM_ApplyRenewalQuantityTest {
         result.quoteId = fakeId(Quote.getSObjectType(), 1);
         Map<Id, Decimal> changes = new Map<Id, Decimal>{ fakeId(QuoteLineItem.getSObjectType(), 1) => 6 };
 
-        RLM_ApplyRenewalQuantity.applyToQuote(result, changes);
+        RLM_ApplyRenewalQuantity.placeChanges(result, changes);
 
         System.assertEquals(true, result.isSuccess);
         System.assertEquals(1, result.linesChanged);
@@ -151,7 +151,7 @@ private class RLM_ApplyRenewalQuantityTest {
         RLM_ApplyRenewalQuantity.Result result = new RLM_ApplyRenewalQuantity.Result();
         result.quoteId = fakeId(Quote.getSObjectType(), 1);
 
-        RLM_ApplyRenewalQuantity.applyToQuote(result, new Map<Id, Decimal>{ fakeId(QuoteLineItem.getSObjectType(), 1) => 6 });
+        RLM_ApplyRenewalQuantity.placeChanges(result, new Map<Id, Decimal>{ fakeId(QuoteLineItem.getSObjectType(), 1) => 6 });
 
         System.assertEquals(false, result.isSuccess);
         System.assertEquals(0, result.linesChanged);
@@ -170,18 +170,30 @@ private class RLM_ApplyRenewalQuantityTest {
                 CloseDate = Date.today().addDays(30)
             );
             insert opportunity;
-            Quote quote = new Quote(Name = 'RLM Apply Renewal Quantity Test', OpportunityId = opportunity.Id);
+            Quote quote = new Quote(Name = 'RLM Apply Renewal Quantity Test', OpportunityId = opportunity.Id, Pricebook2Id = Test.getStandardPricebookId(), Status = 'Draft');
             insert quote;
             RLM_ApplyRenewalQuantity.placer = new FakePlacer('should not be called');
             RLM_ApplyRenewalQuantity.Result result = new RLM_ApplyRenewalQuantity.Result();
             result.quoteId = quote.Id;
 
-            RLM_ApplyRenewalQuantity.applyToQuote(result, new Map<Id, Decimal>());
+            RLM_ApplyRenewalQuantity.markApplied(new List<RLM_ApplyRenewalQuantity.Result>{ result });
 
             System.assertEquals(true, result.isSuccess, 'Expected success, got: ' + result.errorMessage);
             Quote after = [SELECT RLM_Renewal_Quantity_Applied__c FROM Quote WHERE Id = :quote.Id];
             System.assertEquals(true, after.RLM_Renewal_Quantity_Applied__c, 'The flag is set so the flow runs once.');
         }
+    }
+
+    @IsTest
+    static void aFailedFlagUpdateIsReportedPerQuote() {
+        RLM_ApplyRenewalQuantity.Result missing = new RLM_ApplyRenewalQuantity.Result();
+        missing.quoteId = fakeId(Quote.getSObjectType(), 1);
+
+        RLM_ApplyRenewalQuantity.markApplied(new List<RLM_ApplyRenewalQuantity.Result>{ missing });
+
+        System.assertEquals(false, missing.isSuccess, 'A quote that does not exist cannot be marked.');
+        System.assertNotEquals(null, missing.errorMessage);
+        RLM_ApplyRenewalQuantity.markApplied(new List<RLM_ApplyRenewalQuantity.Result>());
     }
 
     @IsTest
@@ -195,7 +207,7 @@ private class RLM_ApplyRenewalQuantityTest {
             CloseDate = Date.today().addDays(30)
         );
         insert opportunity;
-        Quote quote = new Quote(Name = 'RLM Apply Renewal Quantity Test', OpportunityId = opportunity.Id);
+        Quote quote = new Quote(Name = 'RLM Apply Renewal Quantity Test', OpportunityId = opportunity.Id, Pricebook2Id = Test.getStandardPricebookId(), Status = 'Draft');
         insert quote;
         Boolean hasSet = ![SELECT Id FROM PermissionSetAssignment WHERE AssigneeId = :UserInfo.getUserId() AND PermissionSet.Name = 'RLM_AssetLifecycleActions' LIMIT 1].isEmpty();
         if (hasSet) {
