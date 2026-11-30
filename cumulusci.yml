@@ -3406,9 +3406,10 @@ tasks:
       activates it, optionally deactivates named incumbents, and with quote_id refreshes quote
       recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same
       name, so a rerun makes no duplicate. Apply records the incumbents it deactivated in
-      <definition>.state.json, with whether it activated the promotion; revert deactivates the promotion
-      only if apply activated it and reactivates only the recorded incumbents, and a second revert
-      reports already reverted. Without that file, -o reactivate "<names>" (or none) reactivates the
+      <definition>.<org id>.state.json (one file per org), with whether it activated the promotion;
+      revert deactivates the promotion only if apply activated it and reactivates only the recorded
+      incumbents, and a second revert reports already reverted (with quote_id it still refreshes the
+      quote). Without that file, -o reactivate "<names>" (or none) reactivates the
       named incumbents only and is refused when the file exists; -o deactivate_promotion true also
       switches the promotion off. A state file for another promotion name is refused. dry_run
       lists the changes without writing. Fails

@@ -105,16 +105,18 @@ promotion row and, with a quote, the applied recommendations. [Repo: tasks/rlm_p
 cci task run manage_promotions --org <cci_alias> -o definition <file> -o operation revert -o quote_id <QuoteId>
 ```
 
-Apply writes `<definition>.state.json` (gitignored), updated after each step: whether apply itself
-activated the promotion, and the incumbents it deactivated. Revert deactivates the promotion only when apply
-activated it, reactivates only the recorded incumbents (also when the promotion was deleted by hand), then
-resets the file to nothing recorded and refreshes the quote so the engine falls back to the incumbent. A
-second revert reports "Already reverted". A corrupt state file, or one recorded for another promotion name,
-stops both operations (fix or delete it). Without a state file revert refuses when the promotion exists;
-pass `-o reactivate "<names>"` (or `-o reactivate none`), which reactivates only the named incumbents and
-leaves the promotion on unless `-o deactivate_promotion true` is also given. `-o reactivate` is refused
-when a state file exists. With neither a promotion nor a state file there is nothing to revert. Dry run
-lists what each operation would change. [Repo: tasks/rlm_promotions.py]
+Apply writes `<definition>.<org id>.state.json` (gitignored), one file per org, updated after each step:
+whether apply itself activated the promotion, and the incumbents it deactivated. A definition reused on
+another org never reads this org's file. Revert deactivates the promotion only when apply activated it,
+reactivates only the recorded incumbents (also when the promotion was deleted by hand), then resets the file
+to nothing recorded and refreshes the quote so the engine falls back to the incumbent. A second revert
+reports "Already reverted" and, with `-o quote_id`, still refreshes the quote. A corrupt state file, or one
+recorded for another promotion name, stops both operations (fix or delete it). Without a state file revert
+refuses when the promotion exists; pass `-o reactivate "<names>"` (or `-o reactivate none`), which
+reactivates only the named incumbents and leaves the promotion on unless `-o deactivate_promotion true` is
+also given. `-o reactivate` is refused when the state file records an apply. With neither a promotion nor a
+state file there is nothing to revert. Dry run lists what each operation would change.
+[Repo: tasks/rlm_promotions.py]
 
 Deactivate and reactivate both matter: reverting only the new promotion leaves a line with no promotion when
 the incumbent was switched off. [Measured: 2026-09-08, 264, demo org, not a fresh build] The `Promotion`

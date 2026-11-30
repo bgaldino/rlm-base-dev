@@ -8,9 +8,11 @@ Chain (apply): resolve ids from the definition file -> create the promotion with
 Promotions Management create API (compiles the rule into the rule library) -> activate -> optionally
 deactivate named incumbents -> optionally refresh quote recommendations -> verify. A rerun reuses the
 promotion that already carries the definition's name. Revert switches the promotion off only if apply
-activated it and reactivates only the incumbents apply recorded in <definition>.state.json. With no state
-file, -o reactivate "<names>" (or none) reactivates the named incumbents only; -o deactivate_promotion true
-also switches the promotion off.
+activated it and reactivates only the incumbents apply recorded in <definition>.<org id>.state.json (one
+file per org, so a definition reused on another org never reads this org's record). With no state file,
+-o reactivate "<names>" (or none) reactivates the named incumbents only; -o deactivate_promotion true
+also switches the promotion off. A revert with quote_id refreshes the quote even when an earlier revert
+already undid everything (not in a dry run).
 """
 import json
 import re
@@ -74,14 +76,14 @@ def load_definition(path: str, exc=ValueError) -> Dict:
     return data
 
 
-def state_path(definition_path: str) -> Path:
-    """Where apply records the incumbents it deactivated: next to the definition, so a revert reads it."""
-    return Path(str(definition_path) + ".state.json")
+def state_path(definition_path: str, org_id: str) -> Path:
+    """Where apply records what it changed: next to the definition, one file per org, so a revert on the same
+    org reads it and a revert on another org never does."""
+    return Path(f"{definition_path}.{org_id}.state.json")
 
 
-def read_state(definition_path: str, exc=ValueError) -> Optional[Dict]:
+def read_state(path: Path, exc=ValueError) -> Optional[Dict]:
     """The state apply recorded, None when there is none; an unreadable file is an error, never overwritten."""
-    path = state_path(definition_path)
     if not path.exists():
         return None
     try:
@@ -92,16 +94,16 @@ def read_state(definition_path: str, exc=ValueError) -> Optional[Dict]:
         raise exc(f"State file {path} is unreadable ({err}); fix or delete it")
 
 
-def write_state(definition_path: str, name: str, state: Dict) -> None:
+def write_state(path: Path, name: str, state: Dict) -> None:
     out = {k: v for k, v in state.items() if k != "promotion"}
-    state_path(definition_path).write_text(json.dumps(dict(out, promotion=name), indent=2))
+    path.write_text(json.dumps(dict(out, promotion=name), indent=2))
 
 
-def state_for(definition_path: str, name: str, exc=ValueError) -> Optional[Dict]:
+def state_for(path: Path, name: str, exc=ValueError) -> Optional[Dict]:
     """read_state, refusing a file that records a different promotion than the definition names."""
-    state = read_state(definition_path, exc)
+    state = read_state(path, exc)
     if state and state["promotion"] not in (None, name):
-        raise exc(f"State file {state_path(definition_path)} belongs to promotion {state['promotion']!r}, "
+        raise exc(f"State file {path} belongs to promotion {state['promotion']!r}, "
                   f"not {name!r}; use the matching definition or delete it")
     return state
 
@@ -172,7 +174,7 @@ class ManagePromotions(BaseSalesforceTask):
             "required": False,
         },
         "reactivate": {
-            "description": "Revert only, and only when the <definition>.state.json written by apply is missing: "
+            "description": "Revert only, and only when this org's <definition>.<org id>.state.json written by apply is missing: "
                            "comma-separated incumbent names to reactivate, or 'none'. Refused when the file exists.",
             "required": False,
         },
@@ -322,13 +324,17 @@ class ManagePromotions(BaseSalesforceTask):
                                      row["RecommendedPromotionId"], row["Reasoning"])
             return
 
+        org_id = getattr(self.org_config, "org_id", None)
+        if not org_id:
+            raise CommandException("Cannot tell this org's id, and the apply record is kept per org; refusing.")
+        spath = state_path(path, org_id)
         if operation == "revert":
-            self._revert(defn, promo, path, reactivate, turn_off_explicit, quote_id, dry_run)
+            self._revert(defn, promo, spath, reactivate, turn_off_explicit, quote_id, dry_run)
             return
-        self._apply(defn, promo, incumbents, quote_id, dry_run, path)
+        self._apply(defn, promo, incumbents, quote_id, dry_run, spath)
 
-    def _apply(self, defn, promo, incumbents, quote_id, dry_run, path):
-        state = state_for(path, defn["name"], CommandException) or {"deactivated": [], "activated": False}
+    def _apply(self, defn, promo, incumbents, quote_id, dry_run, spath):
+        state = state_for(spath, defn["name"], CommandException) or {"deactivated": [], "activated": False}
         library, product, model = self._resolve(defn)
         self.logger.info("Resolved library %s, product %s, selling model %s", library["name"], product["code"], model["name"])
         if dry_run:
@@ -353,7 +359,7 @@ class ManagePromotions(BaseSalesforceTask):
         if not active:
             self._set_active(promo_id, True)
             state["activated"] = True  # apply switched it on, so revert may switch it off
-        write_state(path, defn["name"], state)
+        write_state(spath, defn["name"], state)
         for name in incumbents:
             other = self._promotion(name)
             if other and other["IsActive"] and other["Id"] != promo_id:
@@ -361,8 +367,8 @@ class ManagePromotions(BaseSalesforceTask):
                 self.logger.info("Deactivated incumbent %r", name)
                 if name not in state["deactivated"]:
                     state["deactivated"].append(name)
-                write_state(path, defn["name"], state)  # after each one, so a later failure is recoverable
-        self.logger.info("Recorded in %s: %s", state_path(path), state)
+                write_state(spath, defn["name"], state)  # after each one, so a later failure is recoverable
+        self.logger.info("Recorded in %s: %s", spath, state)
         if not quote_id:
             self.logger.info("No quote_id: refresh and verify skipped. Promotion %s is active.", promo_id)
             return
@@ -376,23 +382,23 @@ class ManagePromotions(BaseSalesforceTask):
         for row in rows:
             self.logger.info("Applied: line %s | %s", row["QuoteLineItemId"], row["Reasoning"])
 
-    def _revert(self, defn, promo, path, reactivate, turn_off_explicit, quote_id, dry_run):
-        state = state_for(path, defn["name"], CommandException)
+    def _revert(self, defn, promo, spath, reactivate, turn_off_explicit, quote_id, dry_run):
+        state = state_for(spath, defn["name"], CommandException)
         if reactivate:
             if state is not None and (state["deactivated"] or state["activated"]):
                 raise CommandException(
-                    f"State file {state_path(path)} records an apply; revert without -o reactivate so it is used "
+                    f"State file {spath} records an apply; revert without -o reactivate so it is used "
                     "as recorded (delete the file only if it is stale)."
                 )
             names = [] if reactivate.lower() == "none" else [n.strip() for n in reactivate.split(",") if n.strip()]
             state = {"deactivated": names, "activated": turn_off_explicit}
-            path = None  # an explicit revert keeps no state file; a rerun only reactivates what is still off
+            spath = None  # an explicit revert keeps no state file; a rerun only reactivates what is still off
         elif state is None:
             if not promo:
                 self.logger.info("Promotion not found and nothing recorded: it was never applied, nothing to revert.")
                 return
             raise CommandException(
-                f"No state file {state_path(path)} (written by apply). Pass -o reactivate \"<names>\" with the "
+                f"No state file {spath} (written by apply on this org). Pass -o reactivate \"<names>\" with the "
                 "incumbents apply deactivated (or none) so revert does not guess; add -o deactivate_promotion true "
                 "to also switch the promotion off."
             )
@@ -400,7 +406,13 @@ class ManagePromotions(BaseSalesforceTask):
             raise CommandException("The incumbents to reactivate include the promotion itself; refusing.")
         turn_off = bool(promo and promo["IsActive"] and state["activated"])
         if not turn_off and not state["deactivated"]:
-            self.logger.info("Already reverted: apply left nothing to undo.")
+            self.logger.info("Nothing to change: the named incumbents are none." if spath is None
+                             else "Already reverted: apply left nothing to undo.")
+            if spath and state["activated"] and not dry_run:
+                # the promotion was switched off by hand; drop the stale flag so a later revert never turns it off
+                write_state(spath, defn["name"], {"deactivated": [], "activated": False})
+            if quote_id and not dry_run:
+                self._refresh(quote_id)  # so a refresh that failed after the rollback, or was not asked for, can run
             return
         if dry_run:
             self.logger.info("Dry run: would %sreactivate %s", "deactivate the promotion and " if turn_off else "", state["deactivated"])
@@ -409,18 +421,18 @@ class ManagePromotions(BaseSalesforceTask):
             self._set_active(promo["Id"], False)
             self.logger.info("Deactivated promotion %s", promo["Id"])
             state["activated"] = False
-            if path:
-                write_state(path, defn["name"], state)  # so a later failure reruns without switching anything off again
+            if spath:
+                write_state(spath, defn["name"], state)  # so a later failure reruns without switching anything off again
         for name in list(state["deactivated"]):
             other = self._promotion(name)
             if other and not other["IsActive"]:
                 self._set_active(other["Id"], True)
                 self.logger.info("Reactivated incumbent %r", name)
             state["deactivated"].remove(name)
-            if path:
-                write_state(path, defn["name"], state)
-        if path:
-            write_state(path, defn["name"], {"deactivated": [], "activated": False})
+            if spath:
+                write_state(spath, defn["name"], state)
+        if spath:
+            write_state(spath, defn["name"], {"deactivated": [], "activated": False})
         if quote_id:
             self._refresh(quote_id)
         self.logger.info("Reverted. The Promotion record is kept; delete it by hand if wanted.")

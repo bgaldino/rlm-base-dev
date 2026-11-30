@@ -87,17 +87,17 @@ class FlowTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = str(Path(self.tmp.name) / "d.json")
         Path(self.path).write_text(json.dumps(DEFN))
-        self.state = Path(self.path + ".state.json")
+        self.state = Path(self.path + ".00Dorg.state.json")
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def task(self, promos, applied=None, libs=None, absent=(), refresh=None, **options):
+    def task(self, promos, applied=None, libs=None, absent=(), refresh=None, org_id="00Dorg", **options):
         t = mod.ManagePromotions.__new__(mod.ManagePromotions)
         t.options = dict(definition=self.path, **options)
         t.logger = mock.Mock()
         t.calls = []
-        t.org_config = SimpleNamespace(username="u")
+        t.org_config = SimpleNamespace(username="u", org_id=org_id)
         t.project_config = SimpleNamespace(project__package__api_version="68.0")
         libs = [{"Id": "l1", "Name": "Lib"}] if libs is None else libs
 
@@ -200,9 +200,76 @@ class FlowTests(unittest.TestCase):
         self.assertFalse(self.writes(t))
         self.assertIn("Already reverted", " ".join(str(c) for c in t.logger.info.call_args_list))
 
+    def test_already_reverted_still_refreshes_a_named_quote(self):
+        promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]
+        applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
+        self.task(promos, applied, operation="apply", quote_id="q1")._run_task()
+        self.task(promos, operation="revert")._run_task()
+        t = self.task(promos, operation="revert", quote_id="q1")
+        t._run_task()
+        self.assertEqual([c[1] for c in self.writes(t)], ["/actions/standard/refreshQuoteRecommendations"])
+        dry = self.task(promos, operation="revert", quote_id="q1", dry_run="true")
+        dry._run_task()
+        self.assertFalse(self.writes(dry))
+
+    def test_failed_refresh_after_rollback_can_be_rerun(self):
+        promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]
+        applied = [{"QuoteLineItemId": "li1", "RecommendedPromotionId": "new1", "Reasoning": "r"}]
+        self.task(promos, applied, operation="apply", quote_id="q1")._run_task()
+        bad = [{"isSuccess": False, "outputValues": {"refreshStatus": "FAILED"}}]
+        with self.assertRaisesRegex(Exception, "did not succeed"):
+            self.task(promos, refresh=bad, operation="revert", quote_id="q1")._run_task()
+        self.assertEqual(self.active(promos), {"Old": True, "P": False})
+        t = self.task(promos, operation="revert", quote_id="q1")
+        t._run_task()
+        self.assertEqual([c[1] for c in self.writes(t)], ["/actions/standard/refreshQuoteRecommendations"])
+
+    def test_stale_activated_flag_is_dropped_when_the_promotion_was_switched_off_by_hand(self):
+        promos = []
+        self.task(promos, operation="apply")._run_task()
+        self.assertEqual(self.active(promos), {"P": True})
+        promos[0]["IsActive"] = False  # switched off by hand
+        self.task(promos, operation="revert")._run_task()
+        self.assertEqual(self.saved(), {"promotion": "P", "deactivated": [], "activated": False})
+        promos[0]["IsActive"] = True  # switched on again by hand
+        t = self.task(promos, operation="revert")
+        t._run_task()
+        self.assertFalse(self.writes(t))
+        self.assertEqual(self.active(promos), {"P": True})
+
+    def test_each_org_reverts_from_its_own_record(self):
+        org_a = [{"Id": "a1", "Name": "Old", "IsActive": True}]
+        org_b = [{"Id": "b1", "Name": "Old", "IsActive": True}, {"Id": "b2", "Name": "P", "IsActive": True}]
+        self.task(org_a, operation="apply", org_id="00DA")._run_task()
+        self.task(org_b, operation="apply", org_id="00DB")._run_task()
+        file_a = Path(self.path + ".00DA.state.json")
+        file_b = Path(self.path + ".00DB.state.json")
+        before_a = file_a.read_text()
+        self.assertEqual(json.loads(file_b.read_text())["activated"], False)
+        self.task(org_b, operation="revert", org_id="00DB")._run_task()
+        self.assertEqual(self.active(org_b), {"Old": True, "P": True})
+        self.assertEqual(file_a.read_text(), before_a)
+        self.assertEqual(self.active(org_a), {"Old": False, "P": True})
+
+    def test_state_is_kept_per_org(self):
+        promos = [{"Id": "old1", "Name": "Old", "IsActive": True}]
+        self.task(promos, operation="apply")._run_task()
+        self.assertEqual(self.active(promos), {"Old": False, "P": True})
+        other = [{"Id": "old1", "Name": "Old", "IsActive": False}, {"Id": "new1", "Name": "P", "IsActive": True}]
+        t = self.task(other, operation="revert", org_id="00Dother")
+        with self.assertRaisesRegex(Exception, "No state file"):
+            t._run_task()
+        self.assertFalse(self.writes(t))
+        self.assertEqual(self.active(other), {"Old": False, "P": True})
+        self.assertFalse(Path(self.path + ".00Dother.state.json").exists())
+        t = self.task([], operation="apply", org_id="")
+        with self.assertRaisesRegex(Exception, "org's id"):
+            t._run_task()
+        self.assertFalse(self.writes(t))
+
     def test_revert_reactivates_incumbents_when_the_promotion_is_gone(self):
         promos = [{"Id": "old1", "Name": "Old", "IsActive": False}]
-        state_path = Path(self.path + ".state.json")
+        state_path = Path(self.path + ".00Dorg.state.json")
         state_path.write_text(json.dumps({"deactivated": ["Old"], "activated": True}))
         self.task(promos, operation="revert")._run_task()
         self.assertEqual(self.active(promos), {"Old": True})
@@ -224,12 +291,12 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(self.saved()["deactivated"], ["Old"])
 
     def test_apply_refuses_a_corrupt_state_file(self):
-        Path(self.path + ".state.json").write_text("{not json")
+        Path(self.path + ".00Dorg.state.json").write_text("{not json")
         t = self.task([], operation="apply")
         with self.assertRaisesRegex(Exception, "unreadable"):
             t._run_task()
         self.assertFalse(self.writes(t))
-        self.assertEqual(Path(self.path + ".state.json").read_text(), "{not json")
+        self.assertEqual(Path(self.path + ".00Dorg.state.json").read_text(), "{not json")
 
     def test_revert_refuses_without_state_and_accepts_explicit_names(self):
         promos = [{"Id": "old1", "Name": "Old", "IsActive": False},
