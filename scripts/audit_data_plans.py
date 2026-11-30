@@ -106,7 +106,7 @@ KNOWN_FINDINGS: Dict[Tuple[str, str, str, str], str] = {
     # Not on a qb org: AAF and rebates are mfg features, and mfg isn't built for the audit (owner
     # decision, 2026-11-30), so these stay triaged and their fields unaudited.
     **{(plan, obj, "object-missing", ""):
-       "mfg-only object, not in the qb-org describe; mfg isn't built for the audit (owner, 2026-11-30)"
+       "mfg-only object, not in the qb-org describe; mfg isn't built for the audit (owner, 2026-11-30, todo 567)"
        for plan, objs in (("mfg/en-US/mfg-aaf", ("AdvAccountForecastFact", "AdvAcctForecastSetPartner")),
                           ("mfg/en-US/mfg-rebates", ("ProgramRebateType", "ProgramRebateTypeBenefit",
                                                      "RebateProgram", "RebateProgramMember",

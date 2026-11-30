@@ -187,12 +187,12 @@ No check reads rules (`.cursor/rules/*.mdc`) for release facts, though some carr
 
 For plan READMEs, `pr_gate`'s `plan_readme_consistency` (`check_plan_readme_consistency.py --strict`,
 run when `datasets/sfdmu/` changes) checks the README's object table and file listing (objects, operations,
-externalIds, record counts) against its `export.json` and CSVs; a README with no `Operation` column is
-skipped.
+externalIds, record counts) against its `export.json` and CSVs; a README with neither an object table
+(with an `Operation` column) nor a file listing is skipped.
 
 Checking that the `Object.Field` names a skill writes exist in the release was tried and left manual.
-Of 417 backticked names in the skills (before this section added its own) (each whole span `` `Object.Field` ``, both parts starting
-with a capital), 244 resolved against the committed `264-schema.json`; 124 named
+Counting each whole backtick span `` `Object.Field` `` with both parts capitalised, the skills held 417
+names before this section added its own: 244 resolved against the committed `264-schema.json`; 124 named
 an object the snapshot doesn't cover (standard objects such as Opportunity, Apex types) and 49 a field
 it lacks, mostly the repo's own custom fields, placeholders and fields the text says the release
 removed [Measured: 2026-11-30, 264, committed snapshot]. Nearly every miss would need a manual call.
