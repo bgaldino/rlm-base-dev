@@ -68,8 +68,9 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
    Read it as `docs/erds/README.md` → Maintenance, step 6 describes: the target is zero new gaps against
    the committed report, not zero gaps; refresh the committed report the way that page says. It stays a
    separate script rather than an audit section: it reads `docs/erds/erd-data.json`, not the plans; it
-   covers ERD objects no plan declares; and it has its own baseline, its own exit code (1 on any gap or
-   drift) and its own `--patch`. Log its counts beside the audit's.
+   covers ERD objects no plan declares; and it has its own baseline, its own exit code (1 on a missing
+   or undescribable object, an org field or relationship the ERD lacks, or metadata drift; 0 with the
+   expected feature-gated gaps) and its own `--patch`. Log its counts beside the audit's.
 
 ## Checks
 
@@ -177,11 +178,13 @@ The audit reads plans, not prose. For skills (`.cursor/skills/**/*.md`), `pr_gat
 org on the PRs that touch them:
 - `check_skill_staleness.py`: "Verified on" pins older than the active release, links into an older
   `docs/salesforce/<N>/` snapshot whose page the active snapshot also has, and Help ids no snapshot has.
-- `check_plan_readme_consistency.py --strict`: each plan README's objects, operations and externalIds
-  against its `export.json`.
 - `tests/test_doc_build_steps.py`: flow-step citations and the permissions assignment table.
 
 Rules (`.cursor/rules/*.mdc`) are not scanned, though some carry release claims.
+
+For plan READMEs, `pr_gate`'s `plan_readme_consistency` (`check_plan_readme_consistency.py --strict`,
+run when `datasets/sfdmu/` changes) checks each README's objects, operations, externalIds and counts
+against its `export.json`.
 
 Checking that the `Object.Field` names a skill writes exist in the release was tried and left manual.
 Of 416 backticked names in the skills, 244 resolved against the committed `264-schema.json`; 123 named
