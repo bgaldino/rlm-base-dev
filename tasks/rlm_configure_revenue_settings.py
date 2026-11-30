@@ -21,9 +21,52 @@ except ImportError:
     TaskOptionsError = Exception  # type: ignore
 
 from tasks.robot_utils import check_urllib3_for_robot
+from tasks.soql_utils import project_api_version, soql_quote
 
 DEFAULT_SUITE = "robot/rlm-base/tests/setup/configure_revenue_settings.robot"
 DEFAULT_OUTPUT_DIR = "robot/rlm-base/results"
+DEFAULT_PRICING_PROCEDURE = "RLM Revenue Management Default Pricing Procedure"
+BASE_CONTEXT = "SalesTransactionContext__stdctx"
+_MAX_CONTEXT_DEPTH = 5
+
+
+def check_pricing_procedure_context(query, label):
+    """Raise TaskOptionsError unless the procedure's context extends the base.
+
+    ``query`` is a callable taking SOQL and returning the record list. The
+    platform refuses a default pricing procedure whose context definition is
+    not SalesTransactionContext__stdctx or an extension of it, and the Robot
+    suite clears the existing default before selecting, so refuse up front.
+    """
+    rows = query(
+        "SELECT ContextDefinitionApiName FROM ExpressionSetDefinitionContextDefinition "
+        f"WHERE ExpressionSetDefinition.MasterLabel = {soql_quote(label)}"
+    )
+    contexts = {r.get("ContextDefinitionApiName") for r in rows} - {None}
+    if not contexts:
+        raise TaskOptionsError(
+            f"Pricing procedure '{label}' was not found with a context definition; "
+            "pricing_procedure must be the label of a SalesTransactionContext-based "
+            "procedure. Revenue Settings was not changed."
+        )
+    for ctx in sorted(contexts):
+        seen = []
+        current = ctx
+        while current and current not in seen and len(seen) < _MAX_CONTEXT_DEPTH:
+            if current == BASE_CONTEXT:
+                break
+            seen.append(current)
+            parents = query(
+                "SELECT InheritedFrom FROM ContextDefinition "
+                f"WHERE DeveloperName = {soql_quote(current)}"
+            )
+            current = parents[0].get("InheritedFrom") if parents else None
+        if current != BASE_CONTEXT:
+            raise TaskOptionsError(
+                f"Pricing procedure '{label}' uses context definition '{ctx}', which is "
+                f"not an extension of {BASE_CONTEXT}; the platform refuses it as the "
+                "default pricing procedure. Revenue Settings was not changed."
+            )
 
 
 class ConfigureRevenueSettings(BaseSalesforceTask):
@@ -45,7 +88,11 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
             "required": False,
         },
         "pricing_procedure": {
-            "description": "Name of the default Pricing Procedure to set.",
+            "description": (
+                "Label of the default Pricing Procedure to set. Must use a "
+                "SalesTransactionContext__stdctx-based context definition; checked "
+                "before Revenue Settings is touched."
+            ),
             "required": False,
         },
         "usage_rating_procedure": {
@@ -66,6 +113,22 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
         },
     }
 
+    def _query(self, soql):
+        import requests
+
+        version = project_api_version(self.project_config, TaskOptionsError, "68.0")
+        response = requests.get(
+            f"{self.org_config.instance_url}/services/data/v{version}/query",
+            headers={"Authorization": f"Bearer {self.org_config.access_token}"},
+            params={"q": soql},
+            timeout=60,
+        )
+        if not response.ok:
+            raise TaskOptionsError(
+                f"SOQL query failed ({response.status_code}): {response.text}"
+            )
+        return response.json().get("records", [])
+
     def _run_task(self):
         check_urllib3_for_robot(task_name="ConfigureRevenueSettings")
         org_name = getattr(self.org_config, "username", None)
@@ -78,6 +141,11 @@ class ConfigureRevenueSettings(BaseSalesforceTask):
                 "ConfigureRevenueSettings requires an org (run as part of a flow "
                 "with --org, or set org_config)."
             )
+
+        check_pricing_procedure_context(
+            self._query,
+            self.options.get("pricing_procedure") or DEFAULT_PRICING_PROCEDURE,
+        )
 
         repo_root = Path(self.project_config.repo_root)
         suite = self.options.get("suite") or DEFAULT_SUITE
