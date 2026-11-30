@@ -24,14 +24,12 @@ G = "/docs/revenue/revenue-management/guide/"
 BASE = "https://developer.salesforce.com" + G
 START = BASE + "rlm-get-started.html"
 
-_passed = _total = 0
 
 
-def check(label, cond):
-    global _passed, _total
-    _total += 1
-    _passed += bool(cond)
-    print(f"  [{'PASS' if cond else 'FAIL'}] {label}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("snapshot site guide")
+check = harness.check
 
 
 def raises(exc, fn):
@@ -917,8 +915,7 @@ def main():
         check("an atlas manifest with no articles dir is refused by the save guard in discover mode, bytes unchanged",
               guarded and mp.read_bytes() == before)
 
-    print(f"\n{_passed}/{_total} passed")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":

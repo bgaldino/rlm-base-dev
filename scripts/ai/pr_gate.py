@@ -553,7 +553,7 @@ CHECKS = [
         # Files the suite reads: doc citations, ERD data/diagrams and both domain maps.
         # doc-consistency/ was here and the suite never reads it — over-selection is matrix
         # drift in a matrix whose job is preventing drift.
-        triggers=["docs/erds/", ".cursor/skills/revenue-cloud-data-model/",
+        triggers=["tests/_harness.py", "docs/erds/", ".cursor/skills/revenue-cloud-data-model/",
                   ".cursor/skills/schema-validation/",
                   "scripts/ai/README.md", "tests/test_erd_doc_counts.py",
                   "scripts/erd/", ".claude/skill-manifest.yml"],
@@ -564,7 +564,7 @@ CHECKS = [
         cmd=["python", "tests/test_erd_field_gate.py"],
         # Offline: ERD field metadata against the committed describe snapshot, the shard JSON
         # Schemas, the generated Mermaid files and the viewer payload check.
-        triggers=["docs/erds/", "scripts/erd/", "tests/test_erd_field_gate.py"],
+        triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/test_erd_field_gate.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -573,7 +573,7 @@ CHECKS = [
         # Offline (subprocess mocked): not found vs errored describes, retries, --patch refused
         # and exit 1 on an errored object, gatedBy reads as expected absent, per-field drift listed.
         # Reads erd-data.json (the AssetTag gate, Product2 fields), so docs/erds/ is an input.
-        triggers=["docs/erds/", "scripts/erd/", "tests/test_erd_validator_describe.py"],
+        triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/test_erd_validator_describe.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -715,7 +715,7 @@ CHECKS = [
         # With prefixes alone, live `step N of <flow>` citations in the root README and in
         # seven datasets/**/README.md files could be edited with this check skipped —
         # cumulusci.yml covered renumbering, but not writing a new wrong citation.
-        triggers=["cumulusci.yml", "tests/test_doc_build_steps.py"],
+        triggers=["tests/_harness.py", "cumulusci.yml", "tests/test_doc_build_steps.py"],
         suffixes=[".md"],
         deps=["cumulusci"], gating=True,
     ),
@@ -743,7 +743,7 @@ CHECKS = [
         # it, and adding that guard is a bigger footprint than this pack (126 / #264-64) needs.
         # tasks/soql_utils.py: the task reads its options through it (todo 488). cumulusci.yml:
         # the test pins extend_context_definitions' wiring and the creates' when: gates (todo 526).
-        triggers=["tasks/rlm_extend_stdctx.py", "tests/test_extend_stdctx.py", "tasks/soql_utils.py",
+        triggers=["tests/_harness.py", "tasks/rlm_extend_stdctx.py", "tests/test_extend_stdctx.py", "tasks/soql_utils.py",
                   "cumulusci.yml"],
         deps=["cumulusci"], gating=True,
     ),

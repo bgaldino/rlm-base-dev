@@ -33,18 +33,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "scripts" / "post_process_extraction.py"
 
-_passed = 0
-_total = 0
 
 
-def check(name, cond, detail=""):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  PASS  {name}")
-    else:
-        print(f"  FAIL  {name}" + (f" — {detail}" if detail else ""))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("post process extraction")
+check = harness.check
 
 
 def _load_module():
@@ -504,8 +498,7 @@ def main():
     test_differently_keyed_object_keeps_plan_schema(m)
     test_own_schema_objects_is_validated(m)
     print("=" * 80)
-    print(f"{_passed}/{_total} checks passed")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":

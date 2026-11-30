@@ -25,17 +25,12 @@ from scripts.doc_snapshot.help_portal import HelpSnapshot  # noqa: E402
 
 FIX = Path(__file__).parent / "fixtures" / "doc_snapshot_guard"
 
-_passed = _total = 0
 
 
-def check(label, cond):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("snapshot guard")
+check = harness.check
 
 
 def fx(name):
@@ -584,8 +579,7 @@ def main():
     check("run_targets: the ok row has no refused column",
           "ok" in ok_row and "refused" not in ok_row)
 
-    print(f"\n{_passed}/{_total} checks passed.")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":

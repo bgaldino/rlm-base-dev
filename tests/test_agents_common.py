@@ -40,17 +40,12 @@ from tasks import rlm_agents_common as common  # noqa: E402
 CommandException = common.CommandException
 
 
-_passed = _total = 0
 
 
-def check(label, cond, detail=""):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}  {detail}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("agents common")
+check = harness.check
 
 
 class _Result:
@@ -363,8 +358,7 @@ def main():
     ):
         fn(None)
     print("=" * 100)
-    print(f"{_passed}/{_total} checks passed")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":

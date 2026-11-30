@@ -31,14 +31,12 @@ import erd_schema  # noqa: E402
 import erd_shards  # noqa: E402
 import validate_erd_against_org as validator  # noqa: E402
 
-_passed = _total = 0
 
 
-def check(label, cond, detail=""):
-    global _passed, _total
-    _total += 1
-    _passed += bool(cond)
-    print(f"  [{'PASS' if cond else 'FAIL'}] {label}  {'' if cond else detail}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("erd field gate")
+check = harness.check
 
 
 def load(path):
@@ -322,8 +320,7 @@ def main():
           and bool(erd["objects"]["ProductFulfillmentScenario"]["fields"]["ProductId"].get("propertyNotes")))
 
     print("=" * 100)
-    print(f"{_passed}/{_total} checks passed")
-    return 0 if _passed == _total else 1
+    return harness.finish()
 
 
 if __name__ == "__main__":
