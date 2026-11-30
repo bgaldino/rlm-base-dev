@@ -212,6 +212,36 @@ def test_place_order_transaction_never_writes_opportunity_id(
     assert "OpportunityId" not in order
 
 
+def test_place_order_transaction_writes_billing_frequency2_on_order_items(
+    fake_client, billable_account, term_product
+) -> None:
+    """OrderItem has ``BillingFrequency2``; ``BillingFrequency`` exists only on
+    QuoteLineItem, so the order graph must use the ``2`` name."""
+    fake_client.post_responses.append({
+        "isSuccess": True,
+        "salesTransactionId": "801ORDER",
+        "errorResponse": [],
+    })
+    fake_client.query_responses.append([{"OrderNumber": "O-0001"}])
+    lines = [LineItem(
+        product=term_product, quantity=1, term=Term(12, "Months"),
+        billing_frequency="Monthly",
+    )]
+
+    place_order_transaction(
+        fake_client, billable_account, lines, pricebook_id="01sSTANDARD",
+        run_id="DEMO-ORD", start_date=date(2026, 1, 15),
+    )
+
+    _path, body = fake_client.posts[0]
+    item = next(
+        r["record"] for r in body["graph"]["records"]
+        if r["record"]["attributes"]["type"] == "OrderItem"
+    )
+    assert item["BillingFrequency2"] == "Monthly"
+    assert "BillingFrequency" not in item
+
+
 def test_poll_billing_schedules_returns_ready_rows(fake_client, no_sleep) -> None:
     fake_client.query_responses.append([
         {"Id": "BS-1", "Status": "ReadyForInvoicing"},

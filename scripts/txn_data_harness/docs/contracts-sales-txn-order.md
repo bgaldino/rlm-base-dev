@@ -102,6 +102,10 @@ and rejects the entire place call. The harness pins this at the config layer:
      comes from the PBE"). EndDate is auto-derived as
      `ServiceDate + SubscriptionTerm − 1 day` (inclusive convention,
      parallel to the quote path).
+  2a. **`OrderItem.BillingFrequency` does NOT exist** — the field is
+     **`BillingFrequency2`** (`QuoteLineItem` has `BillingFrequency`). The
+     harness writes `BillingFrequency2` on order lines. `PeriodBoundary` exists
+     on both objects [Measured: 264 schema snapshot].
   3. **`OrderItem.Discount` (percent input) round-trips on readback.**
      This DIVERGES from `QuoteLineItem.Discount`, which reads back `0` even
      when applied. Verified live: `Discount = 25` on qty 2 produced

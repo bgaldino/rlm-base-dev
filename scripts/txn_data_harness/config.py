@@ -173,7 +173,8 @@ class ProductOption:
     quantity: tuple[int, int]
     discount: Optional[tuple[float, float]] = None
     # Proration period start (``PeriodBoundary``) + billing cadence
-    # (``BillingFrequency``). Required at place time for products carrying a
+    # (``BillingFrequency`` on a quote line, ``BillingFrequency2`` on an order
+    # line). Required at place time for products carrying a
     # proration policy (e.g. QB-LIC-CLOUD); not derivable from the selling model,
     # so set per product. ``None`` => omit from the line.
     period_boundary: Optional[str] = None
