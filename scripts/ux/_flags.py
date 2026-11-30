@@ -23,7 +23,7 @@ UX_KNOWN_FLAGS: List[str] = [
     "quantumbit", "billing", "billing_ui", "tax", "rating", "rates", "clm", "dro",
     "guidedselling", "tso", "prm", "agents", "docgen",
     "payments", "constraints", "analytics", "procedureplans", "large_stx",
-    "collections", "personas", "prm_pricing", "approvals",
+    "collections", "personas", "prm_pricing", "approvals", "asset_lifecycle_actions",
 ]
 
 #: A tier's gate: the flags that must all be true for it to be assembled. It
@@ -36,6 +36,8 @@ Gate = Tuple[str, ...]
 APPROVALS_GATE: Gate = ("quantumbit", "approvals")
 #: ``deploy_post_prm_pricing`` deploys post_prm_pricing only when both are true.
 PRM_PRICING_GATE: Gate = ("prm", "prm_pricing")
+#: ``prepare_quantumbit`` deploys post_asset_lifecycle_actions only when both are true.
+ASSET_LIFECYCLE_ACTIONS_GATE: Gate = ("quantumbit", "asset_lifecycle_actions")
 
 
 def gate_enabled(gate: Gate, features: Mapping[str, bool]) -> bool:
@@ -78,6 +80,7 @@ _STANDALONE_ORDER: List[Tuple[str, Gate]] = [
 FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("quantumbit",),    "quantumbit"),
     (("quantumbit",),    "utils"),
+    (ASSET_LIFECYCLE_ACTIONS_GATE, "asset_lifecycle_actions"),
     (("guidedselling",), "guidedselling"),
     (("billing",),       "billing"),
     (("billing_ui",),    "billing_ui"),

@@ -103,10 +103,10 @@ KNOWN_FINDINGS: Dict[Tuple[str, str, str, str], str] = {
        "deployed only with prm_exp_bundle and tso, whose builds load these values; kept (todo 345)"
        for plan in ("qb/en-US/qb-prm", "qb/en-US/qb-prm-pricing")
        for field in ("RLM_Deal_Expiration_Days__c", "RLM_Minimum_Deal_Size__c")},
-    # Not on a qb org: AAF and rebates are mfg features. Audit them against a snapshot merged from
-    # an org that has them (todo 332 rebuilds mfg).
+    # Not on a qb org: AAF and rebates are mfg features, and mfg isn't built for the audit (owner
+    # decision, 2026-11-30), so these stay triaged and their fields unaudited.
     **{(plan, obj, "object-missing", ""):
-       "mfg-only object, not in the qb-org describe; merge a snapshot from an mfg org (todo 332)"
+       "mfg-only object, not in the qb-org describe; mfg isn't built for the audit (owner, 2026-11-30, todo 567)"
        for plan, objs in (("mfg/en-US/mfg-aaf", ("AdvAccountForecastFact", "AdvAcctForecastSetPartner")),
                           ("mfg/en-US/mfg-rebates", ("ProgramRebateType", "ProgramRebateTypeBenefit",
                                                      "RebateProgram", "RebateProgramMember",

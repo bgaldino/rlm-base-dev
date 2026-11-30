@@ -80,7 +80,7 @@ Schedules, and limits (`ind.pricing_limits.htm`). [Help] `ind.pricing_salesforce
 | Price Logs Capture | Captures pricing API logs for the Pricing Operations Console | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | Advanced price log settings | Finer-grained log categories | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | Parallel element execution | Runs elements concurrently | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
-| Price Tracking history | Retention of tracked price history | [price-tracking](../pricing-procedures/elements/price-tracking.md) |
+| Price Tracking history | Retention of tracked price history; metadata `enableLowestPriceCompliance` (minimum; `enableHighestPriceCompliance` is the maximum switch) made the history objects appear [Measured: 2026-11-30, 264, fresh scratch build]; the repo ships both false and a rebuild or `ensure_pricing_schedules` redeploys them, so enable tracking after the build [Repo] | [price-tracking](../pricing-procedures/elements/price-tracking.md) |
 
 ### Configure Salesforce Pricing objects (page layouts)
 
