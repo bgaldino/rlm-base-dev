@@ -47,7 +47,7 @@ Builder name is Price Tracking; the stored `actionType` is `MinimumPrice`
 |---|---|
 | Help: every run or simulation saves its result to Product Price History Log, and a larger same-day price "overwrites" the maximum entry. Core: only Save and Save and Get write history (Get only reads the range table), and the overwrite is the net effect of the purge job below, not an inline overwrite. So a Get-only step may record nothing: it wrote 0 rows (see Measured). | [Help][Core]; Get wrote no rows [Measured: 2026-11-30, 264, fresh scratch build] |
 | Product Price Range stores the min/max for the configured duration and is the source for Get / Save & Get. | [Help] |
-| The save only inserts a Product Price History Log row (range, day, tracked price, currency) per call; it never overwrites inline, for minimum or maximum tracking. A save with no matching range row creates a new range first. Two same-day Save and Get runs seconds apart each inserted a row, so no uniqueness check rejected the second [Measured: 2026-11-30, 264, fresh scratch build]; no purge ran in that window. | [Core][inferred] |
+| The save only inserts a Product Price History Log row (range, day, tracked price, currency) per call; it never overwrites inline, for minimum or maximum tracking. A save with no matching range row creates a new range first. Two same-day Save and Get runs seconds apart each inserted a row, so no uniqueness check rejected the second [Measured: 2026-11-30, 264, fresh scratch build]; no purge ran in that window. | [Core]; [Measured: 2026-11-30, 264, fresh scratch build] |
 | A scheduled purge job later reads rows created since its previous run, grouped by range and day. Per group it keeps one row at the minimum price (if minimum tracking is on) and one at the maximum price (if maximum tracking is on); ties keep the lowest record name, and one row survives when both are equal. All other rows for that range and day are deleted. It then recomputes the range's recorded min/max over the configured duration (null when 0). So within a day only the minimum and/or maximum row remain, per enabled tracking. | [Core] |
 | The async save runs only when price tracking is enabled in the org. | [Core] |
 | To rerun Get you must manually refresh the decision table. | [Help] |
@@ -144,5 +144,6 @@ None. Discover live:
 
 ## Open questions
 - Whether a uniqueness check applies to same-day inserts beyond the two measured seconds apart, and what
-  the purge does to them (it did not run in the measured window).
-- Relation to Price History settings: confirm in a live Builder.
+  the purge does to them (it did not run in the measured window). [Open: two same-day saves at different
+  prices, then read history after the purge job runs]
+- Relation to Price History settings: confirm in a live Builder. [Open: compare the step in a live Builder with Price Tracking History settings on and off]

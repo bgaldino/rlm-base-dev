@@ -139,4 +139,5 @@ Copies of the default procedure, cost-margin formula, one quote line (qty 3).
 ## Open questions
 - `writeBackData`: no handler found in core (searched) [Core], yet the element's JSON parse rejects
   `true`, so do not read the missing handler as inert. Whether `[]` or other values do anything
-  was not measured.
+  was not measured. [Open: run a copy of the default with `writeBackData` `[]` added to its formula
+  steps and compare outputs]
