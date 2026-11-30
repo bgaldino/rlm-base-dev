@@ -142,6 +142,7 @@ project:
     index_and_search: false   # Product search (needs qb): Index and Search and Partial Search on, Product Code and SKU searchable, before the step 34 index rebuild. Opt-in: products loaded or edited after step 34 don't show in Product Discovery until the index is rebuilt, and the List Products API sorts only by Name and filters only with eq/in. Turning Index and Search back off in Setup may not stick.
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
+    asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
     mcp: false                # MCP servers (post_mcp): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the RevMCP pilot permission, which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature.
     mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once the hosted revenue-cloud server covers place and clone.
 
@@ -1607,6 +1608,18 @@ tasks:
     options:
       path: unpackaged/post_utils
 
+  deploy_post_asset_lifecycle_actions:
+    group: Revenue Lifecycle Management
+    description: >
+      Deploy the asset lifecycle quick actions (flag asset_lifecycle_actions): Amend Assets on
+      Opportunity (Initiate Amendment with the opportunity), Add Filtered Assets on Quote (root
+      lifecycle assets with quantity, not already on the quote, added with Initiate Amendment),
+      and Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a
+      renewal quote's lines once it is priced. Needs post_utils (Amend Assets uses its quote redirect component).
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_asset_lifecycle_actions
+
   deploy_post_setup_guide:
     group: Revenue Lifecycle Management
     description: Deploy the QuantumBit Demo Setup guide (Visualforce page).
@@ -2598,7 +2611,7 @@ tasks:
 
   configure_revenue_settings:
     group: Revenue Lifecycle Management
-    description: "Configure Revenue Settings page defaults: Pricing Procedure, Usage Rating, Instant Pricing toggle, Create Orders from Quote flow, and optionally Create Contracts from Quote and Manage Assets flows (Robot test). Must run after all data/metadata is deployed and before decision table refresh."
+    description: "Configure Revenue Settings page defaults: Pricing Procedure, Usage Rating, Instant Pricing toggle, Create Orders from Quote flow, and optionally Create Contracts from Quote and Manage Assets flows (Robot test). Must run after all data/metadata is deployed and before decision table refresh. The pricing_procedure option must name a SalesTransactionContext-based procedure; the task refuses any other before changing the setting."
     class_path: tasks.rlm_configure_revenue_settings.ConfigureRevenueSettings
     options:
       suite: robot/rlm-base/tests/setup/configure_revenue_settings.robot
@@ -4133,6 +4146,20 @@ flows:
         when: project_config.project__custom__quantumbit and project_config.project__custom__dro
         options:
           api_names: *ps_dro_integrations
+      16:
+        # Opt-in asset lifecycle actions. After post_utils (step 1): Amend Assets uses its
+        # quote redirect component. Before prepare_ux (prepare_rlm_org step 30), which places
+        # the quick actions and the two fields on the Asset, Opportunity and Quote pages.
+        task: deploy_post_asset_lifecycle_actions
+        when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions
+      17:
+        # The fields deploy with no profile access, and the renewal quantity step reads and
+        # sets them in user mode, so the running user needs this set.
+        task: assign_permission_sets
+        when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions
+        options:
+          api_names:
+            - RLM_AssetLifecycleActions
 
   prepare_tso:
     group: Revenue Lifecycle Management

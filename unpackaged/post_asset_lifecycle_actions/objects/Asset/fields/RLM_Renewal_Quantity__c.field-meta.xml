@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_Renewal_Quantity__c</fullName>
+    <description>The quantity this asset should renew at, recorded before renewal. When a renewal quote's line for this asset is priced and still at the asset's current quantity, RLM_ApplyRenewalQuantity sets the line to this quantity and reprices it. Blank renews at the current quantity. Only values above 0 are applied; to stop renewing an asset, cancel it instead. Set it on each bundle component whose quantity should change, not only on the root. The value stays on the asset after it is applied, so it applies again at the next renewal: clear it once the renewal is done.</description>
+    <externalId>false</externalId>
+    <inlineHelpText>Quantity to renew at. Leave blank to renew at the current quantity. It applies at every renewal until cleared, so clear it once the renewal is done.</inlineHelpText>
+    <label>Renewal Quantity</label>
+    <precision>18</precision>
+    <required>false</required>
+    <scale>2</scale>
+    <trackHistory>false</trackHistory>
+    <type>Number</type>
+    <unique>false</unique>
+</CustomField>

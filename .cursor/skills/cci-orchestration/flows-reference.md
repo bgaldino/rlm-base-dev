@@ -635,6 +635,9 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
    - `api_names`: `['RLM_RenewalQuotes']`
 15. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__dro`
    - `api_names`: `['DRO_Integrations']`
+16. **task** `deploy_post_asset_lifecycle_actions`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
+17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
+   - `api_names`: `['RLM_AssetLifecycleActions']`
 
 ---
 

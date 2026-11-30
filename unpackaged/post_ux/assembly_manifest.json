@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-11-28T13:59:48.728172Z",
+  "assembled_at": "2026-11-30T11:22:11.065951Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -22,7 +22,8 @@
     "collections": true,
     "personas": true,
     "prm_pricing": true,
-    "approvals": true
+    "approvals": true,
+    "asset_lifecycle_actions": false
   },
   "scope": {
     "type": "all",
