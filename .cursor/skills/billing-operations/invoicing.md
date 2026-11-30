@@ -159,7 +159,8 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
   and a Standard User persona opened one. A Standard User persona's PDF came out as the
   template frame only, with Success status, while the org had not cached the invoice data
   mappers' definitions; Omnistudio User with the OmniStudio license, assigned next to the group,
-  fixed it (todo 556; measurements and what is inferred are in the reference linked below).
+  fixed it [Measured: 2026-11-30, 264 scratch org, Login As persona, on demand] (todo 556;
+  the probe results, and what is inferred, are in the reference linked below).
   On-demand generation works on Minimum Access [Measured: 2026-11-26, 264, scratch, Login As
   persona, UI buttons]. That run did not control for the data mapper cache (todo 556). Bisection table and sets:
   [docs/references/revenue-cloud-permissions.md → Billing personas and invoice documents](../../../docs/references/revenue-cloud-permissions.md#billing-personas-and-invoice-documents).
