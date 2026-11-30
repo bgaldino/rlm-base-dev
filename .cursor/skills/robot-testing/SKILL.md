@@ -101,10 +101,11 @@ org, state that explicitly and mark the change **unverified** (PR label
 
 | Robot File | Flow | Prerequisite |
 |-----------|------|-------------|
-| `quote_to_order` | Full Reset→Opp→Quote→Products→**Configure bundle**→Order→Assets→**Renewal Opp** | `prepare_rlm_org` with `qb=true` |
+| `quote_to_order` | Full Reset→Opp→Quote→Products→**Configure bundle**→Order→Assets→**Renewal Opp**, then **Generate Renewal Quote** on that renewal Opportunity | `prepare_rlm_org` with `qb=true` |
 | `setup_quote` | Part 1: Reset→Opp→Quote | Same |
 | `order_from_quote` | Part 2: Products→Order→Assets | A Quote must exist |
 | `reset_account` | Reset Account via QuickAction | An account must exist |
+| `line_editor_helpers` | Line editor quick add and Create Ramp Schedule, each on its own API-made quote | Same as `quote_to_order` |
 
 ---
 
