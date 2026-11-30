@@ -29,7 +29,7 @@ Equals input) and the table has no row for that currency, the lookup returns no 
 adjustment or tier step leaves the earlier price unchanged, a list-price step sets no list price
 (a new line then has none), no error is raised in the traced path, and there is no conversion from the corporate currency [Platform behaviour, traced]. That trace covers the
 procedure lookup path only; for a List Price or Price Tracking step with output resolution on,
-Help says the line stops instead.
+Help says the line stops instead (one 264 probe measured no error; see list-price.md).
 
 **Fix:** add `CurrencyIsoCode` as an input on **every** lookup step that resolves a
 currency-denominated value — list price, adjustment schedule, and adjustment tier

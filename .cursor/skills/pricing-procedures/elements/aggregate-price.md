@@ -110,7 +110,7 @@ satisfying it do; others keep their current output-tag value. Ignored for Roll U
 | Rule | Source |
 |---|---|
 | Aggregated tag and output: Currency or Numeric. | [Core] |
-| Group By tags: Text, Numeric or Currency; maximum 5 (Builder). Duplicate tags: a step with the same tag in two Group By slots saves and prices Completed with no error [Measured: 2026-11-30, 264, fresh scratch build]. | [Core][inferred] |
+| Group By tags: Text, Numeric or Currency; maximum 5 (Builder). Duplicate tags: [Measured: 2026-11-30, 264, fresh scratch build] saved by Connect POST (the Builder was not tried) with the same tag in two Group By slots; headless pricing was Completed with no error, and TotalAmount 1350 and Subtotal `[1350, 1350]` matched the single-tag default. [Open: the quote had no line groups, so the group-level output was empty; repeat on a grouped quote] | [Core][inferred] for the maximum; [Measured] for duplicates |
 | Maximum 3 Where conditions. | [Core] |
 | Group key = concatenation of Group By tag values with no separator, so values can collide (`1`+`23` equals `12`+`3`). | [Core] |
 | Aggregated tag data type other than Currency or Numeric: no function exists, fails with the null-value error below. | [Core] |

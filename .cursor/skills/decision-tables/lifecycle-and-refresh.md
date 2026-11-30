@@ -486,7 +486,7 @@ match: an adjustment or tier step leaves the price from earlier steps unchanged,
 step sets no list price (one set by an earlier step is kept, not zeroed [Core]; see
 [list-price.md](../pricing-procedures/elements/list-price.md); a new line has none to keep); no error is raised in
 the traced path [Platform behaviour, traced]. That trace covers the procedure lookup path only; for a
-List Price or Price Tracking step with output resolution on, Help says the line stops instead. Most
+List Price or Price Tracking step with output resolution on, Help says the line stops instead (one 264 probe measured no error; see list-price.md). Most
 pricing sources in this repo are loaded once at org build and never touched again, so in
 practice the tables stay correct. The ones that bite are the sources normal selling
 writes to *after* the build.

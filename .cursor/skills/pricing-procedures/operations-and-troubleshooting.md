@@ -70,8 +70,14 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   least one active version." Enabling needs a rank unused by any other enabled version, even with
   disjoint dates ("N rank is already in use"), and never null ("Enter a valid rank"), so Core's
   tie and null-rank branches are unreachable [Live, 264]. A named version number or id is returned
-  if its dates match, regardless of rank [Core]. [Measured: 2026-11-30, 264, fresh scratch build] `runSalesforceHeadlessPricing` takes no version input (inputs: contextDefinitionId, contextMappingId, pricingProcedureId, pricingData, isSkipWaterfall, useSessionScopedContext, persistContext, taggedData, discoveryProcedure, skipDiscovery, effectiveDate, displayContext, isHighVolumeLineItems), so the named-version rule cannot be tested through it [Open: other pricing APIs not checked]. Help (discovery) [Help]: give the wanted version
-  the larger rank. An enabled version cannot be edited; deactivate, edit, re-enable.
+  if its dates match, regardless of rank [Core]. Help (discovery) [Help]: give the wanted version
+  the larger rank. [Measured: 2026-11-30, 264, fresh scratch build] A describe of the
+  `runSalesforceHeadlessPricing` invocable action lists no version input (inputs:
+  `contextDefinitionId`, `contextMappingId`, `pricingProcedureId`, `pricingData`, `isSkipWaterfall`,
+  `useSessionScopedContext`, `persistContext`, `taggedData`, `discoveryProcedure`, `skipDiscovery`,
+  `effectiveDate`, `displayContext`, `isHighVolumeLineItems`), so that action cannot test the
+  named-version rule. [Open: the Connect core-pricing endpoint was not checked.]
+  An enabled version cannot be edited; deactivate, edit, re-enable.
 - If an active procedure plan version references the expression set, deploys are locked until
   that plan version is deactivated ([`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md)
   troubleshooting). [Repo]
@@ -146,10 +152,18 @@ output resolution on the element.
 Map variables to context tags; a Write Back section stores the result in a tag. With resolution
 on a **List Price or Price Tracking** element, every product needs a matching Price Book
 decision-table row: no match is a configuration error that stops pricing that line (no zero
-default). [Help] [Measured: 2026-11-30, 264, fresh scratch build] Disagrees with Help: a List Price step bound to a
-Product2Id that matches no row, with resolution on (ProcedureOutputResolution MAX(ListPrice), `UseAsList` and
-`ResolutionStrategy` set) or off, returned Completed with no errors and left the line's prior values; no error, no
-zero. Control on a quantity 3 line: the matching default procedure gives TotalAmount 1350, the no-match clone TotalAmount 450 (no row priced the line, yet no error). Saving resolution on without `ResolutionStrategy`/`UseAsList` fails: `UseAsList is a required variable in the {1} step.` Price Adjustment Matrix resolves over its own adjustment table instead.
+default). [Help] [Measured: 2026-11-30, 264, fresh scratch build] One probe disagrees with Help.
+Clone of `RLM_DefaultPricingProcedure` changed only in `Getbasepricesfrompricebook`: `Product2Id`
+bound to `CurrencyIsoCode` so no row matches, output resolution on (`MAX(ListPrice)`, with
+`ResolutionStrategy` and `UseAsList` set) or off. The cost-book List Price step and the contract
+List Price steps were left in place. `runSalesforceHeadlessPricing` on a quantity 3 line stored as
+ListPrice 450, Subtotal 450, TotalPrice 450 returned `pricingProcessStatus` Completed and
+`pricingProcessErrors` `[]` (overall response; line-level messages not read), ListPrice 450 and
+TotalAmount 450, equal to the stored values. The default procedure on the same line gave
+TotalAmount 1350. [Open: line-level error surfaces (waterfall, Debug Details), and a repeat with
+the other List Price steps removed.] Saving resolution on without `ResolutionStrategy` and
+`UseAsList` fails: `UseAsList is a required variable in the {1} step.` Price Adjustment
+Matrix resolves over its own adjustment table instead.
 [inferred from Repo] Shipped XML carries the flag as
 `IsOutputResolutionEnabled` (Literal `false`) on ListPrice. [Repo]
 
