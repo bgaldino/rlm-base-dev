@@ -152,19 +152,20 @@ project_config:
     prm_pricing: true            # PRM pricing metadata overlay (decision tables, flows, expression sets)
 ```
 
-`prepare_prm` deploys this bundle (steps 2 to 4) and assigns its permission sets (step 7) only when `prm`,
-`prm_exp_bundle` and `tso` are all true. On a default (non-TSO) scratch build, `deploy_post_prm` run by hand
+`prepare_prm` deploys this bundle (steps 2, 3 and 5) and assigns `RLM_PRM` (step 7) only when `prm`,
+`prm_exp_bundle` and `tso` are all true. No step assigns `RLM_Partner_Community_User_Perm_Set`. On a default (non-TSO) scratch build, `deploy_post_prm` run by hand
 fails on the site content: "couldn't validate componentAttributes in rlm1/views/viewVouchers.json ... attribute
-[scope]" [Measured 2026-11-30, 264].
+[scope]" [Measured: 2026-11-30, 264].
 
 ## Partner Users
 
 The build creates no partner users. To let a partner quote and configure products in the Partner Central site,
 set up each partner user as follows. This is what worked on a 264 TSO-shaped scratch build with this bundle
-deployed [Measured 2026-11-30]:
+deployed [Measured: 2026-11-30]:
 
-1. Make sure the partner account's owner has a role (a Salesforce prerequisite for partner users; the build's
-   admin has none, so the check gave it one first).
+1. Give the partner account's owner a role. On the measured build the admin owned the partner accounts and had
+   no role; it was given one before the partner user was created. Creating a partner user without it was not
+   tried.
 2. Create a contact on a partner account (`IsPartner`), then a user for it on the
    `RLM Custom Partner Community User` profile.
 3. Assign `RLM_Partner_Community_User_Perm_Set`.

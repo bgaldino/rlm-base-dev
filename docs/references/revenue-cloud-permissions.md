@@ -369,8 +369,8 @@ These permission sets are stored as metadata in this repository but are not assi
 partner users. A partner who configures products in the Partner Central site also needs the **Product Catalog
 Management Partner Community User** permission set license (`ProductCatalogManagementPCPsl`) and the standard
 permission set `ProductCatalogManagementPCUser`, which grants `ProductDiscoveryUser`. Without them, configuring a
-bundle fails with "An internal server error occurred" (`PRODUCT_DISCOVERY_SERVICE_FAILED`) [Measured 2026-11-30,
-264 TSO-shaped scratch build]. The Partner Community license refuses the sales rep's equivalents. Setup steps:
+bundle fails with "An internal server error occurred" (`PRODUCT_DISCOVERY_SERVICE_FAILED`) [Measured: 2026-11-30,
+264, TSO-shaped scratch build]. The Partner Community license refuses the sales rep's equivalents. Setup steps:
 [`unpackaged/post_prm/README.md`](../../unpackaged/post_prm/README.md#partner-users).
 
 ### Tableau Permission Sets (`rlm_tableaunext_ps_api_names`) -- Not Assigned by Default
