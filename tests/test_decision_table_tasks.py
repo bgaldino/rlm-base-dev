@@ -1218,4 +1218,7 @@ _err, _calls, _http = ref_run({"developerNames": "A"})
 check("a valid call does reach the request path (the refusals above are not vacuous)",
       _err is None and _calls == [("A", False)] and ("query", ["A"]) in _http, repr((_err, _calls, _http)))
 
-sys.exit(harness.finish())
+# A bare finish(), not sys.exit(finish()): a check added below this line then still runs and is
+# reported as CHECKS AFTER THE SUMMARY (exit 1). The harness's exit hook turns a failed status
+# into exit 1.
+harness.finish()

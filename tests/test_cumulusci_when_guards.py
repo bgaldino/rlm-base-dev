@@ -17,7 +17,6 @@ own Jinja2 engine when it is importable, with an eval fallback otherwise.
     python tests/test_cumulusci_when_guards.py
 """
 import re
-import sys
 from pathlib import Path
 
 import yaml
@@ -26,7 +25,8 @@ from _harness import Harness
 
 REPO = Path(__file__).resolve().parent.parent
 
-harness = Harness("cumulusci.yml when: guard lint")
+# Four checks, each over every flow, so the count does not depend on the data.
+harness = Harness("cumulusci.yml when: guard lint", expected=4)
 check = harness.check
 
 with open(REPO / "cumulusci.yml") as fh:
@@ -594,4 +594,7 @@ check(
     f"unlisted: {sorted(seen_undeclared - KNOWN_UNDECLARED)}",
 )
 
-sys.exit(harness.finish())
+# A bare finish(), not sys.exit(finish()): a check added below this line then still runs and is
+# reported as CHECKS AFTER THE SUMMARY (exit 1). The harness's exit hook turns a failed status
+# into exit 1.
+harness.finish()
