@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**272 tasks** across **9 groups**.
+**273 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*181 task(s)*
+*182 task(s)*
 
 ### `activate_agents`
 
@@ -2788,6 +2788,18 @@
 - `api_version`: `None`
 - `dry_run`: `False`
 - `on_invalid_context_tag`: `fail`
+
+---
+
+### `manage_promotions`
+
+**Description:** MANUAL, post-spin, in no flow: apply, revert or report one Unified Promotion from a definition file (scripts/promotions/promotion.example.json). Apply creates the promotion through the Global Promotions Management create API (which compiles its rule into the promotions rule library), activates it, optionally deactivates named incumbents, and with quote_id refreshes quote recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same name, so a rerun makes no duplicate. Apply records the incumbents it deactivated in <definition>.state.json, with whether it activated the promotion; revert deactivates the promotion only if apply activated it and reactivates only the recorded incumbents, and a second revert reports already reverted. Without that file, -o reactivate "<names>" (or none) reactivates the named incumbents only and is refused when the file exists; -o deactivate_promotion true also switches the promotion off. A state file for another promotion name is refused. dry_run lists the changes without writing. Fails with a plain message when Promotion, RuleLibrary or QuoteLineItemRecommendation is absent on the org. Promotion rows and populated rule libraries are post-spin data, so never add this to a build flow. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
+
+**Class:** `tasks.rlm_promotions.ManagePromotions`
+
+**Options:**
+
+- `operation`: `apply`
 
 ---
 

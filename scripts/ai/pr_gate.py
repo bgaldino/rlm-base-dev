@@ -741,6 +741,15 @@ CHECKS = [
         deps=["cumulusci"], gating=True,
     ),
     dict(
+        name="promotions_task",
+        cmd=["python", "tests/test_promotions_task.py"],
+        # Offline definition, payload and apply/revert flow of manage_promotions (todo 186).
+        # tasks/soql_utils.py: the task reads its options through it (todo 488).
+        triggers=["tasks/rlm_promotions.py", "scripts/promotions/", "tests/test_promotions_task.py",
+                  "tasks/soql_utils.py", "cumulusci.yml"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="cci_task_option_values",
         cmd=["python", "tests/test_cci_task_option_values.py"],
         # Task options in cumulusci.yml are values, not {description, required} specs (todo 492).

@@ -3397,6 +3397,28 @@ tasks:
       one), warning when that table is not Active, so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
     class_path: tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy
 
+  manage_promotions:
+    group: Revenue Lifecycle Management
+    description: >
+      MANUAL, post-spin, in no flow: apply, revert or report one Unified Promotion from a definition
+      file (scripts/promotions/promotion.example.json). Apply creates the promotion through the Global
+      Promotions Management create API (which compiles its rule into the promotions rule library),
+      activates it, optionally deactivates named incumbents, and with quote_id refreshes quote
+      recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same
+      name, so a rerun makes no duplicate. Apply records the incumbents it deactivated in
+      <definition>.state.json, with whether it activated the promotion; revert deactivates the promotion
+      only if apply activated it and reactivates only the recorded incumbents, and a second revert
+      reports already reverted. Without that file, -o reactivate "<names>" (or none) reactivates the
+      named incumbents only and is refused when the file exists; -o deactivate_promotion true also
+      switches the promotion off. A state file for another promotion name is refused. dry_run
+      lists the changes without writing. Fails
+      with a plain message when Promotion, RuleLibrary or QuoteLineItemRecommendation is absent on the org.
+      Promotion rows and populated rule libraries are post-spin data, so never add this to a
+      build flow. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
+    class_path: tasks.rlm_promotions.ManagePromotions
+    options:
+      operation: apply
+
   refresh_dt_prm_pricing:
     group: Revenue Lifecycle Management
     description: Refresh PRM pricing decision tables (RLM_Channel_Program_Level_Partner). Run when prm and prm_pricing flags are both true.

@@ -41,6 +41,7 @@ Private artifacts and PMOS are optional; neither is needed to use this catalog.
 | Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories | Product Catalog Modeling | [product-catalog-modeling/SKILL.md](product-catalog-modeling/SKILL.md) |
 | Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob` | Constraint Models | [constraint-models/SKILL.md](constraint-models/SKILL.md) |
 | Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions | Pricing Setup | [pricing-setup/SKILL.md](pricing-setup/SKILL.md) |
+| Create, apply, verify and revert a Unified Promotion post-spin (manual, never in a build); why a promotion did or did not match a line | Promotions | [promotions/SKILL.md](promotions/SKILL.md) |
 | Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order | Pricing Wiring | [pricing-wiring/SKILL.md](pricing-wiring/SKILL.md) |
 | Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays | Expression Sets | [expression-sets/SKILL.md](expression-sets/SKILL.md) |
 | Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations | Pricing Procedures | [pricing-procedures/SKILL.md](pricing-procedures/SKILL.md) |
@@ -149,6 +150,7 @@ Cross-cutting topics:
 
 [revenue-cloud-docs]: revenue-cloud-docs/SKILL.md
 [pricing-setup]: pricing-setup/SKILL.md
+[promotions]: promotions/SKILL.md
 [pricing-procedures]: pricing-procedures/SKILL.md
 [product-catalog-modeling]: product-catalog-modeling/SKILL.md
 [constraint-models]: constraint-models/SKILL.md

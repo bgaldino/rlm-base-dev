@@ -280,7 +280,7 @@ Skills are plain-markdown guides, one `SKILL.md` per directory under `.cursor/sk
 top-level skill, by area:
 
 - **Knowledge and APIs:** `revenue-cloud-data-model`, `rlm-business-apis`, `revenue-cloud-docs`, `salesforce-contracts`
-- **Configuration and pricing:** `product-catalog-modeling`, `constraint-models`, `pricing-setup`, `pricing-procedures`, `pricing-wiring`, `expression-sets`, `decision-tables`, `context-service`
+- **Configuration and pricing:** `product-catalog-modeling`, `constraint-models`, `pricing-setup`, `pricing-procedures`, `pricing-wiring`, `promotions`, `expression-sets`, `decision-tables`, `context-service`
 - **Transactions, usage and documents:** `advanced-approvals`, `transaction-line-editor`,
   `quote-negotiation-rounds`, `ramped-quotes`, `asset-lifecycle-changes`, `billing-setup`,
   `billing-operations`, `collections`, `renewal-asset-creation`, `usage-consumption`, `rate-management`,
