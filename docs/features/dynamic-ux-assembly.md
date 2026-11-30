@@ -74,6 +74,7 @@ templates/
 │   │   └── quantumbit/                 # 4 QB pages (Account override, default home page, transaction journal, usage summary)
 │   └── patches/                        # YAML patch files for additive/positional changes
 │       ├── approvals/                  # RLM_Quote_Record_Page
+│       ├── asset_lifecycle_actions/    # Asset, Opportunity and Quote record pages
 │       ├── billing/                    # RLM_Account_Record_Page, RLM_Billing_Account_Record_Page
 │       ├── billing_ui/                 # 3 pages (billing account, collections account, order)
 │       ├── constraints/                # RLM_Product_Record_Page
