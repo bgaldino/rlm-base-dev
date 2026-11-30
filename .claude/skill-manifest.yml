@@ -680,6 +680,13 @@ foundations:
         - scripts/df_workshop/extract_workshop_quotes.py
         - scripts/df_workshop/insert_workshop_quotes.py
 
+    - id: headless-org-operations
+      path: .cursor/skills/headless-org-operations/SKILL.md
+      purpose: "Paste-ready anonymous Apex and sf CLI patterns to operate repo-built orgs from a runner with no repo checkout: discovery, governor safety, decision table refresh, default app, Einstein and Agentforce enablement"
+      consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/headless-org-operations/operations.md
+
   # CCI tasks that Foundations exposes for cross-repo workflows
   cci_tasks:
     - id: validate_setup
