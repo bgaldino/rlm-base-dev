@@ -17,7 +17,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=49)
+harness = Harness("shared harness mechanism", expected=52)
 check = harness.check
 
 
@@ -153,6 +153,11 @@ def test_empty_and_miscounted_runs():
                 h.check(case, True)
         sys.exit(h.run_groups(globals()))
     """, 1, "CHECK COUNT: 1 registered")
+    expect("a failure and a wrong count are both reported", """
+        h = Harness("demo", expected=3)
+        def test_a(): h.check("one", True); h.check("two", False)
+        sys.exit(h.run_groups(globals()))
+    """, 1, "1 FAILED: two", "CHECK COUNT: 2 registered, expected exactly 3")
     expect("exact expected count passes", """
         h = Harness("demo", expected=2)
         def test_a(): h.check("one", True); h.check("two", True)
@@ -202,7 +207,6 @@ LEGACY_SUITES = frozenset((
     "test_empty_recycle_bin.py",
     "test_generate_cci_reference.py",
     "test_generate_plan_readme.py",
-    "test_pr_gate.py",
     "test_project_api_version.py",
     "test_repair_pricing_schedules_toggle.py",
     "test_rlm_mcp_configure.py",

@@ -1605,8 +1605,8 @@ harnesses to the worktree runner is the last open item there.
 One corollary is worth stating separately, because it makes a passing suite actively misleading:
 **never condition a guard on the token it guards.** The exit-propagation rule was written
 `if "while" in shell:`, so deleting the retry loop deleted its own check. Nothing failed except the
-total-count invariant — and that invariant's message says "update EXPECTED deliberately", which is
-precisely what someone would do next. The rule is now unconditional. Any assertion of the form
+total-count invariant — and that invariant's message then said "update EXPECTED deliberately", which
+is precisely what someone would do next. The rule is now unconditional. Any assertion of the form
 "if the feature is present, check the feature" has the same defect and should be read as absent.
 The first round of mutations found two live holes in these tests,
 both in the gap between a helper returning the right value and the gate acting on it. The
