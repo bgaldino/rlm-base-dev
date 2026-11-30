@@ -1926,7 +1926,12 @@ Add Product Via Quick Add
     ...    SELECT Id FROM QuoteLineItem WHERE QuoteId = '${quote_id}' AND Product2Id = '${product_id}' LIMIT 200
     ${before_count}=    Get Length    ${before}
     Navigate To Quote    ${quote_id}
-    Wait Until Keyword Succeeds    60s    3s    _Open Quick Add Box
+    # Probe, then click Add Product Row at most once: a retried click would add a second row.
+    ${state}=    Wait Until Keyword Succeeds    60s    3s    _Quick Add Box    probe
+    IF    "${state}" == "can_add"
+        _Quick Add Box    click
+        Wait Until Keyword Succeeds    30s    2s    _Quick Add Box Is Open
+    END
     Sleep    2s    reason=Let the new row's search box finish rendering before typing into it
     Wait Until Keyword Succeeds    60s    5s    _Search And Pick Quick Add Result    ${product_name}
     Capture Step Screenshot    quick_add_staged
@@ -1953,12 +1958,15 @@ _Search And Pick Quick Add Result
     Sleep    3s    reason=Allow the quick-add results to load
     _Click Quick Add Result    ${product_name}
 
-_Open Quick Add Box
-    [Documentation]    Makes sure a quick-add search box is open. An empty quote already shows one
-    ...    in its empty row (live 264, 2026-11-30); otherwise this clicks the last "Add Product
-    ...    Row" button (each line has its own) and fails, so the retry sees the new box.
+_Quick Add Box
+    [Documentation]    Reads (mode `probe`) or acts on (mode `click`) the line editor's quick add.
+    ...    `probe` returns `open` when a search box with placeholder "Add Product" is shown (an
+    ...    empty quote already shows one in its empty row, live 264, 2026-11-30), `can_add` when
+    ...    only "Add Product Row" buttons are, and fails while neither has rendered. `click` clicks
+    ...    the last "Add Product Row" button (each line has its own) once and returns `clicked`.
+    [Arguments]    ${mode}
     ${result}=    Execute JavaScript
-    ...    return (function(){
+    ...    return (function(mode){
     ...        function deepAll(root, sel, out, depth) {
     ...            if (depth > 40) return out;
     ...            var els = root.querySelectorAll(sel);
@@ -1967,21 +1975,30 @@ _Open Quick Add Box
     ...            for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) deepAll(all[j].shadowRoot, sel, out, depth + 1); }
     ...            return out;
     ...        }
-    ...        var boxes = deepAll(document, 'runtime_revenue_foundation-quick-add-container', [], 0);
-    ...        for (var b = 0; b < boxes.length; b++) {
-    ...            var inputs = deepAll(boxes[b].shadowRoot || boxes[b], 'input', [], 0);
-    ...            for (var i = 0; i < inputs.length; i++) { if ((inputs[i].getAttribute('placeholder') || '') === 'Add Product') return 'open'; }
+    ...        if (mode === 'probe') {
+    ...            var boxes = deepAll(document, 'runtime_revenue_foundation-quick-add-container', [], 0);
+    ...            for (var b = 0; b < boxes.length; b++) {
+    ...                var inputs = deepAll(boxes[b].shadowRoot || boxes[b], 'input', [], 0);
+    ...                for (var i = 0; i < inputs.length; i++) { if ((inputs[i].getAttribute('placeholder') || '') === 'Add Product') return 'open'; }
+    ...            }
     ...        }
     ...        var hosts = deepAll(document, 'runtime_rca-sales-add-product-row-action', [], 0);
-    ...        if (hosts.length === 0) return 'no_add_row_action';
+    ...        if (hosts.length === 0) return 'not_ready';
+    ...        if (mode === 'probe') return 'can_add';
     ...        var btns = deepAll(hosts[hosts.length - 1].shadowRoot || hosts[hosts.length - 1], 'button', [], 0);
-    ...        if (btns.length === 0) return 'no_button';
+    ...        if (btns.length === 0) return 'not_ready';
     ...        btns[0].click();
     ...        return 'clicked';
-    ...    })()
-    IF    "${result}" != "open"
-        Fail    msg=No quick-add search box yet (${result}) (will retry).
+    ...    })(arguments[0])
+    ...    ARGUMENTS    ${mode}
+    IF    "${result}" == "not_ready"
+        Fail    msg=Line editor quick add not rendered yet (will retry).
     END
+    RETURN    ${result}
+
+_Quick Add Box Is Open
+    ${state}=    _Quick Add Box    probe
+    Should Be Equal    ${state}    open    msg=No quick-add search box yet (will retry).
 
 _Search Quick Add
     [Documentation]    Puts ${product_name} in the quick-add search box with the native value

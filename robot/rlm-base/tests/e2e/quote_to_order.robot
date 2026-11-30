@@ -6,7 +6,9 @@ Documentation     End-to-end Quote-to-Order flow combining setup_quote and order
 ...               Browse Catalogs → Add Products → Configure Bundle Line →
 ...               Create Order → Activate Order → Verify Assets →
 ...               Verify Renewal Opportunity Includes Product.
-...               A second test runs the same flow contract-first (tag ``contract``).
+...               A second test runs Generate Renewal Quote on that renewal Opportunity
+...               (tag ``renewal``; it needs the first test to have passed), and a third runs
+...               the same flow contract-first (tag ``contract``).
 ...
 ...               Requires a fully provisioned org with qb=true (run prepare_rlm_org first).
 ...

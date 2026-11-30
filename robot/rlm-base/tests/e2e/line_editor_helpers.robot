@@ -27,12 +27,15 @@ ${QUICK_ADD_PRODUCT}    ${TEST_BUNDLE_OPTION_NAME}
 *** Test Cases ***
 
 Quick Add Product
-    [Documentation]    Adds a product to a new quote with the line editor's quick add and
-    ...    checks the QuoteLineItem was saved.
+    [Documentation]    Adds a product to a new quote with the line editor's quick add, twice,
+    ...    and checks each QuoteLineItem was saved. The first add uses the search box an empty
+    ...    quote already shows; the second needs Add Product Row, since the quote then has a line.
     [Tags]    e2e    requires_qb    line_editor
     Skip If    "${QB}" == "false"    Requires qb=true for QuantumBit product catalog
     ${quote_id}=    Create Helper Test Quote    Quick Add
-    Add Product Via Quick Add    ${quote_id}    ${QUICK_ADD_PRODUCT}
+    ${first}=    Add Product Via Quick Add    ${quote_id}    ${QUICK_ADD_PRODUCT}
+    ${second}=    Add Product Via Quick Add    ${quote_id}    ${QUICK_ADD_PRODUCT}
+    Should Not Be Equal    ${first}    ${second}    msg=The second quick add didn't save a new line.
 
 Create Group Ramp Schedule
     [Documentation]    Creates a 36-month Annual group ramp schedule with no trial on a new

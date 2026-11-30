@@ -69,7 +69,8 @@ keywords. Each test makes its own Opportunity and Quote on the test Account thro
 the standard price book, so it needs no account reset:
 
 - **Quick Add Product** — `Add Product Via Quick Add` adds the bundle option product from the
-  line editor's Add Product box and checks the line was saved.
+  line editor's Add Product box twice and checks each line was saved: once from the box an
+  empty quote already shows, once after clicking Add Product Row.
 - **Create Group Ramp Schedule** — `Create Group Ramp Schedule` creates a 36-month Annual
   schedule with no trial and checks the parent group and its three ramped Yearly segments.
   Adding products to the segments is not automated: its segment-choice radio needs a real
@@ -152,7 +153,8 @@ gets `TSO:false`. Only `QB` is consumed by the suites today.
 # Full Quote-to-Order flow (headless): no contract, renewal quote, contract-first
 cci task run robot_e2e
 
-# Only one of them: run or skip the contract-first test by tag
+# By tag: include_tags contract runs only the contract-first test; exclude_tags contract runs
+# Quote To Order and Generate Renewal Quote (renewal needs Quote To Order in the same run)
 cci task run robot_e2e -o include_tags contract
 cci task run robot_e2e -o exclude_tags contract
 
