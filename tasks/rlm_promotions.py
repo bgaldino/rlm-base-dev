@@ -1,7 +1,8 @@
 """Create, activate, apply and revert one Unified Promotion on an existing org (manual, post-spin).
 
-NOT part of any flow or standard build: populated rule libraries and Promotion rows are post-spin
-data, so promotion setup is a manual step run once per org after the spin.
+NOT part of any default build flow (only the on-demand prepare_promotions flow runs it): populated
+rule libraries and Promotion rows are post-spin data, so promotion setup is a manual step run once
+per org after the spin.
 Skill and runbook: .cursor/skills/promotions/SKILL.md.
 
 Chain (apply): resolve ids from the definition file -> create the promotion with the Global
