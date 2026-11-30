@@ -68,8 +68,8 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
    Read it as `docs/erds/README.md` → Maintenance, step 6 describes: the target is zero new gaps against
    the committed report, not zero gaps; refresh the committed report the way that page says. It stays a
    separate script rather than an audit section: it reads `docs/erds/erd-data.json`, not the plans; it
-   covers ERD objects no plan declares; and it has its own baseline, its own pass/fail exit code (what
-   fails it is on that page) and its own `--patch`. Log its counts beside the audit's.
+   covers ERD objects no plan declares; and it has its own baseline and its own `--patch`. Log its counts
+   beside the audit's.
 
 ## Checks
 
@@ -177,7 +177,7 @@ The audit reads plans, not prose. For skills (`.cursor/skills/**/*.md`), `pr_gat
 org on the PRs that touch them:
 - `check_skill_staleness.py`: "Verified on" pins older than the active release, links into an older
   `docs/salesforce/<N>/` snapshot whose page the active snapshot also has, and Help ids no snapshot has.
-- `tests/test_doc_build_steps.py`: flow-step citations and the permissions assignment table.
+- `tests/test_doc_build_steps.py`: flow-step citations.
 
 Rules (`.cursor/rules/*.mdc`) are not scanned, though some carry release claims.
 
@@ -186,7 +186,8 @@ run when `datasets/sfdmu/` changes) checks each README's objects, operations, ex
 against its `export.json`.
 
 Checking that the `Object.Field` names a skill writes exist in the release was tried and left manual.
-Of 416 backticked names in the skills, 244 resolved against the committed `264-schema.json`; 123 named
+Of 416 backticked names in the skills (each whole span `` `Object.Field` ``, both parts starting
+with a capital), 244 resolved against the committed `264-schema.json`; 123 named
 an object the snapshot doesn't cover (standard objects such as Opportunity, Apex types) and 49 a field
 it lacks, mostly the repo's own custom fields, placeholders and fields the text says the release
 removed [Measured: 2026-11-30, 264, committed snapshot]. Nearly every miss would need a manual call.
