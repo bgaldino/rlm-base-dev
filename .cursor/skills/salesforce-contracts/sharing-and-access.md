@@ -31,7 +31,7 @@ criteria match, while the account stays visible. A user the rule does not match 
 |---|---|
 | User criteria | A `$User` field expression, for example `$User.Department = '<value>'`. `Username = ...` was refused |
 | Record criteria | A plain text field on Contract (for example `ContractType`) was accepted. A picklist field compared with `=` (`Status`) was refused, with or without `TEXT()`; `ISPICKVAL(Status,'Draft')` was accepted and enforced when active (see below). A compound field (`BillingCity`) was refused |
-| Active cap | Enterprise: 2 active rules per object. A third active Contract rule failed with `LIMIT_EXCEEDED` ("Maximum limit for active ABAC rules reached") [Open: reported by an earlier run whose activation method was not recorded; the Tooling API PATCH to `active` true fails (below), so repeat it by creating three rules and activating each in the UI. Whether a POST with `active` true is also refused was not tested] |
+| Active cap | Enterprise: 2 active rules per object. A third active Contract rule failed with `LIMIT_EXCEEDED` ("Maximum limit for active ABAC rules reached") [Open: reported by an earlier run whose activation method was not recorded; the Tooling API PATCH to `active` true fails (below), so repeat it by creating three rules and activating each in the UI, or by deploying each through the Metadata API with `active` true (below). Whether a POST with `active` true is also refused was not tested] |
 
 Working rule, created through the Tooling API (`POST /services/data/v68.0/tooling/sobjects/RestrictionRule`) and read back unchanged:
 
@@ -43,7 +43,7 @@ Working rule, created through the Tooling API (`POST /services/data/v68.0/toolin
               "description": "Contracts-East users see only East contracts"}}
 ```
 
-This JSON (`active` false, record filter on the text field `ContractType`) is the create-then-activate-in-the-UI starting point; the API activation failed (below). Refusals reproduced on this build: a picklist filter (`Status = 'Draft'`) failed with
+This JSON (`active` false, record filter on the text field `ContractType`) is a create-inactive starting point; activate it in the UI, not by a Tooling API PATCH (below). A rule can also be deployed already active through the Metadata API (below); switching an existing inactive rule that way was not tried. Refusals reproduced on this build: a picklist filter (`Status = 'Draft'`) failed with
 "Field Status is a picklist field. Picklist fields are only supported in certain functions." and `Username = '...'` as user criteria
 failed with "You can't create restriction rules with this user criterion" [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
 A matching user saw the one contract of two whose type matched; a user outside the department saw both
@@ -57,10 +57,21 @@ A second rule, a different one from the `ContractType` rule above, had `recordFi
 criteria `$User.Department = 'Contracts-East'`. It was activated in the UI and tried as two users on two contracts, one Draft and
 one Activated [Measured: 2026-11-27, 264, QuantumBit scratch build]. A Sales Representative with that department saw only the
 Draft contract in All Contracts; a System Administrator with no department saw both. The PATCH that sets `active` to true on the
-Tooling API returned `UNKNOWN_EXCEPTION` with an error id and left the rule inactive; activating from the UI worked, so activate
-there. Find it under Setup, Object Manager, Contract, Restriction Rules (it is not a top-level Setup page).
+Tooling API returned `UNKNOWN_EXCEPTION` with an error id and left the rule inactive; activating from the UI worked. A new rule can instead be deployed already active (next paragraph). Find it under Setup, Object Manager, Contract, Restriction Rules (it is not a top-level Setup page).
 [Open: the active-rule cap on Performance and Unlimited editions (not testable on an Enterprise org); behavior with
 two rules matching one user.]
+
+A Metadata API deploy can also create a rule already active: a `RestrictionRule` (`restrictionRules/<Name>.rule`) deployed with
+`<active>true</active>`, record filter `CustomerSignedTitle = '<value>'` (a plain text field) and user criteria on
+`$User.Department` succeeded, read back `IsActive` true from the Tooling API, and was enforced: a Standard User in that
+department saw 1 of the 2 contracts it owned, a System Administrator saw both, and before the rule existed the same user saw
+both [Measured: 2026-11-30, 264 scratch org, fresh default build; counts from `scripts/run_as_probe.py`]. Deleting the active
+rule through the Tooling API also worked. On that build `ContractType` had no field access for the System Administrator (an
+insert setting it was refused with `INVALID_FIELD_FOR_INSERT_UPDATE`), so loading contracts for the `ContractType` rule above
+needs that field's access first; a plain text field such as `CustomerSignedTitle` needed nothing extra.
+
+To check what one user sees or can edit (a rule, a permission set, sharing) without logging in as them, run
+`scripts/run_as_probe.py` as that user; see `apex-security-hardening` → **Run-as probe**.
 
 ## When none of these fits
 

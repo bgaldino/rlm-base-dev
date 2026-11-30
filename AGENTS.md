@@ -312,6 +312,7 @@ Read it rather than guessing flags:
 | `scripts/mcp/*` | `mcp-integration` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
+| `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |

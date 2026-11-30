@@ -826,6 +826,9 @@ CHECKS = [
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
                   # CONTRIBUTING.md's, so an edit to that recipe must run it.
                   "CONTRIBUTING.md",
+                  # tests/test_run_as_probe.py checks the probe pins its class to this file's
+                  # sourceApiVersion.
+                  "sfdx-project.json",
                   # Loaded by path (spec loader) from tests/test_robot_salesforce_api_auth.py,
                   # so the import-coverage rule cannot see it; named here so an edit to the
                   # library runs its auth suite. tests/test_validate_setup_chrome.py loads the
@@ -1221,6 +1224,7 @@ STDLIB_SUITES = [
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",
     "tests/test_robot_salesforce_api_auth.py",
+    "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
     "tests/test_search_index_readiness.py",
     "tests/test_sfdmu_id_lookups.py",
