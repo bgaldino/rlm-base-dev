@@ -29,15 +29,10 @@ bump = importlib.util.module_from_spec(spec)
 sys.modules["bump_api_version"] = bump
 spec.loader.exec_module(bump)
 
-failures: list[str] = []
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(name: str, ok: bool, detail: str = "") -> None:
-    print(f"  {'ok  ' if ok else 'FAIL'} {name}")
-    if not ok:
-        failures.append(f"{name} {detail}".strip())
-
-
+harness = Harness("bump api version")
+check = harness.check
 # The current target, read from the project's own source of truth rather than restated here.
 CURRENT = re.search(r'^\s*api_version:\s*"([0-9]{2}\.0)"', (ROOT / "cumulusci.yml").read_text(encoding="utf-8"), re.M).group(1)
 
@@ -158,10 +153,4 @@ check("no former-exclusion or floor line is rewritten", not rewritten, str(rewri
 after = subprocess.run(["git", "diff", "--no-ext-diff"], cwd=ROOT, capture_output=True, text=True).stdout
 check("dry run wrote nothing", before == after)
 
-print()
-if failures:
-    print(f"FAILED ({len(failures)}):")
-    for f in failures:
-        print(f"  - {f}")
-    sys.exit(1)
-print("all passed")
+sys.exit(harness.finish())

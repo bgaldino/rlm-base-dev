@@ -26,20 +26,10 @@ import types
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SRC = os.path.join(_HERE, "..", "robot", "rlm-base", "resources", "AnalyticsSetupHelper.py")
 
-_PASS = 0
-_FAIL = 0
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(name, ok, detail=""):
-    global _PASS, _FAIL
-    if ok:
-        _PASS += 1
-        print(f"  PASS  {name}")
-    else:
-        _FAIL += 1
-        print(f"  FAIL  {name}  {detail}")
-
-
+harness = Harness("analytics setup helper")
+check = harness.check
 # Same hierarchy as selenium.common.exceptions: both subclass WebDriverException.
 class WebDriverException(Exception):
     pass
@@ -350,8 +340,7 @@ def main():
         test_never_uses_webdriver_element_lookups,
     ):
         test()
-    print(f"\n{_PASS} passed, {_FAIL} failed.")
-    return 1 if _FAIL else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":

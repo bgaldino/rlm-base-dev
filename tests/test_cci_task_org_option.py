@@ -32,11 +32,12 @@ ORG_USE = re.compile(
     r"self\.org_config\b|getattr\(\s*self\s*,\s*[\"']org_config[\"']|self\.(?:sf|tooling|bulk)\b"
 )
 
-RESULTS = []
 
 
-def check(name, ok, detail=""):
-    RESULTS.append((name, bool(ok), detail))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("cci task org option")
+check = harness.check
 
 
 def reads_org(cls):
@@ -138,12 +139,8 @@ def main():
         check(f"fix_scratch_org_identity no org, raise_on_failure={raise_on_failure!r}",
               task.salesforce_task is expected, f"salesforce_task={task.salesforce_task}")
 
-    failed = [r for r in RESULTS if not r[1]]
-    for name, ok, detail in RESULTS:
-        if not ok or name.startswith(("org-reading", "assemble", "fix_scratch")):
-            print(f"  {'PASS' if ok else 'FAIL'}  {name}  {detail}")
-    print(f"{len(classes)} tasks and unregistered classes checked; {len(failed)} failure(s)")
-    return 1 if failed else 0
+    print(f"({len(classes)} tasks and unregistered classes checked)")
+    return harness.finish()
 
 
 if __name__ == "__main__":

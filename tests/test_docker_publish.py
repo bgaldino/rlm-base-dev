@@ -26,19 +26,10 @@ WORKFLOW = os.path.join(REPO, ".github", "workflows", "docker-publish.yml")
 ALL = "linux/amd64,linux/arm64"
 IMAGE = "ghcr.io/owner-x/rlm-base"
 
-_passed = _total = 0
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(label, ok, detail=""):
-    global _passed, _total
-    _total += 1
-    if ok:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}" + (f"\n         {detail}" if detail else ""))
-
-
+harness = Harness("docker publish")
+check = harness.check
 def parse_outputs(text):
     """$GITHUB_OUTPUT as a dict, including `name<<DELIM` multi-line values."""
     out, lines, i = {}, text.splitlines(), 0
@@ -136,5 +127,4 @@ check("only the runs that move :latest share a concurrency group (the schedule a
 check("and runs queue rather than cancel each other",
       (doc.get("concurrency") or {}).get("cancel-in-progress") is False, doc.get("concurrency"))
 
-print(f"\n{_passed}/{_total} checks passed")
-sys.exit(0 if _passed == _total else 1)
+sys.exit(harness.finish())

@@ -641,7 +641,7 @@ CHECKS = [
         # reason. Triggers are exactly the files the suite reads: the shared module, the
         # diff_schemas caller it loads, the sfdmu_export parser diff_schemas delegates to,
         # and the suite itself. This is also the only check that runs on a diff_schemas edit.
-        triggers=["scripts/repo_paths.py", "scripts/erd/schema_diff/diff_schemas.py",
+        triggers=["tests/_harness.py", "scripts/repo_paths.py", "scripts/erd/schema_diff/diff_schemas.py",
                   "scripts/sfdmu_export.py", "tests/test_repo_paths.py"],
         deps=[], gating=True,
     ),
@@ -650,7 +650,7 @@ CHECKS = [
         cmd=["python", "tests/test_branch_scope.py"],
         # The last two are read by the suite, which asserts both cite its current size — so
         # editing either without selecting this check is how a stale count survives.
-        triggers=["scripts/ai/check_branch_scope.py", "tests/test_branch_scope.py",
+        triggers=["tests/_harness.py", "scripts/ai/check_branch_scope.py", "tests/test_branch_scope.py",
                   "scripts/ai/README.md", ".cursor/skills/audit-review/SKILL.md"],
         deps=[], gating=True,
     ),
@@ -669,7 +669,7 @@ CHECKS = [
         # Keeps release-provenance and floor lines protected by their own text, by a dry run to
         # the next version. The repo-wide pin check is the always-run api_version_pins. Triggers
         # are the script, its suite, cumulusci.yml (the target it reads), and the files whose lines it asserts on.
-        triggers=["scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
+        triggers=["tests/_harness.py", "scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
                   "scripts/context_service/examples/contextServiceLifecycle.apex",
                   "unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls",
                   "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls",
@@ -752,7 +752,7 @@ CHECKS = [
         cmd=["python", "tests/test_cci_task_org_option.py"],
         # Imports every task class in tasks/ the way cci does and asserts the ones that read
         # org_config set salesforce_task, without which cci rejects --org (todo 244).
-        triggers=["tasks/", "cumulusci.yml", "tests/test_cci_task_org_option.py"],
+        triggers=["tests/_harness.py", "tasks/", "cumulusci.yml", "tests/test_cci_task_org_option.py"],
         deps=["cumulusci"], gating=True,
     ),
     dict(

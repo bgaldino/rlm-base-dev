@@ -48,6 +48,8 @@ def expect_raises(label, exc, fn):
         harness.check(f"{label}: raised {type(e).__name__}, want {exc.__name__}", False)
         return
     harness.check(f"{label}: did not raise {exc.__name__}", False)
+
+
 def _line(sku, rid=None, primary=False, start=None, qty=1, seg=None):
     ln = {"Quantity": qty, "_keys": {"Product2Key": sku}}
     if rid is not None:

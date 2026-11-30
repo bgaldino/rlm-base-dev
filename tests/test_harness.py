@@ -186,73 +186,35 @@ def test_output_errors_cannot_turn_a_failure_into_a_pass():
 
 
 # --- New suites use the shared harness (todo 568) -------------------------------------------------
-# Every top-level suite either imports `_harness` or is pytest-style and hands itself to
-# `pytest.main` in its `__main__`. A suite that does neither keeps its own accounting, which is how
+# Every top-level suite either imports `_harness`, or hands itself to a test framework in its
+# `__main__` (`pytest.main`, or `unittest.main` for a unittest TestCase suite). A suite that does
+# none of these keeps its own accounting, which is how
 # the hand-rolled copies drifted. LEGACY_SUITES are the ones that predate this rule. The list only
 # shrinks: a new suite outside both models fails here, and so does a listed suite that has migrated
 # (remove it from the list).
 LEGACY_SUITES = frozenset((
-    "test_add_product_sentences.py",
-    "test_agent_launch_checks.py",
-    "test_analytics_setup_helper.py",
     "test_billing_flow_copies.py",
-    "test_branch_scope.py",
-    "test_bsg_modal_dates_source.py",
     "test_build_quote_ramp_args.py",
-    "test_bump_api_version.py",
-    "test_cci_task_org_option.py",
-    "test_check_node_ca.py",
-    "test_check_permission_set_dependencies.py",
     "test_check_plan_readme_consistency.py",
     "test_check_plan_readme_discovery.py",
-    "test_check_private_refs.py",
-    "test_check_release_refs.py",
     "test_check_sfdmu_layering.py",
-    "test_check_skill_staleness.py",
-    "test_claude_hooks.py",
     "test_cml_tool.py",
-    "test_collection_plan_page_fields.py",
-    "test_collections_dashboard_access.py",
-    "test_commit_signatures.py",
-    "test_context_service_node_mapping_merge.py",
     "test_decision_table_tasks.py",
-    "test_docker_publish.py",
-    "test_dockerignore.py",
     "test_empty_recycle_bin.py",
-    "test_enable_dro_fallout_jeopardy.py",
     "test_generate_cci_reference.py",
     "test_generate_plan_readme.py",
-    "test_implementation_planning_ledger.py",
-    "test_node_line.py",
-    "test_org_cleanup.py",
     "test_pr_gate.py",
     "test_project_api_version.py",
-    "test_project_memory_schema.py",
-    "test_record_action_helper.py",
     "test_repair_pricing_schedules_toggle.py",
-    "test_repo_paths.py",
-    "test_rlm_configure_search_index.py",
     "test_rlm_mcp_configure.py",
-    "test_rlm_stamp_commit.py",
-    "test_robot_session_url_logging.py",
-    "test_run_as_probe.py",
-    "test_search_index_readiness.py",
     "test_sf_cli.py",
-    "test_sf_token.py",
     "test_sfdmu_csv_expectation.py",
-    "test_snapshot_attribution.py",
-    "test_toolchain_audit.py",
-    "test_ui_check.py",
-    "test_update_toolchain_sf.py",
-    "test_validate_setup_sf.py",
     "test_verify_backdated_billing.py",
-    "test_wait_for_org_readiness.py",
-    "test_workflow_policy.py",
 ))
 
 
 def suite_model(path):
-    """'harness', 'pytest' or 'other' for a top-level suite, read from its AST."""
+    """'harness', 'pytest', 'unittest' or 'other' for a top-level suite, read from its AST."""
     tree = ast.parse(open(path).read())
     if any(isinstance(n, ast.ImportFrom) and n.module == "_harness" for n in ast.walk(tree)):
         return "harness"
@@ -260,6 +222,10 @@ def suite_model(path):
            and isinstance(n.func.value, ast.Name) and n.func.value.id == "pytest"
            for n in ast.walk(tree)):
         return "pytest"
+    if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "main"
+           and isinstance(n.func.value, ast.Name) and n.func.value.id == "unittest"
+           for n in ast.walk(tree)):
+        return "unittest"
     return "other"
 
 
@@ -267,8 +233,9 @@ def test_new_suites_use_the_shared_harness():
     suites = sorted(n for n in os.listdir(HERE) if n.startswith("test_") and n.endswith(".py"))
     models = {n: suite_model(os.path.join(HERE, n)) for n in suites}
     new_other = [n for n in suites if models[n] == "other" and n not in LEGACY_SUITES]
-    check("every top-level suite outside LEGACY_SUITES imports tests/_harness.py or is pytest-style "
-          "(a __main__ that calls pytest.main); give a new suite `from _harness import Harness`",
+    check("every top-level suite outside LEGACY_SUITES imports tests/_harness.py or hands itself to a "
+          "framework (a __main__ that calls pytest.main or unittest.main); give a new suite "
+          "`from _harness import Harness`",
           not new_other, ", ".join(new_other))
     stale = sorted(n for n in LEGACY_SUITES if models.get(n) != "other")
     check("every LEGACY_SUITES entry still exists and still keeps its own accounting; remove the "

@@ -17,20 +17,10 @@ TOKEN = "00DAB0000000001!AQEAQ.secret-token-value"
 REDACTED = "[REDACTED] Use 'sf org auth show-access-token' to view."
 INSTANCE = "https://example.my.salesforce.com/"
 
-_PASS = 0
-_FAIL = 0
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(name, condition, detail=None):
-    global _PASS, _FAIL
-    if condition:
-        _PASS += 1
-        print(f"  [PASS] {name}")
-    else:
-        _FAIL += 1
-        print(f"  [FAIL] {name}" + (f" -- {detail}" if detail is not None else ""))
-
-
+harness = Harness("sf token")
+check = harness.check
 def _completed(returncode=0, stdout="", stderr=""):
     return subprocess.CompletedProcess(args=[], returncode=returncode,
                                        stdout=stdout, stderr=stderr)
@@ -190,8 +180,7 @@ def main():
                test_failures_raise_named_and_without_token, test_requires_alias,
                test_token_rule):
         fn()
-    print(f"\n{_PASS} passed, {_FAIL} failed.")
-    return 1 if _FAIL else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":
