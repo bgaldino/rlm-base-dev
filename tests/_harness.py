@@ -1,0 +1,135 @@
+"""Shared check() aggregator for the top-level script suites (`python tests/<name>.py`).
+
+These suites are deliberately not collected by pytest (see `pyproject.toml`): they record results
+with `check()` instead of raising, so under pytest their `test_*` functions would false-pass. Each
+suite used to carry its own copy of the aggregator. This module is the one copy, so a fix to how a
+run is counted reaches every suite that imports it.
+
+Usage, in a suite whose `test_*` functions are its check groups:
+
+    from _harness import Harness
+
+    harness = Harness("payload/model")
+    check = harness.check
+
+    def test_something():
+        check("a label", 1 + 1 == 2)
+
+    if __name__ == "__main__":
+        sys.exit(harness.run_groups(globals()))
+
+A suite that calls its groups itself uses `harness.finish()` as its last statement instead.
+
+What it guarantees. Each of these is a failure an earlier hand-rolled copy reported as a pass:
+- A group that raises, including `SystemExit(0)`, is recorded as a failed check and the run goes
+  on to the other groups, so a raise neither stops the accounting nor reads as success.
+- A run that never reaches `finish()` (an exception outside the groups, a stray `sys.exit` or
+  `os._exit` skipped) is reported as ABORTED by an exit hook, and the process exits 1.
+- A run with zero checks fails: an empty run proves nothing.
+- `expected=N` makes the count exact, in both directions. It is opt-in, because only a suite that
+  keeps the number current can use it. A loop whose data goes empty drops checks without failing
+  any, and only a count catches that.
+- A `check()` after `finish()` voids the summary that was already printed, and the process exits 1.
+- The exit hook uses `os._exit`, because `sys.exit` inside an exit hook does not change the
+  process status. The status is decided before any output, and forced in a `finally`, so an
+  output error can't turn a failure into exit 0.
+- The summary is one outcome line, never a structural failure next to a success verdict.
+"""
+from __future__ import annotations
+
+import atexit
+import os
+import sys
+import traceback
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
+
+
+class Harness:
+    def __init__(self, name: str, expected: Optional[int] = None) -> None:
+        self.name = name
+        self.expected = expected
+        self.results: List[Tuple[str, bool]] = []
+        self.finished_at: Optional[int] = None
+        self._hooked = False
+
+    def _hook(self) -> None:
+        if not self._hooked:
+            self._hooked = True
+            atexit.register(self._at_exit)
+
+    def check(self, label: str, condition, detail: str = "") -> bool:
+        """Record one result and print it. Returns the result as a bool."""
+        self._hook()
+        ok = bool(condition)
+        self.results.append((label, ok))
+        suffix = f" — {detail}" if (detail and not ok) else ""
+        print(f"  [{'PASS' if ok else 'FAIL'}] {label}{suffix}")
+        return ok
+
+    def run_groups(self, namespace: Optional[Dict[str, object]] = None,
+                   groups: Optional[Iterable[Callable[[], None]]] = None) -> int:
+        """Run each group, then `finish()`. Returns the exit status.
+
+        Give the suite's `globals()` to run every callable named `test_*` in name order, or an
+        explicit list of callables to run them in that order.
+        """
+        self._hook()
+        if groups is None:
+            groups = [v for k, v in sorted((namespace or {}).items())
+                      if k.startswith("test_") and callable(v)]
+        groups = list(groups)
+        print(f"Running {len(groups)} {self.name} test groups...\n")
+        for group in groups:
+            label = getattr(group, "__name__", repr(group))
+            try:
+                group()
+            except (Exception, SystemExit) as exc:  # noqa: BLE001 - a raising group is a result
+                traceback.print_exc()
+                self.check(f"{label} ran without raising", False, f"{type(exc).__name__}: {exc}")
+        print()
+        return self.finish()
+
+    def finish(self) -> int:
+        """Close the accounting and print one outcome line. Returns 0 only for a valid pass."""
+        self._hook()
+        total = len(self.results)
+        failures = [label for label, ok in self.results if not ok]
+        miscounted = self.expected is not None and total != self.expected
+        status = 1 if (total == 0 or failures or miscounted) else 0
+        self.finished_at = total
+        try:
+            passed = total - len(failures)
+            if total == 0:
+                print("NO CHECKS RAN: an empty run proves nothing.")
+            elif failures:
+                print(f"{passed}/{total} checks passed. {len(failures)} FAILED: {', '.join(failures)}")
+            elif miscounted:
+                print(f"CHECK COUNT: {total} registered, expected exactly {self.expected}. Fewer "
+                      "means a check was removed or a loop's data went empty; more means checks "
+                      "were added without raising `expected`.")
+            else:
+                print(f"{passed}/{total} checks passed.")
+            sys.stdout.flush()
+            sys.stderr.flush()
+        except Exception:  # noqa: BLE001 - output is best-effort; the status is not
+            pass
+        return status
+
+    def _at_exit(self) -> None:
+        if self.finished_at is not None and len(self.results) == self.finished_at:
+            return
+        try:
+            if self.finished_at is None:
+                print(f"\nABORTED: the {self.name} run stopped before its summary — "
+                      f"{len(self.results)} check(s) registered. A partial run proves nothing.")
+            else:
+                late = self.results[self.finished_at:]
+                failed = [label for label, ok in late if not ok]
+                print(f"\nCHECKS AFTER THE SUMMARY: {len(late)} check(s) registered after it was "
+                      "printed, so THE SUMMARY ABOVE IS VOID"
+                      + (f"; {len(failed)} of them failed: {', '.join(failed)}" if failed else "")
+                      + ". Move them before `finish()`.")
+            sys.stdout.flush()
+            sys.stderr.flush()
+        finally:
+            os._exit(1)

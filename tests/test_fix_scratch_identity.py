@@ -23,18 +23,17 @@ from types import SimpleNamespace
 # Make `tasks` importable regardless of cwd.
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 from tasks.rlm_fix_scratch_identity import (  # noqa: E402
     FixScratchOrgIdentity,
     TaskOptionsError,
 )
 
-RESULTS = []
 
 
-def check(name, condition):
-    RESULTS.append((name, bool(condition)))
-    print(f"  [{'PASS' if condition else 'FAIL'}] {name}")
+harness = Harness("scratch identity")
+check = harness.check
 
 
 class CapturingHandler(logging.Handler):
@@ -367,22 +366,19 @@ def test_atomic_write_without_fchmod():
 
 
 def main():
-    test_repair_decisions()
-    test_repair_raises_on_bad_files()
-    test_permissions_forced_0600()
-    test_find_auth_files()
-    test_find_auth_files_glob_safe()
-    test_run_summary_branches()
-    test_run_gating_and_failure_modes()
-    test_raise_on_failure_values()
-    test_dedicated_exception_type()
-    test_atomic_write_cleanup_on_chmod_failure()
-    test_atomic_write_without_fchmod()
-
-    passed = sum(1 for _, ok in RESULTS if ok)
-    total = len(RESULTS)
-    print(f"\n{passed}/{total} checks passed")
-    return 0 if passed == total else 1
+    return harness.run_groups(groups=[
+        test_repair_decisions,
+        test_repair_raises_on_bad_files,
+        test_permissions_forced_0600,
+        test_find_auth_files,
+        test_find_auth_files_glob_safe,
+        test_run_summary_branches,
+        test_run_gating_and_failure_modes,
+        test_raise_on_failure_values,
+        test_dedicated_exception_type,
+        test_atomic_write_cleanup_on_chmod_failure,
+        test_atomic_write_without_fchmod,
+    ])
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 from tasks.expression_set_schema import (  # noqa: E402
     validate_definition,
@@ -29,7 +30,6 @@ from tasks.rlm_expression_set_connect import (  # noqa: E402
     DeleteExpressionSet,
 )
 
-RESULTS = []
 
 
 class _OverlayApplier(ApplyExpressionSetOverlay):
@@ -82,9 +82,8 @@ class _CascadeTask(Connect):
         self.states[record_id] = active
 
 
-def check(name, condition):
-    RESULTS.append((name, bool(condition)))
-    print(f"  [{'PASS' if condition else 'FAIL'}] {name}")
+harness = Harness("validator")
+check = harness.check
 
 
 def _has_error_containing(result, substring):
@@ -3065,15 +3064,7 @@ def test_bool_options_read_through_option_flag_todo_488():
 
 
 def main():
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
-    print(f"Running {len(tests)} validator test groups...\n")
-    for t in tests:
-        t()
-    print()
-    passed = sum(1 for _, ok in RESULTS if ok)
-    total = len(RESULTS)
-    print(f"{passed}/{total} checks passed.")
-    return 0 if passed == total else 1
+    return harness.run_groups(globals())
 
 
 if __name__ == "__main__":

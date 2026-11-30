@@ -169,7 +169,10 @@ python -m pytest tests/build_harness tests/txn_data_harness # harness suites —
 
 `pyproject.toml` explains the split: top-level `tests/*.py` use a self-contained
 `check()` aggregator and would false-pass under pytest, so they are run directly;
-the harness suites are the pytest-collected ones. The build-harness suite needs
+the harness suites are the pytest-collected ones. A new top-level suite imports the shared
+aggregator, `from _harness import Harness` (see `tests/_harness.py`), rather than writing its own:
+it reports a raising group, an aborted run, an empty run and a check after the summary as
+failures, which hand-rolled copies have each reported as passes. The build-harness suite needs
 `pip install -r scripts/build_harness/tui/requirements.txt`, and txn-data-harness
 additionally needs `requests` and `PyYAML`.
 
