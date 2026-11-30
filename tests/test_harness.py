@@ -199,7 +199,6 @@ LEGACY_SUITES = frozenset((
     "test_check_plan_readme_discovery.py",
     "test_check_sfdmu_layering.py",
     "test_cml_tool.py",
-    "test_decision_table_tasks.py",
     "test_empty_recycle_bin.py",
     "test_generate_cci_reference.py",
     "test_generate_plan_readme.py",
