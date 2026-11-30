@@ -16,13 +16,13 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `agents` | `True` | 10 flow step(s) |
 | `analytics` | `True` | 2 flow step(s) |
 | `approvals` | `True` | 9 flow step(s) |
-| `billing` | `True` | 26 flow step(s) |
-| `billing_portal` | `False` | 5 flow step(s) |
-| `billing_portal_deploy` | `True` | 3 flow step(s) |
+| `billing` | `True` | 29 flow step(s) |
+| `billing_portal` | `False` | 8 flow step(s) |
+| `billing_portal_deploy` | `True` | 6 flow step(s) |
 | `billing_ui` | `True` | 4 flow step(s) |
 | `breconfig` | `False` | 2 flow step(s) |
 | `calmdelete` | `True` | 1 flow step(s) |
-| `clm` | `True` | 5 flow step(s) |
+| `clm` | `True` | 6 flow step(s) |
 | `clm_data` | `False` | 2 flow step(s) |
 | `collections` | `True` | 5 flow step(s) |
 | `commerce` | `False` | 2 flow step(s) |
@@ -46,17 +46,17 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 14 flow step(s) |
-| `qb` | `True` | 41 flow step(s) |
+| `qb` | `True` | 44 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 28 flow step(s) |
+| `quantumbit` | `True` | 29 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 13 flow step(s) |
-| `refresh` | `False` | 13 flow step(s) |
-| `sample_data` | `True` | 2 flow step(s) |
-| `tax` | `True` | 12 flow step(s) |
+| `refresh` | `False` | 16 flow step(s) |
+| `sample_data` | `True` | 5 flow step(s) |
+| `tax` | `True` | 15 flow step(s) |
 | `trial` | `False` | — |
-| `tso` | `False` | 19 flow step(s) |
+| `tso` | `False` | 20 flow step(s) |
 | `ux` | `True` | 2 flow step(s) |
 
 ---
@@ -95,8 +95,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `billing` (default: `True`)
 
-- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_billing`
-- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_collection_plan_segment`
+- `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_billing`
+- `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_collection_plan_segment`
 - `prepare_large_stx` step 4 → `seed_large_deal_billing_treatment`
 - `prepare_billing` step 1 → `deploy_post_billing`
 - `prepare_billing` step 2 → `insert_billing_data`
@@ -118,6 +118,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 5 → `publish_community`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 - `run_qb_extracts` step 11 → `extract_qb_billing_data`
 - `run_qb_idempotency_tests` step 12 → `test_qb_billing_idempotency`
 - `run_q3_idempotency_tests` step 8 → `test_q3_billing_idempotency`
@@ -129,12 +132,18 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
 - `prepare_billing_portal` step 5 → `publish_community`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 
 ### `billing_portal_deploy` (default: `True`)
 
 - `prepare_billing_portal` step 2 → `patch_network_email_for_deploy`
 - `prepare_billing_portal` step 3 → `deploy_post_billing_portal`
 - `prepare_billing_portal` step 4 → `revert_network_email_after_deploy`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 
 ### `billing_ui` (default: `True`)
 
@@ -155,8 +164,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `clm` (default: `True`)
 
 - `assign_feature_psls` step 1 → `assign_permission_set_licenses`
-- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_contracts`
-- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_contracts_extraction`
+- `extend_context_definitions` step 1 → `enable_clm_context_service`
+- `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_contracts`
+- `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_contracts_extraction`
 - `prepare_clm` step 1 → `insert_clm_data`
 - `prepare_clm` step 2 → `insert_clm_clause_sets`
 
@@ -175,7 +185,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `commerce` (default: `False`)
 
-- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_cart`
+- `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_cart`
 - `refresh_all_decision_tables` step 7 → `refresh_dt_commerce`
 
 ### `constraints` (default: `True`)
@@ -210,7 +220,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `dro` (default: `True`)
 
 - `prepare_core` step 15 → `create_dro_rule_library`
-- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_fulfillment_asset`
+- `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_fulfillment_asset`
 - `prepare_quantumbit` step 15 → `assign_permission_sets`
 - `prepare_dro` step 1 → `manage_fulfillment_scope_cnfg`
 - `prepare_dro` step 2 → `insert_qb_dro_data`
@@ -388,6 +398,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
 - `prepare_prm` step 8 → `insert_quantumbit_prm_data`
 - `prepare_prm_pricing` step 4 → `insert_quantumbit_prm_pricing_data`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
@@ -418,6 +431,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `quantumbit` (default: `True`)
 
+- `prepare_rlm_org` step 38 → `wait_for_org_readiness`
 - `prepare_quantumbit` step 1 → `deploy_post_utils`
 - `prepare_quantumbit` step 3 → `deploy_quantumbit`
 - `prepare_quantumbit` step 4 → `assign_permission_sets`
@@ -456,8 +470,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `rating` (default: `True`)
 
-- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_rate_management`
-- `extend_context_definitions` step 1 → `extend_context_definitions_concurrent` → `extend_context_rating_discovery`
+- `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_rate_management`
+- `extend_context_definitions` step 2 → `extend_context_definitions_concurrent` → `extend_context_rating_discovery`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
 - `prepare_rating` step 2 → `insert_qb_rating_entitlements_data`
 - `prepare_rating` step 3 → `insert_q3_rating_data`
@@ -477,6 +491,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 4 → `create_sequence_policies`
 - `prepare_billing` step 18 → `create_invoice_schedulers`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
 - `prepare_rating` step 1 → `insert_qb_rating_data`
@@ -490,6 +507,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 - `prepare_scratch` step 1 → `insert_scratch_data`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 
 ### `tax` (default: `True`)
 
@@ -497,6 +517,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_billing` step 3 → `insert_q3_billing_data`
 - `prepare_billing` step 4 → `create_sequence_policies`
 - `prepare_billing` step 19 → `seed_billing_arrangement_sample`
+- `prepare_billing_portal` step 6 → `create_billing_portal_sample_user`
+- `prepare_billing_portal` step 7 → `assign_permission_set_licenses`
+- `prepare_billing_portal` step 8 → `assign_permission_sets`
 - `prepare_tax` step 1 → `create_tax_engine`
 - `prepare_tax` step 2 → `insert_tax_data`
 - `prepare_tax` step 3 → `insert_q3_tax_data`
@@ -508,6 +531,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 
 ### `tso` (default: `False`)
 
+- `prepare_rlm_org` step 38 → `wait_for_org_readiness`
 - `prepare_core` step 11 → `recalculate_permission_set_groups`
 - `prepare_core` step 12 → `assign_permission_set_groups_tolerant`
 - `assign_feature_psls` step 4 → `assign_permission_set_licenses`

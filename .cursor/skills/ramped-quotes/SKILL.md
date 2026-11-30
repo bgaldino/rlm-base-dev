@@ -79,9 +79,13 @@ quote UI (`ui-group-ramp.md`, measured on 264).
 8. **`org_config.username` for `sf` CLI; `access_token` for REST only** (per
    `AGENTS.md`).
 9. **A group-ramped bundle added by API (`AddProducts` into ramped segments) with a one-time or evergreen child cannot be
-   amended** (`PlaceSalesTransactionPersistException`) [Measured: 2026-11-05/06, 264, scratch, one org]. Built in the quote UI the same shape
-   amended (evergreen not tried in the UI). Cancel failed too where tried. Detail and the assetization shapes:
-   [bundle-children-lifecycle.md](bundle-children-lifecycle.md#amend-and-cancel-limitation).
+   amended** (`PlaceSalesTransactionPersistException`) [Measured: 2026-11-05/06, 264, scratch, one org]; cancel failed too where tried. Built in the quote UI and ramp-stamped, the
+   one-time shape amended [Measured: 2026-11-05/06, 264, scratch, one org]. Amending a ramp-stamped UI-built bundle with an Evergreen child
+   was not tried [Open: amend the 2026-11-11 shape]. On the first 2026-11-29 org, quote UI-built bundles that stayed unstamped (One-Time, Evergreen,
+   nested and Term roots, Evergreen children included) amended and cancelled per segment [Measured: 2026-11-29, 264,
+   fresh scratch]; the second org's Term-root shapes were not ordered, and its One-Time and Evergreen roots were ordered and activated, then only taken through early renewal (ramped refused; a plain early-renewal quote created, not ordered; not amended or cancelled) [Measured: 2026-11-29, 264, second fresh scratch]
+   ([`../product-catalog-modeling/selling-models-and-lifecycle.md`](../product-catalog-modeling/selling-models-and-lifecycle.md#selling-model-of-the-bundle-root); stamping: [ui-group-ramp.md step 4](ui-group-ramp.md#steps)). Detail and the assetization shapes:
+   [bundle-children-lifecycle.md](bundle-children-lifecycle.md#amend-and-cancel-limitation). Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
 10. **In a UI-built Compound group ramp, a segment's uplift applies to every ramp-stamped line in it, unrounded**
     (One-Time and Evergreen lines too, whose `TotalPrice` doesn't follow the uplifted net; `UnitPriceUplift` 0 on a line
     exempts it). **A partial line edit re-applies the uplift to untouched ramp lines** (net prices move, totals don't):
@@ -115,8 +119,8 @@ quote UI (`ui-group-ramp.md`, measured on 264).
   rule on a quote-level virtual container (it sees every segment's lines at once). A rule-added child of a ramped
   parent is ramped. Measured detail: [pitfalls.md](pitfalls.md#cml-rules-and-ramp-segments).
 - **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake before checking stale context
-  definitions (sync them), a line a group-level CML `require` added, an `AddProducts` bundle child, or a
-  standalone Evergreen line: [pitfalls.md](pitfalls.md#null-rampidentifier).
+  definitions (sync them), a line a group-level CML `require` added, an `AddProducts` bundle child, a
+  standalone Evergreen line, or a quote UI-built bundle of an unstamped shape: [pitfalls.md](pitfalls.md#null-rampidentifier).
 - **DO NOT** trust a `pricingPref: "System"` reprice to fix a **cloned** segment: delta pricing can skip its stale
   lines. Make the final reprice `Force` and check each ramp line's `PriceWaterfallIdentifier` starts with its own Id
   ([pitfalls.md](pitfalls.md#system-reprice-of-a-cloned-segment)).
@@ -143,7 +147,7 @@ quote UI (`ui-group-ramp.md`, measured on 264).
 | Resolve Account / Pricebook / Product2 / PricebookEntry ids | [Discovering ids](verify-and-discover.md#discovering-ids) |
 | Build a non-ramp quote → order → asset | `scripts/build_quote_to_asset.py`; `.cursor/skills/txn-data-harness/SKILL.md` |
 | The v68 Connect endpoint catalog (place, clone, ramp-deal, amend/renew/cancel) | `docs/salesforce/264/dev-guide/index.md` (tracked 264 dev-guide index — use the `/connect/rev/...` payloads above). `docs/api/transaction-management-apis-reference.md` is a v68-grounded summary of the same routes; prefer the dev-guide page when the two disagree |
-| A null `RampIdentifier` / stale context definitions | `.cursor/skills/context-service/SKILL.md`; for a line a group-level CML `require` added, or a one-time/evergreen child added with `AddProducts`, see [bundle-children-lifecycle.md](bundle-children-lifecycle.md#amend-and-cancel-limitation) and Quick Rule 9; a standalone Evergreen line carries none ([ui-group-ramp.md](ui-group-ramp.md)) |
+| A null `RampIdentifier` / stale context definitions | `.cursor/skills/context-service/SKILL.md`; for a line a group-level CML `require` added, or a one-time/evergreen child added with `AddProducts`, see [bundle-children-lifecycle.md](bundle-children-lifecycle.md#amend-and-cancel-limitation) and Quick Rule 9; a standalone Evergreen line carries none ([ui-group-ramp.md](ui-group-ramp.md)), nor does a quote UI-built bundle of an unstamped shape ([ui-group-ramp.md step 4](ui-group-ramp.md#steps)) |
 | Replace the admin flow behind Create Ramp Schedule, or edit a segment's uplift after creation | [custom-ramp-flow.md](custom-ramp-flow.md) |
 | A reprice, clone or partial-PATCH result looks wrong | [pitfalls.md](pitfalls.md) |
 

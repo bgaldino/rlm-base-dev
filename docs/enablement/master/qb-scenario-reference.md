@@ -195,7 +195,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-pricing/CurrencyType.csv`
 
 **Per-LE Tax Treatments** also provisioned via `qb-tax`.
 
-Source: `datasets/sfdmu/qb/en-US/qb-billing/LegalEntity.csv` + `BillingTreatment.csv` + `qb-tax/LegalEntity.csv`
+Source: `datasets/sfdmu/qb/en-US/qb-tax/LegalEntity.csv` (qb-tax creates the legal entities) + `qb-billing/BillingTreatment.csv`. `qb-billing/LegalEntity.csv` holds only the names, which qb-billing reads Readonly.
 
 ---
 
@@ -327,7 +327,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-prm/`
 | `TaxEngineProvider` | 1 |
 | `TaxPolicy` | Default Tax Policy |
 | `TaxTreatment` | Per-LE treatments |
-| `LegalEntity` | Same 7 LEs as billing |
+| `LegalEntity` | 7 LEs (created here; billing reads them) |
 | `NamedCredential` | Tax engine credential |
 
 Source: `datasets/sfdmu/qb/en-US/qb-tax/`
@@ -338,7 +338,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-tax/`
 
 | Concept | Records |
 |---|---|
-| Legal Entities | 7 (US, Canada, EU, UK, AU, CH, JP) |
+| Legal Entities | 7 (US, Canada, EU, UK, AU, CH, JP; read from qb-tax) |
 | Billing Treatments | 15 (Advance + Arrears per LE, plus Milestone) |
 | Billing Policies | 2 (Advance, Arrears) |
 | Payment Terms | Default Payment Term, Net 45 |
@@ -423,7 +423,7 @@ Source: `datasets/sfdmu/scratch_data/Account.csv` + `Contact.csv` + `BillingAcco
 
 ## 16. `prepare_rlm_org` Build Flow Summary
 
-The full 36-step build process is documented at `docs/guides/prepare-rlm-org-build-guide.md`. Phases:
+The full 37-step build process is documented at `docs/guides/prepare-rlm-org-build-guide.md`. Phases:
 
 1. **Foundation (1–3):** PSL/PSG assignment, context definition extension, decision tables, expression sets (deactivate)
 2. **Metadata Deployment (4–7):** Payments site, deploy_full, price adjustment schedule activation, QuantumBit metadata

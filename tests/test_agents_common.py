@@ -20,6 +20,7 @@ No org, no network, no CLI — `subprocess.run` is stubbed.
 Run:  <cci-venv-python> tests/test_agents_common.py
 """
 
+import importlib
 import os
 import subprocess
 import sys
@@ -231,32 +232,26 @@ def check_bundle_discovery(_):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "aiAuthoringBundles"
         check("missing_dir_is_empty_not_an_error", common.discover_agent_bundles(root) == [])
-        (root / "RLM_Quoting_Assistant").mkdir(parents=True)
+        (root / "RLM_Approval_Agent").mkdir(parents=True)
         (root / "RLM_Billing_Employee_Assistance").mkdir()
         (root / "notes.txt").write_text("ignored")
         found = common.discover_agent_bundles(root)
         check("only_directories_are_agents", found ==
-              ["RLM_Billing_Employee_Assistance", "RLM_Quoting_Assistant"], str(found))
+              ["RLM_Approval_Agent", "RLM_Billing_Employee_Assistance"], str(found))
         check("discovery_is_sorted_so_publish_and_activate_agree", found == sorted(found), str(found))
 
 
 def check_excluded_bundles_are_omitted_from_discovery(_):
-    """Pack 187: an excluded bundle present on disk must be skipped by default
-    (the publish/activate contract) — so nothing tries to publish or activate a
-    bundle v68 cannot compile. But ``include_excluded=True`` must return it, the
-    deactivate_agents contract: an upgraded org may still have it active, and
-    deactivating a missing/inactive agent is a no-op.
+    """An excluded bundle present on disk must be skipped by default (the
+    publish/activate/deactivate contract), while ``include_excluded=True`` still
+    lists it so ``excluded_bundles_on_disk`` can name what was skipped.
 
-    ``EXCLUDED_BUNDLES`` is empty in production now, so the mechanism is driven
-    here with a stand-in exclusion rather than a live entry."""
-    orig_excluded = common.EXCLUDED_BUNDLES
-    common.EXCLUDED_BUNDLES = frozenset({"RLM_Excluded_Example"})
-    try:
-        _check_excluded_discovery()
-    finally:
-        common.EXCLUDED_BUNDLES = orig_excluded
-    check("no_bundle_is_excluded_today", common.EXCLUDED_BUNDLES == frozenset(),
+    Todo 538 pins the production set: both quoting agents are excluded while a
+    platform defect fails their publish. Remove this pin with the entries."""
+    check("todo_538_excludes_both_quoting_agents", common.EXCLUDED_BUNDLES ==
+          frozenset({"RLM_Quoting_Assistant", "RLM_Revenue_Quote_Management"}),
           str(common.EXCLUDED_BUNDLES))
+    _check_excluded_discovery()
 
 
 def _check_excluded_discovery():
@@ -264,19 +259,20 @@ def _check_excluded_discovery():
         root = Path(tmp) / "aiAuthoringBundles"
         for name in common.EXCLUDED_BUNDLES:
             (root / name).mkdir(parents=True)
-        (root / "RLM_Quoting_Assistant").mkdir(parents=True, exist_ok=True)
+        (root / "RLM_Billing_Employee_Assistance").mkdir(parents=True, exist_ok=True)
         found = common.discover_agent_bundles(root)
         check("excluded_bundle_is_not_discovered",
               all(name not in found for name in common.EXCLUDED_BUNDLES), str(found))
-        check("non_excluded_bundle_survives", "RLM_Quoting_Assistant" in found, str(found))
-        # deactivate_agents must still see the excluded bundle so it can deactivate
-        # a version left active by a 262→264 upgrade.
+        check("non_excluded_bundle_survives", "RLM_Billing_Employee_Assistance" in found, str(found))
+        check("excluded_bundles_on_disk_names_exactly_the_skipped_ones",
+              common.excluded_bundles_on_disk(root) == sorted(common.EXCLUDED_BUNDLES),
+              str(common.excluded_bundles_on_disk(root)))
         with_excluded = common.discover_agent_bundles(root, include_excluded=True)
         check("include_excluded_returns_the_excluded_bundle",
               all(name in with_excluded for name in common.EXCLUDED_BUNDLES),
               str(with_excluded))
         check("include_excluded_still_returns_non_excluded",
-              "RLM_Quoting_Assistant" in with_excluded, str(with_excluded))
+              "RLM_Billing_Employee_Assistance" in with_excluded, str(with_excluded))
         check("include_excluded_is_sorted",
               with_excluded == sorted(with_excluded), str(with_excluded))
 
@@ -288,55 +284,62 @@ class _SilentLogger:
     warning = error = debug = info
 
 
-def check_deactivate_task_actually_requests_the_excluded_bundle(_):
-    """Pins the operation-specific contract at its *call site*, not just in the
-    helper. `check_excluded_bundles_are_omitted_from_discovery` proves
-    `discover_agent_bundles(include_excluded=True)` returns excluded names, but a
-    regression reverting `DeactivateAgents._run_task` to the default call —
-    exactly what would silently re-orphan a 262→264-upgraded org's old RQM
-    version — would still leave that test green. This drives `_run_task` with
-    discovery and the CLI stubbed and asserts the excluded bundle both is
-    requested (`include_excluded=True`) and reaches `sf agent deactivate`.
-    """
-    from tasks import rlm_deactivate_agents as deact
+class _RecordingLogger(_SilentLogger):
+    def __init__(self):
+        self.warnings = []
 
-    captured = {}
-    deactivated = []
+    def warning(self, msg, *a, **k):
+        self.warnings.append(msg)
 
-    def fake_discover(root, **kwargs):
-        captured["kwargs"] = kwargs
-        # Mimic include_excluded semantics so a reverted call site returns a set
-        # missing the excluded bundle — making the regression observable here too.
-        names = ["RLM_Quoting_Assistant"]
-        if kwargs.get("include_excluded"):
-            names += list(common.EXCLUDED_BUNDLES)
-        return sorted(names)
 
-    def fake_run(cmd, **kwargs):
-        deactivated.append(cmd[cmd.index("--api-name") + 1])
-        return {"status": 0}
+def check_publish_activate_and_deactivate_skip_the_excluded_bundles_and_say_so(_):
+    """Todo 538, at the call sites: run `publish_agents`, `activate_agents` and
+    `deactivate_agents` over the repo's real bundle directory with the CLI
+    stubbed. None may send an excluded bundle to `sf`, each must still reach
+    every other bundle, and each must log a warning naming what it skipped.
+    Deactivate matters most: on an org built before the defect, deactivating
+    an excluded agent would leave it off, since it cannot be published again."""
+    # cumulusci's project_config empties tasks.__path__ once imported; restore it
+    # before each import so the task modules resolve (as
+    # tests/test_project_api_version.py does).
+    def _load(name):
+        sys.modules["tasks"].__path__ = [str(Path(__file__).resolve().parent.parent / "tasks")]
+        return importlib.import_module(f"tasks.{name}")
 
-    orig_discover, orig_run = deact.discover_agent_bundles, deact.run_sf_json
-    orig_excluded = common.EXCLUDED_BUNDLES
-    stand_in = frozenset({"RLM_Excluded_Example"})
-    common.EXCLUDED_BUNDLES = stand_in
-    deact.discover_agent_bundles = fake_discover
-    deact.run_sf_json = fake_run
-    try:
-        inst = deact.DeactivateAgents.__new__(deact.DeactivateAgents)
-        inst.options = {}
-        inst.logger = _SilentLogger()
-        inst.org_config = types.SimpleNamespace(username="u@example.com")
-        inst._run_task()
-    finally:
-        deact.discover_agent_bundles = orig_discover
-        deact.run_sf_json = orig_run
-        common.EXCLUDED_BUNDLES = orig_excluded
+    act = _load("rlm_activate_agents")
+    deact = _load("rlm_deactivate_agents")
+    pub = _load("rlm_publish_agents")
 
-    check("deactivate_call_site_passes_include_excluded",
-          captured.get("kwargs", {}).get("include_excluded") is True, str(captured))
-    check("deactivate_actually_targets_the_excluded_bundle",
-          all(name in deactivated for name in stand_in), str(deactivated))
+    root = Path(__file__).resolve().parent.parent / "unpackaged/post_agents/aiAuthoringBundles"
+    on_disk = common.discover_agent_bundles(root, include_excluded=True)
+    expected = [n for n in on_disk if n not in common.EXCLUDED_BUNDLES]
+    for mod, cls, verb in ((pub, pub.PublishAgents, "published"),
+                           (act, act.ActivateAgents, "activated"),
+                           (deact, deact.DeactivateAgents, "deactivated")):
+        called = []
+
+        def fake_run(cmd, **kwargs):
+            called.append(cmd[cmd.index("--api-name") + 1])
+            return {"status": 0, "result": {}}
+
+        orig_run = mod.run_sf_json
+        mod.run_sf_json = fake_run
+        try:
+            inst = cls.__new__(cls)
+            inst.options = {"bundles_path": str(root)}
+            inst.logger = _RecordingLogger()
+            inst.org_config = types.SimpleNamespace(username="u@example.com")
+            inst._api_version = lambda: "68.0"
+            inst._run_task()
+        finally:
+            mod.run_sf_json = orig_run
+        name = cls.__name__
+        check(f"{name}_never_sends_an_excluded_bundle_to_sf",
+              not set(called) & common.EXCLUDED_BUNDLES, str(called))
+        check(f"{name}_reaches_every_other_bundle", called == expected, str(called))
+        check(f"{name}_logs_the_skip",
+              any(f"not {verb}" in w and all(n in w for n in common.EXCLUDED_BUNDLES)
+                  for w in inst.logger.warnings), str(inst.logger.warnings))
 
 
 def main():
@@ -356,7 +359,7 @@ def main():
         check_a_timeout_is_named,
         check_bundle_discovery,
         check_excluded_bundles_are_omitted_from_discovery,
-        check_deactivate_task_actually_requests_the_excluded_bundle,
+        check_publish_activate_and_deactivate_skip_the_excluded_bundles_and_say_so,
     ):
         fn(None)
     print("=" * 100)

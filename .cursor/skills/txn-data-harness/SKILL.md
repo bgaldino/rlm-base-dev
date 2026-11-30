@@ -305,6 +305,20 @@ billing-ready account for the target dataset.
    `payment_ids`; report its checked and skipped counts). Query by hand only
    what it does not check, such as the credit memo by `credit_memo_ids`.
 
+### User asks: "Add this bundle with the components we saved, not the defaults"
+
+Use `lifecycle.place_sales_transaction(..., bundle_links=lifecycle.resolve_bundle_links(client, lines))`
+with the root as `lines[0]` and each chosen child after it. It sends one Place call
+with a line per root and child, one `QuoteLineRelationship` per pair, pricing
+`System` and configuration `Skip`. Placed live
+on 264 with non-default children of `QB-BDL-STND` (not included in the bundle
+price) and of `QB-BDL-R750` (included in the bundle price): each quote held exactly
+the chosen lines and their relationships. It chooses child products only, not
+attribute values. Contract and live checks:
+`scripts/txn_data_harness/docs/contracts-sales-txn-quote.md` → *Bundles with a
+saved composition*. A scenario YAML can't express this yet; call
+the function from Python.
+
 ### User asks: "Change the PST payload"
 
 Read `scripts/txn_data_harness/CONTRACTS.md` first, update tests in

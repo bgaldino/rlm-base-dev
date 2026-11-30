@@ -17,7 +17,8 @@ id, but does not wait for the build to finish (matching the LWC behavior).
 index been built in this org, and did it complete? See its docstring for why the
 answer comes from the build logs and not the index status.
 """
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 # Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
 from tasks.soql_utils import option_flag, option_text, project_api_version
 
@@ -32,6 +33,8 @@ except ImportError:  # allow import without cumulusci (e.g. offline doc tooling)
 
 PCM_INDEX_DEPLOY_PATH = "connect/pcm/index/deploy"
 PCM_INDEX_SNAPSHOTS_PATH = "connect/pcm/index/snapshots"
+# The CCI org config key RebuildSearchIndex saves its request time under, for wait_for_org_readiness.
+REQUESTED_AT_KEY = "rlm_search_index_requested_at"
 
 READY = "Ready"
 NOT_BUILT_HERE = "Not built in this org"
@@ -53,14 +56,32 @@ def _parse_time(value):
         return None  # treated as undated, like a build still running
 
 
+def request_time(date_header):
+    """An HTTP ``Date`` header (``Sun, 29 Nov 2026 11:45:20 GMT``) as an API timestamp, or None."""
+    try:
+        parsed = parsedate_to_datetime(date_header)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if parsed is None or parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 def index_readiness(snapshots_response, org_created):
     """
     The search index verdict for one org, from ``GET connect/pcm/index/snapshots``.
 
     Judged by the build LOGS of the active snapshot, not ``lastBuildStatus``: measured on a
     264 org, that field read IN_PROGRESS before, during and after a full rebuild that the
-    logs show completing. A rebuild reuses the active snapshot: its log reads IN_PROGRESS
-    with no completion time, then COMPLETED.
+    logs show completing. A build's log reads IN_PROGRESS with no completion time, then
+    COMPLETED. It can run on a snapshot that is not active yet: on a fresh 264 org,
+    ``rebuild_search_index`` started its build on a snapshot at activationStatus NONE.
+
+    The newest build finished since the org was created is taken from every snapshot that is
+    not expired, because a rebuild can end before its snapshot is active. If it did not
+    complete, it is named in the detail of a Ready verdict, and is the verdict when no active
+    build was completed here. If it completed on a snapshot not active yet while no active
+    build was completed here, the verdict is Building until it activates.
 
     A completed build counts only if it finished after the org was created. The entities
     behind this endpoint are org data, so a spun org may show the template's build for an
@@ -85,19 +106,32 @@ def index_readiness(snapshots_response, org_created):
         return _parse_time(log.get("completionTime"))
 
     logs = logs_of([s for s in snapshots if s.get("activationStatus") == "ACTIVE"])
-    # In flight: not terminal and not finished. A first build may run on a snapshot that
-    # isn't active yet, so any snapshot counts except an expired one, whose builds are over.
+    # A build may run, and end, on a snapshot that isn't active yet (a first build, or a
+    # rebuild that fails before activation), so in-flight and newest-finished builds are taken
+    # from any snapshot except an expired one, whose builds are over.
+    live = logs_of([s for s in snapshots if s.get("activationStatus") != "EXPIRED"])
     terminal = {"COMPLETED", "FAILED"}
-    running = [l for l in logs_of([s for s in snapshots if s.get("activationStatus") != "EXPIRED"])
-               if l.get("indexBuildStatus") not in terminal and not finished(l)]
+    running = [l for l in live if l.get("indexBuildStatus") not in terminal and not finished(l)]
+    # Builds finished before the org was created were inherited: they say nothing about this org.
+    dated_live = [l for l in live if finished(l) and finished(l) > created]
+    newest = max(dated_live, key=finished) if dated_live else None
+    # Built here but its snapshot not active yet: activation follows, so not a reason to rebuild.
+    awaiting = (newest is not None and newest.get("indexBuildStatus") == "COMPLETED"
+                and not any(newest is l for l in logs))
+    awaiting_detail = (f"A build completed at {newest.get('completionTime')} on a snapshot that is not active yet. "
+                       "Check again in a few minutes.") if awaiting else ""
     if not logs:
         if running:
             return BUILDING, "A build is in progress on a snapshot that is not active yet. Check again in a few minutes."
+        if newest is not None and newest.get("indexBuildStatus") != "COMPLETED":
+            return FAILED, (f"The latest build ended {newest.get('indexBuildStatus')} at {newest.get('completionTime')} "
+                            f"on a snapshot that is not active: {newest.get('message') or 'no message'}. "
+                            "Run rebuild_search_index.")
+        if awaiting:
+            return BUILDING, awaiting_detail
         return NO_INDEX, "No active snapshot has an index build on record. Run rebuild_search_index."
 
-    dated = [l for l in logs if finished(l)]
-    newest = max(dated, key=finished) if dated else None
-    completed = [l for l in dated if l.get("indexBuildStatus") == "COMPLETED"]
+    completed = [l for l in logs if finished(l) and l.get("indexBuildStatus") == "COMPLETED"]
     here = [l for l in completed if finished(l) > created]
     if here:
         latest = max(here, key=finished)
@@ -115,6 +149,8 @@ def index_readiness(snapshots_response, org_created):
         # FAILED, or a terminal status this check doesn't know, named as reported.
         return FAILED, (f"The latest build ended {newest.get('indexBuildStatus')} at {newest.get('completionTime')}: "
                         f"{newest.get('message') or 'no message'}. Run rebuild_search_index.")
+    if awaiting:
+        return BUILDING, awaiting_detail
     if completed:
         latest = max(completed, key=finished)
         return NOT_BUILT_HERE, (f"The newest completed build ({latest.get('completionTime')}) predates the org "
@@ -132,9 +168,13 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
     is in place (e.g. after ``refresh_all_decision_tables`` in
     ``prepare_rlm_org``).
 
-    On a non-2xx response the task warns and continues by default so a transient
-    index-API hiccup does not abort the whole build; set ``raise_on_failure`` to
-    make a failure fatal.
+    A request that fails (no response or a non-2xx one) fails the task by default:
+    ``prepare_rlm_org``'s last step, ``wait_for_org_readiness`` (run when ``quantumbit``
+    or ``tso`` is on), waits for the build this task starts, so a build that could not start one should stop here, where
+    rerunning the step retries it. Set ``raise_on_failure`` false to warn and continue.
+
+    A request that starts a build saves its server time in the CCI org config, and returns
+    it as ``requested_at``: the wait counts only builds that finished after it.
     """
 
     task_options = {
@@ -148,10 +188,10 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
         },
         "raise_on_failure": {
             "description": (
-                "If True, raise on a non-2xx response instead of warning and "
-                "continuing. Default: False -- the catalog index can be rebuilt "
-                "later via the Build Catalog Index component. Blank is unset; a list or "
-                "an unparseable value is refused."
+                "If True (the default), fail when the request fails (no response or a "
+                "non-2xx one). False warns and continues; the catalog index can then be "
+                "rebuilt later via the Build Catalog Index component. Blank is the default; "
+                "a list or an unparseable value is refused."
             ),
             "required": False,
         },
@@ -166,7 +206,9 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
         activation_type = (
             option_text(self.options.get("activation_type"), "activation_type", TaskOptionsError) or "IMMEDIATE"
         )
-        raise_on_failure = option_flag(self.options.get("raise_on_failure"), "raise_on_failure", TaskOptionsError)
+        raise_on_failure = option_flag(
+            self.options.get("raise_on_failure"), "raise_on_failure", TaskOptionsError, default=True
+        )
 
         try:
             api_version = project_api_version(self.project_config, CumulusCIException)
@@ -207,15 +249,42 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
                 f"{snapshot_id}, activationStatus={activation_status}). "
                 "Completion is asynchronous; allow several minutes."
             )
+            requested_at = self._record_request_time(resp.headers.get("Date"))
             self.return_values = {
                 "snapshot_id": snapshot_id,
                 "activation_status": activation_status,
+                "requested_at": requested_at,
             }
             return self.return_values
 
         return self._handle_failure(
             f"HTTP {resp.status_code} - {resp.text}", raise_on_failure
         )
+
+    def _record_request_time(self, date_header):
+        """Save the server time of the request in the CCI org config, and return it.
+
+        ``wait_for_org_readiness`` counts only index builds that finished after it, so on a
+        rerun an earlier build cannot pass (or fail) the wait. It is kept in the org config
+        because the build harness runs each step as its own ``cci task run``, so a flow
+        return value would not reach the wait there. Taken from the response's ``Date``
+        header: the server's clock, the one the build logs use.
+        """
+        requested_at = request_time(date_header)
+        if requested_at is None:
+            self.logger.warning(
+                f"The response had no readable Date header ({date_header!r}), so the request time "
+                "was not recorded: wait_for_org_readiness will use the last request time recorded for this "
+                "org, or, if there is none, accept any build finished since the org was created.")
+            return None
+        self.org_config.config[REQUESTED_AT_KEY] = requested_at
+        try:
+            self.org_config.save()
+        except Exception as e:  # the in-memory value still reaches a wait in the same flow run
+            self.logger.warning(f"Could not save the request time to the org config: {e}")
+        else:
+            self.logger.info(f"Saved the request time ({requested_at}) for wait_for_org_readiness.")
+        return requested_at
 
     def _handle_failure(self, detail, raise_on_failure):
         message = f"PCM catalog search index build could not be started: {detail}"
@@ -226,7 +295,7 @@ class RebuildSearchIndex(BaseSalesforceApiTask):
             + " -- continuing the build; rebuild manually via the "
             "'Build Catalog Index' component if needed."
         )
-        self.return_values = {"snapshot_id": None, "activation_status": None}
+        self.return_values = {"snapshot_id": None, "activation_status": None, "requested_at": None}
         return self.return_values
 
 

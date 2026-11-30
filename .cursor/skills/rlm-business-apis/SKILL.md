@@ -82,6 +82,8 @@ is under `configurationOptions`). Those PATCHes then ran with
 `configurationMethod` only, so this says nothing about rules-on requests nested as documented
 [Measured: 2026-11-12, 264, scratch].
 
+**Picklist attributes in a Place PATCH.** A Place PATCH of a picklist attribute (configuration rules off) applied only when the attribute carried `AttributePicklistValueId`; without it the value silently stayed at the default [Measured: 2026-11-29, 264, fresh scratch].
+
 **Line discounts in a Place PATCH.** On scratch orgs whose pricing
 procedures were customised [Measured: 2026-11-12, 264, scratch], with Place PATCHes on existing `QuoteLineItem`s (`pricingPref: Force`,
 `configurationMethod: Skip`):
@@ -128,6 +130,15 @@ UI-flow (`RLM_ARC_Assets`) behaviour, and invoice/credit-memo verification are i
 [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md), with the end-to-end verifier
 `scripts/backdated_arc/verify_backdated_billing.py`.
 
+**Place failures and line dates** [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build]:
+when the only line of a Place Sales Transaction fails (for example on a validation rule), the
+response reports `isSuccess` false at that line, but the quote or order header was still committed,
+with no lines (in both measured cases: a validation-rule failure on a quote line and a platform
+refusal on an order line) [Open: Place two lines with one failing and read which lines commit]. A
+direct order Place with a line starting before the order start is refused by the platform ("An order
+product's Start Date can't be earlier than Order Start Date"). Whether a quote line can start before
+its quote was not isolated [Open: with no validation rule, Place a quote line dated before its quote].
+
 **Amend, renew and cancel inputs beyond the dev guide** [Measured: 2026-11-26, 264, ent-sb0 harness build]:
 `initiateAmendment` accepts `amendOpportunityId` (returns a linked, priced quote in one call) and `amendRecordId` as an
 **input** (adds the selected assets to an open quote; the dev guide lists it as output only, duplicates are refused);
@@ -165,9 +176,34 @@ sf data query -o <sf-alias> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnit
     TotalPrice FROM OrderItemDetail WHERE OrderItem.OrderId = '<order>'"
 ```
 
+**OrderItem body for Place Sales Transaction** (`/connect/rev/sales-transaction/actions/place`). Send an
+`Order` with an `OrderAction` (`Type=Add`); an `OrderItem`'s `OrderActionId` is optional (below). Use
+`ServiceDate`, not a quote-style start date. In the 264 schema snapshot (from describe) `OrderItem` has no
+`SubscriptionTermUnit` and carries `BillingFrequency2`, where `QuoteLineItem` has `BillingFrequency`.
+[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md, scripts/erd/schema_diff/264-schema.json]
+A Place with `OrderAction` + `ServiceDate` + `BillingFrequency2` priced; `BillingFrequency2` is stored and
+drives billing schedules after activation. `BillingFrequency` on an `OrderItem` is rejected
+(`INVALID_FIELD`) and fails the whole Place. `OrderActionId` is optional: with an `OrderAction` in the graph,
+lines without it are linked automatically; with none in the graph, lines get none and the RLM
+AppUsageAssignment is refused ("OrderActionId is required for this Order"). `OrderItem.SubscriptionTerm`
+counts in the selling model's unit (12 on a Term Annual model is 12 years).
+[Measured: 2026-11-30, 264, fresh default scratch build]
+An order with no address fields, on an account with no addresses or contacts, was refused ("Enter the
+billing address, shipping address, and bill to contact associated with the account"); on an account that
+has addresses and a contact, the same Place activated with only a shipping address on the order. Those
+orders had no AppUsageAssignment and activated as plain orders, so this does not test the RLM activation
+gate or billing schedules. [Measured: 2026-11-30, 264, fresh default scratch build]
+The harness writes shipping only [Repo: scripts/txn_data_harness/lifecycle.py], and its direct order, with
+an AppUsageAssignment, reached a Posted invoice on 264
+(`scripts/txn_data_harness/docs/contracts-sales-txn-order.md`). [Measured: 2026-11-25, 264, scratch org,
+Line Level]
+
 ### Pricing APIs
 - `POST /connect/core-pricing/pricing` — Calculate prices for a transaction
-- `GET /connect/core-pricing/waterfall/{lineItemId}/{executionId}` — Pricing waterfall (audit trail)
+- `GET /connect/core-pricing/waterfall/{ref}/{executionId}` — Pricing waterfall (audit trail); `ref` is the
+  `PriceWaterfallIdentifier` part before its last colon, used as stored; for a line created by a Place
+  graph it is the graph referenceId, and the line record id fails
+  (`pricing-procedures` -> runtime-and-observability.md)
 - Rate Management uses `/connect/core-rating/rate-plan` for usage-based pricing
 
 ### Billing APIs

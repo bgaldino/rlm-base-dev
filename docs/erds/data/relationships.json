@@ -1417,12 +1417,6 @@
       "type": "lookup"
     },
     {
-      "source": "AssetTag",
-      "target": "AttributePicklistValue",
-      "field": "AttributePicklistValueId",
-      "type": "lookup"
-    },
-    {
       "source": "ProductUsageResourcePolicy",
       "target": "ProductSellingModel",
       "field": "ProductSellingModelId",
@@ -1882,7 +1876,7 @@
       "source": "AssetAction",
       "target": "Asset",
       "field": "AssetId",
-      "type": "master-detail"
+      "type": "lookup"
     },
     {
       "source": "InvoiceLine",
@@ -6658,6 +6652,18 @@
       "source": "OrderItem",
       "target": "OrderItem",
       "field": "BindingInstanceTargetId",
+      "type": "lookup"
+    },
+    {
+      "source": "RevenueTransactionErrorLog",
+      "target": "BillingSchedule",
+      "field": "PrimaryRecord2Id",
+      "type": "lookup"
+    },
+    {
+      "source": "AssetTag",
+      "target": "Asset",
+      "field": "ItemId",
       "type": "lookup"
     }
   ]

@@ -40,6 +40,14 @@ def check(label, cond, detail=""):
 # The envelope sf prints on stdout under --json when the REST describe answers 404 (SfCommandError.toJson).
 NOT_FOUND_ENV = json.dumps({"name": "NOT_FOUND", "message": "The requested resource does not exist",
                             "status": 1, "code": "NOT_FOUND"})
+# The body `sf sobject describe NoSuchObject__x --json` (and AssetTag) printed on a fresh 264 build,
+# 2026-11-29, trimmed of its stack traces: the full envelope shape, not the synthetic one above.
+LIVE_NOT_FOUND_ENV = json.dumps({
+    "name": "NOT_FOUND", "message": "The requested resource does not exist", "exitCode": 1,
+    "context": "SObjectDescribe",
+    "data": {"errorCode": "NOT_FOUND", "message": "The requested resource does not exist"},
+    "cause": "NOT_FOUND: The requested resource does not exist", "warnings": [], "code": "1",
+    "status": 1, "commandName": "SObjectDescribe"})
 INVALID_TYPE_ENV = json.dumps({"name": "INVALID_TYPE", "message": "sObject type 'Nope' is not supported.",
                                "status": 1})
 MESSAGE_ONLY_ENV = json.dumps({"name": "SfError", "message": "The requested resource does not exist",
@@ -119,6 +127,11 @@ def main():
         res, fake, sleeps, err = describe_with({"X": [proc(rc, env)]}, "X")
         check(f"{label}_is_none_without_retry", res is None and err is None and fake.calls == ["X"]
               and not sleeps, f"res={res} err={err} calls={fake.calls}")
+    res, fake, sleeps, err = describe_with({"X": [proc(1, LIVE_NOT_FOUND_ENV)]}, "X")
+    check("live_observed_not_found_body_is_none_without_retry",
+          res is None and err is None and fake.calls == ["X"] and not sleeps, f"res={res} err={err}")
+    check("live_observed_not_found_body_classifies_as_not_found",
+          sf_describe.classify_describe(1, LIVE_NOT_FOUND_ENV, "")[0] == sf_describe.NOT_FOUND)
     res, fake, _, err = describe_with({"X": [proc(1, "", NOT_FOUND_ENV)]}, "X")
     check("not_found_on_stderr_is_none", res is None and err is None)
 

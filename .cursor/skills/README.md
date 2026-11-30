@@ -85,7 +85,10 @@ Private artifacts and PMOS are optional; neither is needed to use this catalog.
 | Validate / refresh / certify the ERD against orgs and Core source | Schema Validation | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Debug a build/deploy failure | Troubleshooting | [troubleshooting/SKILL.md](troubleshooting/SKILL.md) |
+| Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement) | Headless Org Operations | [headless-org-operations/SKILL.md](headless-org-operations/SKILL.md) |
 | Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
+| Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
+| Write or review Lightning Web Components (bindings, ARIA, Jest, lint) | LWC Authoring | [lwc-authoring/SKILL.md](lwc-authoring/SKILL.md) |
 
 ### Demos and enablement
 
@@ -218,8 +221,8 @@ This table is the canonical list — `AGENTS.md` points here rather than repeati
 | `cci-task-definitions.mdc` | `cumulusci.yml` | `cci-orchestration/SKILL.md` |
 | `cci-python-tasks.mdc` | `tasks/**/*.py` | `cci-orchestration/custom-task-authoring.md` |
 | `apex-scripts.mdc` | `scripts/apex/**/*.apex` | `troubleshooting/SKILL.md` |
-| `apex-classes.mdc` | `unpackaged/**/*.cls`, `force-app/**/*.cls` | *(stand-alone — sharing keywords, `Id.valueOf` validation, SOQL safety, test patterns; `repo-integration/SKILL.md` for placement)* |
-| `lwc-components.mdc` | `unpackaged/**/lwc/**/*.{html,js}`, `force-app/**/lwc/**/*.{html,js}` | *(stand-alone — template syntax, ARIA/accessibility, performance, error messages; `repo-integration/SKILL.md` for placement)* |
+| `apex-classes.mdc` | `unpackaged/**/*.cls`, `force-app/**/*.cls` | `apex-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
+| `lwc-components.mdc` | `unpackaged/**/lwc/**/*.{html,js}`, `force-app/**/lwc/**/*.{html,js}` | `lwc-authoring/SKILL.md` (placement: `repo-integration/SKILL.md`) |
 | `ux-templates.mdc` | `templates/**` | `repo-integration/SKILL.md` |
 | `robot-tests.mdc` | `robot/**/*.robot` | `robot-testing/SKILL.md` |
 | `doc-review.mdc` | `cumulusci.yml`, `tasks/**/*.py`, `datasets/sfdmu/**/export.json`, `datasets/sfdmu/**/*.csv`, `robot/**/*.robot`, `.cursor/skills/**/*.md` | `doc-consistency/SKILL.md` |

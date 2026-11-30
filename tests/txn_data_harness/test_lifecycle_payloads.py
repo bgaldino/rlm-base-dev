@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 
 from scripts.txn_data_harness.lifecycle import (
+    BundleLink,
     LifecycleError,
     count_order_items,
     generate_invoice,
@@ -15,6 +16,7 @@ from scripts.txn_data_harness.lifecycle import (
     poll_assets,
     poll_billing_schedules,
     post_invoice,
+    resolve_bundle_links,
 )
 from scripts.txn_data_harness.models import EndDateOverride, LineItem, Term
 
@@ -91,6 +93,87 @@ def test_place_sales_transaction_builds_quote_graph_payload(
     assert "SubscriptionTermUnit" not in evergreen_line
 
 
+def test_place_sales_transaction_places_bundle_with_saved_composition(
+    fake_client, billable_account, annual_term_product, term_product, evergreen_product
+) -> None:
+    """A bundle with a saved composition goes in one Place call: one line per
+    root and child, one QuoteLineRelationship per pair, pricing System and
+    configuration Skip (live-checked on a 264 scratch org, 2026-11-30)."""
+    fake_client.query_responses.append([
+        {"Id": "0dSCHILD1", "ChildProductId": "01tTERM",
+         "ProductRelationshipTypeId": "0yoBUNDLE", "DoesBundlePriceIncludeChild": False},
+        {"Id": "0dSCHILD2", "ChildProductId": "01tEVER",
+         "ProductRelationshipTypeId": "0yoBUNDLE", "DoesBundlePriceIncludeChild": True},
+    ])
+    fake_client.post_responses.append({
+        "isSuccess": True, "salesTransactionId": "0Q0BUNDLE", "errorResponse": [],
+    })
+    lines = [
+        LineItem(product=annual_term_product, quantity=1, term=Term(1, "Annual")),
+        LineItem(product=term_product, quantity=2, term=Term(12, "Months")),
+        LineItem(product=evergreen_product, quantity=1),
+    ]
+
+    links = resolve_bundle_links(fake_client, lines)
+    assert links == [
+        BundleLink(0, 1, "0dSCHILD1", "0yoBUNDLE", "NotIncludedInBundlePrice"),
+        BundleLink(0, 2, "0dSCHILD2", "0yoBUNDLE", "IncludedInBundlePrice"),
+    ]
+    assert "ParentProductId = '01tANNUAL'" in fake_client.queries[0]
+
+    quote_id = place_sales_transaction(
+        fake_client, billable_account, lines, pricebook_id="01sSTANDARD",
+        run_id="DEMO-BDL", start_date=date(2026, 1, 15), bundle_links=links,
+    )
+
+    assert quote_id == "0Q0BUNDLE"
+    assert len(fake_client.posts) == 1
+    _path, body = fake_client.posts[0]
+    assert body["pricingPref"] == "System"
+    assert body["configurationPref"] == {"configurationMethod": "Skip"}
+    records = body["graph"]["records"]
+    types = [r["record"]["attributes"]["type"] for r in records]
+    assert types == ["Quote"] + ["QuoteLineItem"] * 3 + ["QuoteLineRelationship"] * 2
+    rels = [r["record"] for r in records[4:]]
+    assert rels[0]["MainQuoteLineId"] == "@{refQuoteLine0.id}"
+    assert rels[0]["AssociatedQuoteLineId"] == "@{refQuoteLine1.id}"
+    assert rels[0]["ProductRelatedComponentId"] == "0dSCHILD1"
+    assert rels[0]["ProductRelationshipTypeId"] == "0yoBUNDLE"
+    assert rels[0]["AssociatedQuoteLinePricing"] == "NotIncludedInBundlePrice"
+    assert rels[1]["AssociatedQuoteLineId"] == "@{refQuoteLine2.id}"
+    assert rels[1]["AssociatedQuoteLinePricing"] == "IncludedInBundlePrice"
+
+
+def test_place_sales_transaction_without_bundle_sends_no_configuration_pref(
+    fake_client, billable_account, evergreen_product
+) -> None:
+    fake_client.post_responses.append({"isSuccess": True, "salesTransactionId": "0Q0"})
+    place_sales_transaction(
+        fake_client, billable_account, [LineItem(product=evergreen_product)],
+        pricebook_id="01sSTANDARD", run_id="DEMO",
+    )
+    _path, body = fake_client.posts[0]
+    assert "configurationPref" not in body
+
+
+def test_resolve_bundle_links_rejects_a_line_that_is_not_a_component(
+    fake_client, annual_term_product, evergreen_product
+) -> None:
+    fake_client.query_responses.append([])
+    lines = [LineItem(product=annual_term_product), LineItem(product=evergreen_product)]
+    with pytest.raises(LifecycleError, match="not a component of the root"):
+        resolve_bundle_links(fake_client, lines)
+
+
+def test_resolve_bundle_links_rejects_a_root_with_no_children(
+    fake_client, annual_term_product
+) -> None:
+    with pytest.raises(LifecycleError, match="at least one child"):
+        resolve_bundle_links(fake_client, [LineItem(product=annual_term_product)])
+    with pytest.raises(LifecycleError, match="at least one child"):
+        resolve_bundle_links(fake_client, [])
+
+
 def test_place_order_transaction_never_writes_opportunity_id(
     fake_client, billable_account, term_product
 ) -> None:
@@ -127,6 +210,36 @@ def test_place_order_transaction_never_writes_opportunity_id(
     assert order["attributes"]["type"] == "Order"
     assert order["AccountId"] == "001BILLABLE"
     assert "OpportunityId" not in order
+
+
+def test_place_order_transaction_writes_billing_frequency2_on_order_items(
+    fake_client, billable_account, term_product
+) -> None:
+    """OrderItem has ``BillingFrequency2``; ``BillingFrequency`` exists only on
+    QuoteLineItem, so the order graph must use the ``2`` name."""
+    fake_client.post_responses.append({
+        "isSuccess": True,
+        "salesTransactionId": "801ORDER",
+        "errorResponse": [],
+    })
+    fake_client.query_responses.append([{"OrderNumber": "O-0001"}])
+    lines = [LineItem(
+        product=term_product, quantity=1, term=Term(12, "Months"),
+        billing_frequency="Monthly",
+    )]
+
+    place_order_transaction(
+        fake_client, billable_account, lines, pricebook_id="01sSTANDARD",
+        run_id="DEMO-ORD", start_date=date(2026, 1, 15),
+    )
+
+    _path, body = fake_client.posts[0]
+    item = next(
+        r["record"] for r in body["graph"]["records"]
+        if r["record"]["attributes"]["type"] == "OrderItem"
+    )
+    assert item["BillingFrequency2"] == "Monthly"
+    assert "BillingFrequency" not in item
 
 
 def test_poll_billing_schedules_returns_ready_rows(fake_client, no_sleep) -> None:

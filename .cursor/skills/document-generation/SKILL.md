@@ -133,6 +133,11 @@ not carry it by design, and a rep who generates documents needs a separately lic
 which the persona group adds). Without it `DocumentTemplate` is not visible. Do not move `DocGenRuntimeUser` into
 the rep set to "fix" this.
 
+A generating user also needs Omnistudio runtime access (Omnistudio User, `OmniStudioExecution`, with its
+licence) to read the data mapper when its definition is not cached. Without it the run reports Success with an
+empty PDF [Measured: 2026-11-30, 264, fresh default scratch build]. A warm cache hides this, so test cold:
+[quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md).
+
 ### Formula Quick Reference
 
 Supported: `IF`, `ISBLANK`, `CONCAT`, `SUBSTRING`, `LIST`, `FUNCTION`,

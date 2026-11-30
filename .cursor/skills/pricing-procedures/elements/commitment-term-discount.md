@@ -9,7 +9,7 @@
 > `ind.pricing_add_the_price_adjustment_matrix_element.htm`; dev guide
 > `actions-obj-run-salesforce-headless-pricing.md`; shipped `RLM_DefaultPricingProcedure`; a live
 > run on a 264 scratch org (QuantumBit build) on 2026-11-10; real quotes and headless runs on a
-> fresh 264 ent-sb0 scratch org on 2026-11-11; a build on a 264 scratch org on 2026-11-16; and a 264 (USA796) ent-sb0 harness build on 2026-11-26.
+> fresh 264 ent-sb0 scratch org on 2026-11-11; a build on a 264 scratch org on 2026-11-16; a 264 (USA796) ent-sb0 harness build on 2026-11-26; and three fresh 264 ent-sb0 scratch orgs on 2026-11-29: the first for rounding, the Price Adjustment Matrix bands, the headless One Time guard, the header gate and the +2% and contract-price renewals; the second (tagged "second fresh scratch") for amendments, the criterion 9 isolation and the list-price-asset renewals; and another (tagged "third fresh scratch"; the labels are not chronological) for the saved One Time line, the IsNull/IsNotNull probe and the Override row, and the toolkit-upload No Match.
 >
 > Tags follow the skill's legend: Help, Dev guide and Repo name the source, and a Measured tag
 > gives the date, release and org kind of a live result: a headless pricing run (request and
@@ -17,7 +17,7 @@
 > or a save. The 2026-11-10 run was on a scratch org. The 2026-11-11 run, on a fresh ent-sb0
 > scratch org, priced real quotes (Place Sales Transaction, configuration rules on, and a group
 > ramp built in the quote UI) as well as headless requests. The 2026-11-16 build was on one scratch org.
-> The 2026-11-26 run was on one ent-sb0 harness build.
+> The 2026-11-26 run was on one ent-sb0 harness build. The 2026-11-29 runs were on three fresh scratch orgs: tags reading "fresh scratch" are the first, and "second fresh scratch" the second (amendments, criterion 9 isolation, list-price-asset renewals). "Third fresh scratch" is another fresh build that day (the saved One Time line, the IsNull probe and the Override row, and the toolkit-upload No Match); the labels are not chronological. "Fresh scratch, two orgs" means the first and the "third fresh scratch" org.
 
 A commitment-term discount gives an extra percentage off a subscription line because the customer
 commits to a long term. The rule modeled here: **annual Term Defined subscriptions committed for 48
@@ -103,13 +103,27 @@ the filter must be the first child, one filter per group].
   the outcome. Which path the shipped main filter takes is undetermined, so an unguarded empty field
   can be dropped silently or fail the step depending on the path. The overlay and the measured result
   below do not have the guard; the 2026-11-11 build did, and priced One Time lines without error
-  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Without it, the live result is
-  still open (see [Open questions](#open-questions)).
+  ([Line inputs on real quotes](#line-inputs-on-real-quotes)). With criteria 1 and 11 both removed, a headless One Time line priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch, two orgs]; the pricing result returned `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]. In a separate probe clone keyed on the line's SKU, a group filtering `PricingTermUnit` IsNull took the same line shape, one filtering IsNotNull did not, and no error was raised [Measured: 2026-11-29, 264, third fresh scratch]. This section traces two filter paths, the interpreted one (missing-values error) and the compiled one (silent drop); which one the main filter takes is undetermined, see the Open under [Open questions](#open-questions). An unchanged price cannot tell a silent drop from a non-match.
+  A saved One Time quote line, through the same overlay rebuilt on the third org and set in Revenue Settings, also priced unchanged with no error [Measured: 2026-11-29, 264, third fresh scratch], but it carried no term, so the term criteria could have excluded it on their own [inferred]; see [Open questions](#open-questions).
 - Criterion 9 copies the shipped discount filters, which skip last-transaction lines so an amended
   or renewed line does not take a discount a second time (the Filterlineswithoutlasttransactionpricing
-  filter) [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Without it, an amendment that keeps the prior net
-  unit price would lose another 6%. That case was not measured.
-- **What criterion 9 means for a renewal** (for example a 48-month renewal at +2%):
+  filter) [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Without it, an amended line that carries a
+  qualifying term (one created by `initiateAmendment` carried none) lost another 6% after a Force reprice
+  [Measured: 2026-11-29, 264, second fresh scratch] (below). Renewals through the clone with a Flat +2% uplift (1 Annual, no contract price) priced at the sold net x 1.02 with no second 6% (with a contract price they ended at the contract price) [Measured: 2026-11-29, 264, fresh scratch].
+  An amendment (+1, Quote output, not ordered) of a 4 Annual asset sold through the clone at the 6% net kept that
+  net, read as created, through the clone; its line carried a Last Transaction source and no `SubscriptionTerm`. An amendment of an asset whose `PricingSource` was
+  set to PriceBookListPrice by update, also with no `SubscriptionTerm`, priced at list through a copy of the clone
+  without criterion 9, read as created and not Force-repriced [Measured: 2026-11-29, 264, second fresh scratch];
+  creation pricing also left a 4 Annual list-price renewal at list under the clone (below), so that run does not
+  isolate the term criteria. That a line with no `SubscriptionTerm` is kept out by criterion 3 (`ItemSubscriptionTerm`
+  IsNotNull) is inferred from the filter [inferred] [Open: Force-reprice that amendment through the copy without
+  criterion 9].
+  With `SubscriptionTerm` 4 set on the amended line by a Place PATCH and a Force reprice, the clone still priced it at
+  the sold net, and the same clone without criterion 9 took a second 6% after a Force reprice (28,200 to 26,508, illustrative list 30,000)
+  [Measured: 2026-11-29, 264, second fresh scratch]. A renewal of a Last Transaction asset whose `RenewalTerm` was set
+  to 4 Annual by update (as-is, no price revision policy, no uplift, not ordered) did the same: 28,200 with criterion
+  9, 26,508 without it after a Force reprice [Measured: 2026-11-29, 264, second fresh scratch].
+- **What criterion 9 means for a renewal** (for example a renewal of a 48-month asset at +2%):
   - The shipped default prices a last-transaction line on its own path. When its `NetUnitPrice`
     is null, `ListContainer` (step 8) assigns `InputUnitPrice` to it, the setup Help gives for
     pricing from the last transaction [Help: ind.qocal_set_up_price_amendments.htm]. Every
@@ -135,14 +149,29 @@ the filter must be the first child, one filter per group].
     [`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md) →
     Expected results took the uplift, which group 24 applies only to last-transaction lines
     [Repo: measured 2026-10-29, 264, default procedure].
-  - So, inferred from the filters and not measured: the uplift (group 24) and this group select
-    disjoint lines. A renewal line from a Last Transaction asset gets **no term discount from
-    this group**; it carries the 6% only if the price it starts from already includes it.
-    Without a contract price it takes the uplift. With one, group 26 writes the contract price
-    over the uplifted net, so it ends at the contract price without the uplift. A renewal line
-    from a list-price asset takes no uplift and passes criterion 9, so it gets the 6% if its
-    term meets the threshold (the renewal takes its term from the asset or the contract [Help:
-    ind.qocal_renew_assets.htm]). As built, one renewal line does not get both.
+  - The measured renewal lines (term 1 Annual) got no term discount from this group, and the group added nothing to them
+    [Measured: 2026-11-29, 264, fresh scratch]. A Last Transaction source alone (criterion 9) keeps a line out of the group:
+    a renewal with no price revision policy and no uplift, its asset's `RenewalTerm` set to 4 Annual by update, priced
+    at the sold net with criterion 9 and took a second 6% without it after a Force reprice [Measured: 2026-11-29, 264, second fresh scratch]; the +2%
+    Flat renewals above were not repeated at 4 Annual. The uplift (group 24) and this group
+    select disjoint lines [inferred]. Without a contract price the +2% renewal took the uplift [Measured: 2026-11-29, 264, fresh scratch]
+    and carried the 6% only through its starting price, which already included it. With a pricing contract
+    (contract price 25,000 against a list of 30,000) both measured renewals ended at the contract price, with neither the
+    2% uplift nor the carried 6%, under the term clone and under the default procedure alike [Measured: 2026-11-29, 264, fresh scratch].
+    That group 26 is what writes the contract price over the uplifted net is inferred from the filters [inferred].
+  - A renewal line from a list-price asset takes no uplift [Help: ind.qocal_consumer_price_index_and_uplifts_important_considerations.htm] and passes criterion 9, so after a Force reprice
+    through the clone, at a 4 Annual term, it got the 6%; at creation, at the same term, it priced at list. The renewal line's
+    term came from the asset's `RenewalTerm` and `RenewalTermUnit` (1 Annual on the sold assets; the renewal takes its
+    term from the asset or the contract [Help: ind.qocal_renew_assets.htm]). The runs used two assets sold through the
+    clone at the 6% net whose `PricingSource` was then set to PriceBookListPrice by update; only one of them also had
+    its `RenewalTerm` set to 4 Annual by update. Both were renewed as-is with no price revision policy and not ordered.
+    The 4 Annual one priced at list as `initiateRenewal` created it, then at list less 6% after a Force reprice through
+    the clone (30,000 to 28,200); the default procedure kept it at list. The other, renewed at 1 Annual (`RenewalTerm`
+    left as sold), priced at list at creation; it was not Force-repriced, so it is not a threshold contrast [Measured:
+    2026-11-29, 264, second fresh scratch]. Why the
+    creation pricing missed the group was not traced [Open: trace why `initiateRenewal`'s creation pricing left a
+    4 Annual list-price renewal at list under the clone]. As built, one renewal line does not get both the uplift and
+    the 6% [inferred].
   - Letting `Renew` lines through criterion 9 would reward a renewal's own commitment. If the
     price the renewal starts from already includes an earlier 6%, it would take the 6% a second
     time. Help's "uplifts after discounts" would put the group before group 24 rather than at
@@ -223,7 +252,12 @@ ordering, Shipped). Treat the position as the source's requirement and model it 
 - Inside a formula, round the operand instead, as step 2 of this pattern does.
 - A Rounding Values step at that position was built and ran on 2026-11-11, and manual discounts
   after it priced as expected ([`rounding-values.md`](rounding-values.md) → Rules and limits).
-  [Open: price a line whose net has a fractional cent going into the Manual Discount groups through a clone carrying the Rounding Values step before those groups (the overlay-shape clone has no such step), and read the discounted net and the waterfall entry; the control is the same line through the clone without the step]
+- Measured headless, with the step before the Manual Discount groups (one top-level Rounding Values step, `NetUnitPrice` ->
+  `NetUnitPrice`, half up, no `Precision` on a multicurrency org): a fractional input of 1,000.005 was rounded to
+  1,000.01 before the manual discount, and a 10% discount then gave 900.009 (900.0045 without the step). The
+  result after the discount was not rounded again (900.009, and 6.7067 for 10.005 at 33%). The waterfall shows
+  the step by its label with the input, the rounded output and the rule [Measured: 2026-11-29, 264, fresh scratch].
+  A second Rounding Values step after the discount groups was not run; it is expected to land the discounted net on the cent [inferred].
 
 ## Overlay shape
 
@@ -321,6 +355,16 @@ the line carries), and a line with no term has its count derived from its start 
 So send every Term Defined line's term in its selling model's unit (4 `Annual` for 48 months on an
 annual model). The `Months` criteria (5 and 6) were seen matching only in headless runs.
 
+No route to keying the discount on dates alone was tested. Two unbuilt options. First, a Flow or Apex
+that sets `SubscriptionTerm` from the dates: a term written after pricing leaves the saved price stale
+until a reprice, such as Reprice All or a Place PATCH with `pricingPref` `Force`, the two that repriced
+after a header change (the header switch bullet below) [inferred]. Second, a filter on the pricing term count,
+which comes from the dates, if it is readable as a filter input (it is not among the tags in Inputs it
+reads) [inferred]. Proration sets that count, so the group would sit after proration rather than before
+the term pricing groups (Placement), and would discount the line total while the unit price and
+subscription price stay undiscounted [inferred]. [Open: build each on a dates-only Term Defined line;
+control: the same line sent with `SubscriptionTerm` 4 and unit `Annual`.]
+
 Optional criteria measured in the same build:
 
 | # | Resource | Operator | Value | Purpose |
@@ -365,8 +409,9 @@ take 1,000.05 to 900.045 (x0.90) to 855.04275 (x0.95) to 803.74 (x0.94) [Measure
 - The header switch was a `Quote` Checkbox mapped into the sales transaction context as a
   `SalesTransaction` tag of data type BOOLEAN
   ([`../../context-service/SKILL.md`](../../context-service/SKILL.md)); the line filter read it.
-  A header-only Place PATCH of the switch (`pricingPref` `System`) did not reprice the lines;
-  Reprice All in the line editor did. Other ways of changing the header were not measured.
+  A header-only Place PATCH of the switch with `pricingPref` `System` did not reprice the lines;
+  Reprice All in the line editor did, and a header-only Place PATCH with `pricingPref` `Force` repriced
+  them (measured with a text header field) [Measured: 2026-11-29, 264, fresh scratch]. Other ways of changing the header were not measured.
 - Criterion 14 admits every group-ramp segment line, whatever the ramp's length [inferred from the
   filter]. The group runs after the ramp uplift, so each segment took the discount on its uplifted
   net.
@@ -376,8 +421,10 @@ the Quote Number; the field type and how the comparison treated it were not reco
 discounted a quote whose value was 3 and not one whose value was 2 [Measured: 2026-11-26, 264
 (USA796), ent-sb0 harness build, one org]. A rep without FLS on the field needs Elevated Data
 Access; see [Elevated Data Access](../../pricing-setup/elevated-data-access.md). The Order variant
-of the gate was not run. [Open: is the header field hydrated in the Order context; settle by
-pricing an Order with the gate and reading the result]
+works when the same field exists on Order and is mapped to the same tag on the Order mapping: an Order placed with
+the value 3 took the discount and one with 2 did not, and a Force reprice of the saved Orders gave the same result,
+so the header field is hydrated in the Order context. The default procedure priced the same Orders at list
+[Measured: 2026-11-29, 264, fresh scratch; a Number field, one org].
 
 ## Verify
 
@@ -389,7 +436,7 @@ pricing an Order with the gate and reading the result]
 
 ## Troubleshooting
 
-Term values in this table are illustrative; the measured runs used a different term.
+Term values in this table are illustrative; the measured runs used a different term, except the 2026-11-29 criterion 9 measurements (second fresh scratch), made at 4 Annual; the +2% renewal line was at 1 Annual.
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -398,15 +445,39 @@ Term values in this table are illustrative; the measured runs used a different t
 | Line total counts 48 terms | `SubscriptionTerm` 48 `Months` sent on an Annual selling model; Place saved it as 48 `Annual` | Same fix: 4 `Annual` |
 | Group-ramp segment lines are not discounted | Each segment line carries a term of 1 | Add the `ItemRampIdentifier` IsNotNull criterion (14, or 12 without the header switch) |
 | Pricing fails `Invalid criteria reference 14. Operands list size: 12` | Criteria not numbered 1..N | Renumber contiguously and fix the logic string |
-| A header switch change has no effect | A header-only Place PATCH did not reprice the lines | Reprice All in the line editor |
-| Discount applied twice on an amendment | Criterion 9 removed | Keep `ItemPricingSource NotEquals 'LastTransaction'` |
-| A 48-month renewal line gets the uplift but not the 6% | Criterion 9 skips lines from a Last Transaction asset, which this repo makes the default source | Expected as built (inferred, not measured); see criterion 9 → renewals |
+| A header switch change has no effect | A header-only Place PATCH with `pricingPref` `System` did not reprice the lines | Reprice All in the line editor, or a Place PATCH with `pricingPref` `Force` |
+| Discount applied twice on an amendment | Criterion 9 removed: an amended line given a 4 Annual term by a Place PATCH and Force-repriced took a second 6% without it [Measured: 2026-11-29, 264, second fresh scratch] | Keep `ItemPricingSource NotEquals 'LastTransaction'` |
+| A renewal line of a 48-month asset gets the uplift but no second 6% | Criterion 9 skips lines from a Last Transaction asset: at a 4 Annual renewal term, on a renewal with no price revision policy and no uplift, it priced at 28,200 with criterion 9 and 26,508 without after a Force reprice [Measured: 2026-11-29, 264, second fresh scratch]. This repo makes Last Transaction the default source [Repo: force-app/main/default/flows/RLM_Update_Asset_Pricing_Source_if_Price_Revision.flow-meta.xml]. The +2% renewal line carried term 1 Annual [Measured: 2026-11-29, 264, fresh scratch], so the term criteria exclude it too [inferred]; it kept the original 6% only through its starting price (28,200 × 1.02). With a contract price on the quote, the renewal ends at the contract price [Measured: 2026-11-29, 264, fresh scratch] | Expected as built; see criterion 9 → renewals and Open questions |
 | Totals do not move with the unit price | Group placed after the term pricing groups, or Subscription Price reads `ListPrice` | Move it before `Applyproratedpricingtotermdefinedlines`; bind Subscription Price's Net Unit Price to `NetUnitPrice` |
 | Off by a cent | Single `ROUND`, or no `ROUND` | Keep both: `ROUND(ROUND(NetUnitPrice, 2) * 0.94, 2)` |
 
 ## Route (a): Price Adjustment Matrix
 
-[Open: the matrix route was built on a scratch org and applied nothing. The step ran with the term passed and returned no adjustments, with no error; refreshing the table changed nothing [Measured: 2026-11-26, 264, scratch org]. Candidate causes, untested: the recipe mapping's output columns, a Number vs decimal term match, and a CSV table type the matrix element may not read at runtime. Use the formula route above until this is settled.]
+The matrix route worked with an SObject-sourced decision table and not with a CSV table filled with the repo toolkit's uploader before it sent a file-import version (cause below). Bands as rows of a custom
+object (term years as a Number field, adjustment type and value as fields), the table built on that object,
+registered on the pricing recipe as a Price Adjustment Matrix table, and the matrix input bound to
+`ItemSubscriptionTerm`: lines at 1 to 5 Annual priced 3%, 5%, 5%, 6% and 6% off, one row resolving per line
+[Measured: 2026-11-29, 264, fresh scratch, one org]. The same bands in a toolkit-built CSV table applied nothing: the step ran with
+the term passed and returned no adjustments, with no error. The decision-table lookup API returned No Match for
+every CSV table tried (Number/Number, String/String and Number/String input and output types, plus an all-String table, after a refresh, rows listed by the data endpoint and the version
+active) and Single Match for the SObject tables; the recipe mapping has no output
+column fields to map, and the column data type did not matter. The
+platform stored every toolkit-built CSV table as versioned [Measured: 2026-11-29, 264, fresh scratch, one org]. Later, toolkit-loaded rows answered No Match again
+on the third org, while a table built and filled in Setup matched. The cause: the uploader posted the rows without a
+file-import version, so they never reached the Active version the lookup reads. It now sends the version, and its rows
+answer Single Match [Measured: 264 scratch org, 2026-11-30]; the full account is in
+[`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables.
+The term bands themselves were measured only over the SObject table; a CSV table loaded by the fixed uploader is
+expected to work for them but was not priced. [Open: term bands in a CSV table loaded by the fixed uploader]
+
+An Override row set the line's net to the row's value: a matrix row (a zone + SKU table, not a term-band table) with
+adjustment type `Override` and value 27,000 priced a line
+whose list is 30,000 at 27,000, headless and on a saved quote (Place, `pricingPref` System, procedure set in Revenue
+Settings), beside a Percentage row in the same table that took
+its 10% off (one matching row, Output Resolution off; under STACK an Override row errors, see [price-adjustment-matrix.md](./price-adjustment-matrix.md#rules-and-limits)) [Measured: 2026-11-29, 264, third fresh scratch; SObject-sourced table]. The line carried no earlier
+discount, so whether an Override replaces one was not measured; it likely does [inferred]. Use
+Percentage rows for a discount off a negotiated net. [Open: price a line that carries a manual discount through an
+Override row and read whether the discount survives]
 
 When the bands must be data (for example 12–23 months 3%, 24–47 months 5%, 48+ months 6%), use a
 Price Adjustment Matrix over a custom decision table whose input columns are keyed on the term
@@ -414,20 +485,60 @@ Price Adjustment Matrix over a custom decision table whose input columns are key
 ind.pricing_calculate_product_prices_using_price_adjustment_matrix.htm]. It needs a decision table
 registered on the pricing recipe and refreshed after each band change, and each line must resolve to
 exactly one row unless Output Resolution is on
-([`price-adjustment-matrix.md`](price-adjustment-matrix.md)). Make the bands non-overlapping.
-This route was not measured as a working rule here; the matrix build that applied nothing is described above. [Open: change one candidate cause at a time (map the recipe's output columns, switch the term column to the matching data type, rebuild the table as the other table type instead of CSV), refresh the decision table after each change, re-price a line and read whether an adjustment appears; once one does, price lines in each band and confirm exactly one row resolves per line]
+([`price-adjustment-matrix.md`](price-adjustment-matrix.md)). Make the bands non-overlapping so one row resolves per line.
 
 ## Open questions
 
 - One Time lines were not in the 2026-11-10 run. With criterion 11 in place they priced without
   error on 2026-11-11 ([Line inputs on real quotes](#line-inputs-on-real-quotes)).
-  What an unguarded criterion 2 (no criterion 11) does on a One
-  Time line's null `PricingTermUnit` was not measured. Under the rule above the null decides the outcome only when every other criterion is true, so on a One Time line (criterion 1 false) removing criterion 11 shows "no error, price unchanged" whatever the null does. The compiled path may drop the row silently (path undetermined) [Platform behaviour, traced]. [Open: through a clone with criteria 1 and 11 removed, price a One Time line that passes 3, 4, 5 to 8, 9 and 10 (term 4 Annual) and read the line error and `NetUnitPrice`; an error shows the unknown mattered, an unchanged price does not tell a drop from a non-match] Until then keep criterion 11, placed before criterion 2.
+  Removing criteria 1 and 11 and pricing a One Time line that passes every other criterion (term 4 Annual) gave no
+  line error and an unchanged price, alone and beside a Term Defined line that took the discount in the same
+  request [Measured: 2026-11-29, 264, fresh scratch]. The pricing result returned the One Time line's
+  `PricingTermUnit` as an empty string [Measured: 2026-11-29, 264, fresh scratch]; a Term
+  Defined line whose pricing result echoed `ItemPricingSource` as an empty string passed criterion 9 (NotEquals) and took the discount with no error [Measured: 2026-11-29, 264, fresh scratch] [Open: whether ItemPricingSource reaches the filter as null or as empty text; probe with IsNull/IsNotNull groups as for PricingTermUnit]. An unchanged price still cannot tell a silent drop from a non-match.
+  A later run compared a saved One Time quote line (Place, `pricingPref` System, procedure set in Revenue Settings)
+  with the same line headless, through probe groups keyed
+  on the line's SKU [Measured: 2026-11-29, 264, third fresh scratch]:
+  - On both, a group filtering `PricingTermUnit` IsNull took the line and one filtering IsNotNull did not, although
+    the headless result echoes the tag as an empty string. That the filter reads it as null, not empty, is the
+    likely reading [inferred].
+  - The saved line kept no term: Place stored `SubscriptionTerm` and `SubscriptionTermUnit` empty though 4
+    Annual was sent, and the line's `PricingTermUnit` field was empty.
+  - Through the overlay with criteria 1 and 11 removed (rebuilt on this org, a different clone from the probes),
+    Revenue Settings pointed at it, the saved One Time line
+    priced at list with no error and the quote completed pricing. A 4 Annual Term Defined line on the same quote
+    took the 6%.
+
+  On a saved line, criteria 3 and 4 likely exclude a One Time line already, because it carries no term
+  [inferred]. On the headless line, which carried the term, the unguarded overlay (one clone per org) priced it at list with no error
+  [Measured: 2026-11-29, 264, fresh scratch, two orgs]. No measured case needed criterion 11. Keep it before criterion 2 as a cheap precaution: the Configuration
+  section traces an interpreted filter path (missing-values error) and a compiled one (silent drop) [Platform
+  behaviour, traced; see [Configuration](#configuration)].
+  [Open: rerun the measured headless One Time line through the unguarded clone with debug logging and read which filter path ran]
 - What a Place-created line and a UI group-ramp segment line carry is measured
   ([Line inputs on real quotes](#line-inputs-on-real-quotes)). Which `SubscriptionTermUnit` the
   line editor writes when a rep adds a line by hand was not measured; check a real quote line
   before relying on one.
-- The amendment and renewal behavior (criterion 9) was not measured. [Open: sell, order and activate the 48-month asset (and a shorter one) through the clone first, with Revenue Settings pointed at it (`cci task run configure_revenue_settings -o pricing_procedure "<label>"`, note the old value to roll back); renew with a +2% uplift and read the net prices: 803.70 x 1.02 means the starting price keeps the original 6%, 855.00 x 1.02 means it does not, and the shorter asset should read 855.00 x 1.02 with no 6%; the control is the same renewal under the default procedure; then repeat with a contract price on the line]. Expected, inferred from the filters: the second line gets no term discount [inferred]; with a contract price it ends at the contract price without the uplift [inferred].
+- Renewal behavior (criterion 9). Measured through the term clone with Revenue Settings pointed at it: an asset sold at 4 Annual (net 6% off) and one
+  at 3 Annual (no discount) were renewed as-is with a Flat policy and a 2% uplift. The renewals priced at the sold
+  price x 1.02: the 4-year renewal started from the sold net, which already included the 6% (28,200 x 1.02,
+  illustrative list 30,000), so the renewal added only the 2% uplift and not a second 6%; the 3-year one started from
+  30,000 (30,000 x 1.02). The group added nothing to either renewal line, and the same renewal quotes priced
+  identically under the default procedure. The renewal line carried a term of 1 Annual, the renewal term [Measured: 2026-11-29, 264,
+  fresh scratch], so the term criteria would also exclude it [inferred]. With a pricing contract on the
+  renewal quote (contract price 25,000, list 30,000) both renewals ended at the contract price, with neither the uplift
+  nor the carried 6%, under the term clone and the default procedure alike; activating the contract refreshed the
+  contract pricing table by itself [Measured: 2026-11-29, 264, fresh scratch]. One oddity, not chased: after the
+  default-procedure reprice, one renewal line (of an asset that also had an unordered cancellation quote) read back
+  with its own unit price from the price book and no `QuoteLineDetail` row.
+  Amendments and the isolation of criterion 9 are measured: an amended line of a 4 Annual asset kept the sold net,
+  read as created, through the clone (it carried a Last Transaction source and no `SubscriptionTerm`); given a 4 Annual term by a Place PATCH, it, and a Last Transaction renewal at a
+  4 Annual renewal term (the asset's `RenewalTerm` set by update; no price revision policy, no uplift), kept the sold
+  net through the clone and took a second 6% through a copy without criterion 9 after a Force reprice [Measured:
+  2026-11-29, 264, second fresh scratch]. None was ordered. The list-price-asset amendment was read only as created; see the Open in [Configuration](#configuration). A list-price-asset renewal at 4 Annual (`PricingSource`
+  and `RenewalTerm` set by update) priced at list at creation and took the 6% once after a Force reprice through the
+  clone; a 1 Annual one was not Force-repriced [Measured: 2026-11-29, 264, second fresh scratch]. Why creation pricing missed the group is open
+  ([Configuration](#configuration), criterion 9 → renewals).
   On an as-is renewal the parent `NetUnitPrice` is null and the price sits on `QuoteLineDetail`
   ([`../../pricing-wiring/price-revision-cpi.md`](../../pricing-wiring/price-revision-cpi.md)), so
   read `NetUnitPrice` there, or on the lines of a headless response. Also

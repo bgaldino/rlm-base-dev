@@ -1,6 +1,6 @@
 # Asset Lifecycle Changes — Amendments, attributes, bundle components and constraints
 
-> Sub-file of `.cursor/skills/asset-lifecycle-changes/SKILL.md`. Full detail for Quick Rules 2, 3 and 7: what an amendment does to attributes and CML answers, what acts on a bundle's top-level asset, and how rules behave on amendments.
+> Sub-file of `.cursor/skills/asset-lifecycle-changes/SKILL.md`. Full detail for Quick Rules 2, 3 and 7: what an amendment does to attributes and CML answers, what acts on a bundle's top-level asset, how rules behave on amendments, and linking a child's `AssetActionSource` row to its parent's.
 > The numbered rules keep the numbers SKILL.md's Quick Rules cite.
 
 ## Rule 2: read attributes as well as prices
@@ -73,6 +73,7 @@
       [Platform behaviour, traced]. Blank rows are expected on an org built
       before the rule and trigger shipped, and on assets activated before they were
       deployed: the trigger acts only on new rows. Read every line's delta before ordering.
+
 ## Rule 3: amend, renew and cancel act on top-level assets
 
 3. **Amend, renew and cancel act on top-level assets.** Help's amend, renew and cancel
@@ -82,10 +83,32 @@
    component. Provide the top-level asset" [Measured: 2026-11-05, 264].
     - **Usage-based renewals.** To carry negotiated rates and grants into the renewal quote,
       set the asset's Pricing Source to Last Transaction before renewing; blank or catalog
-      pricing gives active catalog rates and grants [Help: `ind.qocal_renew_assets`]. Early
-      renewal of usage-based assets needs a term-defined selling model (not one-time or
-      evergreen) and the Revenue Cloud Advanced license without Billing
-      [Help: `ind.qocal_renew_usage_based_assets_early`]. Neither was measured here.
+      pricing gives active catalog rates and grants [Help: `ind.qocal_renew_assets`] (not
+      measured here). Early renewal of usage-based assets needs a term-defined selling model
+      (not one-time or evergreen) and the Revenue Cloud Advanced license without Billing
+      [Help: `ind.qocal_renew_usage_based_assets_early`]. Every scratch shape in this repo has
+      the Revenue Cloud Billing license [Repo: orgs/*.json], and on it usage-based assets can't be renewed early
+      or late [Measured: 2026-11-29, 264, fresh default ent-sb0 build of 2026-11-26]:
+      - An early renewal (Override Renewal Term with a start before the asset's end) is
+        refused with "Renewal Not Allowed. Early renewal for usage-based assets on the org
+        with the Agentforce Revenue Management Billing license aren't supported", from the
+        Managed Assets viewer, `initiateRenewal` and the Connect renew resource alike. The
+        Set Renewal Term dialog still offers Override Renewal Term; the refusal comes on
+        submit.
+      - Renewing an expired usage asset from any date later than the day after its end
+        (past, today or future) is refused with "Expired assets for usage products can't be
+        renewed while the Agentforce Revenue Management Billing add-on is enabled".
+      - On-time renewal works through order activation. So does renewing an expired usage
+        asset from the day after its lifecycle end date, even when that day is past. It
+        appears to be treated as on time, since no zero-quantity state period was created
+        [inferred].
+      - A backdated renewal that starts before the asset's end is refused ("Operations with
+        dates in the past aren't supported for usage-based products"). Once a usage asset has
+        an activated future-dated renewal, a further renewal is refused ("The asset has a
+        pending renewal…").
+      - The `billing` flag doesn't change the license. A demo of early or late usage renewal
+        needs an org without the Billing license, which no repo scratch shape provides
+        (the TSO and TFID shapes' license mix was not checked).
     - **Removing a Term Defined component through an amendment of the top-level asset
       works.** Amend the root with `quantityChange` 0, then set the component line's `Quantity` to −n with a
       Place request, rules on. On an amendment quote `Quantity` is the delta, and
@@ -234,3 +257,81 @@
       ordered and activated with 0 messages and no error log [Measured: 2026-11-12, 264,
       scratch, one org]. A renewal of the root without the held lines wasn't run; by the
       root-only amendment result above, include them in the renewal request [inferred].
+
+## Linking a child's source row to its parent's (custom lookups)
+
+The standard fields on `AssetActionSource` hold the asset action, the originating order or work order line,
+dates and amounts, and pricing and tax references; none points at a parent line's source row
+[Dev guide: `sforce_api_objects_assetactionsource.htm`]. Bundle structure sits on the assets:
+`Asset.ParentId` and `RootAssetId` give the hierarchy, and `AssetRelationship` relates assets
+([domains/transactions.md](../revenue-cloud-data-model/domains/transactions.md)). On the order, bundle
+children link to their parent line through `OrderItem.ParentOrderItemId`
+[Repo: `scripts/txn_data_harness/docs/contracts-sales-txn-order.md`]. The object accepts custom fields
+[Repo: `unpackaged/post_constraints/objects/AssetActionSource/fields/RLM_ConstraintEngineNodeStatus__c.field-meta.xml`],
+and a before-insert trigger can fill one at creation: that trigger already resolves `ReferenceEntityItemId` to
+its `OrderItem`, through `OrderItemDetail.OrderItemId` when it holds a detail Id (Rule 2), but only for rows
+whose node status is blank. The dev guide says "The fields can't be edited." and lists no `create()` or
+`update()` call [Dev guide: `sforce_api_objects_assetactionsource.htm`], yet a backfill of a custom field on
+existing rows was accepted (the write path is as M39 ran it)
+[Measured: 2026-11-11, 264, fresh ent-sb0 scratch org; M39 in
+[quantities-from-attributes.md](../constraint-models/quantities-from-attributes.md#answers-on-an-amendment)],
+so both limits apply to the standard fields [inferred]. An after-insert trigger that updates rows inside the
+activation transaction is untested. Which lookups the object takes is not in the Help or dev guide
+[Open: on `AssetActionSource`, Setup > New Field > Lookup; record whether `OrderItem` and `AssetActionSource`
+itself are in the related-to list (positive control: `Asset` appears), and whether a lookup to each saves].
+Options until that is known, none measured:
+
+- **Parent order line, stamped before insert.** Extend the before-insert trigger to resolve every row with a
+  `ReferenceEntityItemId` to its order line the way it does now (directly, or through
+  `OrderItemDetail.OrderItemId`), but outside its blank-node-status check, since rows the context rule fills
+  would otherwise be skipped. Add `ParentOrderItemId` to its `OrderItem` query and copy it into a Text(18)
+  field (a lookup to `OrderItem` if the check above allows one). The stamp needs no DML after insert; rows
+  inserted before the trigger change stay unstamped and need a backfill. The parent's source rows are those
+  whose resolved order line is that Id, not those whose raw `ReferenceEntityItemId` is, so stamp each row's
+  own resolved line as well. Two queries joined in Apex, or a CRM Analytics recipe, can join them; SOQL and
+  reports can't join on a Text field [inferred].
+- **Direct source-row link.** A Text(18) Id or a self-lookup holding the parent's source row, filled by an
+  after-insert trigger that finds that row in the same activation. It depends on the untested after-insert
+  update; the Text form has no referential integrity and cannot be traversed in reports [inferred].
+- **Asset level.** Walk the bundle with `Asset.ParentId` or `RootAssetId`, then join each asset's action and
+  source rows by `AssetActionId` in a report or recipe [inferred].
+
+[Open: deploy the before-insert stamp, run a bundle new sale and an amendment, and confirm each child source
+row carries its parent order line's Id, including on an attribute-change amendment whose rows are
+detail-sourced; then the same for the after-insert direct link.]
+
+## Managed Asset Viewer: what an admin can change
+
+- **Buttons.** One flow behind all three of Amend, Renew and Cancel is chosen for the org on the Revenue
+  Settings page [Help: `ind.qocal_set_up_flow_for_managing_assets`], in the section named Set Up Flow for
+  Managing Assets [Help: `ind.qocal_backdate_asset_transactions`]. The viewer properties the Help lists are
+  the side panel and display columns [Help: `ind.qocal_set_up_asset_lifecycle_viewer`]; that those are all, so
+  the button labels are fixed and no admin setting hides one, is [inferred]. A button shows only when the user
+  has the matching permission, so withholding it hides the button per user [Platform behaviour, traced]. For
+  cancel the viewer's check is the Cancel Assets permission [Platform behaviour, traced]; that the API and the
+  invocable action are gated the same way, and that the other actions follow the same pattern, is [inferred]
+  [Open: as a user without Cancel Assets, call the cancel Connect API and the invocable and read the error;
+  repeat for Amend and Renew with their permissions withheld]. Swap is in the viewer's actions menu; Upgrade
+  and Downgrade are API-only [Help: `ind.qocal_swap_upgrade_downgrade_amendments`].
+- **Editing.** Users edit data in the viewer or in its side panel
+  [Help: `ind.qocal_set_up_asset_lifecycle_viewer`]. The component properties in
+  [Help: `ind.qocal_set_up_asset_lifecycle_viewer`] include none that makes chosen fields read-only for viewer
+  users only [inferred]. Field-level security and validation rules apply to Asset as to any object [inferred].
+  Whether order-to-asset writes respect field-level security is unproven [Open: set a custom Asset field
+  read-only by field-level security for a standard user; check that inline edit and the side panel refuse it;
+  then activate an order that fills it as that user].
+- **Child rows.** Select the parent of a bundle, not a child [Help: `ind.qocal_amend_assets`]. The header
+  checkbox selects only the assets loaded so far [Help: `ind.qocal_view_and_manage_assets`]. Whether it also
+  ticks a bundle's children when expanded is unproven (see the Open below); ticked child rows are passed to
+  the action unfiltered [Platform behaviour, traced]. Cancelling or renewing a component alone is refused
+  [Measured: 2026-11-05 and 2026-11-26, 264] ([Quick Rule 3](SKILL.md#quick-rules)). The flow can drop child
+  rows before it calls the asset action [inferred] [Open: expand a bundle, tick the header, start Amend, and
+  read what the flow receives and whether the action is refused].
+- **Swap shape.** The swap group input takes a `swapAssets` list going out (`outGroup`) and one graph for what
+  comes in (`inGroup`), whose `records` is a list of QuoteLineItem or OrderItem lines [Dev guide:
+  `connect-requests-swap-group`]; the example swaps one for one, as does the Help example [Help:
+  `ind.qocal_asset_swap_example`]. In the 264 schema `ReplacementGroupId` is on QuoteLineItem and OrderItem, a
+  lookup to `QuoteLineGroup` or `OrderItemGroup` that is neither createable nor updateable [Repo:
+  `scripts/erd/schema_diff/264-schema.json`], so the platform sets it [inferred]. Whether the API accepts many
+  out or many in, and how `ReplacementGroupId` links a swap's lines, are [Open: send a 2-out, 1-in and a
+  1-out, 2-in swap; read the result, each line's `ReplacementGroupId`, then the asset relationship rows].

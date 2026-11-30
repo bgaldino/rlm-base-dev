@@ -139,9 +139,11 @@ Pattern: a custom product flag mapped to a line context tag; the flag on both Ma
 List Group filters; a DDS participating condition on the same flag; a validation rule for the
 manual entry. An excluded line keeps a pass-through DDS waterfall row. Setting `Discount` to 0 in
 a post-propagation step works for the percent only (setting `Discount` and `DiscountAmount`
-together errors). Group discounts always propagate, and a header percent adjustment leaves a zero
-waterfall row on excluded lines unless a List Group runs before DDS [Open: from VOC desk
-analysis, not measured: it needs a product flag, a new context tag and two filters deployed to a context definition, which a shared build org should not take].
+together errors). In the measured Place API cases a group discount was copied into lines created into the group (not the Propagation element [inferred]); a later change to the group's Discount through the Place API changed no line, while an STLE edit of an existing group's Discount copied it into every line of the group, bundle root and children included, under the conditions stated in [`transaction-line-editor/SKILL.md`](../../transaction-line-editor/SKILL.md) Open item 6 [Measured: 2026-11-29, 264, fresh scratch]. A header percent adjustment leaves a zero
+waterfall row on excluded lines unless a List Group runs before DDS [Open: on a
+disposable scratch org, add the product flag, context tag and both List Group filters; place a quote with a
+header percent and one excluded line, with and without a List Group before DDS, and read the excluded line's
+waterfall rows].
 
 ## Troubleshooting
 | Symptom | Cause | Fix |

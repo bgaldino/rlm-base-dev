@@ -2,12 +2,14 @@
 
 > Sub-file of `.cursor/skills/ramped-quotes/SKILL.md`. Read it before replacing the flow behind Create Ramp Schedule,
 > when a rep must change a segment's uplift after the schedule exists, or when asked to ramp products automatically.
+> Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day. The Revenue Settings read in the first section was on another fresh build that day.
 
 ## What a custom Create Ramp Schedule flow receives and must return
 
-Revenue Settings has "Set Up Flow for Creating Ramp Schedules" (org value `RampScheduleGuidedFlowName`; default
-`transactionManagement__CreateRampSched`). It is readable only with group ramp access [Open: default name and access
-requirement are carried from desk notes, not re-read on a live org; check Revenue Settings on the target release].
+Revenue Settings has "Set Up Flow for Creating Ramp Schedules" (org value `RampScheduleGuidedFlowName`
+[Open: name from the core trace, not read on an org]), default `transactionManagement__CreateRampSched`
+[Measured: 2026-11-29, read from the Revenue Settings input on a fresh 264 scratch org with group ramp access]. It is
+readable only with group ramp access [Open: from the core trace, not tested on an org without group ramp access].
 
 - **Inputs: none on 264.** A probe flow with `recordId`, `selectedScopeJson` and `source` input variables, launched from the
   quote's Create Ramp Schedule action, logged all three empty; the same flow launched by URL with `recordId` logged
@@ -21,8 +23,7 @@ requirement are carried from desk notes, not re-read on a live org; check Revenu
   with the Place sequence in [build-sequence.md](build-sequence.md); wrapping the managed flow in an action was
   reported not to create groups [Open: partner report, not reproduced].
 - **Setting it** is a Revenue Settings text box with its own Save button on the same row; this repo has no task that
-  sets it. [Open: a browser recipe (which Save belongs to the input, how to clear the box headless, verify by
-  reloading) is pending a reusable front-door helper]
+  sets it. Browser recipe: [robot-testing/setup-ui-shadow-dom.md](../robot-testing/setup-ui-shadow-dom.md) rule 15.
 
 ## Editing a segment's uplift after creation
 
@@ -43,7 +44,7 @@ requirement are carried from desk notes, not re-read on a live org; check Revenu
 
 No setting ramps a rampable product when it is added [Help: ind.qocal_configure_ramp_segments.htm].
 - **Group ramps (design path):** build the schedule first, then add products from segment 1's Browse Catalogs with
-  *Current and Subsequent Segments*: one add places the product in every segment with ramp identity
-  ([ui-group-ramp.md](ui-group-ramp.md)). A product added at quote level lands in the first, unramped group.
+  *Current and Subsequent Segments*: one add places a simple Term Annual product in every Annual segment with ramp identity [Measured: 2026-11-29, 264, fresh scratch and second fresh scratch];
+  whether a bundle is stamped depends on its shape, see [ui-group-ramp.md step 4](ui-group-ramp.md#steps). A product added at quote level lands in the first, unramped group.
 - **Automation:** an after-insert flow or queueable on `QuoteLineItem` that calls the ramp Connect resources
   (create ramp deal, group ramp actions). [Open: untested here; needs a recursion guard and batching, because Place saves async and reprices]

@@ -30,7 +30,7 @@ RLM_IMAGE=ghcr.io/bgaldino/rlm-base:latest ./docker/rlm pull
 ```
 
 `pull` downloads the image and tags it `rlm-base:latest`, so every later command
-just works. (Publishing the image is a one-time maintainer step — see
+just works. (A scheduled CI run republishes the image every week — see
 [Publishing the image](#publishing-the-image-maintainers).)
 
 > Tip: copy `docker/rlm` anywhere on your `PATH` (e.g. `~/bin/rlm`) and you can
@@ -78,7 +78,7 @@ The credential is piped straight host→container (never written to host disk or
 shown in a terminal), used by `sf`, and shredded. Drop `--devhub` (and use a
 different alias) to import a regular org you want to customize.
 
-`rlm build` creates a scratch org and runs the full 36-step `prepare_rlm_org`
+`rlm build` creates a scratch org and runs the full 37-step `prepare_rlm_org`
 flow. It can take a while. If a step fails (usually transient), just run
 `./docker/rlm resume` to continue from where it stopped.
 
@@ -264,9 +264,9 @@ Compose, uncomment the `../:/work` line in [`compose.yaml`](compose.yaml).
 | [`rlm`](rlm) | The **host** launcher that wraps `docker run`. |
 | [`motd.sh`](motd.sh) | Interactive welcome banner. |
 | [`compose.yaml`](compose.yaml) | Compose alternative to the host launcher. |
-| [`test/smoke.sh`](test/smoke.sh) | Non-destructive regression suite (28 checks): toolchain, state wiring (both paths), org-aware read-only checks, safe-error guards, launcher, and the `up`/`exec`/`down` lifecycle. Run `docker/test/smoke.sh` after changes. |
+| [`test/smoke.sh`](test/smoke.sh) | Non-destructive regression suite: toolchain (including `validate_setup`), state wiring (both paths), org-aware read-only checks, safe-error guards, launcher, and the `up`/`exec`/`down` lifecycle. Run `docker/test/smoke.sh` after changes. It runs no Robot suite: a change to Chromium, ChromeDriver or the Robot packages needs a live `prepare_rlm_org` in the container. |
 | [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json) | Cursor / VS Code Dev Container definition (image, `/work` mount, extensions). |
-| [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml) | Opt-in CI to build + push the image to GHCR. |
+| [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml) | CI that builds and pushes the image to GHCR: weekly, on an `image-v*` tag, or on a manual run. |
 | `.dockerignore` (repo root) | Keeps secrets, caches, large runtime outputs, and git-ignored local state out of the baked snapshot, so a local build bakes what a CI checkout would. `tests/test_dockerignore.py` fails when a `.gitignore` entry is not mirrored with the same scope (any depth vs. root-anchored). |
 
 The persistent-workspace lifecycle (`up`/`attach`/`down`) keeps a named
@@ -331,4 +331,5 @@ RLM_IMAGE=ghcr.io/<owner>/rlm-base:latest ./docker/rlm pull
 | Build stopped partway | `rlm resume`. Inspect `.harness/runs/<id>/report.md` (mount the repo to keep it). |
 | AI says it isn't signed in | Set `ANTHROPIC_API_KEY` or run `rlm auth-ai`. |
 | Want to verify the toolchain | `rlm doctor`. |
+| `rlm doctor` warns `Gate interpreter: … .venv/bin/python does not exist` | Expected in the container. Builds don't use it; it is only needed to run the repo's PR gate (`scripts/ai/pr_gate.py`). |
 | Start over with fresh logins | `docker volume rm rlm-state`. |

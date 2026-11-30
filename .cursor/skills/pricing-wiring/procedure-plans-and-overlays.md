@@ -94,8 +94,43 @@ attribute, or an Order mapping rule with no `sObjectField` (shipped Order rules 
 - A malformed filter returns the rule engine's real message instead, so the generic text points to
   hydration.
 
-Rule: a procedure on an active Order plan must not filter on tags the Order context does not hydrate;
-bisect by re-importing variants. The guess is that those tags are not hydrated on the Order path.
-[Open: which of the two term criteria fails, and why; settle by pricing an Order with each criterion alone] A commitment-term group that filters on them
+Rule: a procedure that prices Orders must not read a declared tag whose attribute has a Quote-lens row and no
+Order-lens row. The one such tag found, on two orgs, is `ItemSubscriptionTermUnit` (attribute `SubscriptionTermUnit`):
+it is mapped on `QuoteEntitiesMapping` and not on `OrderEntitiesMapping`, and `OrderItem` has no such field.
+
+- **Reprice of an existing Order.** A 2026-11-12 bisection found that tag. It failed a reprice of an existing Order
+  (Place, System or Force) with the generic "couldn't fetch the data" message, while `createOrdersFromQuote` priced
+  the same order. A field-less Order-lens row for `SubscriptionTermUnit` cleared the tag-query failure; a Force reprice (which had failed) and an Order-output amend (not run without the row) then succeeded (System pricing was not rerun after the fix). A declared tag whose attribute had no row on
+  either lens passed [Measured: 2026-11-12, 264, scratch, one org]
+  ([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → the Order lens;
+  [`../rlm-business-apis/backdated-asset-lifecycle.md`](../rlm-business-apis/backdated-asset-lifecycle.md)).
+- **A new Order created by Place.** The same tag failed it, consistent with that finding. The mapping read:
+  `SubscriptionTermUnit` on the Quote lens only, while `SubscriptionTerm`, `PricingTermUnit`, `SellingModelType`
+  and `PricingSource` are mapped on both [Measured: 2026-11-29, 264, fresh scratch, one org; mappings by SOQL on
+  `ContextAttributeMapping`, the `OrderItem` field list by describe]. Each term criterion was priced alone on a new
+  Order created by Place with pricing (System), through a clone of the default procedure named in Revenue Settings,
+  not through an Order plan [Measured: 2026-11-29, 264, fresh scratch, one org]:
+  - A group filtering `ItemSubscriptionTermUnit IsNotNull` failed the Order with the same generic "couldn't fetch
+    the data for RLM_SalesTransactionContext", and the Order read `PriceCalculationFailed`. The same clone priced a
+    quote line through that group (a new quote by Place, `pricingPref` System).
+  - A group filtering `ItemSubscriptionTerm IsNotNull` priced the Order through the group.
+
+A custom header field mapped on both the Quote and Order mappings was read on Orders ([`../pricing-procedures/elements/commitment-term-discount.md`](../pricing-procedures/elements/commitment-term-discount.md#line-inputs-on-real-quotes)
+→ the header-level total-term gate). Check a tag's attribute rows on both lenses before filtering on it.
+
+A field-less Order-lens row makes the attribute resolvable but leaves it empty on Orders
+([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → the Order lens),
+so an `ItemSubscriptionTermUnit IsNotNull` filter would still not match on an Order. Filter an order-capable
+procedure on `ItemSubscriptionTerm` instead [inferred from the empty mapping]. A commitment-term group that filters
+on `ItemSubscriptionTermUnit`
 ([`../pricing-procedures/elements/commitment-term-discount.md`](../pricing-procedures/elements/commitment-term-discount.md))
-therefore needs an Order variant without those criteria.
+needs an Order variant without the unit criteria, keyed on `ItemSubscriptionTerm` and `PricingTermUnit` [inferred].
+[Open: whether a field-less SubscriptionTermUnit Order-lens row lets a new Order created by Place price with an
+ItemSubscriptionTermUnit filter] The same result on an active Order plan is expected but was not run [inferred].
+[Open: price an Order through an active Order plan with ItemSubscriptionTerm alone]
+A two-section Order plan (`RLM_DefaultPricingProcedure` + `RLM_Price_Distribution_Procedure`, procedures with no
+`ItemSubscriptionTerm`/`ItemSubscriptionTermUnit` filters) activated and a Place priced (4 `PricingApiExecution`
+rows, against 2 without the plan). The final waterfall was the default procedure's last run, consistent
+with the Revenue Settings default re-running when `skipOrgSttPricing` is false [inferred], so this does not
+show the plan set the price. [Measured: 2026-11-30, 264, fresh default scratch build]
+[Open: the same Place with `skipOrgSttPricing=true`; control: the run without the plan]

@@ -7,6 +7,7 @@ Robot Framework tests that configure Salesforce Setup page options that cannot b
 | Suite | CCI Task | Description |
 |-------|----------|-------------|
 | `enable_document_builder.robot` | `enable_document_builder_toggle` | Enable Document Builder on Revenue Settings, then Design Document Templates in Salesforce and Document Templates Export on General Settings (Design must run before Export — it is a prerequisite) |
+| `enable_clm_context_service.robot` | `enable_clm_context_service` | Turn on Context Service for Salesforce Contracts on Contract Lifecycle Management > General Settings (`input[name="CLMContextServiceOrgPref"]`), then reload the page and wait for it to read on |
 | `enable_constraints_settings.robot` | `enable_constraints_settings` | Set Default Transaction Type, Asset Context picklist, and enable Constraints Engine toggle |
 | `configure_revenue_settings.robot` | `configure_revenue_settings` | Set Pricing Procedure, Usage Rating Procedure, enable Instant Pricing toggle, and configure Revenue Settings flow API names |
 | `configure_core_pricing_setup.robot` | `configure_core_pricing_setup` | Set default Pricing Procedure on Salesforce Pricing Setup page (CorePricingSetup) |
@@ -33,6 +34,7 @@ Run from the repo root. CCI uses its own org aliases; direct Robot commands use 
 ```bash
 # Each wrapper takes the CCI org alias in --org (the default org when omitted)
 cci task run enable_document_builder_toggle --org my-scratch
+cci task run enable_clm_context_service --org my-scratch
 cci task run enable_constraints_settings --org my-scratch
 cci task run configure_revenue_settings --org my-scratch
 cci task run configure_core_pricing_setup --org my-scratch
@@ -64,7 +66,7 @@ robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_core_pricing_
 robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_product_discovery_settings.robot
 ```
 
-If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page.
+If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page. With `ORG_ALIAS`, a login page gets one fresh session instead. Either way, a page that is still a login page fails the suite.
 
 ## Session URLs are never logged
 
@@ -143,7 +145,9 @@ The Pricing Procedure, Usage Rating Procedure, and Asset Context fields all use 
 - **When not set:** The step content area is initially empty (lazy-rendered). Clicking the step title expands it and renders a combobox dropdown with available options.
 - **When set:** The dropdown is replaced by a pill (`span.slds-pill`) showing the selected value, with an X button to clear it. Removing the pill **saves the empty value at once**; the dropdown that replaces it lists every procedure in the org.
 
-**Changing a set value (`configure_revenue_settings`):** the suite sets the window to 1920x1080 before opening the page, because `Maximize Browser Window` in headless Chrome shrinks it to the 800x600 default screen, where the pill's X button straddles the viewport's right edge and a Selenium click on it fails with `ElementClickInterceptedException`. The X is clicked with JavaScript, the suite waits for the pill to go, and after selecting from the combobox it reads the pill back. Pill and option names are compared **exactly**: a substring match would take `<name> Clone` for `<name>` and skip the change. If the suite clears a pill and then cannot set the new value, it fails, because the org is left with no procedure for that step.
+**Changing a set value (`configure_revenue_settings`):** the suite sets the window to 1920x1080 before opening the page, because `Maximize Browser Window` in headless Chrome shrinks it to the 800x600 default screen, where the pill's X button straddles the viewport's right edge and a Selenium click on it fails with `ElementClickInterceptedException`. The X is clicked with JavaScript, the suite waits for the pill to go, and after selecting from the combobox it reads the pill back. Pill and option names are compared **exactly**: a substring match would take `<name> Clone` for `<name>` and skip the change. After the pill is removed, which triggers a spinner, every click and selection waits for Lightning spinners to clear, and the combobox, option and fallback step-title clicks make up to 5 attempts; a spinner over the combobox once left the org with no default procedure. If the suite cannot set a value, it fails, because the org is left with no procedure for that step.
+
+**No silent skips (`configure_revenue_settings`, `enable_constraints_settings`):** a section, input, option or Save button the suite cannot find is an error, not a warning. In `configure_revenue_settings`, a section that hasn't rendered within 30s gets one reopen of the page first, since the Setup content frame can stay blank after a reload. A run that reached a Salesforce login page instead of Revenue Settings once skipped every step and passed. That org had no default pricing procedure, so quotes could not be priced and Browse Catalogs saved no line.
 
 **`<li>`-scoped XPath approach:** All element searches (pills, select dropdowns, comboboxes, clear buttons) are scoped to the parent `<li>` element using XPath like `//li[.//span[contains(text(), 'Set Up Salesforce Pricing')]]//select`. This prevents cross-section interference — the `following::` XPath axis previously caused the Pricing/Usage Rating automation to accidentally find and clear the Asset Context field further down the page.
 
@@ -166,6 +170,7 @@ All tests detect current state before making changes:
 | Task | Flow | Step |
 |------|------|------|
 | `enable_document_builder_toggle` | `prepare_docgen` | Step 2 |
+| `enable_clm_context_service` | `extend_context_definitions` (`prepare_core` step 13) | Step 1 (when `clm` is true), before the context creates |
 | `enable_constraints_settings` | `prepare_constraints` | Step 5 (when `constraints_data` is true) |
 | `configure_revenue_settings` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`) |
 | `configure_core_pricing_setup` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`, step 3) |

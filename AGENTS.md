@@ -285,7 +285,7 @@ top-level skill, by area:
   `quote-negotiation-rounds`, `ramped-quotes`, `asset-lifecycle-changes`, `billing-setup`,
   `billing-operations`, `collections`, `renewal-asset-creation`, `usage-consumption`, `rate-management`,
   `txn-data-harness`, `dro-plans`, `document-generation`, `odt-authoring`
-- **Builds, data and environment:** `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `sfdmu-data-plans`, `overlay-pack`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `build-harness`, `pde-org-build`, `toolchain` (containerized: `docker/README.md`), `mcp-integration`, `schema-validation`, `robot-testing`, `troubleshooting`, `apex-security-hardening`
+- **Builds, data and environment:** `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `sfdmu-data-plans`, `overlay-pack`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `build-harness`, `pde-org-build`, `toolchain` (containerized: `docker/README.md`), `mcp-integration`, `schema-validation`, `robot-testing`, `troubleshooting`, `apex-security-hardening`, `apex-authoring`, `lwc-authoring`, `headless-org-operations`
 - **Demos and enablement:** `implementation-planning`, `qb-demo-script`, `release-enablement`, `df-workshop-setup`
 - **Repository maintenance:** `audit-review`, `doc-consistency`, `skill-authoring`
 - **Maintainer integrations:** `todo-tracker`, `pmos-integration`
@@ -312,6 +312,7 @@ Read it rather than guessing flags:
 | `scripts/mcp/*` | `mcp-integration` |
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
+| `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |

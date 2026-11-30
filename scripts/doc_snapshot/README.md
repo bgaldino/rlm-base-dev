@@ -35,6 +35,7 @@ Each corpus lives under `docs/salesforce/{release}/`:
 | `release-notes/` | The Revenue section of the release notes, for releases that have a `release_notes` preset. |
 | `dev-guide/` | The Revenue Management Developer Guide. |
 | `dev-guide-industries/` | The Revenue Cloud sections of the Industries Common Resources guide. |
+| `dev-guide-contracts/` | The CLM (Salesforce Contracts) developer guide. |
 
 Every corpus holds the same three things:
 
@@ -235,12 +236,24 @@ the site over plain HTTP (no browser) through `site_guide.py`:
   when the target was captured, else keep the online URL.
 - **API version check.** The site has no version selector: it serves one release
   (API 68.0 is release 264) and older ones exist only as PDFs on the guide's
-  `*-pdf-archive.html` page. The capture counts the `/services/data/vNN.0`
-  versions in the fetched pages and **refuses before writing anything** when the
-  dominant one is not the preset's `api_version`. If the captured pages show no
-  version (a metadata-only section), it fetches `probe_page` for evidence, and
-  refuses when there is still none. The observed version and its votes are in the
-  manifest.
+  `*-pdf-archive.html` page. The capture collects the `/services/data/vNN.0`
+  versions in the fetched pages and **refuses before writing anything** when any is
+  newer than the preset's `api_version`; it passes when the preset's version is
+  present. A single stray newer version string (an example URL, say) refuses the
+  whole capture, deliberately. Older versions alone are not evidence (endpoint pages
+  carry "available since" notes, such as `v56.0` in a 68.0 guide): the check is then
+  undecided, so it fetches `probe_page` (at most once per run), and refuses when there is
+  still no page showing the preset's version. **With no `probe_page`, an undecided
+  check refuses**, and so does a probe whose fetch fails (the refusal names the
+  error). The check runs on every run that saves a manifest, discover-only and an
+  idempotent rerun with nothing pending included, because the saved TOC is
+  version-specific: a guide whose start page shows no version needs a `probe_page`.
+  Residual risk: the check guards the common case and is not proof. On a guide whose
+  pages keep old example URLs (at the 2026-11-29 whole-guide refresh the contracts manifest had 18 pages on v56.0
+  and 13 on v68.0; the manifest's votes are the last run's, so they change), a whole-guide refresh after the next GA can pass the check while writing
+  newer text into the older release's directory, and the probe cannot catch it. The newest version seen
+  (`observed_api_version`) and the per-version page
+  votes are in the manifest.
   A corpus is never relabelled: a run for a different `api_version`, guide (the
   `/docs/<area>/<guide>/guide/` of `site_url`), `release_version` or `deliverable` over
   captured pages is refused, before anything is saved, unless it is a whole-guide
@@ -287,12 +300,12 @@ the site over plain HTTP (no browser) through `site_guide.py`:
 | `source` | `atlas` | `site` selects this fetcher. |
 | `site_url` | none | Required. Any page of the guide. |
 | `api_version` | none | Required at run time, for example `68.0`. Dropped by `bootstrap`. |
-| `probe_page` | none | Slug of a page that shows an API version. |
+| `probe_page` | none | Slug of a page that shows the preset's `api_version` in a `/services/data/vNN.0` URL. Fetched at most once per run, whenever the fetched pages show neither that version nor a newer one. A safe slug only. |
 | `deliverable` | the guide's path segment | The legacy atlas id; frontmatter and the redirect lookup use it. |
 | `sections`, `output_dir`, `mode`, `concurrency`, `batch_delay_ms`, `max_pages` | as for atlas | `doc_version` is rejected; `follow_links` does not apply. |
 
-The 264 presets `rlm` and `industries` are site sources: their corpora
-(`docs/salesforce/264/dev-guide`, `docs/salesforce/264/dev-guide-industries`) were
+The 264 presets `rlm`, `industries` and `contracts` are site sources: their corpora
+(`docs/salesforce/264/dev-guide`, `docs/salesforce/264/dev-guide-industries`, `docs/salesforce/264/dev-guide-contracts`) were
 switched from atlas in place with `--mode refresh` (each manifest carries `legacy_id_map`;
 the Industries switch was sectioned, so it passed the coverage guard with
 `--accept-uncovered` for the 19 Metadata API, Connect and Tooling pages the site does not
@@ -300,7 +313,7 @@ serve), and in the Industries corpus five pages the site serves only as stubs st
 guard refused them; their `legacy_id_map` slugs have no file, so cite the atlas `.htm` id).
 Local links inside the retained atlas articles were rewritten to the site slug files, so
 they stay navigable offline (every run keeps doing this; a link it cannot map is named in a warning).
-The 262 `industries` preset and both `contracts` presets stay atlas. A sample run:
+The 262 presets stay atlas. A sample run:
 
 ```bash
 python -m scripts.doc_snapshot dev-guide --release 264 --guide industries \

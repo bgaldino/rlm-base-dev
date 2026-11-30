@@ -9,12 +9,12 @@
 > `RLM_PRM_DISTI_Pricing_Procedure` and `datasets/context_plans/PartnerAccount/contexts/partner_account.json`.
 > Route 1 was built and measured end to end on a fresh 264 ent-sb0 scratch org on 2026-11-11,
 > configuration rules on, and again on another on 2026-11-16 with more children, selling models
-> and answer values; routes 2 and 3 were not built.
+> and answer values. Routes 2 and 3 were built and measured on two fresh 264 scratch orgs on 2026-11-29.
 
 The need: a child line's price depends on an answer given on the bundle root. Example: a kit
 bundle asks for a ClimateZone on the root, and its Installation and Warranty child lines take a climate-zone
 uplift. The documented routes move the answer to a place a pricing element reads: onto the child
-line itself, or onto the header. Route 1 works live; routes 2 and 3 are [open](#open-questions).
+line itself, or onto the header. Routes 1, 2 and 3 work live (routes 2 and 3 with the answer on a header field; route 3 worked over an SObject-sourced decision table and over a CSV table built and filled in Setup, not over CSV rows the toolkit uploader loaded before it sent a file-import version; see [open questions](#open-questions)).
 
 ## Route 1: CML copies the answer to a child attribute, then Attribute-Based Price
 
@@ -117,7 +117,7 @@ values illustrative):
   ([`formula-based-pricing.md`](formula-based-pricing.md) → Rules and limits).
 - Put the formula in a List Group whose filter keeps only the affected lines
   ([`list-group-and-list-operation.md`](list-group-and-list-operation.md)), write `NetUnitPrice`,
-  and guard a null header value with `ISNULL`.
+  and guard a null header value with `ISNULL` in the formula, or with an `IsNotNull` criterion in the List Group filter (the measured build used the filter criterion; a null header priced unchanged with no error [Measured: 2026-11-29, 264, fresh scratch]).
 
 ## Route 3: Price Adjustment Matrix over a custom table
 
@@ -131,6 +131,11 @@ values illustrative):
   climate zone can come from the header as in route 2. Keying on a line tag such as route 1's child
   attribute is marked [inferred] in that file.
 - Choose this route when business users must maintain the uplifts as data.
+- Measured live over an SObject-sourced table and over a CSV table built and filled in Setup. CSV rows
+  loaded with the toolkit uploader returned none, because it posted them without a file-import version; the
+  uploader now sends the version and its rows answer the lookup API (not re-priced through this route)
+  ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables).
+  See [Open questions](#open-questions).
 
 `AttributeAdjustmentMatrix` (Builder "Attribute Adjustment Price") is **unverified** for this:
 it has no Help article and was never exercised
@@ -138,12 +143,52 @@ it has no Help article and was never exercised
 
 ## Open questions
 
-- Routes 2 and 3 were not built. How the root answer reaches the header for them (a rep enters it
-  on the quote, or automation copies it from the root line) is also open; nothing in the 264
-  snapshot documents a copy. A formula reading a mapped header field already worked ([`commitment-term-discount.md`](commitment-term-discount.md)). [Open: on a disposable repo build, build route 2 and route 3 as an [overlay](commitment-term-discount.md#overlay-shape) on a clone of the default pricing procedure, point Revenue Settings at the clone (`cci task run configure_revenue_settings -o pricing_procedure "<label>"`, [`price-propagation.md`](price-propagation.md); note the old value to roll back), put the root answer on the header field, run Reprice All after a header-only change, and read only whether the child line's filter picks it up; the control is the same quote under the original procedure]
-- An uplift through a Price Adjustment Matrix: its Percentage is a discount too (a Percentage
-  above 100 may go negative, [`price-adjustment-matrix.md`](price-adjustment-matrix.md) → Rules
-  and limits), so an uplift needs a negative value or an Override; whether either is accepted
-  there was not checked. Attribute-Based Price accepts a negative
-  Percentage (route 1 above).
+- Routes 2 and 3 work on real quotes when the root answer is on a header field. Each was built as an overlay on
+  a clone of the default pricing procedure with Revenue Settings pointed at the clone: a Quote Text field mapped
+  into the sales transaction context as a `SalesTransaction` tag, a List Group filtered on the child's product and
+  the header tag (with an `IsNotNull` guard), then a Formula (route 2) or a Price Adjustment Matrix keyed on the
+  header tag and the product (route 3). After a header-only edit of the field (a sObject PATCH, not a Place PATCH), the lines did not reprice by
+  themselves; Reprice All repriced them (a Place PATCH with `pricingPref` `Force` did too, see [`runtime-behavior.md`](../../transaction-line-editor/runtime-behavior.md) section 4), and only the filtered child took the uplift (another child was unchanged; a header value with no matching row, or a blank one, priced at list with no error). The same
+  quote under the default procedure priced at list [Measured: 2026-11-29, 264, fresh scratch, one org]. Route 3
+  priced over an SObject-sourced zone + SKU decision table on two orgs: the uplift above on one, and on the other a
+  saved quote (Place, `pricingPref` System, procedure set in Revenue Settings) priced an Override and a Percentage
+  discount row [Measured: 2026-11-29, 264, fresh scratch, two orgs]. On the second org it also worked over a CSV table built and filled in Setup: on a saved
+  quote (Place, `pricingPref` System, procedure set in Revenue Settings), a header value Hot and the child's SKU matched the row, and the bundle child priced × 1.05. A CSV table
+  filled with the toolkit uploader matched nothing in the same request
+  [Measured: 2026-11-29, 264, fresh scratch, one org]; its rows had no file-import version, which the uploader
+  now sends [Measured: 264 scratch org, 2026-11-30]
+  ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md) → CSV Based tables).
+- How the root answer reaches the header: nothing in the 264 snapshot documents a copy, and the line attribute
+  object allows no Apex trigger
+  ([`../../constraint-models/computed-attribute-and-setup.md`](../../constraint-models/computed-attribute-and-setup.md)
+  item 4; [`../../constraint-models/configurator-behavior.md`](../../constraint-models/configurator-behavior.md) →
+  Triggers and derived values). A record-triggered flow on it was not tried; it is expected to be unavailable for
+  the same reason [inferred]. [Open: whether Flow Builder offers `QuoteLineItemAttribute` as a
+  record-triggered flow object] A synchronous copy built as an after-save
+  trigger on `QuoteLineItem` read the root's answer and wrote it to the header field, which route 2 was keyed on.
+  All through Place, on saved quotes [Measured: 2026-11-29, 264, fresh scratch, one org; route 2 only]:
+  - A Place POST (`pricingPref` System, configuration Force, rules on) that created the bundle with the answer
+    left the header blank.
+  - A Place PATCH of only the root's answer (`pricingPref` System, configuration Force, rules on) set the header to
+    the previous answer (it was blank after the POST).
+  - After the first header-only Place PATCH with `pricingPref` `Force`, the header read the current answer and the
+    child's price was unchanged; after the second, the child took the uplift.
+
+  The first two bullets match the lag
+  [`../../constraint-models/computed-attribute-and-setup.md`](../../constraint-models/computed-attribute-and-setup.md)
+  records for flows on UI saves (2026-11-26 build) → *CML cannot write a custom context tag*: a before-save or
+  synchronous after-save flow copied the previous save's value, and an async after-commit flow the current one. The
+  Apex trigger measured here likely runs before the configurator writes the attribute rows for the same reason
+  [inferred]. Two ways to get the answer onto the header: have the rep enter the
+  header value, or copy it with an async after-commit `QuoteLineItem` flow. The second is untested for a header
+  target: the measured flow wrote a field on the triggering line, and its recursion guard assumes that same record
+  [inferred]. The third bullet is a different gap: the first Force reprice left the header on the current answer but the
+  child at list, so that pricing likely read the header before the line trigger wrote it, and the uplift needed a
+  second reprice [inferred]. [Open: build an async after-commit QuoteLineItem flow that writes the header; read the header after
+  one save, then check whether one Force reprice gives the uplift] Route 3 reads the same header tag, so the same lag
+  is expected [inferred].
+- An uplift through a Price Adjustment Matrix: a row of type Percentage with value -5 was accepted and applied as
+  x 1.05, the same convention as Attribute-Based Price [Measured: 2026-11-29, 264, fresh scratch]. An Override row
+  set the net unit price to the row's value (Override 27,000 on a list of 30,000 priced 27,000, headless and on a
+  saved quote placed with `pricingPref` System, procedure set in Revenue Settings; one matching row, Output Resolution off; under STACK an Override row errors, see [price-adjustment-matrix.md](./price-adjustment-matrix.md#rules-and-limits)) [Measured: 2026-11-29, 264, fresh scratch, one org; SObject-sourced table].
 - Whether any element reads the root line's attribute directly from a child line.

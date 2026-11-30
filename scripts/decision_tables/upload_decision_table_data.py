@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Append CSV rows to a ``CsvUpload`` Decision Table.
+"""Append CSV rows to a version of a ``CsvUpload`` Decision Table.
 
-The command validates headers, creates a ``ContentVersion``, submits its id to
-the Connect file resource, and waits for a terminal import status. It succeeds
-only on ``Completed``. The command previews by default and requires ``--confirm``
-to write.
+The command validates headers, resolves the file-import version, creates a
+``ContentVersion``, submits its id to the Connect file resource for that version,
+and waits for a terminal import status. It succeeds only on ``Completed``. The
+command previews by default and requires ``--confirm`` to write.
+
+The version matters: rows posted without ``versionNumber`` are accepted and
+listed by the unscoped data GET, but belong to no version, so the lookup answers
+No Match. Setup's Upload CSV → Add Data sends the version number.
 """
 
 import argparse
@@ -74,6 +78,47 @@ def _check_headers(header, defn):
     return missing, extra
 
 
+def _resolve_version(defn, requested):
+    """Return the file-import version number to load, or raise ValueError.
+
+    An explicit ``--version-number`` must name an existing version. Otherwise a
+    table with exactly one version uses it; any other shape needs the flag."""
+    versions = (defn.get("metadata") or {}).get("decisionTableFileImportVersions") or []
+    numbers = sorted(v["versionNumber"] for v in versions
+                     if isinstance(v, dict) and isinstance(v.get("versionNumber"), int))
+    if requested is not None:
+        if requested not in numbers:
+            raise ValueError(f"version {requested} does not exist; versions: {numbers}.")
+        return requested
+    if len(numbers) == 1:
+        return numbers[0]
+    if not numbers:
+        raise ValueError("the table has no file-import version to load rows into.")
+    detail = [(v.get("versionNumber"), v.get("versionStatus"))
+              for v in versions if isinstance(v, dict)]
+    raise ValueError(f"the table has several versions {detail}; pass --version-number.")
+
+
+def _next_step(defn, version_number):
+    """Say how the loaded rows reach the lookup, from the version's status.
+
+    activate_decision_table.py only activates a table's sole version (on a table that is
+    already Active it does nothing), so a Draft version in a table with several is
+    activated in Setup instead."""
+    versions = [v for v in (defn.get("metadata") or {}).get("decisionTableFileImportVersions") or []
+                if isinstance(v, dict) and isinstance(v.get("versionNumber"), int)]
+    status = next((v.get("versionStatus") for v in versions
+                   if v["versionNumber"] == version_number), None)
+    if status == "Active":
+        return (f"Version {version_number} is Active: refresh it with "
+                f"refresh_decision_table.py --version-number {version_number}.")
+    if len(versions) == 1:
+        return f"Activate version {version_number} with activate_decision_table.py."
+    return (f"Activate version {version_number} in Setup on its version page: "
+            "activate_decision_table.py only activates a table's sole version "
+            "(on a table that is already Active it does nothing).")
+
+
 def _wait_for_upload_status(transport, record_id, previous_status):
     """Wait for this submission's platform uploadStatus to become terminal.
 
@@ -109,8 +154,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Append CSV rows to a CsvUpload Decision Table (two-phase: "
                     "ContentVersion → Connect /file). MUTATING (preview by default; "
-                    "--confirm to upload). Activate afterward with "
-                    "activate_decision_table.py.",
+                    "--confirm to upload). Afterward, refresh an Active version "
+                    "(refresh_decision_table.py --version-number N); activate a Draft "
+                    "version with activate_decision_table.py when it is the table's "
+                    "only version, otherwise in Setup on the version page.",
     )
     parser.add_argument(
         "--target-org", required=True,
@@ -120,6 +167,9 @@ def main(argv=None) -> int:
                         help="DecisionTable DeveloperName (case-sensitive).")
     parser.add_argument("--csv", required=True,
                         help="Path to the CSV file ('-' for stdin). First row = column headers.")
+    parser.add_argument("--version-number", type=int, default=None,
+                        help="File-import version to append to. Required only when "
+                             "the table has more than one version.")
     parser.add_argument("--confirm", action="store_true",
                         help="Actually upload. Without it, only PREVIEWS.")
     parser.add_argument("--api-version", default=DEFAULT_API_VERSION,
@@ -153,8 +203,15 @@ def main(argv=None) -> int:
             f"'CsvUpload'. The /file upload only applies to CSV Based Decision Tables.",
             {"action": "upload", "developerName": args.developer_name, "id": record_id})
 
-    eprint(f"\nUpload CSV into DecisionTable '{args.developer_name}' ({record_id}), "
-           f"mode=append, {'PREVIEW' if preview else 'CONFIRM'}")
+    try:
+        version_number = _resolve_version(defn, args.version_number)
+    except ValueError as exc:
+        return fail_json(
+            args.json, f"Error: '{args.developer_name}': {exc}",
+            {"action": "upload", "developerName": args.developer_name, "id": record_id})
+
+    eprint(f"\nUpload CSV into DecisionTable '{args.developer_name}' ({record_id}) "
+           f"version {version_number}, mode=append, {'PREVIEW' if preview else 'CONFIRM'}")
     missing_headers, extra_headers = _check_headers(header, defn)
     if missing_headers:
         return fail_json(
@@ -166,12 +223,14 @@ def main(argv=None) -> int:
         eprint(f"  note: CSV has headers with no matching column: {extra_headers}.")
 
     summary = {"action": "upload", "developerName": args.developer_name,
-               "id": record_id, "mode": "append", "dryRun": preview}
+               "id": record_id, "versionNumber": version_number, "mode": "append",
+               "dryRun": preview}
     previous_upload_status = (defn.get("metadata") or {}).get("uploadStatus")
 
     if preview:
         eprint("\n[preview] Would (1) insert a ContentVersion with the CSV, then "
-               "(2) POST its id to the /file sub-resource. No mutation performed. "
+               f"(2) POST its id to the /file sub-resource for version {version_number}. "
+               "No mutation performed. "
                "Re-run with --confirm to upload.")
         if args.json:
             print(json.dumps(summary, indent=2, default=str))
@@ -193,7 +252,7 @@ def main(argv=None) -> int:
         summary["fileId"] = file_id
 
         # Submit the file id for asynchronous import.
-        upload = transport.upload_decision_table_csv(record_id, file_id)
+        upload = transport.upload_decision_table_csv(record_id, file_id, version_number)
         summary["upload"] = upload
         summary["phase"] = "processing"
         upload_status = _wait_for_upload_status(
@@ -216,9 +275,8 @@ def main(argv=None) -> int:
         )
 
     summary["phase"] = "completed"
-    eprint("\nUpload completed successfully (uploadStatus=Completed). Activate the "
-           "version with activate_decision_table.py. Use dump_decision_table_data.py "
-           "only when you need to inspect the landed rows.")
+    summary["nextStep"] = _next_step(defn, version_number)
+    eprint(f"\nUpload completed successfully (uploadStatus=Completed). {summary['nextStep']}")
 
     if args.json:
         print(json.dumps(summary, indent=2, default=str))

@@ -81,7 +81,15 @@ From Setup, Billing Settings [Help: ind.billing_setup_payments_configure] [Help:
   proofs, with its own Data 360 setup [Help: ind.billing_payment_reconciliation].
 - Pay Now links let a customer pay as a guest and save the method
   [Help: ind.billing_generate_pay_now_payment_links_for_business_accounts]. The
-  self-service portal exists [Help: ind.billing_self_service_portal]; not read in detail.
+  self-service portal exists [Help: ind.billing_self_service_portal]. The 264 Aura Self-Service
+  Billing Portal template already carries Posted Invoices, Invoice Line Viewer, Payment Sheet and
+  Payment Confirmation; the 264 "LWR components" are the same components, now also offered on
+  LWR sites. A portal user needs the `BillingAdvancedExpCloudUserPsl` license before the
+  `BillingExperienceCloudUser` permission set, a Customer Community Plus user needs an account
+  owner with a role, and Payment Sheet renders nothing until the site has a merchant account.
+  `prepare_billing_portal` builds the site and, with `billing_portal_deploy`, `qb`, `tax` and
+  `sample_data` on and `refresh` off, one sample user; see
+  `unpackaged/post_billing_portal/README.md` [Measured: 2026-11-29, 264, fresh scratch].
 
 ## Application rules
 
@@ -144,8 +152,7 @@ and object names may change between patches. Header Level was not measured.
   `RLM_Apply_Payments_on_Invoice`, which calls the subflow `RLM_Apply_Payment_To_Invoice_Lines`.
   The subflow spreads a payment over the invoice's open lines in record Id order, capped at the
   smaller of the payment's balance and the invoice's balance. Copies ship in the
-  billing, payments and collections bundles. [Repo: unpackaged/post_billing/,
-  unpackaged/post_payments/, unpackaged/post_collections/] On the 2026-10-15 harness build the subflow spread a
+  billing and collections bundles. [Repo: unpackaged/post_billing/, unpackaged/post_collections/] On the 2026-10-15 harness build the subflow spread a
   payment over a three-line invoice with no header-level rows. [Measured: 2026-10-15, 264,
   harness build, API 68.0, Line Level] Called directly
   (`/services/data/v68.0/actions/custom/flow/RLM_Apply_Payment_To_Invoice_Lines`, inputs
@@ -252,6 +259,25 @@ create and apply, apply and unapply (header and line level) and convert negative
 lines to a posted credit memo
 [Help: ind.billing_credit_memos_apis_and_actions]. What an amendment's credit amounts
 are: `asset-lifecycle-changes` and `rlm-business-apis` → `backdated-asset-lifecycle.md`.
+
+**Crediting one tax line (one jurisdiction).** The Create and Apply Credit Memo action takes a Credit Tax
+Amount when Enable tax calculation is deselected
+[Help: ind.billing_create_and_apply_credit_memos]; it appears to take one per invoice line, so it cannot
+target one tax line [inferred]. The Credit Invoice input goes further. A line input takes `taxStrategy`
+`ManualOverride` and a `taxes` list of the tax lines to create
+[Dev guide: connect-requests-credit-invoice-line-input]. The line input also has `isTaxOnlyCredit`, which
+credits the tax without the charge [Dev guide: connect-requests-credit-invoice-line-input]
+[Dev guide: apex-connectapi-input-credit-invoice-invoice-line]. So an invocable behind a screen flow could
+credit one jurisdiction's tax line [inferred]. The core code writes one credit tax line per `taxes`
+entry. On the Credit Invoice path, a tax-only line sets the charge credit to 0 itself. On the standalone
+credit path, `isTaxOnlyCredit` with `ManualOverride` is rejected unless the credit amount is 0
+[Platform behaviour, traced]. The manual tax line is not linked back to the original invoice tax line, so
+report by tax name or code [inferred]. [Open: credit one tax line of a posted invoice through the Credit
+Invoice API with `isTaxOnlyCredit` true, `ManualOverride`, one `taxes` entry and a non-zero `amountToCredit`,
+and read back the memo line's charge amount (expect 0) and its tax line.] The line's `addresses` are optional
+and apply only with `ManualOverride` [Dev guide: connect-requests-credit-invoice-line-input]. [Open: whether
+the live call refuses a `ManualOverride` line without addresses, despite `addresses` marked Optional in the
+dev guide.]
 
 ## Debit memos
 

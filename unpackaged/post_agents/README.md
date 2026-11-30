@@ -34,7 +34,7 @@ This bundle deploys four Agentforce **Employee Agents** plus their settings and 
 | Billing Employee Assistance agent | `aiAuthoringBundles/RLM_Billing_Employee_Assistance/` | Builder Script `.agent` authoring bundle (developer name `RLM_Billing_Employee_Assistance`; label "Billing Assistant"). |
 | Approval Agent | `aiAuthoringBundles/RLM_Approval_Agent/` | Builder Script `.agent` authoring bundle retrieved from a live org (developer name `RLM_Approval_Agent`; label "Approval Agent"; `AgentforceEmployeeAgent`). A standard out-of-the-box agent covering the approval lifecycle for submitters and reviewers — recall, search, summarize, approve/reject and retrieve approval work items. The template's instructions and welcome message also mention submitting records for approval, but it ships no submit action (only review and recall mutate approvals), and `ApprovalManagement`'s page-context instructions reference `QueryRecords`, which only the search and summarize subagents expose. These are properties of the retrieved standard template. **This is the platform's default, out-of-the-box agent — do not customize it.** It is kept verbatim as retrieved; recapture the bundle when the platform template is updated rather than hand-patching it here. Subagents: `ApprovalManagement`, `SearchApprovalRecords`, `SummarizeMultipleApprovalWorkItem`, `escalation`. Uses only platform actions: the `approval_intelligence__RecallAppvlSbms` and `approval_intelligence__RevAppWorItm` flows and the standard `queryRecords`, `identifyRecordByName` and `getDataForGrounding` invocable actions — no custom flows or Apex. |
 | Quoting Assistant helper services | `classes/RLM_AI_AddProductToQuoteService`, `RLM_AI_ApplyQuoteLineDiscountsService`, `RLM_AI_QuoteDemoSummaryService` (+ tests) | Apex invocable services behind the Quoting Assistant's three helper flows (`flows/RLM_AI_Add_Product_To_Quote`, `RLM_AI_Apply_Quote_Line_Discounts`, `RLM_AI_Get_Quote_Demo_Summary`): one-call add-product (resolves product + default selling model, then the managed add-line), one-call bulk line discount (high-level targeting: applyToAll / productName / display-ordinals; percent, target-price, percent-of-list modes), and a read-only names-only quote recap. Each isolates the managed `quotingAI__*` invocation behind a `@TestVisible` invoker seam. |
-| Permission sets | `permissionsets/RLM_QuotingAgent.permissionset-meta.xml`, `permissionsets/RLM_QuotingAssistant.permissionset-meta.xml`, `permissionsets/RLM_BillingEmployeeAgent.permissionset-meta.xml`, `permissionsets/RLM_ApprovalAgent.permissionset-meta.xml` | Each grants Lightning users access to its agent via `<agentAccesses>`. |
+| Permission sets | `permissionsets/RLM_QuotingAgent.permissionset-meta.xml`, `permissionsets/RLM_QuotingAssistant.permissionset-meta.xml`, `permissionsets/RLM_BillingEmployeeAgent.permissionset-meta.xml`, `permissionsets/RLM_ApprovalAgent.permissionset-meta.xml` | Each grants Lightning users access to its agent via `<agentAccesses>`. `RLM_QuotingAgent` and `RLM_QuotingAssistant` carry none while todo 538 excludes their agents. |
 
 `AiAuthoringBundle` requires **API version 65.0 or higher**.
 
@@ -58,20 +58,20 @@ Driven by the `prepare_agents` flow (`cumulusci.yml`):
 2. `deploy_agents_settings` → `unpackaged/post_agents/settings`
 3. `deploy_agent_classes` → `unpackaged/post_agents/classes` (Apex invocable services used by Product Configuration flows; now consumed by the Quoting Assistant only)
 4. `deploy_agent_flows` → `unpackaged/post_agents/flows` (custom autolaunched flows backing Product Configuration actions; now consumed by the Quoting Assistant only)
-5. `deactivate_agents` → deactivates each discovered agent so it can be re-published idempotently (tolerates not-yet-deployed or already-inactive agents)
+5. `deactivate_agents` → deactivates each discovered agent (except `EXCLUDED_BUNDLES`) so it can be re-published idempotently (tolerates not-yet-deployed or already-inactive agents)
 6. `deploy_agents` → the authoring bundles under `unpackaged/post_agents/aiAuthoringBundles`
-7. `publish_agents` → runs `sf agent publish authoring-bundle` for each `aiAuthoringBundles/<Name>/` so the platform compiles the bundle into a runnable `BotVersion`
-8. `activate_agents` → runs `sf agent activate` for each authoring bundle
+7. `publish_agents` → runs `sf agent publish authoring-bundle` for each `aiAuthoringBundles/<Name>/` (except `EXCLUDED_BUNDLES`) so the platform compiles the bundle into a runnable `BotVersion`
+8. `activate_agents` → runs `sf agent activate` for each authoring bundle (except `EXCLUDED_BUNDLES`)
 9. `deploy_agent_permission_sets` → `unpackaged/post_agents/permissionsets` (must run **after** publish/activate: each PS's `<agentAccesses>` compiles to a `botDefinition` reference)
 10. `assign_permission_sets` → `RLM_QuotingAgent`, `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent`, `RLM_ApprovalAgent` (the `ps_aea` anchor)
 
-Every step is gated on the `agents` feature flag (`project_config.project__custom__agents`), which is **`true`**. All four bundles publish and activate, and the ten steps run. `EXCLUDED_BUNDLES` (`tasks/rlm_agents_common.py`) is currently empty; it is the mechanism for omitting a bundle that is on disk but cannot compile on the current API version (pack 187 used it for `RLM_Revenue_Quote_Management` until that agent dropped its custom product-configuration actions). The exclusion is **operation-specific**: `deactivate_agents` (step 5) always discovers excluded bundles too (`include_excluded=True`) so it can deactivate a version left active by a 262→264-upgraded org — deactivating a missing/inactive agent is a no-op. Standalone task invocation (e.g. `cci task run deploy_agents --org <alias>`) bypasses the gate.
+Every step is gated on the `agents` feature flag (`project_config.project__custom__agents`), which is **`true`**, and the ten steps run. `EXCLUDED_BUNDLES` (`tasks/rlm_agents_common.py`) omits a bundle that is on disk but cannot compile. **`RLM_Quoting_Assistant` and `RLM_Revenue_Quote_Management` are excluded for now (todo 538):** a Salesforce platform defect returns an Internal Error when publishing any agent that uses the standard PCM actions FindProducts or GetProductDetails. Both still deploy as source, their permission sets deploy without `<agentAccesses>`, and the `quoting-assistant` test suite cannot run until they return. Only the Billing and Approval agents publish and activate. `deactivate_agents` (step 5) skips excluded bundles too, so on an org built before the defect their published versions stay active. Rerunning `prepare_agents` on such an org keeps both quoting agents active but redeploys `RLM_QuotingAgent` and `RLM_QuotingAssistant` without their agent access, so users lose access to those two agents through them until todo 538 is restored. Standalone task invocation (e.g. `cci task run deploy_agents --org <alias>`) bypasses the gate.
 
 ## Why post-deploy publish + activation are required
 
 Two separate platform gaps are bridged by this flow:
 
-1. **Authoring bundles compile at publish time, not deploy time.** Deploying an `AiAuthoringBundle` puts the `.agent` source in the org but does not produce a `BotVersion`. `sf agent publish authoring-bundle` is the platform compile step. `publish_agents` (`tasks/rlm_publish_agents.py`) iterates the discovered bundles under `aiAuthoringBundles/` — every directory except those in `EXCLUDED_BUNDLES` — and runs the publish command for each.
+1. **Authoring bundles compile at publish time, not deploy time.** Deploying an `AiAuthoringBundle` puts the `.agent` source in the org but does not produce a `BotVersion`. `sf agent publish authoring-bundle` is the platform compile step. `publish_agents` (`tasks/rlm_publish_agents.py`) iterates the discovered bundles under `aiAuthoringBundles/` — every directory except those in `EXCLUDED_BUNDLES` — and runs the publish command for each. `sf agent validate authoring-bundle` only compiles the `.agent` source; errors from creating the agent appear only at publish. To see the compiled agent JSON that publish sends, run `SF_LOG_LEVEL=debug cci task run publish_agents --org <alias>` (the task's `sf` calls inherit the variable) and read the request body in the sf log (`~/.sf/sf-<date>.log`) [Measured: 2026-11-29, 264, fresh scratch].
 2. **`BotVersion.Status` is not part of deployable metadata and is not DML-writable.** Fresh deploys (and freshly-published bundles) always land Inactive. `activate_agents` (`tasks/rlm_activate_agents.py`) iterates the discovered agent names under `aiAuthoringBundles/` — same `EXCLUDED_BUNDLES` filter as publish, so it never activates a bundle that was not published — and runs `sf agent activate --api-name <Name> --json`, which wraps the Connect REST endpoint `POST /connect/bot-versions/{botVersionId}/activation`.
 
 Both tasks discover agents from disk, so adding a new agent's directory under `aiAuthoringBundles/` automatically enrolls it in publish + activate. No edits to the task code are needed.
@@ -163,7 +163,8 @@ Fix:
 
 4. Verify `SetupEntityAccess` rows exist for `RLM_QuotingAgent`,
    `RLM_QuotingAssistant`, `RLM_BillingEmployeeAgent` and `RLM_ApprovalAgent` against their current
-   `BotDefinition` records (`RLM_QuotingAgent` binds `RLM_Revenue_Quote_Management`),
+   `BotDefinition` records (`RLM_QuotingAgent` binds `RLM_Revenue_Quote_Management`; while todo 538
+   excludes both quoting agents, only the Billing and Approval sets bind one),
    then hard-refresh UI.
 
 ### Publish fails with restricted picklist error on `Generative AI Function Definition ID`
@@ -258,7 +259,8 @@ Each `*.yaml` is an Agentforce test spec (`name`, `subjectType: AGENT`,
 ### Running
 
 ```bash
-# Default: quoting-assistant specs.
+# Default: quoting-assistant specs. They cannot run while todo 538 excludes
+# RLM_Quoting_Assistant from publish; use -o agent billing.
 cci task run test_agents --org <alias>
 
 # Run one specific agent suite.

@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-28",
+    "verifiedOn": "2026-11-29",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -21,7 +21,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -33,7 +33,8 @@
           "description": "The product usage resource policy associated with the quote line item. This field is a relationship field.",
           "relationshipName": "ProductUsageResourcePolicy",
           "refersTo": "ProductUsageResourcePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "QuoteLineItemId": {
           "properties": "Create, Filter, Group, Sort",
@@ -48,28 +49,32 @@
           "description": "The rating frequency policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "RatingFrequencyPolicy",
           "refersTo": "RatingFrequencyPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageAggregationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage aggregation policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "UsageAggregationPolicy",
           "refersTo": "UsageResourceBillingPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageCommitmentPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage commitment policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "UsageCommitmentPolicy",
           "refersTo": "UsageCommitmentPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageOveragePolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage overage policy associated with the quote line item. This field is a relationship field.",
           "relationshipName": "UsageOveragePolicy",
           "refersTo": "UsageOveragePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -139,7 +144,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view indirectly, but didn’t view it.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -204,7 +209,8 @@
           "description": "The ID of the attribute picklist value if the attribute is a picklist type. This field is a relationship field.",
           "relationshipName": "AttributePicklistValue",
           "refersTo": "AttributePicklistValue",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "AttributeValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -363,7 +369,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed this record. If this value is null, this record might only have been referenced (LastReferencedDate) and not viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -382,7 +388,8 @@
           "description": "Optional. This product represents a delivery charge order product for a delivery using this delivery method. For example, you could create a product that represents an overnight express charge and assign it to an overnight express delivery method.",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "Product"
+          "relationshipName": "Product",
+          "relationshipType": "Lookup"
         },
         "ReferenceNumber": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -444,20 +451,23 @@
           "description": "The rate card associated with the quote line rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The standard unit of measure containing the unit for the negotiated rate that's associated with the quote line rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Filter, Group, Nillable, Sort",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         }
       },
       "domainShort": "Transactions",
@@ -511,7 +521,9 @@
         1170
       ],
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Asset sharing: the asset sharing model preference, which needs the Asset Sharing org permission",
+      "note": "An owner-based sharing rule on Asset. Like AssetShare it exists only with the asset sharing model preference on [Core: AssetOwnerSharingRule entity orgAccess and the asset sharing model preference, 264]. The developer guide: \"To enable access to this object for your org, contact Salesforce customer support.\" [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetownersharingrule.htm.md]. The repo's org definitions do not request it [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "AssetShare": {
       "domain": "Transaction Management",
@@ -544,7 +556,9 @@
         }
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Asset sharing: the asset sharing model preference, which needs the Asset Sharing org permission",
+      "note": "The standard share object of Asset. The entity exists only with the asset sharing model preference on, which needs the Asset Sharing org permission [Core: AssetShare entity orgAccess and the asset sharing model preference, 264]. The developer guide lists it as a standard object with no enablement note [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetshare.htm.md]. The repo's org definitions do not request the permission [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "OrderItemUsageRsrcPlcy": {
       "domain": "Transaction Management",
@@ -572,27 +586,31 @@
           "description": "The product usage resource policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "ProductUsageResourcePolicy",
           "refersTo": "ProductUsageResourcePolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RatingFrequencyPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The rating frequency policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "RatingFrequencyPolicy",
           "refersTo": "RatingFrequencyPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageAggregationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage aggregation policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "UsageAggregationPolicy",
           "refersTo": "UsageResourceBillingPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageCommitmentPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "UsageCommitmentPolicy",
-          "relationshipName": "UsageCommitmentPolicy"
+          "relationshipName": "UsageCommitmentPolicy",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "description": "Usage Resource ID",
@@ -653,7 +671,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "OrderItemGroup",
-          "relationshipName": "ParentOrderItemGroup"
+          "relationshipName": "ParentOrderItemGroup",
+          "relationshipType": "Lookup"
         },
         "SegmentType": {
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -810,7 +829,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view (LastReferencedDate) but didn’t view it.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -893,7 +912,8 @@
           "description": "The ID of the binding object associated with the asset rate card entry. Available in API version 65.0 and later. This field is a relationship field.",
           "relationshipName": "BindingObject",
           "refersTo": "Asset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "BindingObjectRateOrder": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -920,21 +940,24 @@
           "description": "The ID of the rate card entry record containing the catalog rates that's associated with the asset rate card entry. This field is a relationship field.",
           "relationshipName": "RateCardEntry",
           "refersTo": "RateCardEntry",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateCardId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the rate card record that's associated with the asset rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The ID of the unit of measure record that's associated with the asset rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "StartDate": {
           "properties": "Create, Filter, Sort, Update",
@@ -1054,7 +1077,7 @@
           "type": "datetime"
         },
         "LastViewedDate": {
-          "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
+          "properties": "Autonumber, Defaulted on create, Filter, idLookup, Nillable, Sort",
           "description": "The auto-generated identifier for the quote line item usage resource grant record. For example, QLIURG-00004 or QLIURG-4567.",
           "type": "datetime"
         },
@@ -1074,28 +1097,32 @@
           "description": "The product usage grant associated with the quote line item. This field is a relationship field.",
           "relationshipName": "ProductUsageGrant",
           "refersTo": "ProductUsageGrant",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TokenResourceId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage resource of category Token associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "TokenResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageGrantRefreshPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage grant refresh policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "UsageGrantRefreshPolicy",
           "refersTo": "UsageGrantRenewalPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageGrantRolloverPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage grant rollover policy associated with the usage resource related to the usage product added in the quote line item. This field is a relationship field.",
           "relationshipName": "UsageGrantRolloverPolicy",
           "refersTo": "UsageGrantRolloverPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -1263,7 +1290,9 @@
         }
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Field Service, or another warranty-bearing feature (Warranty Lifecycle Management, asset management)",
+      "note": "A warranty object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetwarranty.htm.md]; the entity is reachable with Field Service or one of several industry asset or warranty features [Core: AssetWarranty entity orgAccess, 264]. None of those is a Revenue Cloud feature. The repo's org definitions turn none on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "AssetDowntimePeriod": {
       "domain": "Transaction Management",
@@ -1356,7 +1385,9 @@
         "LowerBound": {}
       },
       "domainShort": "Transactions",
-      "isStandard": false
+      "isStandard": false,
+      "gatedBy": "Field Service enabled in Setup",
+      "note": "A Field Service asset object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetdowntimeperiod.htm.md]; the entity is reachable only with Field Service enabled (org permission and Setup preference) [Core: AssetDowntimePeriod entity orgAccess, 264]. Field Service is not a Revenue Cloud feature. The repo's org definitions do not turn it on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "ContractItemPriceAdjTier": {
       "domain": "Transaction Management",
@@ -1408,7 +1439,8 @@
           "description": "The ID of the asset this warranty term applies to.",
           "type": "reference",
           "refersTo": "Asset",
-          "relationshipName": "Asset"
+          "relationshipName": "Asset",
+          "relationshipType": "Lookup"
         },
         "ConnectedAppId": {
           "description": "Connected App ID",
@@ -1523,7 +1555,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp when the current user last viewed this record or list view. If this value is null, the user accessed this record or list view indirectly, but didn’t view it.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -1684,7 +1716,8 @@
           "description": "The value specified in the picklist type field that corresponds to the attribute in the AttributePicklistValue object. This field is a relationship field.",
           "relationshipName": "AttributePicklistValue",
           "type": "reference",
-          "refersTo": "AttributePicklistValue"
+          "refersTo": "AttributePicklistValue",
+          "relationshipType": "Lookup"
         },
         "AttributeValue": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -1730,28 +1763,32 @@
           "description": "The product usage grant associated with the order item. This field is a relationship field.",
           "relationshipName": "ProductUsageGrant",
           "refersTo": "ProductUsageGrant",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "TokenResourceId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage resource of category Token associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "TokenResource",
           "refersTo": "UsageResource",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageGrantRefreshPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage grant refresh policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "UsageGrantRefreshPolicy",
           "refersTo": "UsageGrantRenewalPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageGrantRolloverPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The usage grant rollover policy associated with the usage resource related to the usage product added in the order item. This field is a relationship field.",
           "relationshipName": "UsageGrantRolloverPolicy",
           "refersTo": "UsageGrantRolloverPolicy",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Create, Filter, Group, Sort, Update",
@@ -1785,12 +1822,12 @@
           "type": "double"
         },
         "AppliedPriceAdjustmentDate": {
-          "properties": "Filter, Sort",
+          "properties": "Create, Filter, Sort",
           "description": "The date and time on which the price adjustment was applied to the asset.",
           "type": "datetime"
         },
         "AssetActionSourceId": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The ID of the asset action source related to the asset for which the price adjustment was applied. This field is a relationship field.",
           "relationshipName": "AssetActionSource",
           "relationshipType": "Master-Detail",
@@ -1802,7 +1839,8 @@
           "description": "The ID of the asset that this price adjustment applies to. This field is a relationship field.",
           "relationshipName": "Asset",
           "refersTo": "Asset",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -1810,19 +1848,19 @@
           "type": "string"
         },
         "PriceAdjustmentCauseId": {
-          "properties": "Filter, Group, Sort",
+          "properties": "Create, Filter, Group, Sort",
           "description": "The ID of the record that caused the price adjustment. This field is a polymorphic relationship field.",
           "relationshipName": "PriceAdjustmentCause",
           "refersTo": "Promotion",
           "type": "reference"
         },
         "PriceAdjustmentSource": {
-          "properties": "Filter, Group, Nillable, Restricted picklist, Sort",
+          "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort",
           "description": "Specifies the source of price adjustment. Possible values are: • Discretionary—Reserved for future use. • Promotion • Rule—Reserved for future use. • System—Reserved for future use.",
           "type": "picklist"
         },
         "PrioritySequence": {
-          "properties": "Filter, Group, Nillable, Sort",
+          "properties": "Create, Filter, Group, Nillable, Sort",
           "description": "The priority sequence of the applied price adjustment. AssetContractRelationship Represents a relationship between an asset and a contract. This object is available in API version 60.0 and later. Supported Calls create(), delete(), describeLayout(), describeSObjects(), getDeleted(), getUpdated(), query(), retrieve(), update(), upsert()",
           "type": "int"
         },
@@ -1847,7 +1885,6 @@
     "Order": {
       "domain": "Transaction Management (Core Object)",
       "fields": {
-        "FulfillmentPlan": {},
         "SalesTransactionType": {
           "type": "picklist"
         },
@@ -2236,6 +2273,10 @@
         "IsLargeDeal": {
           "description": "Large Deal",
           "type": "boolean"
+        },
+        "OrderManagementReferenceIdentifier": {
+          "description": "Order Management Reference Identifier",
+          "type": "string"
         }
       },
       "is_standard": true,
@@ -2388,7 +2429,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date and time that the asset was last viewed.",
-          "type": "double"
+          "type": "datetime"
         },
         "Latitude": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -2410,7 +2451,8 @@
           "description": "The asset’s location. Typically, this location is the place where the asset is stored, such as a warehouse or van. If you have access to the location entity, it doesn’t necessarily mean you can access the location id field. To access the location, you must have userHasLocation user access.",
           "type": "reference",
           "refersTo": "Location",
-          "relationshipName": "Location"
+          "relationshipName": "Location",
+          "relationshipType": "Lookup"
         },
         "Longitude": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
@@ -2640,7 +2682,6 @@
     "Quote": {
       "domain": "Transaction Management (Core Object)",
       "fields": {
-        "Account": {},
         "AdjustmentDistributionLogic": {
           "description": "Specifies how the overall discount amount is distributed among all the quote line items that have prices associated with them. The amount distributed is either the value specified in the AppliedDiscountAmount field or the difference between the values in the calculated TotalPrice and the user-specified TotalPriceOverride fields. Valid values are: • Equal—Distributes the discount amount equally among all the quote line items. • Proportionate—Distributes the discount amount in proportion to the ListPriceTotal values of the quote line items. Available in API version 65.0 and later.",
           "properties": "Create, Filter, Group, Nillable, Restricted picklist, Sort, Update",
@@ -2670,7 +2711,8 @@
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "type": "reference",
           "refersTo": "Account",
-          "relationshipName": "PartnerAccount"
+          "relationshipName": "PartnerAccount",
+          "relationshipType": "Lookup"
         },
         "TotalPriceOverride": {
           "description": "The value that the TotalPrice field must be set to by applying overall discounts. Transaction Management calculates the overall discount amount by finding the difference between the value in the calculated TotalPrice field and the value in this field. It then uses the logic specified in the AdjustmentDistributionLogic field to distribute the discount amount among all the quote line items that have prices associated with them. Available in API version 65.0 and later.",
@@ -3170,7 +3212,8 @@
           "description": "The ID of the parent group for a nested quote line group. This field is a relationship field.",
           "relationshipName": "ParentQuoteLineGroup",
           "refersTo": "QuoteLineGroup",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "QuoteId": {
           "properties": "Create, Filter, Group, Sort",
@@ -3256,32 +3299,27 @@
     "AssetTag": {
       "domain": "Transaction Management",
       "fields": {
-        "AttributePicklistValueId": {
-          "properties": "Filter, Group, Nillable, Sort",
-          "description": "The value specified in the picklist type field that corresponds to the attribute in the AttributePicklistValue object. This field is a relationship field.",
-          "relationshipName": "AttributePicklistValue",
-          "relationshipType": "Lookup",
-          "refersTo": "AttributePicklistValue",
-          "type": "string"
-        },
-        "AttributeValue": {
-          "properties": "Filter, Group, Nillable, Sort",
-          "description": "The value of the asset state period attribute. For example, a shirt can have the value of blue, which indicates the shirt's color, or it can have the value of small, which indicates the shirt's size. You can use this field to filter records only if the DataType value in the related AttributeDefinitionId record is Text. If the DataType value is Picklist, use the value in the AttributePicklistValueId field for filtering. You can’t use this field to filter records if the DataType value is Checkbox, Currency, Date, Datetime, Multipicklist, Number, or Percent.",
-          "type": "reference"
-        },
         "ItemId": {
           "properties": "Create, Filter",
           "description": "ID of the tagged item.",
-          "type": "string"
+          "type": "reference",
+          "refersTo": "Asset"
         },
         "Name": {
           "properties": "Create, Filter",
           "description": "Name of the tag. If this value does not already exist, a new TagDefinition is created and becomes the parent of this Tag object. Otherwise, a TagDefinition with the same name becomes the parent of this Tag object. Parent relationships are created automatically.",
-          "type": "reference"
+          "type": "string"
         },
         "TagDefinitionId": {
           "properties": "Filter",
-          "description": "Defines the visibility of a tag. Valid values: • Public—The tag can be viewed and manipulated by all users in an organization. • Personal—The tag can be viewed or manipulated only by a user with a matching OwnerId."
+          "description": "ID of the parent TagDefinition object that owns the tag.",
+          "type": "reference",
+          "refersTo": "TagDefinition"
+        },
+        "Type": {
+          "properties": "Create, Filter, Restricted picklist",
+          "description": "Defines the visibility of a tag. Valid values: Public (viewable and editable by all users in the org) and Personal (only by a user with a matching OwnerId).",
+          "type": "picklist"
         }
       },
       "pages": [
@@ -3291,7 +3329,7 @@
       "domainShort": "Transactions",
       "isStandard": false,
       "gatedBy": "Tags: personal or public tags enabled in Setup (Tag Settings)",
-      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Core: AssetTag SOAP describe golden file, associateEntityType Tag, associateParentEntity Asset, 264] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Core: TagDefinition entity orgAccess and the tagging org feature, 264]. The repo's org definitions turn neither on, so a full build does not describe it [inferred]. Its field rows came from the PDF and were never describe-verified: the developer guide lists ItemId, Name, TagDefinitionId and Type, not AttributePicklistValueId or AttributeValue."
+      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Core: AssetTag SOAP describe golden file, associateEntityType Tag, associateParentEntity Asset, 264] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Core: TagDefinition entity orgAccess and the tagging org feature, 264]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]. Its field rows are the developer guide's (ItemId, Name, TagDefinitionId, Type), not describe-verified; ItemId's Asset target comes from the Core golden file, since the guide names no target. The PDF-derived AttributePicklistValueId and AttributeValue rows were misreads of the neighbouring AssetStatePeriodAttribute page and were removed."
     },
     "AssetAction": {
       "domain": "Transaction Management",
@@ -3487,20 +3525,23 @@
           "description": "The rate card associated with the order item rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "The standard unit of measure containing the unit for the negotiated rate that's associated with the order item rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "properties": "Filter, Group, Nillable, Sort",
           "type": "reference",
           "refersTo": "UsageResource",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         }
       },
       "pages": [
@@ -3541,7 +3582,8 @@
           "description": "The ID of a custom product target for a usage-based quote line item, order Item, or asset allocation. This field is a polymorphic relationship field.",
           "relationshipName": "BindingInstanceTarget",
           "refersTo": "Account, Asset, BindingObjectCustomExt, Contract",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Discount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -3563,7 +3605,8 @@
           "description": "The ID of the related legal entity. This field is a relationship field.",
           "relationshipName": "LegalEntity",
           "refersTo": "LegalEntity",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "Mrr": {
           "properties": "Create, Filter, Sort, Update",
@@ -3757,7 +3800,8 @@
           "description": "PricebookEntry is used as a lookup for price information in order to pre-populate OrderItem's ListPrice and UnitPrice.",
           "type": "reference",
           "refersTo": "PricebookEntry",
-          "relationshipName": "PricebookEntry"
+          "relationshipName": "PricebookEntry",
+          "relationshipType": "Lookup"
         },
         "PricingTermCount": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -3774,14 +3818,16 @@
           "description": "Specifies the product selling model type. Foreignkey to ProductSellingModel entity.",
           "type": "reference",
           "refersTo": "ProductSellingModel",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "ProrationPolicyId": {
           "properties": "Create, Filter, Group, Nillable, Sort, Update",
           "description": "The ID of the ProrationPolicy used for pricing.",
           "type": "reference",
           "refersTo": "ProrationPolicy",
-          "relationshipName": "ProrationPolicy"
+          "relationshipName": "ProrationPolicy",
+          "relationshipType": "Lookup"
         },
         "Quantity": {
           "properties": "Create, Filter, Nillable, Sort, Update",
@@ -3816,7 +3862,8 @@
           "description": "Lookup to Tax Treatment entity. It's used to calculate tax.",
           "type": "reference",
           "refersTo": "TaxTreatment",
-          "relationshipName": "TaxTreatment"
+          "relationshipName": "TaxTreatment",
+          "relationshipType": "Lookup"
         },
         "TotalLineAmount": {
           "properties": "Create, Filter, Nillable, Sort, Update",

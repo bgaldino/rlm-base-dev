@@ -87,6 +87,15 @@ Read quote values before activation for cancellations as well as renewals.
 - **Partial transfer of a bundle** needs every component on Proportional quantity scale; Constant or null components are
   refused with "Transfer the entire quantity of the bundle".
 
+## Managed Asset Viewer filters
+
+In the Managed Asset Viewer (not the line editor), the column filter row and sorting appear only
+for users with core CPQ access [Platform behaviour, traced]. A standard Revenue Cloud admin saw
+neither on standard columns of the Account-page viewer
+[Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build], so a custom column would not
+filter either [inferred]. [Open: give a test user each Revenue Cloud license in
+turn and check the Account viewer for a filter row; add a custom column and check its filter]
+
 ## One renewal opportunity per account and end date
 
 [Measured: 2026-11-28, 264, scratch org built from main]
@@ -117,6 +126,11 @@ Read quote values before activation for cancellations as well as renewals.
   Opportunity, to be newer than the order's activation, because a rerun on the same account reuses an earlier
   Opportunity.
 
+Pointer, not measured here: a swap group uses `ReplacementGroupId` (QuoteLineItem, OrderItem), a group lookup
+that the 264 schema marks neither createable nor updateable; see
+[amendments-and-attributes.md](amendments-and-attributes.md) → Swap shape. The viewer's buttons, flow and
+permission gate are in the same file → Managed Asset Viewer: what an admin can change.
+
 ## Desk-researched, not measured here
 
 [Open: each needs a live check before it is stated as fact]
@@ -126,8 +140,5 @@ Read quote values before activation for cancellations as well as renewals.
 - Removing a one-time line on a renewal counts as a cancellation with full credit.
 - Asset, state period and contract-relationship starts derive from the order item start; the relationship must start
   on or after the contract start.
-- Managed Asset Viewer buttons launch one org-wide flow set in Revenue Settings, each following the user's matching
-  permission; Upgrade and Downgrade are API-only on 264. A swap group uses `ReplacementGroupId`
-  (AssetAction, AssetActionSource, OrderItem).
 - Usage grants on amendment (null versus stamped value comparison), temporary now-plus-future price patterns, and
   promotion commitment periods: wave 2 (usage and billing lines), not covered here.

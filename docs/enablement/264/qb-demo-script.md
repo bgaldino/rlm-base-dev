@@ -145,7 +145,7 @@ This will kickoff the process which will take roughly 2-10 minutes.
 ### Refresh Decision Tables
 In the meantime, navigate back to the Revenue Cloud App Homepage and find the **Decision Table Manager** section.
 It lists every decision table with a freshness verdict. Click **Refresh all shown** — that is the direct replacement for the old refresh-all flow, and it is enabled straight away. (**Refresh selected** stays disabled until you tick rows, and **Refresh stale only** until something is actually stale.) The component then polls until they finish.
-**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See `feature-index.md` Pricing section.
+**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See `feature-index.md` Pricing section. **264 caveat:** rows loaded with the repo's decision-table scripts before 2026-11-30 were posted without a file-import version, so the lookup didn't match them; the uploader now loads into the version and its rows match in the lookup, but a Price Adjustment Matrix over them hasn't been re-run (see the [decision-tables skill](../../../.cursor/skills/decision-tables/examples-and-platform-facts.md)).
 ![placeholder][img-PLACEHOLDER-refresh-decision-tables]
 :::
 ::: {.column}
@@ -386,7 +386,7 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 |- Select as **Approved** or **Rejected** → **Confirm** → Refresh browser||![placeholder][img-PLACEHOLDER-approvals-decision]|
 |- Navigate to **Home** tab in **Approvals** app<br><br>- Select **Review Submitted Approvals**<br><br>- Highlight the **status** of your approval request reflecting as "*Approved*"|Now switching back to the sales rep view, with the new revenue cloud I'm able to review everything I've submitted for approval and what status it is in.|![placeholder][img-PLACEHOLDER-approvals-status]|
 |## :agentforce: AgentForce Quoting Agent (Enhanced in 262)|||
-|Ensure you've gone through the setup steps<br><br>Open the Einstein Window, pin it, and select the *Revenue Quote Management* agent||![placeholder][img-PLACEHOLDER-agent-pin]|
+|Ensure you've gone through the setup steps<br><br>Open the Einstein Window, pin it, and select the *Revenue Quote Management* agent<br><br>**Note:** fresh builds don't publish this agent for now because of a platform defect (todo 538); skip this whole AgentForce Quoting Agent section until it is restored.||![placeholder][img-PLACEHOLDER-agent-pin]|
 |The Revenue Cloud AgentForce Quoting Agent is designed to be used on the Opportunity of any Account in Salesforce.<br><br>Use a prompt like:<br>'Create a new business quote on this opportunity, starting today for 12 months. Add 1 of the QuantumBit Complete Solution'<br>OR<br>'Create a new business quote on this opportunity, starting today for 12 months. Add 5 of the QuantumBit Subscription at a 25% discount and 1 of the QuantumBit Database.'||![placeholder][img-PLACEHOLDER-agent-prompt]|
 |Einstein will now automate the creation of the quote and add the appropriate products. Navigate to the quote that was created from the agent's links or by refreshing the opportunity.|||
 |If you would like, apply a discount via the agent: 'On the [insert quote name] quote, apply a 15% discount to the QuantumBit Subscription and summarize and open the quote.'|||

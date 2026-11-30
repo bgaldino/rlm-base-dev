@@ -132,7 +132,7 @@ sf data query --target-org <sf_alias> -q \
      AND CurrencyIsoCode = '<ACCOUNT_CURRENCY>'"
 # Group-ramp eligibility: no per-product ramp flag is required — any subscription
 # (term-defined) product that meets the requirements is eligible by default (264
-# Help). `Product2.CanRamp` is the LINE-ramp flag, not a group-ramp prerequisite.
+# Help). `Product2.CanRamp` is the LINE-ramp flag, not a group-ramp prerequisite for an API build.
 # BillingTreatment for <TREATMENT_ID> — needed when the line's BillingFrequency differs from
 # the selling model's term unit (billing-setup item 3). Then it must be Active, match the
 # ACCOUNT currency, and have CanChangeBillingFrequency = true (when a treatment is needed,

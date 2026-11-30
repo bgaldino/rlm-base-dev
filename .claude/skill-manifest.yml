@@ -582,6 +582,16 @@ foundations:
       purpose: "USER_MODE/CRUD-FLS conversion + permission-set self-sufficiency audit for Apex features"
       consumed_by_pmos: []
 
+    - id: apex-authoring
+      path: .cursor/skills/apex-authoring/SKILL.md
+      purpose: "Apex class and test authoring: sharing, Id validation, bulk-safe SOQL/DML, error handling"
+      consumed_by_pmos: []
+
+    - id: lwc-authoring
+      path: .cursor/skills/lwc-authoring/SKILL.md
+      purpose: "LWC authoring: class bindings, modal/control accessibility, render performance, lint and Jest"
+      consumed_by_pmos: []
+
     - id: audit-review
       path: .cursor/skills/audit-review/SKILL.md
       purpose: "PR review-response + pre-merge audit playbook: audit lens, completeness sweeps by finding class, verify-before-trust"
@@ -693,6 +703,13 @@ foundations:
         - scripts/df_workshop/extract_workshop_quotes.py
         - scripts/df_workshop/insert_workshop_quotes.py
 
+    - id: headless-org-operations
+      path: .cursor/skills/headless-org-operations/SKILL.md
+      purpose: "Paste-ready anonymous Apex and sf CLI patterns to operate repo-built orgs from a runner with no repo checkout: discovery, governor safety, decision table refresh, default app, Einstein and Agentforce enablement"
+      consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/headless-org-operations/operations.md
+
   # CCI tasks that Foundations exposes for cross-repo workflows
   cci_tasks:
     - id: validate_setup
@@ -777,8 +794,8 @@ foundations:
       path: docs/erds/erd-data.json
       query_cli: scripts/ai/query_erd.py
       object_count: 265
-      field_count: 4292
-      relationship_count: 1110
+      field_count: 4290
+      relationship_count: 1111
       api_version: v68.0
       release: "264"
 

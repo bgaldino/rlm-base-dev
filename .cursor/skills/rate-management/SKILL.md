@@ -237,7 +237,7 @@ several tables; refresh after adding a rate).
 | API | Path (v68.0) | Notes |
 |-----|--------------|-------|
 | Get rate plan | `GET /connect/core-rating/rate-plan` | One price book and one product; needs `contextId` and `procedureApiName`; runtime permission and a default discovery procedure in Revenue Settings |
-| Get rating waterfall | `GET /connect/core-pricing/waterfall/{lineItemId}/{executionId}?usageType=Rating` | Persisted waterfall; needs persistence enabled |
+| Get rating waterfall | `GET /connect/core-pricing/waterfall/{ref}/{executionId}?usageType=Rating` | Persisted waterfall; needs persistence enabled. For pricing, `ref` is the `PriceWaterfallIdentifier` part before its last colon, and a Place-created line's record id fails (`pricing-procedures` → runtime-and-observability.md) [Open: the same for rating; control: the pricing waterfall call] |
 
 Reference:
 [`docs/api/rate-management-apis-reference.md`](../../../docs/api/rate-management-apis-reference.md);

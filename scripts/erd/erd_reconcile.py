@@ -13,12 +13,21 @@ Reconciled from the org (describe vocabulary, one spelling each):
                       (Filter, Group, Sort, idLookup, Autonumber, picklist tokens) have no describe
                       counterpart and are kept as written. Fields with no `properties` stay without, and a
                       field whose last token is removed loses the attribute (never `""`).
-    refersTo          the org `referenceTo`, comma-joined (polymorphic targets included)
+    refersTo          the org `referenceTo`, comma-joined and sorted. A polymorphic ERD field keeps
+                      the union (`refers_targets`): a build without a feature lists fewer targets,
+                      which is not evidence that a target was retired; removal is a hand edit
     relationshipName  the org `relationshipName` of a reference field; an org that reports it null
                       removes the ERD's (no traversal name exists)
-    relationshipType  `Lookup` / `Master-Detail`. An org that reports `cascadeDelete` decides it; an
-                      org that does not (the committed snapshot) can only contradict a master-detail
-                      that is nillable. A master-detail is never flattened to a lookup without evidence.
+    relationshipType  `Lookup` / `Master-Detail`. `cascadeDelete: true` makes a master-detail. A nillable
+                      reference is a lookup (a master-detail is never nillable) when the source
+                      carries `cascadeDelete` or the ERD's Master-Detail contradicts it; a snapshot
+                      field without the flag is otherwise left as it is. A required reference
+                      with a field-level `cascadeDelete: false` is NOT evidence of a lookup: the
+                      field-level flag was false on every reference of a fresh 264 build (2026-11-29),
+                      master-detail-like ones included, so the ERD value is kept. A master-detail is
+                      never flattened without evidence. The parent's `childRelationships[].cascadeDelete`
+                      is true for those children, but standard lookups such as Task.WhatId cascade too,
+                      so it is not used here.
 Not reconciled: `description` is documentation prose and no describe field adjudicates it.
 
     python scripts/erd/erd_reconcile.py normalize   # vocabulary only (no org); rewrites erd-data.json + shards
@@ -83,11 +92,44 @@ def org_view(raw: dict) -> dict:
             "cascadeDelete": raw.get("cascadeDelete")}  # None when the source does not carry it
 
 
+def load_snapshot_objects(path) -> Dict[str, dict]:
+    """Return the `objects` of a committed `extract_schema.py` describe snapshot."""
+    import json
+    from pathlib import Path
+    return json.loads(Path(path).read_text(encoding="utf-8"))["objects"]
+
+
+def new_reference_type(cascade_delete, nillable) -> Optional[str]:
+    """`relationshipType` for a reference the ERD does not have yet: Master-Detail on
+    `cascadeDelete: true`, Lookup when nillable (a nillable field is never master-detail), otherwise
+    None (omit it: a required reference with a false or missing flag is not evidence of either).
+    Unlike `desired()`, a missing flag on a nillable field still gives Lookup: there is no ERD value
+    to keep. The edge row in `relationships` defaults an untyped field to `lookup`."""
+    if cascade_delete:
+        return "Master-Detail"
+    if nillable:
+        return "Lookup"
+    return None
+
+
 def split_refers(value) -> List[str]:
     if not value:
         return []
     items = value if isinstance(value, list) else value.split(",")
     return [t.strip().rstrip(",") for t in items if t.strip().rstrip(",")]
+
+
+def refers_targets(erd_targets: List[str], org_targets: List[str]) -> List[str]:
+    """The targets `refersTo` must list. A polymorphic field's targets depend on the org's
+    features (a build with tax off omits the tax objects), so once the ERD lists more than one
+    target, a narrower describe never drops one: keep the sorted union, even when the org names
+    a single target (a narrow build can enable just one, which may be new to the ERD). A
+    single-target ERD takes the org's list. So a polymorphic `refersTo` is the union of every
+    source reconciled against; removing a retired target, or narrowing a list that was wrongly
+    polymorphic, is a hand edit. A multi-target list is always sorted, so a rerun is a no-op."""
+    if len(erd_targets) > 1:
+        return sorted(set(erd_targets) | set(org_targets))
+    return sorted(org_targets)
 
 
 def desired(field: dict, org: dict) -> dict:
@@ -113,7 +155,7 @@ def desired(field: dict, org: dict) -> dict:
         if notes != (field.get("propertyNotes") or {}):
             want["propertyNotes"] = notes
     if org["referenceTo"]:
-        refers = ", ".join(org["referenceTo"])
+        refers = ", ".join(refers_targets(split_refers(field.get("refersTo")), org["referenceTo"]))
         if refers != field.get("refersTo"):
             want["refersTo"] = refers
         if org["relationshipName"] and field.get("relationshipName") != org["relationshipName"]:
@@ -121,12 +163,16 @@ def desired(field: dict, org: dict) -> dict:
         elif not org["relationshipName"] and org["relationshipNameKnown"] and "relationshipName" in field:
             want["relationshipName"] = None  # the org has no traversal name: an ERD one is invented
         cur = REL_TYPES.get(str(field.get("relationshipType", "")).lower(), field.get("relationshipType"))
-        if org["cascadeDelete"] is not None:
-            new = "Master-Detail" if org["cascadeDelete"] else "Lookup"
-        elif cur == "Master-Detail" and org["nillable"]:
+        if org["cascadeDelete"]:
+            new = "Master-Detail"
+        elif org["nillable"] and (org["cascadeDelete"] is not None or cur == "Master-Detail"):
             new = "Lookup"  # a master-detail field is never nillable
         else:
-            new = cur  # unknown to this source: keep what is there, never invent one
+            # A field-level `cascadeDelete: false` on a required reference is not evidence of a
+            # lookup: a fresh 264 build (2026-11-29) reported it false on every field it captured,
+            # including the master-detail-like QuoteLineItem.QuoteId and OrderItem.OrderId. Keep
+            # what is there, never invent one.
+            new = cur
         if new is not None and new != field.get("relationshipType"):
             want["relationshipType"] = new
     elif (org["type"] or "").lower() != "reference" and org["type"]:
@@ -249,7 +295,7 @@ def normalize_vocabulary(erd: dict) -> int:
             if f.get("relationshipType"):
                 f["relationshipType"] = REL_TYPES.get(f["relationshipType"].lower(), f["relationshipType"])
             if isinstance(f.get("refersTo"), list):
-                f["refersTo"] = ", ".join(split_refers(f["refersTo"]))
+                f["refersTo"] = ", ".join(sorted(split_refers(f["refersTo"])))
             changed += f != before
     sync_relationships(erd)
     return changed

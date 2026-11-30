@@ -6,6 +6,16 @@
 ## Rule 4: where the price lands
 
 4. **Know where the price lands.**
+    - A price amendment (part of Field and Price Amendment, the Help feature for amending a quote line's price
+      or fields) creates Quote Line Detail records and clears the Input Unit Price or Sales Price and the Net
+      Unit Price on the quote line [Help: `ind.qocal_field_and_price_amend_important_considerations`].
+      Detail rows are also generated for negative quantity reductions, early renewals and reconfiguration,
+      among others [Dev guide: `sforce-api-objects-quotelinedetail`]. There is no standard blended net unit
+      price on such a line [inferred]. A custom line field that totals the detail rows and divides by
+      quantity can show one [inferred] [Open: check whether a flow can be triggered on `QuoteLineDetail`, then
+      fill the field from a flow on the detail rows]. The line editor showed no detail rows under a renewal
+      line, though the price is on `QuoteLineDetail` [Measured: 2026-11-29, 264, fresh scratch]; see
+      [transaction-line-editor/runtime-behavior.md](../transaction-line-editor/runtime-behavior.md#7-amendment-renewal-and-cancellation-lines).
     - On a renewal, a cancellation or a negative amendment, the unit price moves to
       `QuoteLineDetail` / `OrderItemDetail` rows, and the parent line's `UnitPrice` is null
       [Repo: `rlm-business-apis/SKILL.md`].
@@ -69,6 +79,34 @@
       negotiated), the per-lot path follows the pricing source [Platform behaviour, traced
       in part].
     - Read detail rows, or coalesce them, in anything that reports line prices.
+
+## Price book and entry price on an amendment
+
+Help says an amended or renewed asset keeps its price book and currency [Help:
+`ind.qocal_asset_lifecycle_considerations`]. Measured on one asset:
+
+- **The amend action takes a dateTime start and no price book.** The Connect amend request
+  (`/connect/revenue-management/assets/actions/amend`) was sent with the asset, a quantity change and
+  `amendmentStartDate` as a full dateTime (for example `2026-08-01T00:00:00.000Z`). It created the quote and its line
+  in one step, the line carrying the asset's Standard price book entry. A price book field in the request was
+  refused with `JSON_PARSER_ERROR` (unrecognized field) [Measured: 2026-11-26, 264 scratch org].
+- **The quote's price book can't change once it has lines.** A PATCH of `Quote.Pricebook2Id` to another active
+  book was refused with `INVALID_FIELD_FOR_INSERT_UPDATE`, "You cannot modify the quote price book on quotes
+  which have quote line items". A PATCH of an existing line's
+  `QuoteLineItem.PricebookEntryId` returned `INVALID_FIELD_FOR_INSERT_UPDATE` (not writable). A Place Sales
+  Transaction PATCH of either was rejected too, with "id header missing" and "No quote found in the record list",
+  which may reflect the request's shape rather than a lock. When the amend
+  action creates the quote, the lines arrive with it, so the book can't be set first [Measured: 2026-11-26, 264
+  scratch org]. Amending into an existing quote on another book (`amendRecordId`, see
+  [cancel-swap-and-linking.md](cancel-swap-and-linking.md); the Connect amend's `outputRecordId`, see
+  `transaction-line-editor` → page-configuration.md) wasn't tried.
+- **An entry price change moved the list price only, on the asset measured.** Raising the entry's price from 1000
+  to 1200 moved the amendment line's `ListPrice` to 1200 after a forced reprice, but `UnitPrice` and
+  `NetUnitPrice` stayed 1000 [Measured: 2026-11-26, 264 scratch org, one asset]. That asset's `PricingSource`
+  wasn't recorded, and it decides which price an amendment line takes (`LastTransaction` keeps the last net
+  price; see [change-policy-mapping.md](change-policy-mapping.md)), so don't generalise this to every asset. A price adjustment
+  schedule, contract price or price revision as the way to reprice an amendment line wasn't measured.
+
 ## Rule 5: one-time lines have no term to renew; Term Defined bundles renew in place
 
 5. **One-time lines have no term to renew; Term Defined bundles renew in place.**

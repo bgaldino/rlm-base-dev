@@ -23,7 +23,7 @@ Every product claim carries its source: `[Help: <article>]` (the 264 Help snapsh
 `docs/salesforce/264/help/articles/`), `[Dev guide: <article>]` (`docs/salesforce/264/dev-guide/articles/`),
 `[Repo: <file>]`, or `[Measured: <date>, 264]` (a live 264 build; `[Measured: <date>, 264, fresh ent-sb0 scratch org]`
 names the org: a newly built scratch org of the repo's `ent-sb0` shape; `[Measured: <date>, 264, existing org]` is an org built earlier, not evidence about fresh builds; `[Measured: <date>, 264, scratch]` is a scratch org whose build history was not recorded; `[Measured: <date>, 264, ent-sb0 harness build]` is a scratch org built by the build harness on the same shape; `[Measured: <date>, 264, org kind not recorded]` is a 264 org whose kind was not noted, so it is not evidence about fresh builds), `[Platform behaviour, traced]` (a platform mechanism read in source), `[Platform behaviour, traced in part]` (mechanism read in source, but scope, path or consequence not established), or `[inferred]` (a conclusion drawn from the cited evidence that no source states and no measurement shows). A claim only a live
-org could settle is marked `[Open: <the check that would settle it>]`. Help article ids below
+org could settle is marked `[Open: <the check that would settle it>]`. Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day. Help article ids below
 drop the `.md` suffix of the snapshot file name.
 
 ## Quick Rules
@@ -228,7 +228,7 @@ Read the one your decision needs:
   selling models and options, component selling models, `IsAssetizable`,
   `IsSoldOnlyWithOtherProds`, ramps and their lifecycle effects, and product images
   (`DisplayUrl`).
-- [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs.
+- [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs, or testing a partner user's bundle configure.
 - [`catalogs-and-loading.md`](catalogs-and-loading.md) — read when organizing catalogs and
   categories, coding them, using `Family`, or turning the model into a plan.
 - [`discovery-and-clone.md`](discovery-and-clone.md) — read when deciding how reps find products:
@@ -269,7 +269,7 @@ assetizable, so every child is assetizable whatever its own flag says. [Help: in
 - "Child lookups load blank in my new PCM plan." → facts (b)–(d) above, then
   `sfdmu-data-plans`.
 - "Place says *Could not find product with ID* for a product I just loaded." → the decision-table
-  refresh (a stale table is plausible, not shown; no search-index dependence found [Platform behaviour, traced in part]) and the measured search index rebuild after the load (fact f in [`catalogs-and-loading.md`](catalogs-and-loading.md#pcm-load-facts-264)).
+  refresh and the search index rebuild after the load: the catalog cannot be browsed until both finish [Owner, 2026-11-29] (fact f in [`catalogs-and-loading.md`](catalogs-and-loading.md#pcm-load-facts-264)); `cci task run wait_for_org_readiness` waits for both to finish.
 - "A group I set to pick one says its number of child products is out of range, but I
   picked one product." → check whether the product is on two lines (a CML-sized default
   component splits); see
@@ -318,11 +318,10 @@ configure one bundle in the configurator with rules on.
 
 The main open items marked `[Open: ...]` in this skill and its sub-files; each sub-file keeps the full list of its own:
 
-- **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes, and which unmeasured mixed root and child
-  shapes ramp deals support (Evergreen or One-Time root; Term root with One-Time or Evergreen children under Quantity Scale Method blank, Constant or UI-built Proportional, and nested bundles) through amend and cancel. Early renewal of those is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm].
+- **Mixed-model bundles.** Co-termination and renewal beyond the measured shapes. The mixed shapes (One-Time or Evergreen root, Term roots whose One-Time or Evergreen children mixed a blank (editable) row with Constant and Proportional rows, nested bundles) were built as UI group ramps and taken through amend and cancel: unstamped, repeated per segment [Measured: 2026-11-29, 264, fresh scratch]. On a second org some bundle shapes were stamped, a model-referenced one among them, and others were not [Measured: 2026-11-29, 264, second fresh scratch]; which shapes, what they settle and what is open are in [`../ramped-quotes/ui-group-ramp.md`](../ramped-quotes/ui-group-ramp.md#steps), step 4. A ramped early renewal of the One-Time and Evergreen root shapes is refused by the platform [Help: ind.qocal_early_renewal_of_ramped_assets.htm] [Measured: 2026-11-29, 264, second fresh scratch]; a plain early renewal of one segment's root went through (renewal quote created, not ordered) [Measured: 2026-11-29, 264, second fresh scratch].
   See [`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root).
-- **Static kits and locked configurable bundles.** Invoices and billing of each child, how a locked bundle's children
-  amend and whether the lock holds on its renewal, a static kit child with several selling-model options, and which `bundlevalidation` messages block an order beyond a
+- **Static kits and locked configurable bundles.** Invoices of each child of an Evergreen-root or One-Time-root static kit (only a Term Annual root was invoiced), how a locked bundle's children
+  amend and whether the lock holds on its renewal, and which `bundlevalidation` messages block an order beyond a
   hand-edited locked child quantity. See
   [`bundles-and-cardinality.md`](bundles-and-cardinality.md#static-kit-or-locked-configurable-bundle-when-children-recur).
 - **Selling-model message on mixed bundles.** Whether the traced mismatch message blocks save or Place when it does

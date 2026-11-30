@@ -30,9 +30,20 @@ From *Backdate Asset Transactions* and *Considerations for Assets with Backdated
 - **Usage-based products can't be backdated at all on 264 (measured).** Amend, cancel and renew
   with a past date are refused with *"Operations with dates in the past aren't supported for
   usage-based products"*, with either Order or Quote output. The same asset accepts a future
-  date. Help's rule about usage products with "both a future-dated and a backdated change"
-  reads as if such changes could exist; the platform doesn't allow them. `RLM_ARC_Assets` now
-  stops a past date for usage-based assets with its own error screen.
+  date for amend and cancel; a future-dated early renewal is refused on a Billing-licensed org
+  (next sentences). One past date is accepted: renewing an *expired* usage asset from the day
+  after its lifecycle end date (no gap) goes through order activation even when that day is
+  past. It appears to be treated as an on-time renewal, since no zero-quantity state period was
+  created [inferred]. A later start on an expired usage asset is refused on a Billing-licensed
+  org, as is any early renewal; see
+  [`asset-lifecycle-changes/amendments-and-attributes.md`](../asset-lifecycle-changes/amendments-and-attributes.md)
+  [Measured: 2026-11-29, 264, fresh scratch]. Help's rule about usage products with "both a future-dated and a backdated change"
+  reads as if such changes could exist; the platform doesn't allow them. `RLM_ARC_Assets` stops
+  a past date for usage-based assets with its own error screen, except a renewal that starts the
+  day after every selected asset's lifecycle end (the renewal of an expired asset with no gap).
+  That one goes to the backdated confirmation and on to the renewal quote. On a default build
+  the Managed Assets viewer's Renew runs `RLM_ARC_Assets` (Revenue Settings > Set Up Flow for
+  Managing Assets) [Measured: 2026-11-29, 264, fresh scratch].
 
 ## UI path: `RLM_ARC_Assets`
 
@@ -73,10 +84,14 @@ each continued through invoice with the verifier and passed; rollback refused in
 - **Early renewal with a ramp schedule (UI).** Override → *Create a ramp schedule* →
   Yearly, 24 months. The End Date field hides; the ramp duration sets the end. The quote matched
   the API run exactly: Year 1 814.43, Year 2 3,242.23. Its order invoiced to net 0.00.
-- **Usage-based assets (UI).** A past date on Amend, Cancel or Renew shows the flow's
+- **Usage-based assets (UI).** A past date on Amend or Cancel shows the flow's
   error, *"This change can't be backdated: the selected assets include usage-based products…"*,
-  with the asset listed; Previous returns to the date screen. A future date goes straight to the
-  quote.
+  with the asset listed; Previous returns to the date screen. A Renew that starts the day after
+  every selected asset's lifecycle end goes to the backdated confirmation and on to the renewal
+  quote (see above); any other past Renew start shows *"This renewal can't start on that date…"*
+  the same way. A future date goes straight to the
+  quote, except that a future-dated early Renew is then refused by the platform on a
+  Billing-licensed org (above).
 - **Billing info on swap/upgrade/downgrade quotes.** These quotes leave `OriginalActionType`
   blank and have no Opportunity, so `RLM_Update_Quote_Billing_Info_From_Opportunity_Account`
   used to skip them and Create Order stopped at *"This quote isn't ready to create orders yet"*.
@@ -134,7 +149,8 @@ Gotchas, all measured:
 
 - **Renew an expired asset:** pass a start date. Without one: *"Select Override Renewal Term to
   renew expired or future-dated assets"*. A past start date is accepted, although the dev guide
-  says "today's date or a future date".
+  says "today's date or a future date" (usage-based assets: only the day after the lifecycle end;
+  see the usage bullet above).
 - **Asset quantity:** read `Asset.CurrentQuantity`. `Asset.Quantity` stays null on these assets. After an Evergreen bundle-component reduction `CurrentQuantity` still read the old quantity after activation (read twice; unexplained, one org), so also read the `AssetStatePeriod` covering the date; see asset-lifecycle-changes Quick Rule 6.
 - **Swap/upgrade/downgrade incoming line** (`inGroup.records[]`, a `QuoteLineItem` POST): give it
   `Product2Id`, `PricebookEntryId`, `UnitPrice`, `Quantity`, `StartDate` (the effective date) and
@@ -163,8 +179,13 @@ Set `Status = Activated` on each returned order (create the order from a returne
   billing address and bill to contact associated with the account, and try again."*
   - This differs from new-sale orders on 262, which activated without them (txn-data-harness:
     `scripts/txn_data_harness/docs/contracts-sales-txn-quote.md`).
-  - On 264, one new-sale order activated without Order billing fields (`building-usage-assets.md`).
-    Whether new-sale orders need a bill-to contact wasn't isolated.
+  - On 264, one quote-created new-sale order activated with billing not gating
+    (`building-usage-assets.md`), and the harness's direct order reached a Posted invoice
+    (txn-data-harness: `followups.md`). A direct-Place new-sale order on 264 without an
+    AppUsageAssignment, on an account with addresses and a contact, activated with a shipping
+    address only; one with no address fields, on an account with neither, was refused with a
+    variant of that message that also names the shipping address
+    [Measured: 2026-11-30, 264, fresh default scratch build].
 
 Fill them from the Account (`Billing*`, `Shipping*`) and any account Contact for
 `BillToContactId`.

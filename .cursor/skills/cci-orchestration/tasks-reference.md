@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**273 tasks** across **9 groups**.
+**275 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -773,7 +773,7 @@
 
 ### `robot_e2e`
 
-**Description:** Run the full Quote-to-Order UI test (headless Chrome). Validates the complete sales workflow: Reset Account → Create Opportunity → Create Quote → Browse Catalogs → Add Products → Configure Bundle Line → Create Order → Activate Order → Verify Assets → Verify Renewal Opportunity Includes Product. A second test runs the flow contract-first (tag contract) and checks the renewal Opportunity's ContractId. Requires a provisioned org with qb=true (run prepare_rlm_org first).
+**Description:** Run the full Quote-to-Order UI test (headless Chrome). Validates the complete sales workflow: Reset Account → Create Opportunity → Create Quote → Browse Catalogs → Add Products → Configure Bundle Line → Create Order → Activate Order → Verify Assets → Verify Renewal Opportunity Includes Product. A second test runs Generate Renewal Quote on that renewal Opportunity (tag renewal) and checks the quote renews the product; a third runs the flow contract-first (tag contract) and checks the renewal Opportunity's ContractId. Requires a provisioned org with qb=true (run prepare_rlm_org first).
 
 **Class:** `tasks.rlm_robot_e2e.RunE2ETests`
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*182 task(s)*
+*185 task(s)*
 
 ### `activate_agents`
 
@@ -1222,7 +1222,7 @@
 
 ### `check_search_index_readiness`
 
-**Description:** Report whether the Product Catalog (PCM) search index was built in this org and completed. Reads the active snapshot's build logs from the Connect API: Ready only when a build completed after Organization.CreatedDate, so a spun org showing the template's build reads "Not built in this org". Judged by the logs, not the index's lastBuildStatus, which can still say IN_PROGRESS after a build completed. Changes nothing. Pass -o strict true to fail unless Ready.
+**Description:** Report whether the Product Catalog (PCM) search index was built in this org and completed. Reads the index build logs from the Connect API: Ready only when a build completed after Organization.CreatedDate, so a spun org showing the template's build reads "Not built in this org". Judged by the logs, not the index's lastBuildStatus, which can still say IN_PROGRESS after a build completed. Changes nothing. Pass -o strict true to fail unless Ready.
 
 **Class:** `tasks.rlm_rebuild_search_index.CheckSearchIndexReadiness`
 
@@ -1361,6 +1361,18 @@
 
 ---
 
+### `create_billing_portal_sample_user`
+
+**Description:** Create one sample Self-Service Billing Portal user: a Customer Community Plus user (alias billport) for the bill-to contact of Sample Standalone Policyholder's default billing account, which seed_billing_arrangement_sample creates. Stops without changing anything when the bill-to contact is not on that account or another user owns it; otherwise gives the running user (the owner) the CEO role when it has none (a Customer Community Plus user needs the owner to have one). Idempotent: skips when the contact already has a user. prepare_billing_portal then assigns the BillingAdvancedExpCloudUserPsl license and the BillingExperienceCloudUser permission set to it.
+
+**Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/createBillingPortalSampleUser.apex`
+
+---
+
 ### `create_default_invoice_email_template`
 
 **Description:** Create the "Default Invoice Email Template" (Lightning HTML template on Invoice, org public folder) that Billing Settings creates only from the Setup UI toggle, never from a Metadata API deploy. Same name, labels and merge fields as Core's; skips when an Invoice template with that name or developer name exists (it uses the developer name RLM_Default_Invoice_Email_Template if a non-Invoice template holds the usual one, matches either, and stops with an error if non-Invoice templates hold both). deploy_billing_email_template_settings then selects it.
@@ -1478,7 +1490,7 @@
 
 ### `deactivate_agents`
 
-**Description:** Deactivate the active BotVersion for each agent under unpackaged/post_agents/aiAuthoringBundles via `sf agent deactivate`. Unlike publish_agents/activate_agents, this discovers EXCLUDED_BUNDLES too (include_excluded=True, tasks/rlm_agents_common.py), so a version left active by a 262→264-upgraded org still gets deactivated. Supports idempotent re-runs — the platform rejects updates to an active agent version. Agents that are already inactive, or not yet deployed, are tolerated (no-op).
+**Description:** Deactivate the active BotVersion for each agent under unpackaged/post_agents/aiAuthoringBundles via `sf agent deactivate`. Like publish_agents/activate_agents, it skips EXCLUDED_BUNDLES (tasks/rlm_agents_common.py), so an excluded agent that an earlier build published stays active (todo 538). Supports idempotent re-runs — the platform rejects updates to an active agent version. Agents that are already inactive, or not yet deployed, are tolerated (no-op).
 
 **Class:** `tasks.rlm_deactivate_agents.DeactivateAgents`
 
@@ -1976,6 +1988,19 @@
 
 ---
 
+### `enable_clm_context_service`
+
+**Description:** Turn on Context Service for Salesforce Contracts at Setup → Contract Lifecycle Management → General Settings (Robot/Selenium; no Metadata API field). Needs Salesforce Contracts and Context Definitions on (unpackaged/pre). Required before extend_context_contracts, whose base ContractsContextDefinition__stdctx is hidden while it is off. Once on, contracts created from opportunities, quotes and orders use Context Service instead of field mapping.
+
+**Class:** `tasks.rlm_enable_clm_context_service.EnableClmContextService`
+
+**Options:**
+
+- `suite`: `robot/rlm-base/tests/setup/enable_clm_context_service.robot`
+- `outputdir`: `robot/rlm-base/results`
+
+---
+
 ### `enable_constraints_settings`
 
 **Description:** Set Default Transaction Type, Asset Context for Product Configurator, and enable Constraints Engine toggle on Revenue Settings (Robot test). Required before CML constraint data import.
@@ -2384,7 +2409,7 @@
 
 ### `insert_clm_data_prod`
 
-**Description:** Insert CLM Data to Production. Does not load the DocumentClauseSet rows: a prod load also needs insert_clm_clause_sets run separately.
+**Description:** Insert CLM Data to Production. Loads the qb-clm plan only, not the DocumentClauseSet rows (their Category is a per-org picklist, see insert_clm_clause_sets). For a complete prod load run the load_clm_data_prod flow, which adds insert_clm_clause_sets.
 
 **Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
 
@@ -2841,7 +2866,7 @@
 
 ### `publish_agents`
 
-**Description:** Compile each AiAuthoringBundle under unpackaged/post_agents/aiAuthoringBundles (except any in EXCLUDED_BUNDLES, tasks/rlm_agents_common.py — currently none) into a runnable BotVersion via `sf agent publish authoring-bundle`. Deploying the bundle metadata alone does not produce a BotVersion; this step does.
+**Description:** Compile each AiAuthoringBundle under unpackaged/post_agents/aiAuthoringBundles (except any in EXCLUDED_BUNDLES, tasks/rlm_agents_common.py — currently RLM_Quoting_Assistant and RLM_Revenue_Quote_Management, todo 538) into a runnable BotVersion via `sf agent publish authoring-bundle`. Deploying the bundle metadata alone does not produce a BotVersion; this step does.
 
 **Class:** `tasks.rlm_publish_agents.PublishAgents`
 
@@ -2861,7 +2886,7 @@
 
 ### `rebuild_search_index`
 
-**Description:** Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Warns and continues on API failure unless raise_on_failure is set.
+**Description:** Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
 
 **Class:** `tasks.rlm_rebuild_search_index.RebuildSearchIndex`
 
@@ -3117,7 +3142,7 @@
 
 ### `test_agents`
 
-**Description:** Run Agentforce CLI Testing Center specs against published+activated agents. Use the agent option to run one suite (billing or quoting-assistant) or all suites in one explicit invocation; use test_files to run a comma-separated subset of YAML specs. Deploys each selected spec as an AiEvaluationDefinition (`sf agent test create`) and runs it (`sf agent test run`), failing if any topic/action assertion — or any output validation on a case that set an expectedOutcome — does not pass. Requires the target agent to be published and activated first (see prepare_agents). Not part of prepare_agents; run only on demand or in CI after activation.
+**Description:** Run Agentforce CLI Testing Center specs against published+activated agents. Use the agent option to run one suite (billing or quoting-assistant) or all suites in one explicit invocation; use test_files to run a comma-separated subset of YAML specs. Deploys each selected spec as an AiEvaluationDefinition (`sf agent test create`) and runs it (`sf agent test run`), failing if any topic/action assertion — or any output validation on a case that set an expectedOutcome — does not pass. Requires the target agent to be published and activated first (see prepare_agents); the quoting assistant is not published for now (todo 538), so use agent billing. Not part of prepare_agents; run only on demand or in CI after activation.
 
 **Class:** `tasks.rlm_test_agents.TestAgents`
 
@@ -3129,7 +3154,7 @@
 
 ### `test_quoting_assistant`
 
-**Description:** Convenience alias for `test_agents -o agent quoting-assistant`. Runs the Quoting Assistant (RLM_Quoting_Assistant) Agentforce CLI Testing Center specs on demand against a published and activated agent.
+**Description:** Convenience alias for `test_agents -o agent quoting-assistant`. Runs the Quoting Assistant (RLM_Quoting_Assistant) Agentforce CLI Testing Center specs on demand against a published and activated agent. Cannot run for now, because fresh builds do not publish RLM_Quoting_Assistant (todo 538).
 
 **Class:** `tasks.rlm_test_agents.TestAgents`
 
@@ -3232,6 +3257,14 @@
 
 ---
 
+### `wait_for_org_readiness`
+
+**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on exactly the tables refresh_all_decision_tables refreshes for the current flags (read from the flow and its when: conditions); a table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys only under those flags.
+
+**Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+---
+
 ## UX Personalization
 
 *2 task(s)*
@@ -3259,7 +3292,7 @@
 
 ## Uncategorized
 
-*22 task(s)*
+*21 task(s)*
 
 ### `create_partner_central`
 
@@ -3386,18 +3419,6 @@
 **Options:**
 
 - `path`: `unpackaged/post_docgen`
-
----
-
-### `deploy_post_payments`
-
-**Description:** Deploy Payments Metadata
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_payments`
 
 ---
 

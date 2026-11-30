@@ -14,6 +14,8 @@ Companion to [SKILL.md](SKILL.md).
 | `SourceConditionLogic` is a non-filterable textarea | Cannot be used in a `WHERE`; read it and inspect. It is populated on every table with criteria (the platform writes `"1"`, `"1 AND 2"`), so "not blank" does **not** mean custom logic. |
 | `DecisionTableDataset` / `DecisionTableRecordset` reject aggregates and partial filters | A table's **own** row count is not queryable. Only source counts exist — and those are `USER_MODE`, so a **zero** source count means "nothing *you* can see", never "nothing". |
 | `CalculationMatrix.DecisionMatrixType` joins `Name` ↔ `SetupName` | The only way to tell a Decision Table from a Decision Matrix. |
+| A toolkit-built CSV table is stored as versioned | A toolkit `IsVersioned` false create was overridden to true [Measured: 2026-11-29, 264, fresh scratch, one org]. For activation and refresh, see `lifecycle-and-refresh.md` -> *CSV Based tables*. |
+| CSV rows posted to `/file` without `?versionNumber=N` answer No Match | They belong to no version, though the unscoped data endpoint lists them; the lookup reads the Active version. `upload_decision_table_data.py` now sends the version, and its rows answered Single Match [Measured: 264 scratch org, 2026-11-30]. Before that fix its rows answered No Match while a table filled in Setup matched. Full account: `authoring-and-data-model.md` -> *CSV Based tables*. |
 | A Trialforce spin inherits the template's `LastSyncDate` | A sync predating `Organization.CreatedDate` proves the table was never built in this org. |
 
 ## Examples

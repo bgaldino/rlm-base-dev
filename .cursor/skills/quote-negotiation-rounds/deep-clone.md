@@ -136,9 +136,29 @@ write back the ones that differ ([SKILL.md](SKILL.md) → Validation Checks).
 [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]
 - The **Create quote from deal** path copies the opportunity's **one-time** products only, flattened (no bundle structure) and
   with no attributes, after the Quote save. Recurring or bundled products are not copied.
-- Inserting a Quote through the API or a flow copies nothing from the opportunity; the repo's New Quote action creates a
-  header-only quote.
+- Inserting a Quote through the API or a flow copies nothing from the opportunity; the repo's New Quote action
+  creates a quote with no lines (its prefills are in [The repo's Opportunity New Quote
+  action](#the-repos-opportunity-new-quote-action)).
 - The UI clone and the Connect clone copy the full structure (bundle relationships and attributes), so for a deal that
   has bundles, start the first round from the UI or Connect clone of a seeded quote, not from the deal copy.
 - **Start Sync** is UI-only: REST cannot call the standard sync action (use `syncQuoteOpportunity`, [SKILL.md](SKILL.md) → Quick Rule 6).
 - [Open: Stop Sync reportedly keeps the opportunity products and clears only their quote-line links; not measured here.]
+
+### The repo's Opportunity New Quote action
+
+The action is a Flow quick action (`New Quote`) that runs the `RLM_Create_New_Quote` screen flow
+[Repo: `force-app/main/default/quickActions/Opportunity.RLM_New_Quote.quickAction-meta.xml`]
+[Repo: `force-app/main/default/flows/RLM_Create_New_Quote.flow-meta.xml`]. The screen asks for Opportunity
+Name, Quote Name, Start Date and Expiration Date; the Opportunity Name input is not written to the quote, and
+the account comes from the opportunity, not from the screen's Account field. The flow then creates the Quote
+with `Name` from Quote Name, the opportunity, the account as `QuoteAccountId`, an arbitrary Contact on the
+account (first returned, no sort) as `ContactId` and `BillToContactId` with that contact's email and phone,
+the account's billing and shipping address, `StartDate`, `ExpirationDate`, `RLM_TermMonths__c` = 12 and
+`CurrencyIsoCode`. It does not open the new quote, and the prefills are fixed in the flow, so change the flow
+to prefill more [Repo: `force-app/main/default/flows/RLM_Create_New_Quote.flow-meta.xml`]. The PRM bundle
+ships a variant that sets `PartnerAccountId` to the account's primary reseller and
+`RLM_Distributor_Account__c` to that reseller's primary distributor [Repo:
+`unpackaged/post_prm_pricing/flows/RLM_Create_New_Quote.flow-meta.xml`]; the two are otherwise identical.
+[Open: whether Quote is offered as the target object of a standard Create a Record action on Opportunity.
+Check Setup > Object Manager > Opportunity > Buttons, Links, and Actions > New Action, with Contact or Case as
+the control; no Help article settles it.]

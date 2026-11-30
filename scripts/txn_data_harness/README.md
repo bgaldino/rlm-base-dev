@@ -385,12 +385,17 @@ a fresh batch with a new run id (by design).
 
 ## Known limitations
 
-- **Bundles — default configuration only.** The harness submits one flat input
+- **Bundles from a scenario: default configuration only.** The harness submits one flat input
   line per `products:` entry; PST expands a bundle's default component graph
   server-side, so default-configured bundle SKUs (example: `QB-COMPLETE`) place,
   activate, and post cleanly in the bundled QB dataset. You cannot drive
   attribute values or selling-model choices for child slots — only
-  default-configured bundles succeed.
+  default-configured bundles succeed from a scenario. To choose non-default
+  children in place of the defaults, call
+  `lifecycle.place_sales_transaction(..., bundle_links=lifecycle.resolve_bundle_links(client, lines))`
+  from Python; it still sets no attribute values. Contract:
+  [`docs/contracts-sales-txn-quote.md`](docs/contracts-sales-txn-quote.md) →
+  *Bundles with a saved composition*.
 - **`--no-probe` / `--keep-probes` are no-ops.** The discovery PST probe (place a
   throwaway quote to prove a product before fanning out volume) was scoped but not
   implemented; the flags are reserved for it. Discovery currently surfaces

@@ -161,8 +161,8 @@ scratch_data (Account, Contact)
     └→ qb-pcm (Product2, attributes, bundles, categories — ROOT)
         ├→ qb-pricing (Pricebook2, PricebookEntry, adjustments)
         │   └→ qb-price-revision (IndexRate, PriceRevisionPolicy; no product dependency; flow order only: step 3 of prepare_pricing_data, after qb-pricing)
-        ├→ qb-billing (BillingPolicy, treatments, PaymentTerm, LegalEntity)
-        ├→ qb-tax (TaxPolicy, TaxTreatment, TaxEngine)
+        ├→ qb-tax (LegalEntity, TaxPolicy, TaxTreatment, TaxEngine)
+        │   └→ qb-billing (BillingPolicy, treatments, PaymentTerm; reads LegalEntity Readonly) — MUST follow qb-tax
         ├→ qb-rating (UsageResource, PUR, usage policies)
         │   └→ qb-rating-entitlements (PURP, PUG) — MUST follow qb-rating
         │   └→ qb-rates (RateCard, RateCardEntry, RABT) — MUST follow qb-rating

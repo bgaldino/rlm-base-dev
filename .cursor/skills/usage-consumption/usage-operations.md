@@ -59,8 +59,15 @@ credit or a rebill].
 
 ## Grants on amendment
 
-Quantity change and early cancellation recalculate grants [Help: ind.qocal_amending_rates_and_grants_on_usage_based_products].
-The bill-day gate on proration, any admin policy for it, and whether pack grants are prorated
-are [Open: not in the 264 snapshot; measure on a build]. Per-line grant
-overrides on a quote (the quote line usage resource grant path) are [Open: not measured; the
-validity edit is reported off in the line editor panel].
+Quantity change and early cancellation recalculate grants
+[Help: ind.qocal_amending_rates_and_grants_on_usage_based_products]. The bill-day gate on proration, any admin
+policy for it, and whether pack grants are prorated are [Open: not in the 264 snapshot; measure on a build].
+Per-line grant overrides on a quote go through the quote line usage resource grant record
+(`QuotLineItmUseRsrcGrant`), which supports update and upsert and carries `ValidityPeriodTerm` and
+`ValidityPeriodUnit` [Dev guide: sforce-api-objects-quotlineitmusersrcgrant]. The validity period term and
+unit are set on the product usage grant [Help: ind.um_define_a_product_usage_grant]; the quote line grant
+starts from them [inferred]. The line editor's usage resource side panel passes "edit not allowed" for
+validity term, validity unit and rollover policy, so only the grant quantity follows the grant's negotiable
+flag [Platform behaviour, traced]. [Open: edit the validity on the quote line grant record, reopen the line
+editor, and check whether the panel shows the new validity or the product default; reprice and check the edit
+survives; then place the order and read the order item grant.]

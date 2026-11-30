@@ -13,7 +13,10 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
 - **Invoice Creation API inputs, and the Preview API.** The Preview API was reported to cover a
   single order. [Open: call both with two orders and read what each returns]
 - **Custom invoice group key.** Automating the key on schedules from a flow or an API. [Open: set
-  the key on two schedules and read the grouping] [Help: ind.billing_schedule_invoice_grouping]
+  the key on two custom-type schedules that are Ready for Invoicing and read the grouping] [Help:
+  ind.billing_schedule_invoice_grouping]
+  (The key's refusal on a schedule whose group type isn't custom is in
+  [billing.md](../revenue-cloud-data-model/domains/billing.md#custominvoicegroupkey-on-billingschedule).)
 - **Suspend and resume.** What happens to schedules, the next invoice date and already-drafted
   invoices. [Open: suspend mid-term, run an invoice run, resume and read the schedules] [Help:
   ind.billing_suspend_and_resume]
@@ -31,10 +34,13 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
 
 ## Credits, memos and tax
 
-- **Tax-only credits and `ManualOverride`** on the credit invoice API. [Open: credit an invoice
-  for tax only and send the override] [Dev guide: connect-requests-credit-invoice-input]
-- **Credit memo addresses** reported to need tax strategy Calculate, and a change to voiding a
-  zero-amount memo. [Open: void a zero-amount memo and create a memo with a tax strategy other than Calculate, then read the results]
+- **Tax-only credits and `ManualOverride`** on the credit invoice API: the traced path and its two Opens (a
+  tax-only `ManualOverride` credit with a non-zero amount, and a `ManualOverride` line without addresses) are
+  tracked in [payments-and-credits.md](payments-and-credits.md#credit-memos).
+- **Zero-amount memo voids and memo addresses.** Credit memo addresses were reported to need tax strategy
+  Calculate. [Open: void a zero-amount memo, and create a memo with a tax strategy other than Calculate, then
+  read the results; the credit-invoice line's `addresses` note is in
+  [payments-and-credits.md](payments-and-credits.md#credit-memos).]
 - **Card fee as a debit memo** created by a flow on Payment. [Open: build and run the flow]
 - **A platform late-fee action** (not the repo's `RLM_Charge_Late_Fee`, covered in
   [collections](../collections/setup-and-operate.md)). [Open: is a platform late-fee action hidden in 264? Read the CollectionPlan quick actions and layout on a fresh 264 build]
@@ -55,5 +61,6 @@ then move it into the sub-file for its stage with a `[Measured: ...]` tag.
 - **General ledger rules** cannot be targeted at orders (reported), and `TransactionJournal` is
   reported createable. [Open: describe TransactionJournal and try an order-targeted rule]
 - **A GL rule criterion on a custom field.** [Open: add the field and try]
-- **Closed accounting periods** were reported not to block quote or order creation. [Open: close a
-  period, then create a quote and an order dated inside it]
+- **A real period close** and quote or order creation: the open check is in
+  [accounting.md](accounting.md#closed-periods-and-quotes-or-orders), which also has a
+  validation-rule block.

@@ -49,7 +49,7 @@ rlm-base-dev/
 │   ├── post_constraints/       # Constraints metadata
 │   ├── post_docgen/            # Document Generation metadata
 │   ├── post_guidedselling/     # Guided Selling metadata
-│   ├── post_payments/          # Payments metadata (flows, quickActions, sites)
+│   ├── post_payments/          # Payments webhook site (prepare_payments)
 │   ├── post_prm/               # Partner Relationship Management metadata
 │   ├── post_procedureplans/    # Procedure Plans metadata + RevenueManagement.settings
 │   ├── post_tso/               # TSO-specific metadata
@@ -66,6 +66,7 @@ rlm-base-dev/
 │   ├── rlm_context_service.py
 │   ├── rlm_extend_stdctx.py
 │   ├── rlm_enable_document_builder_toggle.py
+│   ├── rlm_enable_clm_context_service.py
 │   ├── rlm_enable_constraints_settings.py
 │   ├── rlm_configure_revenue_settings.py
 │   ├── rlm_reconfigure_expression_set.py
@@ -125,6 +126,7 @@ rlm-base-dev/
 │   ├── expand_currency_rates_data.py   # Regenerate per-currency qb-rates rows
 │   ├── build_quote_to_asset.py    # Build a backdated Quote -> Order -> Asset chain for usage rating
 │   ├── qb_usage.py                # Audit / report / orchestrate the usage-rating pipeline
+│   ├── run_as_probe.py            # Count rows / try DML as one user (throwaway System.runAs test class)
 │   ├── sfdmu_product_view.py      # Capture/compare what the configurator shows for a shape's products (layering check)
 │   └── validate_sfdmu_v5_datasets.py # Validate/fix SFDMU v5 compliance
 ├── docs/                       # Documentation

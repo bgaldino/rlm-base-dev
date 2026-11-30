@@ -130,7 +130,7 @@ project:
 
     # ── AI & Analytics ─────────────────────────────────────────────────────────
     einstein: true            # Einstein AI
-    agents: true              # Agentforce agents (RLM_Revenue_Quote_Management, RLM_Quoting_Assistant, RLM_Billing_Employee_Assistance, RLM_Approval_Agent). EXCLUDED_BUNDLES in tasks/rlm_agents_common.py (currently empty) omits an on-disk bundle that cannot compile from publish/activation; deactivate_agents still discovers excluded bundles.
+    agents: true              # Agentforce agents (RLM_Revenue_Quote_Management, RLM_Quoting_Assistant, RLM_Billing_Employee_Assistance, RLM_Approval_Agent). EXCLUDED_BUNDLES in tasks/rlm_agents_common.py omits an on-disk bundle that cannot compile from publish, activation and deactivation. RLM_Quoting_Assistant and RLM_Revenue_Quote_Management are excluded for now (todo 538, a platform publish defect).
     analytics: true           # Enable CRM Analytics (262+: InsightsSetupSettings VF page removed; full CRM Analytics enablement now required via Getting Started page)
 
     # ── Configurators & Tooling ────────────────────────────────────────────────
@@ -719,8 +719,9 @@ tasks:
       sales workflow: Reset Account → Create Opportunity → Create Quote → Browse
       Catalogs → Add Products → Configure Bundle Line → Create Order → Activate
       Order → Verify Assets → Verify Renewal Opportunity Includes Product.
-      A second test runs the flow contract-first (tag contract) and checks the
-      renewal Opportunity's ContractId.
+      A second test runs Generate Renewal Quote on that renewal Opportunity (tag
+      renewal) and checks the quote renews the product; a third runs the flow
+      contract-first (tag contract) and checks the renewal Opportunity's ContractId.
       Requires a provisioned org with qb=true (run prepare_rlm_org first).
     class_path: tasks.rlm_robot_e2e.RunE2ETests
     options:
@@ -784,10 +785,10 @@ tasks:
 # CONTEXT DEFINITION TASKS #
 #--------------------------#
   # ContractsContextDefinition__stdctx exists only when Setup > Contract Lifecycle Management >
-  # General Settings > "Context Service for Salesforce Contracts" is on. It is off on a fresh org,
-  # and the build does not turn it on: Metadata API has no field for it, and turning it on moves
-  # contract create/update from field mapping to Context Service. So on a default build this task
-  # logs UNKNOWN_EXCEPTION and skips (todo 534). Nothing in the repo uses RLM_ContractsContext.
+  # General Settings > "Context Service for Salesforce Contracts" is on. It is off on a fresh org
+  # and Metadata API has no field for it, so with clm on the extend_context_definitions flow turns
+  # it on first (enable_clm_context_service, a Robot step; todo 536). Run alone on an org where it
+  # is off, this task logs UNKNOWN_EXCEPTION and skips (todo 534).
   extend_context_contracts:
     description: Extend Standard Contracts Context Definition
     class_path: tasks.rlm_extend_stdctx.ExtendStandardContext
@@ -1134,12 +1135,12 @@ tasks:
 
   publish_agents:
     group: Revenue Lifecycle Management
-    description: Compile each AiAuthoringBundle under unpackaged/post_agents/aiAuthoringBundles (except any in EXCLUDED_BUNDLES, tasks/rlm_agents_common.py — currently none) into a runnable BotVersion via `sf agent publish authoring-bundle`. Deploying the bundle metadata alone does not produce a BotVersion; this step does.
+    description: Compile each AiAuthoringBundle under unpackaged/post_agents/aiAuthoringBundles (except any in EXCLUDED_BUNDLES, tasks/rlm_agents_common.py — currently RLM_Quoting_Assistant and RLM_Revenue_Quote_Management, todo 538) into a runnable BotVersion via `sf agent publish authoring-bundle`. Deploying the bundle metadata alone does not produce a BotVersion; this step does.
     class_path: tasks.rlm_publish_agents.PublishAgents
 
   deactivate_agents:
     group: Revenue Lifecycle Management
-    description: Deactivate the active BotVersion for each agent under unpackaged/post_agents/aiAuthoringBundles via `sf agent deactivate`. Unlike publish_agents/activate_agents, this discovers EXCLUDED_BUNDLES too (include_excluded=True, tasks/rlm_agents_common.py), so a version left active by a 262→264-upgraded org still gets deactivated. Supports idempotent re-runs — the platform rejects updates to an active agent version. Agents that are already inactive, or not yet deployed, are tolerated (no-op).
+    description: Deactivate the active BotVersion for each agent under unpackaged/post_agents/aiAuthoringBundles via `sf agent deactivate`. Like publish_agents/activate_agents, it skips EXCLUDED_BUNDLES (tasks/rlm_agents_common.py), so an excluded agent that an earlier build published stays active (todo 538). Supports idempotent re-runs — the platform rejects updates to an active agent version. Agents that are already inactive, or not yet deployed, are tolerated (no-op).
     class_path: tasks.rlm_deactivate_agents.DeactivateAgents
 
   activate_agents:
@@ -1149,14 +1150,14 @@ tasks:
 
   test_agents:
     group: Revenue Lifecycle Management
-    description: Run Agentforce CLI Testing Center specs against published+activated agents. Use the agent option to run one suite (billing or quoting-assistant) or all suites in one explicit invocation; use test_files to run a comma-separated subset of YAML specs. Deploys each selected spec as an AiEvaluationDefinition (`sf agent test create`) and runs it (`sf agent test run`), failing if any topic/action assertion — or any output validation on a case that set an expectedOutcome — does not pass. Requires the target agent to be published and activated first (see prepare_agents). Not part of prepare_agents; run only on demand or in CI after activation.
+    description: Run Agentforce CLI Testing Center specs against published+activated agents. Use the agent option to run one suite (billing or quoting-assistant) or all suites in one explicit invocation; use test_files to run a comma-separated subset of YAML specs. Deploys each selected spec as an AiEvaluationDefinition (`sf agent test create`) and runs it (`sf agent test run`), failing if any topic/action assertion — or any output validation on a case that set an expectedOutcome — does not pass. Requires the target agent to be published and activated first (see prepare_agents); the quoting assistant is not published for now (todo 538), so use agent billing. Not part of prepare_agents; run only on demand or in CI after activation.
     class_path: tasks.rlm_test_agents.TestAgents
     options:
       agent: quoting-assistant
 
   test_quoting_assistant:
     group: Revenue Lifecycle Management
-    description: Convenience alias for `test_agents -o agent quoting-assistant`. Runs the Quoting Assistant (RLM_Quoting_Assistant) Agentforce CLI Testing Center specs on demand against a published and activated agent.
+    description: Convenience alias for `test_agents -o agent quoting-assistant`. Runs the Quoting Assistant (RLM_Quoting_Assistant) Agentforce CLI Testing Center specs on demand against a published and activated agent. Cannot run for now, because fresh builds do not publish RLM_Quoting_Assistant (todo 538).
     class_path: tasks.rlm_test_agents.TestAgents
     options:
       agent: quoting-assistant
@@ -1907,12 +1908,6 @@ tasks:
       suite: robot/rlm-base/tests/setup/enable_analytics.robot
       outputdir: robot/rlm-base/results
 
-  deploy_post_payments:
-    description: Deploy Payments Metadata
-    class_path: cumulusci.tasks.salesforce.Deploy
-    options:
-      path: unpackaged/post_payments
-
   patch_payments_site_for_deploy:
     group: Revenue Lifecycle Management
     description: >
@@ -2133,6 +2128,20 @@ tasks:
       url_path_prefix: "billing"
       skip_existing: true
 
+  create_billing_portal_sample_user:
+    group: Revenue Lifecycle Management
+    description: >
+      Create one sample Self-Service Billing Portal user: a Customer Community Plus user (alias
+      billport) for the bill-to contact of Sample Standalone Policyholder's default billing account,
+      which seed_billing_arrangement_sample creates. Stops without changing anything when the bill-to
+      contact is not on that account or another user owns it; otherwise gives the running user (the owner) the CEO role when it has none (a
+      Customer Community Plus user needs the owner to have one). Idempotent: skips when the contact
+      already has a user. prepare_billing_portal then assigns the BillingAdvancedExpCloudUserPsl license and the
+      BillingExperienceCloudUser permission set to it.
+    class_path: cumulusci.tasks.apex.anon.AnonymousApexTask
+    options:
+      path: scripts/apex/createBillingPortalSampleUser.apex
+
   deploy_post_billing_portal:
     group: Revenue Lifecycle Management
     description: Deploy Billing Portal site metadata (experiences, themes, etc.) from unpackaged/post_billing_portal. Run when billing_portal_deploy is true after create_billing_portal.
@@ -2242,8 +2251,9 @@ tasks:
   insert_clm_data_prod:
     group: Revenue Lifecycle Management
     description: >
-      Insert CLM Data to Production. Does not load the DocumentClauseSet rows: a prod load also needs
-      insert_clm_clause_sets run separately.
+      Insert CLM Data to Production. Loads the qb-clm plan only, not the DocumentClauseSet rows
+      (their Category is a per-org picklist, see insert_clm_clause_sets). For a complete prod load run
+      the load_clm_data_prod flow, which adds insert_clm_clause_sets.
     class_path: tasks.rlm_sfdmu.LoadSFDMUData
     options:
       pathtoexportjson: *quantumbit_clm_dataset
@@ -2542,6 +2552,19 @@ tasks:
     class_path: tasks.rlm_enable_timeline.EnableTimeline
     options:
       suite: robot/rlm-base/tests/setup/enable_timeline.robot
+      outputdir: robot/rlm-base/results
+
+  enable_clm_context_service:
+    group: Revenue Lifecycle Management
+    description: >
+      Turn on Context Service for Salesforce Contracts at Setup → Contract Lifecycle Management →
+      General Settings (Robot/Selenium; no Metadata API field). Needs Salesforce Contracts and
+      Context Definitions on (unpackaged/pre). Required before extend_context_contracts, whose base
+      ContractsContextDefinition__stdctx is hidden while it is off. Once on, contracts created from
+      opportunities, quotes and orders use Context Service instead of field mapping.
+    class_path: tasks.rlm_enable_clm_context_service.EnableClmContextService
+    options:
+      suite: robot/rlm-base/tests/setup/enable_clm_context_service.robot
       outputdir: robot/rlm-base/results
 
   enable_constraints_settings:
@@ -3352,19 +3375,44 @@ tasks:
 
   rebuild_search_index:
     group: Revenue Lifecycle Management
-    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Warns and continues on API failure unless raise_on_failure is set.
+    description: Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
     class_path: tasks.rlm_rebuild_search_index.RebuildSearchIndex
 
   check_search_index_readiness:
     group: Revenue Lifecycle Management
     description: >
       Report whether the Product Catalog (PCM) search index was built in this org and
-      completed. Reads the active snapshot's build logs from the Connect API: Ready only
+      completed. Reads the index build logs from the Connect API: Ready only
       when a build completed after Organization.CreatedDate, so a spun org showing the
       template's build reads "Not built in this org". Judged by the logs, not the
       index's lastBuildStatus, which can still say IN_PROGRESS after a build completed.
       Changes nothing. Pass -o strict true to fail unless Ready.
     class_path: tasks.rlm_rebuild_search_index.CheckSearchIndexReadiness
+
+  wait_for_org_readiness:
+    group: Revenue Lifecycle Management
+    description: >
+      Wait until the decision table refreshes and the Product Catalog search index build
+      that prepare_rlm_org queued have finished, polling every poll_seconds (default 30).
+      Until both finish the catalog cannot be browsed and Place Sales Transaction refuses
+      products with "Could not find product with ID". Waits on exactly the tables
+      refresh_all_decision_tables refreshes for the current flags (read from the flow and
+      its when: conditions); a table missing from the org or not Active is logged and
+      skipped, as the refresh skips it, and if none is left the task fails. Done when, in
+      the same check, every one of those tables is built in this org with no refresh
+      running and none Stale or Failed, and the search index has no build in flight and
+      its newest build finished in this org completed and is on the active snapshot (one
+      completed on a snapshot not active yet is waited on). Only builds finished after
+      rebuild_search_index's last request count (it saves the time in the CCI org config),
+      so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a
+      failed index build, after two minutes if no index build is running or finished,
+      after five minutes if tables are still pending with no refresh running and nothing
+      changing, and after timeout_seconds (default 1200) naming what is still pending. A
+      refresh status it does not recognise counts as running. Retries connection errors
+      and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso
+      is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys
+      only under those flags.
+    class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
 
   fix_scratch_org_identity:
     group: Revenue Lifecycle Management
@@ -3819,6 +3867,13 @@ flows:
         flow: prepare_mcp
       37:
         flow: stamp_git_commit
+      38:
+        # Last, so steps 33 and 34's async decision table refreshes and index build have
+        # the longest head start: a build that reports success can be transacted against.
+        # Gated like deploy_post_utils (prepare_quantumbit, prepare_tso): the wait reads
+        # RLM_DecisionTableManagerController, which that bundle deploys.
+        task: wait_for_org_readiness
+        when: project_config.project__custom__quantumbit or project_config.project__custom__tso
 
   prepare_core:
     group: Revenue Lifecycle Management
@@ -3932,10 +3987,15 @@ flows:
     group: Revenue Lifecycle Management
     steps:
       1:
+        # Before the creates: ContractsContextDefinition__stdctx, the base extend_context_contracts
+        # extends, is hidden until this UI-only setting is on (todo 536).
+        task: enable_clm_context_service
+        when: project_config.project__custom__clm
+      2:
         # The extend_context_* creates at the same time; their when: gates are in the task's steps.
         task: extend_context_definitions_concurrent
-      2:
-        # After step 1: it adds to RLM_SalesTransactionContext.
+      3:
+        # After step 2: it adds to RLM_SalesTransactionContext.
         task: apply_context_contract_pricing
 
   prepare_expression_sets:
@@ -4228,6 +4288,19 @@ flows:
         task: insert_clm_clause_sets
         when: project_config.project__custom__clm and project_config.project__custom__clm_data
 
+  load_clm_data_prod:
+    group: Revenue Lifecycle Management
+    description: >
+      Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan, then the
+      DocumentClauseSet rows. Not part of any build flow, and unlike prepare_clm it ignores the clm
+      and clm_data flags. insert_clm_clause_sets uses the REST API and resolves categories per org,
+      so it needs no prod variant.
+    steps:
+      1:
+        task: insert_clm_data_prod
+      2:
+        task: insert_clm_clause_sets
+
   prepare_docgen:
     group: Revenue Lifecycle Management
     steps:
@@ -4330,8 +4403,8 @@ flows:
       15:
         task: apply_context_billing_order
         when: project_config.project__custom__billing and project_config.project__custom__billing_ui
-      16:
-        flow: prepare_billing_portal
+      # There is no step 16: prepare_billing_portal moved to step 20, after the sample accounts
+      # (step 19) its sample portal user needs (todo 256). Steps 17-19 keep the numbers docs cite.
       17:
         # After every billing setting is deployed (step 1 turns on dispute management), so the
         # RLM_RCB aggregate includes the fields those settings add (todo 292).
@@ -4346,6 +4419,8 @@ flows:
         # qb-tax and qb-billing records and the QB-API-FLEX product; creates no invoice.
         task: seed_billing_arrangement_sample
         when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
+      20:
+        flow: prepare_billing_portal
 
   prepare_prm:
     group: Revenue Lifecycle Management
@@ -4451,7 +4526,11 @@ flows:
       Every step is gated on both billing and billing_portal, so with billing false this
       flow is a no-op. When billing and billing_portal are both true, creates the community;
       when billing_portal_deploy is also true, patches the network email placeholder, deploys
-      unpackaged/post_billing_portal, and reverts the placeholder before publishing.
+      unpackaged/post_billing_portal, and reverts the placeholder before publishing. When
+      billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax,
+      sample_data, not refresh), it then
+      creates a sample portal user and assigns it the Billing Experience Cloud User license
+      and permission set.
     steps:
       1:
         task: create_billing_portal
@@ -4477,6 +4556,28 @@ flows:
         when: project_config.project__custom__billing and project_config.project__custom__billing_portal
         options:
           name: "Billing Portal"
+      6:
+        # Sample portal user on the account seed_billing_arrangement_sample creates, so the
+        # gate matches that seed's. It also needs billing_portal_deploy: the bundle makes the
+        # Customer Community Plus User profile a site member and allows standard external
+        # profiles for user creation (todo 256).
+        task: create_billing_portal_sample_user
+        when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
+      7:
+        # The license comes before the permission set it licenses.
+        task: assign_permission_set_licenses
+        when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
+        options:
+          api_names:
+            - BillingAdvancedExpCloudUserPsl
+          user_alias: billport
+      8:
+        task: assign_permission_sets
+        when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
+        options:
+          api_names:
+            - BillingExperienceCloudUser
+          user_alias: billport
 
   prepare_tax:
     group: Revenue Lifecycle Management

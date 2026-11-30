@@ -102,15 +102,23 @@ and rejects the entire place call. The harness pins this at the config layer:
      comes from the PBE"). EndDate is auto-derived as
      `ServiceDate + SubscriptionTerm − 1 day` (inclusive convention,
      parallel to the quote path).
+  2a. **`OrderItem.BillingFrequency` does NOT exist** — the field is
+     **`BillingFrequency2`** (`QuoteLineItem` has `BillingFrequency`). The
+     harness writes `BillingFrequency2` on order lines. `PeriodBoundary` exists
+     on both objects [Repo: scripts/erd/schema_diff/264-schema.json]. A Place
+     that sets `BillingFrequency` on an OrderItem is refused (`INVALID_FIELD`)
+     and fails the whole Place [Measured: 2026-11-30, 264, fresh default scratch build].
   3. **`OrderItem.Discount` (percent input) round-trips on readback.**
      This DIVERGES from `QuoteLineItem.Discount`, which reads back `0` even
      when applied. Verified live: `Discount = 25` on qty 2 produced
      `NetUnitPrice = 337.50`, `NetTotalPrice = 675`, and `Discount = 25`
      persisted on the OrderItem row.
-  4. **`OrderAction(Type=Add)` and `OrderItem.OrderActionId` are REQUIRED.**
-     Placing OrderItems without an OrderAction wire leaves the order in a
-     state that the assetization pipeline cannot consume. The graph must
-     include the OrderAction record and reference its id from each OrderItem.
+  4. **`OrderAction(Type=Add)` is REQUIRED; each `OrderItem.OrderActionId` is optional.**
+     With an OrderAction in the graph, OrderItems that omit `OrderActionId`
+     are linked to it automatically. With no OrderAction, the lines get none
+     and the RLM AppUsageAssignment is refused ("OrderActionId is required for
+     this Order") [Measured: 2026-11-30, 264, fresh default scratch build]. The harness still sets
+     it on each line [Repo: scripts/txn_data_harness/lifecycle.py].
   5. **PST commits the Order header even when `isSuccess:false`** for
      pricing-engine failures (e.g. `END_DATE_MISSING`) — same orphan rule as
      the quote path. Parse-time failures (e.g. `INVALID_FIELD` for unknown
@@ -197,6 +205,17 @@ The PATCH body, response (204 No Content), and fields are identical.
   and `Order.Billing*` address fields are not activation / invoice-post
   preconditions on this R262 org; the direct-order path therefore mirrors the
   same shipping-only address write unless a future org/release proves otherwise.
+  On 264 this harness path (which writes shipping only) still reached a Posted invoice
+  [Measured: 2026-11-25, 264, scratch org, Line Level]. A manually built direct-Place
+  order with no address fields, on an account with no addresses or contacts, was refused
+  ("Enter the billing address, shipping address, and bill to contact associated with the
+  account"); on an account with addresses and a contact the same Place activated with
+  shipping only,
+  shipping plus `BillToContactId`, or shipping plus billing. Those orders had no
+  `AppUsageAssignment` and activated as plain orders, so this does not test the RLM
+  activation gate or billing schedules
+  [Measured: 2026-11-30, 264, fresh default scratch build]. The harness's guard already
+  refuses an account with no shipping address.
 - **Effect:** identical to the quote-path activation — fires
   `AssetizationAsyncJob` (`AsyncOperationTracker.ReferenceEntityId =
   <orderId>` reaches `Status=Completed`), creates one `BillingSchedule`

@@ -720,6 +720,21 @@ CHECKS = [
         deps=["cumulusci"], gating=True,
     ),
     dict(
+        name="wait_for_org_readiness_suite",
+        cmd=["python", "tests/test_wait_for_org_readiness.py"],
+        # Kept out of stdlib_offline_suites (deps=[]) on purpose: refreshed_tables() imports
+        # jinja2.sandbox to evaluate the refresh flow's when: conditions, and one test reads the
+        # real flow through CumulusCI's project config (skipped without it). CumulusCI brings
+        # Jinja2. requests is declared defensively: the task imports it lazily in its REST path,
+        # and the suite stubs it today, so a future test that reaches the real import needs it.
+        # Declared here, not inherited from whichever other check a selection happens to
+        # include. cumulusci.yml: the refresh flow and its when: gates are what the suite reads.
+        triggers=["tasks/rlm_wait_for_org_readiness.py", "tests/test_wait_for_org_readiness.py",
+                  "tasks/rlm_rebuild_search_index.py", "tasks/soql_utils.py",
+                  "tasks/rlm_refresh_decision_table.py", "cumulusci.yml"],
+        deps=["cumulusci", "requests"], gating=True,
+    ),
+    dict(
         name="extend_stdctx_recovery",
         cmd=["python", "tests/test_extend_stdctx.py"],
         # Kept out of stdlib_offline_suites (deps=[]) on purpose: tasks/rlm_extend_stdctx.py imports
@@ -820,6 +835,9 @@ CHECKS = [
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
                   # CONTRIBUTING.md's, so an edit to that recipe must run it.
                   "CONTRIBUTING.md",
+                  # tests/test_run_as_probe.py checks the probe pins its class to this file's
+                  # sourceApiVersion.
+                  "sfdx-project.json",
                   # Loaded by path (spec loader) from tests/test_robot_salesforce_api_auth.py,
                   # so the import-coverage rule cannot see it; named here so an edit to the
                   # library runs its auth suite. tests/test_validate_setup_chrome.py loads the
@@ -867,6 +885,8 @@ CHECKS = [
                   # against scripts/ux/_flags.to_bool.
                   "scripts/ux/_flags.py", "tasks/rlm_currency.py", "tasks/rlm_test_agents.py",
                   "tasks/rlm_validate_setup.py",
+                  # todo 501: the Robot wrappers' option reads.
+                  "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
                   # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
                   # directory, which the suite checks exists.
                   "force-app/main/default/expressionSetDefinition/",
@@ -1213,6 +1233,7 @@ STDLIB_SUITES = [
     "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",
     "tests/test_robot_salesforce_api_auth.py",
+    "tests/test_run_as_probe.py",
     "tests/test_script_soql_literal.py",
     "tests/test_search_index_readiness.py",
     "tests/test_sfdmu_id_lookups.py",

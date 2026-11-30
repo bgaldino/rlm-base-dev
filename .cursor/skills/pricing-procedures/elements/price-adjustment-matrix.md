@@ -163,7 +163,7 @@ the List Price element, not a zero-adjustment matrix [inferred]: see the cost-bo
 read by a matrix step carries the matrix type and a price-valued table carries the list price type
 [Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json] [inferred].
 
-The matrix route to a term discount applied nothing when built live: see the Open note in
+The matrix route to a term discount applied nothing over a CSV table whose rows the repo toolkit loaded before it scoped the upload to a version, and worked over an SObject-sourced table [Measured: 2026-11-29, 264, fresh scratch, one org]; a zone-uplift matrix over a CSV table built and filled in Setup also priced (term bands were not tried over it) [Measured: 2026-11-29, 264, fresh scratch, a second org]. Those toolkit rows belonged to no file-import version; the uploader now loads into the version, and its rows answer the lookup API (a matrix over them was not re-run) [Measured: 264 scratch org, 2026-11-30]. See
 [commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).
 Plan-cache and refresh steps after changing the procedure:
 [`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
@@ -171,7 +171,7 @@ Plan-cache and refresh steps after changing the procedure:
 ## Troubleshooting
 | Symptom | Cause | Fix |
 |---|---|---|
-| Nothing applied | Table not mapped in recipe, inactive, or stale | Map/activate/refresh |
+| Nothing applied | Table not mapped in recipe, inactive, or stale; or CSV rows posted without a file-import version (`/data` lists them, `/data?versionNumber=N` does not; the lookup answers No Match) ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md#csv-based-tables--the-data-layer)) | Map/activate/refresh; reload the rows into the version with `upload_decision_table_data.py` (it sends `versionNumber`) or Setup's Upload CSV and Add Data, then activate or refresh that version |
 | `DUPLICATE_VALUE_FOUND_IN_LOOKUP` | Multiple matches, no resolution | Tighten keys or enable resolution |
 | `RESOLUTION_STRATEGY_NOT_VALID` | Resolution on, strategy blank, several rows | Set strategy constant |
 | `RESOLUTION_STRATEGY_NOT_ACTIVE` | Strategy missing, inactive, or not a Price Adjustment Matrix strategy | Activate or fix the record [Core] |

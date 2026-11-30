@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-28",
+    "verifiedOn": "2026-11-29",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -32,7 +32,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the product ramp segment was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -96,7 +96,8 @@
           "type": "reference",
           "description": "The ID of the attribute picklist with the valid values for this attribute.",
           "refersTo": "AttributePicklist",
-          "relationshipName": "Picklist"
+          "relationshipName": "Picklist",
+          "relationshipType": "Lookup"
         },
         "Label": {
           "description": "",
@@ -153,7 +154,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The date the attribute category was last viewed.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -454,7 +455,8 @@
           "type": "reference",
           "description": "The ID of the attribute category assigned to the parent object.",
           "refersTo": "AttributeCategory",
-          "relationshipName": "AttributeCategory"
+          "relationshipName": "AttributeCategory",
+          "relationshipType": "Lookup"
         },
         "AttributeDefinitionId": {
           "type": "reference",
@@ -741,7 +743,8 @@
           "type": "reference",
           "description": "The ID of the product component group.",
           "refersTo": "ProductComponentGroup",
-          "relationshipName": "ProductComponentGroup"
+          "relationshipName": "ProductComponentGroup",
+          "relationshipType": "Lookup"
         },
         "ProductRelationshipTypeId": {
           "type": "reference",
@@ -1005,7 +1008,8 @@
           "description": "",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "ParentProduct"
+          "relationshipName": "ParentProduct",
+          "relationshipType": "Lookup"
         },
         "ProductId": {
           "description": "",
@@ -1021,7 +1025,8 @@
           "description": "",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "RootProduct"
+          "relationshipName": "RootProduct",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "description": "Name",
@@ -1058,7 +1063,8 @@
           "description": "",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "ParentProduct"
+          "relationshipName": "ParentProduct",
+          "relationshipType": "Lookup"
         },
         "ProductId": {
           "description": "",
@@ -1070,7 +1076,8 @@
           "description": "",
           "type": "reference",
           "refersTo": "Product2",
-          "relationshipName": "RootProduct"
+          "relationshipName": "RootProduct",
+          "relationshipType": "Lookup"
         },
         "Name": {
           "description": "Name",

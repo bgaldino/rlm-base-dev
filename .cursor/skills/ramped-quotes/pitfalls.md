@@ -16,7 +16,7 @@
   not blank lines already on the quote (one 264 org, 2026-11-06, test model, standalone Term Annual
   products; order and amend of the blank lines not measured). See
   [constraint-models → Ramp groups and segments](../constraint-models/SKILL.md#ramp-groups-and-segments).
-  The bundles tested in ramped segments, added in the quote UI or cloned, kept ramp ids on every line; see
+  Some bundles tested in ramped segments, added in the quote UI or cloned, kept ramp ids on every line; others added in the quote UI did not ([ui-group-ramp.md](ui-group-ramp.md#steps) step 4); see
   [Cloning a segment that holds a bundle](bundle-children-lifecycle.md#cloning-a-segment-that-holds-a-bundle).
 - **DO NOT** allow only one instance per type on a virtual transaction (`Quote`) container in a group ramp.
   The container sees every segment's lines at once: the configurator is handed every line of the quote in one
@@ -41,9 +41,10 @@
 - **DO NOT** treat a null `RampIdentifier` on read-back as a graph mistake — it
   usually means the org's **context definitions are stale**; a Context Definition
   sync fixes it (see `.cursor/skills/context-service/SKILL.md`). Other known causes: a line a
-  group-level CML `require` added (DO NOT above), and a one-time or evergreen bundle child added with
-  `AddProducts` into ramped segments (Quick Rule 9), and a standalone Evergreen line
-  ([ui-group-ramp.md](ui-group-ramp.md)).
+  group-level CML `require` added (DO NOT above), a one-time or evergreen bundle child added with
+  `AddProducts` into ramped segments (Quick Rule 9), a standalone Evergreen line
+  ([ui-group-ramp.md](ui-group-ramp.md)), and a quote UI-built bundle of an unstamped shape
+  ([ui-group-ramp.md step 4](ui-group-ramp.md#steps)).
 
 ## System reprice of a cloned segment
 

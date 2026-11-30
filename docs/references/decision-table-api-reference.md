@@ -196,9 +196,15 @@ can be queried through normal REST.
 2. Submit its `068...` id:
 
 ```text
-POST connect/business-rules/decision-table/{id}/file
+POST connect/business-rules/decision-table/{id}/file?versionNumber={n}
 {"fileId":"068..."}
 ```
+
+`versionNumber` is a query parameter (a body key is rejected with
+`JSON_PARSER_ERROR`). Without it the POST succeeds and the unscoped `/data` GET
+lists the rows, but they belong to no version and the lookup answers No Match
+(measured on a 264 scratch org, 2026-11-30). Setup's Upload CSV → Add Data sends
+the version too. The toolkit uses the table's only version, or `--version-number`.
 
 The operation is asynchronous. The toolkit waits for the submitted import's
 `uploadStatus` and succeeds only on `Completed`. It returns
@@ -221,8 +227,8 @@ platform:
 
 Rows that fail coercion can be omitted while the import ends as
 `CompletedWithErrors`. Salesforce does not return per-row rejection details;
-inspect the rows that landed, correct the input, and retry against a fresh table
-when replacement semantics are required.
+inspect the rows that landed in the version (`?versionNumber=N`), correct the input,
+and retry against a fresh table when replacement semantics are required.
 
 ### Read
 
@@ -230,7 +236,11 @@ when replacement semantics are required.
 GET connect/business-rules/decision-table/{id}/data
 GET connect/business-rules/decision-table/{id}/data?filter=Field:Value
 GET connect/business-rules/decision-table/{id}/data?limit=N
+GET connect/business-rules/decision-table/{id}/data?versionNumber=N
 ```
+
+Without `versionNumber` the read also lists rows that belong to no file-import
+version, which the lookup never sees; scope it to the version to check a load.
 
 `filter` is exact and case-sensitive. An unknown field returns no rows rather
 than a validation error. The toolkit omits `limit` when a filter is supplied

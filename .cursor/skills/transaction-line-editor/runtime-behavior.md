@@ -54,8 +54,8 @@ Measured traps:
   **Measured in the STLE: bundle children can be selected and bulk edited.** Each child row has its
   own checkbox; with four children of one bundle ticked (root unticked), an Adjustment Type edit on one
   of them went to all four, with no "apply to selected" prompt, and Save stored it on each child (repo
-  quote page, Instant Pricing on; off wasn't measured) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. Move Selected Items on child lines, and the
-  legacy TLE, weren't measured. For automation: a pointer click on the checkbox ticked it; a click on
+  quote page, Instant Pricing on; off wasn't measured) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. Move Selected Items on child lines refuses them, and moves a bundle from its root, in the STLE and the
+  legacy TLE alike (see the parent's Open items) [Measured: 2026-11-29, 264, fresh scratch]. For automation: a pointer click on the checkbox ticked it; a click on
   the element reference didn't.
   **Bulk Delete** can't be used on a quote or order with a group ramp schedule
   [Help: ind.qocal_ramp_deal_for_groups_manage].
@@ -69,14 +69,18 @@ Measured traps:
   on the line record, then enter the new type in the editor.
 - Hover **Net Unit Price** for the price waterfall (bundle, tier, attribute, derived and contract
   adjustments); hover **Total Price** for bundle parent price, sum of lines and bundle subtotal.
-- **Freeze up to this Column** pins columns; the filter row searches columns. Column filtering covers
+- **Freeze up to this Column** pins columns; the filter row searches columns. Help says column filtering covers
   parent lines only: with bundles on the quote, "the editor excludes child items from the filter
   results" [Help: ind.qocal_view_and_edit_quotes]; the order article says the same
-  [Help: ind.qocal_view_and_edit_orders].
+  [Help: ind.qocal_view_and_edit_orders]. Measured: a column search (Expand Search, Equals) on a bundle child's
+  product name returned the whole bundle in its group, root and every child; on a top-level line's name, only that
+  line [Measured: 2026-11-29, 264, fresh scratch]. STLE Advanced Filters on a child-only value did the same
+  [Measured: 2026-11-29, 264, fresh scratch].
 - **STLE filters:** predefined All Lines, Errored Lines, Ramped Lines, Unconfigured Lines; advanced
   filters take up to 5 conditions with AND/OR, scoped to all or selected groups. The most recently
   applied of a column filter and a predefined or advanced filter wins
-  [Help: ind.qocal_filter_line_items_with_standard_and_advanced_filters].
+  [Help: ind.qocal_filter_line_items_with_standard_and_advanced_filters]. Choosing Errored Lines with unsaved
+  edits first asked to discard them [Measured: 2026-11-29, 264, fresh scratch]; the other predefined filters were not tried.
 - **Variation products:** quick add lists variations, not their parents. Row action **Change** replaces
   the line with a new one and drops its discounts and adjustments [Help: ind.qocal_product_variation_use_in_transaction_management].
 
@@ -91,7 +95,10 @@ Measured traps:
 - Up to five levels of nested groups and lines in one table, with subtotals per level.
 - **Group By** on a groupable column groups automatically (Help's example is Location), in the
   **TLE only**; not in the STLE, and not on formula fields. Help doesn't list which columns are
-  groupable or say how Group By places bundle child lines.
+  groupable or say how Group By places bundle child lines. Measured in the legacy TLE: it is in a column's header
+  menu (of the default columns, only Billing Frequency offered it); on an ungrouped quote it made a group per value
+  ("Billing Frequency: <value>"), saved as group records, with the bundle's children kept under their root in the
+  root's group; on an already grouped quote it changed nothing visible [Measured: 2026-11-29, 264, fresh scratch].
 - Sort Order on the Quote Line Groups related list sets group order; blank ones go last, by creation date.
 - **Ungroup** returns to a flat list. Groups carry over from quote to order.
 - Lines created through the Place Sales Transaction API should carry a group ID when the STLE will be
@@ -104,14 +111,17 @@ Measured traps:
 A rep may want one discount on every line of one product line, for example all the components of
 one family inside a suite bundle. None of the line editor articles cited here describes a feature
 for this. Help rules out the column filter route; selecting the lines by hand is measured to work in the
-STLE, and the others are unconfirmed:
+STLE, the filter routes were measured to return a child's whole bundle, and neither the filter nor the group route is
+expected to single out one product line [inferred]:
 
-- **Column filter, then bulk edit:** the column filter returns parent lines only and leaves bundle
-  children out [Help: ind.qocal_view_and_edit_quotes], so it can't narrow the grid to one product
-  line inside a bundle.
+- **Column filter, then bulk edit:** Help says the column filter leaves bundle children out
+  [Help: ind.qocal_view_and_edit_quotes]; measured, a child-name search returns the whole bundle in its group, so
+  it still can't narrow the grid to one product line inside a bundle [Measured: 2026-11-29, 264, fresh scratch].
 - **STLE advanced filter, then bulk edit:** advanced filters take up to 5 conditions on line fields or
   fields one relationship away [Help: ind.qocal_filter_line_items_with_standard_and_advanced_filters];
-  that article doesn't say whether bundle child lines are included.
+  that article doesn't say whether bundle child lines are included. Measured, a child-only value returns the whole
+  bundle in its group, as the column search does [Measured: 2026-11-29, 264, fresh scratch]; filtering on a
+  product-line field was not tried, so that it can't narrow the grid to one product line is [inferred].
 - **Group By that column, then discount the group:** automatic grouping is TLE only
   [Help: ind.qocal_view_and_edit_quotes], and the STLE is the editor Help recommends
   [Help: ind.qocal_customize_transaction_line_editor]. A group row takes an Adjustment Type field
@@ -123,6 +133,10 @@ STLE, and the others are unconfirmed:
   ind.qocal_ramp_deals_for_groups_transition, ind.qocal_ramp_schedule_with_trial_and_proration_segments],
   and the STLE overview lists updating discounts among its bulk actions on lines or groups
   [Help: ind.qocal_customize_transaction_line_editor].
+  Measured: the TLE's Group By on Billing Frequency (the only default column that offered it) kept a bundle's children
+  under their root, and an STLE group Discount edit went to every line of the group, root and children alike (parent's
+  Open items, items 5 and 6) [Measured: 2026-11-29, 264, fresh scratch]. Grouping by a product-line column was not
+  tried, so that this route can't single out one product line inside a bundle is [inferred].
   On the pricing side, the Propagation element applies discounts from groups to line items
   [Help: ind.pricing_essentials]; this repo ships it off (`IsPropagationEnabled` false) in the
   procedures that carry it [Repo: .cursor/skills/pricing-procedures/elements/price-propagation.md].
@@ -133,9 +147,10 @@ STLE, and the others are unconfirmed:
   Place API [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. With many children the rep ticks
   each one by hand.
 
-Whether Move Selected Items, Group By or the STLE filters reach bundle child lines, whether a
-group-row discount reaches bundle child lines in that group, and whether a bundle's children can sit
-in a different group from their root are open (see the parent's Open list). So the measured route is
+Move Selected Items refuses selected bundle children (an error toast; select the root and the bundle moves whole), the STLE column search and
+Advanced Filters return a child's whole bundle, Group By on Billing Frequency kept children with their root, and a group discount reached every line of
+the group (at creation through the Place API, or by an STLE edit under the conditions in the parent's Open item 6). No measured UI route put a bundle's
+children in a different group from their root. So the measured route is
 select-by-hand; don't promise a filter- or group-based one-step discount in a demo until one is
 measured. Whether a hand-applied discount survives a clone and reprice wasn't measured.
 A discount that must apply on every quote, not by a rep's hand, is a pricing question; see
@@ -155,7 +170,7 @@ Use Reprice All when pricing was skipped at commit, validation errors stopped a 
 adjustments need a refresh, or usage resource grants on a quote line were deleted (it rebuilds them)
 [Help: ind.qocal_reprice_all_quotes_and_orders]. The same article also lists bundle configurations
 needing a refresh, though it says Reprice All skips configuration; for configuration use Refresh
-Prices (and see the parent's Open list). Any update to an order or its products outside the
+Prices (Help's action name, measured only as the banner's Refresh link; see the parent's Open items, item 2). Any update to an order or its products outside the
 line editor, including Description, sets the validation result to Transaction Incomplete, and the order
 must be repriced before activation; the same applies to quote lines
 [Help: ind.qocal_limitations_for_using_quote_and_order_capture].
@@ -163,14 +178,13 @@ must be repriced before activation; the same applies to quote lines
 Measured: **Reprice All on a quote whose lines are already priced changed nothing** and showed "The prices
 were refreshed and the configuration was validated." [Measured: 2026-11, 264, demo org]. The message's
 mention of configuration is unexplained: Reprice All sends Force pricing with configuration skipped (traced
-request shape) [Platform behaviour, traced], but where the toast text comes from was not traced, so whether
-configuration is validated beyond that request shape is not established.
+request shape) [Platform behaviour, traced], and a bundle saved in violation of a constraint rule got no line message and no error log from Reprice All, while the banner's Refresh link on an identical quote did run the rules [Measured: 2026-11-29, 264, fresh scratch]. In that case Reprice All did not validate configuration despite the toast (one rules-off bundle, one constraint rule), nor did it on the same kind of bundle on a fresh quote with no outside edit [Measured: 2026-11-29, 264, fresh scratch]; other kinds of rule are unmeasured. Use Refresh, or the configurator with Product Validation on, to validate (section 6) [inferred].
 
-Measured: **a header-only Place PATCH doesn't reprice the lines.** A Place PATCH that changed only a quote
+Measured: **a header-only Place PATCH under System pricing doesn't reprice the lines.** A Place PATCH that changed only a quote
 header field, one the pricing procedure reads through the sales transaction context, saved the field
 and left every line's price as it was; a header-only PATCH with no field change didn't reprice either
 (each line's `PriceWaterfallIdentifier` stayed the same). **Reprice All** applied the new header value to the lines
-[Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. The rule behind it: under System
+[Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]. A header-only Place PATCH with `pricingPref` `Force` did reprice: the child line's price picked up the new header value (26,250 against 25,000) [Measured: 2026-11-29, 264, fresh scratch]. The rule behind the System case: under System
 pricing a graph-style Place request is priced only when it includes at least one quote or order
 line record, or line attribute record (a create, update or unchanged-value PATCH counts; a
 request that only deletes lines is priced only if the transaction still has lines). A
@@ -275,6 +289,11 @@ Measured:
   configuration than the one saved.** Lines placed with rules on opened correctly
   [Measured: 2026-11, 264, demo org]. Place demo lines with rules on, or check each one in the configurator
   before the demo. Rule behaviour itself is in [`constraint-models`](../constraint-models/SKILL.md).
+- **The configurator, with Product Validation on, flagged a saved bundle on open.** A bundle placed with rules off in violation of a constraint
+  rule opened in Configure with "Errors (1)", the rule's message and Save & Exit disabled; Reprice All on the same
+  kind of quote ran no rules. Cancel left the quote unchanged and wrote no error log [Measured: 2026-11-29, 264,
+  fresh scratch]. Help says that with the toggle on the rules run on every change in the product selection, and that Validate runs them
+  manually [Help: ind.product_configurator_product_validation_enable].
 
 ## 7. Amendment, renewal and cancellation lines
 
@@ -306,7 +325,7 @@ Amendment-line behaviour [Measured: 2026-11-05, 264, demo org]:
   edit on a configured product; where it resets, change the quantity in the configurator, or demo a product without
   attributes.
 
-Renewal and cancellation line display in the STLE was not measured; see the parent's Open list.
+Renewal and cancellation lines in the STLE [Measured: 2026-11-29, 264, fresh scratch]: each showed one line and no detail rows. The renewal line showed quantity 1, the renewal term's dates and the list price, with Sales Price and Net Unit Price blank (the parent line's unit prices are null; the price is on `QuoteLineDetail`). The cancellation line showed quantity -1, the cancellation date to the asset end, the list price and blank unit prices, with the prorated credit as a negative Net Total and Total. Read unit prices from `QuoteLineDetail` [inferred]. Full text: the parent's Open items, item 3.
 
 ## 8. Demo checklist
 
@@ -322,7 +341,7 @@ Renewal and cancellation line display in the STLE was not measured; see the pare
    2026-11-05 build; a 2026-11-26 build kept them, see the amendment-line bullets above); explain blank parent prices as
    detail-row pricing if they appear.
 7. Don't count on Reprice All producing a visible change: on an already-priced quote with nothing
-   changed since, a measured run showed none. After changing a header field that pricing reads, do click it:
-   a header-only Place PATCH left the lines' prices alone (section 4). After changing prices or the
+   changed since, a measured run showed none, and a click sent while the grid still reads "Quote Line Items (0)" (loading) does nothing: wait for the line count first [Measured: 2026-11-29, 264, fresh scratch]. After changing a header field that pricing reads, do click it:
+   a header-only Place PATCH under System pricing left the lines' prices alone, while a Force PATCH repriced them (section 4). After changing prices or the
    catalog, refresh the decision tables first [Help: ind.qocal_limitations_for_using_quote_and_order_capture]; Reprice All alone
    may not show the new price.

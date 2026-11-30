@@ -1991,7 +1991,7 @@ private with sharing class RLM_DecisionTableManagerControllerTest {
             SELECT DeveloperName, RefreshStatus, LastSyncDate, LastIncrementalSyncDate
             FROM DecisionTable
             WHERE Status = 'Active' AND LastSyncDate != null
-                AND RefreshStatus NOT IN ('Initiated', 'InProgress')
+                AND RefreshStatus NOT IN ('Initiated', 'In Progress')
             ORDER BY DeveloperName
             LIMIT 1
         ];

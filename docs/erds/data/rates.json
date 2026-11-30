@@ -2,7 +2,7 @@
   "provenance": {
     "release": "264",
     "apiVersion": "68.0",
-    "verifiedOn": "2026-11-28",
+    "verifiedOn": "2026-11-29",
     "method": "describe extraction from fresh ent-shape orgs; custom fields excluded",
     "coreSourceValidated": false
   },
@@ -35,7 +35,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Defaulted on create, Filter, idLookup, Sort",
@@ -82,7 +82,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "double"
+          "type": "datetime"
         },
         "LowerBound": {
           "properties": "Create, Filter, Sort, Update",
@@ -99,14 +99,16 @@
           "description": "ID of the product whose resource is being used as the associated rate card entry. This field is a relationship field.",
           "relationshipName": "Product",
           "refersTo": "Product2",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "ID of the product selling model for the associated rate card entry record. This field is a relationship field.",
           "relationshipName": "ProductSellingModel",
           "refersTo": "ProductSellingModel",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateCardEntryId": {
           "properties": "Create, Filter, Group, Sort",
@@ -126,14 +128,16 @@
           "description": "ID of the rate card of the associated rate card entry. This field is a relationship field.",
           "relationshipName": "RateCard",
           "refersTo": "RateCard",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "properties": "Filter, Group, Nillable, Sort",
           "description": "ID of the standard unit of measure record of the associated rate card entry. This field is a relationship field.",
           "relationshipName": "RateUnitOfMeasure",
           "refersTo": "UnitOfMeasure",
-          "type": "reference"
+          "type": "reference",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureName": {
           "properties": "Filter, Group, Nillable, Sort",
@@ -171,7 +175,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "The timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",
@@ -203,7 +207,8 @@
           "type": "reference",
           "refersTo": "AttributeBasedAdjRule",
           "description": "ID of the attribute based adjustment rule associated with this rate adjustment by attribute record.",
-          "relationshipName": "AttributeBasedAdjRule"
+          "relationshipName": "AttributeBasedAdjRule",
+          "relationshipType": "Lookup"
         },
         "EffectiveFrom": {
           "type": "datetime",
@@ -221,13 +226,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product whose resource is being used as the associated rate card entry.",
-          "relationshipName": "Product"
+          "relationshipName": "Product",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "type": "reference",
           "refersTo": "ProductSellingModel",
           "description": "ID of the product selling model for the associated rate card entry.",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "RateCardEntryId": {
           "type": "reference",
@@ -243,13 +250,15 @@
           "type": "reference",
           "refersTo": "RateCard",
           "description": "ID of the rate card of the associated rate card entry.",
-          "relationshipName": "RateCard"
+          "relationshipName": "RateCard",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "type": "reference",
           "refersTo": "UnitOfMeasure",
           "description": "ID of the standard unit of measure record of the associated rate card entry.",
-          "relationshipName": "RateUnitOfMeasure"
+          "relationshipName": "RateUnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureName": {
           "type": "string",
@@ -259,7 +268,8 @@
           "type": "reference",
           "refersTo": "UsageResource",
           "description": "ID of the resource selected for the associated rate card entry.",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -379,7 +389,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Autonumber, Create, Defaulted on create, Filter, idLookup, Sort, Update",
@@ -482,7 +492,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "double"
+          "type": "datetime"
         },
         "LowerBound": {
           "properties": "Create, Filter, Sort",
@@ -508,13 +518,15 @@
           "type": "reference",
           "refersTo": "UnitOfMeasureClass",
           "description": "ID of the default unit of measure classification record associated with this rate card entry.",
-          "relationshipName": "DefaultUnitOfMeasureClass"
+          "relationshipName": "DefaultUnitOfMeasureClass",
+          "relationshipType": "Lookup"
         },
         "DefaultUnitOfMeasureId": {
           "type": "reference",
           "refersTo": "UnitOfMeasure",
           "description": "ID of the default unit of measure record associated with this rate card entry.",
-          "relationshipName": "DefaultUnitOfMeasure"
+          "relationshipName": "DefaultUnitOfMeasure",
+          "relationshipType": "Lookup"
         },
         "EffectiveFrom": {
           "type": "datetime",
@@ -532,13 +544,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product associated with the resource for which the rate is specified.",
-          "relationshipName": "Product"
+          "relationshipName": "Product",
+          "relationshipType": "Lookup"
         },
         "ProductSellingModelId": {
           "type": "reference",
           "refersTo": "ProductSellingModel",
           "description": "ID of the product selling model associated with this rate card entry.",
-          "relationshipName": "ProductSellingModel"
+          "relationshipName": "ProductSellingModel",
+          "relationshipType": "Lookup"
         },
         "Rate": {
           "type": "double",
@@ -562,7 +576,8 @@
           "type": "reference",
           "refersTo": "UnitOfMeasureClass",
           "description": "ID of the unit of measure classification record associated with this rate card entry.",
-          "relationshipName": "RateUnitOfMeasureClass"
+          "relationshipName": "RateUnitOfMeasureClass",
+          "relationshipType": "Lookup"
         },
         "RateUnitOfMeasureId": {
           "type": "reference",
@@ -582,13 +597,15 @@
           "type": "reference",
           "refersTo": "Product2",
           "description": "ID of the product associated with the resource for which the rate is specified.",
-          "relationshipName": "UsageProduct"
+          "relationshipName": "UsageProduct",
+          "relationshipType": "Lookup"
         },
         "UsageResourceId": {
           "type": "reference",
           "refersTo": "UsageResource",
           "description": "ID of the resource associated with this rate card entry.",
-          "relationshipName": "UsageResource"
+          "relationshipName": "UsageResource",
+          "relationshipType": "Lookup"
         },
         "LastViewedDate": {
           "description": "Last Viewed Date",
@@ -623,7 +640,7 @@
         "LastViewedDate": {
           "properties": "Filter, Nillable, Sort",
           "description": "Timestamp for when the current user last viewed a record related to this record.",
-          "type": "string"
+          "type": "datetime"
         },
         "Name": {
           "properties": "Create, Filter, Group, idLookup, Sort, Update",

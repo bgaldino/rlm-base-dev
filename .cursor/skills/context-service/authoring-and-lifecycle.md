@@ -140,10 +140,17 @@ Standard RC contexts this repo extends (see the `extend_context_*` tasks):
 Sales Transaction, Product Discovery, Cart, Billing, Fulfillment Asset,
 Collection Plan Segment, Rate Management, Rating Discovery, Contracts, Contracts
 Extraction, Asset. **Availability varies by edition** — the foundational ones
-(Sales Transaction, Product Discovery) are always present; **Cart** and **plain
-Contracts** (non-extraction) are the ones most likely to be absent on a lean
-edition and skip. Confirm what a given org actually provisioned with
-`list_contexts.py` before assuming a base exists.
+(Sales Transaction, Product Discovery) are always present; **Cart** is the one
+most likely to be absent on a lean edition and skip. **Plain Contracts**
+(non-extraction) depends on an org setting, not the edition: its base,
+`ContractsContextDefinition__stdctx`, exists only while Setup > Contract Lifecycle
+Management > General Settings > **Context Service for Salesforce Contracts** is on,
+and that setting is off on a fresh org. With `clm` on, step 1 of
+`extend_context_definitions` (`enable_clm_context_service`, a Robot step) turns it
+on, so the Contracts extension is created and activated. Run alone on an org where
+the setting is off, `extend_context_contracts` still logs `UNKNOWN_EXCEPTION` and
+skips. Details: [salesforce-contracts → setup-and-diagnostics](../salesforce-contracts/setup-and-diagnostics.md#context-service-for-salesforce-contracts). Confirm what a
+given org actually provisioned with `list_contexts.py` before assuming a base exists.
 
 Only an absent base with `allow_skip_if_unavailable` is a skip. Once the definition
 exists, the task **fails** (it does not log and pass) when it cannot read the
@@ -164,7 +171,8 @@ applied again on every rerun, and no shipped `extend_context_*` task sets one.
 **Edition-optional vs. always-present (`allow_skip_if_unavailable`).** Most
 `extend_context_*` tasks set `allow_skip_if_unavailable: true` so they no-op
 gracefully when the standard base context is not provisioned on the target
-edition: Cart, Billing, Fulfillment Asset, Collection Plan Segment, Rate
+edition (or, for Contracts, while the CLM Context Service setting is off; see
+above): Cart, Billing, Fulfillment Asset, Collection Plan Segment, Rate
 Management, Rating Discovery, Contracts, Contracts Extraction. Three do **not**
 set the flag and will hard-fail if their base is missing:
 `extend_context_sales_transaction` and `extend_context_product_discovery` (both
@@ -433,6 +441,7 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 | `DATA_MAPPING_NOT_FOUND` on activate | No mapping is flagged `isDefault:true` on the version | PATCH the default mapping before `isActive:"true"` (see *Activation & deactivation*); with the scripts, pass `--default-mapping <name>` or set `defaultMapping` in the plan |
 | Hydration write "succeeds" but no rows persist | Mapped `sObjectField` does not exist on the org (phantom no-op) | Deploy the field / fix build order; verify with `FieldDefinition` (see *Hydration, persistence & the mapping intents*) |
 | New field binds (data-layer rows exist) but the Connect GET / trace / Setup picker shows **"(no field bound)"** / `contextAttrHydrationDetailList: []` | **Running user lacks FLS on the mapped field.** The bind *persists* on the active version in place, but the **Connect aggregated GET honors FLS** and filters it out (live-verified v67.0). This — not a version recompile — is what the Setup-UI "deactivate/activate + refresh before the new field appears" behavior actually is | **Grant FLS** (add the field to the permission set that already ships the context's fields, with read) → it surfaces **immediately, no cycle, no definition change.** A deactivate/activate cycle does **not** fix a missing-FLS binding, so don't chase version cycles — FLS is the actual lever. *(Whether an FLS-hidden binding also affects hydration at engine runtime, or is purely a read-view artifact, is worth confirming on the target org if the field is engine-consumed — but it is moot in practice once FLS is granted.)* |
+| `apply_context_plan.py --verify` reports "missing hydration detail" | Verify flags a matched SOBJECT rule that names `sObjectField`/`childSObjectField` while the attribute mapping's `contextAttrHydrationDetailList` is empty; input-only and CONTEXT rules are exempt [Repo: scripts/context_service/_payload.py, scripts/context_service/definition/apply_context_plan.py] | Re-send the field or apply traversal hydration via SObject REST. Setting `sObjectField` on a shipped Order rule on an active definition wrote the detail and verify passed; mapping to `Order.Name` was refused ("Many-to-one mapping isn't allowed") [Measured: 2026-11-30, 264, fresh default scratch build]. [Open: rerun verify with the plan that first reported it; control: the shipped plan, which passes] |
 | Hydration disappears after a re-run | Connect PATCH `isDeleteExistingHydrationDetail` defaults **true** | Re-send hydration, or apply traversal hydration via SObject REST |
 | `mappedContextDefinitionName` never sets | Connect PATCH silently ignores it | Set via **SObject REST** |
 | Relationship traversal rejected on PATCH | Connect does not accept traversals | Use **SObject REST** (`childSObject`/`childSObjectField`) |

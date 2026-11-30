@@ -138,20 +138,23 @@ class SalesforceAPI:
         )
 
     @keyword
-    def create_quote_via_api(self, name, opportunity_id):
+    def create_quote_via_api(self, name, opportunity_id, pricebook2_id=None):
         """Create a Quote record and return its Id.
 
         Args:
             name: Quote name.
             opportunity_id: Parent Opportunity Id.
+            pricebook2_id: Optional price book. The line editor's quick add searches
+                the quote's price book, so a quote made for it needs one.
 
         Returns:
             The new Quote record Id.
         """
-        return self._create_record(
-            "Quote",
-            {"Name": name, "OpportunityId": opportunity_id},
-        )
+        fields = {"Name": name, "OpportunityId": opportunity_id}
+        if pricebook2_id:
+            self._validate_salesforce_id(pricebook2_id)
+            fields["Pricebook2Id"] = pricebook2_id
+        return self._create_record("Quote", fields)
 
     @keyword
     def add_quote_line_item_via_api(self, quote_id, product2_id, quantity=1,

@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**46 flows** across **5 groups**.
+**47 flows** across **5 groups**.
 
 ---
 
@@ -152,8 +152,9 @@ Deploy and configure the PRM pricing bundle in dependency order so context resou
 
 **Steps:**
 
-1. **task** `extend_context_definitions_concurrent`
-2. **task** `apply_context_contract_pricing`
+1. **task** `enable_clm_context_service`  `when: project_config.project__custom__clm`
+2. **task** `extend_context_definitions_concurrent`
+3. **task** `apply_context_contract_pricing`
 
 ---
 
@@ -166,6 +167,17 @@ Extract rating and rates data from an org into CSV files
 1. **task** `extract_qb_rating_data`
 2. **task** `extract_qb_rating_entitlements_data`
 3. **task** `extract_qb_rates_data`
+
+---
+
+### `load_clm_data_prod`
+
+Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan, then the DocumentClauseSet rows. Not part of any build flow, and unlike prepare_clm it ignores the clm and clm_data flags. insert_clm_clause_sets uses the REST API and resolves categories per org, so it needs no prod variant.
+
+**Steps:**
+
+1. **task** `insert_clm_data_prod`
+2. **task** `insert_clm_clause_sets`
 
 ---
 
@@ -238,16 +250,16 @@ Extract rating and rates data from an org into CSV files
 14. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
    - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
 15. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-16. **flow** `prepare_billing_portal`
 17. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
 18. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
 19. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+20. **flow** `prepare_billing_portal`
 
 ---
 
 ### `prepare_billing_portal`
 
-Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, patches the network email placeholder, deploys unpackaged/post_billing_portal, and reverts the placeholder before publishing.
+Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, patches the network email placeholder, deploys unpackaged/post_billing_portal, and reverts the placeholder before publishing. When billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax, sample_data, not refresh), it then creates a sample portal user and assigns it the Billing Experience Cloud User license and permission set.
 
 **Steps:**
 
@@ -262,6 +274,13 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `placeholder_email`: `billing-portal-sender@example.com`
 5. **task** `publish_community`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal`
    - `name`: `Billing Portal`
+6. **task** `create_billing_portal_sample_user`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+7. **task** `assign_permission_set_licenses`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+   - `api_names`: `['BillingAdvancedExpCloudUserPsl']`
+   - `user_alias`: `billport`
+8. **task** `assign_permission_sets`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+   - `api_names`: `['BillingExperienceCloudUser']`
+   - `user_alias`: `billport`
 
 ---
 
@@ -686,6 +705,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 35. **task** `empty_recycle_bin`  `when: org_config.scratch`
 36. **flow** `prepare_mcp`
 37. **flow** `stamp_git_commit`
+38. **task** `wait_for_org_readiness`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
 
 ---
 

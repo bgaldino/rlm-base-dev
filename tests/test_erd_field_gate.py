@@ -50,7 +50,6 @@ def main():
     erd = load(os.path.join(ERD_DIR, "erd-data.json"))
     snap = load(os.path.join(SD, "264-schema.json"))
     objs = snap["objects"]
-
     print("field metadata agrees with the 264 describe snapshot")
     drift = rec.reconcile(erd, objs)
     check("no_field_disagrees_with_the_snapshot", not drift,
@@ -69,8 +68,8 @@ def main():
     check("uncovered_objects_file_lists_every_object_the_snapshot_lacks",
           listed == rec.uncovered(erd, objs), f"file {len(listed)} vs computed {len(rec.uncovered(erd, objs))}")
     note = erd["metadata"]["note"]
-    m = re.search(r"\((\d+) objects / (\d+) fields each\)", note)
-    check("metadata_note_org_pair_counts_match_the_snapshot",
+    m = re.search(r"\((\d+) objects / (\d+) fields\)", note)
+    check("metadata_note_snapshot_counts_match",
           bool(m) and (int(m.group(1)), int(m.group(2))) == (
               snap["metadata"]["object_count"], snap["metadata"]["total_fields"]),
           f"note {m.groups() if m else None}, snapshot {snap['metadata']['object_count']}/{snap['metadata']['total_fields']}")
@@ -105,6 +104,47 @@ def main():
           rec.desired({"type": "reference", "refersTo": "Account", "relationshipType": "Lookup"}, live)
           .get("relationshipType") == "Master-Detail"
           and "relationshipType" not in rec.desired(md, live))
+    required = dict(nillable, nillable=False, cascadeDelete=False)
+    check("control_required_reference_with_cascadeDelete_false_keeps_the_erd_value",
+          "relationshipType" not in rec.desired(md, required)
+          and "relationshipType" not in rec.desired({"type": "reference", "refersTo": "Account"}, required))
+    poly = dict(nillable, referenceTo=["Account", "Contact"], relationshipName="What")
+    unsorted = {"type": "reference", "refersTo": "Lead, Account", "relationshipName": "What"}
+    want = rec.desired(unsorted, poly)
+    rec.apply(unsorted, want)
+    check("control_polymorphic_union_is_sorted_once_then_stable",
+          want.get("refersTo") == "Account, Contact, Lead" and rec.desired(unsorted, poly) == {})
+    check("control_narrower_polymorphic_describe_keeps_every_erd_target",
+          "refersTo" not in rec.desired({"type": "reference", "refersTo": "Account, Contact, Lead",
+                                         "relationshipName": "What"}, poly)
+          and rec.desired({"type": "reference", "refersTo": "Account, Lead", "relationshipName": "What"},
+                          poly).get("refersTo") == "Account, Contact, Lead"
+          and rec.desired({"type": "reference", "refersTo": "Lead", "relationshipName": "What"},
+                          dict(poly, referenceTo=["Contact", "Account"])).get("refersTo") == "Account, Contact"
+          and "refersTo" not in rec.desired({"type": "reference", "refersTo": "Account, Contact",
+                                             "relationshipName": "What"}, dict(poly, referenceTo=["Account"]))
+          and rec.desired({"type": "reference", "refersTo": "Account, Contact", "relationshipName": "What"},
+                          dict(poly, referenceTo=["Lead"])).get("refersTo") == "Account, Contact, Lead")
+    check("control_new_reference_type_follows_the_reconcile_rule",
+          rec.new_reference_type(True, False) == "Master-Detail"
+          and rec.new_reference_type(False, True) == "Lookup"
+          and rec.new_reference_type(None, True) == "Lookup"
+          and rec.new_reference_type(False, False) is None
+          and rec.new_reference_type(None, False) is None)
+    # The callers use it: a new required reference with cascadeDelete false gets no relationshipType.
+    req = {"name": "ZzRequired", "fields": [
+        {"name": "AccountId", "type": "reference", "label": "Account", "referenceTo": ["Account"],
+         "relationshipName": "Account", "nillable": False, "cascadeDelete": False}]}
+    scratch = {"objects": {}, "relationships": []}
+    validator.build_object_entries(scratch, {"zzrequired": req}, "Transaction Management (Core Object)")
+    built = scratch["objects"]["ZzRequired"]["fields"]["AccountId"]
+    target = {"objects": {"Quote": {"domain": "x", "fields": {}}}, "relationships": []}
+    info = validator.FieldInfo("ZzAccountId", "reference", "Account", ["Account"], "ZzAccount",
+                               False, True, False, cascade_delete=False)
+    validator.patch_erd(target, [validator.ObjectDiff("Quote", "x", rels_in_org_not_erd=[info])])
+    check("control_callers_omit_relationshipType_on_a_new_required_reference",
+          "relationshipType" not in built
+          and "relationshipType" not in target["objects"]["Quote"]["fields"]["ZzAccountId"])
     check("control_properties_prose_and_spellings_normalize",
           rec.split_properties("Createable, Nillable (Available in API version 64.0 and later), Updateable")
           == (["Create", "Nillable", "Update"], {"Nillable": "Available in API version 64.0 and later"}))

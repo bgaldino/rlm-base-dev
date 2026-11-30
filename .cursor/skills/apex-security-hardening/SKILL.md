@@ -35,7 +35,8 @@ description: >-
 6. System-mode SOQL is not a shortcut — an auditor flags any system-mode query in a
    user-facing controller. Convert it, or document a concrete reason it must stay system-mode.
 7. Tests run as admin and do **not** exercise FLS — a green suite does not prove the
-   perm set is sufficient. Confirm with `System.runAs` or a non-admin persona walk.
+   perm set is sufficient. Confirm with `System.runAs` or a non-admin persona walk;
+   `scripts/run_as_probe.py` runs a one-off `runAs` check against the org (below).
 
 ## DO NOT
 
@@ -180,9 +181,47 @@ sf data query --target-org $ORG -q "SELECT Field, PermissionsRead, PermissionsEd
 
 **7. Persona/runAs verification (the real proof).** Tests run as admin and bypass FLS.
 Assign *only* the perm set (+ a minimal profile that carries the feature's Permission
-Set License) to a user and walk the flows, or write a `System.runAs` test. Note: the
+Set License) to a user and walk the flows, or write a `System.runAs` test (for a one-off
+check against org data, use the run-as probe below). Note: the
 PSL/feature-license dimension is orthogonal to the perm set — a Minimum-Access user may
 lack the license entirely, producing false negatives.
+
+## Run-as probe: what one user can see or write (`scripts/run_as_probe.py`)
+
+Anonymous Apex rejects `System.runAs`, so checking another user's access (sharing,
+Restriction Rules, CRUD, FLS) against real org data needs a test class. The script
+creates a throwaway `@isTest(SeeAllData=true)` class named `TmpRunAsProbe_<UTC timestamp>`
+through the Tooling API, runs it with `sf apex run test --synchronous`, prints the result
+as JSON and deletes the class (`--keep-class` leaves it).
+
+```bash
+python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+    --query "SELECT Id FROM Contract"                       # rows visible to the user
+python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+    --query "SELECT Id FROM Contract WHERE Status = 'Draft'" --dml update   # or --dml delete
+python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+    --insert Contract --set AccountId=<id> --set Status=Draft --set StartDate=2026-12-01
+```
+
+- Output: `userModeRows` (the query through `Database.query(..., AccessLevel.USER_MODE)`
+  inside `runAs`), `systemModeRows` (the same query in system mode, for comparison),
+  `crud` (the object describe as the user), and `dml` / `insert` results with the first
+  errors. A query the user cannot run is reported as `queryError`.
+- **Test DML always rolls back** when the test ends: `--dml` and `--insert` change nothing
+  in the org [Measured: 2026-11-30, 264 scratch org; a delete of two contracts succeeded
+  in the probe and both were still there afterwards].
+- The test ends on a deliberate failed assertion that carries the JSON, so the org's test
+  history shows it as failed; that is expected. A probe that fails before reporting
+  (unknown or inactive username, bad SOQL) prints its own error and exits 1.
+- `--target-org` is an `sf` alias or username (never a CCI alias); no token is read or
+  printed. Needs an org that accepts Apex classes through the Tooling API (scratch,
+  sandbox, developer edition), not production.
+- Measured on a fresh 264 scratch build with an active Contract Restriction Rule matching
+  the test user's department: the test user saw 1 of 2 contracts it owned (`userModeRows`
+  1, `systemModeRows` 2) and a System Administrator saw 2; before the rule existed the
+  test user saw 2 [Measured: 2026-11-30, 264 scratch org]. Rule detail:
+  `salesforce-contracts/sharing-and-access.md`.
+- Offline test: `python tests/test_run_as_probe.py` (generated Apex and the `sf` commands).
 
 ## The gotchas table (hard-won)
 
@@ -190,6 +229,7 @@ lack the license entirely, producing false negatives.
 |---|---|---|
 | `Invalid field permission field name … Account.ShippingCountry` | Standard compound-address component; not perm-set-FLS-settable | Drop the FLS row; object read covers it |
 | Deploy "succeeds" but object perm not in org read-back | Master-detail child (CRUD parent-controlled) | Grant the master object; omit the child |
+| An audit finds no grant for `OrderAction`, `OrderItem`, `OrderAction.Type` or `ProductSellingModel.SellingModelType` and predicts a user-mode failure | `OrderAction` and `OrderItem` have no object permissions of their own (no permission set in the org, admin included, has a row for either); access follows `Order`. `OrderAction.Type`, `OrderAction.OrderId` and `SellingModelType` are not permissionable | Grant `Order`, Read on `ProductSellingModel`, `Product2` and `Pricebook2` (the last two are needed before `OrderItem` is readable; see **DO NOT** above), and FLS on the permissionable `OrderItem` fields the queries read (for this class `ServiceDate`, `EndDate` and `ProductSellingModelId`); no `OrderAction` or `OrderItem` object row. As a partner community user with no `OrderAction` grant, `RLM_OrderItemContractingUtility` returned what the sales rep got: one Add action, one subscription line, a 12-month term, no error (todo 424) [Measured: 2026-11-30, 264, TSO scratch build with the PRM bundle] |
 | `Permission Read X depends on permission(s): Read Y` | Object-perm dependency chain | Add the dependency (read/edit) |
 | `Delete X depends on Edit X` | Delete requires Edit | Set `allowEdit=true` on X |
 | Field-presence check always false for mixed-case API name | `getMap()` keys are lowercase | Compare `apiName.toLowerCase()` |
@@ -212,4 +252,4 @@ lack the license entirely, producing false negatives.
 - `sf project deploy start` the perm set → clean (dependencies resolved).
 - Read-back query → org object/field perms == the perm-set file (no silent drops).
 - `sf apex run test` → green (necessary, not sufficient — admin context).
-- Persona walk or `System.runAs` → the perm set is actually sufficient at runtime.
+- Persona walk, `System.runAs` or `scripts/run_as_probe.py` → the perm set is actually sufficient at runtime.

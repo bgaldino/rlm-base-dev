@@ -56,7 +56,7 @@ in Salesforce orgs and the Revenue Cloud Foundations repository.
 | Use this skill when… | Also read… |
 |---|---|
 | Enabling CLM or diagnosing missing setup | `setup-and-diagnostics.md` |
-| Who can see or edit a contract (sharing, Restriction Rules, read-only) | `sharing-and-access.md` |
+| Who can see or edit a contract (sharing, Restriction Rules, read-only) | `sharing-and-access.md`; check a user with `scripts/run_as_probe.py` (`apex-security-hardening`) |
 | Contact roles, signature status, quote-to-contract start date | `contract-record-behaviors.md` |
 | Querying contract, state, clause, or template configuration | `data-model-and-queries.md` and `revenue-cloud-data-model` |
 | Creating or changing clauses or templates | `content-and-migration.md` |
@@ -117,6 +117,7 @@ definitions; state values, transitions and transition actions are insert-only
 `insert_clm_clause_sets` step then inserts the missing document clause sets (always
 as Draft, leaving existing sets alone). Neither provides complete clause bodies or
 document templates.
+A non-scratch (prod) load runs the `load_clm_data_prod` flow: `insert_clm_data_prod` alone skips clause sets.
 The `clm_data` flag is separate from the `clm` feature flag.
 
 ## Validation Checks

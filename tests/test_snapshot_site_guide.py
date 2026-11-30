@@ -73,7 +73,8 @@ def make_fetcher(overrides=None, calls=None):
 def options(out, **kw):
     o = {"release_version": "264", "release_name": "Winter '27", "site_url": START,
          "api_version": "68.0", "deliverable": "revenue_lifecycle_management_dev_guide",
-         "output_dir": str(out), "batch_delay_ms": 0}
+         "output_dir": str(out), "batch_delay_ms": 0,
+         "probe_page": "connect-resources-get-catalogs"}
     o.update(kw)
     return o
 
@@ -134,7 +135,7 @@ def main():
           "## Product Catalog" in md and "**Note:**" in md and "One" in md)
     check("title comes from the H1", sg.page_title(body, "x") == "Get Started")
     check("api_versions finds every mention",
-          sg.api_versions(code) == ["v68.0", "v68.0", "v68.0", "v68.0"][:len(sg.api_versions(code))]
+          sg.api_versions(code) == ["v68.0", "v68.0", "v68.0"]
           and sg.observed_version(Counter(["v68.0", "v68.0", "v64.0"])) == "68.0"
           and sg.observed_version(Counter()) is None)
     check("guess_slug is the usual rename", sg.guess_slug("rlm_get_started.htm") == "rlm-get-started")
@@ -167,12 +168,13 @@ def main():
         check("index.md lists captured pages", "rlm-get-started" in (Path(tmp) / "index.md").read_text())
         check("manifest records the source url per page",
               all(p["source_url"].startswith(BASE) for p in m["pages"]))
-        s2 = snap(tmp)
+        s2 = snap(tmp, probe_page="connect-resources-get-catalogs")
         calls = []
         s2._fetch_once = make_fetcher(calls=calls)
         s2.options["mode"] = "all"
         s2.run()
-        check("a rerun fetches only the TOC page (idempotent)", len(calls) == 1)
+        check("a rerun fetches only the TOC page and the version probe, once (idempotent)",
+              calls == [START, BASE + "connect-resources-get-catalogs.html"])
 
     print("review hardening")
     tricky = ('<doc-content-layout class="x" sidebar-content="[]"><p>a</p>'
@@ -244,8 +246,70 @@ def main():
     check("a site_url with an unsafe slug is an options error",
           raises(OptionsError, lambda: snap("/tmp/x", site_url=BASE + "a%20b.html")))
 
-    check("a version tie goes to the newer version, deterministically",
-          sg.observed_version(Counter({"v62.0": 1, "v68.0": 1})) == "68.0")
+    check("observed_version is the newest seen, not the most common",
+          sg.observed_version(Counter({"v62.0": 9, "v68.0": 1})) == "68.0"
+          and sg.observed_version(Counter({"v56.0": 5})) == "56.0")
+    # _verify_version: newer refuses, the preset's version present passes, only older is undecided.
+    with tempfile.TemporaryDirectory() as tmp:
+        vs = snap(tmp)
+        m1: dict = {}
+        vs._verify_version(Counter({"v56.0": 18, "v58.0": 2, "v60.0": 1, "v68.0": 13}), m1)
+        check("many older versions beside the preset's pass (available-since notes)",
+              vs._version_verified and m1["observed_api_version"] == "68.0")
+        check("a newer version refuses even when the preset's is the majority",
+              raises(SnapshotError, lambda: snap(tmp)._verify_version(Counter({"v68.0": 30, "v69.0": 1}), {})))
+        m2: dict = {}
+        check("only older versions are undecided and refuse (no probe_page)",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=None)._verify_version(Counter({"v56.0": 20}), m2))
+              and m2["observed_api_version"] == "56.0")
+        vu = snap(tmp, probe_page=None)
+        check("only older versions are undecided and refuse; nothing is marked verified",
+              raises(SnapshotError, lambda: vu._verify_version(Counter({"v56.0": 2}), {}))
+              and vu._version_verified is False)
+        probe = "connect-resources-get-catalogs"
+        purl = BASE + probe + ".html"
+        mp: dict = {}
+        vp = snap(tmp, probe_page=probe)
+        vp._verify_version(Counter({"v56.0": 20}), mp)
+        check("older-only votes pass when the probe_page shows the preset's version",
+              vp._version_verified and mp["observed_api_version"] == "68.0")
+        sees = []
+        vd = snap(tmp, probe_page=probe, fetcher=make_fetcher(calls=sees))
+        vd._verify_version(Counter({"v68.0": 1}), {})
+        check("no probe is fetched when the check is already decided", sees == [])
+        older_probe = make_fetcher()(purl)[1].replace("v68.0", "v60.0")
+        mo: dict = {}
+        check("a probe that succeeds but shows only older versions still refuses",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=probe,
+                     fetcher=make_fetcher({purl: (200, older_probe, purl)}))._verify_version(Counter({"v56.0": 1}), mo))
+              and mo["observed_api_version"] == "60.0")
+        nover = re.sub(r"/services/data/v\d+\.\d+", "/services/data/x", make_fetcher()(purl)[1])
+        check("a probe that shows no version still refuses",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=probe,
+                     fetcher=make_fetcher({purl: (200, nover, purl)}))._verify_version(Counter(), {})))
+        try:
+            snap(tmp, probe_page=probe, fetcher=make_fetcher({purl: (404, "", purl)}))._verify_version(Counter(), {})
+            msg = ""
+        except SnapshotError as exc:
+            msg = str(exc)
+        check("a failed probe's HTTP status is in the refusal", "HTTP 404" in msg)
+        check("versions are compared numerically: v9.0 is older, v100.0 is newer than 68.0",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=None)._verify_version(Counter({"v9.0": 3}), {}))
+              and raises(SnapshotError, lambda: snap(tmp, probe_page=None)._verify_version(Counter({"v68.0": 3, "v100.0": 1}), {}))
+              and sg.observed_version(Counter({"v9.0": 5, "v100.0": 1, "v68.0": 2})) == "100.0")
+        v9 = snap(tmp, probe_page=None)
+        v9._verify_version(Counter({"v9.0": 3, "v68.0": 1}), {})
+        check("v9.0 beside v68.0 passes", v9._version_verified)
+        check("probe_page must be a safe slug",
+              raises(OptionsError, lambda: snap(tmp, probe_page="../x")) and raises(OptionsError, lambda: snap(tmp, probe_page="a/b")))
+        newer = make_fetcher()(purl)[1].replace(
+            "</doc-content-layout>", "<p>/services/data/v69.0/x</p></doc-content-layout>")
+        check("older-only votes refuse when the probe_page shows a newer version",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=probe,
+                     fetcher=make_fetcher({purl: (200, newer, purl)}))._verify_version(Counter({"v56.0": 20}), {})))
+        check("older-only votes refuse when the probe_page fetch fails",
+              raises(SnapshotError, lambda: snap(tmp, probe_page=probe,
+                     fetcher=make_fetcher({purl: (404, "", purl)}))._verify_version(Counter({"v56.0": 20}), {})))
     with tempfile.TemporaryDirectory() as tmp:
         mixed = make_fetcher()(START)[1].replace(
             "</doc-content-layout>", "<p>/services/data/v62.0/a /services/data/v68.0/b</p></doc-content-layout>")
@@ -258,9 +322,22 @@ def main():
         snap(tmp, mode="all").run()
         old_only = make_fetcher()(START)[1].replace(
             "</doc-content-layout>", "<p>/services/data/v62.0/a</p></doc-content-layout>")
-        st = snap(tmp, mode="all", fetcher=make_fetcher({START: (200, old_only, START)})).run()
-        check("a start page citing only an older version does not refuse an idempotent rerun",
-              st["captured"] == 4)
+        no_ver = re.sub(r"/services/data/v\d+\.\d+", "/services/data/x", old_only)
+        of = make_fetcher({START: (200, no_ver, START)})
+        before = (Path(tmp) / "manifest.json").read_text(encoding="utf-8")
+        check("a start page showing no version refuses an idempotent rerun with no probe_page, and keeps the manifest",
+              raises(SnapshotError, snap(tmp, mode="all", fetcher=of, probe_page=None).run)
+              and (Path(tmp) / "manifest.json").read_text(encoding="utf-8") == before)
+        calls: list = []
+        probe = "connect-resources-get-catalogs"
+        st = snap(tmp, mode="all", probe_page=probe,
+                  fetcher=make_fetcher({START: (200, no_ver, START)}, calls)).run()
+        check("... and passes it when the probe_page shows the preset's version, fetching the probe once",
+              st["captured"] == 4 and calls.count(BASE + probe + ".html") == 1)
+        check("discover-only with a start page that shows no version refuses without a probe_page",
+              raises(SnapshotError, snap(tmp, mode="discover", fetcher=of, probe_page=None).run))
+        check("a start page citing only an older version refuses a rerun without a probe_page",
+              raises(SnapshotError, snap(tmp, mode="all", probe_page=None, fetcher=make_fetcher({START: (200, old_only, START)})).run))
 
     print("codex round 4")
     def try_run(sn):  # a page that fails to capture still saves, then the run raises
@@ -474,7 +551,7 @@ def main():
         check("nothing is written on a mismatch",
               not list((Path(tmp) / "articles").glob("*.md")))
     with tempfile.TemporaryDirectory() as tmp:
-        s = snap(tmp, sections=["deployment-overview"])
+        s = snap(tmp, sections=["deployment-overview"], probe_page=None)
         check("no version evidence refuses without a probe_page", raises(SnapshotError, s.run))
         check("nothing written without evidence", not list((Path(tmp) / "articles").glob("*.md")))
     with tempfile.TemporaryDirectory() as tmp:
@@ -811,6 +888,34 @@ def main():
                   )._load_or_init_manifest(Path(tmp) / "manifest.json")
         check("a guide change lists every atlas file of the old corpus still on disk, and survives a hand-edited list",
               mg.get("superseded_files") == ["articles/held.htm.md", "articles/unmapped.htm.md"])
+
+    print("\nversion check: nothing pending, double count, atlas guard")
+    with tempfile.TemporaryDirectory() as tmp:
+        snap(tmp, mode="all").run()
+        rec: list = []
+        purl = BASE + "connect-resources-get-catalogs.html"
+        st = snap(tmp, mode="capture", fetcher=make_fetcher(calls=rec)).run()
+        check("mode capture with nothing pending is confirmed by the probe alone",
+              st is not None and rec == [purl])
+        check("... and refuses without a probe_page",
+              raises(SnapshotError, snap(tmp, mode="capture", probe_page=None).run))
+    with tempfile.TemporaryDirectory() as tmp:
+        withv = make_fetcher()(START)[1].replace(
+            "</doc-content-layout>", "<p>/services/data/v68.0/x</p></doc-content-layout>")
+        snap(tmp, mode="all", fetcher=make_fetcher({START: (200, withv, START)})).run()
+        check("a start page that shows v68.0 is counted once (start page + catalogs page = 2 votes)",
+              load(tmp)["api_version_votes"].get("v68.0") == 2)
+    with tempfile.TemporaryDirectory() as tmp:
+        mp = Path(tmp) / "manifest.json"
+        mp.write_text(json.dumps({"pages": [{"page_id": "a_b.htm", "status": "pending"}]}), encoding="utf-8")
+        before = mp.read_bytes()
+        try:
+            snap(tmp, mode="discover").run()
+            guarded = False
+        except SnapshotError as e:
+            guarded = "needs a confirmed API version" in str(e)
+        check("an atlas manifest with no articles dir is refused by the save guard in discover mode, bytes unchanged",
+              guarded and mp.read_bytes() == before)
 
     print(f"\n{_passed}/{_total} passed")
     return 0 if _passed == _total else 1

@@ -244,12 +244,12 @@ computes reach the level after it runs (§1, amendments).
   something would have to clear it when a rep later overrides a marked line. None of this
   is measured beyond the API-applier case above ([limitations.md](limitations.md)).
 - A round-wide header discount stays out of the level: `DiscountDistributionService` spreads
-  it to lines after the level is set (above). A discount on a group row is unsettled. Help
-  applies one to all the lines of a group [Help: `ind.qocal_basic_example_ramp_deals_for_groups`]
-  but doesn't say whether it stays on the group's `Discount` field
-  [Dev guide: `sforce-api-objects-quotelinegroup`] or is written to each line's `Discount`,
-  which the shipped level reads. Don't count on a group discount to keep a round's discount
-  out of the level until that is measured ([limitations.md](limitations.md)).
+  it to lines after the level is set (above). A discount on a group row was measured through the Place API:
+  a group created with Discount 10 in the same request as its lines copied 10 into each line's own `Discount` [Measured: 2026-11-29, 264, fresh scratch],
+  so it should count toward the level [inferred]. No approval level was read. A later PATCH of the group changed no line
+  [Measured: 2026-11-29, 264, fresh scratch] (see `transaction-line-editor/SKILL.md`, Open items, item 6).
+  An STLE edit of an existing group's Discount copied it into every line of the group, bundle root and children included, under the conditions stated in `transaction-line-editor/SKILL.md` Open item 6 [Measured: 2026-11-29, 264, fresh scratch]. [Open: edit a group's Discount in the STLE on a quote with the approval-flags overlay deployed, reprice, and read the approval level the procedure sets.] Don't count on a group discount to keep a
+  round's discount out of the level ([limitations.md](limitations.md)).
 - A pass-through line resold at or near cost trips a below-cost guard only
   when its net price falls under cost: just under cost raised the level, at cost it did not
   [Measured: 2026-11-12, 264, scratch, one org; one pass-through line]. A floor-margin guard built to
@@ -346,7 +346,8 @@ computes reach the level after it runs (§1, amendments).
       to or lower than the approved one; a higher level that still meets the `>` condition
       goes to review [Measured: 2026-11-12, 264, scratch; Number conditions, `>` and `<` only].
       `>=` follows the same traced bounds ([limitations.md](limitations.md)) but was not
-      measured. That
+      measured. Roll-up summary and percent-formula conditions with `>` followed the same
+      rule [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. That
       narrows the Help's "conditions still met" (direction rule: [limitations.md](limitations.md)
       → Smart Approvals). The Help example skips two approvers whose ranges were still met and
       routes only to the third [Help: `ind.approvals_smart_approvals`; narrowed by the
@@ -410,8 +411,11 @@ computes reach the level after it runs (§1, amendments).
   ([approval-operations.md](approval-operations.md) → Approver and step settings). Preview doesn't support Resource
   [Help: `ind.approvals_preview_feature_limitations`].
 - A manager-of-the-submitter approver therefore needs a background step that resolves the
-  manager's **username** into a Text resource [Open: designed from the measured Resource rule,
-  not run].
+  manager's **username** into a Text output, used as a Resource assignee. Read the submitter from
+  the record's InProgress Approval Submission (`SubmittedById`), then that user's `ManagerId`, then
+  the manager's `Username`; the work item went to the manager as a User assignee. The same route
+  with the opportunity owner's manager works too. Run on its own before a submission, the step
+  returns no submitter, so test it through a real submission [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
 
 ## 5. Worked example (fictional)
 

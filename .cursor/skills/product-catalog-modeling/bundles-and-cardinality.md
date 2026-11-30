@@ -54,11 +54,18 @@ subscription that must renew or bill on its own model) is not settled by the rul
   [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org] ([details](selling-models-and-lifecycle.md#measured-component-selling-model-rules)). On a static kit, Place with defaults added only children whose component row carries
   selling models; a row without models produced no child line, no message and a successful configure, so that child is not quoted, under Term, One-Time and Evergreen roots [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]; billing schedules followed each
   line's own model [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org]; and renewals were root 1 (Term), root 0 (One-Time), root 0 with Evergreen child 0 (Evergreen)
-  [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] ([details](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)). A child with several options, and invoices
-  for each child: [Open: place a static kit child with several options and read its line's model, then invoice the kit and read each child's invoice lines].
+  [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] ([details](selling-models-and-lifecycle.md#selling-model-of-the-bundle-root)). A child with several selling-model options was quoted on the model its component row set, not on the
+  product's default option: a Term Monthly row under a Term Annual root gave the child Term Monthly with a
+  term of **1 month** (start to month end), while the root and a Term Annual sibling ran a year. `configure`
+  returned success with no message. Each line kept its own billing schedule and invoice line: the root
+  billed annually, the monthly child billed its one month, and a child included in the bundle price
+  invoiced as a charge line of 0.00 whose unit price shows the list price
+  [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. So a static kit does not co-term a child whose
+  row model has a shorter period: measured for Term Monthly under Term Annual only; for other shorter-period pairs [inferred]. To have a child run with
+  the root, set its row model to the root's [inferred]. Only a Term Annual-root kit was invoiced: [Open: invoice a static kit with an Evergreen root and one with a One-Time root, and read each child's invoice lines].
 
-Until a child with several options and invoices for each child are measured, the shape to test against a static kit is a **locked configurable
-bundle**: `ConfigureDuringSale=Allowed`, every child under a group, each child with
+For a kit whose children must keep their own selling models, a **locked configurable bundle** is an
+alternative to test against a static kit: `ConfigureDuringSale=Allowed`, every child under a group, each child with
 *Require this component* and *Include component by default* on and *Allow quantity changes*
 (`IsQuantityEditable`) off, and group limits that pass
 [Validate Product Definition](#mistakes-validate-product-definition-catches).
@@ -197,18 +204,20 @@ number of distinct children. [Help: ind.product_catalog_cardinality_examples.htm
 | Proportional | Child = parent qty × child qty; with *Allow quantity changes* on, editable only in the configurator during a **new sale**, read-only in the line editor | **Read-only** in the configurator: the original ratio stays for the asset's life; change the parent quantity instead |
 
 Help: Proportional is the default when *Allow quantity changes* is off at creation, None when
-on; child quantities are read-only in the runtime cart when the method is Constant or
+on. (On 264 a REST insert stored Proportional only with `IsQuantityEditable` false, and stored blank with it true, so the table's editable Proportional row was not reproduced by API; the PCM UI was not checked [Measured: 2026-11-29, 264, fresh scratch].) Child quantities are read-only in the runtime cart when the method is Constant or
 "Default" (a value its own list of methods does not include). [Help: ind.product_catalog_product_relationships.htm; ind.product_catalog_local_cardinality.htm]
 In the 264 API the picklist holds only `Constant` and `Proportional`; writing `None` is
 rejected (`INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST`). An editable row is left blank for None,
 but a locked row inserted blank through the API was stored `Proportional`, so give new locked
-rows a method. (The QuantumBit plan has locked rows with a blank method; what a load stores
-for them was not checked.) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] A locked
+rows a method. (The QuantumBit plan has locked rows with a blank method, and the one read back,
+`QB-COMPLETE` → `QB-DB`, kept it: non-editable with a blank method [Measured: 2026-11-29, 264, second fresh scratch]; the other locked rows were not read; see `ramped-quotes/ui-group-ramp.md` step 4.) [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org] A locked
 child's quantity edit still saved in the line editor; see
 [the locked bundle measurement](#static-kit-or-locked-configurable-bundle-when-children-recur).
 
 Other writes on a `ProductRelatedComponent` [Measured: 2026-11-16, 264, scratch]:
 - A PATCH of `QuantityScaleMethod` to null was accepted. Writing `None` on insert is rejected (above); a PATCH to `None` wasn't tried.
+- A row inserted by REST stores `QuantityScaleMethod` only when `IsQuantityEditable` is false: false with blank stored Proportional, with Constant or Proportional as sent; true stored blank whatever was sent [Measured: 2026-11-29, 264, fresh scratch].
+- A component row on a configurable parent without `ProductComponentGroupId` was refused "Group is mandatory for configurable parent product." [Measured: 2026-11-29, 264, fresh scratch]
 - On a load, a component of a configurable bundle refused `ParentSellingModelId` and `ChildSellingModelId`, as Help's rule
   for configurable bundles predicts ([`selling-models-and-lifecycle.md`](selling-models-and-lifecycle.md#selling-models-inside-bundles)).
 - A plan Upsert whose rows left `QuantityScaleMethod` blank cleared an existing `Proportional` to null on editable rows, so a
