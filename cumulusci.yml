@@ -913,6 +913,22 @@ tasks:
       activate: true
       verify: true
 
+  apply_context_promotions:
+    group: Revenue Lifecycle Management
+    description: >
+      ON DEMAND (run by the prepare_promotions flow only). Adds the CartLine selling model attribute with the
+      productSellingModel tag to ExtendedCartEligiblePromotion, the extended promotions context definition, so
+      the promotions rule library can map productSellingModel. The Global Promotions Management template
+      GetRewardsBasedOnSellingModel needs that mapping to compile a promotion rule.
+    class_path: tasks.rlm_context_service.ManageContextDefinition
+    options:
+      developer_name: ExtendedCartEligiblePromotion
+      plan_file: datasets/context_plans/Promotions/manifest.json
+      translate_plan: true
+      deactivate_before: false
+      activate: true
+      verify: true
+
   apply_context_billing_order:
     group: Revenue Lifecycle Management
     description: >
@@ -3458,6 +3474,66 @@ tasks:
       one), warning when that table is not Active, so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
     class_path: tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy
 
+  deploy_promotions_settings:
+    group: Revenue Lifecycle Management
+    description: >
+      ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global
+      Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the
+      promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow.
+    class_path: cumulusci.tasks.salesforce.Deploy
+    options:
+      path: unpackaged/post_promotions_settings
+
+  extend_context_promotions:
+    group: Revenue Lifecycle Management
+    description: >
+      ON DEMAND, in no default flow: extend the standard CartDetailGetEligiblePromotion context definition as
+      ExtendedCartEligiblePromotion (the name the Setup home step uses) and activate it. The promotions rule
+      library is built on it. Reuses an existing one, so a rerun adds nothing. Step 2 of prepare_promotions.
+    class_path: tasks.rlm_extend_stdctx.ExtendStandardContext
+    options:
+      name: ExtendedCartEligiblePromotion
+      description: "Extension of the standard cart eligible promotion context definition"
+      developerName: ExtendedCartEligiblePromotion
+      baseReference: CartDetailGetEligiblePromotion__stdctx
+      startDate: *default_context_start_date
+      contextTtl: *default_context_ttl
+      defaultMapping: MapCartValueLoyaltyObjectField
+      activate: true
+
+  create_promotions_rule_library:
+    group: Revenue Lifecycle Management
+    description: >
+      ON DEMAND, in no default flow: create the promotions rule library (UsageType GlobalPromotionsForRLM, name
+      GlobalPromotionsManagement, on ExtendedCartEligiblePromotion) with its tag mappings and an Active version, or
+      reuse an existing library of that usage type that already has an Active version with the required mappings.
+      Never edits or deletes an Active library; finishes only a Draft one it left behind. Fails loudly and verifies
+      by query that a complete library exists afterwards. Python, not Apex: tag mappings exist only on the Connect API.
+    class_path: tasks.rlm_promotions.CreatePromotionsRuleLibrary
+
+  manage_promotions:
+    group: Revenue Lifecycle Management
+    description: >
+      MANUAL, post-spin, in no default flow (only the on-demand prepare_promotions flow runs it): apply, revert or report one Unified Promotion from a definition
+      file (scripts/promotions/promotion.example.json). Apply creates the promotion through the Global
+      Promotions Management create API (which compiles its rule into the promotions rule library),
+      activates it, optionally deactivates named incumbents, and with quote_id refreshes quote
+      recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same
+      name, so a rerun makes no duplicate. Apply records the incumbents it deactivated in
+      <definition>.<org id>.state.json (one file per org), with whether it activated the promotion;
+      revert deactivates the promotion only if apply activated it and reactivates only the recorded
+      incumbents, and a second revert reports already reverted (with quote_id it still refreshes the
+      quote). Without that file, -o reactivate "<names>" (or none) reactivates the
+      named incumbents only and is refused when the file exists; -o deactivate_promotion true also
+      switches the promotion off. A state file for another promotion name is refused. dry_run
+      lists the changes without writing. Fails
+      with a plain message when Promotion, RuleLibrary or QuoteLineItemRecommendation is absent on the org.
+      Promotion rows and populated rule libraries are post-spin data, so never add this to a
+      build flow. Needs the promotions rule library: run create_promotions_rule_library first. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
+    class_path: tasks.rlm_promotions.ManagePromotions
+    options:
+      operation: apply
+
   refresh_dt_prm_pricing:
     group: Revenue Lifecycle Management
     description: Refresh PRM pricing decision tables (RLM_Channel_Program_Level_Partner). Run when prm and prm_pricing flags are both true.
@@ -4425,6 +4501,27 @@ flows:
         when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh
       20:
         flow: prepare_billing_portal
+
+  prepare_promotions:
+    group: Revenue Lifecycle Management
+    description: >
+      ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a
+      default build never sets up a promotion. Turns on the Unified Promotions settings, extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs
+      manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any
+      options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
+      [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the
+      rule library in place. Needs a promotion-capable product and selling model on the org.
+    steps:
+      1:
+        task: deploy_promotions_settings
+      2:
+        task: extend_context_promotions
+      3:
+        task: apply_context_promotions
+      4:
+        task: create_promotions_rule_library
+      5:
+        task: manage_promotions
 
   prepare_prm:
     group: Revenue Lifecycle Management

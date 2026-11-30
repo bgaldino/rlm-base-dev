@@ -360,6 +360,19 @@ foundations:
         - "Element parameter names and rules are pinned to 264; claims are tagged [Help]/[Dev guide]/[Repo]/[Core] — only [Live]- and [Measured]-tagged ones were exercised against an org"
         - "Step graph CRUD and activation lifecycle stay in expression-sets; build sequencing stays in pricing-wiring"
 
+    - id: promotions
+      path: .cursor/skills/promotions/SKILL.md
+      purpose: "Create, activate, apply, verify and revert a Revenue Cloud Unified Promotion on an existing org so the quote recommendation engine applies it to a quote line: the create-activate-refresh-verify chain, matching and tie rules, and the manual post-spin runbook (never part of a standard build)"
+      consumed_by_pmos: []
+      provenance: hand-authored from the 264 dev guide create-promotions page, repo measurements tagged with date and org kind, and core code notes
+      sub_skills:
+        - .cursor/skills/promotions/create-apply-verify.md
+        - .cursor/skills/promotions/matching-and-tie-rules.md
+        - .cursor/skills/promotions/post-spin-runbook.md
+      caveats:
+        - "Pinned to 264; the mechanism was first measured on a long-lived demo org, not a fresh build; claims carry [Measured: date, release, org kind] tags and open checks are [Open:] items"
+        - "Setup is manual and post-spin: promotion rows and populated rule libraries do not survive a spin, so nothing here belongs in a flow, flag or dataset"
+
     - id: pricing-setup
       path: .cursor/skills/pricing-setup/SKILL.md
       purpose: "Configure Salesforce Pricing in any org: enablement, permissions and sharing, price and cost books, price adjustment schedules, pricing recipes, proration and selling models, price revision policies, pricing actions, pricing data sync and packaging, and Help end-to-end scenarios"

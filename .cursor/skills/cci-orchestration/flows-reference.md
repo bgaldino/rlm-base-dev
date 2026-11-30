@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**47 flows** across **5 groups**.
+**48 flows** across **5 groups**.
 
 ---
 
@@ -602,6 +602,20 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 1. **task** `insert_quantumbit_pcm_data`  `when: project_config.project__custom__qb`
 2. **task** `insert_q3_pcm_data`  `when: project_config.project__custom__q3 and not project_config.project__custom__qb`
 3. **task** `insert_default_configurator_flow`
+
+---
+
+### `prepare_promotions`
+
+ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Turns on the Unified Promotions settings, extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule library in place. Needs a promotion-capable product and selling model on the org.
+
+**Steps:**
+
+1. **task** `deploy_promotions_settings`
+2. **task** `extend_context_promotions`
+3. **task** `apply_context_promotions`
+4. **task** `create_promotions_rule_library`
+5. **task** `manage_promotions`
 
 ---
 
