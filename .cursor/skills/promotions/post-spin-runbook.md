@@ -59,9 +59,9 @@ through browser automation, which that search cannot fully rule out. [Open: repe
 complete build; control: the same probes on this partial build]
 Given these probes, the task would stop on a fresh build, first at the missing promotions rule library and,
 with a quote, at the missing recommendation objects, and report which. [inferred]
-The recommendation objects and the refresh action sit behind the Revenue Insights org preference, which is
-UI-only; it was off on the scratch org used to test the flow, and the recommendation objects stayed absent.
-[Measured: 2026-11-30, 264, scratch org] [Open: confirm Revenue Insights on makes
+On the scratch org used to test the flow, `QuoteLineItemRecommendation` was not describable and
+`refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264, scratch org]
+The Revenue Insights org preference (UI-only) is the likely cause. [inferred] [Open: confirm Revenue Insights on makes
 QuoteLineItemRecommendation describable and the refresh supported; control: the same probes before and
 after enabling it]
 
@@ -72,14 +72,20 @@ On demand only; no other flow, default flag or build-harness step calls it. Five
 1. `deploy_promotions_settings` deploys `IndustriesUnifiedPromotions` settings (Evaluation, ForRevenueCloud,
    ProductCatalogManagement, UnifiedPromotions).
 2. `extend_context_promotions` creates the context `ExtendedCartEligiblePromotion` by extending the standard
-   cart context, with the attribute `CartLineProductSellingModel__c` tagged `productSellingModel__c`
-   (the `__c` suffix is mandatory in an extended context).
-3. `apply_context_promotions` applies the context plan `Promotions`.
-4. `create_promotions_rule_library` creates the library `GlobalPromotionsManagement` when no library of
-   usage type `GlobalPromotionsForRLM` exists, and reuses an existing one untouched. It fails loudly on any
-   error and verifies by query that an Active library with the required mappings
-   (`accountId`, `contactId`, `productSellingModel`) exists afterwards.
-5. `manage_promotions` with the same options as a standalone run.
+   cart context.
+3. `apply_context_promotions` applies the context plan `Promotions`, which adds the attribute
+   `CartLineProductSellingModel__c` tagged `productSellingModel__c` (the `__c` suffix is mandatory in an
+   extended context).
+4. `create_promotions_rule_library` reuses a library of usage type `GlobalPromotionsForRLM` that is complete
+   (latest version Active, with `accountId`, `contactId` and `productSellingModel` mapped), and otherwise
+   creates `GlobalPromotionsManagement` beside any incomplete one. It finishes a Draft it left behind, and
+   fails on an incomplete Active library with that name or one without a version (it never edits or deletes
+   an Active library). It fails loudly and verifies by query that a complete library exists afterwards.
+   `manage_promotions` picks a complete library, then the one named `GlobalPromotionsManagement`.
+5. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
+   `cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
+   [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here;
+   run the standalone task afterwards only for later promotions or a revert.
 
 Why Python and REST, not an Apex script like the DRO and Configurator libraries: the core service that
 creates the promotions library and its mappings in one call is reachable only from Setup home, and its

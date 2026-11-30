@@ -99,7 +99,7 @@ class FlowTests(unittest.TestCase):
         t.calls = []
         t.org_config = SimpleNamespace(username="u", org_id=org_id)
         t.project_config = SimpleNamespace(project__package__api_version="68.0")
-        libs = [{"Id": "l1", "Name": "Lib"}] if libs is None else libs
+        libs = [{"Id": "l1", "ApiName": "Lib", "Name": "Lib"}] if libs is None else libs
 
         def api(method, path, **kw):
             t.calls.append((method, path, kw.get("json")))
@@ -107,6 +107,8 @@ class FlowTests(unittest.TestCase):
                 return resp({}, 404 if any(path.split("/")[-2] == a for a in absent) else 200)
             if path == "/query/":
                 q = kw["params"]["q"]
+                if "FROM RuleLibraryVersion" in q:
+                    return resp({"records": [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]})
                 if "FROM RuleLibrary" in q:
                     return resp({"records": libs})
                 if "FROM Product2" in q:
@@ -120,6 +122,8 @@ class FlowTests(unittest.TestCase):
                     return resp({"records": [{"Id": "li1"}]})
                 if "FROM QuoteLineItemRecommendation" in q:
                     return resp({"records": applied or []})
+            if method == "GET" and "context-tag-mappings" in path:
+                return resp({"ruleLibraryTagMappings": [{"mappingName": m} for m in mod.REQUIRED_MAPPINGS]})
             if method == "POST" and path.endswith("/promotions"):
                 promos.append({"Id": "new1", "Name": "P", "IsActive": False})
                 return resp({"promotionDetails": {"id": "new1"}})
@@ -434,7 +438,7 @@ class FlowTests(unittest.TestCase):
     def test_zero_or_several_rule_libraries_refused(self):
         with self.assertRaisesRegex(Exception, "found 0"):
             self.task([], libs=[], operation="apply")._run_task()
-        two = [{"Id": "l1", "Name": "A"}, {"Id": "l2", "Name": "B"}]
+        two = [{"Id": "l1", "ApiName": "A", "Name": "A"}, {"Id": "l2", "ApiName": "B", "Name": "B"}]
         with self.assertRaisesRegex(Exception, "found 2"):
             self.task([], libs=two, operation="apply")._run_task()
 
@@ -459,8 +463,10 @@ class FlowTests(unittest.TestCase):
 class LibraryTaskTests(unittest.TestCase):
     """CreatePromotionsRuleLibrary against a recorder of the org's libraries, versions and mappings."""
 
-    def task(self, libs=None, versions=None, mappings=None, context=True, describe=200):
-        t = mod.CreatePromotionsRuleLibrary.__new__(mod.CreatePromotionsRuleLibrary)
+    def task(self, libs=None, versions=None, mappings=None, context=True, describe=200,
+             cls=None):
+        cls = cls or mod.CreatePromotionsRuleLibrary
+        t = cls.__new__(cls)
         t.logger = mock.Mock()
         t.calls = []
         t.project_config = SimpleNamespace(project__package__api_version="68.0")
@@ -571,8 +577,28 @@ class LibraryTaskTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "RuleLibrary is not available"):
             self.task(describe=404)._run_task()
 
+    def test_library_created_without_a_version_is_reported_as_such(self):
+        ours = {"Id": "o", "ApiName": mod.LIBRARY_NAME, "Name": mod.LIBRARY_NAME}
+        t = self.task(libs=[ours], versions={"o": []})
+        with self.assertRaisesRegex(Exception, "without a version"):
+            t._run_task()
+        self.assertEqual(self.writes(t), [])
+
+    def test_resolve_prefers_a_complete_library_over_an_incomplete_one(self):
+        other = {"Id": "o", "ApiName": "Other", "Name": "Other"}
+        bare = {"Id": "b", "ApiName": "Bare", "Name": "Bare"}
+        active = [{"Id": "v", "VersionNumber": 1, "Status": "Active"}]
+        t = self.task(libs=[other, bare], versions={"o": active, "b": active},
+                      mappings={"Other": list(mod.REQUIRED_MAPPINGS)}, cls=mod.ManagePromotions)
+        orig = t._query
+        t._query = lambda q: ([{"Id": "p", "Name": "Prod", "ProductCode": "PC"}] if "FROM Product2" in q else
+                              [{"Id": "m", "Name": "SM"}] if "FROM ProductSellingModel" in q else orig(q))
+        got = t._resolve(DEFN)
+        self.assertEqual(got[0]["id"], "o")
+
     def test_resolve_prefers_the_library_this_task_creates(self):
-        libs = [{"Id": "l1", "Name": "Bare"}, {"Id": "l2", "Name": mod.LIBRARY_NAME}]
+        libs = [{"Id": "l1", "ApiName": "Bare", "Name": "Bare"},
+                {"Id": "l2", "ApiName": mod.LIBRARY_NAME, "Name": mod.LIBRARY_NAME}]
         ft = FlowTests()
         ft.setUp()
         self.addCleanup(ft.tearDown)
@@ -601,19 +627,6 @@ class FlowWiringTests(unittest.TestCase):
                 continue
             for step in flow.get("steps", {}).values():
                 self.assertFalse(ours & {step.get("task"), step.get("flow")}, f"{name} runs promotions setup")
-
-    def test_prepare_rlm_org_never_reaches_it(self):
-        flows = self.cfg["flows"]
-
-        def reach(name, seen):
-            for step in flows[name].get("steps", {}).values():
-                sub = step.get("flow")
-                if sub and sub not in seen:
-                    seen.add(sub)
-                    reach(sub, seen)
-            return seen
-
-        self.assertNotIn("prepare_promotions", reach("prepare_rlm_org", set()))
 
     def test_flow_has_no_default_on_flag_guard(self):
         steps = self.cfg["flows"]["prepare_promotions"]["steps"]

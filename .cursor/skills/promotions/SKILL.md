@@ -38,9 +38,11 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
    discount is a non-deterministic tie. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 5. **Pass the org prerequisites before creating anything.** The feature objects can be absent; the task
    reports which. Facts and open checks: [post-spin-runbook.md](post-spin-runbook.md#org-prerequisites).
-6. **Run `cci flow run prepare_promotions --org <alias>` once, then `cci task run manage_promotions --org
-   <alias> -o definition <file>`.** The flow creates the library when absent and reuses an existing one,
-   never modifying or deleting a library or promotion. Rerun is safe; revert is `-o operation revert` and
+6. **Run `cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
+   [-o manage_promotions__quote_id <id>]`.** Its last step is `manage_promotions`, so the flow applies the
+   promotion once; use the standalone `cci task run manage_promotions --org <alias> -o definition <file>`
+   only for later promotions or `-o operation revert`. The library step reuses a complete library, creates
+   one beside an incomplete one, and never edits or deletes a library or promotion. Rerun is safe; revert
    leaves the library in place. Runbook: [post-spin-runbook.md](post-spin-runbook.md).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
@@ -107,7 +109,8 @@ Example 1 — apply a promotion to one quote line and prove it.
 3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.
    Run live without a quote: create, activate, rerun, revert and a second revert behave as described. The
    `quote_id` path is unavailable on the scratch org tried: `QuoteLineItemRecommendation` is not describable
-   because the Revenue Insights org preference is UI-only. [Measured: 2026-11-30, 264, scratch org]
+   and `refreshQuoteRecommendations` answered "Unsupported action type". [Measured: 2026-11-30, 264,
+   scratch org] The Revenue Insights preference (UI-only) is the likely cause. [inferred]
    [Repo: tasks/rlm_promotions.py] [Open: apply and revert with `quote_id` on an org with Revenue Insights
    on; control: each promotion's `IsActive` and the verify query before and after each step]
 

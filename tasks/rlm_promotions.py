@@ -220,6 +220,25 @@ class PromotionsOrgApi(BaseSalesforceTask):
             raise CommandException(f"Describe {name} answered HTTP {status}; cannot tell whether it exists")
         return status == 200
 
+    def _mappings(self, api_name: str, version: str) -> List[str]:
+        path = f"/connect/context-rules/context-tag-mappings/rule-library-api-name/{api_name}/version-number/{version}"
+        body = self._check(self._api("GET", path), f"Read tag mappings of {api_name}") or {}
+        return [m.get("mappingName") for m in body.get("ruleLibraryTagMappings", [])]
+
+    def _versions(self, library_id: str) -> List[Dict]:
+        return self._query(
+            "SELECT Id, VersionNumber, Status FROM RuleLibraryVersion "
+            f"WHERE RuleLibraryId = {soql_quote(library_id)} ORDER BY VersionNumber DESC"
+        )
+
+    def _is_complete(self, lib: Dict) -> bool:
+        """Active latest version carrying every mapping the promotion create and activate calls need."""
+        versions = self._versions(lib["Id"])
+        if not versions or versions[0]["Status"] != "Active":
+            return False
+        have = self._mappings(lib["ApiName"], str(int(float(versions[0]["VersionNumber"]))))
+        return all(name in have for name in REQUIRED_MAPPINGS)
+
 
 class ManagePromotions(PromotionsOrgApi):
     """Apply, revert or report one promotion from a definition file (manual; in no flow)."""
@@ -261,10 +280,12 @@ class ManagePromotions(PromotionsOrgApi):
             )
 
     def _resolve(self, defn: Dict):
-        libs = self._query("SELECT Id, Name FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'")
+        libs = self._query("SELECT Id, ApiName, Name FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'")
         wanted = defn.get("ruleLibraryName")
         libs = [l for l in libs if not wanted or l["Name"] == wanted]
-        if not wanted and len(libs) > 1:  # prefer the library create_promotions_rule_library makes
+        if not wanted and len(libs) > 1:
+            # same rule as create_promotions_rule_library: a complete library first, then the one it creates
+            libs = [l for l in libs if self._is_complete(l)] or libs
             libs = [l for l in libs if l["Name"] == LIBRARY_NAME] or libs
         if len(libs) != 1:
             raise CommandException(
@@ -469,25 +490,6 @@ class CreatePromotionsRuleLibrary(PromotionsOrgApi):
 
     task_options = {}
 
-    def _mappings(self, api_name: str, version: str) -> List[str]:
-        path = f"/connect/context-rules/context-tag-mappings/rule-library-api-name/{api_name}/version-number/{version}"
-        body = self._check(self._api("GET", path), f"Read tag mappings of {api_name}") or {}
-        return [m.get("mappingName") for m in body.get("ruleLibraryTagMappings", [])]
-
-    def _versions(self, library_id: str) -> List[Dict]:
-        return self._query(
-            "SELECT Id, VersionNumber, Status FROM RuleLibraryVersion "
-            f"WHERE RuleLibraryId = {soql_quote(library_id)} ORDER BY VersionNumber DESC"
-        )
-
-    def _is_complete(self, lib: Dict) -> bool:
-        """Active latest version carrying every mapping the promotion create and activate calls need."""
-        versions = self._versions(lib["Id"])
-        if not versions or versions[0]["Status"] != "Active":
-            return False
-        have = self._mappings(lib["ApiName"], str(int(float(versions[0]["VersionNumber"]))))
-        return all(name in have for name in REQUIRED_MAPPINGS)
-
     def _finish(self, lib: Dict, version: Dict):
         """Add the missing mappings to a Draft version and activate it (a Draft was never usable)."""
         number = str(int(float(version["VersionNumber"])))
@@ -518,7 +520,11 @@ class CreatePromotionsRuleLibrary(PromotionsOrgApi):
             ours = next((l for l in libs if l["ApiName"] == LIBRARY_NAME), None)
             if ours:
                 versions = self._versions(ours["Id"])
-                if not versions or versions[0]["Status"] != "Draft":
+                if not versions:
+                    raise CommandException(
+                        f"Library {LIBRARY_NAME} exists without a version (an earlier create did not finish). "
+                        "This task never deletes a library; delete it in Setup and rerun.")
+                if versions[0]["Status"] != "Draft":
                     raise CommandException(
                         f"Library {LIBRARY_NAME} exists with an Active version but lacks required tag mappings "
                         f"({', '.join(REQUIRED_MAPPINGS)}). This task never edits an Active library; create a new "

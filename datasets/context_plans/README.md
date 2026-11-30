@@ -45,10 +45,11 @@ A `manifest.json` points at each plan file:
 
 Current plans: **Approvals**, **Billing**, **ConstraintEngineNodeStatus**,
 **ContractPricing**, **DocGen** (`create: true` — a net-new custom definition),
-**mfg**, **PartnerAccount**, **PrmPricing**. Six extend `RLM_SalesTransactionContext`
-(`Approvals`, `ConstraintEngineNodeStatus`, `ContractPricing`, `mfg`,
-`PartnerAccount`, `PrmPricing`); `Billing` and `DocGen` target their own
-definitions. `ContractPricing` is the only one applied in `prepare_core`
+**mfg**, **PartnerAccount**, **PrmPricing**, **Promotions**. Six extend
+`RLM_SalesTransactionContext` (`Approvals`, `ConstraintEngineNodeStatus`,
+`ContractPricing`, `mfg`, `PartnerAccount`, `PrmPricing`); `Billing`, `DocGen`
+and `Promotions` target their own definitions (`Promotions` extends
+`ExtendedCartEligiblePromotion`, applied only by the on-demand `prepare_promotions` flow). `ContractPricing` is the only one applied in `prepare_core`
 (`extend_context_definitions` step 3), because the base pricing procedure
 references its tag and is first deployed right after.
 
