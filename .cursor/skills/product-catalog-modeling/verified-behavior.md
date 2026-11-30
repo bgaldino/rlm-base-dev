@@ -1,8 +1,8 @@
-# Verified behavior: product search, sort rules and the `language` parameter
+# Verified behavior: product search, sort rules, the `language` parameter and partner configuring
 
-Read this when searching, sorting or translating catalog data through the PCM and Connect APIs. Results of runs
-on sale, order, asset and renewal behavior sit next to their rules in the other sub-files. Tag meanings and org
-kinds are defined in `SKILL.md` (the paragraph that opens the skill).
+Read this when searching, sorting or translating catalog data through the PCM and Connect APIs, or when
+testing a partner user's bundle configure. Results of runs on sale, order, asset and renewal behavior sit next to
+their rules in the other sub-files. Tag meanings and org kinds are defined in `SKILL.md` (the paragraph that opens the skill).
 
 ## 1. Searching and sorting products through the API
 
@@ -34,3 +34,18 @@ kinds are defined in `SKILL.md` (the paragraph that opens the skill).
   `spanish`), case-insensitive, not ISO codes; an ISO code returns an "Invalid language for translation" error
   [Platform behaviour, traced]. [Open: re-run with data translation on and a translated record; check whether fr_CA
   has an enum name]. A client that holds ISO codes should map them to the enum names before calling.
+
+## 3. Partner users configuring a bundle
+
+- A Partner Community user can open a quote and Browse Catalogs without the Product Catalog Management Partner
+  Community User license (PSL), but configuring a bundle worked only once the license and its standard permission
+  set were assigned. The partner profile and the custom partner set already list `ProductDiscoveryUser`; which
+  permission of the standard set matters was not isolated [Measured: 2026-11-30, 264, TSO-shaped scratch build]
+  [Repo: `unpackaged/post_prm/README.md`].
+- Without the license and set, configuring a bundle fails with a generic server error and a product-discovery
+  service failure in the Aura reply, with no configurator event in the debug trace. The failure was identical cold
+  or warm, and with or without a sharing grant on constraint expression sets [Measured: same].
+- With the license and set assigned, the partner configured and saved a bundle with priced children [Measured: same].
+- Treat the license and set as prerequisites when testing any partner configurator or quote flow.
+- [Open: with the license assigned, the cold-solver case for a partner (first configure on an org whose constraint
+  models were just deployed) is not yet observed through the partner UI; rerun with the partner going first]
