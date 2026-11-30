@@ -25,7 +25,6 @@ sys.modules["cumulusci"] = None  # use the module's no-CumulusCI fallback (BaseS
 from tasks.rlm_apply_procedure_plan_overlay import ApplyProcedurePlanOverlay  # noqa: E402
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("procedure plan overlay activation")

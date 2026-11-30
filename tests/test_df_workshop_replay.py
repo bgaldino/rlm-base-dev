@@ -32,7 +32,6 @@ ins = _load("df_insert", "insert_workshop_quotes.py")
 ext = _load("df_extract", "extract_workshop_quotes.py")
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("df workshop replay")
@@ -48,6 +47,8 @@ def expect_raises(label, exc, fn):
         harness.check(f"{label}: raised {type(e).__name__}, want {exc.__name__}", False)
         return
     harness.check(f"{label}: did not raise {exc.__name__}", False)
+
+
 def _line(sku, rid=None, primary=False, start=None, qty=1, seg=None):
     ln = {"Quantity": qty, "_keys": {"Product2Key": sku}}
     if rid is not None:

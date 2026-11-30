@@ -24,7 +24,6 @@ from tasks.rlm_configure_revenue_settings import (  # noqa: E402
 )
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("configure revenue settings guard")

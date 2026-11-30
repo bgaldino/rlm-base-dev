@@ -26,7 +26,6 @@ from scripts.doc_snapshot.help_portal import HelpSnapshot  # noqa: E402
 FIX = Path(__file__).parent / "fixtures" / "doc_snapshot_guard"
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("snapshot guard")

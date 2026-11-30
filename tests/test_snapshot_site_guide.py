@@ -25,7 +25,6 @@ BASE = "https://developer.salesforce.com" + G
 START = BASE + "rlm-get-started.html"
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("snapshot site guide")

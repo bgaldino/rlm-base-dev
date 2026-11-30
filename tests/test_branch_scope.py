@@ -49,21 +49,15 @@ for _var in [v for v in os.environ
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "ai" / "check_branch_scope.py"
 
-_passed = 0
-_failed: list[str] = []
 # What test_documented_count_is_current compared the docs against, so main() can
 # confirm nothing ran after it and left that comparison describing a smaller suite.
 _counted_at = None
 
 
-def check(name, condition, detail=""):
-    global _passed
-    if condition:
-        _passed += 1
-        print(f"  [PASS] {name}")
-    else:
-        _failed.append(f"{name}: {detail}")
-        print(f"  [FAIL] {name}  {detail}")
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("branch scope")
+check = harness.check
 
 
 # Hermetic git. Without this the suite inherits the developer's global config and
@@ -749,7 +743,7 @@ def test_documented_count_is_current(root):
     # main() confirms that stayed true: a check added *after* this one would leave
     # the docs stale while this comparison still passed, which is the same
     # silently-stops-covering failure the whole suite is built to refuse.
-    total = _counted_at = _passed + len(_failed) + 1
+    total = _counted_at = len(harness.results) + 1
     pattern = re.compile(r"tests/test_branch_scope\.py`?\s*\((\d+) checks")
     docs = ("scripts/ai/check_branch_scope.py", "scripts/ai/README.md",
             ".cursor/skills/audit-review/SKILL.md")
@@ -771,8 +765,10 @@ def test_documented_count_is_current(root):
 
 def main():
     if not SCRIPT.exists():
-        print(f"error: {SCRIPT} not found")
-        return 2
+        # The script is tracked, so its absence is a defect in the change: a failed check (exit 1),
+        # not exit 2, which pr_gate reads as "no verdict" for the whole stdlib bucket.
+        check("the script under test exists", False, f"{SCRIPT} not found")
+        return harness.finish()
     print("=" * 100)
     print("check_branch_scope.py — branch ownership detection (#264-56)")
     print("=" * 100)
@@ -789,19 +785,14 @@ def main():
         test_exit_code_contract(root)
         test_documented_count_is_current(root)
     print("\n" + "=" * 100)
-    total = _passed + len(_failed)
+    total = len(harness.results)
     if _counted_at is not None and _counted_at != total:
-        print(f"{_passed}/{total} checks passed — but the documented-count check ran "
-              f"against {_counted_at}, so {total - _counted_at} check(s) execute after "
-              f"it and the docs it cleared are stale. Move it last in main().")
-        return 1
-    if _failed:
-        print(f"{_passed}/{total} checks passed — {len(_failed)} FAILED")
-        for failure in _failed:
-            print(f"  - {failure}")
-        return 1
-    print(f"{_passed}/{total} checks passed")
-    return 0
+        # Recorded only when it trips: as a passing check it would add one to the total the
+        # documented count describes.
+        check("the documented-count check runs last in main()", False,
+              f"it ran against {_counted_at}, so {total - _counted_at} check(s) execute after it "
+              "and the docs it cleared are stale")
+    return harness.finish()
 
 
 if __name__ == "__main__":

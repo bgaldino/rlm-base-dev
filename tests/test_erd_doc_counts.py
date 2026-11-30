@@ -208,7 +208,6 @@ MERMAID_TO_DOMAIN = {
 }
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("erd doc counts")

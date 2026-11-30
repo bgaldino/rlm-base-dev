@@ -88,14 +88,10 @@ FUNCTIONS = {"format", "contains", "startsWith", "endsWith", "join", "toJSON", "
              "hashFiles", "success", "always", "cancelled", "failure", "true", "false", "null",
              "NaN", "Infinity"}
 
-_passed = _total = 0
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(label, ok, detail=""):
-    global _passed, _total
-    _total += 1
-    _passed += bool(ok)
-    print(f"  [{'PASS' if ok else 'FAIL'}] {label}" + ("" if ok else f"\n         {detail}"))
+harness = Harness("workflow policy")
+check = harness.check
 
 
 def pinned(value) -> bool:
@@ -480,5 +476,4 @@ check("the same value through env is not",
       not interpolating_in({"jobs": {"j": {"steps": [{"env": {"T": "${{ github.event.issue.title }}"},
                                                       "run": 'echo "$T"'}]}}}))
 
-print(f"\n{_passed}/{_total} checks passed")
-sys.exit(0 if _passed == _total else 1)
+sys.exit(harness.finish())

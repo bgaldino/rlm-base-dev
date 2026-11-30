@@ -54,7 +54,6 @@ import scripts.decision_tables.dump_decision_table_data as dump_cli  # noqa: E40
 import scripts.decision_tables._lifecycle as _lifecycle  # noqa: E402
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("decision tables toolkit")

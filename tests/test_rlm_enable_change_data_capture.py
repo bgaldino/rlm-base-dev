@@ -31,7 +31,6 @@ from tasks.rlm_enable_change_data_capture import (  # noqa: E402
 )
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("rlm enable change data capture")

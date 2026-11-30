@@ -49,7 +49,6 @@ from tasks.rlm_manage_fulfillment_scope_cnfg import (  # noqa: E402
 # real class, and every raise assertion would miss.
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("fulfillment scope tolerance")

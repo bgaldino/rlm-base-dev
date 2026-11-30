@@ -15,14 +15,10 @@ from scripts.doc_snapshot import site_guide as sg  # noqa: E402
 from scripts.doc_snapshot._core import (  # noqa: E402
     _is_help_host, attribution_note, attribution_state, backfill_attribution, has_footer, is_failure)
 
-_passed = _total = 0
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(label, cond, detail=""):
-    global _passed, _total
-    _total += 1
-    _passed += bool(cond)
-    print(f"  [{'PASS' if cond else 'FAIL'}] {label}" + ("" if cond or not detail else f"\n         {detail!r}"))
+harness = Harness("snapshot attribution")
+check = harness.check
 
 
 URL = "https://developer.salesforce.com/docs/atlas.en-us.x.meta/x/a.htm"
@@ -310,5 +306,4 @@ check("help host: not a lookalike host",
 check("help host: developer docs and junk are not Help",
       _is_help_host("https://developer.salesforce.com/docs/x") is False and _is_help_host("not a url") is False)
 
-print(f"\n{_passed}/{_total} passed")
-sys.exit(0 if _passed == _total else 1)
+sys.exit(harness.finish())

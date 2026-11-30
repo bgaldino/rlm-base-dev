@@ -26,8 +26,6 @@ from scripts.doc_snapshot.help_portal import (  # noqa: E402
 )
 
 
-
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("snapshot help")

@@ -41,7 +41,6 @@ from tasks.rlm_community import (  # noqa: E402
 MODULE_SRC = (REPO_ROOT / "tasks" / "rlm_community.py").read_text(encoding="utf-8")
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("rlm community")

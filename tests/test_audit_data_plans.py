@@ -42,7 +42,6 @@ A = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(A)
 
 
-
 from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 harness = Harness("audit data plans")

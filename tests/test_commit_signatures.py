@@ -30,18 +30,10 @@ spec = importlib.util.spec_from_file_location("check_commit_signatures", SCRIPT)
 sigs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sigs)
 
-PASSED = 0
-FAILED = []
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(name, condition, detail=""):
-    global PASSED
-    if condition:
-        PASSED += 1
-        print(f"[PASS] {name}")
-    else:
-        FAILED.append(name)
-        print(f"[FAIL] {name}" + (f"\n       {detail}" if detail else ""))
+harness = Harness("commit signatures")
+check = harness.check
 
 
 def commit(sha, verified=True, reason="valid", name="Ada Author", login="ada",
@@ -201,6 +193,4 @@ with tempfile.TemporaryDirectory() as tmp:
     check("the repository defaults to $GITHUB_REPOSITORY, which Actions sets",
           proc.returncode == 0, proc.stdout + proc.stderr)
 
-print(f"\n{PASSED} passed, {len(FAILED)} failed")
-if FAILED:
-    sys.exit(1)
+sys.exit(harness.finish())

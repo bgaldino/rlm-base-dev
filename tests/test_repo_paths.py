@@ -54,13 +54,10 @@ GIT_ENV = {k: v for k, v in os.environ.items()
 GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
                GIT_CONFIG_NOSYSTEM="1")
 
-_failures: list[str] = []
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(label: str, ok: bool) -> None:
-    if not ok:
-        _failures.append(label)
-    print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
+harness = Harness("repo paths")
+check = harness.check
 
 
 def git(cwd, *args):
@@ -281,11 +278,4 @@ check("the banner directly follows the title",
       _report.startswith("# Schema Diff Report\n\n" + ds.AUTO_GENERATED_BANNER + "\n"))
 
 
-print("=" * 100)
-if _failures:
-    for label in _failures:
-        print(f"FAILED: {label}")
-    print(f"\n{'-' * 20}\n{len(_failures)} FAILED")
-    sys.exit(1)
-print("All checks passed")
-sys.exit(0)
+sys.exit(harness.finish())
