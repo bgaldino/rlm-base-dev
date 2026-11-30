@@ -152,6 +152,12 @@ org-wide defaults for Price Book, Expression Set and Price Adjustment Schedule
 tier table, then check the Volume Discount element
 ([`../pricing-procedures/elements/volume-and-tier-discount.md`](../pricing-procedures/elements/volume-and-tier-discount.md)).
 
+**Price Propagation is off in the shipped procedures, on purpose.** Every pricing procedure the repo ships sets
+`IsPropagationEnabled` false on its Pricing Setting step, and the owner decided to keep it off (todo 506). Before
+turning it on in a copy, read
+[`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md):
+what the element computes, its placement rules next to Discount Distribution Service, and what was measured.
+
 **A custom decision table is not offered in the Builder.** Map it in the recipe for the
 procedure's subtype and sync ([`pricing-recipes.md`](pricing-recipes.md)).
 
