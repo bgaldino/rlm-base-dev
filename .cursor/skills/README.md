@@ -84,6 +84,7 @@ Private artifacts and PMOS are optional; neither is needed to use this catalog.
 | Validate / refresh / certify the ERD against orgs and Core source | Schema Validation | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Debug a build/deploy failure | Troubleshooting | [troubleshooting/SKILL.md](troubleshooting/SKILL.md) |
+| Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement) | Headless Org Operations | [headless-org-operations/SKILL.md](headless-org-operations/SKILL.md) |
 | Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
 | Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
 | Write or review Lightning Web Components (bindings, ARIA, Jest, lint) | LWC Authoring | [lwc-authoring/SKILL.md](lwc-authoring/SKILL.md) |
