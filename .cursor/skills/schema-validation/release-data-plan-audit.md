@@ -54,6 +54,15 @@ declarations against `sobject describe`.
      release's enablement, not defects.
 6. **Record the run.** Commit the snapshot and the `KNOWN_FINDINGS` triage together, and log the
    report's counts in the release's todo pack.
+7. **Check the ERD against the same org.**
+   ```bash
+   python scripts/erd/validate_erd_against_org.py --org <sf alias> --report docs/erds/validation-report.md
+   ```
+   Read it as `docs/erds/README.md` → Maintenance, step 6 describes: the target is zero new gaps against
+   the committed report, not zero gaps. It stays a separate script rather than an audit section: it
+   reads `docs/erds/erd-data.json`, not the plans; it covers ERD objects no plan declares; it has its own
+   baseline and its own `--patch`; and an audit section would fail a data-plan run on ERD drift. Log its
+   counts beside the audit's.
 
 ## Checks
 
@@ -154,6 +163,22 @@ declarations against `sobject describe`.
 - **SFDMU's polymorphic `Rel$Type`** (`Who$Contact.Name`) is resolved through that target only; an untyped polymorphic path passes if any target has the rest; a typed lookup field (`WhoId$Contact`) must reference that type. Which columns a declaration writes ignores the type (a `Who$Lead.Name` header counts as written for a query selecting `Who$Contact.Name`), and the layering checker's shared-record merge treats `Who$Contact` and `Who` as different lookups.
 - **An unsupported `sourceRecordsFilter`** (`Name IN (...)`) exits 2 rather than skipping the declaration; rewrite it as `[col] LIKE`, `=` or `<>`.
 - **`--plans` and a feature-incomplete org:** an allowlist entry for an object the describe lacks is never reported stale, since it wasn't checked, and an object the plan declares but the org lacks is a new gating `object-missing` finding. Conversely, a live audit on an org that has the mfg objects reports their `object-missing` entries stale until they are removed.
+
+## Release claims in skills and rules
+
+The audit reads plans, not prose. What in skills and rules can be checked without an org is already
+checked by `pr_gate` on the PRs that touch it:
+- `check_skill_staleness.py`: "Verified on" pins older than the active release, links into an older
+  `docs/salesforce/<N>/` snapshot, and Help ids no snapshot has.
+- `check_plan_readme_consistency.py --strict`: each plan README's objects, operations and externalIds
+  against its `export.json`.
+- `tests/test_doc_build_steps.py`: flow-step citations and the permissions assignment table.
+
+A claim about how the release behaves can't be read off a describe: an object or field that exists
+says nothing about what the platform does with it, and the 264 upgrade found wrong claims in a runbook
+only by running it. There is no mechanical sweep for that. When a skill is next touched in a release,
+re-run what it asserts on the step 1 org, or tag the claim with the release it was measured on
+(`[Measured: <date>, <release>]`, per `skill-authoring`).
 
 ## 264 run (todo 321)
 
