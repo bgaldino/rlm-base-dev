@@ -248,6 +248,49 @@ def _local_org_record(root: Path, sf_alias: str, timeout: float) -> Optional[Dic
     return {}
 
 
+def _authenticated_call_failure(root: Path, sf_alias: str, timeout: float) -> Optional[Dict[str, str]]:
+    """Run one query as the org, or say why it failed. None means the call worked.
+
+    `sf org display` reads the local authorization, so it still reports an org whose
+    token was revoked: the failure would surface only at the first org call of the
+    resumed step. One `SELECT Id FROM Organization` uses the token (refreshing it if
+    needed). Measured 2026-11-30 on a scratch org after its Salesforce CLI OAuth grant
+    was revoked: display still exited 0 and the query failed with "expired
+    access/refresh token". On a healthy org the query took about 4 seconds, about as
+    long as display.
+    """
+    try:
+        result = subprocess.run(
+            ["sf", "data", "query", "--query", "SELECT Id FROM Organization", "--target-org", sf_alias, "--json"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return {"state": "timeout", "detail": f"A query as `{sf_alias}` did not finish within {timeout:g}s."}
+    except (OSError, ValueError) as exc:  # ValueError includes UnicodeDecodeError
+        return {"state": "error", "detail": f"A query as `{sf_alias}` could not run or be read: {exc!r}"}
+    if result.returncode == 0:
+        return None
+    try:
+        payload = json.loads(result.stdout or "")
+    except ValueError:
+        payload = None
+    if isinstance(payload, dict):
+        message = str(payload.get("message") or "").strip().replace("\n", " ")
+        cause = f"{payload.get('name') or result.returncode}: {message}"
+    else:
+        cause = f"exited {result.returncode} without JSON output. {sf_error_detail(result)}".strip()
+    return {
+        "state": "error",
+        "detail": (
+            f"`sf org display` found `{sf_alias}`, but a query as it failed: {cause.rstrip('. ')}. "
+            "If its token was revoked or has expired, log in to the org again under the same alias."
+        ),
+    }
+
+
 def probe_org(
     root: Path,
     sf_alias: str,
@@ -256,7 +299,8 @@ def probe_org(
 ) -> Dict[str, str]:
     """Check that a scratch org is still usable, without any CumulusCI call.
 
-    Runs `sf org display --target-org <sf_alias> --json`. Unlike `cci org info`, it
+    Runs `sf org display --target-org <sf_alias> --json`, then, when that finds a usable
+    org, one query as the org (`_authenticated_call_failure`). Unlike `cci org info`, it
     cannot reach CumulusCI's expired-org recreation (`check_org_expired`), and it took
     1-3 seconds where `cci org info` took 9-27 seconds on the same org. When display
     fails for any reason other than an unknown alias (an expired org can fail on its
@@ -267,11 +311,12 @@ def probe_org(
     list, or an unreadable list, leaves the state `error` (unknown).
 
     Returns {"state": ..., "detail": ...} where state is one of:
-      present - the org is authenticated and `sf` does not report it Expired, Deleted or `isExpired`
+      present - `sf` does not report the org Expired, Deleted or `isExpired`, and a query as it succeeds
       missing - no authorization for the alias, or `sf` reports the org Expired, Deleted or `isExpired`
                 (never decided from `expirationDate` and today's date)
-      timeout - the probe did not finish in time; the org's state is unknown
-      error   - the probe could not run or its output was unreadable; state unknown
+      timeout - the probe (display or the query) did not finish in time; the org's state is unknown
+      error   - the probe could not run, its output was unreadable, or the query failed
+                (for example a revoked token); the org may still exist
     """
     if not root.is_dir():
         return {"state": "error", "detail": f"Working directory does not exist: {root}"}
@@ -303,7 +348,7 @@ def probe_org(
         gone = _gone_detail(org, sf_alias)
         if gone:
             return {"state": "missing", "detail": gone}
-        return {"state": "present", "detail": ""}
+        return _authenticated_call_failure(root, sf_alias, timeout) or {"state": "present", "detail": ""}
     elif payload.get("name") == "NamedOrgNotFoundError":
         return {"state": "missing", "detail": f"No authorization found for `{sf_alias}`."}
     else:
