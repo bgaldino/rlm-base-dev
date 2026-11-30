@@ -184,8 +184,9 @@ org on the PRs that touch them:
 No check reads rules (`.cursor/rules/*.mdc`) for release facts, though some carry release claims.
 
 For plan READMEs, `pr_gate`'s `plan_readme_consistency` (`check_plan_readme_consistency.py --strict`,
-run when `datasets/sfdmu/` changes) checks each README's objects, operations, externalIds and counts
-against its `export.json`.
+run when `datasets/sfdmu/` changes) checks the README's object table and file listing (objects, operations,
+externalIds, record counts) against its `export.json` and CSVs; a README with no `Operation` column is
+skipped.
 
 Checking that the `Object.Field` names a skill writes exist in the release was tried and left manual.
 Of 416 backticked names in the skills (each whole span `` `Object.Field` ``, both parts starting
