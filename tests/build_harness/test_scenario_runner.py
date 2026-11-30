@@ -357,8 +357,9 @@ def _resume_blocked_result(tmp_path, monkeypatch, probe):
     monkeypatch.setattr(scenario_runner, "cleanup_scenario_project_root", lambda _r: None)
     monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
 
-    def _probe(_root, sf_alias, **_kwargs):
+    def _probe(_root, sf_alias, **kwargs):
         seen.append(sf_alias)
+        assert kwargs.get("authenticate", True) is True  # resume must not skip the query
         return probe
 
     monkeypatch.setattr(scenario_runner, "probe_org", _probe)
@@ -416,7 +417,13 @@ def test_end_of_run_can_resume_follows_probe_state(tmp_path, monkeypatch, state,
     monkeypatch.setattr(scenario_runner, "write_build_provenance", lambda **_k: None)
     monkeypatch.setattr(scenario_runner, "evaluate_when", lambda *_a, **_k: True)
     monkeypatch.setattr(scenario_runner.time, "sleep", lambda _s: None)
-    monkeypatch.setattr(scenario_runner, "probe_org", lambda *_a, **_k: {"state": state, "detail": ""})
+    probe_kwargs = []
+
+    def _probe(*_a, **kwargs):
+        probe_kwargs.append(kwargs)
+        return {"state": state, "detail": ""}
+
+    monkeypatch.setattr(scenario_runner, "probe_org", _probe)
 
     def _run_command(_root, command, *_a, **_k):
         failed = command[:3] == ["cci", "task", "run"]
@@ -441,6 +448,8 @@ def test_end_of_run_can_resume_follows_probe_state(tmp_path, monkeypatch, state,
         is_resume=False,
     )
     assert result["status"] == "failed"
+    # Only `missing` decides can_resume here, so the authenticated query is skipped.
+    assert probe_kwargs == [{"authenticate": False}]
     assert result["can_resume"] is expected
 
 

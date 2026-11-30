@@ -173,6 +173,12 @@ def test_probe_org_query_unparseable_output_is_error(tmp_path, monkeypatch) -> N
     assert "without JSON output" in result["detail"]
 
 
+def test_probe_org_without_authenticate_skips_the_query(tmp_path, monkeypatch) -> None:
+    calls = _fake_sf(monkeypatch, stdout=_ACTIVE_DISPLAY, query=("not json", 1))
+    assert probe_org(tmp_path, "rlm-base__demo", authenticate=False)["state"] == "present"
+    assert not any(c[:3] == ["sf", "data", "query"] for c, _ in calls)
+
+
 def test_probe_org_gone_org_skips_the_query(tmp_path, monkeypatch) -> None:
     calls = _fake_sf(monkeypatch, stdout=json.dumps({"status": 0, "result": {"status": "Expired"}}))
     assert probe_org(tmp_path, "rlm-base__demo")["state"] == "missing"

@@ -238,8 +238,9 @@ Resume safety guard:
 Before resuming, the harness probes the kept org with `sf org display` (45-second
 timeout), never with CumulusCI. When display finds a usable org, the probe also runs one
 query as the org (`SELECT Id FROM Organization`, same timeout), because display reads the
-local authorization and still finds an org whose token was revoked. The probe has four
-outcomes:
+local authorization and still finds an org whose token was revoked. (The probe at the end
+of a failed run skips the query: it only decides whether the org is gone, and a failed
+query never means that.) The probe has four outcomes:
 
 - `present`: resume continues.
 - `missing` (no authorization, or the org is Expired or Deleted): resume is blocked with

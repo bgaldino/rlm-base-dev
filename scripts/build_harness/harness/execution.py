@@ -296,11 +296,14 @@ def probe_org(
     sf_alias: str,
     *,
     timeout: float = ORG_PROBE_TIMEOUT_SECONDS,
+    authenticate: bool = True,
 ) -> Dict[str, str]:
     """Check that a scratch org is still usable, without any CumulusCI call.
 
     Runs `sf org display --target-org <sf_alias> --json`, then, when that finds a usable
-    org, one query as the org (`_authenticated_call_failure`). Unlike `cci org info`, it
+    org, one query as the org (`_authenticated_call_failure`). `authenticate=False` skips
+    the query, for a caller that only needs to know whether the org is `missing`: the query
+    never gives that state. Unlike `cci org info`, it
     cannot reach CumulusCI's expired-org recreation (`check_org_expired`), and it took
     1-3 seconds where `cci org info` took 9-27 seconds on the same org. When display
     fails for any reason other than an unknown alias (an expired org can fail on its
@@ -348,7 +351,8 @@ def probe_org(
         gone = _gone_detail(org, sf_alias)
         if gone:
             return {"state": "missing", "detail": gone}
-        return _authenticated_call_failure(root, sf_alias, timeout) or {"state": "present", "detail": ""}
+        failure = _authenticated_call_failure(root, sf_alias, timeout) if authenticate else None
+        return failure or {"state": "present", "detail": ""}
     elif payload.get("name") == "NamedOrgNotFoundError":
         return {"state": "missing", "detail": f"No authorization found for `{sf_alias}`."}
     else:

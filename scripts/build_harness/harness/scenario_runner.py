@@ -528,7 +528,8 @@ def run_single_scenario(
 
         can_resume = (
             scenario_status == "failed"
-            and probe_org(root, sf_alias_for(project_name, org_alias))["state"] != "missing"
+            # Only `missing` matters here, and the authenticated query never gives it.
+            and probe_org(root, sf_alias_for(project_name, org_alias), authenticate=False)["state"] != "missing"
         )
         policy = summarize_policy(
             status=scenario_status,
