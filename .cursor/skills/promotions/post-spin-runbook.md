@@ -67,9 +67,12 @@ fresh build for these reasons.
 
 ## Apply
 
-The task has not been run against an org yet: its behaviour below comes from the code and offline tests.
-[Repo: tasks/rlm_promotions.py] [Open: run apply, rerun and revert on an org with a promotions library; control:
-each promotion's `IsActive` and the verify query before and after every step]
+Run live without a quote on an org that has a promotions library: create (rule compiled into the library),
+activate, rerun ("Reusing existing promotion", configuration unchanged), status, revert (promotion off,
+existing promotions untouched) and a second revert ("Already reverted"). [Measured: 2026-11-30, 264, demo org,
+no quote] The refresh, verify and match path (`quote_id`) was not run live: a new quote would not place on that
+org ("procedure has no active version"). [Repo: tasks/rlm_promotions.py] [Open: run apply with `quote_id` and
+revert with `quote_id`; control: each promotion's `IsActive` and the verify query before and after every step]
 
 1. Pick a promotion-capable line. Refresh once and read the recommendations (matching file); note the
    product code and the selling model name of a line that says "Applied" or is a candidate.

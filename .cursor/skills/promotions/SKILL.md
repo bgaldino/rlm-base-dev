@@ -103,9 +103,10 @@ Example 1 — apply a promotion to one quote line and prove it.
    code, selling model name, coupon and discount.
 2. `cci task run manage_promotions --org <alias> -o definition <file> -o quote_id <QuoteId>`.
 3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.
-   The task has not been run against an org yet. [Repo: tasks/rlm_promotions.py] [Open: run apply, rerun and
-   revert on an org with a promotions library; control: each promotion's `IsActive` and the verify query
-   before and after each step]
+   Run live without a quote: create, activate, rerun, revert and a second revert behave as described. The
+   `quote_id` refresh and match path is not yet run live. [Measured: 2026-11-30, 264, demo org, no quote]
+   [Repo: tasks/rlm_promotions.py] [Open: apply and revert with `quote_id`; control: each promotion's
+   `IsActive` and the verify query before and after each step]
 
 Example 2 — a second promotion with the same discount does not take over.
 
