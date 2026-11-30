@@ -480,6 +480,9 @@ tracked in [`followups.md`](followups.md) → *Billing & invoicing*.
   [Measured: 2026-06-25, 262, scratch org] (order `00000246`) reached Posted invoice
   `INV-US-06-2026-000096` with all six fields still null. The only address fields
   the harness must set before activation are the Order shipping fields above.
+  On 264 a manually built direct-Place order needed billing fields and a bill-to contact
+  [Measured: 2026-11-30, 264, fresh default scratch build];
+  see `contracts-sales-txn-order.md` → Activate Order.
 - **`PATCH` returns 204 No Content (empty body) on success** — the client must treat
   an empty 2xx body as success, not try to JSON-parse it.
 - **RESOLVED — activation auto-generates BillingSchedule AND Asset** (no explicit

@@ -128,3 +128,9 @@ needs an Order variant without the unit criteria, keyed on `ItemSubscriptionTerm
 [Open: whether a field-less SubscriptionTermUnit Order-lens row lets a new Order created by Place price with an
 ItemSubscriptionTermUnit filter] The same result on an active Order plan is expected but was not run [inferred].
 [Open: price an Order through an active Order plan with ItemSubscriptionTerm alone]
+A two-section Order plan (`RLM_DefaultPricingProcedure` + `RLM_Price_Distribution_Procedure`, procedures with no
+`ItemSubscriptionTerm`/`ItemSubscriptionTermUnit` filters) activated and a Place priced (4 `PricingApiExecution`
+rows, against 2 without the plan). The final waterfall was the default procedure's last run, consistent
+with the Revenue Settings default re-running when `skipOrgSttPricing` is false [inferred], so this does not
+show the plan set the price. [Measured: 2026-11-30, 264, fresh default scratch build]
+[Open: the same Place with `skipOrgSttPricing=true`; control: the run without the plan]

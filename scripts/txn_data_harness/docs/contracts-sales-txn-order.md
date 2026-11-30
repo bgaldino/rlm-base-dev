@@ -105,16 +105,20 @@ and rejects the entire place call. The harness pins this at the config layer:
   2a. **`OrderItem.BillingFrequency` does NOT exist** — the field is
      **`BillingFrequency2`** (`QuoteLineItem` has `BillingFrequency`). The
      harness writes `BillingFrequency2` on order lines. `PeriodBoundary` exists
-     on both objects [Measured: 264 schema snapshot].
+     on both objects [Repo: scripts/erd/schema_diff/264-schema.json]. A Place
+     that sets `BillingFrequency` on an OrderItem is refused (`INVALID_FIELD`)
+     and fails the whole Place [Measured: 2026-11-30, 264, fresh default scratch build].
   3. **`OrderItem.Discount` (percent input) round-trips on readback.**
      This DIVERGES from `QuoteLineItem.Discount`, which reads back `0` even
      when applied. Verified live: `Discount = 25` on qty 2 produced
      `NetUnitPrice = 337.50`, `NetTotalPrice = 675`, and `Discount = 25`
      persisted on the OrderItem row.
-  4. **`OrderAction(Type=Add)` and `OrderItem.OrderActionId` are REQUIRED.**
-     Placing OrderItems without an OrderAction wire leaves the order in a
-     state that the assetization pipeline cannot consume. The graph must
-     include the OrderAction record and reference its id from each OrderItem.
+  4. **`OrderAction(Type=Add)` is REQUIRED; each `OrderItem.OrderActionId` is optional.**
+     With an OrderAction in the graph, OrderItems that omit `OrderActionId`
+     are linked to it automatically. With no OrderAction, the lines get none
+     and the RLM AppUsageAssignment is refused ("OrderActionId is required for
+     this Order") [Measured: 2026-11-30, 264, fresh default scratch build]. The harness still sets
+     it on each line [Repo: scripts/txn_data_harness/lifecycle.py].
   5. **PST commits the Order header even when `isSuccess:false`** for
      pricing-engine failures (e.g. `END_DATE_MISSING`) — same orphan rule as
      the quote path. Parse-time failures (e.g. `INVALID_FIELD` for unknown
@@ -201,6 +205,12 @@ The PATCH body, response (204 No Content), and fields are identical.
   and `Order.Billing*` address fields are not activation / invoice-post
   preconditions on this R262 org; the direct-order path therefore mirrors the
   same shipping-only address write unless a future org/release proves otherwise.
+  On 264 this harness path (which writes shipping only) still reached a Posted invoice
+  [Measured: 2026-11-25, 264, scratch org, Line Level], while a manually built
+  direct-Place order needed billing and shipping addresses and a bill-to contact to
+  activate [Measured: 2026-11-30, 264, fresh default scratch build];
+  which one it refused without wasn't isolated. [Open: why that order differed (its
+  account or its path); control: the harness direct order on the same account]
 - **Effect:** identical to the quote-path activation — fires
   `AssetizationAsyncJob` (`AsyncOperationTracker.ReferenceEntityId =
   <orderId>` reaches `Status=Completed`), creates one `BillingSchedule`

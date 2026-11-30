@@ -387,9 +387,10 @@ def place_order_transaction(
         ``ProductSellingModel``. ``EndDate`` is auto-derived from
         ``ServiceDate + SubscriptionTerm`` (inclusive start+term-1 day, same
         as the quote-path's QuoteLineItem rule).
-      * ``OrderAction(Type=Add)`` MUST be included and referenced from every
-        OrderItem via ``OrderActionId``. Without it the assetization pipeline
-        cannot consume the Order (verified on PROBE-ACT).
+      * ``OrderAction(Type=Add)`` MUST be included. Without it the
+        assetization pipeline cannot consume the Order (verified on
+        PROBE-ACT). The harness also sets ``OrderActionId`` on every
+        OrderItem, though on 264 lines without it are linked automatically.
       * ``OrderItem.Discount`` (percent) round-trips on readback -- DIVERGES
         from ``QuoteLineItem.Discount`` which reads back 0.
       * PST commits the Order header even when ``isSuccess:false`` for

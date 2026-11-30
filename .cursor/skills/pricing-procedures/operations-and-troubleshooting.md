@@ -28,14 +28,19 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
 ```
 
 - The Revenue Settings default is an org value (`QocalPricingProcedure`) that the Setup page's Aura
-  controller writes (an empty value clears it). [Core: RevLifecycleMgmtController] No Metadata, Connect or
-  REST path for it was found, and `RevenueManagementSettings` documents no such field.
-  [Metadata API: `meta-revenuemanagementsettings`] [inferred] For a build with no browser step, the Robot
-  task `configure_revenue_settings` (`-o pricing_procedure "<name>"`) drives the same page.
+  controller writes (an empty value clears it). [Core: RevLifecycleMgmtController]
+  `RevenueManagementSettings` documents no such field. [Metadata API: `meta-revenuemanagementsettings`]
+  For a build with no browser step, the Robot task `configure_revenue_settings`
+  (`-o pricing_procedure "<name>"`) drives the same page.
   [Repo: tasks/rlm_configure_revenue_settings.py]
-  [Open: is there an API path that sets or reads the value; settle by running the task, then looking for the
-  value in a Metadata retrieve of the Revenue Management settings and in a Tooling query; control: an org
-  where the task has not run]
+  A Metadata retrieve does not carry it: after the task switched it, the RevenueManagement settings retrieve
+  was byte-identical, none of 219 Settings types named it, and Tooling has no RevenueManagementSettings
+  object. `PricingRecipe.DefaultPricingProcedureId` is a separate field and did not change. The Setup page
+  showed the change, so the Robot task is the only known headless path.
+  [Measured: 2026-11-30, 264, fresh default scratch build]
+  [Open: whether a Connect, REST or UI API call sets it; control: the Setup pill]
+  If the default is blank after the task (a spinner once intercepted the combobox click after the pill was
+  cleared), rerun it and check the Setup pill. [Measured: 2026-11-30, 264, fresh default scratch build]
 - Salesforce ships a **template, not an executable procedure**. Clone from App Launcher >
   Expression Set Templates > pick template > Save As (new procedure or new version); for quotes
   and orders clone the "Revenue Management Default Pricing Procedure" template. [Help]

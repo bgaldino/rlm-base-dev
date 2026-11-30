@@ -479,6 +479,9 @@ Line Level and Header Level are live-verified on 264; everything below is not.
   still null. Contract anchor:
   `contracts-sales-txn-quote.md` → *Activate Order* and
   `contracts-shared.md` → *Mandatory pre-activation ordering*.
+  On 264 a manually built direct-Place order needed billing fields and a bill-to contact
+  [Measured: 2026-11-30, 264, fresh default scratch build];
+  see `contracts-sales-txn-order.md` → Activate Order.
 
 - **`poll_assets` stable-count convergence was hardened and bundle
   re-probed.** The default now requires two stable comparisons (three
