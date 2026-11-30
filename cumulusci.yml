@@ -5192,7 +5192,8 @@ flows:
           user_alias: salesrep
       15:
         # Verify the persona Org-Wide Defaults actually landed (raises on mismatch).
-        # Runs last so it confirms the final sharing state after all persona setup.
+        # Runs after all sharing-relevant persona setup, so it confirms the final sharing state;
+        # later steps only assign permission sets, which change no sharing.
         task: verify_personas_org_wide_defaults
         when: project_config.project__custom__personas
       16:
