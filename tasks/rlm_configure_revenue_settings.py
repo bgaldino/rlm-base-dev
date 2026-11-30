@@ -39,7 +39,8 @@ def check_pricing_procedure_context(query, label):
     suite clears the existing default before selecting, so refuse up front.
     """
     rows = query(
-        "SELECT ContextDefinitionApiName FROM ExpressionSetDefinitionContextDefinition "
+        "SELECT ExpressionSetDefinitionId, ContextDefinitionApiName "
+        "FROM ExpressionSetDefinitionContextDefinition "
         f"WHERE ExpressionSetDefinition.MasterLabel = {soql_quote(label)}"
     )
     contexts = {r.get("ContextDefinitionApiName") for r in rows} - {None}
@@ -49,9 +50,10 @@ def check_pricing_procedure_context(query, label):
             "pricing_procedure must be the label of a SalesTransactionContext-based "
             "procedure. Revenue Settings was not changed."
         )
+    procedures = {r.get("ExpressionSetDefinitionId") for r in rows} - {None}
     shared = (
-        f" The label matches {len(rows)} procedures and each one must pass."
-        if len(rows) > 1
+        f" The label matches {len(procedures)} procedures and each one must pass."
+        if len(procedures) > 1
         else ""
     )
     for ctx in sorted(contexts):
@@ -68,6 +70,11 @@ def check_pricing_procedure_context(query, label):
                 "SELECT InheritedFrom FROM ContextDefinition "
                 f"WHERE DeveloperName = {soql_quote(current)}"
             )
+            if not parents and current.endswith("__stdctx"):
+                # Standard definitions are file-based and may return no row; a standard
+                # definition other than the base is a root, so the chain ends here.
+                current = None
+                break
             if not parents:
                 raise TaskOptionsError(
                     f"Pricing procedure '{label}': context definition '{current}' (from "

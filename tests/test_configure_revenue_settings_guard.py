@@ -10,6 +10,7 @@ Run:  <cci-venv-python> tests/test_configure_revenue_settings_guard.py
 
 import os
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -41,7 +42,8 @@ def _runner(procedure_contexts, inherited):
     def query(soql):
         calls.append(soql)
         if "FROM ExpressionSetDefinitionContextDefinition" in soql:
-            return [{"ContextDefinitionApiName": c} for c in procedure_contexts]
+            return [{"ExpressionSetDefinitionId": f"P{i}", "ContextDefinitionApiName": c}
+                    for i, c in enumerate(procedure_contexts)]
         for name, parent in inherited.items():
             if f"= '{name}'" in soql:
                 return [{"InheritedFrom": parent}]
@@ -79,6 +81,20 @@ def main():
     check("another context is refused as not an extension", bool(msg) and "not an extension" in msg, str(msg))
     check("the refusal names the rule and the context",
           bool(msg) and BASE_CONTEXT in msg and "RLM_ProductDiscoveryContext" in msg, str(msg))
+    msg = _refused(_runner(["RLM_ProductDiscoveryContext"],
+                           {"RLM_ProductDiscoveryContext": "ProductDiscoveryContext__stdctx"}))
+    check("a standard parent that returns no row is still refused as not an extension",
+          bool(msg) and "not an extension" in msg, str(msg))
+    msg = _refused(_runner(["ProductDiscoveryContext__stdctx"], {}))
+    check("a procedure bound directly to another standard context is refused as not an extension",
+          bool(msg) and "not an extension" in msg, str(msg))
+    q = _runner(["A", "A"], {"A": "Other__stdctx"})
+    q_rows = q("FROM ExpressionSetDefinitionContextDefinition")
+    one_procedure = lambda soql: ([dict(r, ExpressionSetDefinitionId="P0") for r in q_rows]
+                                  if "FROM ExpressionSetDefinitionContextDefinition" in soql else q(soql))
+    msg = _refused(one_procedure)
+    check("two junction rows of one procedure do not say the label matches several procedures",
+          bool(msg) and "matches" not in msg, str(msg))
     msg = _refused(_runner([], {}))
     check("an unknown procedure is refused, saying it was not found",
           bool(msg) and "was not found" in msg, str(msg))
@@ -102,8 +118,9 @@ def main():
     check("two matches that both pass pass",
           _passes(_runner(["A", "B"], {"A": BASE_CONTEXT, "B": BASE_CONTEXT})))
     suite = pathlib.Path(__file__).resolve().parent.parent / "robot/rlm-base/tests/setup/configure_revenue_settings.robot"
+    found = re.findall(r"^\$\{PRICING_PROCEDURE\}[ \t]{2,}(.+?)[ \t]*$", suite.read_text(), re.M)
     check("the task default label equals the Robot suite default, so one procedure is checked and set",
-          f"{DEFAULT_PRICING_PROCEDURE}" in suite.read_text(), DEFAULT_PRICING_PROCEDURE)
+          found == [DEFAULT_PRICING_PROCEDURE], f"{found} vs {DEFAULT_PRICING_PROCEDURE}")
     q = _runner([BASE_CONTEXT], {})
     check_pricing_procedure_context(q, "O'Neil")
     check("the label is escaped in SOQL", "'O\\'Neil'" in q.calls[0], q.calls[0])
