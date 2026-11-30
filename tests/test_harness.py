@@ -16,7 +16,7 @@ sys.path.insert(0, HERE)
 
 from _harness import Harness  # noqa: E402
 
-harness = Harness("shared harness mechanism", expected=38)
+harness = Harness("shared harness mechanism", expected=43)
 check = harness.check
 
 
@@ -81,6 +81,16 @@ def test_runs_that_never_finish_are_aborted():
         h.check("one", False)
         h.finish()
     """, 1, "1 FAILED: one")
+    expect("a sys.exit(0) before any check", """
+        h = Harness("demo")
+        sys.exit(0)
+    """, 1, "ABORTED", "0 check(s) registered")
+    expect("a __main__ guard that never runs", """
+        h = Harness("demo")
+        def test_a(): h.check("one", True)
+        if __name__ == "main":
+            sys.exit(h.run_groups(globals()))
+    """, 1, "ABORTED")
     expect("manual finish passes", """
         h = Harness("demo")
         h.check("one", True)

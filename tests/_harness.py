@@ -24,8 +24,10 @@ A suite that calls its groups itself ends with `sys.exit(harness.finish())` inst
 What it guarantees. Each of these is a failure an earlier hand-rolled copy reported as a pass:
 - A group that raises, including `SystemExit(0)`, is recorded as a failed check and the run goes
   on to the other groups, so a raise neither stops the accounting nor reads as success.
-- A run that never reaches `finish()` (an exception outside the groups, a stray `sys.exit`) is
-  reported as ABORTED by an exit hook, and the process exits 1. `os._exit` skips every exit hook,
+- A run that never reaches `finish()` (an exception outside the groups, a stray `sys.exit`, a
+  `__main__` guard that never runs) is reported as ABORTED by an exit hook registered when the
+  Harness is created, and the process exits 1. So a suite module must create its Harness only
+  when it is meant to run, as every suite here does (none is imported by another). `os._exit` skips every exit hook,
   so nothing here can catch it; don't call it from a suite.
 - A run with zero checks fails: an empty run proves nothing.
 - `expected=N` makes the count exact, in both directions. It is opt-in, because only a suite that
@@ -54,6 +56,9 @@ class Harness:
         self.finished_at: Optional[int] = None
         self.status: Optional[int] = None
         self._hooked = False
+        # Registered now, not at the first check: a suite that stops before any check (a typo
+        # in its __main__ guard, an early sys.exit) must still fail rather than exit 0 silent.
+        self._hook()
 
     def _hook(self) -> None:
         if not self._hooked:
