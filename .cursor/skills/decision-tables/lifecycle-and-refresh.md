@@ -485,8 +485,11 @@ source row prices at its old value until the refresh. A lookup with no matching 
 match: an adjustment or tier step leaves the price from earlier steps unchanged, and a list-price
 step sets no list price (one set by an earlier step is kept, not zeroed [Core]; see
 [list-price.md](../pricing-procedures/elements/list-price.md); a new line has none to keep); no error is raised in
-the traced path [Platform behaviour, traced]. That trace covers the procedure lookup path only; for a
-List Price or Price Tracking step with output resolution on, Help says the line stops instead. Most
+the traced path [Platform behaviour, traced]. That trace covers the procedure lookup path only. For a
+List Price or Price Tracking step with output resolution on, Help says the line stops instead.
+One probe on a missing product row saw no error in the overall response (line-level not read);
+the missing-currency case was not measured [Measured: 2026-11-30, 264, fresh scratch build], see
+[output resolution](../pricing-procedures/operations-and-troubleshooting.md#4-procedure-output-resolution). Most
 pricing sources in this repo are loaded once at org build and never touched again, so in
 practice the tables stay correct. The ones that bite are the sources normal selling
 writes to *after* the build.
