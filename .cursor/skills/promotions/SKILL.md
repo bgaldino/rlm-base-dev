@@ -41,10 +41,11 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
 6. **Run `cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
    [-o manage_promotions__quote_id <id>]`.** Its last step is `manage_promotions`, so the flow applies the
    promotion once; use the standalone `cci task run manage_promotions --org <alias> -o definition <file>`
-   only for later promotions or `-o operation revert`. The library step reuses a complete library, finishes
-   a Draft one it left, and never edits an Active library, never deletes one, and never touches a promotion;
-   the cases that stop it (several complete libraries, none named `GlobalPromotionsManagement`; an incomplete
-   Active one) are in runbook step 4. Rerun is safe; revert leaves the library in place. Runbook: [post-spin-runbook.md](post-spin-runbook.md).
+   only for later promotions or `-o operation revert`. The library step reuses a complete library, creates
+   `GlobalPromotionsManagement` when none is complete (finishing a Draft it left), and never edits an Active
+   library, never deletes one, and never touches a promotion; the cases that stop it (several complete
+   libraries, none named `GlobalPromotionsManagement`; an incomplete Active `GlobalPromotionsManagement`) are
+   in runbook step 4. Rerun is safe; revert leaves the library in place. Runbook: [post-spin-runbook.md](post-spin-runbook.md).
 7. **Check the verify query, not the call status.** Refresh answers success when nothing matched
    [Measured: 2026-09-08, 264, demo org, not a fresh build]; only the `QuoteLineItemRecommendation`
    rows show the result.
