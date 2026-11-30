@@ -49,24 +49,40 @@ def check_pricing_procedure_context(query, label):
             "pricing_procedure must be the label of a SalesTransactionContext-based "
             "procedure. Revenue Settings was not changed."
         )
+    shared = (
+        f" The label matches {len(rows)} procedures and each one must pass."
+        if len(rows) > 1
+        else ""
+    )
     for ctx in sorted(contexts):
         seen = []
         current = ctx
-        while current and current not in seen and len(seen) < _MAX_CONTEXT_DEPTH:
-            if current == BASE_CONTEXT:
-                break
+        while (
+            current
+            and current != BASE_CONTEXT
+            and current not in seen
+            and len(seen) < _MAX_CONTEXT_DEPTH
+        ):
             seen.append(current)
             parents = query(
                 "SELECT InheritedFrom FROM ContextDefinition "
                 f"WHERE DeveloperName = {soql_quote(current)}"
             )
             current = parents[0].get("InheritedFrom") if parents else None
-        if current != BASE_CONTEXT:
+        if current == BASE_CONTEXT:
+            continue
+        if current:
+            # The walk stopped on a repeat or the depth cap, not on a root: say what was not checked.
             raise TaskOptionsError(
-                f"Pricing procedure '{label}' uses context definition '{ctx}', which is "
-                f"not an extension of {BASE_CONTEXT}; the platform refuses it as the "
-                "default pricing procedure. Revenue Settings was not changed."
+                f"Pricing procedure '{label}': could not resolve the inheritance of context "
+                f"definition '{ctx}' to {BASE_CONTEXT} (a cycle, or more than "
+                f"{_MAX_CONTEXT_DEPTH} levels).{shared} Revenue Settings was not changed."
             )
+        raise TaskOptionsError(
+            f"Pricing procedure '{label}' uses context definition '{ctx}', which is "
+            f"not an extension of {BASE_CONTEXT}; the platform refuses it as the "
+            f"default pricing procedure.{shared} Revenue Settings was not changed."
+        )
 
 
 class ConfigureRevenueSettings(BaseSalesforceTask):

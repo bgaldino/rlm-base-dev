@@ -9,6 +9,7 @@ Run:  <cci-venv-python> tests/test_configure_revenue_settings_guard.py
 """
 
 import os
+import pathlib
 import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -16,6 +17,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import tasks.robot_utils, tasks.soql_utils  # noqa: E402,F401  (load before cumulusci shadows the tasks namespace)
 from tasks.rlm_configure_revenue_settings import (  # noqa: E402
     BASE_CONTEXT,
+    DEFAULT_PRICING_PROCEDURE,
     TaskOptionsError,
     check_pricing_procedure_context,
 )
@@ -76,9 +78,28 @@ def main():
     check("another context is refused", msg is not None)
     check("the refusal names the rule and the context",
           bool(msg) and BASE_CONTEXT in msg and "RLM_ProductDiscoveryContext" in msg, str(msg))
-    check("an unknown procedure is refused", _refused(_runner([], {})) is not None)
-    check("an inheritance cycle terminates and is refused",
-          _refused(_runner(["A"], {"A": "B", "B": "A"})) is not None)
+    msg = _refused(_runner([], {}))
+    check("an unknown procedure is refused, saying it was not found",
+          bool(msg) and "was not found" in msg, str(msg))
+    msg = _refused(_runner(["A"], {"A": "B", "B": "A"}))
+    check("an inheritance cycle terminates and says it could not resolve the chain",
+          bool(msg) and "could not resolve" in msg and "not an extension" not in msg, str(msg))
+    chain = {f"C{i}": f"C{i + 1}" for i in range(6)}
+    chain["C6"] = BASE_CONTEXT
+    msg = _refused(_runner(["C0"], chain))
+    check("a chain deeper than the cap says it could not resolve, not that it is not an extension",
+          bool(msg) and "could not resolve" in msg, str(msg))
+    check("a chain of exactly the cap depth still passes",
+          _passes(_runner(["C2"], chain)))
+    msg = _refused(_runner(["RLM_SalesTransactionContext", "RLM_ProductDiscoveryContext"],
+                           {"RLM_SalesTransactionContext": BASE_CONTEXT}))
+    check("two matches where one fails is refused and says the label is shared",
+          bool(msg) and "RLM_ProductDiscoveryContext" in msg and "matches 2 procedures" in msg, str(msg))
+    check("two matches that both pass pass",
+          _passes(_runner(["A", "B"], {"A": BASE_CONTEXT, "B": BASE_CONTEXT})))
+    suite = pathlib.Path(__file__).resolve().parent.parent / "robot/rlm-base/tests/setup/configure_revenue_settings.robot"
+    check("the task default label equals the Robot suite default, so one procedure is checked and set",
+          f"{DEFAULT_PRICING_PROCEDURE}" in suite.read_text(), DEFAULT_PRICING_PROCEDURE)
     q = _runner([BASE_CONTEXT], {})
     check_pricing_procedure_context(q, "O'Neil")
     check("the label is escaped in SOQL", "'O\\'Neil'" in q.calls[0], q.calls[0])
