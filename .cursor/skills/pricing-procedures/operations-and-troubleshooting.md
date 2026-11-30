@@ -149,7 +149,7 @@ decision-table row: no match is a configuration error that stops pricing that li
 default). [Help] [Measured: 2026-11-30, 264, fresh scratch build] Disagrees with Help: a List Price step bound to a
 Product2Id that matches no row, with resolution on (ProcedureOutputResolution MAX(ListPrice), `UseAsList` and
 `ResolutionStrategy` set) or off, returned Completed with no errors and left the line's prior values; no error, no
-zero. Saving resolution on without `ResolutionStrategy`/`UseAsList` fails: `UseAsList is a required variable in the {1} step.` Price Adjustment Matrix resolves over its own adjustment table instead.
+zero. Control on a quantity 3 line: the matching default procedure gives TotalAmount 1350, the no-match clone TotalAmount 450 (no row priced the line, yet no error). Saving resolution on without `ResolutionStrategy`/`UseAsList` fails: `UseAsList is a required variable in the {1} step.` Price Adjustment Matrix resolves over its own adjustment table instead.
 [inferred from Repo] Shipped XML carries the flag as
 `IsOutputResolutionEnabled` (Literal `false`) on ListPrice. [Repo]
 
