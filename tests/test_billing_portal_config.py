@@ -55,3 +55,11 @@ def test_sample_portal_user_steps_follow_the_seed_that_creates_its_account():
         assert "not project_config.project__custom__refresh" in condition, step_number
     assert portal[6]["task"] == "create_billing_portal_sample_user"
     assert portal[7]["options"]["user_alias"] == portal[8]["options"]["user_alias"] == "billport"
+
+
+if __name__ == "__main__":
+    # A pytest-style suite: run directly, it would otherwise exit 0 having collected nothing.
+    # Hand the file to pytest so `python tests/test_billing_portal_config.py` runs it like the gate does.
+    import pytest
+    import sys
+    sys.exit(pytest.main(["-q", __file__]))

@@ -535,16 +535,12 @@ exclusion is a written decision rather than an oversight. A directory claim cove
 `.py` files beneath it, since the checks that claim directories invoke pytest: a shell suite
 added under `tests/build_harness/` stays unlisted until someone runs it or records why not.
 
-`tests/test_docgen_helpers.py` is the one pytest-style suite **directly under `tests/`** — the
-two harness directories hold roughly 30 more — and it is worse
-than a suite that fails outside pytest: run as `python tests/test_docgen_helpers.py` on an
-interpreter where pytest is importable, it exits **0 having run nothing** — every test is a method
-inside one of its eleven `class Test…` bodies, and there is no `__main__` to collect them. (Where
-pytest is *not* importable it exits 1 on the `import pytest` at the top, which is the honest
-failure; the silent-pass case is the one to know about. An earlier version of this paragraph said
-the file was "all `def test_*`", which is exactly backwards — it has none at module level.) That is
-why it is invoked through pytest rather than the repo's usual `python tests/<name>.py`; the
-convention gap itself is a separate todo.
+Three pytest-style suites directly under `tests/` had no `__main__` (`test_docgen_helpers.py`,
+`test_billing_portal_config.py`, `test_create_invoice_schedulers.py`). Run as
+`python tests/<name>.py`, they used to exit **0 having run nothing**, because nothing at module
+level calls their tests. Each now ends with a `__main__` that
+hands the file to `pytest.main`, so a direct run runs them (and fails with `ImportError` where
+pytest is missing). The gate still invokes them through pytest.
 
 A check has to be selected by **every file it reads**, not only by the code it tests — the
 absence hole one level up from a missing check. Five shipped at once: a suite asserting that
