@@ -536,6 +536,11 @@ def first_party_imports(suite):
                 if parts and parts[-1].endswith(".py"):
                     paths.add("/".join(parts))
     found = {m.replace(".", "/") + ".py" for m in named}
+    # A plain import can also resolve beside the suite: `python tests/<name>.py` puts tests/ on
+    # sys.path, so `from _harness import Harness` is tests/_harness.py (todo 568). Missing it let a
+    # harness change skip every check that runs a migrated suite outside the `tests/` triggers.
+    here = os.path.dirname(suite)
+    found |= {os.path.join(here, m.replace(".", "/") + ".py") for m in named}
     return {p for p in found | paths if os.path.exists(os.path.join(REPO, p))}
 
 
@@ -555,6 +560,10 @@ check("that rule can see an uncovered import, rather than passing because the tr
       "to be complete today",
       first_party_imports("tests/test_expression_set_schema.py")
       >= {"tasks/expression_set_schema.py"})
+check("that rule also sees a module beside the suite (`from _harness import Harness` is "
+      "tests/_harness.py), so a harness change selects every check that runs a suite importing it",
+      "tests/_harness.py" in first_party_imports("tests/test_manage_flows.py"),
+      sorted(first_party_imports("tests/test_manage_flows.py")))
 check("that rule sees a module a suite loads dynamically: load(\"x\"), import_module and a spec loader",
       first_party_imports("tests/test_soql_option_hardening.py")
       >= {"tasks/rlm_currency.py", "tasks/rlm_test_agents.py", "tasks/rlm_validate_setup.py"}
@@ -6407,7 +6416,7 @@ if FAILED:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 935
+EXPECTED = 936
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

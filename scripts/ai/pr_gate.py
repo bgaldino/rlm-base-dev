@@ -970,6 +970,8 @@ CHECKS = [
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
         triggers=["tasks/", "cumulusci.yml", "scripts/ai/skill_manifest.py",
+                  # suites here import the shared check() aggregator (todo 568)
+                  "tests/_harness.py",
                   ".claude/skill-manifest.yml",
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   # test_prepare_constraints_validation.py asserts the shipped model set under here.
