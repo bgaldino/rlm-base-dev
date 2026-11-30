@@ -4,8 +4,8 @@ End-to-end functional tests for Revenue Cloud (RLM) using Robot Framework + Sele
 
 ## Test Flow
 
-**Quote-to-Order** (`quote_to_order.robot`) — full end-to-end flow, run by two test cases that
-share the `Run Quote To Order Flow` keyword:
+**Quote-to-Order** (`quote_to_order.robot`) — full end-to-end flow. Two test cases share the
+`Run Quote To Order Flow` keyword, and a third renews what the first one sold:
 
 - **Quote To Order** — the flow below. The Order has no Contract, so the renewal Opportunity's
   ContractId stays blank.
@@ -20,6 +20,15 @@ share the `Run Quote To Order Flow` keyword:
   flow's contract-price choice; with Discount or Net Unit Price it also requires an EndDate on
   every ContractItemPrice before activation. The test passes `Net Unit Price`
   (`${CONTRACT_PRICE_OPTION}`), so every priced line gets one.
+- **Generate Renewal Quote** (tag `renewal`) — runs after Quote To Order and needs it to have
+  passed. On that test's renewal Opportunity it clicks the repo's **Generate Renewal Quote**
+  action (flow `RLM_CreateQuoteFromRenewalOpp`, `unpackaged/post_utils`) and confirms with
+  **Create Quote**. It then checks the new quote on that Opportunity has a line for the bundle
+  option whose `QuoteAction.Type` is `Renew`. It fails first if the Opportunity already has a
+  quote, since the flow's repeat guard would then stop without one. Reset Test Account deletes
+  the account's quotes but not its renewal Opportunities, so a rerun reaches the step with the
+  earlier run's Opportunity and no quote. The action is on the Revenue Cloud app's Opportunity
+  page only, so the keyword opens that app first.
 
 ```
 Revenue Cloud App
@@ -55,6 +64,17 @@ If no `QUOTE_ID` is provided, creates a fresh Quote automatically.
 
 **Reset Account** (`reset_account.robot`) — Standalone utility to reset an Account before re-running tests.
 
+**Line Editor Helpers** (`line_editor_helpers.robot`) — live checks for two line editor
+keywords. Each test makes its own Opportunity and Quote on the test Account through the API, on
+the standard price book, so it needs no account reset:
+
+- **Quick Add Product** — `Add Product Via Quick Add` adds the bundle option product from the
+  line editor's Add Product box and checks the line was saved.
+- **Create Group Ramp Schedule** — `Create Group Ramp Schedule` creates a 36-month Annual
+  schedule with no trial and checks the parent group and its three ramped Yearly segments.
+  Adding products to the segments is not automated: its segment-choice radio needs a real
+  pointer click (`ramped-quotes/ui-group-ramp.md`).
+
 ## Repository Layout
 
 ```
@@ -72,7 +92,8 @@ robot/rlm-base/
   variables/
     E2EVariables.robot        # Test data, timeouts, feature flags
   tests/e2e/
-    quote_to_order.robot      # Full Quote-to-Order E2E tests (no contract + contract-first)
+    quote_to_order.robot      # Full Quote-to-Order E2E tests (no contract, renewal quote, contract-first)
+    line_editor_helpers.robot # Quick add and group ramp schedule helpers
     setup_quote.robot         # Part 1: Reset Account + Opportunity + Quote
     order_from_quote.robot    # Part 2: Add Products + Order + Activate + Verify
     reset_account.robot       # Account reset utility
@@ -128,7 +149,7 @@ gets `TSO:false`. Only `QB` is consumed by the suites today.
 # The robot_e2e* and modular robot_* tasks below take --org <cci_alias>; without it,
 # the CCI default org is used (robot_testdoc, CCI's own task, takes no org)
 
-# Full Quote-to-Order flow (headless): both tests, no contract and contract-first
+# Full Quote-to-Order flow (headless): no contract, renewal quote, contract-first
 cci task run robot_e2e
 
 # Only one of them: run or skip the contract-first test by tag
@@ -150,6 +171,9 @@ cci task run robot_order_from_quote
 # Reset Account only
 cci task run robot_reset_account
 
+# Line editor helpers (quick add, group ramp schedule), through the robot_e2e task
+cci task run robot_e2e -o suite robot/rlm-base/tests/e2e/line_editor_helpers.robot
+
 # Override test data (run Robot directly to pass --variable)
 robot -v TEST_ACCOUNT_NAME:"Acme Corp" -v ORG_ALIAS:rlm-base__beta robot/rlm-base/tests/e2e   # SF CLI alias
 ```
@@ -158,7 +182,7 @@ robot -v TEST_ACCOUNT_NAME:"Acme Corp" -v ORG_ALIAS:rlm-base__beta robot/rlm-bas
 
 | Task | Suite | Browser | Description |
 |------|-------|---------|-------------|
-| `robot_e2e` | `quote_to_order.robot` | Headless | Full Quote-to-Order flow: two tests, no contract and contract-first (tag `contract`) |
+| `robot_e2e` | `quote_to_order.robot` | Headless | Full Quote-to-Order flow: no contract, Generate Renewal Quote (tag `renewal`) and contract-first (tag `contract`). `-o suite <path>` runs another suite, e.g. `line_editor_helpers.robot` |
 | `robot_e2e_debug` | `quote_to_order.robot` | Headed + CDP (port 9222) | Same flow, visible browser for debugging |
 | `robot_setup_quote` | `setup_quote.robot` | Headed | Part 1: Reset Account + Opportunity + Quote |
 | `robot_order_from_quote` | `order_from_quote.robot` | Headed | Part 2: Add Products + Order + Activate + Verify |
@@ -231,6 +255,10 @@ Test steps are composed from high-level keywords in E2ECommon.robot:
 | `Create Order From Quote` | Create Order flow with single order selection, returns Id |
 | `Activate Order` | Click Activate, confirm dialog, poll for status |
 | `Confirm Modal Action` | Generic Aura modal footer button click with retry |
+| `Generate Renewal Quote From Opportunity` | Opens the Revenue Cloud app, runs Generate Renewal Quote on a renewal Opportunity, returns the new quote's Id |
+| `Verify Renewal Quote Renews Product` | Polls for a quote line of the product whose quote action is Renew |
+| `Add Product Via Quick Add` | Line editor quick add: opens the Add Product box, searches (Enter), picks the result, saves, returns the new line's Id |
+| `Create Group Ramp Schedule` | Create Ramp Schedule window: sets duration and Trial No, checks the preview, creates, verifies the segments via API, returns the parent group Id |
 
 These keep the test file readable while encapsulating shadow DOM complexity in the resource file.
 

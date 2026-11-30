@@ -1900,6 +1900,330 @@ Wait For Related Record Via API
     ...    SalesforceAPI.Verify Related Record Exists    ${soql}
     RETURN    ${id}
 
+# ── Line editor quick add ────────────────────────────────────────────
+
+Add Product Via Quick Add
+    [Documentation]    Adds ${product_name} to ${quote_id} with the line editor's quick add and
+    ...    returns the new QuoteLineItem Id. Steps, read from the live DOM (264, 2026-11-30):
+    ...    the "Add Product Row" button (`runtime_rca-sales-add-product-row-action`) opens a row
+    ...    whose search box has placeholder "Add Product"
+    ...    (`runtime_revenue_foundation-quick-add-container`). Typing alone doesn't search:
+    ...    Enter does. Each result is a `div.product-search-result` with role listitem
+    ...    (`data-id` = price book entry Id and selling model Id) and the name in
+    ...    `.slds-text-heading_small`, inside the container's popover.
+    ...    Choosing one only stages the line ("The line item was added. Click Save to
+    ...    confirm."); Save in the line editor's action bar
+    ...    (`runtime_revenue_foundation-transaction-action-bar`) writes it.
+    ...
+    ...    The quick-add results show name, catalog and price but no selling model, so a product
+    ...    with several selling models lists several rows. This takes the first row whose name
+    ...    matches exactly. Pick the product through Browse Catalogs when the selling model matters.
+    [Arguments]    ${quote_id}    ${product_name}
+    SalesforceAPI.Validate Salesforce Id    ${quote_id}
+    ${product_id}=    SalesforceAPI.Find Product By Name    ${product_name}
+    SalesforceAPI.Validate Salesforce Id    ${product_id}
+    ${before}=    SalesforceAPI.Query Records
+    ...    SELECT Id FROM QuoteLineItem WHERE QuoteId = '${quote_id}' AND Product2Id = '${product_id}' LIMIT 200
+    ${before_count}=    Get Length    ${before}
+    Navigate To Quote    ${quote_id}
+    Wait Until Keyword Succeeds    60s    3s    _Open Quick Add Box
+    Sleep    2s    reason=Let the new row's search box finish rendering before typing into it
+    Wait Until Keyword Succeeds    60s    5s    _Search And Pick Quick Add Result    ${product_name}
+    Capture Step Screenshot    quick_add_staged
+    Wait Until Keyword Succeeds    30s    2s    _Click Line Editor Save
+    ${line_id}=    Wait Until Keyword Succeeds    ${ASYNC_TIMEOUT}    ${ASYNC_POLL_INTERVAL}
+    ...    _Quote Line Count Above    ${quote_id}    ${product_id}    ${before_count}
+    Capture Step Screenshot    quick_add_saved
+    Log    Quick add saved ${product_name} on ${quote_id}: ${line_id}
+    RETURN    ${line_id}
+
+_Quote Line Count Above
+    [Arguments]    ${quote_id}    ${product_id}    ${count}
+    ${lines}=    SalesforceAPI.Query Records
+    ...    SELECT Id FROM QuoteLineItem WHERE QuoteId = '${quote_id}' AND Product2Id = '${product_id}' ORDER BY CreatedDate DESC LIMIT 200
+    ${now}=    Get Length    ${lines}
+    Should Be True    ${now} > ${count}    msg=Quote ${quote_id} still has ${now} line(s) for product ${product_id}.
+    RETURN    ${lines}[0][Id]
+
+_Search And Pick Quick Add Result
+    [Documentation]    Searches, waits for the results, and picks ${product_name}; retried as one
+    ...    step, since a search typed while the row re-renders is lost.
+    [Arguments]    ${product_name}
+    _Search Quick Add    ${product_name}
+    Sleep    3s    reason=Allow the quick-add results to load
+    _Click Quick Add Result    ${product_name}
+
+_Open Quick Add Box
+    [Documentation]    Makes sure a quick-add search box is open. An empty quote already shows one
+    ...    in its empty row (live 264, 2026-11-30); otherwise this clicks the last "Add Product
+    ...    Row" button (each line has its own) and fails, so the retry sees the new box.
+    ${result}=    Execute JavaScript
+    ...    return (function(){
+    ...        function deepAll(root, sel, out, depth) {
+    ...            if (depth > 40) return out;
+    ...            var els = root.querySelectorAll(sel);
+    ...            for (var i = 0; i < els.length; i++) { out.push(els[i]); }
+    ...            var all = root.querySelectorAll('*');
+    ...            for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) deepAll(all[j].shadowRoot, sel, out, depth + 1); }
+    ...            return out;
+    ...        }
+    ...        var boxes = deepAll(document, 'runtime_revenue_foundation-quick-add-container', [], 0);
+    ...        for (var b = 0; b < boxes.length; b++) {
+    ...            var inputs = deepAll(boxes[b].shadowRoot || boxes[b], 'input', [], 0);
+    ...            for (var i = 0; i < inputs.length; i++) { if ((inputs[i].getAttribute('placeholder') || '') === 'Add Product') return 'open'; }
+    ...        }
+    ...        var hosts = deepAll(document, 'runtime_rca-sales-add-product-row-action', [], 0);
+    ...        if (hosts.length === 0) return 'no_add_row_action';
+    ...        var btns = deepAll(hosts[hosts.length - 1].shadowRoot || hosts[hosts.length - 1], 'button', [], 0);
+    ...        if (btns.length === 0) return 'no_button';
+    ...        btns[0].click();
+    ...        return 'clicked';
+    ...    })()
+    IF    "${result}" != "open"
+        Fail    msg=No quick-add search box yet (${result}) (will retry).
+    END
+
+_Search Quick Add
+    [Documentation]    Puts ${product_name} in the quick-add search box with the native value
+    ...    setter (LWC ignores a plain property set) and dispatches Enter on the input, which runs
+    ...    the search. Selenium's `Press Keys` Enter did not reach this input in a headless run
+    ...    (no results); the dispatched keydown/keyup does (live 264, 2026-11-30).
+    [Arguments]    ${product_name}
+    ${result}=    Execute JavaScript
+    ...    return (function(name){
+    ...        function deepAll(root, sel, out, depth) {
+    ...            if (depth > 40) return out;
+    ...            var els = root.querySelectorAll(sel);
+    ...            for (var i = 0; i < els.length; i++) { out.push(els[i]); }
+    ...            var all = root.querySelectorAll('*');
+    ...            for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) deepAll(all[j].shadowRoot, sel, out, depth + 1); }
+    ...            return out;
+    ...        }
+    ...        var boxes = deepAll(document, 'runtime_revenue_foundation-quick-add-container', [], 0);
+    ...        for (var b = 0; b < boxes.length; b++) {
+    ...            var inputs = deepAll(boxes[b].shadowRoot || boxes[b], 'input', [], 0);
+    ...            for (var i = 0; i < inputs.length; i++) {
+    ...                if ((inputs[i].getAttribute('placeholder') || '') !== 'Add Product') continue;
+    ...                var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    ...                inputs[i].focus();
+    ...                setter.call(inputs[i], name);
+    ...                inputs[i].dispatchEvent(new Event('input', {bubbles: true, composed: true}));
+    ...                var enter = {key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, composed: true, cancelable: true};
+    ...                inputs[i].dispatchEvent(new KeyboardEvent('keydown', enter));
+    ...                inputs[i].dispatchEvent(new KeyboardEvent('keyup', enter));
+    ...                return 'set';
+    ...            }
+    ...        }
+    ...        return 'no_search_box';
+    ...    })(arguments[0])
+    ...    ARGUMENTS    ${product_name}
+    IF    "${result}" != "set"
+        Fail    msg=Quick-add search box not ready (${result}) (will retry).
+    END
+
+_Click Quick Add Result
+    [Documentation]    Clicks the first quick-add result whose name is exactly ${product_name}.
+    [Arguments]    ${product_name}
+    ${result}=    Execute JavaScript
+    ...    return (function(name){
+    ...        function deepAll(root, sel, out, depth) {
+    ...            if (depth > 40) return out;
+    ...            var els = root.querySelectorAll(sel);
+    ...            for (var i = 0; i < els.length; i++) { out.push(els[i]); }
+    ...            var all = root.querySelectorAll('*');
+    ...            for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) deepAll(all[j].shadowRoot, sel, out, depth + 1); }
+    ...            return out;
+    ...        }
+    ...        var boxes = deepAll(document, 'runtime_revenue_foundation-quick-add-container', [], 0);
+    ...        var seen = [];
+    ...        for (var b = 0; b < boxes.length; b++) {
+    ...            var rows = deepAll(boxes[b].shadowRoot || boxes[b], '[role=listitem]', [], 0);
+    ...            for (var r = 0; r < rows.length; r++) {
+    ...                var title = rows[r].querySelector('.slds-text-heading_small');
+    ...                var text = title ? (title.textContent || '').trim() : '';
+    ...                seen.push(text);
+    ...                if (text === name) { rows[r].click(); return 'clicked'; }
+    ...            }
+    ...        }
+    ...        return 'not_found:' + seen.join('|');
+    ...    })(arguments[0])
+    ...    ARGUMENTS    ${product_name}
+    IF    "${result}" != "clicked"
+        Fail    msg=Quick-add result "${product_name}" not shown yet (${result}) (will retry).
+    END
+
+_Click Line Editor Save
+    [Documentation]    Clicks Save in the line editor's action bar, which appears once a change
+    ...    is staged.
+    ${result}=    Execute JavaScript
+    ...    return (function(){
+    ...        function deepAll(root, sel, out, depth) {
+    ...            if (depth > 40) return out;
+    ...            var els = root.querySelectorAll(sel);
+    ...            for (var i = 0; i < els.length; i++) { out.push(els[i]); }
+    ...            var all = root.querySelectorAll('*');
+    ...            for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) deepAll(all[j].shadowRoot, sel, out, depth + 1); }
+    ...            return out;
+    ...        }
+    ...        var bars = deepAll(document, 'runtime_revenue_foundation-transaction-action-bar', [], 0);
+    ...        for (var b = 0; b < bars.length; b++) {
+    ...            var btns = deepAll(bars[b].shadowRoot || bars[b], 'button', [], 0);
+    ...            for (var i = 0; i < btns.length; i++) {
+    ...                if ((btns[i].textContent || '').trim() !== 'Save') continue;
+    ...                if (btns[i].disabled) return 'save_disabled';
+    ...                btns[i].click();
+    ...                return 'clicked';
+    ...            }
+    ...        }
+    ...        return 'no_save_button';
+    ...    })()
+    IF    "${result}" != "clicked"
+        Fail    msg=Line editor Save not ready (${result}) (will retry).
+    END
+
+# ── Line editor group ramp ───────────────────────────────────────────
+
+Create Group Ramp Schedule
+    [Documentation]    Creates an Annual group ramp schedule on ${quote_id} with the quote's
+    ...    "Create Ramp Schedule" action and returns the parent QuoteLineGroup Id. Sets Duration
+    ...    to ${duration_months} and Trial Segment to No (the window defaults to 40 months with a
+    ...    30-day trial), keeps the default name, start date and Annual segment type, and leaves
+    ...    the segments' uplift and discount blank. Checks that the parent group and one ramped
+    ...    Yearly segment per 12 months exist afterwards, so ${duration_months} must be a multiple
+    ...    of 12. Lines already on the quote move to a separate non-ramp group.
+    ...
+    ...    Live DOM (264, 2026-11-30): the window is a screen flow with three components,
+    ...    `runtime_rca-guided-ramp-details` (name, segment type, start date, Duration (Months)),
+    ...    `runtime_rca-guided-ramp-trial-conf` (Trial Segment radios) and
+    ...    `runtime_rca-guided-ramp-preview` (the segment preview and Create). The duration and
+    ...    trial set by script both update the preview. This only creates the schedule: adding
+    ...    products to its segments is a separate step, and its segment-choice radio needs a real
+    ...    pointer click (ramped-quotes/ui-group-ramp.md).
+    [Arguments]    ${quote_id}    ${duration_months}=36
+    SalesforceAPI.Validate Salesforce Id    ${quote_id}
+    ${segments}=    Evaluate    int(${duration_months}) // 12
+    Should Be True    int(${duration_months}) % 12 == 0 and ${segments} > 0
+    ...    msg=Duration ${duration_months} isn't a whole number of years.
+    Navigate To Quote    ${quote_id}
+    Click Highlights Panel Action    Create Ramp Schedule
+    Wait Until Keyword Succeeds    60s    3s    _Set Ramp Schedule Duration And No Trial    ${duration_months}
+    Wait Until Keyword Succeeds    30s    2s    _Ramp Preview Shows Segments    ${segments}
+    Capture Step Screenshot    ramp_schedule_preview
+    Wait Until Keyword Succeeds    30s    2s    _Click Ramp Schedule Create
+    ${parent_id}=    Wait Until Keyword Succeeds    ${ASYNC_TIMEOUT}    ${ASYNC_POLL_INTERVAL}
+    ...    _Ramp Schedule Saved    ${quote_id}    ${segments}
+    Capture Step Screenshot    ramp_schedule_created
+    Log    Group ramp schedule ${parent_id} on ${quote_id}: ${segments} yearly segments
+    RETURN    ${parent_id}
+
+_Ramp Schedule Saved
+    [Arguments]    ${quote_id}    ${segments}
+    ${parents}=    SalesforceAPI.Query Records
+    ...    SELECT ParentQuoteLineGroupId FROM QuoteLineGroup WHERE QuoteId = '${quote_id}' AND IsRamped = true AND SegmentType = 'Yearly' AND ParentQuoteLineGroupId != null ORDER BY CreatedDate DESC LIMIT 200
+    ${count}=    Get Length    ${parents}
+    Should Be True    ${count} >= ${segments}    msg=Quote ${quote_id} has ${count} ramped yearly segment(s) so far, expected ${segments}.
+    ${parent_id}=    Set Variable    ${parents}[0][ParentQuoteLineGroupId]
+    ${mine}=    SalesforceAPI.Query Records
+    ...    SELECT Id FROM QuoteLineGroup WHERE ParentQuoteLineGroupId = '${parent_id}' AND IsRamped = true AND SegmentType = 'Yearly' LIMIT 200
+    ${mine_count}=    Get Length    ${mine}
+    Should Be Equal As Integers    ${mine_count}    ${segments}
+    ...    msg=Ramp schedule ${parent_id} has ${mine_count} yearly segment(s), expected ${segments}.
+    RETURN    ${parent_id}
+
+_Set Ramp Schedule Duration And No Trial
+    [Arguments]    ${duration_months}
+    ${result}=    Execute JavaScript
+    ...    return (function(months){
+    ...        function deepAll(root, sel, out, depth) {
+    ...            if (depth > 45) return out;
+    ...            var els = root.querySelectorAll(sel);
+    ...            for (var i = 0; i < els.length; i++) { out.push(els[i]); }
+    ...            var all = root.querySelectorAll('*');
+    ...            for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) deepAll(all[j].shadowRoot, sel, out, depth + 1); }
+    ...            return out;
+    ...        }
+    ...        var details = deepAll(document, 'runtime_rca-guided-ramp-details', [], 0);
+    ...        var trials = deepAll(document, 'runtime_rca-guided-ramp-trial-conf', [], 0);
+    ...        if (details.length === 0 || trials.length === 0) return 'window_not_ready';
+    ...        var fields = deepAll(details[0].shadowRoot || details[0], 'lightning-input', [], 0);
+    ...        var duration = null;
+    ...        for (var f = 0; f < fields.length; f++) { if (/Duration/.test(fields[f].label || '')) duration = fields[f]; }
+    ...        if (!duration) return 'no_duration_field';
+    ...        var input = deepAll(duration.shadowRoot || duration, 'input', [], 0)[0];
+    ...        if (!input) return 'no_duration_input';
+    ...        var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    ...        input.focus();
+    ...        setter.call(input, String(months));
+    ...        input.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
+    ...        input.dispatchEvent(new Event('change', {bubbles: true, composed: true}));
+    ...        input.blur();
+    ...        input.dispatchEvent(new FocusEvent('focusout', {bubbles: true, composed: true}));
+    ...        var radios = deepAll(trials[0].shadowRoot || trials[0], 'input[type=radio]', [], 0);
+    ...        var no = null;
+    ...        for (var r = 0; r < radios.length; r++) { if (radios[r].value === 'No') no = radios[r]; }
+    ...        if (!no) return 'no_trial_radio';
+    ...        if (!no.checked) no.click();
+    ...        return (input.value === String(months) && no.checked) ? 'set' : 'not_applied:' + input.value + '/' + no.checked;
+    ...    })(arguments[0])
+    ...    ARGUMENTS    ${duration_months}
+    IF    "${result}" != "set"
+        Fail    msg=Create Ramp Schedule window not ready (${result}) (will retry).
+    END
+
+_Ramp Preview Shows Segments
+    [Documentation]    The preview has one row per segment, keyed by kind (live DOM, 264):
+    ...    `trial-…`, `year-…`, `prorata-…`, plus a `HEADER` row. With no trial and a whole
+    ...    number of years it must show ${segments} year rows and nothing else.
+    [Arguments]    ${segments}
+    ${result}=    Execute JavaScript
+    ...    return (function(){
+    ...        function deepAll(root, sel, out, depth) {
+    ...            if (depth > 45) return out;
+    ...            var els = root.querySelectorAll(sel);
+    ...            for (var i = 0; i < els.length; i++) { out.push(els[i]); }
+    ...            var all = root.querySelectorAll('*');
+    ...            for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) deepAll(all[j].shadowRoot, sel, out, depth + 1); }
+    ...            return out;
+    ...        }
+    ...        var previews = deepAll(document, 'runtime_rca-guided-ramp-preview', [], 0);
+    ...        if (previews.length === 0) return 'no_preview';
+    ...        var rows = deepAll(previews[0].shadowRoot || previews[0], 'tbody tr[data-row-key-value]', [], 0);
+    ...        var years = 0, other = [];
+    ...        for (var i = 0; i < rows.length; i++) {
+    ...            var key = rows[i].getAttribute('data-row-key-value') || '';
+    ...            if (key.indexOf('year-') === 0) years++; else other.push(key.split('-')[0]);
+    ...        }
+    ...        return years + ' year, other: ' + (other.join(',') || 'none');
+    ...    })()
+    Should Be Equal    ${result}    ${segments} year, other: none
+    ...    msg=Ramp preview shows ${result}; expected ${segments} year rows and nothing else (will retry).
+
+_Click Ramp Schedule Create
+    ${result}=    Execute JavaScript
+    ...    return (function(){
+    ...        function deepAll(root, sel, out, depth) {
+    ...            if (depth > 45) return out;
+    ...            var els = root.querySelectorAll(sel);
+    ...            for (var i = 0; i < els.length; i++) { out.push(els[i]); }
+    ...            var all = root.querySelectorAll('*');
+    ...            for (var j = 0; j < all.length; j++) { if (all[j].shadowRoot) deepAll(all[j].shadowRoot, sel, out, depth + 1); }
+    ...            return out;
+    ...        }
+    ...        var previews = deepAll(document, 'runtime_rca-guided-ramp-preview', [], 0);
+    ...        if (previews.length === 0) return 'no_preview';
+    ...        var btns = deepAll(previews[0].shadowRoot || previews[0], 'button', [], 0);
+    ...        for (var i = 0; i < btns.length; i++) {
+    ...            if ((btns[i].textContent || '').trim() !== 'Create') continue;
+    ...            if (btns[i].disabled) return 'create_disabled';
+    ...            btns[i].click();
+    ...            return 'clicked';
+    ...        }
+    ...        return 'no_create_button';
+    ...    })()
+    IF    "${result}" != "clicked"
+        Fail    msg=Create Ramp Schedule's Create not ready (${result}) (will retry).
+    END
+
 # ── Verification ─────────────────────────────────────────────────────
 
 Verify Page Contains Text
@@ -2247,4 +2571,48 @@ Verify Renewal Opportunity Includes Product
     ...    msg=Renewal Opportunity.CurrencyIsoCode should be the order's CurrencyIsoCode.
     Should Contain    ${renewal}[Name]    ${SPACE}- Renewal -${SPACE}
     ...    msg=Renewal Opportunity.Name should come from RenewalOpportunityNameFormula.
+    RETURN    ${line_id}
+
+Generate Renewal Quote From Opportunity
+    [Documentation]    Runs the repo's "Generate Renewal Quote" quick action (flow
+    ...    `RLM_CreateQuoteFromRenewalOpp`, unpackaged/post_utils) on ${renewal_opportunity_id}
+    ...    through the UI and returns the Id of the quote it creates on that Opportunity.
+    ...
+    ...    The flow stops without a quote when the Opportunity already has one (its repeat
+    ...    guard), so this fails first, with that reason, if one is already there. Reset Test
+    ...    Account deletes the account's quotes but not its renewal Opportunities, so a rerun on
+    ...    the same account reaches here with the earlier run's renewal Opportunity and no quote.
+    [Arguments]    ${renewal_opportunity_id}
+    SalesforceAPI.Validate Salesforce Id    ${renewal_opportunity_id}
+    ${existing}=    SalesforceAPI.Query Records
+    ...    SELECT Id FROM Quote WHERE OpportunityId = '${renewal_opportunity_id}' LIMIT 1
+    Should Be Empty    ${existing}
+    ...    msg=Renewal Opportunity ${renewal_opportunity_id} already has a quote, so Generate Renewal Quote would stop at its repeat guard.
+    # The action sits on RLM_Opportunity_Record_Page, which is assigned for the Revenue Cloud
+    # app: opened from another app, the page has no Generate Renewal Quote (live 264, 2026-11-30).
+    Navigate To App    Revenue Cloud
+    Navigate To Opportunity    ${renewal_opportunity_id}
+    Click Highlights Panel Action    Generate Renewal Quote
+    Sleep    5s    reason=Allow the screen flow to load its confirmation screen
+    Capture Step Screenshot    renewal_quote_confirmation
+    # The confirmation screen's button is labelled "Create Quote", which Advance Through Flow
+    # Screens doesn't know (live 264, 2026-11-30).
+    Wait Until Keyword Succeeds    30s    3s    _Click Flow Navigation Button    Create Quote
+    ${quote_id}=    Wait For Related Record Via API
+    ...    SELECT Id FROM Quote WHERE OpportunityId = '${renewal_opportunity_id}' ORDER BY CreatedDate DESC LIMIT 1
+    Capture Step Screenshot    renewal_quote_created
+    Log    Generate Renewal Quote created quote ${quote_id} on ${renewal_opportunity_id}
+    RETURN    ${quote_id}
+
+Verify Renewal Quote Renews Product
+    [Documentation]    Asserts ${quote_id} has a line for ${product_name} whose quote action is
+    ...    Renew, the line Initiate Renewal writes for a renewed asset. Polls, because the
+    ...    lines can land after the quote record.
+    [Arguments]    ${quote_id}    ${product_name}
+    SalesforceAPI.Validate Salesforce Id    ${quote_id}
+    ${product_id}=    SalesforceAPI.Find Product By Name    ${product_name}
+    SalesforceAPI.Validate Salesforce Id    ${product_id}
+    ${line_id}=    Wait For Related Record Via API
+    ...    SELECT Id FROM QuoteLineItem WHERE QuoteId = '${quote_id}' AND Product2Id = '${product_id}' AND QuoteAction.Type = 'Renew' LIMIT 1
+    Log    Renewal quote line for ${product_name}: ${line_id}
     RETURN    ${line_id}
