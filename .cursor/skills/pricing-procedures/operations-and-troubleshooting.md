@@ -70,7 +70,7 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   least one active version." Enabling needs a rank unused by any other enabled version, even with
   disjoint dates ("N rank is already in use"), and never null ("Enter a valid rank"), so Core's
   tie and null-rank branches are unreachable [Live, 264]. A named version number or id is returned
-  if its dates match, regardless of rank [Core]. Help (discovery) [Help]: give the wanted version
+  if its dates match, regardless of rank [Core]. [Measured: 2026-11-30, 264, fresh scratch build] `runSalesforceHeadlessPricing` takes no version input (inputs: contextDefinitionId, contextMappingId, pricingProcedureId, pricingData, isSkipWaterfall, useSessionScopedContext, persistContext, taggedData, discoveryProcedure, skipDiscovery, effectiveDate, displayContext, isHighVolumeLineItems), so the named-version rule cannot be tested through it [Open: other pricing APIs not checked]. Help (discovery) [Help]: give the wanted version
   the larger rank. An enabled version cannot be edited; deactivate, edit, re-enable.
 - If an active procedure plan version references the expression set, deploys are locked until
   that plan version is deactivated ([`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md)
