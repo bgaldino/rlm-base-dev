@@ -146,7 +146,10 @@ output resolution on the element.
 Map variables to context tags; a Write Back section stores the result in a tag. With resolution
 on a **List Price or Price Tracking** element, every product needs a matching Price Book
 decision-table row: no match is a configuration error that stops pricing that line (no zero
-default). [Help] Price Adjustment Matrix resolves over its own adjustment table instead.
+default). [Help] [Measured: 2026-11-30, 264, fresh scratch build] Disagrees with Help: a List Price step bound to a
+Product2Id that matches no row, with resolution on (ProcedureOutputResolution MAX(ListPrice), `UseAsList` and
+`ResolutionStrategy` set) or off, returned Completed with no errors and left the line's prior values; no error, no
+zero. Saving resolution on without `ResolutionStrategy`/`UseAsList` fails: `UseAsList is a required variable in the {1} step.` Price Adjustment Matrix resolves over its own adjustment table instead.
 [inferred from Repo] Shipped XML carries the flag as
 `IsOutputResolutionEnabled` (Literal `false`) on ListPrice. [Repo]
 
