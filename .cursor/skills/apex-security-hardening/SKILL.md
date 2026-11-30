@@ -218,7 +218,7 @@ python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
   sandbox, developer edition), not production.
 - Measured on a fresh 264 scratch build with an active Contract Restriction Rule matching
   the test user's department: the test user saw 1 of 2 contracts it owned (`userModeRows`
-  1, `systemModeRows` 2) and a System Administrator saw 2; before the rule was active the
+  1, `systemModeRows` 2) and a System Administrator saw 2; before the rule existed the
   test user saw 2 [Measured: 2026-11-30, 264 scratch org]. Rule detail:
   `salesforce-contracts/sharing-and-access.md`.
 - Offline test: `python tests/test_run_as_probe.py` (generated Apex and the `sf` commands).
