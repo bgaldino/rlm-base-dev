@@ -765,8 +765,10 @@ def test_documented_count_is_current(root):
 
 def main():
     if not SCRIPT.exists():
-        print(f"error: {SCRIPT} not found")
-        return 2
+        # The script is tracked, so its absence is a defect in the change: a failed check (exit 1),
+        # not exit 2, which pr_gate reads as "no verdict" for the whole stdlib bucket.
+        check("the script under test exists", False, f"{SCRIPT} not found")
+        return harness.finish()
     print("=" * 100)
     print("check_branch_scope.py — branch ownership detection (#264-56)")
     print("=" * 100)

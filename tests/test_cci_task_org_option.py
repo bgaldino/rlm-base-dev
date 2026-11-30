@@ -80,8 +80,8 @@ def main():
         from cumulusci.core.exceptions import TaskOptionsError
         from cumulusci.core.utils import import_global
     except ImportError as exc:
-        print(f"FAIL  CumulusCI is required: {exc}")
-        return 1
+        check("CumulusCI is importable", False, str(exc))
+        return harness.finish()
     import yaml
 
     os.chdir(ROOT)
