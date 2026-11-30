@@ -227,6 +227,12 @@ def retoggle_odt(odt_id, target_org):
         subprocess.run(cmd, shell=True, capture_output=True, text=True)
 ```
 
+The cache is also an access trap. A cold mapper is loaded as the generating user, and a user without
+Omnistudio runtime access gets a Success with an empty PDF. Editing the mapper record drops the cache, so
+after editing it (a re-toggle is an edit), generate as the target persona before any admin run
+([quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md)) [Measured: 2026-11-30,
+264, fresh default scratch build].
+
 ---
 
 ## Shell Escaping Pitfalls
