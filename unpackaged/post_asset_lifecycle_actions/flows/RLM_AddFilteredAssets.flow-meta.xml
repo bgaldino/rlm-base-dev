@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <actionCalls>
-        <description>Standard Initiate Amendment action with this quote as amendRecordId, which adds the selected assets to this open quote as amendment lines with no quantity change. The developer guide lists amendRecordId as an output only; passing it as an input was measured to work on Release 264.</description>
+        <description>Standard Initiate Amendment action with this quote as amendRecordId, which adds the selected assets to this quote as amendment lines with no quantity change. The developer guide lists amendRecordId as an output only; passing it as an input was measured to work on Release 264.</description>
         <name>Add_Assets_To_Quote</name>
         <label>Add Assets To Quote</label>
         <locationX>0</locationX>
@@ -284,7 +284,6 @@
         <queriedFields>Id</queriedFields>
         <queriedFields>Name</queriedFields>
         <queriedFields>AccountId</queriedFields>
-        <queriedFields>Status</queriedFields>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <recordLookups>
