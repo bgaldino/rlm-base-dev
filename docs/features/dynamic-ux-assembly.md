@@ -197,8 +197,8 @@ patches:
       - "QuoteLineItem.RLM_Distributor_Discount_Percent__c"
 
   - type: add_facet_field
-    facet: "Quote Information"           # Label of the target facet region
-    after: "Description"                 # Insert after this field; omit to append
+    facet: "Quote Information"           # Section label; describes the patch only
+    after: "Description"                 # Required: insert after this field in its column
     fields:
       - "RLM_Approval_Status__c"
       - "RLM_Payment_Terms__c"
