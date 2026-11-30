@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**274 tasks** across **9 groups**.
+**275 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*184 task(s)*
+*185 task(s)*
 
 ### `activate_agents`
 
@@ -1745,6 +1745,18 @@
 **Options:**
 
 - `path`: `force-app/main/default/settings`
+
+---
+
+### `deploy_post_asset_lifecycle_actions`
+
+**Description:** Deploy the asset lifecycle quick actions (flag asset_lifecycle_actions): Amend Assets on Opportunity (Initiate Amendment with the opportunity), Add Filtered Assets on Quote (root lifecycle assets with quantity, not already on the quote, added with Initiate Amendment), and Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a renewal quote's lines once it is priced. Needs post_utils (Amend Assets uses its quote redirect component).
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_asset_lifecycle_actions`
 
 ---
 

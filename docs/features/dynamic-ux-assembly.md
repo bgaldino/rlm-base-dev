@@ -74,6 +74,7 @@ templates/
 │   │   └── quantumbit/                 # 4 QB pages (Account override, default home page, transaction journal, usage summary)
 │   └── patches/                        # YAML patch files for additive/positional changes
 │       ├── approvals/                  # RLM_Quote_Record_Page
+│       ├── asset_lifecycle_actions/    # Asset, Opportunity and Quote record pages
 │       ├── billing/                    # RLM_Account_Record_Page, RLM_Billing_Account_Record_Page
 │       ├── billing_ui/                 # 3 pages (billing account, collections account, order)
 │       ├── constraints/                # RLM_Product_Record_Page
@@ -144,19 +145,20 @@ application template.
    *(Canonical order defined in `scripts/ux/_flags._STANDALONE_ORDER`; assembly, retrieve, diff and writeback all use this shared constant)*
 
 **Patch application** (additive, in deploy order):
-`quantumbit → utils → guidedselling → billing → billing_ui → payments → approvals → docgen → tso → constraints → large_stx → collections → personas → prm_pricing`
+`quantumbit → utils → asset_lifecycle_actions → guidedselling → billing → billing_ui → payments → approvals → docgen → tso → constraints → large_stx → collections → personas → prm_pricing`
 *(Canonical order defined in `scripts/ux/_flags.FLEXIPAGE_PATCH_ORDER`)*
 
 **Tier gates**: each standalone directory and patch directory is keyed by a
 *gate*, the flags that must all be true for it to be assembled. A gate mirrors
 the `when:` of the `cumulusci.yml` steps that deploy the metadata the tier
 references, so a page never names a field, action or page the build did not
-deploy. Most gates are the tier's own flag; two are compound:
+deploy. Most gates are the tier's own flag; three are compound:
 
 | Tier | Gate | Deploy steps it mirrors |
 |---|---|---|
 | `approvals` (patch) | `quantumbit and approvals` | `prepare_approvals` → `deploy_post_approvals` |
 | `prm_pricing` (standalone, patch, `RLM_Revenue_Cloud` app patch) | `prm and prm_pricing` | `deploy_post_prm_pricing` |
+| `asset_lifecycle_actions` (patch) | `quantumbit and asset_lifecycle_actions` | `prepare_quantumbit` → `deploy_post_asset_lifecycle_actions` |
 
 The `docgen` patch adds only the docgen action (`Quote.RLM_Create_Proposal`).
 The approval action and approval-tracking fields it once also inserted live in

@@ -1356,6 +1356,7 @@ def _deploy_gate(flow, task):
 @pytest.mark.parametrize("gate_name, flow, task", [
     ("APPROVALS_GATE", "prepare_approvals", "deploy_post_approvals"),
     ("PRM_PRICING_GATE", "deploy_post_prm_pricing", "deploy_post_prm_pricing_objects"),
+    ("ASSET_LIFECYCLE_ACTIONS_GATE", "prepare_quantumbit", "deploy_post_asset_lifecycle_actions"),
 ])
 def test_tier_gates_mirror_their_deploy_steps(gate_name, flow, task):
     from scripts.ux import _flags
@@ -1366,6 +1367,7 @@ def test_tier_gates_mirror_their_deploy_steps(gate_name, flow, task):
 
 
 def test_tables_use_the_compound_gates():
+    from scripts.ux import _flags
     from scripts.ux._flags import (
         APP_PATCH_ORDER, APPROVALS_GATE, FLEXIPAGE_PATCH_ORDER, PRM_PRICING_GATE, _STANDALONE_ORDER,
     )
@@ -1375,6 +1377,7 @@ def test_tables_use_the_compound_gates():
     patches = {d: g for g, d in FLEXIPAGE_PATCH_ORDER}
     assert patches["approvals"] == APPROVALS_GATE
     assert patches["prm_pricing"] == PRM_PRICING_GATE
+    assert patches["asset_lifecycle_actions"] == _flags.ASSET_LIFECYCLE_ACTIONS_GATE
     assert {d: g for g, d in APP_PATCH_ORDER}["prm_pricing"] == PRM_PRICING_GATE
 
 
