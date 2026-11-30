@@ -35,8 +35,9 @@ Test DML always rolls back when the test ends, so the DML probes change nothing 
 Every org call is ``sf ... --target-org <alias>``; no token is read or printed. Needs an
 org that accepts Apex classes from the Tooling API (scratch, sandbox, developer edition).
 
-Exit codes: 0 = the probe ran and printed its result, 1 = an ``sf`` call failed, the class
-did not compile or the probe failed before reporting, 2 = usage error.
+Exit codes: 0 = the probe ran and printed its result, 1 = creating or running the class
+failed, the class did not compile or the probe failed before reporting, 2 = usage error.
+A failed delete of the class only prints a WARNING naming it; the exit code is unchanged.
 """
 
 import argparse

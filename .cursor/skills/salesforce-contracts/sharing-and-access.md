@@ -61,7 +61,7 @@ Tooling API returned `UNKNOWN_EXCEPTION` with an error id and left the rule inac
 [Open: the active-rule cap on Performance and Unlimited editions (not testable on an Enterprise org); behavior with
 two rules matching one user.]
 
-A Metadata API deploy also activates a rule: a `RestrictionRule` (`restrictionRules/<Name>.rule`) deployed with
+A Metadata API deploy can also create a rule already active: a `RestrictionRule` (`restrictionRules/<Name>.rule`) deployed with
 `<active>true</active>`, record filter `CustomerSignedTitle = '<value>'` (a plain text field) and user criteria on
 `$User.Department` succeeded, read back `IsActive` true from the Tooling API, and was enforced: a Standard User in that
 department saw 1 of the 2 contracts it owned, a System Administrator saw both, and before the rule existed the same user saw
