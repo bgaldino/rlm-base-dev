@@ -197,3 +197,6 @@ force-app/main/default/aiEvaluationDefinitions/
 
 # cml_tool.py push backup of the model it replaced
 *.previous
+
+# manage_promotions apply state (incumbents deactivated), written next to a definition file
+*.state.json

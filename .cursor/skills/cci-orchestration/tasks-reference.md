@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**275 tasks** across **9 groups**.
+**280 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*185 task(s)*
+*190 task(s)*
 
 ### `activate_agents`
 
@@ -1144,6 +1144,23 @@
 
 - `developer_name`: `RLM_SalesTransactionContext`
 - `plan_file`: `datasets/context_plans/PrmPricing/manifest.json`
+- `translate_plan`: `True`
+- `deactivate_before`: `False`
+- `activate`: `True`
+- `verify`: `True`
+
+---
+
+### `apply_context_promotions`
+
+**Description:** ON DEMAND (run by the prepare_promotions flow only). Adds the CartLine selling model attribute with the productSellingModel tag to ExtendedCartEligiblePromotion, the extended promotions context definition, so the promotions rule library can map productSellingModel. The Global Promotions Management template GetRewardsBasedOnSellingModel needs that mapping to compile a promotion rule.
+
+**Class:** `tasks.rlm_context_service.ManageContextDefinition`
+
+**Options:**
+
+- `developer_name`: `ExtendedCartEligiblePromotion`
+- `plan_file`: `datasets/context_plans/Promotions/manifest.json`
 - `translate_plan`: `True`
 - `deactivate_before`: `False`
 - `activate`: `True`
@@ -1453,6 +1470,14 @@
 - `versionDeveloperName`: `RLM_Quote_Pricing_Procedure_Plan`
 - `versionRank`: `1`
 - `versionEffectiveTo`: `None`
+
+---
+
+### `create_promotions_rule_library`
+
+**Description:** ON DEMAND, in no default flow: create the promotions rule library (UsageType GlobalPromotionsForRLM, name GlobalPromotionsManagement, on ExtendedCartEligiblePromotion) with its tag mappings and an Active version, or reuse an existing library of that usage type that already has an Active version with the required mappings. Never edits or deletes an Active library; finishes only a Draft one it left behind. Fails loudly and verifies by query that a complete library exists afterwards. Python, not Apex: tag mappings exist only on the Connect API.
+
+**Class:** `tasks.rlm_promotions.CreatePromotionsRuleLibrary`
 
 ---
 
@@ -1965,6 +1990,18 @@
 
 ---
 
+### `deploy_promotions_settings`
+
+**Description:** ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_promotions_settings`
+
+---
+
 ### `deploy_quantumbit`
 
 **Description:** Deploy QuantumBit Metadata. The SalesforceContractsExtCredentials AwsAccountId is a placeholder in the repo: the deploy sets it from the aws_account_id option or the RLM_AWS_ACCOUNT_ID environment variable (12 digits), and leaves the parameter out when neither is set. Repo files are never modified (the value goes into the deploy zip).
@@ -2260,6 +2297,25 @@
 - `startDate`: `2020-01-01T00:00:00.000Z`
 - `contextTtl`: `30`
 - `defaultMapping`: `ProductDiscoveryMapping`
+- `activate`: `True`
+
+---
+
+### `extend_context_promotions`
+
+**Description:** ON DEMAND, in no default flow: extend the standard CartDetailGetEligiblePromotion context definition as ExtendedCartEligiblePromotion (the name the Setup home step uses) and activate it. The promotions rule library is built on it. Reuses an existing one, so a rerun adds nothing. Step 2 of prepare_promotions.
+
+**Class:** `tasks.rlm_extend_stdctx.ExtendStandardContext`
+
+**Options:**
+
+- `name`: `ExtendedCartEligiblePromotion`
+- `description`: `Extension of the standard cart eligible promotion context definition`
+- `developerName`: `ExtendedCartEligiblePromotion`
+- `baseReference`: `CartDetailGetEligiblePromotion__stdctx`
+- `startDate`: `2020-01-01T00:00:00.000Z`
+- `contextTtl`: `30`
+- `defaultMapping`: `MapCartValueLoyaltyObjectField`
 - `activate`: `True`
 
 ---
@@ -2825,6 +2881,18 @@
 - `api_version`: `None`
 - `dry_run`: `False`
 - `on_invalid_context_tag`: `fail`
+
+---
+
+### `manage_promotions`
+
+**Description:** MANUAL, post-spin, in no default flow (only the on-demand prepare_promotions flow runs it): apply, revert or report one Unified Promotion from a definition file (scripts/promotions/promotion.example.json). Apply creates the promotion through the Global Promotions Management create API (which compiles its rule into the promotions rule library), activates it, optionally deactivates named incumbents, and with quote_id refreshes quote recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same name, so a rerun makes no duplicate. Apply records the incumbents it deactivated in <definition>.<org id>.state.json (one file per org), with whether it activated the promotion; revert deactivates the promotion only if apply activated it and reactivates only the recorded incumbents, and a second revert reports already reverted (with quote_id it still refreshes the quote). Without that file, -o reactivate "<names>" (or none) reactivates the named incumbents only and is refused when the file exists; -o deactivate_promotion true also switches the promotion off. A state file for another promotion name is refused. dry_run lists the changes without writing. Fails with a plain message when Promotion, RuleLibrary or QuoteLineItemRecommendation is absent on the org. Promotion rows and populated rule libraries are post-spin data, so never add this to a build flow. Needs the promotions rule library: run create_promotions_rule_library first. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
+
+**Class:** `tasks.rlm_promotions.ManagePromotions`
+
+**Options:**
+
+- `operation`: `apply`
 
 ---
 

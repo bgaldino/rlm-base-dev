@@ -1,0 +1,20 @@
+{
+  "planName": "Promotions",
+  "developerName": "ExtendedCartEligiblePromotion",
+  "activate": true,
+  "contextAttributesByName": [
+    {
+      "nodeName": "CartLine",
+      "name": "CartLineProductSellingModel__c",
+      "dataType": "STRING",
+      "fieldType": "INPUT"
+    }
+  ],
+  "contextTagsByName": [
+    {
+      "nodeName": "CartLine",
+      "attributeName": "CartLineProductSellingModel__c",
+      "name": "productSellingModel__c"
+    }
+  ]
+}
