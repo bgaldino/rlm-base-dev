@@ -68,9 +68,8 @@ unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with
    Read it as `docs/erds/README.md` → Maintenance, step 6 describes: the target is zero new gaps against
    the committed report, not zero gaps; refresh the committed report the way that page says. It stays a
    separate script rather than an audit section: it reads `docs/erds/erd-data.json`, not the plans; it
-   covers ERD objects no plan declares; and it has its own baseline, its own exit code (1 on a missing
-   or undescribable object, an org field or relationship the ERD lacks, or metadata drift; 0 with the
-   expected feature-gated gaps) and its own `--patch`. Log its counts beside the audit's.
+   covers ERD objects no plan declares; and it has its own baseline, its own pass/fail exit code (what
+   fails it is on that page) and its own `--patch`. Log its counts beside the audit's.
 
 ## Checks
 
