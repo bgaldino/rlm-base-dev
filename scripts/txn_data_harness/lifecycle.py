@@ -468,7 +468,9 @@ def place_order_transaction(
         if line.period_boundary is not None:
             line_record["PeriodBoundary"] = line.period_boundary
         if line.billing_frequency is not None:
-            line_record["BillingFrequency"] = line.billing_frequency
+            # OrderItem carries BillingFrequency2; BillingFrequency exists only on
+            # QuoteLineItem [Measured: 264 snapshot; billing-setup, measured-264.md].
+            line_record["BillingFrequency2"] = line.billing_frequency
         records.append({"referenceId": f"refOrderLine{i}", "record": line_record})
 
     body = {
