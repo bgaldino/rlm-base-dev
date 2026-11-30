@@ -43,7 +43,8 @@ build doesn't set them. A fresh 264 org reads
 `OneTimePricingTermCountConstant` (0) on lines that are neither Term Defined nor Evergreen, and
 `EvergreenPricingTermCountConstant` (1) on Evergreen lines without an end date or without partial proration. On that
 procedure [Measured: 2026-11-11, 264, scratch] an Evergreen line priced one period and a One-Time line carried `PricingTermCount` 0 while its
-total was still unit price × quantity; those values match the constants and the page's fresh-org values; with the One Time constant step removed the 0 
+total was still unit price × quantity; those values
+match the constants and the page's fresh-org values; with the One Time constant step removed the 0
 stayed, so the constants are not shown to be its source [Measured: 2026-11-30, 264, fresh scratch build].
 Whether the page affects Evergreen lines that reach the Proration step (an end date with partial proration on) wasn't
 measured. A plan that states Evergreen prices per period depends on both: check the procedure's constants and read the

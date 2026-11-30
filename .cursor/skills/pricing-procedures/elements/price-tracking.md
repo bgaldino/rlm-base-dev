@@ -118,8 +118,10 @@ None. Discover live:
 
 ## Measured
 - Enabling: deploy an `IndustriesPricing` settings file (type `IndustriesPricingSettings`, mdapi
-  `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. The deploy succeeded
-  and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
+  `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. The repo ships
+  `unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml` with it false, and a rebuild or
+  `ensure_pricing_schedules` redeploys that file, so enable it after the build or in an overlay. [Repo]
+  The deploy succeeded and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
   earlier precheck on the same org, before the deploy, found neither sObject.
   [Measured: 2026-11-30, 264, fresh scratch build]
 - Step shape that saved and ran: `MinimumPrice` after List Price, inputs `ProductId`, `PricebookId`,
@@ -134,8 +136,9 @@ None. Discover live:
   ran in that window. The asynchronous write is [Core]; no delay was timed. Core holds, Help ("every
   run writes") does not. The larger-same-day-overwrite claim was not exercised (one price only).
   [Measured: 2026-11-30, 264, fresh scratch build]
-- Maximum-price tracking was off (only `enableLowestPriceCompliance` was set; that it controls
-  minimum tracking only is [inferred]), so the step had no `MaxRecordedPrice` output and the
+- Maximum-price tracking was off (only `enableLowestPriceCompliance` was set; it is the
+  minimum-price switch [Dev guide: meta-industriespricingsettings]; `enableHighestPriceCompliance`, the
+  separate maximum switch, stayed off), so the step had no `MaxRecordedPrice` output and the
   `SavedMaxRecordedPrice` path was not exercised.
   [Measured: 2026-11-30, 264, fresh scratch build]
 
