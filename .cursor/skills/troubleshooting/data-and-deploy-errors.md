@@ -122,3 +122,25 @@ conflicts on subsequent runs.
 rm -rf .sf/orgs/<org-id>/localSourceTracking
 ```
 
+### Deleted Apex classes still on an already-built org
+
+Classes deleted from the repo stay on orgs built before the deletion: `RLM_AssetInfoUtility` (#863),
+`RLM_MockAppAdapter` and `RLM_MockAppAdapterTest` (#868) and `RLM_QuoteModelUtility` with its test. They are
+unreferenced and harmless, and the repo ships no destructiveChanges file because force-app deploys to many
+org types. Nothing in the repo references them or grants access to them, so deleting them is safe.
+
+- **Setup:** Apex Classes, then Del on each class. On a production org Setup may not offer Del; use the
+  deploy below.
+- **CLI:** `sf project delete source` resolves components from local source, so it does not fit classes the
+  repo no longer has. Deploy a destructive manifest instead, from a repo checkout (deploy needs a project
+  directory). `--type destroy` writes `<tmp>/destructiveChanges.xml`; add `<tmp>/package.xml` holding only a
+  `<version>` element. Validate with `--dry-run`, then rerun without it. On production the deploy runs tests.
+
+  ```bash
+  sf project generate manifest --metadata ApexClass:<name> --type destroy --output-dir <tmp>
+  sf project deploy start --manifest <tmp>/package.xml \
+    --post-destructive-changes <tmp>/destructiveChanges.xml \
+    --target-org <sf_alias_or_username> --dry-run
+  ```
+
+  Flags as listed by each command's `--help`. [inferred]

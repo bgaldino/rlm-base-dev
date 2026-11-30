@@ -176,6 +176,13 @@ sf data query -o <sf-alias> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnit
     TotalPrice FROM OrderItemDetail WHERE OrderItem.OrderId = '<order>'"
 ```
 
+**OrderItem body for Place Sales Transaction** (`/connect/rev/sales-transaction/actions/place`). Send an
+`Order` with an `OrderAction` (`Type=Add`) and give each `OrderItem` its `OrderActionId`; use `ServiceDate`,
+not a quote-style start date. In the 264 schema snapshot (from describe) `OrderItem` has no
+`SubscriptionTermUnit` and carries `BillingFrequency2`, where `QuoteLineItem` has `BillingFrequency`.
+[Repo: scripts/txn_data_harness/docs/contracts-sales-txn-order.md, scripts/erd/schema_diff/264-schema.json]
+[Open: a live 264 Place with this body; the contract doc predates 264 and was not re-verified]
+
 ### Pricing APIs
 - `POST /connect/core-pricing/pricing` — Calculate prices for a transaction
 - `GET /connect/core-pricing/waterfall/{lineItemId}/{executionId}` — Pricing waterfall (audit trail)

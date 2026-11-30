@@ -75,28 +75,40 @@ the flag `IsIncrementalSyncEnabled` is not consulted on Release 264 and the plat
 type itself [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md].
 
 Read the dry-run output (`DTREFRESH dryRun`) on one org first, then set `dryRun` to false. `maxTables` caps one
-run so it stays inside the hourly pool; the rest are logged, not requested.
+run so it stays inside the hourly pool; the rest are logged, not requested. To work through more tables than the
+cap, set `since` to the operation's start and keep that value for every run: tables refreshed since then are
+skipped, so each run takes the next batch. Run the verify below between runs and wait for `notYet` to stop
+shrinking; a table still queued from the last run is otherwise requested again.
 
 ```apex
 Boolean dryRun = true;     // true: log names and count only; set false after reading the output
 Integer maxTables = 40;    // cap per run; lower it (for example 5) for the first live run
+Datetime since = null;     // null requests from the first table; else the operation start, same every run,
+                           // e.g. Datetime.newInstanceGmt(2026, 12, 8, 17, 0, 0), in GMT; never Datetime.now()
+Integer skipped = 0;
 List<String> names = new List<String>();
 for (DecisionTable dt : [
-    SELECT DeveloperName FROM DecisionTable
+    SELECT DeveloperName, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable
     WHERE Status = 'Active' AND DataSourceType IN ('SingleSobject', 'MultipleSobjects')
     WITH USER_MODE ORDER BY DeveloperName
 ]) {
-    if (names.size() < maxTables) {
+    Datetime latest = dt.LastSyncDate;
+    if (dt.LastIncrementalSyncDate != null && (latest == null || dt.LastIncrementalSyncDate > latest)) {
+        latest = dt.LastIncrementalSyncDate;
+    }
+    if (since != null && latest != null && latest >= since) {
+        skipped++;         // already refreshed in this operation
+    } else if (names.size() < maxTables) {
         names.add(dt.DeveloperName);
     } else {
         System.debug(LoggingLevel.ERROR, 'DTREFRESH over cap, not requested: ' + dt.DeveloperName);
     }
 }
 if (dryRun) {
-    System.debug(LoggingLevel.ERROR, 'DTREFRESH dryRun count=' + names.size() + ' names='
-        + String.join(names, ','));
+    System.debug(LoggingLevel.ERROR, 'DTREFRESH dryRun count=' + names.size() + ' skipped=' + skipped
+        + ' names=' + String.join(names, ','));
 } else if (names.isEmpty()) {
-    System.debug(LoggingLevel.ERROR, 'DTREFRESH WARN no active sObject-backed tables');
+    System.debug(LoggingLevel.ERROR, 'DTREFRESH nothing to request; skipped=' + skipped);
 } else {
     RLM_DecisionTableManagerController.RefreshResult r =
         RLM_DecisionTableManagerController.refreshTables(names, false);
@@ -115,10 +127,16 @@ If the class is absent the whole snippet fails to compile on that org: treat a c
 
 **Queued is not completed.** `queuedCount` is acceptance. Wait, then verify; freshness is the later of
 `LastSyncDate` and `LastIncrementalSyncDate`, because a full request can run as incremental and move only the
-second [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. Change `since` to the run's start.
+second [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. Set `since` to the same operation start
+as the refresh snippet, in GMT; write that start down at the first run, even when the refresh snippet used
+`null`.
 
 ```apex
-Datetime since = Datetime.now().addHours(-1);
+Datetime since = null;     // required: the operation start (GMT) used by the refresh snippet
+if (since == null) {
+    System.debug(LoggingLevel.ERROR, 'DTVERIFY stopped: set since to the operation start');
+    return;
+}
 Integer total = 0;
 Integer fresh = 0;
 Integer failed = 0;
@@ -148,10 +166,13 @@ System.debug(LoggingLevel.ERROR, 'DTVERIFY total=' + total + ' refreshedSince=' 
 ```
 
 Re-run the verify until `notYet` is empty or stops shrinking. `RefreshStatus` and `RefreshFailureReason` only
-speak for a table whose refresh was accepted, so a table that never queued shows only through `notYet`
-[Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. A table that stays in `notYet` after the
-hourly pool resets was probably rejected for the pool: see the pool note in SKILL.md. Raise `maxTables`
-only after a capped run shows the pool accepts that many.
+speak for a table whose refresh was accepted, so a table that never queued shows only through `notYet` [Repo:
+.cursor/skills/decision-tables/lifecycle-and-refresh.md]. A table that stays in `notYet` after the hourly pool
+resets, after a run that requested it, was probably rejected for the pool: see the pool note in SKILL.md.
+Tables over the cap stay in `notYet` until a later run (same `since`) requests them. A table that stays in
+`notYet` after it was requested also keeps a slot in every later batch, and the list is sorted by name, so a
+few such tables can fill the cap and stall the run: fix them before going on. Raise `maxTables` only after a
+capped run shows the pool accepts that many.
 [Open: refresh past the pool; run with `maxTables` 5, then 20, read `DTVERIFY` and `failedNames` after each
 wait, and note whether the extra tables are rejected, deferred or accepted]
 

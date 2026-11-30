@@ -58,3 +58,23 @@ to null, after which a single order creation from the quote succeeds. Reprice an
 only `CalculationStatus`, before ordering a quote that has a contract
 [Measured: 2026-11-28, 264, scratch org built from main]. The same field on Order gates large-deal order activation:
 [troubleshooting: large-deal-preprocess-reference](../troubleshooting/large-deal-preprocess-reference.md).
+
+## Order contract flow ships Draft
+
+[Repo: force-app/main/default/flows/RLM_Order_Contract_Creation_and_Association.flow-meta.xml] is a
+record-triggered after-save flow on Order (Update). Its entry filter fires when the order has no `ContractId`
+and the prior `StatusCode` was not Activated. It reads the contract information (term, end date, action and
+subscription counts) and skips orders with no subscriptions or with no new or renew actions, so amend-only
+orders are skipped. Otherwise it creates a Contract (from the quote's opportunity when there is one),
+activates it, links it to the order and adds an Application Usage Assignment. A failed contract-information
+read ends in a Custom Error that rolls back the order save.
+
+It ships `<status>Draft</status>`, and nothing in the build activates it ([Repo: cumulusci.yml] has no step
+for it). It was Active until a bulk 2025-08-29 commit (a2c3d4e5f) set it to Draft with no recorded reason. A
+built org therefore gets no contract from this flow on order activation. Do not activate it without the checks
+below.
+
+[Open: whether the flow is safe to activate. Control: on a disposable scratch org, activate it and confirm (1)
+a Contract is created and linked on an order's Draft to Activated change, (2) a bulk save of several orders
+creates one contract each with no governor error, (3) the Custom Error path blocks the save when the
+contract-information read fails, and (4) order activation, including large-deal orders, still completes.]

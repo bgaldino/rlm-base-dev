@@ -90,6 +90,14 @@ line's record id and from a `PricingApiExecution.ExecutionKey` returned
 [Repo: `scripts/erd/schema_diff/264-schema.json`]; the dev guide titles it `PricingAPIExecution`
 [Dev guide: `sforce-api-objects-pricingapiexecution`].
 
+`FETCH_EXPLAINABILITY_LOG_ERROR` is the fetch path's catch-all for an exception while reading the log;
+bad input returns `INVALID_INPUT` instead. [Core: PricingServiceImpl] An id with no stored waterfall
+rows is the likely trigger. [inferred]
+[Open: does Order Place store waterfall rows under the OrderItem id; settle by placing an order and
+fetching `OrderItem.PriceWaterfallIdentifier`, with a quote line as the control. A returned waterfall for
+the order line confirms rows are stored; the same error on the order line while the quote line succeeds
+supports the missing-rows cause]
+
 Each step's input parameters carry the hydrated input values it consumed, including a field the
 quote's rep cannot read (Elevated Data Access); anyone who can open the line can read it in the
 waterfall [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build, one org]. See

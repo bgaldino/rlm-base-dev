@@ -25,10 +25,6 @@
         <apexClass>RLM_PlaceQuoteModel</apexClass>
         <enabled>true</enabled>
     </classAccesses>
-    <classAccesses>
-        <apexClass>RLM_QuoteModelUtility</apexClass>
-        <enabled>true</enabled>
-    </classAccesses>
     <objectPermissions>
         <allowCreate>true</allowCreate>
         <allowDelete>false</allowDelete>
