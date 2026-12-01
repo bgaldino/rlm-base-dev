@@ -1,0 +1,105 @@
+# Partner Workshop Prep: learn Revenue Cloud with the skills library
+
+[Home](../../README.md) · [Documentation index](../index.md)
+[Example prompts](example-prompts.md) · [Outcome guide](outcome-guide.md) · [Skill catalog](../../.cursor/skills/README.md)
+
+This page prepares you for a hands-on Revenue Cloud enablement workshop built on the
+skills library in this repository. It is a living page: the facilitators keep it
+current, so use the link they gave you rather than a saved copy.
+
+You do not need to install anything or build an org. The facilitators provide a
+ready-made training org; everything else runs in a browser.
+
+## What you need
+
+| Need | Detail |
+|---|---|
+| **Required** | A laptop with a current browser, and access to github.com |
+| **Required** | The training org the facilitators provide. You claim it at the start of the workshop with a code they give you; no admin rights or setup on your side |
+| **Recommended** | An AI assistant you are allowed to use with your own or your employer's data (a chat assistant is enough). If you have none, pair with a neighbour |
+| **Optional** | Git, the `sf` CLI and a coding agent such as Claude Code, Cursor or Codex, if you want to try the skills from your own checkout. Developers may like this; nobody has to |
+
+Check before you come: you can sign in to github.com, open this repository in the
+browser, and (if you plan to use an assistant) paste text into it.
+
+## What the workshop is
+
+A skill is a plain-markdown guide that makes an AI assistant a safer Revenue Cloud
+expert: it tells the assistant which objects, APIs and rules apply, what to verify,
+and what not to touch. The library covers planning and building across the product.
+
+In the labs you work the same way each time:
+
+1. **Pick the task**, such as "explain how list price becomes net price".
+2. **Ask the assistant with a skill.** Give it the skill's `SKILL.md` (or let your
+   agent discover it) and a prompt with the four parts from
+   [Example prompts](example-prompts.md#a-good-prompt-has-four-parts): outcome,
+   skill, scope and proof.
+3. **Verify in the org.** Open the training org's UI and confirm what the answer says.
+   The skill is a guide; the org is the evidence.
+
+The facilitators demonstrate the connected-agent path (an agent with the org
+authenticated) from the front. You can follow along without it.
+
+## Using the skills without a checkout
+
+Skills live in [`.cursor/skills/`](../../.cursor/skills/README.md). Each skill is one
+folder with a `SKILL.md` and linked sub-files, readable on GitHub.
+
+- Find the right skill in the [skill catalog](../../.cursor/skills/README.md) or the
+  [outcome guide](outcome-guide.md).
+- With a chat assistant: open the `SKILL.md` on GitHub, copy its text into the
+  conversation, then ask your question. Add the sub-file a skill points to if your
+  question needs it.
+- With a coding agent: clone the **full** repository and open its root; the
+  [discovery guide](agent-skill-discovery.md) covers each client.
+
+## Skills the labs use
+
+| Area | Skills |
+|---|---|
+| Learn the platform | [revenue-cloud-data-model](../../.cursor/skills/revenue-cloud-data-model/SKILL.md), [revenue-cloud-docs](../../.cursor/skills/revenue-cloud-docs/SKILL.md), [pricing-procedures](../../.cursor/skills/pricing-procedures/SKILL.md) |
+| Catalog and pricing | [product-catalog-modeling](../../.cursor/skills/product-catalog-modeling/SKILL.md), [pricing-setup](../../.cursor/skills/pricing-setup/SKILL.md), [decision-tables](../../.cursor/skills/decision-tables/SKILL.md), [constraint-models](../../.cursor/skills/constraint-models/SKILL.md) |
+| Quote to order, and change | [transaction-line-editor](../../.cursor/skills/transaction-line-editor/SKILL.md), [ramped-quotes](../../.cursor/skills/ramped-quotes/SKILL.md), [advanced-approvals](../../.cursor/skills/advanced-approvals/SKILL.md), [asset-lifecycle-changes](../../.cursor/skills/asset-lifecycle-changes/SKILL.md) |
+| Usage, rating and billing | [usage-consumption](../../.cursor/skills/usage-consumption/SKILL.md), [rate-management](../../.cursor/skills/rate-management/SKILL.md), [billing-setup](../../.cursor/skills/billing-setup/SKILL.md), [billing-operations](../../.cursor/skills/billing-operations/SKILL.md) |
+| Fulfillment and troubleshooting | [dro-plans](../../.cursor/skills/dro-plans/SKILL.md), [troubleshooting](../../.cursor/skills/troubleshooting/SKILL.md) |
+| Planning an implementation | [implementation-planning](../../.cursor/skills/implementation-planning/SKILL.md) |
+| Contributing to the library | [skill-authoring](../../.cursor/skills/skill-authoring/SKILL.md), [CONTRIBUTING](../../CONTRIBUTING.md) |
+
+You do not need to read them beforehand. Skim the [outcome guide](outcome-guide.md)
+if you want a feel for what the library covers.
+
+## Try it before you come
+
+These prompts need no org. Run one in your assistant with the skill text pasted in.
+
+```text
+Use the revenue-cloud-data-model skill. Which objects hold a quote line, an asset
+and a billing schedule, and how are they related? Cite the files you used and mark
+anything you inferred. Do not change any files.
+```
+
+```text
+Use the implementation-planning skill. Without any source document yet, list the
+intake questions you would ask a customer before planning a Revenue Cloud
+implementation, and say what each answer decides.
+```
+
+More starters are in [Example prompts](example-prompts.md).
+
+## Bring
+
+- A real scenario from your own practice, such as a pricing rule, a bundle or a
+  renewal policy, that you would like to plan with the skills. The second day builds
+  a plan from material like this.
+- Questions about where the skills are thin. The library grows from partner input,
+  and the workshop includes time to say what you would add.
+
+## Keep your data safe
+
+- Work only in the training org during the workshop; do not paste customer data or
+  credentials into an assistant.
+- Skills mark claims with their source (`[Help: …]`, `[Repo: …]`, `[Measured: …]`,
+  `[inferred]`). Ask for the tags and treat anything marked `[inferred]` as a
+  hypothesis to verify.
+- Ask for read-only answers first. Say explicitly when an assistant may change an org.
