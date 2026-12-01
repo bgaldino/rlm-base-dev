@@ -37,6 +37,12 @@ the access the skill names.
 | A verification step: what to query or run to prove it worked | Prove behavior it has not measured; it says "not measured" instead |
 | Where this repository already ships the pattern (data plans, flows, templates) | Carry values from your own project; examples use neutral sample values |
 
+## Plan from a customer's source
+
+| I want to… | Ask the agent to… | Skill |
+|---|---|---|
+| Plan a build from a customer's spreadsheet, price list, policies or RFP before anything is built | Inventory the source, map each concept to Revenue Cloud, write golden tests, decisions, a build order and phases | [Implementation planning](../../.cursor/skills/implementation-planning/SKILL.md) |
+
 ## Understand the platform
 
 | I want to… | Ask the agent to… | Skill |
@@ -60,7 +66,7 @@ the access the skill names.
 |---|---|---|
 | Set up Salesforce Pricing in an org | Walk enablement, permissions, price books, adjustment schedules, proration, revision policies | [Pricing setup](../../.cursor/skills/pricing-setup/SKILL.md) |
 | Configure how a price is calculated | Choose and order pricing elements (discounts, aggregates, revision, and others) | [Pricing procedures](../../.cursor/skills/pricing-procedures/SKILL.md) |
-| Wire recipes, procedures and lookup mappings in order | Sequence the layers so a pricing change lands in dependency order | [Pricing wiring](../../.cursor/skills/pricing-wiring/SKILL.md) |
+| Wire recipes, procedures and lookup mappings in this repository's build | Sequence the layers (CCI tasks, flows, datasets) so a pricing change lands in dependency order | [Pricing wiring](../../.cursor/skills/pricing-wiring/SKILL.md) |
 | Edit a pricing, rating or qualification procedure | Read, change and activate an expression set | [Expression sets](../../.cursor/skills/expression-sets/SKILL.md) |
 | Fix a price that disagrees with its source data | Check whether a lookup is stale, refresh it, confirm | [Decision tables](../../.cursor/skills/decision-tables/SKILL.md) |
 | Feed more data into pricing | Extend a context definition and its mappings | [Context Service](../../.cursor/skills/context-service/SKILL.md) |
@@ -73,6 +79,7 @@ the access the skill names.
 | Quote a multi-year deal with stepped periods | Build and verify a ramp quote and its per-period uplift | [Ramped quotes](../../.cursor/skills/ramped-quotes/SKILL.md) |
 | Handle several pricing rounds on one deal | Clone a quote into a round, say what carries over, choose the winning round | [Quote negotiation rounds](../../.cursor/skills/quote-negotiation-rounds/SKILL.md) |
 | Add sign-off rules to a quote | Map an approval matrix and test submit, review and recall | [Advanced approvals](../../.cursor/skills/advanced-approvals/SKILL.md) |
+| Apply a promotion to a quote line on an existing org (manual runbook, not part of a default build) | Create, activate, apply, verify and revert a Unified Promotion, or explain why one did not match a line | [Promotions](../../.cursor/skills/promotions/SKILL.md) |
 | Produce the customer document | Build or fix a `.docx` template and verify generated output | [Document generation](../../.cursor/skills/document-generation/SKILL.md) |
 | Fix a document data mapping | Author and debug the OmniDataTransform behind a template | [ODT authoring](../../.cursor/skills/odt-authoring/SKILL.md) |
 
@@ -83,9 +90,13 @@ the access the skill names.
 | Orchestrate fulfillment of an order | Design decomposition, steps and dependencies; load them as data | [DRO plans](../../.cursor/skills/dro-plans/SKILL.md) |
 | Decide how a line is billed | Choose billing frequency, advance or arrears treatment, milestones and payment terms | [Billing setup](../../.cursor/skills/billing-setup/SKILL.md) |
 | Run billing after setup and read it back | Explain schedules, invoice runs and previews, tax, payments, credits and the ledger, and what to query to confirm each | [Billing operations](../../.cursor/skills/billing-operations/SKILL.md) |
+| Set up and read back collections | Explain collection plans, promises to pay, dunning, late fees and disputes, the specialist permissions, and read plans back without mistaking a refused read for zero | [Collections](../../.cursor/skills/collections/SKILL.md) |
 
 Billing is split on purpose: **billing setup** decides how a line bills;
-**billing operations** covers what happens once billing runs.
+**billing operations** covers what happens once billing runs (invoices, tax, payments,
+credits). **Collections** (Revenue Cloud Billing collections, not the FSC/Automotive
+Collections and Recovery product) covers recovering what is overdue: plans, promises,
+dunning, late fees and disputes.
 
 ## Meter and rate usage
 
@@ -124,6 +135,8 @@ the invoice. For a step-by-step walk-through, see the
 | Set up my workstation | Audit and install the toolchain without breaking it | [Toolchain](../../.cursor/skills/toolchain/SKILL.md) |
 | Build or change an org | Run, sequence and flag the build flows | [CCI orchestration](../../.cursor/skills/cci-orchestration/SKILL.md) |
 | Repeat a build with progress and resume | Run a harness profile and report | [Build harness](../../.cursor/skills/build-harness/SKILL.md) |
+| Layer a customer-specific pack on a base build | Define or run a private overlay pack: manifest, loader behavior, resume and rerun checks | [Overlay pack](../../.cursor/skills/overlay-pack/SKILL.md) |
+| Operate a built org from a runner with no checkout | Produce paste-ready anonymous Apex (refresh decision tables, set the default app, enable Einstein and Agentforce settings) | [Headless org operations](../../.cursor/skills/headless-org-operations/SKILL.md) |
 | Build a partner development org | Apply the runtime-only feature overrides and verify they revert | [PDE org build](../../.cursor/skills/pde-org-build/SKILL.md) |
 | Connect an agent to an org through MCP | Stand up and inspect the MCP servers and client login | [MCP integration](../../.cursor/skills/mcp-integration/SKILL.md) |
 | Add a feature or metadata | Place it in the right directory and order | [Repository integration](../../.cursor/skills/repo-integration/SKILL.md) |
@@ -136,6 +149,8 @@ the invoice. For a step-by-step walk-through, see the
 | Fix a failing build or deploy | Match the symptom to a cause and a fix | [Troubleshooting](../../.cursor/skills/troubleshooting/SKILL.md) |
 | Check the schema diagram against an org | Validate, refresh or certify the data-model diagram | [Schema validation](../../.cursor/skills/schema-validation/SKILL.md) |
 | Test org setup in a browser | Write and debug Robot Framework automation | [Robot testing](../../.cursor/skills/robot-testing/SKILL.md) |
+| Write or review Apex | Apply sharing, bulk-safe SOQL and DML, error handling and test patterns to a class | [Apex authoring](../../.cursor/skills/apex-authoring/SKILL.md) |
+| Write or review a Lightning web component | Check bindings, accessibility, render performance, error messages, ESLint and Jest | [LWC authoring](../../.cursor/skills/lwc-authoring/SKILL.md) |
 | Harden Apex security | Enforce CRUD and field-level security and permission sets | [Apex security hardening](../../.cursor/skills/apex-security-hardening/SKILL.md) |
 
 ## Contribute
@@ -153,18 +168,40 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the contribution rules.
 Chain skills in this order. Each step names the decision or proof it produces.
 
 **Plan the build of a Revenue Cloud implementation**
-1. [Data model](../../.cursor/skills/revenue-cloud-data-model/SKILL.md):
+1. [Implementation planning](../../.cursor/skills/implementation-planning/SKILL.md):
+   start here with the customer's source; it produces the inventory, golden tests,
+   decisions, build order and phases, and names the skills below for each phase.
+2. [Data model](../../.cursor/skills/revenue-cloud-data-model/SKILL.md):
    find the objects the scope touches.
-2. [Product catalog modeling](../../.cursor/skills/product-catalog-modeling/SKILL.md):
-   decide the catalog shape.
-3. [Pricing setup](../../.cursor/skills/pricing-setup/SKILL.md) and
+3. [Product catalog modeling](../../.cursor/skills/product-catalog-modeling/SKILL.md) and
+   [constraint models](../../.cursor/skills/constraint-models/SKILL.md):
+   decide the catalog shape and the configuration rules.
+4. [Pricing setup](../../.cursor/skills/pricing-setup/SKILL.md) and
    [pricing procedures](../../.cursor/skills/pricing-procedures/SKILL.md):
    decide how prices are calculated.
-4. [Billing setup](../../.cursor/skills/billing-setup/SKILL.md) and
+5. [Advanced approvals](../../.cursor/skills/advanced-approvals/SKILL.md) and
+   [quote negotiation rounds](../../.cursor/skills/quote-negotiation-rounds/SKILL.md):
+   decide sign-off rules and how several pricing rounds on a deal are handled, if the source has them.
+6. [Asset lifecycle changes](../../.cursor/skills/asset-lifecycle-changes/SKILL.md):
+   decide what amendments, cancellations and renewals must do before promising numbers.
+7. [Billing setup](../../.cursor/skills/billing-setup/SKILL.md) and
    [rate management](../../.cursor/skills/rate-management/SKILL.md):
    decide how lines bill and usage is rated.
-5. [Billing operations](../../.cursor/skills/billing-operations/SKILL.md):
+8. [Billing operations](../../.cursor/skills/billing-operations/SKILL.md):
    decide the operate side (invoice runs, tax, payments, ledger).
+9. [SFDMU data plans](../../.cursor/skills/sfdmu-data-plans/SKILL.md):
+   decide how the catalog and pricing data will be loaded (plans, operations, externalIds); [overlay pack](../../.cursor/skills/overlay-pack/SKILL.md)
+   when the build repeats on a private pack.
+
+**Sell, fulfill, bill and collect**
+1. [Transaction line editor](../../.cursor/skills/transaction-line-editor/SKILL.md): quote and order lines;
+   [quote negotiation rounds](../../.cursor/skills/quote-negotiation-rounds/SKILL.md) when a deal has rounds.
+2. [Advanced approvals](../../.cursor/skills/advanced-approvals/SKILL.md): submit, review and recall.
+3. [DRO plans](../../.cursor/skills/dro-plans/SKILL.md): fulfillment configuration for the order, and the
+   runtime plan to verify.
+4. [Billing setup](../../.cursor/skills/billing-setup/SKILL.md) and
+   [billing operations](../../.cursor/skills/billing-operations/SKILL.md): bill the order and read it back.
+5. [Collections](../../.cursor/skills/collections/SKILL.md): recover what is overdue.
 
 **Prove quote to cash on a scratch org**
 1. [CCI orchestration](../../.cursor/skills/cci-orchestration/SKILL.md): build the org.
@@ -172,6 +209,8 @@ Chain skills in this order. Each step names the decision or proof it produces.
    run a quote through order, activation, invoice, credit and payment; the
    [Quote-to-Cash Runbook](quote-to-cash-runbook.md) has the one command and the
    stage-by-stage checks.
+   If the build includes fulfillment, [DRO plans](../../.cursor/skills/dro-plans/SKILL.md)
+   covers the plan the order generates and how to verify it.
 3. [Asset lifecycle changes](../../.cursor/skills/asset-lifecycle-changes/SKILL.md):
    amend, cancel and renew the result.
 4. [Troubleshooting](../../.cursor/skills/troubleshooting/SKILL.md): when a step fails.

@@ -69,6 +69,17 @@ is applied. Mark anything you inferred rather than read.
 
 ## Plan a design: no org needed
 
+**Plan a build from a customer's source**
+
+```text
+Use the implementation-planning skill. The source is <a quoting spreadsheet / a price
+list export / an RFP> in <path>. Inventory it, map each concept to Revenue Cloud, and
+for each rule say whether a repo skill, the Help snapshot or a live org settles it.
+Give me the intake questions I still need answered, golden tests from the source's own
+worked examples, a build order with phases, and which skills each phase reads. Do not
+change any files or touch an org. Mark anything you inferred.
+```
+
 **Model a product catalog**
 
 ```text
@@ -101,6 +112,36 @@ Use the usage-consumption skill (usage-setup.md) and the rate-management skill. 
 charge <per unit with volume tiers and a monthly commitment>. Which records do I need
 for resources, units, grants and commitments, and which rate card and entries model
 the tiers? Show the order to create them in.
+```
+
+**Design order fulfillment**
+
+```text
+Use the dro-plans skill. For <a bundle with a software line and a setup service>,
+propose how the order decomposes into fulfillment items, which step groups and steps
+apply, and their dependencies. Say which records are configuration and which DRO
+generates at runtime. Mark what needs a check on the target org. Do not load anything
+or touch an org.
+```
+
+**Design sign-off for quotes**
+
+```text
+Use the advanced-approvals skill. Our sign-off matrix is <discount over X needs a
+manager, over Y needs finance>. Map it to an approval workflow with its levels and
+conditions, say what the shipped quote approval already covers, and list what to test
+for submit, review, recall and rejection. Cite the files you used and mark anything
+inferred. Do not change any files or touch an org.
+```
+
+**Plan negotiation rounds**
+
+```text
+Use the quote-negotiation-rounds skill. A deal has <three pricing rounds and one
+internal what-if round>. Explain how to clone a quote into a round, what carries over,
+what a clone does to approval status, and which round syncs to the opportunity and
+becomes the order. Mark anything not measured. Do not change any files or touch an
+org.
 ```
 
 ## Work in this repository: no org needed
@@ -155,6 +196,37 @@ after I confirm, then verify the result with the queries the skill gives.
 Use the decision-tables and pricing-procedures skills on <my org>. Quote line <name>
 shows a price that does not match the price book. Check whether a lookup is stale,
 read-only first. Tell me what you found before you refresh or change anything.
+```
+
+**Read back collections**
+
+```text
+Use the collections skill on <my org>. Read only: list collection plans and their plan
+items, promises to pay and disputes for <an account>. Tell me when a read was refused
+rather than empty, and which Status picklist values are missing on this build. Cite
+the files you used and mark anything inferred. Do not change any data or permissions.
+```
+
+**Apply a promotion to a quote line**
+
+```text
+Use the promotions skill on <my org>. Read the runbook and check the org prerequisites
+first, and list which quote lines can match a promotion. Then show me the promotion
+definition, the verify query you would use, and every org change the setup makes
+(settings, context, rule library, promotion). Change the org only when I say go; if I
+do, create, activate and apply the promotion to <quote>, verify with the query, and
+tell me how to revert it and what the revert leaves in place.
+```
+
+**Refresh decision tables without the repository**
+
+```text
+Use the headless-org-operations skill. My runner has no checkout of this repository
+and will paste anonymous Apex into <my org>. Give me a self-contained snippet that
+discovers the Active decision tables at run time and queues a refresh, plus a
+separate verify snippet to run after a wait. Run only the discovery snippet first, on
+one org, and show me its output; do not run the refresh or verify snippet until I
+confirm. Explain what each logs and cite the skill sections you used.
 ```
 
 **Test an amendment or renewal**

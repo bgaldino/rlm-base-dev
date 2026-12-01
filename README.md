@@ -45,18 +45,28 @@ outside their own folders.
 | Understand Revenue Cloud objects and relationships | [Data model](.cursor/skills/revenue-cloud-data-model/SKILL.md) |
 | Build integrations and work with Revenue Cloud APIs | [Business APIs](.cursor/skills/rlm-business-apis/SKILL.md) |
 | Turn commercial offerings into a product catalog | [Product catalog modeling](.cursor/skills/product-catalog-modeling/SKILL.md) · [Constraint models](.cursor/skills/constraint-models/SKILL.md) |
-| Set up pricing and control how a price is calculated | [Pricing setup](.cursor/skills/pricing-setup/SKILL.md) · [Pricing procedures](.cursor/skills/pricing-procedures/SKILL.md) · [Pricing wiring](.cursor/skills/pricing-wiring/SKILL.md) |
+| Set up pricing and control how a price is calculated | [Pricing setup](.cursor/skills/pricing-setup/SKILL.md) · [Pricing procedures](.cursor/skills/pricing-procedures/SKILL.md) · [Pricing wiring](.cursor/skills/pricing-wiring/SKILL.md) (this repository's build order) |
 | Edit procedures or fix a stale lookup | [Expression sets](.cursor/skills/expression-sets/SKILL.md) · [Decision tables](.cursor/skills/decision-tables/SKILL.md) |
 | Extend context definitions and mappings | [Context Service](.cursor/skills/context-service/SKILL.md) |
 | Configure quotes, ramps, approvals and negotiation rounds | [Line editor](.cursor/skills/transaction-line-editor/SKILL.md) · [Ramped quotes](.cursor/skills/ramped-quotes/SKILL.md) · [Advanced approvals](.cursor/skills/advanced-approvals/SKILL.md) · [Negotiation rounds](.cursor/skills/quote-negotiation-rounds/SKILL.md) |
 | Decide how lines are billed, then run and verify billing | [Billing setup](.cursor/skills/billing-setup/SKILL.md) · [Billing operations](.cursor/skills/billing-operations/SKILL.md) |
 | Set up usage and rates, then build and verify a consumption scenario | [Usage setup](.cursor/skills/usage-consumption/usage-setup.md) · [Rate management](.cursor/skills/rate-management/SKILL.md) · [Usage and consumption](.cursor/skills/usage-consumption/SKILL.md) |
+| Set up collections and read back plans, promises and disputes | [Collections](.cursor/skills/collections/SKILL.md) |
+| Apply a Unified Promotion to a quote line on an existing org (manual runbook, not in a default build) | [Promotions](.cursor/skills/promotions/SKILL.md) |
+| Design and load order fulfillment (DRO) | [DRO plans](.cursor/skills/dro-plans/SKILL.md) |
 | Follow an asset through amend, cancel and renew | [Asset lifecycle changes](.cursor/skills/asset-lifecycle-changes/SKILL.md) · [Renewal assets](.cursor/skills/renewal-asset-creation/SKILL.md) |
 | Create document templates and data mappings | [Document generation](.cursor/skills/document-generation/SKILL.md) |
+| Set up or troubleshoot Contracts (CLM) | [Salesforce Contracts](.cursor/skills/salesforce-contracts/SKILL.md) |
+| Author or review SFDMU data plans | [SFDMU data plans](.cursor/skills/sfdmu-data-plans/SKILL.md) |
+| Write or review Apex and Lightning web components | [Apex authoring](.cursor/skills/apex-authoring/SKILL.md) · [LWC authoring](.cursor/skills/lwc-authoring/SKILL.md) |
+| Prepare a demo walkthrough or a hands-on workshop clone | [QB demo script](.cursor/skills/qb-demo-script/SKILL.md) · [DF workshop setup](.cursor/skills/df-workshop-setup/SKILL.md) |
+| Operate a built org from a runner with no checkout of this repository | [Headless org operations](.cursor/skills/headless-org-operations/SKILL.md) |
 | Generate transaction data for a demo or test | [Transaction data harness](.cursor/skills/txn-data-harness/SKILL.md) |
 | Diagnose a build or deployment problem | [Troubleshooting](.cursor/skills/troubleshooting/SKILL.md) |
 
 New here? Copy a starter from the **[example prompts](docs/guides/example-prompts.md)**.
+Preparing for a partner workshop, using a chat assistant with pasted skills? Start with the
+**[partner workshop prep guide](docs/guides/partner-workshop-prep.md)**.
 For more outcomes, including the order to chain skills in, see the
 **[outcome guide](docs/guides/outcome-guide.md)**. The agent's own router is the
 **[complete skill catalog](.cursor/skills/README.md)**.
@@ -74,8 +84,9 @@ Revenue Cloud, formerly Revenue Lifecycle Management (RLM):
   context mappings, metadata, and UX templates to inspect and adapt to your needs.
 
 Examples and tools cover **product catalogs, pricing, billing, tax, contract
-lifecycle management (CLM), rating**, and more. Browse the
-[data plans](docs/guides/data-plans.md) and [skill catalog](.cursor/skills/README.md).
+lifecycle management (CLM), rating, approvals, fulfillment (DRO) and collections**, and
+more. Browse the [data plans](docs/guides/data-plans.md) and
+[skill catalog](.cursor/skills/README.md).
 
 **Skills guide the agent; the repository's tools execute the work.** The main
 CumulusCI flow, `prepare_rlm_org`, coordinates deployment, data loading,
@@ -128,6 +139,7 @@ for the step-by-step macOS setup.
 | All guides and feature documentation | [Documentation index](docs/index.md) |
 | What you can do, by outcome, and which skill to use | [Outcome guide](docs/guides/outcome-guide.md) |
 | Starter prompts for your coding agent | [Example prompts](docs/guides/example-prompts.md) |
+| Preparing for a partner workshop, with no install | [Partner workshop prep](docs/guides/partner-workshop-prep.md) |
 | Task names and options | [Generated task reference](.cursor/skills/cci-orchestration/tasks-reference.md) |
 | Flow steps and conditions | [Generated flow reference](.cursor/skills/cci-orchestration/flows-reference.md) |
 | Feature flags and defaults | [Generated flag reference](.cursor/skills/cci-orchestration/feature-flags.md) |
