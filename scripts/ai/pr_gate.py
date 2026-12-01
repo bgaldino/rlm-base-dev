@@ -108,7 +108,7 @@ CO_REQUIRES = {"cumulusci": ["setuptools>=75.4"]}
 
 # Install stages: `--requirements --stage N` prints only stage N, and CI runs one `pip install`
 # per stage, in order. CumulusCI 4.10.1 declares `robotframework-seleniumlibrary<6` and
-# `selenium<4`, while the Robot suites need seleniumlibrary>=6.9.0,<7 and selenium>=4.52
+# `selenium<4`, while the Robot suites need seleniumlibrary>=6.9.0,<7 and selenium>=4.54
 # (robot/requirements.txt), so one `pip install` of both is ResolutionImpossible. Production
 # resolves it the same way this does: `prepare-rlm-org.yml` installs cumulusci, then
 # `-r robot/requirements.txt` in a second call, and docker/Dockerfile injects the Robot stack into
