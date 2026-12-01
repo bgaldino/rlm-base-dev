@@ -3,7 +3,7 @@
 #
 # Triggers (never on ordinary pushes/PRs):
 #   • Manually:  Actions → "Publish build-environment image" → Run workflow
-#   • On tag:    push a tag matching `image-v*` (e.g. `image-v262.0`)
+#   • On tag:    push a tag matching `image-v*` (e.g. `image-v264.0`)
 #   • Weekly:    scheduled rebuild (cron below) — runs automatically
 #
 # `:latest` moves only on purpose: on the weekly rebuild, and on a manual run from the default branch
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Image tag to publish (e.g. latest, 262). Only `latest`, run from the default branch on both platforms, moves :latest"
+        description: "Image tag to publish (e.g. latest, 264). Only `latest`, run from the default branch on both platforms, moves :latest"
         required: true
         default: "latest"
       platforms:
@@ -53,6 +53,7 @@ permissions: {}
 
 jobs:
   build-and-push:
+    if: github.repository == 'bgaldino/rlm-base-dev'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -54,25 +54,25 @@ reliably. This utility supports two safety modes:
 
 Usage:
     # Show candidates without modifying anything
-    python scripts/erd/cleanup_orphan_erd_fields.py --org rlm-base__ent-sb0 --dry-run
+    python scripts/erd/cleanup_orphan_erd_fields.py --org <sf_alias> --dry-run
 
     # Show only the safe-to-remove candidates
-    python scripts/erd/cleanup_orphan_erd_fields.py --org rlm-base__ent-sb0 \\
+    python scripts/erd/cleanup_orphan_erd_fields.py --org <sf_alias> \\
         --safe-only --dry-run
 
     # Apply safe-only removal
-    python scripts/erd/cleanup_orphan_erd_fields.py --org rlm-base__ent-sb0 \\
+    python scripts/erd/cleanup_orphan_erd_fields.py --org <sf_alias> \\
         --safe-only --apply
 
     # Cross-validate before aggressive removal. Same release, COMPLEMENTARY shapes.
-    # A cross-release pair (the old ent-r1,rlm-base__ent-sb0 example) makes a field
+    # A cross-release pair (an earlier two-org example) makes a field
     # added in the release you did not build look identical to a removed one; a
     # same-shape pair simply cannot disagree, so it corroborates nothing.
     python scripts/erd/cleanup_orphan_erd_fields.py \\
         --orgs rlm-base__264ent,rlm-base__264pde \\
         --aggressive --dry-run
 
-    # NB: the 2026-08-15 264 pass used 264merged + 264fresh, which are BOTH Enterprise.
+    # NB: the 2026-08-15 264 pass used two orgs, which are BOTH Enterprise.
     # Its orphan verdicts therefore rest on a pair that could not disagree about a
     # shape-gated field. Nothing was deleted on that basis — the 8 retirements came
     # from the 262->264 release diff and the rest were kept and classified —
@@ -82,7 +82,7 @@ Usage:
     # validating an extended ERD snapshot that contains deployed RLM_*__c or
     # managed-package fields. Default behavior (skipping custom) aligns with
     # the canonical-platform-schema contract documented in AGENTS.md.
-    python scripts/erd/cleanup_orphan_erd_fields.py --org rlm-base__ent-sb0 \\
+    python scripts/erd/cleanup_orphan_erd_fields.py --org <sf_alias> \\
         --include-custom --dry-run
 
 Outputs a candidates.md report listing every orphan and its classification.

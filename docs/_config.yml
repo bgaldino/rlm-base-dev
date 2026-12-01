@@ -3,7 +3,7 @@
 # This site publishes ONLY the generated artifacts — the ERD viewer (`erds/`)
 # and the API docs (`api/`). Everything else under docs/ is repo-internal and is
 # NOT meant for the public Pages site:
-#   - guides / references / analysis / features / integration — how-to + reference docs
+#   - guides / references / analysis / features — how-to + reference docs
 #   - enablement — release hands-on exercises
 #   - salesforce — captured Salesforce Help / dev-guide snapshots (vendor-doc
 #     copies kept for AI-agent grounding)
@@ -21,6 +21,5 @@ exclude:
   - enablement/
   - features/
   - guides/
-  - integration/
   - references/
   - salesforce/
