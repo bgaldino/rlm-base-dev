@@ -84,6 +84,8 @@ with `cci org scratch_delete`. Pass `--keep-orgs` (to `resume` as well) to keep 
 successful builds. Each shipped scenario creates a 1-day org, and `--keep-orgs` does not
 lengthen it.
 
+`run --skip-validate` skips the `validate_setup` preflight that otherwise runs first for each scenario (a `resume` never repeats it).
+
 ### Run a subset
 
 ```bash
