@@ -140,6 +140,7 @@ for the step-by-step macOS setup.
 | What you can do, by outcome, and which skill to use | [Outcome guide](docs/guides/outcome-guide.md) |
 | Starter prompts for your coding agent | [Example prompts](docs/guides/example-prompts.md) |
 | Preparing for a partner workshop, with no install | [Partner workshop prep](docs/guides/partner-workshop-prep.md) |
+| What changed since the previous release tag | [What's new](docs/guides/whats-new.md) |
 | Task names and options | [Generated task reference](.cursor/skills/cci-orchestration/tasks-reference.md) |
 | Flow steps and conditions | [Generated flow reference](.cursor/skills/cci-orchestration/flows-reference.md) |
 | Feature flags and defaults | [Generated flag reference](.cursor/skills/cci-orchestration/feature-flags.md) |
