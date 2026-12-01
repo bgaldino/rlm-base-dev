@@ -24,6 +24,14 @@ ${_JS_GET_INPUT_FROM_TOGGLE}    function getInputFromToggle(li){if(!li.shadowRoo
 # Canonical depth-limited shadow-DOM search (.cursor/rules/robot-tests.mdc). Use this
 # instead of an unbounded recursive walk so traversal can't run away on complex pages.
 ${_JS_FIND_EL}    function findEl(root, sel, d) { if (d > 6) return null; var el = root.querySelector(sel); if (el) return el; var all = root.querySelectorAll('*'); for (var i=0;i<all.length;i++){if(all[i].shadowRoot){var f=findEl(all[i].shadowRoot,sel,d+1);if(f)return f;}} return null; }
+# How long a suite's first Setup page waits for a Salesforce in-app prompt to appear (see
+# Dismiss In-App Prompt If Present). Later pages in the suite check once, without waiting.
+${IN_APP_PROMPT_WAIT}         8s
+# Finds a visible page mask (one-mask) and, under it, the topmost visible button labelled exactly
+# "Dismiss" (light or shadow DOM, depth-limited), clicks it, and returns the path to it. Returns
+# 'none' when no mask is showing, and 'no_button' when one shows with no Dismiss button on top (a
+# page-load mask, or a prompt not yet rendered).
+${_JS_DISMISS_PROMPT}    return (function(){ function vis(e){ var r=e.getBoundingClientRect(); return r.width>0 && r.height>0 && getComputedStyle(e).visibility!=='hidden'; } var masks=Array.prototype.filter.call(document.querySelectorAll('one-mask'), vis); if(!masks.length) return 'none'; var found=null; function walk(root,d){ if(d>6||found) return; var bs=root.querySelectorAll('button'); for(var i=0;i<bs.length&&!found;i++){ var b=bs[i]; if((b.innerText||'').trim()!=='Dismiss'||!vis(b)) continue; var r=b.getBoundingClientRect(); var t=document.elementFromPoint(r.left+r.width/2, r.top+r.height/2); while(t&&t.shadowRoot){ var n=t.shadowRoot.elementFromPoint(r.left+r.width/2, r.top+r.height/2); if(!n||n===t) break; t=n; } if(t&&(t===b||b.contains(t))) found=b; } var all=root.querySelectorAll('*'); for(var j=0;j<all.length&&!found;j++){ if(all[j].shadowRoot) walk(all[j].shadowRoot,d+1); } } walk(document,0); if(!found) return 'no_button'; var chain=[]; var e=found; for(var k=0;k<8&&e;k++){ chain.push(e.tagName.toLowerCase()+(e.className&&typeof e.className==='string'&&e.className?'.'+e.className.trim().split(' ').slice(0,2).join('.'):'')); e=e.parentElement||(e.getRootNode&&e.getRootNode().host)||null; } found.click(); return 'dismissed: '+chain.join(' < '); })()
 
 *** Keywords ***
 _Open Target Page
@@ -47,6 +55,39 @@ Open Setup Page
     Run Keyword If    ${wait_for_login}    _Wait For Login If Needed    ${setup_path}    ${url}
     _Wait For Setup Page To Settle    ${setup_path}    ${url}
     Sleep    2s    reason=Allow Lightning to finish rendering
+    Dismiss In-App Prompt If Present
+
+Dismiss In-App Prompt If Present
+    [Documentation]    Dismisses a Salesforce in-app prompt that masks the page, such as
+    ...    "Help Agent Now in Salesforce", which a fresh build shows once per user on the first
+    ...    Setup page after prepare_agents enables agents. Its page mask (one-mask) took the click
+    ...    meant for the Default Transaction Type combobox and failed prepare_constraints
+    ...    (ElementClickInterceptedException, 2026-12-01). The first call in a suite waits up to
+    ...    \${IN_APP_PROMPT_WAIT} for a prompt to appear; later calls check once. Logs a warning
+    ...    with the dismissed button's element path, and fails if the mask is still showing 10s
+    ...    after the click. A mask with no Dismiss button on top is left alone.
+    ${checked}=    Get Variable Value    ${_IN_APP_PROMPT_CHECKED}    ${False}
+    Set Suite Variable    ${_IN_APP_PROMPT_CHECKED}    ${True}
+    ${wait}=    Set Variable If    ${checked}    0s    ${IN_APP_PROMPT_WAIT}
+    ${status}    ${result}=    Run Keyword And Ignore Error
+    ...    Wait Until Keyword Succeeds    ${wait}    1s    _Find And Dismiss In-App Prompt
+    IF    $status == 'FAIL'
+        RETURN
+    END
+    Log    In-app prompt ${result}    WARN
+    Wait Until Keyword Succeeds    10s    1s    _No Page Mask Showing
+
+_Find And Dismiss In-App Prompt
+    [Documentation]    Fails until a prompt's Dismiss button has been clicked, so a caller's retry
+    ...    window waits for a prompt to appear.
+    ${result}=    Execute JavaScript    ${_JS_DISMISS_PROMPT}
+    Should Start With    ${result}    dismissed    msg=No in-app prompt to dismiss (${result}).
+    RETURN    ${result}
+
+_No Page Mask Showing
+    ${shown}=    Execute JavaScript
+    ...    return Array.prototype.some.call(document.querySelectorAll('one-mask'), function(e){ var r=e.getBoundingClientRect(); return r.width>0 && r.height>0 && getComputedStyle(e).visibility!=='hidden'; });
+    Should Not Be True    ${shown}    msg=The page mask (one-mask) is still showing after Dismiss was clicked.
 
 _Wait For Setup Page To Settle
     [Documentation]    Waits until the opened page is the document the suite will act on: loaded,
