@@ -304,8 +304,8 @@ So users can `pull` instead of `build`, publish the image to GitHub Container
 Registry with [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml):
 
 - **Manually:** Actions → *Publish build-environment image* → *Run workflow*
-  (pick a tag like `latest` or `262`).
-- **On a tag:** push `image-v<version>` (e.g. `git tag image-v262.0 && git push origin image-v262.0`).
+  (pick a tag like `latest` or `264`).
+- **On a tag:** push `image-v<version>` (e.g. `git tag image-v264.0 && git push origin image-v264.0`).
 
 It builds `linux/amd64` + `linux/arm64` and pushes to
 `ghcr.io/<owner>/rlm-base:<tag>`. A weekly scheduled rebuild also runs.

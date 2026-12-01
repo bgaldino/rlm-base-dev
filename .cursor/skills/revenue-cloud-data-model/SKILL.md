@@ -19,8 +19,8 @@ The ERD reflects **canonical Revenue Cloud platform schema only**. Custom fields
 `scripts/erd/schema_diff/264-schema.json` (256 objects / 3,958 fields).
 
 **Verified 2026-08-15 against:**
-- Two fresh `prepare_rlm_org` 264 scratch orgs — `rlm-base__264merged` and
-  `rlm-base__264fresh` (Winter '27, API v68, `ent` shape). They agreed
+- Two fresh `prepare_rlm_org` 264 scratch orgs — `<merged-org-alias>` and
+  `<fresh-org-alias>` (Winter '27, API v68, `ent` shape). They agreed
   field-for-field (254 objects / 3,913 fields each); that capture has since been replaced.
 - The committed 262 snapshot `scripts/erd/schema_diff/262-schema.json` as baseline —
   the same artifact the previous refresh was built from, and the same org shape, so
@@ -44,7 +44,7 @@ often got wrong — see the table below.
 carries the same four lookups (`RatingFrequencyPolicyId`,
 `UsageAggregationPolicyId`, `UsageCommitmentPolicyId`, `UsageOveragePolicyId`) in a
 264 org, bound at **resource** level rather than product-and-resource. Verified on
-`rlm-base__264merged` and `rlm-base__264fresh` (2026-08-15) and in the committed 2026-11-29
+`<merged-org-alias>` and `<fresh-org-alias>` (2026-08-15) and in the committed 2026-11-29
 snapshot. When you need the policy that applies
 to a specific product's use of a resource, read PURP; `UsageResourcePolicy` is the
 resource-wide default.
@@ -241,7 +241,7 @@ For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
   Pass **neither** `--objects` nor `--all-objects`: the default reads the object list
   straight from `erd-data.json`, which is what you want. `--all-objects` fails outright
   with `EXCEEDED_ID_LIMIT`, because `EntityDefinition` does not support `queryMore()`.
-  Re-run on 2026-08-15 against `rlm-base__264fresh`: 254 objects / 3,913 fields,
+  Re-run on 2026-08-15 against `<fresh-org-alias>`: 254 objects / 3,913 fields,
   **0 field-set and 0 `referenceTo` differences** vs the capture then committed. The 9
   objects reported missing were the documented feature-gated set, not a discrepancy. The two
   Recipient objects joined the ERD on 2026-11-28, and the 2026-11-29 capture describes them.

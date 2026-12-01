@@ -17,7 +17,7 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 1. **The ERD reflects PLATFORM schema only.** Custom fields (any `__c` suffix, including project `RLM_*__c` and managed-package fields) are excluded by every validator and extraction script. Don't override this.
 2. **Always cross-validate against TWO orgs** when classifying orphan fields — a field present in one org but absent in another is feature-gated, not removed. Hold the **release** constant and let the **shapes differ**: `find_orphans` keeps a field present in *any* queried org, so a second org can only rescue fields from deletion, never accuse one. That makes complementary shapes (`ent` + `pde`, feature on + off) the only pairing that can actually disprove an orphan, and a same-shape pair worthless — it cannot disagree, so "two orgs agreed" is not corroboration. Absence is never positive evidence of removal either way; see DO NOT #1.
 3. **Verify against Core source** before bulk-removing fields. The validators surface candidates; codesearch confirms ground truth. When a release has no Core UDD branch yet (pre-GA), a live org is the only ground truth, and the previous release's UDD verification carries forward unchanged rather than being re-run. For 264: no UDD branch existed at the 2026-08 refresh; a `core-264-public` `p4/264-patch` branch was listed in code search on 2026-11-24, and no 264 UDD verification pass has been run against it.
-4. **Use `prepare_rlm_org`-built scratch orgs.** The 2026-08-15 264 refresh used two of them — `rlm-base__264merged` and `rlm-base__264fresh`; the committed `264-schema.json` is a later capture of one fresh 264 default build (2026-11-29) — and each diffed against the *committed* `scripts/erd/schema_diff/262-schema.json` rather than a live 262 org, so the baseline is byte-identical to what the previous refresh was built from.
+4. **Use `prepare_rlm_org`-built scratch orgs.** The 2026-08-15 264 refresh used two of them — `<merged-org-alias>` and `<fresh-org-alias>`; the committed `264-schema.json` is a later capture of one fresh 264 default build (2026-11-29) — and each diffed against the *committed* `scripts/erd/schema_diff/262-schema.json` rather than a live 262 org, so the baseline is byte-identical to what the previous refresh was built from.
 5. **All schema diff scripts default to skipping custom fields**. Pass `--include-custom` only for project-internal tooling that needs to see deployed `RLM_*__c` fields.
 
 ## DO NOT
@@ -27,7 +27,7 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
    - **Shape: do NOT hold it constant.** Two `ent` orgs cannot disagree about a field gated out of `ent`, so the pair corroborates nothing while reading as if it did. Prefer complementary shapes.
    - **Ceiling on the whole method:** a feature that *neither* org enables looks removed in both, however many orgs you add. Positive evidence of removal is the release diff (present in the N−1 snapshot, absent in N) or canonical Core UDD source. Require one of those before `--aggressive --apply`; org absence is a candidate filter, not a verdict.
 
-   The 2026-08-15 264 refresh used `264merged` + `264fresh`, both **Enterprise** — a same-shape pair, so its orphan verdicts rest on orgs that could not disagree. Nothing was deleted on that basis (the 8 retirements came from the release diff; the remaining 58 at that pass were kept and classified), but don't cite that pass as the model for aggressive removal.
+   The 2026-08-15 264 refresh used two orgs, both **Enterprise** — a same-shape pair, so its orphan verdicts rest on orgs that could not disagree. Nothing was deleted on that basis (the 8 retirements came from the release diff; the remaining 58 at that pass were kept and classified), but don't cite that pass as the model for aggressive removal.
 2. **DO NOT** use `techido-260` or other ad-hoc orgs for baseline — only fresh `prepare_rlm_org` builds.
 2a. **DO NOT** trust `validate_erd_against_org.py --patch` to remove anything. It only **adds** — `patch_erd` never increments its `fields_removed` counter, so the `0` that `main` prints for it is unconditional, not a finding. Fields the release retired have to be removed deliberately (see Workflow A step 4b).
 3. **DO NOT** assume a field is a PDF artifact just because it's missing from one org. Verify against Core UDD source.
@@ -86,8 +86,10 @@ same explicit object selection.
 
 ### A. Refresh ERD after a release upgrade
 
-Worked example: the 262 → 264 refresh as run on 2026-08-15, with that pass's org aliases
-(substitute your own; the committed snapshot is now a later single-build capture).
+Worked example: the 262 → 264 refresh as run on 2026-08-15, with placeholder org aliases
+(substitute your own; the committed snapshot is now a later single-build capture). The SF CLI
+aliases `<merged-org-alias>` and `<fresh-org-alias>` are `rlm-base__<merged-cci-alias>` and
+`rlm-base__<fresh-cci-alias>`, where the CCI aliases are the `--org` values below.
 `diff_schemas.py` needs **Python 3.10+** (it uses `X | None` annotations), so run these with
 the interpreter CumulusCI is installed under, not a 3.9 system Python.
 
@@ -97,16 +99,16 @@ the interpreter CumulusCI is installed under, not a 3.9 system Python.
 #    it is only meaningful if both orgs expose the same feature set.
 #    Step 5 (orphan classification) wants the opposite — see the note there. The two
 #    checks have genuinely different requirements; a same-shape pair satisfies one.
-cci flow run prepare_rlm_org --org 264merged
-cci flow run prepare_rlm_org --org 264fresh
+cci flow run prepare_rlm_org --org <merged-cci-alias>
+cci flow run prepare_rlm_org --org <fresh-cci-alias>
 
 # 2. Extract from both, then confirm they agree field-for-field before trusting either.
 #    Pass no object flag: the default reads the list from erd-data.json. Do NOT pass
 #    --all-objects — it fails with EXCEEDED_ID_LIMIT (EntityDefinition has no queryMore).
 #    Only ONE snapshot is committed per release; the second stays in /tmp by design.
-python scripts/erd/schema_diff/extract_schema.py --org rlm-base__264merged \
+python scripts/erd/schema_diff/extract_schema.py --org <merged-org-alias> \
   --output scripts/erd/schema_diff/264-schema.json
-python scripts/erd/schema_diff/extract_schema.py --org rlm-base__264fresh \
+python scripts/erd/schema_diff/extract_schema.py --org <fresh-org-alias> \
   --output /tmp/264-crossval.json
 # any object/field difference between the two is org noise, not schema — resolve it first
 # 264 result (2026-08-15): 254 objects / 3,913 fields each, 0 differences; the committed
@@ -121,7 +123,7 @@ python scripts/erd/schema_diff/diff_schemas.py \
   --impact
 
 # 4a. Additions: patch what the org has and the ERD lacks
-python scripts/erd/validate_erd_against_org.py --org rlm-base__264merged --patch \
+python scripts/erd/validate_erd_against_org.py --org <merged-org-alias> --patch \
   --report docs/erds/validation-report.md
 
 # 4a'. New objects: the ERD only ever gains objects through this, never by hand.
@@ -158,7 +160,7 @@ python scripts/erd/validate_erd_against_org.py --org <sf username> \
 #    did the latter: both orgs were Enterprise, so it removed only the 8 fields the
 #    release diff independently showed gone and kept all 58 remaining candidates.
 python scripts/erd/cleanup_orphan_erd_fields.py \
-  --orgs rlm-base__264merged,rlm-base__264fresh \
+  --orgs <merged-org-alias>,<fresh-org-alias> \
   --dry-run --report docs/erds/orphan-candidates.md
 
 # 6. Rewrite the whole `metadata` block (release, apiVersion, baseline*, source,

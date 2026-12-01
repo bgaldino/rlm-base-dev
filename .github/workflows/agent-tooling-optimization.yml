@@ -33,11 +33,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Stdlib-only baseline gate. Runs on every event (pull_request, schedule,
+  # Stdlib-only baseline gate. In this repository it runs on every event (pull_request, schedule,
   # workflow_dispatch) as a read-only check — no writes, no PR creation — so it
   # is safe to run against untrusted pull_request content.
   baseline:
     name: Baseline static checks (stdlib only)
+    if: github.repository == 'bgaldino/rlm-base-dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -65,7 +66,7 @@ jobs:
   deep-checks:
     name: Deep checks and drift PR
     needs: baseline
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.deep_checks == 'true') }}
+    if: ${{ github.repository == 'bgaldino/rlm-base-dev' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.deep_checks == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # contents: write to push the refreshed artifacts to the automation branch; issues: write
@@ -213,7 +214,7 @@ jobs:
           # The branch is generated output, rebuilt from the default branch on every drifted run. It is
           # published through the API rather than `git push`: a commit made with createCommitOnBranch is
           # signed by GitHub, and the default branch's ruleset requires signed commits, unsigned ones on
-          # the PR branch included (todo 238). The commit is built on a temporary branch started at the
+          # the PR branch included. The commit is built on a temporary branch started at the
           # default branch's commit, and the real branch then moves straight to it. Pointing the real
           # branch at the base first would leave it with no diff in between (or for good, if the commit
           # failed), which can close a pull request opened from it.

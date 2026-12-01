@@ -125,7 +125,7 @@ Activates the ProcedurePlanDefinitionVersion after all sections and options have
 is true. The default is false. `apply_procedure_plan_overlay` (the PRM section) leaves the version as
 it found it.
 
-Measured on a fresh 264 build (todo 314):
+Measured on a fresh 264 build:
 
 - **Plan active, `skipOrgSttPricing=false`** (the repo setting). The Revenue Settings default procedure
   runs again after the plan. A price revision on an as-is renewal is applied twice: CPI 4% + 2 on
@@ -138,7 +138,7 @@ Measured on a fresh 264 build (todo 314):
 
 Help (*Pricing Procedure Plan Limits*): "The Price Waterfall displays execution results for only the
 last pricing procedure in the sequence" and "Don't stitch multiple pricing procedures together within
-a single procedure plan". Waterfall chaining across procedures is planned for 266 (GUS W-24674830).
+a single procedure plan". Waterfall chaining across procedures is planned for 266.
 
 To use the plan anyway (for example for PRM distributor pricing), set `procedureplans_active: true`,
 or activate the version in Setup after the build.
@@ -243,7 +243,7 @@ An unchanged rerun is a no-op at every step. If sections were partly deleted, us
 3. **SFDMU Upsert** — matches existing records on the keys above; "Nothing was updated" on rerun, including after the PRM overlay has resequenced the sections
 4. **PPDV activation** — skips if already active (and is skipped entirely unless `procedureplans_active`)
 
-Verified 2026-10-29 on r1-306 (fresh 264 build with the PRM overlay applied, todo 316):
+Verified 2026-10-29 on a fresh 264 build with the PRM overlay applied:
 - two `prepare_procedureplans` reruns with no ignore options were both no-ops;
 - the sections stayed at DefaultPricing=1, IFPartnerDistributorOnQuote=2, HeaderDistribution=3;
 - with the plan's sections and options deleted, a load re-inserted them, and the overlay then

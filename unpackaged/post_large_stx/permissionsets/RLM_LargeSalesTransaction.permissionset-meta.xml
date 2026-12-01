@@ -209,7 +209,7 @@
          BillToContactId, ContactId, Email, Phone, Billing/Shipping address). Those are written
          ONLY through the PlaceSalesTransaction graph save (RevSalesTrxn.PlaceSalesTransactionExecutor
          .execute in RLM_SetUpQuoteInvocable), which persists in SYSTEM mode — core wraps the DML in
-         pushFullAccessRights() (PSTContextFlushPipeline, W-21338578), and the header save uses
+         pushFullAccessRights() (PSTContextFlushPipeline), and the header save uses
          createWithNoCommitAsDevInternal(). The caller's FLS/CRUD is NOT enforced on those writes
          (the only gate is the coreCPQUser user-perm), so granting editable FLS here would be a
          least-privilege over-grant. That is also why Quote.QuoteAccountId below is read-only despite
