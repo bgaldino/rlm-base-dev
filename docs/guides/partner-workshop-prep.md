@@ -16,8 +16,8 @@ ready-made training org; everything else runs in a browser.
 |---|---|
 | **Required** | A laptop with a current browser, and access to github.com |
 | **Required** | The training org the facilitators provide. You claim it at the start of the workshop with a code they give you; no admin rights or setup on your side |
-| **Recommended** | An AI assistant you are allowed to use with your own or your employer's data (a chat assistant is enough). If you have none, pair with a neighbour |
-| **Optional** | Git, the `sf` CLI and a coding agent such as Claude Code, Cursor or Codex, if you want to try the skills from your own checkout. Developers may like this; nobody has to |
+| **Recommended** | An AI assistant your employer allows you to use for work (a chat assistant is enough). If you have none, pair with a neighbour |
+| **Optional** | Git (with symbolic links enabled), the `sf` CLI and a coding agent such as Claude Code, Cursor or Codex, if you want to try the skills from your own checkout. Developers may like this; nobody has to |
 
 Check before you come: you can sign in to github.com, open this repository in the
 browser, and (if you plan to use an assistant) paste text into it.
@@ -49,8 +49,10 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
 - Find the right skill in the [skill catalog](../../.cursor/skills/README.md) or the
   [outcome guide](outcome-guide.md).
 - With a chat assistant: open the `SKILL.md` on GitHub, copy its text into the
-  conversation, then ask your question. Add the sub-file a skill points to if your
-  question needs it.
+  conversation, then ask your question. A pasted skill gives a partial answer: skills
+  link to sub-files, data and scripts elsewhere in the repository. Ask the assistant to
+  say which linked file it would need, then paste that file too.
+  A coding agent with the full repository open does not have this limit.
 - With a coding agent: clone the **full** repository and open its root; the
   [discovery guide](agent-skill-discovery.md) covers each client.
 
@@ -71,27 +73,31 @@ if you want a feel for what the library covers.
 
 ## Try it before you come
 
-These prompts need no org. Run one in your assistant with the skill text pasted in.
+These prompts need no org. Run one in your assistant with the skill text pasted in,
+and paste a linked file if the assistant asks for it.
 
 ```text
 Use the revenue-cloud-data-model skill. Which objects hold a quote line, an asset
-and a billing schedule, and how are they related? Cite the files you used and mark
-anything you inferred. Do not change any files.
+and a billing schedule, and how are they related? Cite the skill sections you used,
+mark anything you inferred, and tell me which linked file you would need to be sure.
+Do not change any files.
 ```
 
 ```text
 Use the implementation-planning skill. Without any source document yet, list the
 intake questions you would ask a customer before planning a Revenue Cloud
-implementation, and say what each answer decides.
+implementation, and say what each answer decides. Cite the skill sections you used
+and mark anything you inferred. Do not change any files.
 ```
 
 More starters are in [Example prompts](example-prompts.md).
 
 ## Bring
 
-- A real scenario from your own practice, such as a pricing rule, a bundle or a
-  renewal policy, that you would like to plan with the skills. The second day builds
-  a plan from material like this.
+- A scenario from your own practice, such as a pricing rule, a bundle or a renewal
+  policy, that you would like to plan with the skills. Generalize it first: remove
+  customer names, prices and contract values. The workshop builds a plan from
+  material like this.
 - Questions about where the skills are thin. The library grows from partner input,
   and the workshop includes time to say what you would add.
 
@@ -99,7 +105,9 @@ More starters are in [Example prompts](example-prompts.md).
 
 - Work only in the training org during the workshop; do not paste customer data or
   credentials into an assistant.
-- Skills mark claims with their source (`[Help: …]`, `[Repo: …]`, `[Measured: …]`,
-  `[inferred]`). Ask for the tags and treat anything marked `[inferred]` as a
-  hypothesis to verify.
+- Skills that describe product behavior mark claims with their source (`[Help: …]`,
+  `[Repo: …]`, `[Measured: …]`, `[Platform behaviour, traced]`, `[inferred]`). Ask for
+  the tags and treat anything marked `[inferred]` as a hypothesis to verify.
+  Operational skills, such as troubleshooting, may not tag claims; ask what the
+  answer is based on.
 - Ask for read-only answers first. Say explicitly when an assistant may change an org.
