@@ -187,6 +187,8 @@ npx prettier --check <changed-files>
 npm test                                                   # Jest suites (`lwc/<component>/__tests__/`)
 ```
 
+See [lwc-authoring](.cursor/skills/lwc-authoring/SKILL.md) for component conventions.
+
 Jest suites live in `__tests__/` beside the component and mock its Apex imports. Neither
 deploy path ships them: `.forceignore` excludes `**/__tests__/**` from `sf` deploys, and
 CumulusCI's package builder skips `lwc/**/__*`. `rlmDecisionTableManager` has the first
@@ -200,7 +202,8 @@ reports MISSING-DEP, which fails the gate. A skipped or todo test fails it too.
 
 `prettier --check` formats Apex but never compiles or runs it. **Apex changes
 need an org**: deploy, then run the tests, then confirm the permission set is
-actually sufficient at runtime.
+actually sufficient at runtime. See
+[apex-authoring](.cursor/skills/apex-authoring/SKILL.md) for class and test conventions.
 
 ```sh
 sf project deploy start --target-org <alias>
