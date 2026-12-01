@@ -420,7 +420,7 @@ If you installed Robot Framework or SeleniumLibrary with `pip install` and got a
 
 Robot tasks run headless and require Chrome or Chromium plus ChromeDriver. Use the [validation command for your CCI environment](local-installation.md#step-11--verify-the-full-setup) to diagnose. Common fixes:
 
-- **Chrome/Chromium missing:** Install per [Setup for headless robot runs](local-installation.md#setup-for-headless-robot-runs) (macOS: `brew install chromium`; Linux: `apt install chromium`).
+- **Chrome/Chromium missing:** Install per [Setup for headless robot runs](local-installation.md#setup-for-headless-robot-runs) (macOS: `brew install --cask google-chrome` or `brew install chromium`; Linux: `apt install chromium`). On managed workstations where stock headless Chrome crashes on Setup pages, use [Chrome for Testing](local-installation.md#chrome-for-testing-managed-workstations); `validate_setup` checks the Chrome/ChromeDriver pairing. The Docker image ships its own Chromium and ChromeDriver, so container runs need no install.
 - **ChromeDriver missing:** Install webdriver-manager in the CCI environment (`pipx inject cumulusci webdriver-manager` for pipx, or `python -m pip install webdriver-manager` inside the CCI venv) so it downloads ChromeDriver at runtime, or install chromedriver on PATH (e.g. `apt install chromium-driver` on Debian/Ubuntu).
 - **CI:** Set `CHROME_BIN` to the browser path (e.g. `/usr/bin/chromium`).
 

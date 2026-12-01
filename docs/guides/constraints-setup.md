@@ -48,7 +48,7 @@ There are no operations for retired models.
 | `quantumbit` | `true` | QuantumBit-specific prerequisites (step 1) |
 | `qb` | `true` | QuantumBit dataset family gate (steps 6-10) |
 
-To load constraint data, set `constraints_data: true` in `project.custom` in `cumulusci.yml`, then run:
+Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own (metadata and data, each under its own flag), run:
 
 ```bash
 cci flow run prepare_constraints --org <cci_alias>
