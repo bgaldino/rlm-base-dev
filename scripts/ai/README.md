@@ -152,7 +152,8 @@ Two check modes:
 - **Baseline static checks** (`check`) — stdlib-only, no third-party
   dependencies. Verifies required agent entry points, `scripts/ai/*.py`
   syntax, the stdlib-only import invariant, dependency-guidance messages,
-  manifest high-level keys, generated-reference markers, that every skill
+  manifest high-level keys, that every file the manifest lists under a skill's
+  `auto_generated_subfiles` exists and that its "Auto-generated … by" line names an existing script, that every skill
   sub-file is registered by its parent `SKILL.md`, that the File-Specific Rules
   table is readable, that every rule file is valid UTF-8 and every rule mapped to
   a skill has an `OWNER_KEYWORDS` owner. A stand-alone rule that matches no
@@ -207,12 +208,16 @@ Two check modes:
   — additionally dry-runs `generate_cci_reference.py`, which requires
   PyYAML/CumulusCI. Skipped with clear guidance when PyYAML is absent.
 
-PyYAML, when installed, parses the skill manifest for the `report` subcommand;
+PyYAML, when installed, parses the skill manifest for `check` and `report`;
 without it a line-oriented fallback is used. The fallback recognises skill paths
-only under `.cursor/skills/` and generated sub-files only under
-cci-orchestration — all the current manifest declares — so both give the same
-summary today. `coverage`
-does not read the manifest.
+only under `.cursor/skills/`, and generated sub-files in one form only: a skill's own
+`auto_generated_subfiles:` key (six spaces in) with a one-line flow list, or with one item
+per line eight spaces in, each item a plain path (bare or wholly quoted). Any other line
+naming that key, any item that isn't a plain path, and a backslash anywhere in the manifest
+(only an escape can spell the key without its own text) fails
+`required files` and `generated reference markers` rather than being read in part. With
+PyYAML, so does a manifest it can't parse or a skill whose list isn't a list of paths.
+`coverage` does not read the manifest.
 
 **Outputs:**
 - `docs/analysis/tooling-optimization-report.md` — report (`report`)
@@ -530,7 +535,7 @@ can live at `objectset_source/object-set-N/<Object>.csv`, an *alternative* to th
 pass only** — and only when the plan's top-level `useSeparatedCSVFiles` is `true`; pass 1 always reads
 the root regardless of the flag. Neither qualifier met, the root CSV is still owed. Both gates stay
 conditional on their own reason, so an `Upsert` object with no CSV anywhere still fails;
-`tests/test_sfdmu_csv_expectation.py` pins both directions in 234 cases. Two mechanisms make that
+`tests/test_sfdmu_csv_expectation.py` pins both directions in 238 cases. Two mechanisms make that
 pinning necessary rather than decorative. `_parse_object_configs` keeps only the *first* declaration,
 so reading the operation from the merged config would let a `Readonly` first pass silence a writable
 later pass. And the exemption has to be keyed on the **pass**, not the object: `BillingPolicy` in
@@ -751,7 +756,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24), and
 `do_not_rules` under a second (measured 2026-11-29).
 
-Verified by `tests/test_pr_gate.py` (939 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (940 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
