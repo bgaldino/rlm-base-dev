@@ -100,7 +100,7 @@ what made it unfit to be a gating check. Covered by `tests/test_skill_manifest_a
 
 `--check` also fails when `foundations.skills`, the `AGENTS.md` skill list or the router in
 `.cursor/skills/README.md` is not what `generate_skill_manifest.py` would write, so a new
-skill or sub-file that was never added to them fails the gate.
+skill, sub-file or link to another skill that was never added to them fails the gate.
 
 It also checks the hand-kept fields consumers read. On any skill entry: `visibility`
 (`public`, `internal` or `artifacts`; default `public`) must be `public`, because this
@@ -126,7 +126,12 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   none), and its `sub_skills` (every other `.md` in the folder that git tracks or would add,
   minus `auto_generated_subfiles`). Listed files keep their order, new files follow in path
   order, and a listed file inside the folder is dropped only when it is gone. A new
-  skill's entry takes its `purpose` from the SKILL.md `description`.
+  skill's entry takes its `purpose` from the SKILL.md `description`. `related_skills`
+  lists, sorted, the other skills its SKILL.md or sub-files link to: a Markdown link
+  outside fenced code and code spans whose target, resolved against the linking file
+  (`#fragment` dropped; URLs and absolute paths skipped), lands in another skill folder.
+  It goes after `sub_skills`, is left out when empty, and is rewritten whole each run.
+  There is no `cliTools` field: nothing reads one, and it would be a hand-kept list.
 - **Kept as written:** `purpose` once set, every other field, comments, `sub_skills` items
   outside the skill folder, and everything outside `foundations.skills`.
 - **Left for a person:** a skill list outside the shape it edits (entries at `    - id:`,

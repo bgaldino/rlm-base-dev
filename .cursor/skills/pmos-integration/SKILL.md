@@ -129,7 +129,7 @@ Foundations' `qb-demo-script` skill (shipped in Release 262) auto-generates the 
 ### Shipped (Foundations side)
 - ✅ `.claude/skill-manifest.yml` — Foundations declarations
 - ✅ `scripts/ai/skill_manifest.py` — resolver
-- ✅ `scripts/ai/generate_skill_manifest.py` — writes each Foundations skill entry's id, path, version and sub_skills from the skill tree
+- ✅ `scripts/ai/generate_skill_manifest.py` — writes each Foundations skill entry's id, path, version, sub_skills and related_skills from the skill tree
 - ✅ `qb-demo-script` skill — first proof-of-pattern consumer
 
 ### In progress

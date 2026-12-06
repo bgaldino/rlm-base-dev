@@ -21,6 +21,15 @@ This script owns the first part and never touches the second:
       the entry lists under `auto_generated_subfiles`. Files already listed keep their
       place; new ones are added in path order; a listed file inside the folder is dropped
       only when it no longer exists or is listed as generated.
+    - `related_skills`: the sorted ids of the other skills that the SKILL.md or one of
+      those sub-files links to. A link is a Markdown `[text](target)` or `[x]: target`
+      outside fenced code and code spans (front matter is not read). Its target, with
+      any `#fragment` dropped, is resolved against the linking file's folder; URLs and
+      absolute paths are skipped. It counts when it lands inside another folder that
+      has a SKILL.md. Written right after `sub_skills` (or where that would go), left
+      out when empty, and rewritten whole each run, so a hand edit or comment is lost.
+      (A hand list of the CLI tools a skill uses was considered and dropped: nothing
+      reads it, and it would be one more list to keep by hand.)
 
   Kept as written (the entry itself is the overlay):
     - `purpose` once an entry has one, `consumed_by_pmos`, `provenance`, `caveats`,
@@ -72,7 +81,8 @@ Usage:
     python scripts/ai/generate_skill_manifest.py --check    # exit 1, with a diff, if any would change
 
 `python scripts/ai/skill_manifest.py --check` runs the same comparison, so a skill added,
-a sub-file created or metadata edited without regenerating fails the PR gate.
+a sub-file created, a link to another skill changed or metadata edited without
+regenerating fails the PR gate.
 """
 
 from __future__ import annotations
@@ -86,6 +96,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 MANIFEST = ".claude/skill-manifest.yml"
 SKILLS_DIR = ".cursor/skills"
@@ -452,7 +463,83 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
     elif new:
         anchor = next(by_key[key][1] for key in (*_SUB_SKILLS_AFTER, "id") if key in by_key)
         out[anchor:anchor] = new
-    return out
+    return _place_related(out, related_skills(root, skill_id, on_disk, listed))
+
+
+#: A Markdown link's target: inline `](target)`, or a reference definition `[x]: target`.
+_INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)")
+_REFERENCE_LINK = re.compile(r"^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)")
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+
+
+def _link_targets(text: str) -> list[str]:
+    """Link targets in Markdown prose: front matter, fenced code and code spans skipped."""
+    lines = text.split("\n")
+    if lines and lines[0].rstrip() == "---":
+        close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
+        lines = lines[close + 1:]
+    targets, fence = [], None
+    for line in lines:
+        match = _FENCE.match(line)
+        if match and (fence is None or match.group(1)[0] == fence):
+            fence = match.group(1)[0] if fence is None else None
+            continue
+        if fence:
+            continue
+        line = re.sub(r"(`+).*?\1", "", line)
+        targets += _INLINE_LINK.findall(line) + _REFERENCE_LINK.findall(line)
+    return targets
+
+
+def related_skills(root: Path, skill_id: str, sub_files: list[str],
+                   listed: set[str] | None) -> list[str]:
+    """Sorted ids of the other skills that the skill's SKILL.md or sub-files link to.
+
+    Targets resolve as analyze_agent_tooling.py's link check resolves them: relative to
+    the linking file, `#fragment` and `%`-escapes undone, URLs skipped. Absolute paths
+    are skipped too. A target counts when it lands in another skill folder.
+    """
+    skills = set(_skill_ids(root, listed)) - {skill_id}
+    base = (root / SKILLS_DIR).resolve()
+    found = set()
+    for rel in [f"{SKILLS_DIR}/{skill_id}/SKILL.md", *sub_files]:
+        try:
+            text = (root / rel).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ValueError(f"{rel} cannot be read for its links ({exc})") from None
+        for target in _link_targets(text):
+            parts = urlsplit(target)
+            if parts.scheme or parts.netloc or not parts.path or parts.path.startswith("/"):
+                continue
+            resolved = ((root / rel).parent / unquote(parts.path)).resolve()
+            try:
+                first = resolved.relative_to(base).parts[0]
+            except (ValueError, IndexError):
+                continue
+            if first in skills:
+                found.add(first)
+    return sorted(found)
+
+
+def _place_related(entry: list[str], related: list[str]) -> list[str]:
+    """entry with its `related_skills` field rewritten after `sub_skills`, or dropped if empty."""
+    spans = {key: (begin, stop) for key, begin, stop in _fields(entry)}
+    if "related_skills" in spans:
+        begin, stop = spans["related_skills"]
+        entry = entry[:begin] + entry[stop:]
+        spans = {key: (begin, stop) for key, begin, stop in _fields(entry)}
+    if not related:
+        return entry
+    items = []
+    for skill_id in related:
+        plain = re.fullmatch(r"[a-z][a-z0-9-]*", skill_id) and skill_id not in _YAML_WORDS
+        item = skill_id if plain else _quote(skill_id)
+        if item is None:
+            raise ValueError(f"related skill {skill_id!r} cannot be written safely")
+        items.append(f"        - {item}")
+    anchor = next(spans[key][1] for key in ("sub_skills", *_SUB_SKILLS_AFTER, "id")
+                  if key in spans)
+    return entry[:anchor] + ["      related_skills:", *items] + entry[anchor:]
 
 
 def _new_entry(skill_id: str, root: Path, problems: list[str],
