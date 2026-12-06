@@ -316,8 +316,9 @@ class LaunchChecks(unittest.TestCase):
                               '      "auto\\x5Fgenerated_subfiles": [{1}]\n',
             "an explicit key": '      auto_generated_subfiles: [{0}]\n    - id: b\n'
                                '      ? "auto_generated_\\\n        subfiles"\n      : [{1}]\n',
-            "an alias key": "      auto_generated_subfiles: [{0}]\n      k: &k auto_generated_subfiles\n"
-                            "    - id: b\n      *k : [{1}]\n",
+            "an escaped key between apostrophes": "      auto_generated_subfiles: [{0}]\n"
+                                                  "    - {{note: it's, id: b, \"auto\\x5Fgenerated_subfiles\": [{1}], t: don't}}\n",
+            "a plain scalar value": "      auto_generated_subfiles: {0}\n",
         }
         for label, body in forms.items():
             with self.subTest(form=label):
@@ -329,11 +330,6 @@ class LaunchChecks(unittest.TestCase):
                 self.assertIn("can't be read whole", result.stdout)
         # The forms it does read whole are not flagged.
         self.manifest_with(GENERATED)
-        self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text())["generated_unreadable"], [])
-        # Prose in a quoted value may hold `*`, `&` or `!`; it is data, not YAML syntax.
-        self.write(".claude/skill-manifest.yml", head + '      purpose: "10 *-comprehensive.md guides & !important"\n'
-                   "      auto_generated_subfiles:\n" + "".join(f"        - {n}\n" for n in GENERATED)
-                   + "  grounding:\npmos:\n")
         self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text())["generated_unreadable"], [])
         # A comment that names the key is not a list.
         self.write(".claude/skill-manifest.yml", head + "      # auto_generated_subfiles: [x]\n"

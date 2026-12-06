@@ -182,8 +182,8 @@ without it a line-oriented fallback is used. The fallback recognises skill paths
 only under `.cursor/skills/`, and generated sub-files in one form only: a skill's own
 `auto_generated_subfiles:` key (six spaces in) with a one-line flow list, or with one item
 per line eight spaces in, each item a plain path (bare or wholly quoted). Any other line
-naming that key, any item that isn't a plain path, and any backslash escape, anchor, alias,
-tag or merge key anywhere in the manifest (outside one-line quoted prose) fails
+naming that key, any item that isn't a plain path, and a backslash anywhere in the manifest
+(only an escape can spell the key without its own text) fails
 `required files` and `generated reference markers` rather than being read in part. With
 PyYAML, so does a manifest it can't parse or a skill whose list isn't a list of paths.
 `coverage` does not read the manifest.

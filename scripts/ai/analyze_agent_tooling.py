@@ -261,14 +261,6 @@ def first_level_skill_dirs(root: Path) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
-#: YAML that can spell a key or value differently from its text, which the line reader
-#: doesn't decode: a backslash escape (a key continued across lines needs one too), an
-#: anchor, alias or tag, a merge key.
-_FALLBACK_UNREAD_SYNTAX = re.compile(r"\\|(?:^|[\s\[{,:])[&*!][^\s\]},]|<<\s*:")
-#: A quoted scalar on one line, whose text is data (prose may hold `*` or `!`).
-_ONE_LINE_QUOTED = re.compile(r""""[^"\\]*"|'[^']*'""")
-
-
 def parse_manifest_fallback(text: str) -> dict[str, Any]:
     """Conservative line parser for Foundations manifest metadata.
 
@@ -365,14 +357,11 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
                 value = _fallback_scalar(stripped.split(":", 1)[1])
                 if value.startswith(".cursor/skills/"):
                     summary["skill_paths"].append(value)
-    # A key can also be spelled without its own text: an escape (`"auto\x5Fgenerated…"`, or
-    # a quoted key continued after a `\`), an alias (`*k : […]`), a tag or a merge key. The
-    # manifest uses none of them, so without PyYAML any of them anywhere fails the checks.
-    for line in text.splitlines():
-        if line.strip().startswith("#"):
-            continue
-        if _FALLBACK_UNREAD_SYNTAX.search(_ONE_LINE_QUOTED.sub('""', line)):
-            unreadable.append(line.strip())
+    # Only an escape spells a key without its own text (`"auto\x5Fgenerated…"`, a quoted key
+    # continued after a `\`); an alias or merge key repeats a key already written out. The
+    # manifest has no backslash, so without PyYAML one on any line fails the checks.
+    unreadable.extend(line.strip() for line in text.splitlines()
+                      if "\\" in line and not line.strip().startswith("#"))
     for line in text.splitlines():
         stripped = line.strip()
         if "auto_generated_subfiles" in stripped and not stripped.startswith("#"):
@@ -554,8 +543,8 @@ def generated_unreadable(root: Path) -> list[str]:
         return ["PyYAML can't parse the manifest; fix its syntax"]
     return [f"without PyYAML, the line reader can't read {line!r} whole (it reads "
             "auto_generated_subfiles only as a skill's own key with a one-line list or one plain "
-            "path per line, and refuses YAML escapes, explicit keys, anchors, aliases, tags and "
-            "merge keys anywhere in the manifest); write it that way, or install PyYAML"
+            "path per line, and refuses a backslash anywhere in the manifest); write it that way, "
+            "or install PyYAML"
             for line in parse_manifest_fallback(read_text(manifest))["generated_unreadable"]]
 
 
