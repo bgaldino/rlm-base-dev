@@ -244,7 +244,7 @@ Moved to [`csv-locations-and-remedies.md`](csv-locations-and-remedies.md#develop
 ## Validation Tool
 
 ```bash
-python scripts/validate_sfdmu_v5_datasets.py                           # validate all shipped plans (skips test/ and *.bak)
+python scripts/validate_sfdmu_v5_datasets.py                           # validate all shipped plans (skips test/, *.bak, and the gitignored extractions/ and reconcile/ output)
 python scripts/validate_sfdmu_v5_datasets.py --dataset datasets/sfdmu/qb/en-US/qb-pricing  # one plan
 python scripts/validate_sfdmu_v5_datasets.py --fix-all --dry-run       # preview fixes
 python scripts/validate_sfdmu_v5_datasets.py --fix-all                 # apply fixes

@@ -49,8 +49,12 @@ import sfdmu_export
 
 
 # Path segments (relative to the scan root) that mark a directory we never validate:
-# internal SFDMU subdirs, developer-local scratch (test/), and backup dirs (*.bak).
-_SKIP_SEGMENTS = ("objectset_source", "processed", "source", "logs", "test")
+# internal SFDMU subdirs, developer-local scratch (test/), backup dirs (*.bak), and the
+# gitignored local output of extractions/ and reconcile/ (.gitignore: datasets/sfdmu/
+# extractions/** and reconcile/**). A plan there is a machine's working state, not a
+# shipped plan, so a local run must not turn the repo's gate red.
+_SKIP_SEGMENTS = ("objectset_source", "processed", "source", "logs", "test",
+                  "extractions", "reconcile")
 
 
 def _is_skip_segment(seg: str) -> bool:

@@ -2279,6 +2279,45 @@ _site_drift = sorted(
     f"{f}: {_observed_sites.get(f, 0)} site(s), pinned {_EXPECTED_BASELINE_SITES.get(f, 0)}"
     for f in set(_observed_sites) | set(_EXPECTED_BASELINE_SITES)
     if _observed_sites.get(f, 0) != _EXPECTED_BASELINE_SITES.get(f, 0))
+def tracked_export_jsons_the_validator_would_skip():
+    """Shipped plans that the skip rule would drop silently.
+
+    `_SKIP_SEGMENTS` matches a segment at ANY depth, so a tracked plan living under a directory
+    named like a skip entry (`source`, `logs`, `test`, `extractions`, `reconcile`, ...) would
+    leave validation and the README check with no failure to show for it. None does today; this
+    keeps it that way. Outside a Git checkout there is nothing to ask, so it reports nothing.
+    """
+    base = REPO / "datasets" / "sfdmu"
+    try:
+        listing = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z", "--", "datasets/sfdmu"],
+                                 capture_output=True, text=True, check=True).stdout
+        candidates = [REPO / name for name in listing.split("\0") if name.endswith("/export.json")]
+    except (OSError, subprocess.CalledProcessError):
+        # No git (a tarball, an image): check every export.json on disk rather than pass unchecked.
+        candidates = list(base.rglob("export.json"))
+    return sorted(str(p.relative_to(REPO)) for p in candidates
+                  if V._is_skippable_export(p, base))
+
+
+_SFDMU_BASE = pathlib.Path("/checkout/datasets/sfdmu")
+
+# `datasets/sfdmu/extractions/**` and `reconcile/**` are gitignored local output. A plan there is a
+# machine's working state: before they were skipped, one local extract made the repo's own gate
+# fail on a High finding that no commit carried.
+SKIPPED_LOCAL_OUTPUT = [
+    ("a plan under the gitignored extractions/ output is skipped, not validated",
+     True, V._is_skippable_export(_SFDMU_BASE / "extractions/qb-pcm/2026-11-24T040438/export.json",
+                                  _SFDMU_BASE)),
+    ("a plan under the gitignored reconcile/ output is skipped, not validated",
+     True, V._is_skippable_export(_SFDMU_BASE / "reconcile/qb-extractdata/en-US/export.json",
+                                  _SFDMU_BASE)),
+    ("a shipped plan is still validated",
+     False, V._is_skippable_export(_SFDMU_BASE / "qb/en-US/qb-pcm/export.json", _SFDMU_BASE)),
+    ("...and no git-tracked plan sits under a skipped directory name, at any depth",
+     False, tracked_export_jsons_the_validator_would_skip()),
+]
+
+
 BASELINE = [
     ("the live tree has 0 Critical findings — the two pack 123 fixed were false positives",
      False, [f"{k}={v}" for k, v in _sev.items() if k == V.Severity.CRITICAL.value]),
@@ -2390,6 +2429,8 @@ def main() -> int:
                   COMPOSITE_VALUE_DROPS_EMPTY_PARTS),
                  ("a tracked root CSV no pass declares is reported: Medium when empty, Info otherwise",
                   UNREFERENCED_ROOT_CSV),
+                 ("local extract/reconcile output is skipped; shipped plans are not",
+                  SKIPPED_LOCAL_OUTPUT),
                  ("the documented live baseline still holds", BASELINE)]
     # +1 for the self-count check appended below, which needs the total it asserts against.
     total = sum(len(c) for _, c in all_cases) + 1
