@@ -31,8 +31,10 @@ manifest's comments and reflows its values. It needs only the standard library.
 It refuses rather than guesses. The whole file is left alone, and the line named, when
 the skill list strays from the shape it edits: entries at `    - id:`, fields at six
 spaces, list items and comments at eight. A comment between entries is the common case.
-An entry whose folder is gone and a `sub_skills` list holding a comment are reported and
-left for a person. A new skill whose description is missing, cannot be decoded, or has
+An entry whose folder is gone, a `sub_skills` list holding a comment, a non-empty
+inline list (`[a, b]`; only `[]` is edited) and a new file whose name would need YAML
+quoting are reported, and that entry is left for a person. A generated id that YAML
+would read as a boolean, number or null (`true`, `123`) is quoted. A new skill whose description is missing, cannot be decoded, or has
 both quote kinds gets no entry at all, never a blank purpose, so the problem stays
 reported until the description or a hand-written entry fixes it.
 
@@ -62,6 +64,12 @@ SKILLS_DIR = ".cursor/skills"
 _ENTRY = re.compile(r"^    - id:\s*(\S+)\s*(#.*)?$")
 _FIELD = re.compile(r"^      ([A-Za-z_][A-Za-z0-9_]*):(.*)$")
 _ITEM = re.compile(r"^        - (.*)$")
+
+#: A path or id the script writes unquoted. Anything else (a space, `:`, `#`, a quote) could
+#: be read as a mapping, a comment or a different string, so it is refused instead.
+_SAFE_PLAIN = re.compile(r"[A-Za-z0-9._/-]+")
+#: Plain scalars YAML reads as something other than a string (YAML 1.1, which PyYAML uses).
+_YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null"}
 
 #: Fields the new sub_skills field goes after, in order of preference. The manifest's
 #: entries read id, path, purpose, consumed_by_pmos, then the rest.
@@ -246,10 +254,20 @@ def _fields(entry: list[str]) -> list[tuple[str, int, int]]:
 
 
 def _head(entry: list[str], begin: int) -> tuple[str, str]:
-    """(value, comment) of a field's first line."""
+    """(value, comment) of a field's first line. A `#` inside quotes is not a comment."""
     head = _FIELD.match(entry[begin]).group(2).strip()
-    match = re.match(r"^(.*?)(?:^|\s)(#.*)$", head)
-    return (match.group(1).strip(), match.group(2)) if match else (head, "")
+    quote = None
+    for index, char in enumerate(head):
+        if quote:
+            if char == "\\" and quote == '"':
+                continue
+            if char == quote:
+                quote = None
+        elif char in "\"'":
+            quote = char
+        elif char == "#" and (index == 0 or head[index - 1].isspace()):
+            return head[:index].strip(), head[index:]
+    return head, ""
 
 
 def _list_values(entry: list[str], begin: int, stop: int) -> list[tuple[str, str]]:
@@ -264,9 +282,12 @@ def _list_values(entry: list[str], begin: int, stop: int) -> list[tuple[str, str
         raise ValueError(f"its {_FIELD.match(entry[begin]).group(1)} list holds a line the "
                          f"generator cannot read or would drop: {stray[0].strip()!r}")
     if value:
-        if value.startswith("[") and value.endswith("]"):
-            return [(_scalar(part), "") for part in value[1:-1].split(",") if part.strip()]
-        return [(_scalar(value), "")]
+        if value == "[]":
+            return []
+        # An inline list's commas and comments sit among quoted scalars; rather than parse
+        # them, ask for the block form the rest of the manifest uses.
+        raise ValueError(f"write its {_FIELD.match(entry[begin]).group(1)} as a block list, "
+                         f"one `- item` per line; the generator edits no inline list but []")
     return [(_scalar(match.group(1)), line)
             for line in entry[begin + 1:stop] if (match := _ITEM.match(line))]
 
@@ -295,8 +316,12 @@ def _sub_skills_lines(declared: list[tuple[str, str]], on_disk: list[str], root:
             if not value.startswith(folder_prefix)
             or ((root / value).exists() and value not in excluded)]
     seen = {value for value, _ in kept}
-    lines = [line or f"        - {value}" for value, line in kept]
-    lines += [f"        - {value}" for value in on_disk if value not in seen]
+    new = [value for value in on_disk if value not in seen]
+    unsafe = [value for value in new if not _SAFE_PLAIN.fullmatch(value)]
+    if unsafe:
+        raise ValueError(f"{unsafe[0]!r} would need quoting in the manifest; rename the file "
+                         f"(letters, digits and ._/- only) or list it by hand")
+    lines = [line for _, line in kept] + [f"        - {value}" for value in new]
     comment = f"  {head[1]}" if head and head[1] else ""
     if lines:
         return [f"      sub_skills:{comment}", *lines]
@@ -364,7 +389,16 @@ def _new_entry(skill_id: str, root: Path, problems: list[str],
         problems.append(f"{skill_id}: no quoting carries its description unchanged through "
                         f"both manifest parsers (it has both quote kinds); add the entry by hand")
         return None
-    entry = [f"    - id: {skill_id}",
+    if re.fullmatch(r"[a-z][a-z0-9-]*", skill_id) and skill_id not in _YAML_WORDS:
+        written_id = skill_id
+    else:
+        # `true` or `123` unquoted would be read as a boolean or a number, not a name.
+        written_id = _quote(skill_id) if _SAFE_PLAIN.fullmatch(skill_id) else None
+        if written_id is None:
+            problems.append(f"{skill_id!r}: a skill folder name the manifest cannot carry "
+                            f"safely; rename it (letters, digits and ._- only)")
+            return None
+    entry = [f"    - id: {written_id}",
              f"      path: {SKILLS_DIR}/{skill_id}/SKILL.md",
              f"      purpose: {quoted}",
              "      consumed_by_pmos: []"]

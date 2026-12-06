@@ -120,8 +120,9 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   outside the skill folder, and everything outside `foundations.skills`.
 - **Left for a person:** a skill list outside the shape it edits (entries at `    - id:`,
   fields at six spaces, list items and comments at eight; a comment between entries is
-  the usual cause), an entry whose folder is gone, or a `sub_skills` list holding a
-  comment. Each is reported and left unchanged. A new skill whose description is
+  the usual cause), an entry whose folder is gone, a `sub_skills` list holding a comment,
+  a non-empty inline list, or a new file whose name would need YAML quoting. Each is
+  reported and left unchanged. A new skill whose description is
   missing, cannot be decoded, or has both quote kinds gets no entry, so the check keeps
   failing until the description or a hand-written entry fixes it.
 

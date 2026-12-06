@@ -226,7 +226,7 @@ def test_what_the_rewrite_keeps():
         - .cursor/skills/alpha/zeta.md
         - docs/references/shared.md
         - .cursor/skills/alpha/gone.md
-""", "      sub_skills: [.cursor/skills/alpha/data.json]  # why these\n")
+""", "      sub_skills:  # why these\n        - .cursor/skills/alpha/data.json\n")
         tree(root, [inline, BETA.replace("      provenance:", "      sub_skills: []  # none on purpose\n"
                                          "      provenance:")])
         write(root, ".cursor/skills/alpha/data.json", "{}\n")
@@ -234,13 +234,57 @@ def test_what_the_rewrite_keeps():
         text = Path(root, ".claude/skill-manifest.yml").read_text()
         out = gen.render(text, Path(root)).text
         alpha = entry_of(out, "alpha")
-        check("an inline list's comment moves onto the regenerated field",
+        check("a comment on the sub_skills line stays on the regenerated field",
               "      sub_skills:  # why these" in alpha, alpha)
         check("a listed in-folder file that is not markdown but exists is kept",
               "        - .cursor/skills/alpha/data.json" in alpha, alpha)
         beta = entry_of(out, "beta")
         check("an empty list with a comment stays, comment and all",
               "      sub_skills: []  # none on purpose" in beta, beta)
+
+
+def test_values_it_will_not_write_unquoted():
+    with TemporaryDirectory() as root:
+        inline = ALPHA.replace("""      sub_skills:
+        - .cursor/skills/alpha/zeta.md
+        - docs/references/shared.md
+        - .cursor/skills/alpha/gone.md
+""", "      sub_skills: ['docs/references/shared,guide #1.md']\n")
+        tree(root, [inline, BETA])
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        result = gen.render(text, Path(root))
+        check("a non-empty inline list is left as written and reported",
+              entry_of(result.text, "alpha") == entry_of(text, "alpha")
+              and any("block list" in p for p in result.problems), result.problems)
+
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        write(root, ".cursor/skills/beta/shared: guide.md")
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        result = gen.render(text, Path(root))
+        check("a new file whose name would need quoting is refused, not written bare",
+              "shared: guide.md" not in result.text
+              and any("would need quoting" in p for p in result.problems), result.problems)
+
+    with TemporaryDirectory() as root:
+        quoted_path = BETA.replace("      path: .cursor/skills/wrong/SKILL.md  # a note",
+                                   "      path: '.cursor/skills/beta/SKILL.md'  # a note")
+        tree(root, [ALPHA, quoted_path])
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        beta = entry_of(gen.render(text, Path(root)).text, "beta")
+        check("a correct quoted path is left alone",
+              "      path: '.cursor/skills/beta/SKILL.md'  # a note on path that must survive "
+              "the rewrite" in beta, beta)
+
+    for name in ("true", "123", "no"):
+        with TemporaryDirectory() as root:
+            tree(root, [ALPHA, BETA])
+            write(root, f".cursor/skills/{name}/SKILL.md",
+                  f"---\nname: {name}\ndescription: A skill named {name}.\n---\n")
+            out = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root)).text
+            ids = [s["id"] for s in skill_manifest._load_manifest_minimal(out)["foundations"]["skills"]]
+            check(f"a skill named {name} is written with a quoted id and read back as a string",
+                  f"    - id: '{name}'" in out and name in ids, ids)
 
 
 def test_git_decides_what_is_in_the_folder():
@@ -332,6 +376,6 @@ def test_check_gate():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=52)
+    harness = Harness("generate_skill_manifest", expected=58)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
