@@ -1082,12 +1082,16 @@ a shell runs, `which -a sf` and `sf --version` there.
 this arrangement passes and names the other copy while both report the same version. It WARNs
 when the versions differ or the other one can't report its version, when a second npm copy is on
 PATH, when more than one other install is, when an install's method can't be told, or when the
-repo shell runs a non-npm `sf` ahead of the npm one (usually `.envrc` isn't loaded: `direnv allow`).
+repo shell runs a non-npm `sf` ahead of the npm one. That last one means `.envrc` isn't loaded
+(`direnv allow`), or the shell is a login shell that started in the repo, which keeps the system
+and Homebrew paths ahead of nvm's Node: open the terminal outside the repo and `cd` in
+([why](#zprofile--runs-in-login-shells-only)).
 
 `scripts/bash/update-toolchain.sh` updates only the `sf` that runs, which in a shell where nvm's
-Node comes first is the npm one, and names the others it left alone. A Homebrew copy is upgraded
-by step 1's `brew upgrade --formula`, though its bottle can trail npm's `latest` by days, which
-`validate_setup` reports as a version difference until it catches up. Update a standalone copy by
+Node comes first is the npm one, and names the others it left alone. A Homebrew copy, whether it
+runs or not, is upgraded by step 1's `brew upgrade --formula` (the sf step doesn't run `sf update`
+on it, which a Homebrew install refuses), though its bottle can trail npm's `latest` by days,
+which `validate_setup` reports as a version difference until it catches up. Update a standalone copy by
 its full path (`/path/to/that/sf update`): a bare `sf update` reaches whichever `sf` runs first in
 that shell, which can be the npm one. A managed-workstation install may also update itself.
 

@@ -25,6 +25,7 @@ Options:
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -410,7 +411,8 @@ class ValidateSetup(BaseTask):
         shown = "; ".join(f"{p} ({v}" + (f", {m}" if m else "") + ")" for p, v, m in others)
         guide = "see dev-environment-setup.md, Troubleshooting → More than one `sf` install"
         if method == "npm" and len(others) == 1 and others[0][2] in ("standalone installer", "Homebrew"):
-            other_path, other_version, other_method = others[0]
+            other_version, other_method = others[0][1], others[0][2]
+            other_path = shlex.quote(others[0][0])  # pasteable even with spaces
             if other_version == "unknown version":
                 return where, (
                     f"the {other_method} sf later on PATH could not report its version: {shown}. Run "
@@ -431,6 +433,11 @@ class ValidateSetup(BaseTask):
                 )
             else:
                 fix = f"the {other_method} one is older: update it with {update_other}"
+                if other_method == "Homebrew":
+                    fix += (
+                        " (if brew reports it current, its bottle trails npm's latest and this clears "
+                        "once the bottle catches up)"
+                    )
             return where, (
                 f"the {other_method} sf later on PATH is a different version: {shown}; {fix}. Plugins are "
                 f"shared ({guide})."
@@ -440,12 +447,14 @@ class ValidateSetup(BaseTask):
             "At least one install's method could not be told from its path. " if unclassified else ""
         ) + (
             "The supported setup is nvm's npm sf first (the repo shell, where `.envrc` puts nvm's Node "
-            "first), then at most one standalone or Homebrew sf; if a non-npm sf runs here, `.envrc` may "
-            "not be loaded"
+            "first), then at most one standalone or Homebrew sf. If a non-npm sf runs here, `.envrc` may "
+            "not be loaded (`direnv allow`), or this is a login shell that started in the repo, where "
+            "the system and Homebrew paths land ahead of nvm's Node: open the terminal outside the "
+            "repo, then `cd` in"
         )
         return where, (
-            f"another sf is later on PATH: {shown}. `sf` runs the first; an update (`npm install -g`, "
-            f"`brew upgrade` or `sf update`) reaches only the one it targets, while plugins are shared. {hint} "
+            f"another sf is later on PATH: {shown}. `sf` runs the first; each update (`npm install -g`, "
+            f"`brew upgrade sf`, or a standalone install's `<its path> update`) reaches only the install it targets, while plugins are shared. {hint} "
             f"({guide})."
         )
 

@@ -82,6 +82,13 @@ class ValidateSetupSf(unittest.TestCase):
         self.assertIn("standalone installer one is older", result["detail"])
         self.assertIn(f"`{second / 'sf'} update`", result["detail"], "names the stale copy by full path")
 
+    def test_a_path_with_a_space_is_quoted_in_the_update_command(self):
+        first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
+        second = self.fake_sf("my tools/sf/bin", "2.150.6")
+        self.on_path(first, second)
+        detail = self.task._check_sf_cli()["detail"]
+        self.assertIn(f"`'{second / 'sf'}' update`", detail, "pasteable as one argument")
+
     def test_a_second_npm_copy_warns_even_at_the_same_version(self):
         first = self.fake_sf("node26/node_modules/@salesforce/cli/bin", "2.154.4")
         second = self.fake_sf("node24/node_modules/@salesforce/cli/bin", "2.154.4")
@@ -107,6 +114,7 @@ class ValidateSetupSf(unittest.TestCase):
         self.assertEqual(result["status"], WARN, result)
         self.assertIn("brew upgrade sf", result["detail"])
         self.assertIn("Homebrew one is older", result["detail"])
+        self.assertIn("bottle trails npm's latest", result["detail"], "a lagging bottle isn't fixable")
 
     def test_the_other_copy_being_newer_says_to_update_the_npm_one(self):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.150.0")
@@ -141,6 +149,8 @@ class ValidateSetupSf(unittest.TestCase):
         result = self.task._check_sf_cli()
         self.assertEqual(result["status"], WARN, result)
         self.assertIn("may not be loaded", result["detail"])
+        self.assertIn("login shell that started in the repo", result["detail"],
+                      "`.envrc` can be loaded and still lose to the system paths")
 
     def test_an_unreadable_other_version_is_not_called_a_different_version(self):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
