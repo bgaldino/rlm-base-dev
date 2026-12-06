@@ -72,9 +72,10 @@ What this guard does not catch, and what backs it up:
   other expansions (glob qualifiers, `alias -g`) the guard doesn't know. Nor does it follow a
   variable whose value is itself expanded as code: zsh's `${(e)x}`, bash's `${x@P}` and an
   array subscript in arithmetic (`$(( a[$x] ))`), in the class of `eval`.
-- Shell state another tool call left behind (above). Within one call a push may run only
-  beside an allowlist of companions (`git add/commit/status/log/diff/show/rev-parse/fetch`,
-  `echo`, `cat`, output filters, none writing a file) after at most one leading `cd <dir> &&`,
+- Shell state another tool call left behind (above). Within one call a push (or a git
+  command that may be an alias) may run only beside other accepted pushes and an allowlist of
+  companions (`git [-C <dir>] add/commit/status/log/diff/show/rev-parse`, `gh pr`, `echo`,
+  `cat`, output filters, none writing a file) after at most one leading `cd <dir> &&`,
   so nothing else in the command can change the branch, config or environment it resolves
   against.
 - For both push cases above the server is the backstop: the "Approvals" branch ruleset on
@@ -334,9 +335,10 @@ class Lexer:
                             and not word.quoted and FD_PREFIX.fullmatch(word.text)):
                         word = None
                     end_word()
-                    if ">" in op and not (op == ">&" and re.match(r"[ \t]*(?:\d+|-)(?![^\s;&|()])",
-                                                                    s[i:])):
-                        cmd.writes = True
+                    if ">" in op and not re.match(
+                            r"[ \t]*(?:(?:\d+|-)(?=\Z|[\s;&|()])|/dev/null(?=\Z|[\s;&|()]))" if op == ">&"
+                            else r"[ \t]*/dev/null(?=\Z|[\s;&|()])", s[i:]):
+                        cmd.writes = True  # a file write; not `2>&1` or `> /dev/null`
                     if op in ("<<", "<<-"):
                         delimiter, literal, i = self.delimiter(i)
                         heredocs.append((delimiter, op == "<<-", literal))
@@ -504,8 +506,6 @@ class Lexer:
 PUSHERS = {"push", "send-pack", "http-push"}
 GIT_PUSHERS = {f"git-{name}" for name in PUSHERS}
 GIT_PROGRAMS = {"git", *GIT_PUSHERS}
-# Words that run the word after them as the program.
-WRAPPERS = {"command", "exec", "builtin", "nohup", "nice", "time", "noglob", "nocorrect", "env"}
 # git's global options that take a separate argument, so `git -C dir push` is still a push.
 GIT_GLOBAL_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
                        "--shallow-file", "--attr-source", "--super-prefix"}
@@ -659,12 +659,12 @@ def pushes(cmd: Simple, directory: Optional[str], depth: int = 0) -> str:
     anywhere, or when a git subcommand is computed by the shell or is an alias that pushes.
     `directory` is where its aliases are looked up; None when that can't be known."""
     words = cmd.words
-    program = next((w for w in words if not ENV_ASSIGNMENT.match(w.text) and w.text not in WRAPPERS),
-                   None)
-    if (program is not None and program.dynamic and any(
-            fnmatch.fnmatchcase(name, os.path.basename(program.text)) for name in GIT_PROGRAMS)):
-        # `g?t`, `…/git-pus?`, `…/[g]it-push`: the shell picks the program by pattern.
-        return f"it runs `{program.text}`, which the shell may expand to git"
+    for w in words:
+        if w.dynamic and any(fnmatch.fnmatchcase(name, os.path.basename(w.text))
+                             for name in GIT_PROGRAMS):
+            # `g?t`, `…/git-pus?`, `timeout 9 …/[g]it-push`: a word the shell picks by pattern
+            # may be git, wherever it sits (a wrapper may run it).
+            return f"it may run `{w.text}`, which the shell may expand to git"
     runs_git = any(gitlike(w) for w in words)
     data = data_from(words)
     for n, w in enumerate(words):
@@ -927,16 +927,19 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
             why = "the guard could not tell"
         if why:
             pushing.append((cmd, why))
-    if pushing:
-        pushed = {id(cmd) for cmd, _ in pushing}
+    if pushing and len([1 for _, _, top in commands if not top]) > 1:
+        # Every command must be a companion or a push of the accepted shape; a risky command
+        # gets no exemption (`git -C . config alias.p push && git p origin main`).
         other = next((cmd for cmd, _, top in commands
-                      if not top and id(cmd) not in pushed and not companion(cmd)), None)
+                      if not top and not companion(cmd) and not isinstance(push_shape(cmd), tuple)),
+                     None)
         if other is not None:
             return "deny", (f"this command pushes ({pushing[0][1]}) beside "
                             f"`{' '.join(w.text for w in other.words)}`, which may change what the "
                             "push does before it runs; run the push as its own command, or beside "
-                            "only `git add/commit/status/log/diff/show/rev-parse/fetch`, `echo`, "
-                            f"`cat` and output filters (`tail`, `head`, `grep`, `wc`). {ACCEPTED}")
+                            "only `git [-C <dir>] add/commit/status/log/diff/show/rev-parse`, "
+                            "`gh pr create/view/list/edit/comment/checks`, `echo`, `cat` and output "
+                            f"filters (`tail`, `head`, `grep`, `wc`). {ACCEPTED}")
     # Each command is judged on its own, so an error in one cannot hide a later deny.
     for cmd, dirs, top in commands:
         if top:  # the leading cd itself
@@ -952,30 +955,45 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
 
 # What may run in the same command as a push: nothing that changes config, the branch or the
 # environment, and no file writes.
-COMPANION_GIT = {"add", "commit", "status", "log", "diff", "show", "rev-parse", "fetch"}
-COMPANION_PROGRAMS = {"echo", "printf", "cat", "tail", "head", "grep", "wc", "true", "sleep"}
+COMPANION_GIT = {"add", "commit", "status", "log", "diff", "show", "rev-parse"}
+COMPANION_GH_PR = {"create", "view", "list", "edit", "comment", "checks"}
+COMPANION_PROGRAMS = {"echo", "cat", "tail", "head", "grep", "wc", "true", "sleep"}
 
 
 def may_be_new_alias(cmd: Simple) -> str:
-    """Why `git <sub>` may run an alias the same command defines first (`git config alias.p
-    push && git p origin main`): its subcommand isn't one of git's own, or can't be told."""
+    """Why a git run in this command (any path or wrapper) may run an alias the same command
+    defines first (`git config alias.p push && command git p origin main`): its subcommand,
+    after git's own options, isn't one of git's commands, or can't be told."""
     words = cmd.words
-    if not words or words[0].text != "git":
-        return ""
-    sub = words[1] if len(words) > 1 else None
-    if sub is None or sub.text in NOT_ALIASES or sub.text in COMPANION_GIT:
-        return ""
-    return f"`git {sub.text}` may be an alias the command defines before it runs"
+    for k, w in enumerate(words):
+        if os.path.basename(w.text) != "git":
+            continue
+        i = k + 1
+        while i < len(words) and words[i].text.startswith("-"):
+            i += 2 if words[i].text in GIT_GLOBAL_WITH_ARG else 1
+        if i >= len(words):
+            continue
+        sub = words[i]
+        if sub.dynamic or sub.text not in NOT_ALIASES:
+            return f"`git {sub.text}` may be an alias the command defines before it runs"
+    return ""
 
 
 def companion(cmd: Simple) -> bool:
-    """Whether this simple command may run beside a push: a literal, redirection-free (bar
-    `2>&1`) `git <add|commit|…>` or harmless program, with no assignment or git option first."""
+    """Whether this simple command may run beside a push: a literal `git [-C <dir>] <add|commit|
+    status|log|diff|show|rev-parse>` with no `--output`, a `gh pr` read or write, or a harmless
+    program; none writing a file (`2>&1` and `> /dev/null` aside) or computed."""
     words = cmd.words
-    if not words or cmd.writes or cmd.broken or words[0].dynamic:
+    if not words or cmd.writes or cmd.broken or any(w.dynamic for w in words[:3]):
         return False
     if words[0].text == "git":
-        return len(words) > 1 and not words[1].dynamic and words[1].text in COMPANION_GIT
+        i = 1
+        while i + 1 < len(words) and words[i].text == "-C" and LITERAL_PATH.fullmatch(words[i + 1].text):
+            i += 2
+        return (i < len(words) and words[i].text in COMPANION_GIT
+                and not any(w.text.startswith("--output") for w in words))
+    if words[0].text == "gh":
+        return len(words) > 2 and words[1].text == "pr" and words[2].text in COMPANION_GH_PR
     return words[0].text in COMPANION_PROGRAMS
 
 

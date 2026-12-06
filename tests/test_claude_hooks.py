@@ -635,6 +635,18 @@ class PushGuard(unittest.TestCase):
                 "echo x > cd && git push origin feature",
                 # Config the same command changes first isn't what the guard reads.
                 "git config alias.p2 push && git p2 origin main",
+                # A risky command gets no exemption, through any path, wrapper or git option.
+                "git -C . checkout main && git -C . push origin HEAD",
+                "git -C . config remote.origin.push HEAD:main && git -C . push origin",
+                "git -C . config alias.p push && git p origin main",
+                "git --no-pager config alias.p push && git p origin main",
+                "git config alias.p push && command git p origin main",
+                "git config alias.p push && /usr/bin/git p origin main",
+                "git config alias.p push && env git p origin main",
+                "git push origin feature && python3 scripts/ai/pr_gate.py --base origin/main",
+                "git log --output=.git/config -1 && git push origin feature",
+                # A program picked by pattern behind a wrapper's options.
+                "timeout 30 /opt/homebrew/opt/git/libexec/git-core/git-pus? origin HEAD:main",
                 "git config remote.origin.push refs/heads/feature:refs/heads/main && git push origin feature",
                 "git config remote.origin.mirror true && git push origin feature",
                 "git branch -u origin/main && git push",
@@ -650,8 +662,14 @@ class PushGuard(unittest.TestCase):
                         # A `case` that is a redirection's target is not a word.
                         "echo x > case && git status",
                         "git config --get user.name && git status",
-                        # A git-* pattern that is an argument, not the program.
+                        # A git-* pattern that can't name a pushing program.
                         "git add docs/git-*.md",
+                        # git's own command after its options, with no push, is no risk.
+                        "git -C . checkout -b x && npm test",
+                        # Companions beside a push: `-C`, `/dev/null`, `gh pr`.
+                        "git -C . add -A && git -C . commit -q -m x && git -C . push origin feature",
+                        "git commit -q -m x > /dev/null && git push origin feature",
+                        "git push origin feature 2>/dev/null && gh pr view --json url",
                         # A path that only contains the letters doesn't name git.
                         "V=/Users/me/GitHub/repo/.venv/bin/python; $V probe.py | grep x; echo =====",
                         "echo $'\\t' && mkdir -p a/{b,c}/{d,e}/{f,g}/{h,i}/{j,k}/{l,m}/{n,o}/{p,q}/{r,s}"):
