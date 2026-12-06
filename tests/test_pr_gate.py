@@ -4566,10 +4566,23 @@ check("this suite reads repo files only through os.path.join(REPO, …)",
 tooling_src = pathlib.Path(
     os.path.join(REPO, "scripts", "ai", "analyze_agent_tooling.py")).read_text()
 required = []
-for const in ("REQUIRED_FILES", "GENERATED_CCI_REFERENCE_FILES", "BASELINE_EXTRA_FILES"):
+for const in ("REQUIRED_FILES", "BASELINE_EXTRA_FILES"):
     block = re.search(rf"^{const} = \[(.*?)\]", tooling_src, re.S | re.M)
     check(f"analyze_agent_tooling.py still declares {const}", block is not None)
     required += re.findall(r'"([^"]+)"', block.group(1) if block else "")
+# The generated files it asserts come from the manifest's auto_generated_subfiles lists, read
+# with the analyzer's own manifest reader so this suite asks the same question the check does
+# (a regex over the YAML failed on a harmless comment in the list).
+_spec = importlib.util.spec_from_file_location(
+    "analyze_agent_tooling", os.path.join(REPO, "scripts", "ai", "analyze_agent_tooling.py"))
+_analyzer = importlib.util.module_from_spec(_spec)
+sys.modules.setdefault(_spec.name, _analyzer)  # dataclasses resolves annotations through it
+_spec.loader.exec_module(sys.modules[_spec.name])
+_unreadable = sys.modules[_spec.name].generated_unreadable(pathlib.Path(REPO))
+check("the manifest's generated lists read whole", not _unreadable, _unreadable)
+_generated = sys.modules[_spec.name].generated_reference_files(pathlib.Path(REPO))
+check("the manifest still declares generated files", bool(_generated), _generated)
+required += _generated
 tooling_check = check_named("agent_tooling")
 check("the agent_tooling check still exists under that name", tooling_check is not None)
 check("the required-file list is non-trivial", len(required) > 8, len(required))
@@ -6400,7 +6413,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 939
+EXPECTED = 940
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

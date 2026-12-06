@@ -1107,7 +1107,11 @@ CHECKS = [
         # robot/requirements.txt is read by the suite, which asserts the Robot Framework and
         # SeleniumLibrary pins here equal the ones declared there, so an edit to either side
         # has to run it.
+        #
+        # .claude/skill-manifest.yml because the suite reads the generated files the manifest
+        # declares, which analyze_agent_tooling.py now takes from it instead of a hardcoded list.
         triggers=["scripts/ai/", "tests/", ".github/workflows/prepare-rlm-org.yml",
+                  ".claude/skill-manifest.yml",
                   ".github/workflows/pr-checks.yml", "robot/requirements.txt"],
         deps=[], gating=True,
     ),
@@ -1231,6 +1235,7 @@ STDLIB_SUITES = [
     "tests/test_df_workshop_replay.py",
     "tests/test_expression_sets_toolkit.py",
     "tests/test_fix_scratch_identity.py",
+    "tests/test_generate_skill_manifest.py",
     "tests/test_harness.py",
     "tests/test_implementation_planning_ledger.py",
     "tests/test_manage_expression_sets_constraint_activation.py",

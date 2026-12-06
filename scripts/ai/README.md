@@ -98,6 +98,37 @@ unaudited**, with the run passing, when it is absent. Without that split, `--che
 every fresh clone and in CI while passing on the one workstation holding the clone, which is
 what made it unfit to be a gating check. Covered by `tests/test_skill_manifest_audit.py`.
 
+`--check` also fails when `foundations.skills` is not what `generate_skill_manifest.py` would
+write, so a new skill or sub-file that was never added to the manifest fails the gate.
+
+### `generate_skill_manifest.py`
+
+Regenerates the parts of `foundations.skills` that the skill tree can prove. Run it after
+adding a skill folder or a skill sub-file; it needs only the standard library.
+
+```bash
+python scripts/ai/generate_skill_manifest.py            # rewrite .claude/skill-manifest.yml
+python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the diff instead
+```
+
+- **Generated:** one entry per `.cursor/skills/<id>/SKILL.md`, its `path`, and its
+  `sub_skills` (every other `.md` in the folder that git tracks or would add, minus
+  `auto_generated_subfiles`). Listed files keep their order, new files follow in path
+  order, and a listed file inside the folder is dropped only when it is gone. A new
+  skill's entry takes its `purpose` from the SKILL.md `description`.
+- **Kept as written:** `purpose` once set, every other field, comments, `sub_skills` items
+  outside the skill folder, and everything outside `foundations.skills`.
+- **Left for a person:** a skill list outside the shape it edits (entries at `    - id:`,
+  fields at six spaces, list items and comments at eight; a comment between entries is
+  the usual cause), an entry whose folder is gone, a `sub_skills` list holding a comment,
+  a non-empty inline list, or a new file whose name would need YAML quoting. Each is
+  reported and left unchanged. A new skill whose description is
+  missing, cannot be decoded, or has both quote kinds gets no entry, so the check keeps
+  failing until the description or a hand-written entry fixes it.
+
+It edits lines rather than reloading and dumping YAML, which would drop the manifest's
+comments. Covered by `tests/test_generate_skill_manifest.py`.
+
 **Data source:** `.claude/skill-manifest.yml`
 **Used by:** `.cursor/skills/pmos-integration/SKILL.md`, `pr_gate.py`
 
@@ -121,7 +152,8 @@ Two check modes:
 - **Baseline static checks** (`check`) — stdlib-only, no third-party
   dependencies. Verifies required agent entry points, `scripts/ai/*.py`
   syntax, the stdlib-only import invariant, dependency-guidance messages,
-  manifest high-level keys, generated-reference markers, that every skill
+  manifest high-level keys, that every file the manifest lists under a skill's
+  `auto_generated_subfiles` exists and that its "Auto-generated … by" line names an existing script, that every skill
   sub-file is registered by its parent `SKILL.md`, that the File-Specific Rules
   table is readable, that every rule file is valid UTF-8 and every rule mapped to
   a skill has an `OWNER_KEYWORDS` owner. A stand-alone rule that matches no
@@ -176,12 +208,16 @@ Two check modes:
   — additionally dry-runs `generate_cci_reference.py`, which requires
   PyYAML/CumulusCI. Skipped with clear guidance when PyYAML is absent.
 
-PyYAML, when installed, parses the skill manifest for the `report` subcommand;
+PyYAML, when installed, parses the skill manifest for `check` and `report`;
 without it a line-oriented fallback is used. The fallback recognises skill paths
-only under `.cursor/skills/` and generated sub-files only under
-cci-orchestration — all the current manifest declares — so both give the same
-summary today. `coverage`
-does not read the manifest.
+only under `.cursor/skills/`, and generated sub-files in one form only: a skill's own
+`auto_generated_subfiles:` key (six spaces in) with a one-line flow list, or with one item
+per line eight spaces in, each item a plain path (bare or wholly quoted). Any other line
+naming that key, any item that isn't a plain path, and a backslash anywhere in the manifest
+(only an escape can spell the key without its own text) fails
+`required files` and `generated reference markers` rather than being read in part. With
+PyYAML, so does a manifest it can't parse or a skill whose list isn't a list of paths.
+`coverage` does not read the manifest.
 
 **Outputs:**
 - `docs/analysis/tooling-optimization-report.md` — report (`report`)
@@ -720,7 +756,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24), and
 `do_not_rules` under a second (measured 2026-11-29).
 
-Verified by `tests/test_pr_gate.py` (939 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (940 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
