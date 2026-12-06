@@ -582,12 +582,27 @@ class PushGuard(unittest.TestCase):
                 # A `case` arm's `)` is not the end of the substitution.
                 'echo "$(case x in x) git push origin main;; esac)"',
                 "if true; then case x in x) git push origin main;; esac; fi",
+                # Wherever `case` sits, since too many words make the next one a command.
+                'echo "$(time -p case x in x) git push origin main;; esac)"',
+                'echo "$(time -- case x in x) git push origin main;; esac)"',
+                'echo "$(coproc case x in x) git push origin main;; esac)"',
+                'echo "$(coproc c case x in x) git push origin main;; esac)"',
+                'echo "$(repeat 1 case x in x) git push origin main;; esac)"',
+                'echo "$(function f case x in x) git push origin main;; esac; f)"',
+                'echo "$(case x\nin x) git push origin main;; esac)"',
+                # A command the lexer can't read that names git and expands something may be
+                # computing git's subcommand.
+                "case a in a) ;; esac; P=pu; git ${P}sh origin main",
+                "echo $'x'; git $(echo pu)$(echo sh) origin main",
                 # Each alternative counts: `git {pu,zz}sh main` is `git push zzsh main`.
                 "git {pu,zz}sh main", "git {p..p}ush origin main"):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "deny")
         for command in ("echo `date`", 'echo "`git rev-parse HEAD`"', "case x in x) echo hi;; esac",
-                        "git log --grep case --oneline -1"):
+                        "git log --grep case --oneline -1",
+                        # Too many brace expansions to list is only a worry next to git.
+                        "printf %s {a..z}{a..z}",
+                        "echo $'\\t' && mkdir -p a/{b,c}/{d,e}/{f,g}/{h,i}/{j,k}/{l,m}/{n,o}/{p,q}/{r,s}"):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "allow")
 
@@ -645,6 +660,11 @@ class PushGuard(unittest.TestCase):
         # A mapping for another source leaves an explicit branch alone.
         self.assertEqual(self.decision("git -c remote.origin.push=refs/heads/other:refs/heads/main "
                                        "push origin feature"), "allow")
+        # Under --delete git deletes the branch as named; a mapping for its source doesn't apply.
+        self.assertEqual(self.decision("git -c remote.origin.push=feature:main "
+                                       "push --delete origin feature"), "allow")
+        self.assertEqual(self.decision("git -c remote.origin.push=feature:main "
+                                       "push origin feature"), "deny")
 
     def test_pushes_that_cannot_be_resolved_are_refused(self):
         for command in ("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push "

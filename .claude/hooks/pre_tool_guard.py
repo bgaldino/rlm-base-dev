@@ -68,7 +68,9 @@ What this guard does not catch, and what backs it up:
   function, left by an earlier command or the session's shell snapshot). Command
   substitutions are read, including inside double quotes, `${…}` and unquoted heredoc bodies,
   and a push there is refused. The model is bash; Claude Code may run commands in zsh, whose
-  other expansions (glob qualifiers, `alias -g`) the guard doesn't know.
+  other expansions (glob qualifiers, `alias -g`) the guard doesn't know. Nor does it follow a
+  variable whose value is itself expanded as code: zsh's `${(e)x}`, bash's `${x@P}` and an
+  array subscript in arithmetic (`$(( a[$x] ))`), in the class of `eval`.
 - A branch change a compound command makes before its push runs: `git checkout main &&
   git push` is resolved against the branch the command started on. An explicit destination
   (`git push origin main`) is caught either way.
@@ -212,8 +214,6 @@ OPERATORS = ("&>>", "<<<", "<<-", "&&", "||", "|&", ";;", "&>", ">>", ">&", ">|"
 # `{a,b}` and `{1..3}` (bash and zsh): a word that becomes several. Unquoted characters only.
 BRACE_EXPANSION = re.compile(r"\{[^{}]*(?:,|\.\.)[^{}]*\}")
 FD_PREFIX = re.compile(r"\d+|\{[A-Za-z_][A-Za-z0-9_]*\}")  # `2>`, `{fd}>`
-# Words after which the next word is still in command position, so `case` there is the keyword.
-KEYWORD_LEADS = {"if", "then", "elif", "else", "while", "until", "do", "{", "!", "time"}
 PARAMETER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]")
 
 
@@ -241,11 +241,12 @@ class Lexer:
             nonlocal word, operand
             if word is not None and BRACE_EXPANSION.search(word.bare):
                 raise Unparsable("brace expansion")
-            if (word is not None and word.text == word.bare == "case" and not operand
-                    and (not cmd.words or cmd.words[-1].text in KEYWORD_LEADS)):
+            if word is not None and word.text == word.bare == "case" and not operand:
                 # A `case` pattern's `)` would read as the end of a `$(…)` or a subshell, and
-                # the rest of the statement as something it isn't.
-                raise Unparsable("a `case` statement")
+                # the rest of the statement as something it isn't. Too many words put the
+                # next one in command position (`time -p`, `coproc`, zsh's `repeat 1`) to
+                # tell the keyword from an argument, so every unquoted `case` counts.
+                raise Unparsable("a `case` word")
             if word is not None:
                 if operand:
                     operand = False  # a redirection's target, not a word of the command
@@ -585,13 +586,24 @@ def spells_push(text: str) -> bool:
             return m.group(1)
     text = re.sub(r"\$'((?:[^'\\]|\\.)*)'", ansi_c, text)  # `$'\x70ush'` is `push`
     variants = brace_variants(text)
-    if variants is None:  # too many expansions to check one by one: assume the worst
-        return True
+    if variants is None:  # too many expansions to check one by one: assume the worst of git
+        return names_git(text)
     for variant in [text, *variants]:
         letters = re.sub(r"[^a-z]", "", variant.lower())
         if any(name.replace("-", "") in letters for name in PUSHERS):
             return True
     return False
+
+
+def names_git(text: str) -> bool:
+    """Whether `text`'s letters spell `git` however they are split up (`g''it`, `{g,}it`)."""
+    return "git" in re.sub(r"[^a-z]", "", text.lower())
+
+
+def unreadable_pushes(text: str) -> bool:
+    """Whether a command the lexer can't read may push: it spells a push, or it names git and
+    expands something, which may compute the subcommand (`git ${P}sh`, `git $(echo pu)sh`)."""
+    return spells_push(text) or (names_git(text) and ("$" in text or "`" in text))
 
 
 def gitlike(word: Word) -> bool:
@@ -716,7 +728,7 @@ def command_pushes(text: str, directory: Optional[str], depth: int) -> bool:
     try:
         items, _ = lexer.lex()
     except Unparsable:
-        return spells_push(text)
+        return unreadable_pushes(text)
     return any(pushes(cmd, directory, depth) for part in [items, *lexer.nested]
                for cmd in part if isinstance(cmd, Simple))
 
@@ -814,9 +826,10 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
     try:
         items, _ = lexer.lex()
     except Unparsable as exc:
-        if spells_push(command):
-            return "deny", (f"the push guard doesn't read this command's syntax ({exc}) and it "
-                            f"mentions a push; {ACCEPTED}")
+        if unreadable_pushes(command):
+            return "deny", (f"the push guard doesn't read this command's syntax ({exc}), and it "
+                            "mentions a push, or names git and expands something that may "
+                            f"compute git's subcommand; {ACCEPTED}")
         return "allow", ""
     lead, target = leading_cd(items, cwd)
     # Any other change of directory, anywhere (a `cd` word counts wherever it sits, so no prefix
@@ -971,7 +984,7 @@ def push_decision(push: Push) -> Tuple[str, str]:
                 deletions.append(dst)
             if not dst and src in ("HEAD", "@"):
                 dst = current or src
-            if not dst and not configured:
+            if not dst and not configured and not delete:
                 # A source named alone goes where a remote.<name>.push entry for that source
                 # maps it, or, under push.default=upstream, to that branch's upstream.
                 branch = strip_heads(src if src not in ("HEAD", "@") else current or "")
