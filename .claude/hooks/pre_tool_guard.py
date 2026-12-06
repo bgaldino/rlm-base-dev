@@ -7,10 +7,15 @@ They bind Claude Code only. The required CI check is the layer every tool hits, 
 that can be checked from a diff belongs in `scripts/ai/pr_gate.py` as well.
 
 1. Push target (DO NOT 8). Detection is an allowlist. The command is read once, as bash reads
-   it (Lexer). A simple command is a push when it runs git (a word named `git` or `git-…`,
-   wherever it sits) and names `push`, `send-pack` or `http-push` anywhere, when it names one
-   after a program the shell computes (`"$GIT" push`), or when its git subcommand is computed
-   by the shell or is an alias that pushes. Every push must then be exactly
+   it (Lexer), for the syntax agents write. Syntax outside that subset (brace expansion,
+   `$'…'`, quotes inside `${…}`, nested backticks, zsh's `=command`) isn't modelled: a command
+   that uses it is refused if its letters spell a push anywhere, and otherwise allowed. A
+   simple command is a push when it runs git (a word named `git` or `git-…`, wherever it
+   sits) and names `push`, `send-pack` or `http-push` (except as the data of a git command
+   that never runs its arguments: `git log -S push`), when it names one after a program the
+   shell computes (`"$GIT" push`), or when its git subcommand is computed by the shell, is an
+   alias that pushes, follows a git option the guard doesn't know, or may be autocorrected
+   (help.autocorrect). Every push must then be exactly
    `git [-C <dir>] [-c <key>=<value>] push [<options>] [<remote> [<refspec>…]]`: run directly,
    literal paths and values, options spelled in full, after at most one leading `cd <dir> &&`
    (or `(cd <dir> && …)`). A push the cd reaches through `&&` and pipes runs there; one after
@@ -18,8 +23,9 @@ that can be checked from a diff belongs in `scripts/ai/pr_gate.py` as well.
    else that pushes is refused, whatever its target, with a message naming the accepted form.
    That trades a refusal for an unusual spelling (`env git push`, `--forc`, `echo git push`)
    for a guard with no next case to find. An accepted push is resolved to its destinations:
-   explicit refspecs, configured `remote.<name>.push` (with the command's own `-c`),
-   `push.default`, `@{push}` and `@{upstream}`, `--tags`, deletions. A destination of `main`,
+   explicit refspecs, configured `remote.<name>.push` (with the command's own `-c`, and as
+   the mapping for a branch named alone), `remote.<name>.mirror`, `push.default`, `@{push}`,
+   `@{upstream}` and the configured upstream, `--tags`, deletions. A destination of `main`,
    `preview/*` or `release/*` (matched by prefix, never by number), `--mirror`/`--all`, a
    wildcard refspec and `push.default=matching` are denied. The `Bash(git push origin …)` deny
    rules in settings.json only catch the literal spelling.
@@ -58,9 +64,11 @@ What this guard does not catch, and what backs it up:
 - A push the command text doesn't spell: a string another program runs as shell (`bash -c`,
   `eval`, `xargs sh -c`, `ssh host '…'`), a `push` word assembled at run time from pieces
   (`$A$B`) outside git's subcommand slot, a script or other non-git program that pushes, and
-  git configuration the hook can't see (an `export HOME=…` or `GIT_CONFIG_*` left in the
-  shell by an earlier command). Command substitutions are read, including inside double
-  quotes and unquoted heredoc bodies, and a push there is refused.
+  shell state the hook can't see (an `export HOME=…` or `GIT_CONFIG_*`, or a shell alias or
+  function, left by an earlier command or the session's shell snapshot). Command
+  substitutions are read, including inside double quotes, `${…}` and unquoted heredoc bodies,
+  and a push there is refused. The model is bash; Claude Code may run commands in zsh, whose
+  other expansions (glob qualifiers, `alias -g`) the guard doesn't know.
 - A branch change a compound command makes before its push runs: `git checkout main &&
   git push` is resolved against the branch the command started on. An explicit destination
   (`git push origin main`) is caught either way.
@@ -86,6 +94,7 @@ hook lets the tool call through unchecked.
 """
 from __future__ import annotations
 
+import codecs
 import json
 import os
 from itertools import accumulate
@@ -185,6 +194,7 @@ class Word:
 
     def __init__(self, text: str = "") -> None:
         self.text, self.dynamic, self.quoted = text, False, False
+        self.bare = ""  # its unquoted characters, to spot brace expansion
 
 
 class Simple:
@@ -199,6 +209,8 @@ class Simple:
 # Control and redirection operators, longest first so `&&` is never read as two `&`.
 OPERATORS = ("&>>", "<<<", "<<-", "&&", "||", "|&", ";;", "&>", ">>", ">&", ">|", "<<", "<&",
              "<>", "&", "|", ";", "(", ")", "<", ">")
+# `{a,b}` and `{1..3}` (bash and zsh): a word that becomes several. Unquoted characters only.
+BRACE_EXPANSION = re.compile(r"\{[^{}]*(?:,|\.\.)[^{}]*\}")
 FD_PREFIX = re.compile(r"\d+|\{[A-Za-z_][A-Za-z0-9_]*\}")  # `2>`, `{fd}>`
 PARAMETER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]")
 
@@ -224,6 +236,8 @@ class Lexer:
 
         def end_word() -> None:
             nonlocal word, operand
+            if word is not None and BRACE_EXPANSION.search(word.bare):
+                raise Unparsable("brace expansion")
             if word is not None:
                 if operand:
                     operand = False  # a redirection's target, not a word of the command
@@ -255,6 +269,8 @@ class Lexer:
                 if s.startswith("\n", i + 1):  # a line continuation is deleted
                     i += 2
                     continue
+                if stop == "`" and s.startswith("`", i + 1):
+                    raise Unparsable("a backtick substitution nested in another")
                 current().text += s[i + 1:i + 2] or "\\"
                 current().quoted = True
                 i += 2
@@ -291,9 +307,12 @@ class Lexer:
                 op = next((o for o in OPERATORS if s.startswith(o, i)), None)
                 if op is None:
                     w = current()
+                    if c == "=" and not w.text and not w.quoted:
+                        raise Unparsable("zsh's `=command` expansion")
                     if c in "*?[" or (c == "~" and not w.text):
                         w.dynamic = True
                     w.text += c
+                    w.bare += c
                     i += 1
                     continue
                 i += len(op)
@@ -366,17 +385,13 @@ class Lexer:
                 j += 1
             if depth:
                 raise Unparsable("an unterminated `${`")
+            if any(q in s[i + 2:j - 1] for q in "'\"`"):
+                raise Unparsable("quotes inside `${…}`")
             w.dynamic = True
             self.substitutions(s[i + 2:j - 1])
             return j
-        if nxt == "'" and not quoted:  # `$'…'`, with backslash escapes
-            j = i + 2
-            while j < len(s) and s[j] != "'":
-                j += 2 if s[j] == "\\" else 1
-            if j >= len(s):
-                raise Unparsable("an unterminated quote")
-            w.dynamic = True
-            return j + 1
+        if nxt == "'" and not quoted:  # `$'…'`, whose escapes can spell anything
+            raise Unparsable("`$'…'` quoting")
         if nxt == '"' and not quoted:  # `$"…"`, a translated string
             w.dynamic = True
             return self.double(i + 2, w)
@@ -444,7 +459,15 @@ class Lexer:
 PUSHERS = {"push", "send-pack", "http-push"}
 GIT_PUSHERS = {f"git-{name}" for name in PUSHERS}
 # git's global options that take a separate argument, so `git -C dir push` is still a push.
-GIT_GLOBAL_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
+GIT_GLOBAL_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
+                       "--shallow-file", "--attr-source", "--super-prefix"}
+# The rest of git's global options (`git -h`), which take no separate argument. Any other option
+# before the subcommand leaves the subcommand unknown, so the command is refused.
+GIT_GLOBAL_FLAGS = {"-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects",
+                    "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs",
+                    "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--exec-path",
+                    "--html-path", "--man-path", "--info-path", "--version", "-v", "--help", "-h",
+                    "--list-cmds"}
 # Global options replayed into an alias lookup, so `-c alias.p=push` means to the guard what
 # it means to git.
 GIT_GLOBAL_REPLAYED = {"-c", "--git-dir", "--work-tree", "--namespace"}
@@ -456,6 +479,12 @@ NOT_ALIASES = frozenset(
     "ls-tree merge merge-base mv name-rev notes pull range-diff rebase reflog remote repack "
     "reset restore rev-list rev-parse revert rm shortlog show show-ref sparse-checkout stash "
     "status submodule switch symbolic-ref tag update-index update-ref var version worktree".split())
+# git commands that never run their arguments, so a `push` among them is data: `git log -S
+# push`, `git grep push`, `git help push`. (Not `submodule`, `bisect` or `rebase`: they can.)
+ARGS_ARE_DATA = frozenset(
+    "add blame branch cat-file checkout commit config describe diff for-each-ref grep help "
+    "log ls-files ls-tree mv name-rev notes reflog reset restore rev-list rev-parse rm "
+    "shortlog show show-ref stash status switch tag version".split())
 SUBCOMMAND = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 CONFIG_LOCATION = {"HOME", "XDG_CONFIG_HOME"}  # where git finds its global configuration
 ENV_ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
@@ -479,6 +508,19 @@ ACCEPTED = ("the push guard accepts a push only as `git [-C <dir>] [-c <key>=<va
             "values (letters, digits and `._/:@+-`) and options spelled in full")
 
 
+def spells_push(text: str) -> bool:
+    """Whether `text` spells a push however its letters are split up (`pu''sh`, `{pu,}sh`):
+    the check for a command the lexer can't read."""
+    def ansi_c(m: "re.Match[str]") -> str:
+        try:
+            return codecs.decode(m.group(1).encode("latin-1", "backslashreplace"), "unicode_escape")
+        except (UnicodeDecodeError, ValueError):
+            return m.group(1)
+    text = re.sub(r"\$'((?:[^'\\]|\\.)*)'", ansi_c, text)  # `$'\x70ush'` is `push`
+    letters = re.sub(r"[^a-z]", "", text.lower())
+    return any(name.replace("-", "") in letters for name in PUSHERS)
+
+
 def gitlike(word: Word) -> bool:
     name = os.path.basename(word.text)
     return name == "git" or name.startswith("git-")
@@ -491,8 +533,11 @@ def pushes(cmd: Simple, directory: Optional[str], depth: int = 0) -> str:
     `directory` is where its aliases are looked up; None when that can't be known."""
     words = cmd.words
     runs_git = any(gitlike(w) for w in words)
+    data = data_from(words)
     for n, w in enumerate(words):
         if w.text in PUSHERS or os.path.basename(w.text) in GIT_PUSHERS:
+            if n > data:
+                continue  # an argument of `git log`, `git grep`, … (`git log -S push`)
             if runs_git:
                 return f"it runs git and names `{w.text}`"
             # A program the shell computes (`$(which git) push`, `"$GIT" push`) may be git.
@@ -511,6 +556,24 @@ def pushes(cmd: Simple, directory: Optional[str], depth: int = 0) -> str:
     return ""
 
 
+def data_from(words: List[Word]) -> int:
+    """For `git [globals] <sub> …` run directly, with <sub> one of ARGS_ARE_DATA: the index of
+    <sub>, after which every word is that command's data. Otherwise len(words)."""
+    if not words or words[0].text != "git" or words[0].dynamic:
+        return len(words)
+    i = 1
+    while i < len(words) and words[i].text.startswith("-") and not words[i].dynamic:
+        if words[i].text in GIT_GLOBAL_WITH_ARG:
+            i += 2
+        elif words[i].text.split("=", 1)[0] in GIT_GLOBAL_WITH_ARG | GIT_GLOBAL_FLAGS:
+            i += 1
+        else:
+            return len(words)
+    if i < len(words) and not words[i].dynamic and words[i].text in ARGS_ARE_DATA:
+        return i
+    return len(words)
+
+
 def invocation(words: List[Word], k: int, directory: Optional[str], override: bool,
                depth: int) -> str:
     """Why the git run at words[k] may push through its subcommand, or ""."""
@@ -518,6 +581,9 @@ def invocation(words: List[Word], k: int, directory: Optional[str], override: bo
     while i < len(words) and words[i].text.startswith("-"):
         flag = words[i]
         opaque = opaque or flag.dynamic or flag.text.startswith("--config-env")
+        name = flag.text.split("=", 1)[0]
+        if name not in GIT_GLOBAL_WITH_ARG and name not in GIT_GLOBAL_FLAGS:
+            return f"git's option `{flag.text}` is not one the guard reads"
         if flag.text in GIT_GLOBAL_WITH_ARG and i + 1 < len(words):
             value = words[i + 1]
             opaque = opaque or value.dynamic
@@ -541,9 +607,17 @@ def invocation(words: List[Word], k: int, directory: Optional[str], override: bo
         return (f"`git {sub.text}` may be an alias, and where git reads its aliases from can't "
                 "be resolved here (a `GIT_*`, `HOME` or `--config-env` override, a computed "
                 "option, or a change of directory)")
-    alias = git(os.path.join(directory or ".", *chdirs), "config", "--get", f"alias.{sub.text}",
-                opts=opts)
-    if alias is None or depth >= 10:  # git refuses alias loops; the bound only stops this one
+    where = os.path.join(directory or ".", *chdirs)
+    alias = git(where, "config", "--get", f"alias.{sub.text}", opts=opts)
+    if alias is None:
+        # No alias: a command of git's own, an external `git-<name>`, or a typo, which
+        # help.autocorrect may run as the command it resembles (`psuh` as `push`).
+        autocorrect = (git(where, "config", "--get", "help.autocorrect", opts=opts) or "0")
+        if autocorrect.lower() not in ("0", "false", "no", "off", "never", "show"):
+            return (f"`git {sub.text}` is no alias, and help.autocorrect={autocorrect} may run "
+                    "it as another command, `push` included")
+        return ""
+    if depth >= 10:  # git refuses alias loops; the bound only stops this one
         return ""
     why = f"the git alias `{sub.text}` runs a push"
     if alias.startswith("!"):  # a shell command: any push it names, quoted (`sh -c '…'`) or not
@@ -569,7 +643,7 @@ def command_pushes(text: str, directory: Optional[str], depth: int) -> bool:
     try:
         items, _ = lexer.lex()
     except Unparsable:
-        return bool(re.search(r"\bgit", text)) and "push" in text
+        return spells_push(text)
     return any(pushes(cmd, directory, depth) for part in [items, *lexer.nested]
                for cmd in part if isinstance(cmd, Simple))
 
@@ -666,8 +740,9 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
     try:
         items, _ = lexer.lex()
     except Unparsable as exc:
-        if re.search(r"\bgit", command) and "push" in command:
-            return "deny", f"the push guard can't parse this command ({exc}); {ACCEPTED}"
+        if spells_push(command):
+            return "deny", (f"the push guard doesn't read this command's syntax ({exc}) and it "
+                            f"mentions a push; {ACCEPTED}")
         return "allow", ""
     lead, target = leading_cd(items, cwd)
     # Any other change of directory, anywhere (a `cd` word counts wherever it sits, so no prefix
@@ -746,6 +821,11 @@ class Push:
         self.directory, self.args, self.opts = directory, args, opts
 
 
+def strip_heads(ref: str) -> str:
+    """`refs/heads/main` → `main`."""
+    return ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+
+
 def strip_remote(ref: str) -> str:
     """`origin/release/x` → `release/x`: only the first segment is the remote."""
     return ref.split("/", 1)[1] if "/" in ref else ref
@@ -786,6 +866,13 @@ def push_decision(push: Push) -> Tuple[str, str]:
               or "origin")
     refspecs = positional[1:]
     configured = False
+    # remote.<name>.mirror makes every push to that remote a mirror push.
+    if (git(d, "config", "--bool", "--get", f"remote.{remote}.mirror", opts=opts) or "") == "true":
+        return "deny", (f"remote.{remote}.mirror is set, so this is a mirror push, which updates "
+                        "protected branches too")
+    mapping = (git(d, "config", "--get-all", f"remote.{remote}.push", opts=opts) or "").split()
+    upstream_mode = (git(d, "config", "--get", "push.default", opts=opts) or "").lower() in (
+        "upstream", "tracking")
     # `--tags` is itself a refspec (refs/tags/*): with no other on the command line, git
     # pushes only tags and uses neither remote.<name>.push nor push.default.
     tags_only = tags and not refspecs
@@ -810,6 +897,29 @@ def push_decision(push: Push) -> Tuple[str, str]:
                 deletions.append(dst)
             if not dst and src in ("HEAD", "@"):
                 dst = current or src
+            if not dst and not configured:
+                # A source named alone goes where a remote.<name>.push entry for that source
+                # maps it, or, under push.default=upstream, to that branch's upstream.
+                branch = strip_heads(src if src not in ("HEAD", "@") else current or "")
+                for entry in mapping:
+                    from_, _, to = entry.lstrip("+").partition(":")
+                    # git matches the entry's source as written: `HEAD:…` maps `HEAD`, not
+                    # the branch it points at.
+                    if from_ in ("HEAD", "@"):
+                        if to and src in ("HEAD", "@"):
+                            targets.append(to)
+                        continue
+                    from_ = strip_heads(from_)
+                    head, star, tail = from_.partition("*")
+                    if not to:
+                        continue
+                    if not star and from_ == branch:
+                        targets.append(to)
+                    elif star and branch.startswith(head) and branch.endswith(tail):
+                        targets.append(to.replace("*", branch[len(head):len(branch) - len(tail)]))
+                if upstream_mode and branch:
+                    targets.append(strip_heads(git(d, "config", "--get", f"branch.{branch}.merge",
+                                                   opts=opts) or ""))
             targets.append(dst or src)
     elif not tags_only:
         # A bare push goes to @{push} (the same-named branch or the upstream, by push.default),
@@ -825,6 +935,10 @@ def push_decision(push: Push) -> Tuple[str, str]:
                 targets.append(strip_remote(where))
         if current and current != "HEAD":
             targets.append(current)
+            # The configured upstream, even when it was never fetched (no tracking ref, so
+            # @{upstream} doesn't resolve).
+            targets.append(strip_heads(git(d, "config", "--get", f"branch.{current}.merge",
+                                           opts=opts) or ""))
     # Exempt only a configured remote, every one of whose push URLs (after insteadOf and
     # pushInsteadOf rewriting) is the artifacts repo; a raw URL or path is never exempt.
     urls = (git(d, "remote", "get-url", "--push", "--all", remote, opts=opts) or "").split()

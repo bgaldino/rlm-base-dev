@@ -499,7 +499,6 @@ class PushGuard(unittest.TestCase):
                 "FOO=1 git push origin feature",  # no assignment before git
                 "/usr/bin/git push origin feature",  # `git` itself, from PATH
                 "echo git push origin main",  # a push mentioned as words is refused
-                "git commit -m push",  # …even as a message: quote it with other words
                 "git --git-dir=.git push origin feature",  # only -C and -c
                 "git push origin ~/feature", "git push origin \"$BRANCH\"",  # literal refspecs
                 "git push origin 'feat*'", "git -C ~ push origin feature",
@@ -558,6 +557,59 @@ class PushGuard(unittest.TestCase):
     def test_an_unparsable_command_that_mentions_a_push_is_refused(self):
         self.assertEqual(self.decision("git push origin feature 'unterminated"), "deny")
         self.assertEqual(self.decision("echo 'unterminated"), "allow")
+
+    def test_syntax_the_lexer_does_not_read_is_refused_when_it_spells_a_push(self):
+        on_main = self.main_clone()
+        for command in ("{git,push} origin main", "command {git,push} origin main",
+                        "git -c {x.y=1,push} origin main", "git -C {.,push} origin main",
+                        "echo `echo \\`git push origin main\\``",
+                        "echo ${x:-'}'}; git push origin main; echo \\'",
+                        "g''it push origin main; echo ${x:-'}'}",
+                        f"$'cd' {on_main} && git push", f"{{cd,}} {on_main} && git push",
+                        "git $'\\x70ush' origin main", "=git push origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        # The same syntax with no push in it is not the guard's business.
+        for command in ("cp a{,.bak} /tmp/x", "printf $'a\\tb'", "echo ${x:-'}'}"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+
+    def test_git_options_and_autocorrect_cannot_hide_the_subcommand(self):
+        for command in ("git -c alias.p=push --shallow-file status p origin main",
+                        "git -c alias.p=push --attr-source HEAD p origin main",
+                        "git --frobnicate p origin main",
+                        "git -c help.autocorrect=immediate psuh origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        self.assertEqual(self.decision("git --no-pager log -1"), "allow")
+        self.assertEqual(self.decision("git -c help.autocorrect=show psuh"), "allow")
+
+    def test_a_push_word_in_a_read_only_git_command_is_data(self):
+        for command in ("git grep -n push -- .claude", "git log -S push --oneline",
+                        "git help push", "git commit -m push", "git --no-pager log -S push"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+        # Commands that can run their arguments still count.
+        for command in ("git submodule foreach git push origin main",
+                        "git bisect run git push origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+
+    def test_configuration_that_adds_destinations_is_resolved(self):
+        for command in ("git -c remote.origin.mirror=true push origin",
+                        "git -c remote.origin.push=refs/heads/feature:refs/heads/main push "
+                        "origin feature",
+                        "git -c remote.origin.push=refs/heads/*:refs/heads/release/* push "
+                        "origin next",
+                        "git -c push.default=upstream -c branch.feature.merge=refs/heads/main "
+                        "push origin feature",
+                        "git -c push.default=upstream -c branch.feature.remote=origin "
+                        "-c branch.feature.merge=refs/heads/release/x push"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        # A mapping for another source leaves an explicit branch alone.
+        self.assertEqual(self.decision("git -c remote.origin.push=refs/heads/other:refs/heads/main "
+                                       "push origin feature"), "allow")
 
     def test_pushes_that_cannot_be_resolved_are_refused(self):
         for command in ("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push "
