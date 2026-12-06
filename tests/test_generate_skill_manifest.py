@@ -498,6 +498,15 @@ LINK_CASES = {
     "a link after a closed fence counts": (
         "```\nx\n```\n[g](../gamma/SKILL.md)", ["gamma"]),
     "a link inside a code span is skipped": ("`[b](../beta/SKILL.md)`", []),
+    "a link in a four-backtick fence is skipped, a ``` line inside it included": (
+        "````md\n```\n[b](../beta/SKILL.md)\n```\n````", []),
+    "a link in a fence inside a blockquote is skipped": (
+        "> ```\n> [b](../beta/SKILL.md)\n> ```", []),
+    "a link in a code span over two lines is skipped": (
+        "`one\n[b](../beta/SKILL.md) two`", []),
+    "a link in an indented code block is skipped": ("Text.\n\n    [b](../beta/SKILL.md)", []),
+    "a link in an HTML comment is skipped": ("<!-- [b](../beta/SKILL.md) -->", []),
+    "a destination on the line after the label counts": ("[g](\n../gamma/SKILL.md)", ["gamma"]),
     "a bare or code-span mention is not a link": ("Use `beta` or beta.", []),
     "a self-link is skipped": ("[me](SKILL.md) and [z](../alpha/zeta.md#x)", []),
     "a folder without a SKILL.md is skipped": ("[n](../shared/notes.md)", []),
@@ -860,6 +869,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=149)
+    harness = Harness("generate_skill_manifest", expected=155)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

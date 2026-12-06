@@ -23,9 +23,10 @@ This script owns the first part and never touches the second:
       only when it no longer exists or is listed as generated.
     - `related_skills`: the sorted ids of the other skills that the SKILL.md or one of
       those sub-files links to. A link is a Markdown `[text](target)` or `[x]: target`
-      outside fenced code and code spans (front matter is not read). Its target, with
-      any `#fragment` dropped, is resolved against the linking file's folder; URLs and
-      absolute paths are skipped. It counts when it lands inside another folder that
+      outside code (fenced, indented, code spans) and HTML comments, read as
+      analyze_agent_tooling.py's link check reads it (front matter is not read). Its
+      target, with any `#fragment` dropped, is resolved against the linking file's
+      folder; URLs and absolute paths are skipped. It counts when it lands inside another folder that
       has a SKILL.md. Written right after `sub_skills` (or where that would go), left
       out when empty, and rewritten whole each run, so a hand edit or comment is lost.
       (A hand list of the CLI tools a skill uses was considered and dropped: nothing
@@ -97,6 +98,10 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+# A stdlib-only sibling; skill_manifest.py loads this file by path, so add its folder.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import analyze_agent_tooling  # noqa: E402
 
 MANIFEST = ".claude/skill-manifest.yml"
 SKILLS_DIR = ".cursor/skills"
@@ -466,38 +471,27 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
     return _place_related(out, related_skills(root, skill_id, on_disk, listed))
 
 
-#: A Markdown link's target: inline `](target)`, or a reference definition `[x]: target`.
-_INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)")
-_REFERENCE_LINK = re.compile(r"^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)")
-_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
-
-
 def _link_targets(text: str) -> list[str]:
-    """Link targets in Markdown prose: front matter, fenced code and code spans skipped."""
+    """Link targets in the file's Markdown prose, front matter skipped.
+
+    The prose is read by analyze_agent_tooling.py's link check, so a link counts here
+    exactly when that check would follow it: not in comments, fenced or indented code,
+    or code spans.
+    """
     lines = text.split("\n")
     if lines and lines[0].rstrip() == "---":
         close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
         lines = lines[close + 1:]
-    targets, fence = [], None
-    for line in lines:
-        match = _FENCE.match(line)
-        if match and (fence is None or match.group(1)[0] == fence):
-            fence = match.group(1)[0] if fence is None else None
-            continue
-        if fence:
-            continue
-        line = re.sub(r"(`+).*?\1", "", line)
-        targets += _INLINE_LINK.findall(line) + _REFERENCE_LINK.findall(line)
-    return targets
+    return analyze_agent_tooling.markdown_link_targets("\n".join(lines))
 
 
 def related_skills(root: Path, skill_id: str, sub_files: list[str],
                    listed: set[str] | None) -> list[str]:
     """Sorted ids of the other skills that the skill's SKILL.md or sub-files link to.
 
-    Targets resolve as analyze_agent_tooling.py's link check resolves them: relative to
-    the linking file, `#fragment` and `%`-escapes undone, URLs skipped. Absolute paths
-    are skipped too. A target counts when it lands in another skill folder.
+    Links are read, and targets resolved, as analyze_agent_tooling.py's link check does:
+    relative to the linking file, `#fragment` and `%`-escapes undone, URLs skipped.
+    Absolute paths are skipped too. A target counts when it lands in another skill folder.
     """
     skills = set(_skill_ids(root, listed)) - {skill_id}
     base = (root / SKILLS_DIR).resolve()

@@ -368,8 +368,8 @@ Every skill folder has a `foundations.skills` entry, and part of it is generated
 After adding a skill or a sub-file, run `python scripts/ai/generate_skill_manifest.py`:
 it adds the entry, sets `path`, lists the folder's other `.md` files as
 `sub_skills`, and lists as `related_skills` the other skills those files link to
-(Markdown links outside code; never edit the list by hand). `skill_manifest.py --check`
-fails until you do. A new entry looks like:
+(Markdown links outside code and comments, read as the link check reads them; never
+edit the list by hand). `skill_manifest.py --check` fails until you do. A new entry looks like:
 
 ```yaml
 - id: skill-authoring

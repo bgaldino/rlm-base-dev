@@ -128,8 +128,9 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   order, and a listed file inside the folder is dropped only when it is gone. A new
   skill's entry takes its `purpose` from the SKILL.md `description`. `related_skills`
   lists, sorted, the other skills its SKILL.md or sub-files link to: a Markdown link
-  outside fenced code and code spans whose target, resolved against the linking file
-  (`#fragment` dropped; URLs and absolute paths skipped), lands in another skill folder.
+  outside code and comments (read as `analyze_agent_tooling.py`'s link check reads
+  them) whose target, resolved against the linking file (`#fragment` dropped; URLs and
+  absolute paths skipped), lands in another skill folder.
   It goes after `sub_skills`, is left out when empty, and is rewritten whole each run.
   There is no `cliTools` field: nothing reads one, and it would be a hand-kept list.
 - **Kept as written:** `purpose` once set, every other field, comments, `sub_skills` items
