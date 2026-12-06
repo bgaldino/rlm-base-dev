@@ -85,7 +85,9 @@ class ValidateSetupSf(unittest.TestCase):
         first = self.fake_sf("node26/node_modules/@salesforce/cli/bin", "2.154.4")
         second = self.fake_sf("node24/node_modules/@salesforce/cli/bin", "2.154.4")
         self.on_path(first, second)
-        self.assertEqual(self.task._check_sf_cli()["status"], WARN)
+        result = self.task._check_sf_cli()
+        self.assertEqual(result["status"], WARN)
+        self.assertIn("another sf is later on PATH", result["detail"])
 
     def test_a_non_npm_sf_ahead_of_the_npm_one_warns(self):
         first = self.fake_sf("standalone/sf/bin", "2.154.4")
@@ -94,6 +96,16 @@ class ValidateSetupSf(unittest.TestCase):
         result = self.task._check_sf_cli()
         self.assertEqual(result["status"], WARN, result)
         self.assertIn(".envrc", result["detail"])
+
+    def test_an_unreadable_other_version_is_not_called_a_different_version(self):
+        first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
+        second = self.fake_sf("standalone/sf/bin", "2.154.4")
+        (second / "sf").write_text("#!/bin/sh\nexit 1\n")
+        self.on_path(first, second)
+        result = self.task._check_sf_cli()
+        self.assertEqual(result["status"], WARN, result)
+        self.assertIn("could not report its version", result["detail"])
+        self.assertNotIn("different version", result["detail"])
 
     def test_two_other_installs_after_npm_warn(self):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
@@ -106,7 +118,9 @@ class ValidateSetupSf(unittest.TestCase):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
         second = self.fake_sf("elsewhere/bin", "2.154.4")
         self.on_path(first, second)
-        self.assertEqual(self.task._check_sf_cli()["status"], WARN)
+        result = self.task._check_sf_cli()
+        self.assertEqual(result["status"], WARN)
+        self.assertIn("could not be told", result["detail"])
 
     def test_the_same_install_reached_twice_is_not_a_second_install(self):
         real = self.fake_sf("real", "2.154.4")
@@ -126,6 +140,9 @@ class ValidateSetupSf(unittest.TestCase):
         self.assertEqual(m("/opt/homebrew/Cellar/sf/2.1/bin/sf"), "Homebrew")
         self.assertEqual(m("/home/u/.local/share/sf/client/2.1/bin/sf"), "standalone installer")
         self.assertEqual(m("/usr/local/bin/something"), "")
+        # Homebrew's sf is an npm package: its path holds node_modules too, and is still Homebrew.
+        self.assertEqual(
+            m("/opt/homebrew/Cellar/sf/2.1/libexec/lib/node_modules/@salesforce/cli/bin/run.js"), "Homebrew")
 
 
 if __name__ == "__main__":

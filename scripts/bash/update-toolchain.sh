@@ -244,7 +244,7 @@ $(type -ap sf 2>/dev/null || true)
 FOUND
 if [ -n "$OTHER_SF" ]; then
   OTHER_SHOWN="$(printf '%s' "$OTHER_SF" | tr '\n' ' ')"
-  warn "sf CLI: other copies on PATH were not updated: ${OTHER_SHOWN% } — update each with its own tool, or remove it (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
+  warn "sf CLI: other copies on PATH were not updated: ${OTHER_SHOWN% } — a Homebrew copy is upgraded in step 1, a standalone one with \`sf update\` from a shell outside the repo (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
 fi
 
 # ── 5. CCI (pipx) ───────────────────────────────────────────────────────────

@@ -367,10 +367,11 @@ class ValidateSetup(BaseTask):
     def _sf_install_method(path: str) -> str:
         """How an `sf` was installed, from where it resolves; "" when it can't be told."""
         real = os.path.realpath(path).replace(os.sep, "/")
-        if "/node_modules/@salesforce/cli/" in real:
-            return "npm"
+        # Homebrew first: its sf formula is an npm package, so a Homebrew path also holds node_modules.
         if "/Cellar/" in real or "/homebrew/" in real.lower():
             return "Homebrew"
+        if "/node_modules/@salesforce/cli/" in real:
+            return "npm"
         if real.endswith("/sf/bin/sf") or "/share/sf/client/" in real:
             return "standalone installer"
         return ""
@@ -402,18 +403,35 @@ class ValidateSetup(BaseTask):
         shown = "; ".join(f"{p} ({v}" + (f", {m}" if m else "") + ")" for p, v, m in others)
         guide = "see dev-environment-setup.md, Troubleshooting → More than one `sf` install"
         if method == "npm" and len(others) == 1 and others[0][2] in ("standalone installer", "Homebrew"):
-            if others[0][1] == running_version:
-                return f"{where}; also on PATH, for shells outside the repo: {shown}", ""
+            other_path, other_version, other_method = others[0]
+            if other_version == "unknown version":
+                return where, (
+                    f"the {other_method} sf later on PATH could not report its version: {shown}. Run "
+                    f"`{other_path} --version` from a shell outside the repo to see why ({guide})."
+                )
+            if other_version == running_version:
+                return (
+                    f"{where}; also on PATH: {shown}. Shells that start with it first, such as a login "
+                    "shell outside the repo, run it",
+                    "",
+                )
             return where, (
-                f"the {others[0][2]} sf later on PATH, which shells outside the repo run, is a different "
-                f"version: {shown}. Update it with its own tool, from a shell outside the repo (`sf update` "
-                f"for a standalone install, `brew upgrade sf` for Homebrew); plugins are shared ({guide})."
+                f"the {other_method} sf later on PATH is a different version: {shown}. Update it with its "
+                "own tool, from a shell outside the repo (`sf update` for a standalone install, `brew "
+                f"upgrade sf` for Homebrew); plugins are shared ({guide})."
             )
+        unclassified = any(not m for _, _, m in others)
+        hint = (
+            "At least one install's method could not be told from its path. " if unclassified else ""
+        ) + (
+            "The supported setup is nvm's npm sf first (the repo shell, where `.envrc` puts nvm's Node "
+            "first), then at most one standalone or Homebrew sf; if a non-npm sf runs here, `.envrc` may "
+            "not be loaded"
+        )
         return where, (
             f"another sf is later on PATH: {shown}. `sf` runs the first; an update (`npm install -g`, "
-            "`brew upgrade` or `sf update`) reaches only the one it targets, while plugins are shared. "
-            "The repo shell should run nvm's npm sf, with at most one standalone or Homebrew sf after it "
-            f"for shells outside the repo; if a non-npm sf runs here, `.envrc` may not be loaded ({guide})."
+            f"`brew upgrade` or `sf update`) reaches only the one it targets, while plugins are shared. {hint} "
+            f"({guide})."
         )
 
     def _check_sf_cli(self) -> Dict[str, str]:

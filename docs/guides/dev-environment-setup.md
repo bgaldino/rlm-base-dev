@@ -1073,18 +1073,22 @@ sf --version
 ```
 
 One second install is supported: the npm `sf` under nvm's Node runs in the repo shell, where
-`.envrc` puts nvm's Node first, and one standalone or Homebrew `sf` runs in shells outside the
-repo, for example a managed workstation's own install that other tools expect. Check it from both
-places: outside the repo `which -a sf` lists the other install first, and in the repo the nvm one.
+`.envrc` puts nvm's Node first, and one standalone or Homebrew `sf` runs in the shells that start
+with it first, such as a login shell outside the repo (a managed workstation's own install, for
+example, that other tools expect). A non-login shell outside the repo (an agent, an IDE task)
+still gets nvm's `default` Node first from `~/.zshenv`, so it runs the npm `sf`. To see which one
+a shell runs, `which -a sf` and `sf --version` there.
 `cci task run validate_setup` names the `sf` that runs, with its path and install method, and for
-this arrangement passes and names the other copy while both report the same version. It WARNs when
-the versions differ, when a second npm copy is on PATH, or when the repo shell runs a non-npm `sf`
-ahead of the npm one (usually `.envrc` isn't loaded: `direnv allow`).
+this arrangement passes and names the other copy while both report the same version. It WARNs
+when the versions differ or the other one can't report its version, when a second npm copy is on
+PATH, when more than one other install is, when an install's method can't be told, or when the
+repo shell runs a non-npm `sf` ahead of the npm one (usually `.envrc` isn't loaded: `direnv allow`).
 
-`scripts/bash/update-toolchain.sh` updates only the `sf` that runs (the npm one, in the repo
-shell) and names the others it left alone. Update the other from a shell outside the repo with its
-own tool: `sf update` for the standalone installer, `brew upgrade sf` for Homebrew. A
-managed-workstation install may also update itself.
+`scripts/bash/update-toolchain.sh` updates only the `sf` that runs, which in a shell where nvm's
+Node comes first is the npm one, and names the others it left alone. A Homebrew copy is upgraded
+by step 1's `brew upgrade --formula`, though its bottle can trail npm's `latest` by days, which
+`validate_setup` reports as a version difference until it catches up. Update a standalone copy from
+a shell outside the repo with `sf update`. A managed-workstation install may also update itself.
 
 To keep one instead: to keep the npm install, uninstall the other with the tool that installed it
 (`brew uninstall sf`, or the standalone installer's uninstaller). To keep the other one, run
