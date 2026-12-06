@@ -79,7 +79,8 @@ class ValidateSetupSf(unittest.TestCase):
         self.assertIn(str(second / "sf"), result["detail"])
         self.assertIn("2.150.6", result["detail"], "the shadowed copy's own version is reported")
         self.assertIn("standalone installer", result["detail"])
-        self.assertIn("sf update", result["detail"])
+        self.assertIn("standalone installer one is older", result["detail"])
+        self.assertIn(f"`{second / 'sf'} update`", result["detail"], "names the stale copy by full path")
 
     def test_a_second_npm_copy_warns_even_at_the_same_version(self):
         first = self.fake_sf("node26/node_modules/@salesforce/cli/bin", "2.154.4")
@@ -105,6 +106,7 @@ class ValidateSetupSf(unittest.TestCase):
         result = self.task._check_sf_cli()
         self.assertEqual(result["status"], WARN, result)
         self.assertIn("brew upgrade sf", result["detail"])
+        self.assertIn("Homebrew one is older", result["detail"])
 
     def test_the_other_copy_being_newer_says_to_update_the_npm_one(self):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.150.0")
@@ -112,8 +114,17 @@ class ValidateSetupSf(unittest.TestCase):
         self.on_path(first, second)
         result = self.task._check_sf_cli()
         self.assertEqual(result["status"], WARN, result)
+        self.assertIn("the one that runs is older", result["detail"])
         self.assertIn("npm install -g", result["detail"])
-        self.assertNotIn("sf update", result["detail"])
+        self.assertNotIn(" update`", result["detail"])
+
+    def test_versions_compare_as_numbers_not_strings(self):
+        first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.99.0")
+        second = self.fake_sf("standalone/sf/bin", "2.100.0")
+        self.on_path(first, second)
+        result = self.task._check_sf_cli()
+        self.assertEqual(result["status"], WARN, result)
+        self.assertIn("the one that runs is older", result["detail"])
 
     def test_an_unclassified_install_running_first_is_said_so(self):
         first = self.fake_sf("wrapper/bin", "2.154.4")
@@ -129,7 +140,7 @@ class ValidateSetupSf(unittest.TestCase):
         self.on_path(first, second)
         result = self.task._check_sf_cli()
         self.assertEqual(result["status"], WARN, result)
-        self.assertIn(".envrc", result["detail"])
+        self.assertIn("may not be loaded", result["detail"])
 
     def test_an_unreadable_other_version_is_not_called_a_different_version(self):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
@@ -177,7 +188,10 @@ class ValidateSetupSf(unittest.TestCase):
         # Homebrew's sf is an npm package: its path holds node_modules too, and is still Homebrew.
         self.assertEqual(
             m("/opt/homebrew/Cellar/sf/2.1/libexec/lib/node_modules/@salesforce/cli/bin/run.js"), "Homebrew")
-        self.assertEqual(m("/usr/local/Cellar/sf/2.1/bin/sf"), "Homebrew", "Cellar alone marks a formula")
+        self.assertEqual(m("/usr/local/Cellar/sf/2.1/bin/sf"), "Homebrew", "the sf keg alone marks the formula")
+        # Another formula's keg is not the sf formula: a Homebrew nvm's Node under Cellar/nvm is npm.
+        self.assertEqual(m("/opt/homebrew/Cellar/nvm/0.40.3/versions/node/v26.1.0/lib/node_modules"
+                           "/@salesforce/cli/bin/run.js"), "npm")
         # An npm global under Homebrew's Node (no Cellar) is a plain npm install.
         self.assertEqual(m("/opt/homebrew/lib/node_modules/@salesforce/cli/bin/run.js"), "npm")
 

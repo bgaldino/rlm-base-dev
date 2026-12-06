@@ -368,9 +368,10 @@ class ValidateSetup(BaseTask):
         """How an `sf` was installed, from where it resolves; "" when it can't be told."""
         real = os.path.realpath(path).replace(os.sep, "/")
         # Homebrew first: its sf formula is an npm package, so a formula's path also holds node_modules.
-        # Only /Cellar/ marks a formula (Apple Silicon, Intel and Linuxbrew alike): an npm global under
-        # Homebrew's Node, /opt/homebrew/lib/node_modules, is a plain npm install.
-        if "/Cellar/" in real:
+        # Only the sf formula's own keg marks it (Apple Silicon, Intel and Linuxbrew alike): an npm global
+        # under Homebrew's Node (/opt/homebrew/lib/node_modules), or under a Homebrew nvm whose NVM_DIR is
+        # its keg (Cellar/nvm/...), is a plain npm install.
+        if "/Cellar/sf/" in real:
             return "Homebrew"
         if "/node_modules/@salesforce/cli/" in real:
             return "npm"
@@ -421,17 +422,15 @@ class ValidateSetup(BaseTask):
                     "shell outside the repo, run it",
                     "",
                 )
-            update_other = "`sf update`" if other_method == "standalone installer" else "`brew upgrade sf`"
+            # The full path: a bare `sf` can still be the npm one, even outside the repo.
+            update_other = f"`{other_path} update`" if other_method == "standalone installer" else "`brew upgrade sf`"
             if self._version_tuple(other_version) > self._version_tuple(running_version):
                 fix = (
                     f"the one that runs is older: update it with `npm install -g @salesforce/cli`, or the "
                     f"update script"
                 )
             else:
-                fix = (
-                    f"the {other_method} one is older: update it with {update_other} from a shell outside "
-                    "the repo"
-                )
+                fix = f"the {other_method} one is older: update it with {update_other}"
             return where, (
                 f"the {other_method} sf later on PATH is a different version: {shown}; {fix}. Plugins are "
                 f"shared ({guide})."

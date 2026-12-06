@@ -1087,8 +1087,9 @@ repo shell runs a non-npm `sf` ahead of the npm one (usually `.envrc` isn't load
 `scripts/bash/update-toolchain.sh` updates only the `sf` that runs, which in a shell where nvm's
 Node comes first is the npm one, and names the others it left alone. A Homebrew copy is upgraded
 by step 1's `brew upgrade --formula`, though its bottle can trail npm's `latest` by days, which
-`validate_setup` reports as a version difference until it catches up. Update a standalone copy from
-a shell outside the repo with `sf update`. A managed-workstation install may also update itself.
+`validate_setup` reports as a version difference until it catches up. Update a standalone copy by
+its full path (`/path/to/that/sf update`): a bare `sf update` reaches whichever `sf` runs first in
+that shell, which can be the npm one. A managed-workstation install may also update itself.
 
 To keep one instead: to keep the npm install, uninstall the other with the tool that installed it
 (`brew uninstall sf`, or the standalone installer's uninstaller). To keep the other one, run
