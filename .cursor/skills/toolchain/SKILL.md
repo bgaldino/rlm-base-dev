@@ -102,8 +102,8 @@ for any agent.
   sandbox: the `sf` environment and domains, the deploy EPERM and its `DeployRequest`
   readback, and why a browser needs an unsandboxed call.
 - [`verification-handoff.md`](verification-handoff.md) — read this to verify the
-  setup across workstations: the procedure, the report format, and how to brief
-  another person or agent.
+  setup across workstations: the procedure, rolling out a Node major-line change,
+  the report format, and how to brief another person or agent.
 
 ## How the pieces fit
 
@@ -114,7 +114,7 @@ for any agent.
 | Python | pyenv, latest 3.13 patch; `openssl@3` kept | pipx CumulusCI venv, `.venv` and each `.harness/tui-venv` pin one patch; `pyenv global` follows the line only from an old patch with no packages of its own |
 | Audit | `scripts/ai/toolchain_audit.py` | Read-only; runs each check of `workstation-audit.md` and prints the evidence, judging nothing |
 | Gate interpreter | `<main checkout>/.venv` | Found by `scripts/ai/gate_python.py`; `pr_gate.py` re-runs under it when its own interpreter lacks a selected check's dependency |
-| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (24); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together |
+| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together |
 | Robot browser | stock Chrome, or Chrome for Testing via `.env.local` | Where stock Chrome fails on Setup pages |
 | Updates | `scripts/bash/update-toolchain.sh` | Changes the whole machine; ask first |
 
