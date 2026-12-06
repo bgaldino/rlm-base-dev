@@ -136,8 +136,9 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   `transactions`, `builds`, `enablement`, `maintenance` or `integrations`), `title` (the
   router's Skill column and its sort key; `AGENTS.md` sorts by id), `router` (its "I need to..." cell; write a
   literal `|`, it is escaped) and an optional `index_note` (after the id in `AGENTS.md`).
-  Values follow `analyze_agent_tooling.py`'s front-matter rules: double quotes are
-  JSON-compatible with nothing after the closing quote. Missing or unknown metadata, an
+  Values follow `analyze_agent_tooling.py`'s front-matter rules, except that a
+  double-quoted value may escape only `"` and `\` (as `\"` and `\\`), with nothing after the
+  closing quote. Missing or unknown metadata, an
   undecodable value, or a missing or repeated marker is reported and nothing is written.
   Bytes outside the markers are kept.
 

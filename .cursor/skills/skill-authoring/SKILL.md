@@ -217,8 +217,8 @@ metadata:
   code span, not a link.
 - **`index_note`** (optional): a parenthetical after the skill's name in the
   `AGENTS.md` list.
-- Quote `title`, `router` and `index_note` with JSON-compatible double quotes, each
-  on one line; `area` may be plain.
+- Quote `title`, `router` and `index_note` with double quotes, each on one line,
+  escaping only `"` and `\` (as `\"` and `\\`); `area` may be plain.
 
 `python scripts/ai/generate_skill_manifest.py` rewrites both indexes and the
 manifest; `--check`, and `skill_manifest.py --check` in the PR gate, fail when
