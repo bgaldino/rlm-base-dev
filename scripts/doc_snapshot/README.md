@@ -245,8 +245,10 @@ the site over plain HTTP (no browser) through `site_guide.py`:
   the site has moved on, an older one that the preset's release is not published yet.
   The newest row goes in the manifest as `observed_release`. Example-URL versions do
   not track the release (pages keep old example URLs), which is why the archive decides.
-- **API version check (fallback).** When the archive page cannot be fetched or lists no
-  PDF links, the run logs a warning and falls back to the example URLs. It collects the `/services/data/vNN.0`
+  A failure to fetch it other than a 404 (a connection error, a 5xx) refuses rather than weaken the check.
+- **API version check (fallback).** Only when the archive page does not exist (HTTP 404) or
+  lists no PDF links does the run log a warning and fall back to the example URLs, removing any
+  earlier `observed_release` from the manifest. It collects the `/services/data/vNN.0`
   versions in the fetched pages and **refuses before writing anything** when any is
   newer than the preset's `api_version`; it passes when the preset's version is
   present. A single stray newer version string (an example URL, say) refuses the

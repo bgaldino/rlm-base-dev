@@ -913,7 +913,7 @@ def main():
             snap(tmp, mode="discover").run()
             guarded = False
         except SnapshotError as e:
-            guarded = "needs a confirmed API version" in str(e)
+            guarded = "needs a confirmed release" in str(e)
         check("an atlas manifest with no articles dir is refused by the save guard in discover mode, bytes unchanged",
               guarded and mp.read_bytes() == before)
 
@@ -955,9 +955,21 @@ def main():
         no_api = ARCHIVE_HTML.replace("<td>68.0</td>", "<td></td>", 1)
         mn: dict = {}
         vn = snap(tmp, fetcher=with_archive(no_api))
-        vn._verify_version(Counter({"v68.0": 2}), mn)
-        check("a newest row with no API cell is settled by its release, the votes filling the API",
-              vn._version_verified and mn["observed_release"] == "264" and mn["observed_api_version"] == "68.0")
+        vn._verify_version(Counter({"v56.0": 2}), mn)
+        check("a newest row with no API cell is settled by its release and records the preset's API, not a vote",
+              vn._version_verified and mn["observed_release"] == "264" and mn["observed_api_version"] == "68.0"
+              and any("shows no API version" in line for line in vn.logger.lines))
+        check("an API cell with attributes or a wrapping tag is still read",
+              sg.archive_releases('<tr><td class="x">69.0</td><td><a href="https://resources.docs.'
+                                  'salesforce.com/266/x.pdf">p</a></td></tr>') == [("266", "69.0")]
+              and sg.archive_releases('<tr><td><p>69.0</p></td><td><a href="https://resources.docs.'
+                                      'salesforce.com/266/x.pdf">p</a></td></tr>') == [("266", "69.0")])
+        check("an archive fetch failure other than 404 refuses instead of falling back",
+              raises(SnapshotError, lambda: snap(tmp, fetcher=make_fetcher({ARCHIVE: (503, "", ARCHIVE)}))
+                     ._verify_version(Counter({"v68.0": 5}), {})))
+        stale = {"observed_release": "264"}
+        snap(tmp)._verify_version(Counter({"v68.0": 1}), stale)
+        check("a run that falls back drops a previous run's observed_release", "observed_release" not in stale)
         twice: list = []
         vt = snap(tmp, fetcher=make_fetcher({ARCHIVE: (200, ARCHIVE_HTML, ARCHIVE)}, twice))
         vt._verify_version(Counter(), {})

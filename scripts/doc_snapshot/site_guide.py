@@ -500,7 +500,7 @@ def observed_version(votes: Counter) -> Optional[str]:
 
 _ARCHIVE_ROW_RE = re.compile(r"<tr\b.*?</tr>", re.DOTALL | re.IGNORECASE)
 _ARCHIVE_PDF_RE = re.compile(r"https://resources\.docs\.salesforce\.com/(\d+)/")
-_ARCHIVE_API_RE = re.compile(r"<td>\s*(\d+\.\d+)\s*</td>")
+_ARCHIVE_API_RE = re.compile(r"<td\b[^>]*>\s*(?:<[^>]+>\s*)*(\d+\.\d+)\s*(?:<[^>]+>\s*)*</td>")
 
 
 def archive_releases(body: str) -> List[Tuple[str, Optional[str]]]:
@@ -934,9 +934,10 @@ class SiteGuideSnapshot:
     def _save_manifest(self, path: Path, manifest: Dict[str, Any]) -> None:
         if self._switching and not self._version_verified:
             raise SnapshotError(
-                "switching an atlas capture to the site needs a confirmed API version, and "
-                "none was confirmed; the atlas manifest was kept. Rerun with --mode all or "
-                "refresh while the site is reachable (set probe_page if its pages show no version)."
+                "switching an atlas capture to the site needs a confirmed release, and none was "
+                "confirmed; the atlas manifest was kept. Rerun with --mode all or refresh while "
+                "the site is reachable (the guide's PDF archive page confirms it; without that "
+                "page, set probe_page if its pages show no version)."
             )
         self._settle_superseded(path, manifest)
         manifest["last_updated"] = utc_timestamp()
@@ -1243,21 +1244,33 @@ class SiteGuideSnapshot:
         return self.guide_path.split("/")[3] + "-pdf-archive"
 
     def _newest_archived(self) -> Optional[Tuple[str, Optional[str]]]:
-        """The newest (release, API version) on the guide's PDF archive page; None if unreadable.
+        """The newest (release, API version) on the guide's PDF archive page; None if it has none.
 
         Fetched at most once per run. The page lists one row per release with a PDF, the
         current one included, so its newest row names the release the site serves now.
+        None (fall back to the example URLs) only when the page does not exist (HTTP 404) or
+        lists no PDF; any other fetch failure refuses, so a transient error cannot drop the
+        run to the weaker check.
         """
         if not self._archive_checked:
             self._archive_checked = True
             page = self._fetch_page(self._archive_slug())
+            url = self._page_url(self._archive_slug())
+            if "error" in page and page["error"] != "HTTP 404":
+                raise SnapshotError(
+                    f"cannot read the guide's PDF archive page {url} ({page['error']}), which "
+                    "settles the release. Nothing was written. Rerun when the site is reachable.")
             rows = [] if "error" in page else archive_releases(page["body"])
             if rows:
                 self._archive = max(rows, key=lambda r: int(r[0]))
+                if self._archive[1] is None:
+                    self.logger.warning(
+                        f"  PDF archive page {url}: the newest row shows no API version; "
+                        "only its release is compared")
             else:
                 self.logger.warning(
-                    f"  PDF archive page {self._archive_slug()!r} "
-                    + (f"failed ({page['error']})" if "error" in page else "lists no PDF releases")
+                    f"  PDF archive page {url} "
+                    + ("does not exist" if "error" in page else "lists no PDF releases")
                     + "; falling back to the example-URL API versions")
         return self._archive
 
@@ -1271,10 +1284,11 @@ class SiteGuideSnapshot:
         o = self.options
         newest = self._newest_archived()
         if newest is None:
+            manifest.pop("observed_release", None)  # a previous run's archive result is not this run's
             return False
         release, api = newest
         manifest["observed_release"] = release
-        manifest["observed_api_version"] = api or observed_version(votes)
+        manifest["observed_api_version"] = api or o["api_version"]
         manifest["api_version_votes"] = dict(votes)
         if release != o["release_version"] or (api and api != o["api_version"]):
             raise SnapshotError(
