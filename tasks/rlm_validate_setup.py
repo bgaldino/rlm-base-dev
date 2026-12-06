@@ -25,6 +25,7 @@ Options:
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -367,24 +368,39 @@ class ValidateSetup(BaseTask):
     def _sf_install_method(path: str) -> str:
         """How an `sf` was installed, from where it resolves; "" when it can't be told."""
         real = os.path.realpath(path).replace(os.sep, "/")
+        # Homebrew first: its sf formula is an npm package, so a formula's path also holds node_modules.
+        # Only the sf formula's own keg marks it (Apple Silicon, Intel and Linuxbrew alike): an npm global
+        # under Homebrew's Node (/opt/homebrew/lib/node_modules), or under a Homebrew nvm whose NVM_DIR is
+        # its keg (Cellar/nvm/...), is a plain npm install.
+        if "/Cellar/sf/" in real:
+            return "Homebrew"
         if "/node_modules/@salesforce/cli/" in real:
             return "npm"
-        if "/Cellar/" in real or "/homebrew/" in real.lower():
-            return "Homebrew"
         if real.endswith("/sf/bin/sf") or "/share/sf/client/" in real:
             return "standalone installer"
         return ""
 
+    @staticmethod
+    def _version_tuple(version: str) -> Tuple[int, ...]:
+        return tuple(int(n) for n in re.findall(r"\d+", version))
+
     def _sf_version_of(self, path: str) -> str:
         try:
-            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=20).stdout
-        except Exception:
+            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=20,
+                                 check=True).stdout
+        except Exception:  # incl. a nonzero exit: a failed probe's output is not its version
             return "unknown version"
         m = re.search(r"@salesforce/cli/(\d+\.\d+\.\d+)", out or "")
         return m.group(1) if m else "unknown version"
 
-    def _sf_location_note(self) -> Tuple[str, str]:
-        """(where the running sf is, a shadowing warning or "")."""
+    def _sf_location_note(self, running_version: str) -> Tuple[str, str]:
+        """(where the running sf is, plus any other copy on PATH; a warning or "").
+
+        One second install is supported: the repo shell runs nvm's npm `sf` (`.envrc` puts nvm's
+        Node first), and one standalone or Homebrew `sf` serves shells outside the repo, for
+        example a managed workstation's own install. That passes while both report the same
+        version. Anything else with more than one copy warns.
+        """
         installs = self._sf_installs()
         if not installs:
             return "", ""
@@ -392,14 +408,55 @@ class ValidateSetup(BaseTask):
         where = f" at {installs[0]}" + (f" ({method})" if method else "")
         if len(installs) < 2:
             return where, ""
-        others = "; ".join(
-            f"{p} ({self._sf_version_of(p)}" + (f", {self._sf_install_method(p)}" if self._sf_install_method(p) else "") + ")"
-            for p in installs[1:]
+        others = [(p, self._sf_version_of(p), self._sf_install_method(p)) for p in installs[1:]]
+        shown = "; ".join(f"{p} ({v}" + (f", {m}" if m else "") + ")" for p, v, m in others)
+        guide = "see dev-environment-setup.md, Troubleshooting → More than one `sf` install"
+        if method == "npm" and len(others) == 1 and others[0][2] in ("standalone installer", "Homebrew"):
+            other_version, other_method = others[0][1], others[0][2]
+            other_path = shlex.quote(others[0][0])  # pasteable even with spaces
+            if other_version == "unknown version":
+                return where, (
+                    f"the {other_method} sf later on PATH could not report its version: {shown}. Run "
+                    f"`{other_path} --version` from a shell outside the repo to see why ({guide})."
+                )
+            if other_version == running_version:
+                return (
+                    f"{where}; also on PATH: {shown}. Shells that start with it first, such as a login "
+                    "shell outside the repo, run it",
+                    "",
+                )
+            # The full path: a bare `sf` can still be the npm one, even outside the repo.
+            update_other = f"`{other_path} update`" if other_method == "standalone installer" else "`brew upgrade sf`"
+            if self._version_tuple(other_version) > self._version_tuple(running_version):
+                fix = (
+                    f"the one that runs is older: update it with `npm install -g @salesforce/cli`, or the "
+                    f"update script"
+                )
+            else:
+                fix = f"the {other_method} one is older: update it with {update_other}"
+                if other_method == "Homebrew":
+                    fix += (
+                        " (if that upgrades nothing, `brew info sf` shows why: a pinned formula, or a "
+                        "bottle that trails npm's latest, which clears once the bottle catches up)"
+                    )
+            return where, (
+                f"the {other_method} sf later on PATH is a different version: {shown}; {fix}. Plugins are "
+                f"shared ({guide})."
+            )
+        unclassified = not method or any(not m for _, _, m in others)
+        hint = (
+            "At least one install's method could not be told from its path. " if unclassified else ""
+        ) + (
+            "The supported setup is nvm's npm sf first (the repo shell, where `.envrc` puts nvm's Node "
+            "first), then at most one standalone or Homebrew sf. If a non-npm sf runs here, `.envrc` may "
+            "not be loaded (`direnv allow`), or this is a login shell that started in the repo, where "
+            "the system and Homebrew paths land ahead of nvm's Node: open the terminal outside the "
+            "repo, then `cd` in"
         )
         return where, (
-            f"another sf is later on PATH: {others}. `sf` runs the first; an update (`npm install -g`, "
-            "`brew upgrade` or `sf update`) reaches only the one it targets, while plugins are shared. Keep one "
-            "install (see dev-environment-setup.md, Troubleshooting → More than one `sf` install)."
+            f"another sf is later on PATH: {shown}. `sf` runs the first; each update (`npm install -g`, "
+            f"`brew upgrade sf`, or a standalone install's `<its path> update`) reaches only the install it targets, while plugins are shared. {hint} "
+            f"({guide})."
         )
 
     def _check_sf_cli(self) -> Dict[str, str]:
@@ -419,7 +476,7 @@ class ValidateSetup(BaseTask):
             if match:
                 major = int(match.group(1))
                 ver_str = f"{match.group(1)}.{match.group(2)}.{match.group(3)}"
-                where, shadowed = self._sf_location_note()
+                where, shadowed = self._sf_location_note(ver_str)
                 if major < MIN_SF_MAJOR:
                     return self._fail(label, f"{ver_str}{where} — requires v{MIN_SF_MAJOR}+")
                 if shadowed:

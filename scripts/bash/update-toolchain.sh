@@ -12,8 +12,9 @@
 #      it's an older patch that does
 #   3. Node — latest patch of the major line pinned in .nvmrc (via nvm:
 #      Homebrew's, or nvm's own installer's), carrying npm globals forward
-#   4. sf CLI — the one that runs: npm install -g for an npm global, else
-#      `sf update`; other copies on PATH are named, not updated
+#   4. sf CLI — the one that runs: npm install -g for an npm global, nothing
+#      for Homebrew's (step 1's brew upgrade covers it unless pinned), else `sf update`. Other
+#      copies on PATH are named; this step updates none of them
 #   5. CCI — pipx (reinstall is required after any Python patch bump), then
 #      robot/requirements.txt re-injected (CCI's own pins downgrade selenium).
 #      pipx's own scripts are rewritten for the new patch, and other pipx apps
@@ -210,6 +211,15 @@ RUN_SF="$(command -v sf 2>/dev/null || true)"
 NPM_PREFIX="$(npm prefix -g 2>/dev/null || true)"
 NPM_SF=""
 if [ -n "$NPM_PREFIX" ]; then NPM_SF="$NPM_PREFIX/bin/sf"; fi
+# Homebrew's sf formula is an npm package too, so `sf update` refuses it; step 1's
+# `brew upgrade --formula` is its update. Its opt path names the formula's file
+# whether or not it is installed (`-ef` is then false).
+HB_SF=""
+# Step 1 already needs brew; the guard is for the step-4 test harness, which has none.
+if command -v brew >/dev/null 2>&1; then
+  HB_PREFIX="$(brew --prefix sf 2>/dev/null || true)"
+  if [ -n "$HB_PREFIX" ]; then HB_SF="$HB_PREFIX/bin/sf"; fi
+fi
 if [ -z "$RUN_SF" ]; then
   warn "sf not found on PATH for $NEW_NODE — installing"
   npm install -g @salesforce/cli@latest || fail_later "sf CLI install failed — try: npm install -g @salesforce/cli@latest"
@@ -217,14 +227,18 @@ elif [ -n "$NPM_SF" ] && [ "$RUN_SF" -ef "$NPM_SF" ]; then
   log "sf CLI: npm install -g @salesforce/cli@latest (was $(sf --version 2>/dev/null | head -1 | cut -d' ' -f1))"
   npm install -g @salesforce/cli@latest || fail_later "sf CLI update failed — try: npm install -g @salesforce/cli@latest"
   log "sf CLI: now $(sf --version 2>/dev/null | head -1 | cut -d' ' -f1)"
+elif [ -n "$HB_SF" ] && [ "$RUN_SF" -ef "$HB_SF" ]; then
+  log "sf CLI: Homebrew install at $RUN_SF — upgraded by step 1's brew upgrade when that succeeds (and sf isn't pinned), now $(sf --version 2>/dev/null | head -1 | cut -d' ' -f1)"
 else
   log "sf CLI: installer-based install at $RUN_SF — sf update"
   sf update || fail_later "sf update failed"
 fi
 # Name every other `sf` on PATH: no update above reaches it, so it drifts in
-# version, and it runs instead whenever PATH puts it first (validate_setup WARNs
-# about the same). Listed once each by file, not by spelling, so a directory
-# PATH repeats, or reaches through a symlink, still counts once.
+# version, and it runs instead whenever PATH puts it first. One standalone or
+# Homebrew copy for shells outside the repo is a supported setup (validate_setup
+# passes it while its version matches), but it still needs its own update.
+# Listed once each by file, not by spelling, so a directory PATH repeats, or
+# reaches through a symlink, still counts once.
 OTHER_SF=""   # one path per line
 RUN_SF="$(command -v sf 2>/dev/null || true)"
 while IFS= read -r p; do
@@ -243,7 +257,15 @@ $(type -ap sf 2>/dev/null || true)
 FOUND
 if [ -n "$OTHER_SF" ]; then
   OTHER_SHOWN="$(printf '%s' "$OTHER_SF" | tr '\n' ' ')"
-  warn "sf CLI: other copies on PATH were not updated: ${OTHER_SHOWN% } — keep one (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
+  HB_NOTE=""
+  while IFS= read -r p; do
+    if [ -n "$p" ] && [ -n "$HB_SF" ] && [ "$p" -ef "$HB_SF" ]; then
+      HB_NOTE="the Homebrew one ($p) is upgraded by step 1's brew upgrade when that succeeds (and sf isn't pinned), and its bottle can trail npm's latest by days; "
+    fi
+  done <<LISTED
+$OTHER_SF
+LISTED
+  warn "sf CLI: other copies on PATH were not updated by this step: ${OTHER_SHOWN% } — ${HB_NOTE}update a standalone one with \`<its path> update\`, and another npm copy with \`npm install -g @salesforce/cli\` under the Node that owns it (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
 fi
 
 # ── 5. CCI (pipx) ───────────────────────────────────────────────────────────
