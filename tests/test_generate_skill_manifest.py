@@ -358,6 +358,9 @@ def test_descriptions():
             "continued": ("description: Use this skill when\n  you need it.\n",
                           "Use this skill when you need it."),
             "escaped": ('description: "caf\\u00e9 \\"menu\\""\n', 'café "menu"'),
+            # An indented `---` is the block's text, not the end of the front matter.
+            "indented rule": ("description: >\n  Before\n  ---\n  after.\n",
+                              "Before --- after."),
         }
         for name, (front, want) in cases.items():
             write(root, f"{name}.md", f"---\n{front}---\nbody\n")
@@ -394,6 +397,6 @@ def test_check_gate():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=59)
+    harness = Harness("generate_skill_manifest", expected=60)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

@@ -138,10 +138,10 @@ def description(skill_md: Path) -> str | None:
     one line.
     """
     lines = skill_md.read_text(encoding="utf-8").splitlines()
-    if not lines or lines[0].strip() != "---":
+    if not lines or lines[0].rstrip() != "---":
         return None
     for index, line in enumerate(lines[1:], start=1):
-        if line.strip() == "---":
+        if line.rstrip() == "---":
             return None
         match = re.match(r"^description:(.*)$", line)
         if not match:
@@ -149,7 +149,9 @@ def description(skill_md: Path) -> str | None:
         value = match.group(1).strip()
         block = []
         for follow in lines[index + 1:]:
-            if follow.strip() == "---" or (follow and not follow[0].isspace()):
+            # Only a column-0 line ends it (the closing `---` included); an indented `---`
+            # is the description's own text.
+            if follow and not follow[0].isspace():
                 break
             block.append(follow.strip())
         if value and not re.fullmatch(r"[|>][+-]?[0-9]?", value):
