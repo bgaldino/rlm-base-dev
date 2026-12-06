@@ -208,6 +208,7 @@ metadata:
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: ..."
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+  version: "1.0.0"
 ```
 
 - **`area`**: the router section: `knowledge`, `configuration`, `transactions`,
@@ -217,8 +218,13 @@ metadata:
   code span, not a link.
 - **`index_note`** (optional): a parenthetical after the skill's name in the
   `AGENTS.md` list.
-- Quote `title`, `router` and `index_note` with double quotes, each on one line,
-  escaping only `"` and `\` (as `\"` and `\\`); `area` may be plain.
+- **`version`**: `"MAJOR.MINOR.PATCH"`, required when the skill's manifest entry
+  has a non-empty `consumed_by_pmos`. The generator copies it into the manifest
+  entry. Bump MINOR when the guidance changes in substance, MAJOR when you remove
+  or rename something a consumer may rely on, PATCH for fixes. The bump is your
+  call; no check enforces it.
+- Quote `title`, `router`, `index_note` and `version` with double quotes, each on
+  one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may be plain.
 
 `python scripts/ai/generate_skill_manifest.py` rewrites both indexes and the
 manifest; `--check`, and `skill_manifest.py --check` in the PR gate, fail when

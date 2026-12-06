@@ -9,6 +9,7 @@ metadata:
   area: transactions
   title: "Transaction Data Harness"
   router: "Generate, inspect, continue, or verify transaction demo data"
+  version: "1.0.0"
 ---
 
 # Transaction Data Harness — Sales Demo Data Workflows

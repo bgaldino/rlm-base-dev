@@ -13,6 +13,10 @@ This script owns the first part and never touches the second:
       appended in id order, with `purpose` taken from its SKILL.md `description` and
       `consumed_by_pmos: []`;
     - `path`, always `.cursor/skills/<id>/SKILL.md`;
+    - `version`, right after `path`: the SKILL.md `metadata:` map's `version`
+      (`"MAJOR.MINOR.PATCH"`), removed when the skill has none. A skill whose entry has
+      a non-empty `consumed_by_pmos` must have one; a missing or malformed version is
+      reported and that entry is left for a person;
     - `sub_skills`: every other `.md` file in the folder, at any depth, except the ones
       the entry lists under `auto_generated_subfiles`. Files already listed keep their
       place; new ones are added in path order; a listed file inside the folder is dropped
@@ -99,6 +103,8 @@ _YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null"}
 #: Fields the new sub_skills field goes after, in order of preference. The manifest's
 #: entries read id, path, purpose, consumed_by_pmos, then the rest.
 _SUB_SKILLS_AFTER = ("consumed_by_pmos", "purpose", "path")
+#: A skill's `metadata.version`: MAJOR.MINOR.PATCH, no leading zeros, nothing after.
+_SEMVER = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 
 
 @dataclass
@@ -363,6 +369,33 @@ def _sub_skills_lines(declared: list[tuple[str, str]], on_disk: list[str], root:
     return [f"      sub_skills: []{comment}"] if head else []
 
 
+def _consumed(entry: list[str], by_key: dict[str, tuple[int, int]]) -> bool:
+    """Whether the entry's `consumed_by_pmos` names anything. Raises ValueError when it
+    is not a list this script can read."""
+    if "consumed_by_pmos" not in by_key:
+        return False
+    begin, stop = by_key["consumed_by_pmos"]
+    value, _ = _head(entry, begin)
+    if value.startswith("[") and value.endswith("]") and stop == begin + 1:
+        return bool(value[1:-1].strip())
+    if not value:
+        return bool(_list_values(entry, begin, stop))
+    raise ValueError("its consumed_by_pmos is not a list")
+
+
+def _skill_version(root: Path, skill_id: str, consumed: bool) -> str:
+    """The skill's `metadata.version`, or "" when it has none and is not consumed."""
+    meta = skill_metadata(root / SKILLS_DIR / skill_id / "SKILL.md")
+    version = meta.get("version", "")
+    if version and not _SEMVER.fullmatch(version):
+        raise ValueError(f"its SKILL.md metadata version {version!r} is not "
+                         f"MAJOR.MINOR.PATCH (for example \"1.0.0\")")
+    if consumed and not version:
+        raise ValueError("it is consumed by PMOS, so its SKILL.md `metadata:` map needs "
+                         "a version (for example `version: \"1.0.0\"`)")
+    return version
+
+
 def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
                       listed: set[str] | None) -> list[str]:
     spans = _fields(entry)
@@ -380,6 +413,27 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
             return _regenerate_entry(out, skill_id, root, listed)
     else:
         out[1:1] = [f"      path: {expected_path}"]
+        return _regenerate_entry(out, skill_id, root, listed)
+
+    # `version` sits right after `path`, copied from the SKILL.md metadata.
+    version = _skill_version(root, skill_id, _consumed(entry, by_key))
+    after_path = by_key["path"][1]
+    want = [f'      version: "{version}"'] if version else []
+    if "version" in by_key:
+        begin, stop = by_key["version"]
+        if stop != begin + 1:
+            raise ValueError("its version is not a one-line value")
+        comment = _head(entry, begin)[1]
+        if want and comment:
+            want[0] += f"  {comment}"
+        if begin != after_path or entry[begin:stop] != want:
+            del out[begin:stop]
+            if begin < after_path:
+                after_path -= stop - begin
+            out[after_path:after_path] = want
+            return _regenerate_entry(out, skill_id, root, listed)
+    elif want:
+        out[after_path:after_path] = want
         return _regenerate_entry(out, skill_id, root, listed)
 
     excluded = set()
@@ -613,8 +667,9 @@ def _metadata_scalar(value: str) -> str:
 def skill_metadata(skill_md: Path) -> dict[str, str]:
     """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
 
-    Only the keys the indexes use are decoded; others must still be one-line `  key: value`
-    lines. No map gives {}. Raises ValueError, naming the line, for anything else.
+    Only the keys the indexes and the manifest's `version` use are decoded; others must
+    still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
+    line, for anything else.
     """
     lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
     if not lines or lines[0].rstrip() != "---":
@@ -643,7 +698,7 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
             raise ValueError(f"metadata key {key!r} appears twice")
         found[key] = value
     out = {}
-    for key in (*_REQUIRED_METADATA, "index_note"):
+    for key in (*_REQUIRED_METADATA, "index_note", "version"):
         if found.get(key):
             try:
                 out[key] = _metadata_scalar(found[key])

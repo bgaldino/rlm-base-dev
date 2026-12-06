@@ -769,7 +769,83 @@ def _cli_check(manifest: dict[str, Any]) -> int:
 
     audited = _audit_foundations(manifest)
     generated = _audit_generated(manifest)
-    return 0 if audited and generated and overall_ok else 1
+    fields = _audit_fields(manifest)
+    return 0 if audited and generated and fields and overall_ok else 1
+
+
+#: Who may read a skill entry. Only `public` belongs in this tracked manifest; `internal`
+#: and `artifacts` entries belong in a private overlay.
+VISIBILITIES = ("public", "internal", "artifacts")
+
+
+def _audit_fields(manifest: dict[str, Any]) -> bool:
+    """Check the hand-kept fields consumers read: each skill entry's `visibility`, `home`
+    and `ssot_domain`, and `foundations.condensations`.
+
+    `visibility` defaults to public and must be public here: this manifest is public, so
+    any other value is a leak. `home` names a repo section (default: the section the entry
+    sits in). An `ssot_domain` is claimed by one entry at most. Each condensation names
+    two existing files, and no condensed `path` is listed twice.
+    """
+    problems: list[str] = []
+    claims: dict[str, list[str]] = {}
+    for key in REPO_KEYS:
+        section = manifest.get(key)
+        if not isinstance(section, dict):
+            continue
+        for entry in section.get("skills") or []:
+            if not isinstance(entry, dict):
+                continue
+            where = f"{key} skill {entry.get('id')}"
+            visibility = entry.get("visibility", "public")
+            if visibility not in VISIBILITIES:
+                problems.append(f"{where}: visibility {visibility!r} is not one of "
+                                f"{', '.join(VISIBILITIES)}")
+            elif visibility != "public":
+                problems.append(f"{where}: visibility {visibility!r} in this public manifest; "
+                                f"{visibility} entries belong only in a private overlay")
+            if "home" in entry and entry["home"] not in REPO_KEYS:
+                problems.append(f"{where}: home {entry['home']!r} is not one of "
+                                f"{', '.join(REPO_KEYS)}")
+            if "ssot_domain" in entry:
+                domains = entry["ssot_domain"]
+                if not isinstance(domains, list) or not all(
+                        isinstance(d, str) and d.strip() for d in domains):
+                    problems.append(f"{where}: ssot_domain must be a list of non-empty strings")
+                else:
+                    for domain in sorted(set(domains)):
+                        claims.setdefault(domain, []).append(where)
+    for domain, owners in sorted(claims.items()):
+        if len(owners) > 1:
+            problems.append(f"ssot_domain {domain!r} is claimed by {' and '.join(owners)}; "
+                            f"one source of truth per domain")
+
+    foundations = manifest.get("foundations") or {}
+    resolved = foundations.get("_resolved") if isinstance(foundations, dict) else None
+    root = Path(resolved.path) if resolved is not None and resolved.path else None
+    items = foundations.get("condensations") if isinstance(foundations, dict) else None
+    if items is not None and not isinstance(items, list):
+        problems.append("foundations.condensations must be a list of {path, canonical}")
+        items = []
+    seen: set[str] = set()
+    for index, item in enumerate(items or []):
+        where = f"foundations.condensations[{index}]"
+        if (not isinstance(item, dict) or set(item) != {"path", "canonical"}
+                or not all(isinstance(item[k], str) and item[k] for k in item)):
+            problems.append(f"{where}: must be {{path: <file>, canonical: <file>}}")
+            continue
+        if item["path"] in seen:
+            problems.append(f"{where}: path {item['path']} is listed more than once")
+        seen.add(item["path"])
+        for k in ("path", "canonical"):
+            if root is not None and not (root / item[k]).is_file():
+                problems.append(f"{where}: {k} {item[k]} is not a file in this checkout")
+
+    for problem in problems:
+        print(f"  [ERROR] {problem}")
+    if not problems:
+        print("  [OK    ] skill visibility, home, ssot_domain and condensations are valid")
+    return not problems
 
 
 def _audit_generated(manifest: dict[str, Any]) -> bool:

@@ -26,9 +26,22 @@
 # When this file changes:
 #   - foundations.skills is partly generated: run
 #     `python scripts/ai/generate_skill_manifest.py` after adding a skill or a
-#     sub-file. It writes each entry's id, path and sub_skills, and adds an entry
-#     for a new skill folder; purpose and every other field stay hand-written.
-#     `skill_manifest.py --check` fails while the list is out of date.
+#     sub-file. It writes each entry's id, path, version and sub_skills, and adds
+#     an entry for a new skill folder; purpose and every other field stay
+#     hand-written. `skill_manifest.py --check` fails while the list is out of date.
+#   - version is copied from the SKILL.md `metadata:` map ("MAJOR.MINOR.PATCH").
+#     Every skill with a non-empty consumed_by_pmos must have one. Bump MINOR when
+#     its guidance changes in substance, MAJOR when it removes or renames
+#     something a consumer may rely on, PATCH for fixes (not machine-checked).
+#   - optional hand-kept skill fields, checked by `skill_manifest.py --check`:
+#       visibility: public | internal | artifacts (default public). Only public
+#         entries belong in this file; the others go in a private overlay.
+#       home: the repo section that holds the skill, `foundations` or `pmos`
+#         (default: the section the entry is in), as `held_by` names a repo.
+#       ssot_domain: [domain, ...] the skill is the single source of truth for;
+#         no two entries may claim the same domain.
+#   - foundations.condensations lists files that condense another file
+#     ({path, canonical}); both must exist and no path may repeat.
 #   - ensure both repos commit the same file (CI gate planned for Phase 6.3.5)
 #
 # References:
@@ -88,6 +101,7 @@ foundations:
 
     - id: revenue-cloud-data-model
       path: .cursor/skills/revenue-cloud-data-model/SKILL.md
+      version: "1.0.0"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
       consumed_by_pmos: [spec, technical-review, prd]
       sub_skills:
@@ -106,6 +120,7 @@ foundations:
 
     - id: usage-consumption
       path: .cursor/skills/usage-consumption/SKILL.md
+      version: "1.0.0"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
@@ -127,6 +142,7 @@ foundations:
 
     - id: rate-management
       path: .cursor/skills/rate-management/SKILL.md
+      version: "1.0.0"
       purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
       consumed_by_pmos: [sales-enablement]
       sub_skills:
@@ -137,6 +153,7 @@ foundations:
 
     - id: renewal-asset-creation
       path: .cursor/skills/renewal-asset-creation/SKILL.md
+      version: "1.0.0"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       tooling:
@@ -151,6 +168,7 @@ foundations:
 
     - id: rlm-business-apis
       path: .cursor/skills/rlm-business-apis/SKILL.md
+      version: "1.0.0"
       purpose: "155 RC business API endpoints across 9 domains (v68.0 / Release 264), per-domain Markdown under docs/api/"
       consumed_by_pmos: [spec, technical-review, prd]
       sub_skills:
@@ -175,6 +193,7 @@ foundations:
 
     - id: transaction-line-editor
       path: .cursor/skills/transaction-line-editor/SKILL.md
+      version: "1.0.0"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
       sub_skills:
@@ -263,6 +282,7 @@ foundations:
 
     - id: ramped-quotes
       path: .cursor/skills/ramped-quotes/SKILL.md
+      version: "1.0.0"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       provenance: live-verified on 264/v68.0 orgs 2026-07 through 2026-11-26 (field legality, build sequence, ramp flow contract)
@@ -281,6 +301,7 @@ foundations:
 
     - id: txn-data-harness
       path: .cursor/skills/txn-data-harness/SKILL.md
+      version: "1.0.0"
       purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data via scripts/txn_data_harness"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       tooling:
@@ -291,6 +312,7 @@ foundations:
 
     - id: revenue-cloud-docs
       path: .cursor/skills/revenue-cloud-docs/SKILL.md
+      version: "1.0.0"
       purpose: "Help portal mirror access patterns; grep/extract/diff"
       consumed_by_pmos: [sales-enablement, demo-script, presentation, documentation, release-notes]
       provenance: Playwright + shadow-DOM walker scrape
@@ -301,6 +323,7 @@ foundations:
 
     - id: release-enablement
       path: .cursor/skills/release-enablement/SKILL.md
+      version: "1.0.0"
       purpose: "Per-release enablement exercise authoring (technical hands-on)"
       consumed_by_pmos: [demo-script, sales-enablement]
       provenance: hand-authored from Help PDF + Solution Overview + qb-scenario-reference
@@ -323,6 +346,7 @@ foundations:
 
     - id: cci-orchestration
       path: .cursor/skills/cci-orchestration/SKILL.md
+      version: "1.0.0"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
       consumed_by_pmos: [feature-plan, spec]
       sub_skills:
@@ -337,6 +361,7 @@ foundations:
 
     - id: expression-sets
       path: .cursor/skills/expression-sets/SKILL.md
+      version: "1.0.0"
       purpose: "Expression Set (pricing procedure, etc.) programmatic CRUD + overlay authoring via Connect/Metadata API; dependency capture; activation lifecycle"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + disposable-clone validation + OAS-grounded schema
@@ -352,6 +377,7 @@ foundations:
 
     - id: pricing-procedures
       path: .cursor/skills/pricing-procedures/SKILL.md
+      version: "1.0.0"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery, and day-2 operations"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + core-source review of element parameters and validation
@@ -437,6 +463,7 @@ foundations:
 
     - id: decision-tables
       path: .cursor/skills/decision-tables/SKILL.md
+      version: "1.0.0"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + Salesforce documentation + org validation
@@ -778,6 +805,16 @@ foundations:
       consumed_by_pmos: []
       sub_skills:
         - .cursor/skills/headless-org-operations/operations.md
+
+  # Files that condense another: each path restates rules whose canonical source is
+  # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.
+  condensations:
+    - path: AGENTS.md
+      canonical: .cursor/skills/sfdmu-data-plans/SKILL.md
+    - path: .cursor/rules/sfdmu-export-json.mdc
+      canonical: .cursor/skills/sfdmu-data-plans/SKILL.md
+    - path: .cursor/rules/sfdmu-csv-data.mdc
+      canonical: .cursor/skills/sfdmu-data-plans/SKILL.md
 
   # CCI tasks that Foundations exposes for cross-repo workflows
   cci_tasks:

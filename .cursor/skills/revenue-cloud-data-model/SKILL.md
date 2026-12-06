@@ -10,6 +10,7 @@ metadata:
   area: knowledge
   title: "Revenue Cloud Data Model"
   router: "Understand RLM objects/relationships"
+  version: "1.0.0"
 ---
 
 # Revenue Cloud Data Model

@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """Offline checks for scripts/ai/generate_skill_manifest.py and the `--check` drift gate.
 
-The generator rewrites only what the skill tree can prove (ids, paths, sub_skills) and keeps
-everything a person wrote. Each group below pins one half of that contract, on a throwaway
-tree, so a regression shows up as either lost hand-written content or an undetected drift.
+The generator rewrites only what the skill tree can prove (ids, paths, versions, sub_skills)
+and keeps everything a person wrote. Each group below pins one half of that contract, on a
+throwaway tree, so a regression shows up as either lost hand-written content or an
+undetected drift.
 
 The second half covers the skill indexes the same script generates: the AGENTS.md skill list
 and the router tables in .cursor/skills/README.md, rendered from each SKILL.md's front-matter
@@ -81,11 +82,12 @@ def write(root, rel, text="x\n"):
     path.write_text(text, encoding="utf-8")
 
 
-def tree(root, entries):
+def tree(root, entries, alpha_version='  version: "1.2.3"\n'):
+    """A throwaway skill tree. alpha is consumed by PMOS, so its metadata carries a version."""
     write(root, ".claude/skill-manifest.yml", HEADER + "\n".join(entries) + FOOTER)
     meta = '\nmetadata:\n  area: "builds"\n  title: "{}"\n  router: "Do {}"\n'
-    write(root, ".cursor/skills/alpha/SKILL.md",
-          "---\nname: alpha\ndescription: Alpha." + meta.format("Alpha", "alpha") + "---\n")
+    write(root, ".cursor/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha."
+          + meta.format("Alpha", "alpha") + alpha_version + "---\n")
     for name in ("zeta.md", "alpha-notes.md", "deep/nested.md"):
         write(root, f".cursor/skills/alpha/{name}")
     write(root, ".cursor/skills/beta/SKILL.md",
@@ -413,6 +415,67 @@ def test_check_gate():
               ok is False and "beta" in out, out)
 
 
+def test_version():
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        write(root, ".cursor/skills/delta/SKILL.md", "---\nname: delta\ndescription: Delta.\n"
+              'metadata:\n  area: "builds"\n  title: "Delta"\n  router: "Do delta"\n'
+              '  version: "0.1.0"\n---\n')
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        out = gen.render(text, Path(root)).text
+        alpha = entry_of(out, "alpha")
+        check("a consumed skill's metadata version is written right after path",
+              alpha[1].startswith("      path:") and alpha[2] == '      version: "1.2.3"', alpha)
+        check("a skill without a version gets no version field",
+              not any("version:" in line for line in entry_of(out, "beta")), entry_of(out, "beta"))
+        check("a version is copied for a skill PMOS does not consume too",
+              entry_of(out, "delta")[2] == '      version: "0.1.0"', entry_of(out, "delta"))
+        skills = skill_manifest._load_manifest_minimal(out)["foundations"]["skills"]
+        check("the version reads back as a string without PyYAML",
+              skills[0]["version"] == "1.2.3", skills[0])
+        check("a second run changes nothing", gen.render(out, Path(root)).text == out)
+
+    with TemporaryDirectory() as root:
+        misplaced = ALPHA.replace("      consumed_by_pmos: [spec]\n", "      consumed_by_pmos: [spec]\n"
+                                  '      version: "0.9.0"  # first consumed release\n')
+        stale = BETA.replace("      provenance:", '      version: "2.0.0"\n      provenance:')
+        tree(root, [misplaced, stale])
+        out = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root)).text
+        alpha = entry_of(out, "alpha")
+        check("an existing version moves after path, takes the metadata value, keeps its comment",
+              alpha[2] == '      version: "1.2.3"  # first consumed release'
+              and sum("version:" in line for line in alpha) == 1, alpha)
+        check("a version is removed from an entry whose skill no longer has one",
+              not any("version:" in line for line in entry_of(out, "beta")), entry_of(out, "beta"))
+
+    cases = {
+        "a consumed skill with no version": ("", "needs a version"),
+        "a two-part version": ('  version: "1.0"\n', "MAJOR.MINOR.PATCH"),
+        "a version with a leading zero": ('  version: "1.02.0"\n', "MAJOR.MINOR.PATCH"),
+        "a version with a suffix": ('  version: "1.0.0-rc1"\n', "MAJOR.MINOR.PATCH"),
+    }
+    for label, (version, reason) in cases.items():
+        with TemporaryDirectory() as root:
+            tree(root, [ALPHA, BETA], alpha_version=version)
+            manifest_path = Path(root, ".claude/skill-manifest.yml")
+            text = manifest_path.read_text()
+            result = gen.render(text, Path(root))
+            check(f"{label}: reported, and the entry is left as written",
+                  entry_of(result.text, "alpha") == entry_of(text, "alpha")
+                  and any(p.startswith("alpha:") and reason in p for p in result.problems),
+                  result.problems)
+
+            class Resolved:
+                path = Path(root)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                ok = skill_manifest._audit_generated(
+                    {"_manifest_path": str(manifest_path), "foundations": {"_resolved": Resolved()}})
+            check(f"{label}: skill_manifest.py --check fails", ok is False and reason in buf.getvalue(),
+                  buf.getvalue())
+
+
 # --- The skill indexes ---------------------------------------------------------------
 
 INDEX_MANIFEST = """foundations:
@@ -663,6 +726,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=106)
+    harness = Harness("generate_skill_manifest", expected=121)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

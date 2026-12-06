@@ -8,6 +8,7 @@ metadata:
   area: transactions
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
+  version: "1.0.0"
 ---
 
 # Usage & Consumption — Building, Rating, and Verifying Metered Demos
