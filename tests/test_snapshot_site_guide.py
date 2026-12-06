@@ -985,6 +985,19 @@ def main():
         sa.run()
         check("a full run fetches the archive once and records the release in the manifest",
               rec.count(ARCHIVE) == 1 and load(tmp)["observed_release"] == "264")
+    with tempfile.TemporaryDirectory() as tmp:
+        node = ('{&quot;label&quot;: &quot;Previous Versions&quot;, &quot;name&quot;: &quot;' + G
+                + 'revenue-management-pdf-archive.html&quot;, &quot;children&quot;: [], &quot;link&quot;: {}}, ')
+        start_html = (FIX / "rlm-get-started.html").read_text(encoding="utf-8")
+        assert start_html.count('sidebar-content="[') == 1
+        start_toc = start_html.replace('sidebar-content="[', 'sidebar-content="[' + node)
+        rec2: list = []
+        st = snap(tmp, mode="all", probe_page=None, fetcher=make_fetcher(
+            {ARCHIVE: (200, ARCHIVE_HTML, ARCHIVE), START: (200, start_toc, START)}, rec2))
+        st.run()
+        check("a whole-guide run whose TOC lists the archive page captures it and does not fetch it twice",
+              rec2.count(ARCHIVE) == 1 and load(tmp)["observed_release"] == "264"
+              and (Path(tmp) / "articles" / "revenue-management-pdf-archive.md").exists())
 
     return harness.finish()
 

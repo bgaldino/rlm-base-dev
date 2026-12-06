@@ -1243,18 +1243,19 @@ class SiteGuideSnapshot:
     def _archive_slug(self) -> str:
         return self.guide_path.split("/")[3] + "-pdf-archive"
 
-    def _newest_archived(self) -> Optional[Tuple[str, Optional[str]]]:
+    def _newest_archived(self, page: Optional[Dict[str, Any]] = None) -> Optional[Tuple[str, Optional[str]]]:
         """The newest (release, API version) on the guide's PDF archive page; None if it has none.
 
         Fetched at most once per run. The page lists one row per release with a PDF, the
         current one included, so its newest row names the release the site serves now.
         None (fall back to the example URLs) only when the page does not exist (HTTP 404) or
         lists no PDF; any other fetch failure refuses, so a transient error cannot drop the
-        run to the weaker check.
+        run to the weaker check. ``page`` is the archive's response when the capture already
+        fetched it (a whole-guide TOC lists the archive page), so it is not fetched twice.
         """
         if not self._archive_checked:
             self._archive_checked = True
-            page = self._fetch_page(self._archive_slug())
+            page = page or self._fetch_page(self._archive_slug())
             url = self._page_url(self._archive_slug())
             if "error" in page and page["error"] != "HTTP 404":
                 raise SnapshotError(
@@ -1325,6 +1326,8 @@ class SiteGuideSnapshot:
                 fetched[res["id"]] = res
             if start + o["concurrency"] < len(queue):
                 self._sleep(o["batch_delay_ms"] / 1000.0)
+        if self._archive_slug() in fetched:
+            self._newest_archived(fetched[self._archive_slug()])  # settles from this response, no refetch
         # The start page's votes count too (a capture of other sections may show no version).
         # (Skipped when the start page was fetched here: its vote is already in `votes`.)
         self._verify_version(votes + (Counter() if self.start_slug in fetched else self._start_votes), manifest)
