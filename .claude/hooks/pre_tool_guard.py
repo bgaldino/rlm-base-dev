@@ -414,12 +414,12 @@ class Lexer:
                 if end < 0:
                     raise Unparsable("an unterminated quote")
                 text, literal, i = text + s[i + 1:end], True, end + 1
-            elif s[i] == "\\":
-                text, literal, i = text + s[i + 1:i + 2], True, i + 2
             else:
                 text, i = text + s[i], i + 1
-        if not text:
-            raise Unparsable("a heredoc without a delimiter")
+        # Only a plain delimiter (`EOF`, `'EOF'`, `"EOF"`) is read: backslashes (escapes and
+        # continuations) and expansions in it are decoded by rules the guard doesn't model.
+        if not text or any(c in text for c in "\\$`"):
+            raise Unparsable("a heredoc delimiter that isn't a plain word")
         return text, literal, i
 
     def heredoc(self, i: int, delimiter: str, tabs: bool, literal: bool) -> int:
@@ -430,6 +430,10 @@ class Lexer:
             newline = s.find("\n", i)
             end = len(s) if newline < 0 else newline
             line = s[i:end]
+            if not literal and line.endswith("\\"):
+                # bash joins continued lines of an unquoted body before it looks for the
+                # delimiter, so the body may end elsewhere than its physical lines say.
+                raise Unparsable("a continued line in an unquoted heredoc")
             if (line.lstrip("\t") if tabs else line) == delimiter:
                 body, i = s[start:i], min(end + 1, len(s))
                 break
@@ -712,7 +716,8 @@ def leading_cd(items: list, cwd: str) -> Tuple[int, Optional[str]]:
     if len(items) < k + 2 or not isinstance(items[k], Simple) or items[k + 1] != "&&":
         return -1, None
     words, physical = items[k].words, None
-    if items[k].broken or not words or words[0].text != "cd" or words[0].dynamic:
+    # Any computed word (`-L$(printf P)`) may be an option or target other than it reads.
+    if items[k].broken or not words or words[0].text != "cd" or any(w.dynamic for w in words):
         return -1, None
     j = 1
     while j < len(words) and re.fullmatch(r"-[LPe@]+", words[j].text):

@@ -574,6 +574,24 @@ class PushGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "allow")
 
+    def test_heredocs_and_cd_words_the_guard_cannot_decode_are_refused(self):
+        art = self.artifacts_clone()
+        for command in ('cat <<"E\\$OF"\nbody\nE$OF\ngit push origin main',
+                        "cat <<E\\\nOF\nbody\nEOF\ngit push origin main",
+                        "cat <<EOF\nE\\\nOF\ngit push origin main\nEOF",
+                        "cat <<EOF\nx\\\n$(git push origin main)\nEOF"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        # A computed word in the leading cd makes its directory unknown.
+        self.assertEqual(self.decision(f"cd -L$(printf P) {art} && git push origin main",
+                                       branch="feature"), "deny")
+        # The plain delimiters agents write still work, with continued lines in quoted bodies.
+        for command in ("cat <<'EOF'\nline \\\nEOF\ngit push origin feature",
+                        'cat <<"EOF"\nbody\nEOF\ngit push origin feature',
+                        "cat <<EOF > x.md\nbody\nEOF"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+
     def test_git_options_and_autocorrect_cannot_hide_the_subcommand(self):
         for command in ("git -c alias.p=push --shallow-file status p origin main",
                         "git -c alias.p=push --attr-source HEAD p origin main",
