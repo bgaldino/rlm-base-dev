@@ -574,6 +574,23 @@ class PushGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "allow")
 
+    def test_backtick_escapes_case_arms_and_brace_alternatives_are_read_as_bash_does(self):
+        for command in (
+                # bash removes one backslash layer in a backtick body before parsing it, so
+                # `g\\` + newline + `it` is a continued `git`.
+                "echo `g\\\\\nit push origin main`", 'echo "`g\\\\\nit push origin main`"',
+                # A `case` arm's `)` is not the end of the substitution.
+                'echo "$(case x in x) git push origin main;; esac)"',
+                "if true; then case x in x) git push origin main;; esac; fi",
+                # Each alternative counts: `git {pu,zz}sh main` is `git push zzsh main`.
+                "git {pu,zz}sh main", "git {p..p}ush origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        for command in ("echo `date`", 'echo "`git rev-parse HEAD`"', "case x in x) echo hi;; esac",
+                        "git log --grep case --oneline -1"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+
     def test_heredocs_and_cd_words_the_guard_cannot_decode_are_refused(self):
         art = self.artifacts_clone()
         for command in ('cat <<"E\\$OF"\nbody\nE$OF\ngit push origin main',

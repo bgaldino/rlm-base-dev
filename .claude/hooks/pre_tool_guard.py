@@ -212,6 +212,8 @@ OPERATORS = ("&>>", "<<<", "<<-", "&&", "||", "|&", ";;", "&>", ">>", ">&", ">|"
 # `{a,b}` and `{1..3}` (bash and zsh): a word that becomes several. Unquoted characters only.
 BRACE_EXPANSION = re.compile(r"\{[^{}]*(?:,|\.\.)[^{}]*\}")
 FD_PREFIX = re.compile(r"\d+|\{[A-Za-z_][A-Za-z0-9_]*\}")  # `2>`, `{fd}>`
+# Words after which the next word is still in command position, so `case` there is the keyword.
+KEYWORD_LEADS = {"if", "then", "elif", "else", "while", "until", "do", "{", "!", "time"}
 PARAMETER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]")
 
 
@@ -220,9 +222,10 @@ class Lexer:
     way bash does, for the syntax agents write: quotes, backslash escapes, line continuations,
     comments, redirections and heredocs. Command substitutions (`$(…)` and backticks, inside
     double quotes or not, and in the body of a heredoc whose delimiter is unquoted) are lexed
-    too, into `nested`. A quoted heredoc's body is data and is skipped. Syntax it does not model
-    (`case` patterns, `$'…'` escapes, `${…}` operators) is either kept as a dynamic word or
-    raises Unparsable, and a push that uses any of it fails the grammar."""
+    too, into `nested`; a backtick body after bash's own unescaping of it. A quoted heredoc's
+    body is data and is skipped. Syntax it does not model (`case` statements, brace expansion,
+    `$'…'` escapes, `${…}` operators) is either kept as a dynamic word or raises Unparsable, and
+    a push that uses any of it fails the grammar."""
 
     def __init__(self, text: str, nested: Optional[List[list]] = None) -> None:
         self.s = text
@@ -230,7 +233,7 @@ class Lexer:
 
     def lex(self, i: int = 0, stop: str = "") -> Tuple[list, int]:
         """(items, end): items are Simple commands and operator strings ("\n" for a newline),
-        read from `i` up to the end, or up to the `)` or backtick that closes a substitution."""
+        read from `i` up to the end, or up to the `)` that closes a `$(…)` when `stop` is `)`."""
         s, items, heredocs = self.s, [], []
         cmd, word, operand, depth = Simple(), None, False, 0
 
@@ -238,6 +241,11 @@ class Lexer:
             nonlocal word, operand
             if word is not None and BRACE_EXPANSION.search(word.bare):
                 raise Unparsable("brace expansion")
+            if (word is not None and word.text == word.bare == "case" and not operand
+                    and (not cmd.words or cmd.words[-1].text in KEYWORD_LEADS)):
+                # A `case` pattern's `)` would read as the end of a `$(…)` or a subshell, and
+                # the rest of the statement as something it isn't.
+                raise Unparsable("a `case` statement")
             if word is not None:
                 if operand:
                     operand = False  # a redirection's target, not a word of the command
@@ -262,15 +270,10 @@ class Lexer:
 
         while i < len(s):
             c = s[i]
-            if stop == "`" and c == "`":
-                end_command()
-                return items, i + 1
             if c == "\\":
                 if s.startswith("\n", i + 1):  # a line continuation is deleted
                     i += 2
                     continue
-                if stop == "`" and s.startswith("`", i + 1):
-                    raise Unparsable("a backtick substitution nested in another")
                 current().text += s[i + 1:i + 2] or "\\"
                 current().quoted = True
                 i += 2
@@ -294,8 +297,7 @@ class Lexer:
                 i = self.dollar(i, current(), quoted=False)
             elif c == "`":
                 current().dynamic = True
-                inner, i = self.lex(i + 1, "`")
-                self.nested.append(inner)
+                i = self.backtick(i + 1)
             elif c == "\n":
                 end_command()
                 items.append("\n")
@@ -358,8 +360,7 @@ class Lexer:
                 i = self.dollar(i, w, quoted=True)
             elif c == "`":
                 w.dynamic = True
-                inner, i = self.lex(i + 1, "`")
-                self.nested.append(inner)
+                i = self.backtick(i + 1, in_double=True)
             else:
                 w.text += c
                 i += 1
@@ -401,6 +402,33 @@ class Lexer:
             return name.end()
         w.text += "$"
         return i + 1
+
+    def backtick(self, i: int, in_double: bool = False) -> int:
+        """Read a backtick substitution from just after its opening backtick; returns the index
+        after the closing one. bash first removes the backslash before `\\`, a backtick and `$`
+        in the body, then parses what is left (so `g\\\\` + newline + `it` is `git`), so the
+        body is decoded the same way and lexed again; a nested backtick, written with a
+        backslash, is lexed in turn. Inside double quotes `\\"` is decoded by rules the guard
+        doesn't model."""
+        s, body, j = self.s, [], i
+        while j < len(s):
+            c = s[j]
+            if c == "`":
+                inner, _ = Lexer("".join(body), self.nested).lex()
+                self.nested.append(inner)
+                return j + 1
+            if c == "\\" and j + 1 < len(s):
+                if s[j + 1] in "\\`$":
+                    body.append(s[j + 1])
+                elif in_double and s[j + 1] == '"':
+                    raise Unparsable('an escaped `"` in a backtick substitution inside quotes')
+                else:
+                    body.append(s[j:j + 2])
+                j += 2
+                continue
+            body.append(c)
+            j += 1
+        raise Unparsable("an unterminated backtick substitution")
 
     def delimiter(self, i: int) -> Tuple[str, bool, int]:
         """A heredoc's delimiter word: (text, whether any of it was quoted, index after it)."""
@@ -451,10 +479,11 @@ class Lexer:
         while j < len(text):
             if text[j] == "\\":
                 j += 2
-            elif text.startswith("$(", j) or text[j] == "`":
-                sub = Lexer(text, self.nested)
-                inner, j = sub.lex(j + 2, ")") if text[j] == "$" else sub.lex(j + 1, "`")
+            elif text.startswith("$(", j):
+                inner, j = Lexer(text, self.nested).lex(j + 2, ")")
                 self.nested.append(inner)
+            elif text[j] == "`":
+                j = Lexer(text, self.nested).backtick(j + 1)
             else:
                 j += 1
 
@@ -512,17 +541,57 @@ ACCEPTED = ("the push guard accepts a push only as `git [-C <dir>] [-c <key>=<va
             "values (letters, digits and `._/:@+-`) and options spelled in full")
 
 
+BRACE_GROUP = re.compile(r"\{([^{}]*)\}")
+
+
+def brace_variants(text: str, limit: int = 256) -> Optional[List[str]]:
+    """Every way the shell may expand `text`'s brace groups (`git {pu,zz}sh` is `git push
+    zzsh`), innermost first; None when there would be more than `limit` or a sequence the
+    guard doesn't read. Quoting is ignored, so this may list more than the shell runs."""
+    done, todo = [], [text]
+    while todo:
+        t = todo.pop()
+        group = next((m for m in BRACE_GROUP.finditer(t)
+                      if "," in m.group(1) or ".." in m.group(1)), None)
+        if group is None:
+            done.append(t)
+            continue
+        body = group.group(1)
+        if "," in body:
+            alternatives = body.split(",")
+        else:
+            seq = re.fullmatch(r"(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.-?\d+)?", body)
+            if not seq:
+                return None
+            a, b = seq.group(1), seq.group(2)
+            if a.isalpha() and b.isalpha():
+                lo, hi = sorted((ord(a), ord(b)))
+                alternatives = [chr(c) for c in range(lo, hi + 1)]
+            else:  # digits are not letters, so one stands for all
+                alternatives = [a]
+        todo += [t[:group.start()] + alt + t[group.end():] for alt in alternatives]
+        if len(done) + len(todo) > limit:
+            return None
+    return done
+
+
 def spells_push(text: str) -> bool:
-    """Whether `text` spells a push however its letters are split up (`pu''sh`, `{pu,}sh`):
-    the check for a command the lexer can't read."""
+    """Whether `text` spells a push however its letters are split up (`pu''sh`, `{pu,}sh`,
+    `{pu,zz}sh`): the check for a command the lexer can't read."""
     def ansi_c(m: "re.Match[str]") -> str:
         try:
             return codecs.decode(m.group(1).encode("latin-1", "backslashreplace"), "unicode_escape")
         except (UnicodeDecodeError, ValueError):
             return m.group(1)
     text = re.sub(r"\$'((?:[^'\\]|\\.)*)'", ansi_c, text)  # `$'\x70ush'` is `push`
-    letters = re.sub(r"[^a-z]", "", text.lower())
-    return any(name.replace("-", "") in letters for name in PUSHERS)
+    variants = brace_variants(text)
+    if variants is None:  # too many expansions to check one by one: assume the worst
+        return True
+    for variant in [text, *variants]:
+        letters = re.sub(r"[^a-z]", "", variant.lower())
+        if any(name.replace("-", "") in letters for name in PUSHERS):
+            return True
+    return False
 
 
 def gitlike(word: Word) -> bool:
