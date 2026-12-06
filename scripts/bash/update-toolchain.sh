@@ -222,8 +222,9 @@ else
   sf update || fail_later "sf update failed"
 fi
 # Name every other `sf` on PATH: no update above reaches it, so it drifts in
-# version, and it runs instead whenever PATH puts it first (validate_setup WARNs
-# about the same). Listed once each by file, not by spelling, so a directory
+# version, and it runs instead whenever PATH puts it first. One standalone or
+# Homebrew copy for shells outside the repo is a supported setup (validate_setup
+# passes it while its version matches), but it still needs its own update. Listed once each by file, not by spelling, so a directory
 # PATH repeats, or reaches through a symlink, still counts once.
 OTHER_SF=""   # one path per line
 RUN_SF="$(command -v sf 2>/dev/null || true)"
@@ -243,7 +244,7 @@ $(type -ap sf 2>/dev/null || true)
 FOUND
 if [ -n "$OTHER_SF" ]; then
   OTHER_SHOWN="$(printf '%s' "$OTHER_SF" | tr '\n' ' ')"
-  warn "sf CLI: other copies on PATH were not updated: ${OTHER_SHOWN% } — keep one (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
+  warn "sf CLI: other copies on PATH were not updated: ${OTHER_SHOWN% } — update each with its own tool, or remove it (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
 fi
 
 # ── 5. CCI (pipx) ───────────────────────────────────────────────────────────

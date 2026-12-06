@@ -1065,17 +1065,28 @@ managed-workstation tool can put a second one on PATH. `sf` runs the first one. 
 (`npm install -g @salesforce/cli` for an npm install, `brew upgrade` for Homebrew, `sf update` for
 the standalone installer) reaches only the install it targets, so the two can drift apart in
 version. Plugins are shared between them (see below). A standalone install also bundles its own
-Node, so `sf --version` can report a Node that isn't the one `.nvmrc` pins.
-`cci task run validate_setup` names the `sf` that runs, with its path and install method, and
-WARNs when another one is later on PATH. `scripts/bash/update-toolchain.sh` updates only the one
-that runs and names the others it left alone. To see them yourself:
+Node, so `sf --version` can report a Node that isn't the one `.nvmrc` pins. To see them:
 
 ```bash
 which -a sf sfdx
 sf --version
 ```
 
-Keep one. To keep the npm install, uninstall the other with the tool that installed it
+One second install is supported: the npm `sf` under nvm's Node runs in the repo shell, where
+`.envrc` puts nvm's Node first, and one standalone or Homebrew `sf` runs in shells outside the
+repo, for example a managed workstation's own install that other tools expect. Check it from both
+places: outside the repo `which -a sf` lists the other install first, and in the repo the nvm one.
+`cci task run validate_setup` names the `sf` that runs, with its path and install method, and for
+this arrangement passes and names the other copy while both report the same version. It WARNs when
+the versions differ, when a second npm copy is on PATH, or when the repo shell runs a non-npm `sf`
+ahead of the npm one (usually `.envrc` isn't loaded: `direnv allow`).
+
+`scripts/bash/update-toolchain.sh` updates only the `sf` that runs (the npm one, in the repo
+shell) and names the others it left alone. Update the other from a shell outside the repo with its
+own tool: `sf update` for the standalone installer, `brew upgrade sf` for Homebrew. A
+managed-workstation install may also update itself.
+
+To keep one instead: to keep the npm install, uninstall the other with the tool that installed it
 (`brew uninstall sf`, or the standalone installer's uninstaller). To keep the other one, run
 `npm uninstall -g @salesforce/cli`. `sfdx` can resolve to a different install than `sf`, since
 some installs link only `sf`; after the removal it may disappear from PATH. Plugins (SFDMU and

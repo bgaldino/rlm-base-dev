@@ -383,8 +383,14 @@ class ValidateSetup(BaseTask):
         m = re.search(r"@salesforce/cli/(\d+\.\d+\.\d+)", out or "")
         return m.group(1) if m else "unknown version"
 
-    def _sf_location_note(self) -> Tuple[str, str]:
-        """(where the running sf is, a shadowing warning or "")."""
+    def _sf_location_note(self, running_version: str) -> Tuple[str, str]:
+        """(where the running sf is, plus any other copy on PATH; a warning or "").
+
+        One second install is supported: the repo shell runs nvm's npm `sf` (`.envrc` puts nvm's
+        Node first), and one standalone or Homebrew `sf` serves shells outside the repo, for
+        example a managed workstation's own install. That passes while both report the same
+        version. Anything else with more than one copy warns.
+        """
         installs = self._sf_installs()
         if not installs:
             return "", ""
@@ -392,14 +398,22 @@ class ValidateSetup(BaseTask):
         where = f" at {installs[0]}" + (f" ({method})" if method else "")
         if len(installs) < 2:
             return where, ""
-        others = "; ".join(
-            f"{p} ({self._sf_version_of(p)}" + (f", {self._sf_install_method(p)}" if self._sf_install_method(p) else "") + ")"
-            for p in installs[1:]
-        )
+        others = [(p, self._sf_version_of(p), self._sf_install_method(p)) for p in installs[1:]]
+        shown = "; ".join(f"{p} ({v}" + (f", {m}" if m else "") + ")" for p, v, m in others)
+        guide = "see dev-environment-setup.md, Troubleshooting → More than one `sf` install"
+        if method == "npm" and len(others) == 1 and others[0][2] in ("standalone installer", "Homebrew"):
+            if others[0][1] == running_version:
+                return f"{where}; also on PATH, for shells outside the repo: {shown}", ""
+            return where, (
+                f"the {others[0][2]} sf later on PATH, which shells outside the repo run, is a different "
+                f"version: {shown}. Update it with its own tool, from a shell outside the repo (`sf update` "
+                f"for a standalone install, `brew upgrade sf` for Homebrew); plugins are shared ({guide})."
+            )
         return where, (
-            f"another sf is later on PATH: {others}. `sf` runs the first; an update (`npm install -g`, "
-            "`brew upgrade` or `sf update`) reaches only the one it targets, while plugins are shared. Keep one "
-            "install (see dev-environment-setup.md, Troubleshooting → More than one `sf` install)."
+            f"another sf is later on PATH: {shown}. `sf` runs the first; an update (`npm install -g`, "
+            "`brew upgrade` or `sf update`) reaches only the one it targets, while plugins are shared. "
+            "The repo shell should run nvm's npm sf, with at most one standalone or Homebrew sf after it "
+            f"for shells outside the repo; if a non-npm sf runs here, `.envrc` may not be loaded ({guide})."
         )
 
     def _check_sf_cli(self) -> Dict[str, str]:
@@ -419,7 +433,7 @@ class ValidateSetup(BaseTask):
             if match:
                 major = int(match.group(1))
                 ver_str = f"{match.group(1)}.{match.group(2)}.{match.group(3)}"
-                where, shadowed = self._sf_location_note()
+                where, shadowed = self._sf_location_note(ver_str)
                 if major < MIN_SF_MAJOR:
                     return self._fail(label, f"{ver_str}{where} — requires v{MIN_SF_MAJOR}+")
                 if shadowed:
