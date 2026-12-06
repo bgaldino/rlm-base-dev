@@ -155,7 +155,7 @@ foundations:
       consumed_by_pmos: [spec, technical-review, prd]
       sub_skills:
         - .cursor/skills/rlm-business-apis/backdated-asset-lifecycle.md
-      provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshot (docs/salesforce/264/dev-guide/) — 143 grounded, 12 retained/external
+      provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshots (docs/salesforce/264/dev-guide/ and docs/salesforce/264/dev-guide-industries/) — 148 grounded (143 Revenue Management guide, 5 Context Service from the Industries Common guide), 7 retained/external
       caveats:
         - "Treat a live 264 org as ground truth over the dev-guide-derived references"
         - "The Postman collection JSON under postman/ is still the v66.0 baseline pending regeneration against a live 264 org; cite docs/api/ Markdown, not collection payloads"
