@@ -114,7 +114,8 @@ class ValidateSetupSf(unittest.TestCase):
         self.assertEqual(result["status"], WARN, result)
         self.assertIn("brew upgrade sf", result["detail"])
         self.assertIn("Homebrew one is older", result["detail"])
-        self.assertIn("bottle trails npm's latest", result["detail"], "a lagging bottle isn't fixable")
+        self.assertIn("bottle that trails npm's latest", result["detail"], "a lagging bottle isn't fixable")
+        self.assertIn("pinned formula", result["detail"])
 
     def test_the_other_copy_being_newer_says_to_update_the_npm_one(self):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.150.0")
@@ -151,6 +152,16 @@ class ValidateSetupSf(unittest.TestCase):
         self.assertIn("may not be loaded", result["detail"])
         self.assertIn("login shell that started in the repo", result["detail"],
                       "`.envrc` can be loaded and still lose to the system paths")
+
+    def test_a_homebrew_sf_ahead_of_the_npm_one_warns(self):
+        # The usual shape of a login shell that started in the repo: brew shellenv put Homebrew first.
+        first = self.fake_sf("homebrew/Cellar/sf/2.154.4/bin", "2.154.4")
+        second = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
+        self.on_path(first, second)
+        result = self.task._check_sf_cli()
+        self.assertEqual(result["status"], WARN, result)
+        self.assertIn("(Homebrew)", result["detail"])
+        self.assertIn("login shell that started in the repo", result["detail"])
 
     def test_an_unreadable_other_version_is_not_called_a_different_version(self):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")

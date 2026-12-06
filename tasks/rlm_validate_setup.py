@@ -435,8 +435,8 @@ class ValidateSetup(BaseTask):
                 fix = f"the {other_method} one is older: update it with {update_other}"
                 if other_method == "Homebrew":
                     fix += (
-                        " (if brew reports it current, its bottle trails npm's latest and this clears "
-                        "once the bottle catches up)"
+                        " (if that upgrades nothing, `brew info sf` shows why: a pinned formula, or a "
+                        "bottle that trails npm's latest, which clears once the bottle catches up)"
                     )
             return where, (
                 f"the {other_method} sf later on PATH is a different version: {shown}; {fix}. Plugins are "

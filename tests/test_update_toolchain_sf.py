@@ -150,7 +150,7 @@ class UpdateToolchainSf(unittest.TestCase):
         self.assertEqual(calls, ["npm install -g @salesforce/cli@latest"])
         warn = next(ln for ln in out.splitlines() if ln.startswith("WARN sf CLI: other copies"))
         self.assertIn(f"the Homebrew one ({hb_bin / 'sf'}) is upgraded by step 1's brew upgrade "
-                      "when that succeeds", warn)
+                      "when that succeeds (and sf isn't pinned)", warn)
 
     def test_a_homebrew_sf_first_is_left_to_brew_not_sf_update(self):
         prefix = self.npm_prefix("node24")
@@ -170,6 +170,17 @@ class UpdateToolchainSf(unittest.TestCase):
         out, calls = self.run_step(self.tmp / "tools", standalone)
         self.assertEqual(calls, ["sf update (aisuite)"])
         self.assertNotIn("Homebrew", out)
+
+    def test_brew_without_a_homebrew_sf_names_no_homebrew_copy(self):
+        # With brew present HB_SF is set; only `-ef` keeps a standalone copy from being called Homebrew.
+        executable(self.tmp / "tools" / "brew",
+                   f'[ "$1" = --prefix ] && echo "{self.tmp}/no-homebrew/opt/sf" && exit 0\nexit 1\n')
+        prefix = self.npm_prefix("node24")
+        standalone = self.standalone("aisuite")
+        out, _ = self.run_step(self.npm_tool(prefix), prefix / "bin", standalone)
+        warn = next(ln for ln in out.splitlines() if ln.startswith("WARN sf CLI: other copies"))
+        self.assertIn(str(standalone / "sf"), warn)
+        self.assertNotIn("Homebrew", warn)
 
     def test_a_failing_brew_still_updates_a_standalone(self):
         executable(self.tmp / "tools" / "brew", "exit 1\n")

@@ -13,7 +13,7 @@
 #   3. Node — latest patch of the major line pinned in .nvmrc (via nvm:
 #      Homebrew's, or nvm's own installer's), carrying npm globals forward
 #   4. sf CLI — the one that runs: npm install -g for an npm global, nothing
-#      for Homebrew's (step 1's brew upgrade covers it), else `sf update`. Other
+#      for Homebrew's (step 1's brew upgrade covers it unless pinned), else `sf update`. Other
 #      copies on PATH are named; this step updates none of them
 #   5. CCI — pipx (reinstall is required after any Python patch bump), then
 #      robot/requirements.txt re-injected (CCI's own pins downgrade selenium).
@@ -260,7 +260,7 @@ if [ -n "$OTHER_SF" ]; then
   HB_NOTE=""
   while IFS= read -r p; do
     if [ -n "$p" ] && [ -n "$HB_SF" ] && [ "$p" -ef "$HB_SF" ]; then
-      HB_NOTE="the Homebrew one ($p) is upgraded by step 1's brew upgrade when that succeeds, and its bottle can trail npm's latest by days; "
+      HB_NOTE="the Homebrew one ($p) is upgraded by step 1's brew upgrade when that succeeds (and sf isn't pinned), and its bottle can trail npm's latest by days; "
     fi
   done <<LISTED
 $OTHER_SF

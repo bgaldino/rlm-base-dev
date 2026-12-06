@@ -1062,7 +1062,7 @@ directly, so behind an explicit proxy use `npm ping` instead.
 ### More than one `sf` install
 This guide installs `sf` with npm, but a Homebrew package, the standalone installer or a
 managed-workstation tool can put a second one on PATH. `sf` runs the first one. An update
-(`npm install -g @salesforce/cli` for an npm install, `brew upgrade` for Homebrew, `sf update` for
+(`npm install -g @salesforce/cli` for an npm install, `brew upgrade sf` for Homebrew, `<its path> update` for
 the standalone installer) reaches only the install it targets, so the two can drift apart in
 version. Plugins are shared between them (see below). A standalone install also bundles its own
 Node, so `sf --version` can report a Node that isn't the one `.nvmrc` pins. To see them:
@@ -1089,9 +1089,9 @@ and Homebrew paths ahead of nvm's Node: open the terminal outside the repo and `
 
 `scripts/bash/update-toolchain.sh` updates only the `sf` that runs, which in a shell where nvm's
 Node comes first is the npm one, and names the others it left alone. A Homebrew copy, whether it
-runs or not, is upgraded by step 1's `brew upgrade --formula` (the sf step doesn't run `sf update`
-on it, which a Homebrew install refuses), though its bottle can trail npm's `latest` by days,
-which `validate_setup` reports as a version difference until it catches up. Update a standalone copy by
+runs or not, is upgraded by step 1's `brew upgrade --formula` unless the formula is pinned (the sf
+step doesn't run `sf update` on it, which a Homebrew install refuses), though its bottle can trail
+npm's `latest` by days, which `validate_setup` reports as a version difference until it catches up. Update a standalone copy by
 its full path (`/path/to/that/sf update`): a bare `sf update` reaches whichever `sf` runs first in
 that shell, which can be the npm one. A managed-workstation install may also update itself.
 
