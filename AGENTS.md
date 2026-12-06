@@ -325,7 +325,7 @@ Read it rather than guessing flags:
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
 | `scripts/doc_snapshot/*` | `revenue-cloud-docs` |
-| `scripts/ai/skill_manifest.py` | `pmos-integration` |
+| `scripts/ai/skill_manifest.py`, `generate_skill_manifest.py` | `pmos-integration` |
 | `scripts/ai/check_branch_scope.py` | `audit-review` → **Step −1** |
 | `scripts/ai/pr_review.py` | **Responding to Automated PR Reviews**, above |
 | `scripts/ai/pr_gate.py`, `generate_cci_reference.py`, `check_plan_readme_consistency.py`, `generate_plan_readme.py`; `scripts/validate_sfdmu_v5_datasets.py` | **Pre-merge checklists**, above |

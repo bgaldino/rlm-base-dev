@@ -767,7 +767,54 @@ def _cli_check(manifest: dict[str, Any]) -> int:
                     )
                     print(f"          skills on disk: {n} (measured, not hand-kept)")
 
-    return 0 if _audit_foundations(manifest) and overall_ok else 1
+    audited = _audit_foundations(manifest)
+    generated = _audit_generated(manifest)
+    return 0 if audited and generated and overall_ok else 1
+
+
+def _audit_generated(manifest: dict[str, Any]) -> bool:
+    """Fail when the skill list is not what generate_skill_manifest.py would write.
+
+    The path audit proves every declared path exists; it cannot see what is missing from
+    a list. Sixteen skills had sub-files their entry never named, and that passed the
+    audit for months. The generator derives ids, paths and sub_skills from the skill
+    tree, so comparing against its output catches an undeclared sub-file or skill the
+    moment it lands.
+    """
+    section = manifest.get("foundations", {})
+    resolved: RepoLocation | None = section.get("_resolved")
+    if resolved is None or resolved.path is None:
+        return True  # the clone check already reported it
+    root = Path(resolved.path)
+    generator_path = Path(__file__).resolve().with_name("generate_skill_manifest.py")
+    if not (root / ".cursor" / "skills").is_dir() or not generator_path.is_file():
+        print("  [INFO]  skill list not compared with the generator: no skill tree or "
+              "no generate_skill_manifest.py beside this script")
+        return True
+    spec = importlib.util.spec_from_file_location("generate_skill_manifest", generator_path)
+    generator = importlib.util.module_from_spec(spec)
+    # dataclasses resolves the module's string annotations through sys.modules.
+    sys.modules.setdefault(spec.name, generator)
+    spec.loader.exec_module(sys.modules[spec.name])
+    generator = sys.modules[spec.name]
+    text = Path(manifest["_manifest_path"]).read_text(encoding="utf-8")
+    try:
+        result = generator.render(text, root)
+    except SystemExit as exc:
+        print(f"  [ERROR] skill list cannot be generated: {exc}")
+        return False
+    for problem in result.problems:
+        print(f"  [ERROR] skill list: {problem}")
+    if result.text != text:
+        print(f"  [ERROR] skill list is out of date (changed: "
+              f"{', '.join(result.changed_ids) or 'none'}; added: "
+              f"{', '.join(result.added_ids) or 'none'}). "
+              f"Run: python scripts/ai/generate_skill_manifest.py")
+        return False
+    if result.problems:
+        return False
+    print("  [OK    ] skill list matches generate_skill_manifest.py")
+    return True
 
 
 #: Where a repo-relative path can start. Anything outside this is prose, not a path.

@@ -24,7 +24,11 @@
 #      --resolve <repo>/<kind>/<key>` exposes the same surface for diagnostics
 #
 # When this file changes:
-#   - regenerate via cci task run generate_skill_manifest (TBD — Phase 6.3)
+#   - foundations.skills is partly generated: run
+#     `python scripts/ai/generate_skill_manifest.py` after adding a skill or a
+#     sub-file. It writes each entry's id, path and sub_skills, and adds an entry
+#     for a new skill folder; purpose and every other field stay hand-written.
+#     `skill_manifest.py --check` fails while the list is out of date.
 #   - ensure both repos commit the same file (CI gate planned for Phase 6.3.5)
 #
 # References:
@@ -86,6 +90,17 @@ foundations:
       path: .cursor/skills/revenue-cloud-data-model/SKILL.md
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
       consumed_by_pmos: [spec, technical-review, prd]
+      sub_skills:
+        - .cursor/skills/revenue-cloud-data-model/cross-domain-relationships.md
+        - .cursor/skills/revenue-cloud-data-model/domains/approvals.md
+        - .cursor/skills/revenue-cloud-data-model/domains/billing.md
+        - .cursor/skills/revenue-cloud-data-model/domains/configurator.md
+        - .cursor/skills/revenue-cloud-data-model/domains/dro.md
+        - .cursor/skills/revenue-cloud-data-model/domains/pcm.md
+        - .cursor/skills/revenue-cloud-data-model/domains/pricing.md
+        - .cursor/skills/revenue-cloud-data-model/domains/rates.md
+        - .cursor/skills/revenue-cloud-data-model/domains/transactions.md
+        - .cursor/skills/revenue-cloud-data-model/domains/usage.md
       provenance: hand-curated + erd-data.json
       caveats: []  # 213-vs-263 discrepancy resolved (refresh in feat/262-erd-refresh-and-schema-diff-tooling — both report 263); v67.0 baseline aligned
 
@@ -138,6 +153,8 @@ foundations:
       path: .cursor/skills/rlm-business-apis/SKILL.md
       purpose: "155 RC business API endpoints across 9 domains (v68.0 / Release 264), per-domain Markdown under docs/api/"
       consumed_by_pmos: [spec, technical-review, prd]
+      sub_skills:
+        - .cursor/skills/rlm-business-apis/backdated-asset-lifecycle.md
       provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshot (docs/salesforce/264/dev-guide/) — 143 grounded, 12 retained/external
       caveats:
         - "Treat a live 264 org as ground truth over the dev-guide-derived references"
@@ -186,6 +203,9 @@ foundations:
       sub_skills:
         - .cursor/skills/asset-lifecycle-changes/change-policy-mapping.md
         - .cursor/skills/asset-lifecycle-changes/verification.md
+        - .cursor/skills/asset-lifecycle-changes/amendments-and-attributes.md
+        - .cursor/skills/asset-lifecycle-changes/cancel-swap-and-linking.md
+        - .cursor/skills/asset-lifecycle-changes/prices-renewals-credits.md
 
     - id: billing-setup
       path: .cursor/skills/billing-setup/SKILL.md
@@ -197,6 +217,7 @@ foundations:
         - .cursor/skills/billing-setup/measured-264.md
         - .cursor/skills/billing-setup/order-to-billing-flow-entry-conditions.md
         - .cursor/skills/billing-setup/payment-terms.md
+        - .cursor/skills/billing-setup/milestone-billing.md
 
     - id: implementation-planning
       path: .cursor/skills/implementation-planning/SKILL.md
@@ -211,6 +232,7 @@ foundations:
         - .cursor/skills/implementation-planning/prediction-checks.md
         - .cursor/skills/implementation-planning/build-order.md
         - .cursor/skills/implementation-planning/acceptance-chain.md
+        - .cursor/skills/implementation-planning/golden-tests.md
 
     - id: billing-operations
       path: .cursor/skills/billing-operations/SKILL.md
@@ -303,6 +325,10 @@ foundations:
       path: .cursor/skills/cci-orchestration/SKILL.md
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
       consumed_by_pmos: [feature-plan, spec]
+      sub_skills:
+        - .cursor/skills/cci-orchestration/common-workflows.md
+        - .cursor/skills/cci-orchestration/custom-task-authoring.md
+        - .cursor/skills/cci-orchestration/org-cleanup.md
       provenance: hand-authored + auto-generated reference
       auto_generated_subfiles:
         - .cursor/skills/cci-orchestration/tasks-reference.md
@@ -316,6 +342,11 @@ foundations:
       provenance: hand-authored + disposable-clone validation + OAS-grounded schema
       sub_skills:
         - docs/references/expression-set-connect-api-reference.md
+        - .cursor/skills/expression-sets/authoring-and-overlays.md
+        - .cursor/skills/expression-sets/expression-set-types.md
+        - .cursor/skills/expression-sets/metadata-vs-connect.md
+        - .cursor/skills/expression-sets/multi-version-orgs.md
+        - .cursor/skills/expression-sets/toolkit-quick-start-and-examples.md
       caveats:
         - "Endpoints target 264 / v68.0; enums and behavior were live-verified on 262 / v67.0 and are NOT yet re-verified on 264 — re-verify against a 264 org"
 
@@ -460,6 +491,15 @@ foundations:
       path: .cursor/skills/constraint-models/SKILL.md
       purpose: "CML constraint models for the Product Configurator: .ffxblob as the shipped plain-text artifact, the four records a bundle member needs, Sequence in the PRC composite key, and why importing into an ACTIVE version does not redeploy"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/constraint-models/cml-examples.md
+        - .cursor/skills/constraint-models/computed-attribute-and-setup.md
+        - .cursor/skills/constraint-models/configurator-behavior.md
+        - .cursor/skills/constraint-models/import-and-deploy.md
+        - .cursor/skills/constraint-models/quantities-from-attributes.md
+        - .cursor/skills/constraint-models/ramp-groups.md
+        - .cursor/skills/constraint-models/size-and-limits.md
+        - .cursor/skills/constraint-models/tooling.md
       provenance: hand-authored from tasks/rlm_cml.py + live verification on a scratch org + 262 Help/dev-guide CML articles
       caveats:
         - "Endpoints target 264 / v68.0; behavior was live-verified on 262 / v67.0 and is NOT yet re-verified on 264"
@@ -497,6 +537,7 @@ foundations:
         - .cursor/skills/toolchain/workstation-audit.md
         - .cursor/skills/toolchain/managed-workstations.md
         - .cursor/skills/toolchain/verification-handoff.md
+        - .cursor/skills/toolchain/sandboxed-agents.md
       tooling:
         - scripts/bash/update-toolchain.sh
         - scripts/ai/gate_python.py
@@ -555,6 +596,12 @@ foundations:
       path: .cursor/skills/sfdmu-data-plans/SKILL.md
       purpose: "SFDMU v5 plan authoring + composite-key patterns"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/sfdmu-data-plans/csv-locations-and-remedies.md
+        - .cursor/skills/sfdmu-data-plans/object-plan-mapping.md
+        - .cursor/skills/sfdmu-data-plans/plan-dependency-graph.md
+        - .cursor/skills/sfdmu-data-plans/reload-and-status-objects.md
+        - .cursor/skills/sfdmu-data-plans/self-lookup-and-multipass.md
 
     - id: overlay-pack
       path: .cursor/skills/overlay-pack/SKILL.md
@@ -566,16 +613,31 @@ foundations:
       path: .cursor/skills/repo-integration/SKILL.md
       purpose: "Adding new features to Foundations"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/repo-integration/dependency-ordering.md
+        - .cursor/skills/repo-integration/new-feature-guide.md
+        - .cursor/skills/repo-integration/ux-assembly-retrieve.md
 
     - id: robot-testing
       path: .cursor/skills/robot-testing/SKILL.md
       purpose: "Robot Framework setup + E2E patterns"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/robot-testing/live-ui-checks.md
+        - .cursor/skills/robot-testing/patterns.md
+        - .cursor/skills/robot-testing/setup-ui-shadow-dom.md
 
     - id: troubleshooting
       path: .cursor/skills/troubleshooting/SKILL.md
       purpose: "Build/deploy debug patterns; live-org evidence capture; large-deal preprocess/reprice reference"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/troubleshooting/data-and-deploy-errors.md
+        - .cursor/skills/troubleshooting/feature-and-transaction-errors.md
+        - .cursor/skills/troubleshooting/large-deal-preprocess-reference.md
+        - .cursor/skills/troubleshooting/permissions-and-context-errors.md
+        - .cursor/skills/troubleshooting/pricing-and-rating-errors.md
+        - .cursor/skills/troubleshooting/usage-and-billing-errors.md
 
     - id: apex-security-hardening
       path: .cursor/skills/apex-security-hardening/SKILL.md
@@ -596,6 +658,9 @@ foundations:
       path: .cursor/skills/audit-review/SKILL.md
       purpose: "PR review-response + pre-merge audit playbook: audit lens, completeness sweeps by finding class, verify-before-trust"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/audit-review/external-review-briefing.md
+        - .cursor/skills/audit-review/merge-and-review-procedures.md
 
     - id: doc-consistency
       path: .cursor/skills/doc-consistency/SKILL.md
@@ -608,6 +673,8 @@ foundations:
       path: .cursor/skills/skill-authoring/SKILL.md
       purpose: "Skill lifecycle, registration, Cursor rule, and non-Cursor consumption guidance"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/skill-authoring/cursor-rules-and-consumption.md
       governs:
         - AGENTS.md
         - .cursor/skills/README.md
@@ -618,6 +685,8 @@ foundations:
       path: .cursor/skills/schema-validation/SKILL.md
       purpose: "Validate/refresh/certify erd-data.json against live orgs + Core UDD source; covers orphan-field cleanup, schema-diff tooling, dual-org cross-validation"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/schema-validation/release-data-plan-audit.md
       grounding_inputs:
         - foundations.grounding.erd_data
       tooling:
@@ -745,7 +814,7 @@ foundations:
       path: docs/salesforce/264/help/articles/
       manifest: docs/salesforce/264/help/manifest.json
       index: docs/salesforce/264/help/index.md
-      article_count: 1703  # = len(manifest.json articles) = files on disk, verified 2026-11-24; becomes generator-computed when generate_skill_manifest lands
+      article_count: 1703  # = len(manifest.json articles) = files on disk, verified 2026-11-24; hand-kept (the generator covers only foundations.skills)
       release: "264"
       season: "Winter '27"
       api_version: v68.0
