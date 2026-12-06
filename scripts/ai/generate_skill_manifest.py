@@ -402,7 +402,13 @@ def _new_entry(skill_id: str, root: Path, problems: list[str],
              f"      path: {SKILLS_DIR}/{skill_id}/SKILL.md",
              f"      purpose: {quoted}",
              "      consumed_by_pmos: []"]
-    return _regenerate_entry(entry, skill_id, root, listed)
+    try:
+        return _regenerate_entry(entry, skill_id, root, listed)
+    except ValueError as exc:
+        # Same as an existing entry: report it and leave the skill undeclared, rather than
+        # aborting the run for every other skill.
+        problems.append(f"{skill_id}: not added; {exc}")
+        return None
 
 
 def render(text: str, root: Path) -> Result:

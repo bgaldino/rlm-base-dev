@@ -321,6 +321,24 @@ def test_no_entry_without_a_usable_purpose():
                   and any("gamma" in p for p in result.problems)
                   and any("gamma" in p for p in again.problems), result.problems)
 
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        write(root, ".cursor/skills/gamma/SKILL.md",
+              "---\nname: gamma\ndescription: A new skill.\n---\n")
+        write(root, ".cursor/skills/gamma/quick start.md")
+        try:
+            result = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root))
+        except ValueError as exc:
+            check("a new skill with an unquotable file name is reported, not raised", False, exc)
+        else:
+            check("a new skill with an unquotable file name is reported, not raised, and the "
+                  "other entries are still regenerated",
+                  "id: gamma" not in result.text
+                  and any("gamma" in p and "would need quoting" in p for p in result.problems)
+                  and any(line.startswith("      path: .cursor/skills/beta/SKILL.md")
+                          for line in entry_of(result.text, "beta")),
+                  result.problems)
+
 
 def test_quoting():
     for value in ("plain", 'has "double"', r"C:\temp \d+", "it's"):
@@ -376,6 +394,6 @@ def test_check_gate():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=58)
+    harness = Harness("generate_skill_manifest", expected=59)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
