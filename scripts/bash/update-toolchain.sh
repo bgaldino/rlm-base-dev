@@ -330,17 +330,17 @@ fi
 # Historical `<71` pin is incompatible — see docs/guides/local-installation.md,
 # "Step 7 — Install CumulusCI" (Note on setuptools).
 # Force-inject to repair any stale legacy install.
-# CI (.github/workflows/prepare-rlm-org.yml) pins CCI 4.10.1 with the same
+# CI (.github/workflows/prepare-rlm-org.yml) pins CCI 4.11.0 with the same
 # uncapped setuptools>=75.4; the old `<77` cap was only needed for CCI 4.8.1.
 log "CCI: ensuring setuptools>=75.4"
 "${PIPX[@]}" inject --force cumulusci "setuptools>=75.4"
 
-# CCI 4.10.1 declares selenium<4 and SeleniumLibrary<6. `pipx upgrade` above
+# CCI 4.11.0 declares selenium<4 and SeleniumLibrary<6. `pipx upgrade` above
 # re-resolves CCI without its injected packages, so it moves them down (selenium
 # 3.141.0); a reinstall re-injects what was injected before. That pin is for CCI's
 # own Salesforce Robot library, which this repo doesn't use. The repo's suites
 # need selenium 4 (they build drivers with Service), and selenium 3 fails under
-# urllib3 2. CI's build already runs CCI 4.10.1 with robot/requirements.txt.
+# urllib3 2. CI's build already runs CCI 4.11.0 with robot/requirements.txt.
 # Re-apply those pins here: validate_setup floor-checks only selenium, so a
 # SeleniumLibrary left on 5.x would pass it silently.
 log "CCI: re-applying robot/requirements.txt"
@@ -460,7 +460,7 @@ elif [ -d "$GATE_VENV" ]; then
     fail_later "Gate interpreter: a process is running from $GATE_VENV — its pr_gate.py requirements weren't reinstalled; rerun once it has exited"
   else
     log "Gate interpreter: installing pr_gate.py requirements into $GATE_VENV"
-    # One stage at a time, CumulusCI first: its 4.10.1 metadata caps seleniumlibrary and
+    # One stage at a time, CumulusCI first: its 4.11.0 metadata caps seleniumlibrary and
     # selenium below what the Robot packages need, so one combined install cannot resolve
     # (the same order as prepare-rlm-org.yml and the Docker image; pip's closing conflict
     # warning is expected). On an existing venv stage 1 downgrades the Robot stack to satisfy

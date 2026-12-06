@@ -797,7 +797,7 @@ if os.path.exists(robot_requirements):
 else:
     check("robot/requirements.txt exists to compare pins against", False, "file missing")
 
-# Install stages. CumulusCI 4.10.1 declares seleniumlibrary<6 and selenium<4, which the Robot suites
+# Install stages. CumulusCI 4.11.0 declares seleniumlibrary<6 and selenium<4, which the Robot suites
 # contradict, so one `pip install` of both is unresolvable; prepare-rlm-org.yml and the Dockerfile
 # install CumulusCI first and the Robot stack after, and the gate's CI step must do the same.
 def _gate_reqs(*extra):

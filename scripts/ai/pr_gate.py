@@ -96,18 +96,18 @@ DEPS = {
 # What `--requirements` emits, so CI installs only what the selection needs. CumulusCI is
 # pinned to the version `prepare-rlm-org.yml` installs: two workflows resolving different
 # CumulusCI versions would let a flow-citation check pass here and fail there.
-PINS = {"cumulusci": "cumulusci==4.10.1", "robotframework": "robotframework>=7.5.1,<8",
+PINS = {"cumulusci": "cumulusci==4.11.0", "robotframework": "robotframework>=7.5.1,<8",
         "robotframework-seleniumlibrary": "robotframework-seleniumlibrary>=6.9.0,<7"}
 
 # Installed alongside a package. CumulusCI 4.8.1 needed setuptools for `fs` -> `pkg_resources`;
 # 4.10.1 dropped `fs`, so this is now only the same `setuptools>=75.4` floor that
 # `prepare-rlm-org.yml`, the Docker image and `update-toolchain.sh` install (snowfakery expects
-# a modern setuptools). It is uncapped: a fresh CumulusCI 4.10.1 venv imports and runs `cci`
+# a modern setuptools). It is uncapped: a fresh CumulusCI 4.11.0 venv imports and runs `cci`
 # with setuptools 84, which has no `pkg_resources`. Emitting it here keeps the installs in step.
 CO_REQUIRES = {"cumulusci": ["setuptools>=75.4"]}
 
 # Install stages: `--requirements --stage N` prints only stage N, and CI runs one `pip install`
-# per stage, in order. CumulusCI 4.10.1 declares `robotframework-seleniumlibrary<6` and
+# per stage, in order. CumulusCI 4.11.0 declares `robotframework-seleniumlibrary<6` and
 # `selenium<4`, while the Robot suites need seleniumlibrary>=6.9.0,<7 and selenium>=4.54
 # (robot/requirements.txt), so one `pip install` of both is ResolutionImpossible. Production
 # resolves it the same way this does: `prepare-rlm-org.yml` installs cumulusci, then
