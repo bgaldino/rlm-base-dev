@@ -575,9 +575,9 @@ def _metadata_scalar(value: str) -> str:
     """A one-line metadata value, by the rules analyze_agent_tooling.py's _discovery_scalar
     reads front matter with, so the two readers agree.
 
-    Double-quoted is JSON-compatible (`\\"` and `\\\\`, nothing after the closing quote);
-    single-quoted doubles its quotes; plain may not be anything YAML would read as another
-    type or as structure. Anything else raises ValueError.
+    Double-quoted is JSON-compatible (`\\"` and `\\\\`, nothing after the closing quote, no
+    escaped line break); single-quoted doubles its quotes; plain may not be anything YAML
+    would read as another type or as structure. Anything else raises ValueError.
     """
     if value.startswith('"'):
         try:
@@ -586,6 +586,9 @@ def _metadata_scalar(value: str) -> str:
             raise ValueError("use a JSON-compatible double-quoted string") from None
         if not isinstance(parsed, str):
             raise ValueError("expected a string")
+        if parsed and parsed.splitlines() != [parsed]:
+            # An escaped line break (`\\n`, `\\u2028`, ...) would split a table row.
+            raise ValueError("no line breaks: keep the value on one line")
         return parsed
     if value.startswith("'"):
         if not re.fullmatch(r"'(?:[^']|'')*'", value):

@@ -642,7 +642,8 @@ def test_metadata_values():
             index_skill(root, "v", ['area: "knowledge"', 'title: "T"', f"router: {raw}"])
             got = gen.skill_metadata(Path(root, ".cursor/skills/v/SKILL.md")).get("router")
             check(f"metadata value: {label}", got == want, got)
-        for raw in ("yes", "123", "'open", '"open', "[a, b]"):
+        for raw in ("yes", "123", "'open", '"open', "[a, b]",
+                    '"Do first\\nsecond"', '"a\\r\\nb"', '"a\\u2028b"'):
             index_skill(root, "v", ['area: "knowledge"', 'title: "T"', f"router: {raw}"])
             try:
                 gen.skill_metadata(Path(root, ".cursor/skills/v/SKILL.md"))
@@ -662,6 +663,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=102)
+    harness = Harness("generate_skill_manifest", expected=105)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
