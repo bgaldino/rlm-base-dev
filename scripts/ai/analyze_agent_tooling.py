@@ -304,7 +304,16 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
             in_generated = False
             summary["skills"].append(_fallback_scalar(stripped.split(":", 1)[1]))
         elif not stripped.startswith("- "):
-            in_generated = stripped.split("#", 1)[0].strip() == "auto_generated_subfiles:"
+            key, _, rest = stripped.partition(":")
+            in_generated = False
+            if key == "auto_generated_subfiles":
+                inline = rest.strip()
+                if inline.startswith("["):
+                    # A flow list (`[a.md, "b.md"]`) is valid YAML too; skipping it would let a
+                    # missing generated file pass every check without PyYAML.
+                    summary["auto_generated_subfiles"].extend(_fallback_flow_list(inline))
+                else:
+                    in_generated = not inline or inline.startswith("#")
             if stripped.startswith("path:"):
                 value = _fallback_scalar(stripped.split(":", 1)[1])
                 if value.startswith(".cursor/skills/"):
@@ -312,6 +321,38 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
         elif in_generated:
             summary["auto_generated_subfiles"].append(_fallback_scalar(stripped[2:]))
     return summary
+
+
+def _fallback_flow_list(raw: str) -> list[str]:
+    """The items of a one-line YAML flow list such as `["a.md", b.md]  # note`.
+
+    Commas and the closing bracket count only outside quotes; each item is read by
+    `_fallback_scalar`, so quoting and escapes agree with the block form.
+    """
+    items, current, quote, i = [], [], None, 1
+    while i < len(raw):
+        char = raw[i]
+        if quote:
+            current.append(char)
+            if char == "\\" and quote == '"' and i + 1 < len(raw):
+                current.append(raw[i + 1])
+                i += 1
+            elif char == quote:
+                quote = None
+        elif char in "\"'":
+            quote = char
+            current.append(char)
+        elif char in ",]":
+            item = "".join(current).strip()
+            if item:
+                items.append(_fallback_scalar(item))
+            current = []
+            if char == "]":
+                break
+        else:
+            current.append(char)
+        i += 1
+    return items
 
 
 def _fallback_scalar(raw: str) -> str:

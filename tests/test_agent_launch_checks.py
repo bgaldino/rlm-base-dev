@@ -271,6 +271,22 @@ class LaunchChecks(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("[PASS] generated reference markers", result.stdout)
 
+    def test_inline_generated_list_reads_the_same_in_both_parsers(self):
+        manifest = self.root / ".claude/skill-manifest.yml"
+        items = ", ".join(f'"{n}"' if i % 2 else n for i, n in enumerate(GENERATED))
+        self.write(".claude/skill-manifest.yml", "manifest_version: 2\nfoundations:\n  skills:\n"
+                   "    - id: cci-orchestration\n      path: .cursor/skills/cci-orchestration/SKILL.md\n"
+                   f"      auto_generated_subfiles: [{items}]  # generated\n  grounding:\npmos:\n")
+        self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text())["auto_generated_subfiles"],
+                         GENERATED)
+        if analyzer.load_yaml_optional(manifest)[0] is not None:
+            self.assertEqual(analyzer.summarize_manifest(self.root)["auto_generated_subfiles"],
+                             sorted(GENERATED))
+        self.assertEqual(self.cli().returncode, 0, self.cli().stdout)
+        # A declared file that is missing still fails without PyYAML.
+        (self.root / GENERATED[0]).unlink()
+        self.assertNotEqual(self.cli().returncode, 0)
+
     def test_quoted_values_without_site_packages(self):
         self.manifest_with(GENERATED, quote='"')
         self.assertEqual(self.cli().returncode, 0, self.cli().stdout)
