@@ -8,6 +8,10 @@ description: >-
   Use when designing or reviewing a catalog before it is built or loaded, or when a
   modeling choice explains a pricing, configurator or asset-lifecycle symptom. Use
   sfdmu-data-plans to load the model and revenue-cloud-data-model for raw schema.
+metadata:
+  area: configuration
+  title: "Product Catalog Modeling"
+  router: "Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories"
 ---
 
 # Product Catalog Modeling — From Offer to PCM Model

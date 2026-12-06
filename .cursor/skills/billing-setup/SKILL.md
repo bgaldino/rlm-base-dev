@@ -11,6 +11,10 @@ description: >-
   lines that need a billing frequency, or explaining why a line is refused for
   its billing fields. Billing schema: revenue-cloud-data-model. Invoice values
   on amendments and cancellations: asset-lifecycle-changes and rlm-business-apis.
+metadata:
+  area: transactions
+  title: "Billing Setup"
+  router: "Set up **billing**: billing frequency vs selling model, advance or arrears treatments, milestone billing for services, payment terms and the approval, what the repo's billing build ships"
 ---
 
 # Billing Setup — Frequency, Treatments, Milestones and Payment Terms

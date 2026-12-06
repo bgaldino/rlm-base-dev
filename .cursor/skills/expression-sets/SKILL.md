@@ -5,6 +5,10 @@ description: >-
   including step and variable overlays and activation lifecycle. Use for pricing,
   qualification, discovery, rating, or constraint procedures; use pricing-procedures
   for pricing element configuration and pricing-wiring for integration sequencing.
+metadata:
+  area: configuration
+  title: "Expression Sets"
+  router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
 ---
 
 # Expression Sets — Programmatic CRUD & Overlay Authoring

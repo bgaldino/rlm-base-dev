@@ -4,6 +4,10 @@ description: >-
   Verify PR review findings, sweep related defects, and complete review replies and
   thread resolution. Use when processing automated or human review comments or running a
   pre-merge audit of Revenue Cloud Foundations changes.
+metadata:
+  area: maintenance
+  title: "Audit Review"
+  router: "Process PR reviews / run the pre-merge audit (completeness sweeps)"
 ---
 
 # Audit Review — PR Review-Response & Completeness-Sweep Playbook

@@ -5,6 +5,10 @@ description: >-
   Transform mappers. Use for query hierarchies, joins, output JSON, empty results, or
   malformed arrays; use document-generation for .docx templates and DocumentTemplate
   lifecycle.
+metadata:
+  area: transactions
+  title: "ODT Authoring"
+  router: "Author, debug, and validate OmniDataTransform (ODT) mappers"
 ---
 
 # OmniDataTransform (ODT) Authoring

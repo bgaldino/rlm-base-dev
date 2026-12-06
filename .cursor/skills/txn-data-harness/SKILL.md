@@ -5,6 +5,10 @@ description: >-
   data with the Transaction Data Harness. Use for harness scenarios, run manifests,
   lifecycle checkpoints, smoke runs, separate usage-upload and rating stages, and
   crediting and paying Posted invoices (settlement stages).
+metadata:
+  area: transactions
+  title: "Transaction Data Harness"
+  router: "Generate, inspect, continue, or verify transaction demo data"
 ---
 
 # Transaction Data Harness — Sales Demo Data Workflows

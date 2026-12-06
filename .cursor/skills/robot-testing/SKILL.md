@@ -4,6 +4,10 @@ description: >-
   Write, modify, and debug Robot Framework org-setup automation and end-to-end tests for
   Salesforce. Use for browser locators, LWC or shadow-DOM interactions, JavaScript
   keywords, Python task wrappers, and required live-org behavioral verification.
+metadata:
+  area: builds
+  title: "Robot Testing"
+  router: "Write Robot Framework tests"
 ---
 
 # Robot Framework Testing

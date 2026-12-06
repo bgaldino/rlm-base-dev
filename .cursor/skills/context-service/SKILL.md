@@ -4,6 +4,10 @@ description: >-
   Inspect, author, deploy, and debug Revenue Cloud Context Definitions, mappings, tags,
   and runtime instances. Use when extending or upgrading definitions, validating context
   plans, managing activation, or hydrating, querying, and persisting context data.
+metadata:
+  area: configuration
+  title: "Context Service"
+  router: "Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans"
 ---
 
 # Context Service — Context Definitions, Mappings & Lifecycle

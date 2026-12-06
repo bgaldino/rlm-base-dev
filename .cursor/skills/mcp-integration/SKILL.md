@@ -9,6 +9,10 @@ description: >-
   an org has, how to stand them up or connect a client, why a gateway call returns 401,
   why the clone invocable needs a 264 org, why an MCP artifact is a Tooling API record
   instead of metadata, or when a server or tool is missing after a rebuild.
+metadata:
+  area: builds
+  title: "MCP Integration"
+  router: "Stand up / inspect / debug the MCP surface on an org (hosted + custom servers, ECA, proxy)"
 ---
 
 # MCP Integration

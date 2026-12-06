@@ -5,6 +5,10 @@ description: >-
   Foundations. Use when editing skill entry points or sub-files, authoring discovery
   metadata, maintaining skill indexes, or checking tool-agnostic consumption and Cursor
   rule parity.
+metadata:
+  area: maintenance
+  title: "Skill Authoring"
+  router: "Create, update, register, or test AI-agent skills"
 ---
 
 # Skill Authoring — Lifecycle and Registration
@@ -109,7 +113,7 @@ Read this skill before making skill-lifecycle changes, including:
 
 | Task | Use this skill? | Notes |
 |------|-----------------|-------|
-| Create a new `.cursor/skills/<name>/SKILL.md` | Yes | Also update skill indexes and manifest. |
+| Create a new `.cursor/skills/<name>/SKILL.md` | Yes | Give it `metadata` front matter, then run `python scripts/ai/generate_skill_manifest.py`, which writes the manifest entry and both skill indexes. |
 | Add a sub-file under an existing skill | Yes | Link it from the parent `SKILL.md`, which is the only place sub-files are registered. Do **not** add it to `AGENTS.md`. |
 | Add or change `.cursor/rules/*.mdc` | Yes | Confirm the rule mirrors a skill or repository-wide source. |
 | Add one universal safety guard | Usually no | Put universal rules directly in `AGENTS.md`; update a skill only if the detailed workflow changes. |
@@ -191,6 +195,34 @@ description: >-
 - Frontmatter enables metadata-based discovery in compatible tools. It does
   not replace the indexes and manifest below or configure native discovery
   paths for every agent.
+
+### Index metadata
+
+The `AGENTS.md` Skill Index and the router in `.cursor/skills/README.md` are
+generated from a `metadata` map in each top-level `SKILL.md`'s frontmatter, after
+`name` and `description`:
+
+```yaml
+metadata:
+  area: transactions
+  title: "Quote Negotiation Rounds"
+  router: "Model **negotiation or bid rounds** as quote versions: ..."
+  index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+```
+
+- **`area`**: the router section: `knowledge`, `configuration`, `transactions`,
+  `builds`, `enablement`, `maintenance` or `integrations`.
+- **`title`**: the skill's display name in the router.
+- **`router`**: the "I need to..." cell; markdown allowed. Name a sub-file as a
+  code span, not a link.
+- **`index_note`** (optional): a parenthetical after the skill's name in the
+  `AGENTS.md` list.
+- Quote `title`, `router` and `index_note` with double quotes, each on one line,
+  escaping only `"` and `\` (as `\"` and `\\`); `area` may be plain.
+
+`python scripts/ai/generate_skill_manifest.py` rewrites both indexes and the
+manifest; `--check`, and `skill_manifest.py --check` in the PR gate, fail when
+any of them is stale. The router sorts by `title`, the `AGENTS.md` list by id.
 
 ### Native discovery links
 
@@ -291,11 +323,9 @@ Sub-file rules:
 
 ### `.cursor/skills/README.md`
 
-Update the Skill Router when adding a top-level skill. Include:
-
-- A user-intent phrase in the `I need to...` column.
-- A short human-readable skill name.
-- The relative entry point, usually `<skill-folder>/SKILL.md`.
+The Skill Router is generated: for a new top-level skill, give it `metadata`
+(see [Index metadata](#index-metadata)) and run
+`python scripts/ai/generate_skill_manifest.py`; never add a row by hand.
 
 Also update the "How Skills Are Structured" section if the required skill
 structure changes, and update the Cursor rules table when adding or removing a
@@ -305,10 +335,10 @@ rule.
 
 Update `AGENTS.md` for:
 
-- A new top-level skill: add its **name** to its area in the **AI Agent Skill Index**
-  list. Names only; the "I need to..." intent lives in the router row in
-  `.cursor/skills/README.md`. `analyze_agent_tooling.py check` (skill index parity)
-  fails when either list is missing a skill.
+- Nothing for a new top-level skill: the **AI Agent Skill Index** list and the
+  router in `.cursor/skills/README.md` are generated from each skill's `metadata`
+  front matter (see [Index metadata](#index-metadata)). Do not edit between their
+  `BEGIN GENERATED`/`END GENERATED` markers.
 - A new *directory* of helper scripts, as one row in **Script Reference** naming
   the owning skill — never the individual commands.
 - New universal safety guards or project-wide conventions.
@@ -392,10 +422,11 @@ Do:
 1. Create `.cursor/skills/pricing-waterfall-authoring/SKILL.md`.
 2. Include Quick Rules, DO NOT, Entry Conditions, Examples, and Validation
    Checks.
-3. Add a Skill Router row in `.cursor/skills/README.md`.
-4. Add the skill's name to its area in the `AGENTS.md` AI Agent Skill Index.
-5. Add a manifest entry if PMOS or cross-repo consumers should discover it.
-6. Run validation checks and commit all touched files together.
+3. Add `metadata` front matter: `area`, `title`, `router` (see
+   [Index metadata](#index-metadata)).
+4. Run `python scripts/ai/generate_skill_manifest.py`. It adds the manifest entry
+   and the skill's rows in the `AGENTS.md` index and the router.
+5. Run validation checks and commit all touched files together.
 
 ### Example 2 — Add a focused sub-file
 
@@ -439,10 +470,10 @@ Also review:
   mark older pins `not re-verified`, fix Help ids; `<!-- staleness: allow -->` (one line) only
   for a deliberate older-release citation.
 - `git diff --stat` for unintended generated or runtime files.
-- `AGENTS.md` Skill Index list and Script Reference table, plus `wc -c AGENTS.md`
+- `AGENTS.md` Script Reference table (the Skill Index list is generated), plus `wc -c AGENTS.md`
   against the 25,000-byte repository ceiling; check a fresh client session for
   truncation after changing root instructions.
-- `.cursor/skills/README.md` Skill Router and File-Specific Rules tables.
+- `.cursor/skills/README.md` File-Specific Rules table (the Skill Router is generated).
 - The parent `SKILL.md`'s own sub-file list, for any sub-file you added.
 - `.github/copilot-instructions.md` quick-start and entry-point guidance.
 - `python scripts/ai/skill_manifest.py --check`: paths resolve and the skill list matches `generate_skill_manifest.py`.

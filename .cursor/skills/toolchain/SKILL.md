@@ -9,6 +9,11 @@ description: >-
   managed workstation's corporate CA or tool-managed shell blocks, or verifying a
   setup on several workstations. For a failing build step rather than the
   toolchain itself, use troubleshooting.
+metadata:
+  area: builds
+  title: "Toolchain"
+  router: "Set up, audit, update or verify the local dev toolchain (incl. managed workstations)"
+  index_note: "containerized: `docker/README.md`"
 ---
 
 # Toolchain — Set Up, Audit, Update and Verify a Workstation

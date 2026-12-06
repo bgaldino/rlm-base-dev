@@ -11,6 +11,10 @@ description: >-
   ledger that measures the plan's predictions against what the build finds. Use the domain skills
   (pricing-setup, pricing-procedures, constraint-models, sfdmu-data-plans, and so on) to build what
   the plan describes.
+metadata:
+  area: enablement
+  title: "Implementation Planning"
+  router: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger"
 ---
 
 # Implementation Planning — From a Commercial Source to a Revenue Cloud Build Plan

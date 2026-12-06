@@ -5,6 +5,10 @@ description: >-
   DocumentTemplate lifecycle operations. Use for token mapping, template activation,
   document generation, or output verification; use odt-authoring for deep
   OmniDataTransform mapper work.
+metadata:
+  area: transactions
+  title: "Document Generation"
+  router: "Create/modify `.docx` templates + DocumentTemplate lifecycle"
 ---
 
 # OmniStudio Document Generation

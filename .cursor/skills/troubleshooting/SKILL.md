@@ -5,6 +5,10 @@ description: >-
   toolchain failures. Use when a CCI flow step fails, SFDMU loads misbehave, permissions
   or activation block deployment, or usage and rating results are unexpected. To audit,
   update or verify the toolchain itself, use toolchain.
+metadata:
+  area: builds
+  title: "Troubleshooting"
+  router: "Debug a build/deploy failure"
 ---
 
 # Troubleshooting & Common Errors

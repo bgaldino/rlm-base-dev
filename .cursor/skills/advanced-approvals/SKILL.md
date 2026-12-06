@@ -10,6 +10,10 @@ description: >-
   a customer's sign-off matrix, debugging a submission, or testing approvals
   headlessly. Pricing-side level calculation: pricing-procedures and
   expression-sets.
+metadata:
+  area: transactions
+  title: "Advanced Approvals"
+  router: "Model, build, run or verify **Advanced Approvals**: sign-off matrices, cumulative levels, chains, submit/review/recall, the shipped quote approval"
 ---
 
 # Advanced Approvals — Modeling, Building and Verifying Approvals

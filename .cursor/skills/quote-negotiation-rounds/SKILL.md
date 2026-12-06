@@ -11,6 +11,10 @@ description: >-
   rounds per deal, when cloning quotes, or when planning how the winning round
   reaches an order. Line editing: transaction-line-editor. Approval design:
   advanced-approvals. Ramp segments: ramped-quotes.
+metadata:
+  area: transactions
+  title: "Quote Negotiation Rounds"
+  router: "Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order"
 ---
 
 # Quote Negotiation Rounds — Rounds as Quote Versions

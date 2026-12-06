@@ -4,6 +4,10 @@ description: >-
   Prepare Revenue Cloud clone orgs for Dreamforce hands-on workshops by capturing,
   replaying, and verifying seeded quotes and configuration changes. Use when making a
   clone workshop-ready before TrialForce or OrgFarm templating.
+metadata:
+  area: enablement
+  title: "DF Workshop Setup"
+  router: "Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating)"
 ---
 
 # DF Hands-On Workshop Setup — capture, replay & template org drift

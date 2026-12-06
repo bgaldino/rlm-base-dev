@@ -10,6 +10,10 @@ description: >-
   choosing between billing options with a customer, or reading back invoices, tax,
   payments, credits or journals from an org. Collections and dunning: collections. Billing frequency, policies, treatments,
   milestones and payment terms: billing-setup. Billing schema: revenue-cloud-data-model.
+metadata:
+  area: transactions
+  title: "Billing Operations"
+  router: "Run and verify **billing after setup**: schedules, invoice runs and previews, tax engines and treatments, payments, refunds, credit and debit memos, legal entities, accounting periods and the ledger"
 ---
 
 # Billing Operations — Invoicing, Tax, Payments, Credits and Accounting

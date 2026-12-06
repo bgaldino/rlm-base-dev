@@ -8,6 +8,10 @@ description: >-
   pipeline that produces distribution artifacts. Catalog target lives at
   docs/enablement/{version}/. Per-release source PDFs and feature indexes
   live at docs/salesforce/{version}/.
+metadata:
+  area: enablement
+  title: "Release Enablement"
+  router: "Author/update enablement exercises"
 ---
 
 # Release Enablement

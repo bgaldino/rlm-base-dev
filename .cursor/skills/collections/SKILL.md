@@ -10,6 +10,10 @@ description: >-
   workshop, giving a user collections access, reading back plans or promises, debugging a
   collections figure, or writing collections Apex or LWC. Billing runs, payments and credit
   memos: billing-operations. Collections and Recovery (FSC, Automotive) is a different product.
+metadata:
+  area: transactions
+  title: "Collections"
+  router: "Run **collections** on Billing: collection plans and items, promises to pay, dunning, late fees, disputes, write-offs, the specialist permission model and personas, the repo's collections tier and dashboard, reading collections data safely"
 ---
 
 # Collections — Plans, Promises, Dunning, Disputes and Write-offs

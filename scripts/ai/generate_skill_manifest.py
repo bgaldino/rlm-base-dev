@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-generate_skill_manifest.py — regenerate the derived fields of the Foundations skill list.
+generate_skill_manifest.py — regenerate the derived fields of the Foundations skill list,
+and the two skill indexes (AGENTS.md's list and the router in .cursor/skills/README.md).
 
 `.claude/skill-manifest.yml` lists every skill under `foundations.skills`. Part of each
 entry can be read off the skill tree, and part is judgement only a person can supply.
@@ -38,12 +39,36 @@ would read as a boolean, number or null (`true`, `123`) is quoted. A new skill w
 both quote kinds gets no entry at all, never a blank purpose, so the problem stays
 reported until the description or a hand-written entry fixes it.
 
-Usage:
-    python scripts/ai/generate_skill_manifest.py            # rewrite the manifest
-    python scripts/ai/generate_skill_manifest.py --check    # exit 1 if it would change
+The skill indexes are generated whole from each SKILL.md's front-matter `metadata:` map,
+written after the other keys, two-space keys, one-line values:
 
-`python scripts/ai/skill_manifest.py --check` runs the same comparison, so a skill added
-or a sub-file created without regenerating fails the PR gate.
+    metadata:
+      area: "transactions"
+      title: "Quote Negotiation Rounds"
+      router: "Model **negotiation or bid rounds** as quote versions: ..."
+      index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+
+`area` is a key of AREAS (below), `title` the router's Skill column and its sort key,
+`router` its "I need to..." cell, and the optional `index_note` follows the id in the
+AGENTS.md list. Values are read by the rules analyze_agent_tooling.py reads front matter
+with: double quotes are JSON-compatible (`\\"` and `\\\\`; nothing, not even a comment,
+after the closing quote), single quotes double their quotes, and a plain value YAML would
+read as anything but that string (`**bold**`, `a: b`, `yes`, `123`) is refused.
+Write a literal `|`; the router escapes it.
+Each index sits between a `<!-- BEGIN GENERATED: skill index ... -->` line and a
+`<!-- END GENERATED: skill index -->` line; everything outside them is kept byte for byte.
+Within an area the router sorts skills by title and AGENTS.md by id; areas with no
+skill are left out. A skill missing
+`area`, `title` or `router`, an unknown area, an undecodable value, or a marker that is
+missing or repeated is reported, and then nothing is written, so the indexes are never
+left half-regenerated.
+
+Usage:
+    python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and indexes
+    python scripts/ai/generate_skill_manifest.py --check    # exit 1, with a diff, if any would change
+
+`python scripts/ai/skill_manifest.py --check` runs the same comparison, so a skill added,
+a sub-file created or metadata edited without regenerating fails the PR gate.
 """
 
 from __future__ import annotations
@@ -237,6 +262,14 @@ def _listed_files(root: Path) -> set[str] | None:
     if not top or Path(top).resolve() != root.resolve():
         return None  # root is inside some other repository, not its own work tree
     return {rel for rel in out.split("\0") if rel and (root / rel).is_file()}
+
+
+def _skill_ids(root: Path, listed: set[str] | None) -> list[str]:
+    """The skill ids: each folder directly under the skill tree that has a SKILL.md."""
+    if listed is not None:
+        return sorted({rel.split("/")[2] for rel in listed
+                       if re.fullmatch(rf"{re.escape(SKILLS_DIR)}/[^/]+/SKILL\.md", rel)})
+    return sorted(p.parent.name for p in (root / SKILLS_DIR).glob("*/SKILL.md"))
 
 
 def _fields(entry: list[str]) -> list[tuple[str, int, int]]:
@@ -437,11 +470,7 @@ def render(text: str, root: Path) -> Result:
             preamble.append(line)
 
     listed = _listed_files(root)
-    if listed is not None:
-        on_disk = sorted({rel.split("/")[2] for rel in listed
-                          if re.fullmatch(rf"{re.escape(SKILLS_DIR)}/[^/]+/SKILL\.md", rel)})
-    else:
-        on_disk = sorted(p.parent.name for p in (root / SKILLS_DIR).glob("*/SKILL.md"))
+    on_disk = _skill_ids(root, listed)
     result = Result(text="")
     declared = []
     rendered: list[list[str]] = []
@@ -486,6 +515,247 @@ def render(text: str, root: Path) -> Result:
     return result
 
 
+# --- The skill indexes: AGENTS.md's list and the router's tables ---------------------------
+
+AGENTS_INDEX = "AGENTS.md"
+ROUTER = f"{SKILLS_DIR}/README.md"
+BEGIN = ("<!-- BEGIN GENERATED: skill index (scripts/ai/generate_skill_manifest.py; "
+         "edit each skill's SKILL.md metadata) -->")
+END = "<!-- END GENERATED: skill index -->"
+
+#: area key -> (router heading, router nav label, AGENTS.md label), in index order.
+AREAS = {
+    "knowledge": ("Knowledge and APIs", "Knowledge and APIs", "Knowledge and APIs"),
+    "configuration": ("Product configuration and pricing", "Configuration and pricing",
+                      "Configuration and pricing"),
+    "transactions": ("Transactions, usage and documents", "Transactions and usage",
+                     "Transactions, usage and documents"),
+    "builds": ("Environment builds and data", "Environment builds",
+               "Builds, data and environment"),
+    "enablement": ("Demos and enablement", "Enablement", "Demos and enablement"),
+    "maintenance": ("Repository maintenance", "Repository maintenance",
+                    "Repository maintenance"),
+    "integrations": ("Optional maintainer integrations", "Optional integrations",
+                     "Maintainer integrations"),
+}
+#: Lines the router prints under an area's heading, before its table.
+AREA_INTROS = {
+    "integrations": [
+        "Use these only when you have access to the corresponding private repository.",
+        "Public contributions follow [CONTRIBUTING.md](../../CONTRIBUTING.md); no private",
+        "tracker or sibling clone is required.",
+    ],
+}
+_REQUIRED_METADATA = ("area", "title", "router")
+_METADATA_KEY = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$")
+_YAML_TIMESTAMP = (r"[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt]|[ \t]+)"
+                   r"[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?"
+                   r"(?:[ \t]*(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?")
+_YAML_NON_STRINGS = {"null", "~", "true", "false", "yes", "no", "y", "n", "on", "off",
+                     ".nan", ".inf", "-.inf", "+.inf"}
+
+
+@dataclass
+class Skill:
+    id: str
+    area: str
+    title: str
+    router: str
+    index_note: str = ""
+
+
+@dataclass
+class IndexResult:
+    #: repo-relative path -> (current text, generated text); equal when nothing changes.
+    files: dict[str, tuple[str, str]] = field(default_factory=dict)
+    problems: list[str] = field(default_factory=list)
+
+
+def _metadata_scalar(value: str) -> str:
+    """A one-line metadata value, by the rules analyze_agent_tooling.py's _discovery_scalar
+    reads front matter with, except that a double-quoted value takes only two escapes.
+
+    Double-quoted is JSON with only the `\\"` and `\\\\` escapes, and nothing after the
+    closing quote; single-quoted doubles its quotes; plain may not be anything YAML
+    would read as another type or as structure. Anything else raises ValueError.
+    """
+    if value.startswith('"'):
+        if re.search(r'\\[^"\\]', value.replace("\\\\", "")):
+            # Only \" and \\ : other escapes (\n, \u2028, a lone \ud800) would decode to
+            # text that splits a table row or that UTF-8 can't hold.
+            raise ValueError('escape only `"` and `\\` (as \\" and \\\\)')
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            raise ValueError("use a JSON-compatible double-quoted string") from None
+        if not isinstance(parsed, str):
+            raise ValueError("expected a string")
+        if parsed and parsed.splitlines() != [parsed]:
+            # A raw separator such as U+2028 would still split a table row.
+            raise ValueError("no line breaks: keep the value on one line")
+        return parsed
+    if value.startswith("'"):
+        if not re.fullmatch(r"'(?:[^']|'')*'", value):
+            raise ValueError("malformed single-quoted string")
+        return value[1:-1].replace("''", "'")
+    value = re.split(r"\s+#", value, maxsplit=1)[0].strip()
+    if (not value or value[0] in "#,[]{}&*!|>%@`"
+            or re.match(r"[-?:](?:\s|$)", value)
+            or re.search(r":(?:\s|$)", value)
+            or re.fullmatch(_YAML_TIMESTAMP, value)
+            or value.lower() in _YAML_NON_STRINGS
+            or re.fullmatch(r"[-+]?(?:\d[\d.eE+_:/-]*|0[xX][0-9a-fA-F_]+|0[oO][0-7_]+"
+                            r"|0[bB][01_]+|\.\d+(?:[eE][-+]?\d+)?)", value)):
+        raise ValueError("quote it: as a plain value YAML would not read it as this string")
+    return value
+
+
+def skill_metadata(skill_md: Path) -> dict[str, str]:
+    """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
+
+    Only the keys the indexes use are decoded; others must still be one-line `  key: value`
+    lines. No map gives {}. Raises ValueError, naming the line, for anything else.
+    """
+    lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
+    if not lines or lines[0].rstrip() != "---":
+        raise ValueError("no YAML front matter")
+    close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), None)
+    if close is None:
+        raise ValueError("its front matter is not closed with `---`")
+    front = lines[1:close]
+    starts = [i for i, line in enumerate(front) if re.fullmatch(r"metadata:[ \t]*", line)]
+    if len(starts) > 1:
+        raise ValueError("more than one `metadata:` key")
+    if not starts:
+        return {}
+    found: dict[str, str] = {}
+    for line in front[starts[0] + 1:]:
+        if not line.strip():
+            continue
+        if not line[0].isspace():
+            break
+        match = _METADATA_KEY.match(line)
+        if not match:
+            raise ValueError(f"{line.strip()!r} under `metadata:` is not a one-line "
+                             f"`  key: value` (two-space indent)")
+        key, value = match.group(1), match.group(2) or ""
+        if key in found:
+            raise ValueError(f"metadata key {key!r} appears twice")
+        found[key] = value
+    out = {}
+    for key in (*_REQUIRED_METADATA, "index_note"):
+        if found.get(key):
+            try:
+                out[key] = _metadata_scalar(found[key])
+            except ValueError as exc:
+                raise ValueError(f"metadata {key}: {exc}") from None
+    return out
+
+
+def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill], list[str]]:
+    """Every skill with its index metadata, and a problem for each that lacks it."""
+    skills, problems = [], []
+    for skill_id in _skill_ids(root, listed):
+        rel = f"{SKILLS_DIR}/{skill_id}/SKILL.md"
+        try:
+            meta = skill_metadata(root / rel)
+        except ValueError as exc:
+            problems.append(f"{rel}: its metadata cannot be read ({exc})")
+            continue
+        missing = [key for key in _REQUIRED_METADATA if not meta.get(key)]
+        if missing:
+            problems.append(f"{rel}: add {', '.join(missing)} to its front-matter `metadata:` "
+                            f"map (two-space keys, one-line double-quoted values; area is "
+                            f"one of {', '.join(AREAS)})")
+            continue
+        if meta["area"] not in AREAS:
+            problems.append(f"{rel}: metadata area {meta['area']!r} is not one of "
+                            f"{', '.join(AREAS)}")
+            continue
+        skills.append(Skill(skill_id, meta["area"], meta["title"], meta["router"],
+                            meta.get("index_note", "")))
+    return skills, problems
+
+
+def _by_area(skills: list[Skill]) -> list[tuple[str, list[Skill]]]:
+    """(area, its skills sorted by title) for each area that has a skill, in AREAS order."""
+    return [(area, sorted((s for s in skills if s.area == area),
+                          key=lambda s: (s.title.casefold(), s.id)))
+            for area in AREAS if any(s.area == area for s in skills)]
+
+
+def _anchor(heading: str) -> str:
+    """GitHub's anchor for a heading: lower case, punctuation dropped, spaces to hyphens."""
+    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|")
+
+
+def render_router(skills: list[Skill]) -> list[str]:
+    """The router's nav line and one table per area."""
+    groups = _by_area(skills)
+    nav = [f"[{AREAS[area][1]}](#{_anchor(AREAS[area][0])})" for area, _ in groups]
+    lines = [item + " ·" for item in nav[:-1]] + nav[-1:]
+    for area, members in groups:
+        lines += ["", f"### {AREAS[area][0]}", ""]
+        if area in AREA_INTROS:
+            lines += [*AREA_INTROS[area], ""]
+        lines += ["| I need to... | Skill | Entry Point |", "|-------------|-------|-------------|"]
+        lines += [f"| {_cell(s.router)} | {_cell(s.title)} | [{s.id}/SKILL.md]({s.id}/SKILL.md) |"
+                  for s in members]
+    return lines
+
+
+def render_agents_index(skills: list[Skill]) -> list[str]:
+    """One AGENTS.md bullet per area, naming its skills in id order."""
+    return [f"- **{AREAS[area][2]}:** " + ", ".join(
+        f"`{s.id}`" + (f" ({s.index_note})" if s.index_note else "")
+        for s in sorted(members, key=lambda s: s.id))
+        for area, members in _by_area(skills)]
+
+
+def _replace_region(text: str, content: list[str]) -> str:
+    """text with the lines between its BEGIN and END markers replaced by content, framed by
+    one blank line on each side. Raises ValueError unless each marker appears once, in order.
+    """
+    lines = text.split("\n")
+    begins = [i for i, line in enumerate(lines) if line.rstrip("\r") == BEGIN]
+    ends = [i for i, line in enumerate(lines) if line.rstrip("\r") == END]
+    if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
+        raise ValueError(f"needs exactly one `{BEGIN}` line followed by one `{END}` line "
+                         f"(found {len(begins)} and {len(ends)})")
+    return "\n".join(lines[:begins[0] + 1] + ["", *content, ""] + lines[ends[0]:])
+
+
+def render_indexes(root: Path) -> IndexResult:
+    """Both indexes regenerated from the skills' metadata.
+
+    On any problem (missing or unreadable metadata, a missing or repeated marker) every
+    file's generated text is its current text, so nothing is written.
+    """
+    result = IndexResult()
+    skills, result.problems = index_skills(root, _listed_files(root))
+    for rel, content in ((AGENTS_INDEX, render_agents_index(skills)),
+                         (ROUTER, render_router(skills))):
+        try:
+            # newline="" keeps every byte outside the markers, line endings included.
+            with open(root / rel, encoding="utf-8", newline="") as handle:
+                current = handle.read()
+        except OSError as exc:
+            result.problems.append(f"{rel}: cannot be read ({exc})")
+            continue
+        try:
+            result.files[rel] = (current, _replace_region(current, content))
+        except ValueError as exc:
+            result.problems.append(f"{rel}: {exc}")
+            result.files[rel] = (current, current)
+    if result.problems:
+        result.files = {rel: (old, old) for rel, (old, _) in result.files.items()}
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument("--check", action="store_true",
@@ -497,26 +767,41 @@ def main(argv: list[str] | None = None) -> int:
     manifest = args.root / MANIFEST
     text = manifest.read_text(encoding="utf-8")
     result = render(text, args.root)
-    for problem in result.problems:
+    indexes = render_indexes(args.root)
+    for problem in result.problems + indexes.problems:
         print(f"[ERROR] {problem}")
+    problems = bool(result.problems or indexes.problems)
 
-    if result.text == text:
-        print(f"{MANIFEST}: skill list is current")
-        return 1 if result.problems else 0
-    if args.check:
-        print(f"{MANIFEST}: skill list is out of date "
-              f"(changed: {', '.join(result.changed_ids) or 'none'}; "
-              f"added: {', '.join(result.added_ids) or 'none'}).")
-        print("Run: python scripts/ai/generate_skill_manifest.py")
-        sys.stdout.writelines(difflib.unified_diff(
-            text.splitlines(keepends=True), result.text.splitlines(keepends=True),
-            MANIFEST, f"{MANIFEST} (generated)", n=1))
+    drift = [(rel, old, new) for rel, (old, new) in indexes.files.items() if old != new]
+    if result.text != text:
+        drift.insert(0, (MANIFEST, text, result.text))
+    if not drift:
+        if problems:
+            return 1
+        print(f"{MANIFEST}, {AGENTS_INDEX} and {ROUTER}: current")
+        return 0
+    if not args.check and indexes.problems:
+        print("Nothing written: fix the problems above first.")
         return 1
-    manifest.write_text(result.text, encoding="utf-8")
-    print(f"{MANIFEST}: updated (changed: {', '.join(result.changed_ids) or 'none'}; "
-          f"added: {', '.join(result.added_ids) or 'none'})")
-    return 1 if result.problems else 0
-
+    verb = "is out of date" if args.check else "updated"
+    for rel, old, new in drift:
+        if rel == MANIFEST:
+            print(f"{MANIFEST}: skill list {verb} (changed: "
+                  f"{', '.join(result.changed_ids) or 'none'}; "
+                  f"added: {', '.join(result.added_ids) or 'none'})")
+        else:
+            print(f"{rel}: skill index {verb}")
+    if args.check:
+        print("Run: python scripts/ai/generate_skill_manifest.py")
+        for rel, old, new in drift:
+            sys.stdout.writelines(difflib.unified_diff(
+                old.splitlines(keepends=True), new.splitlines(keepends=True),
+                rel, f"{rel} (generated)", n=1))
+        return 1
+    for rel, _, new in drift:
+        with open(args.root / rel, "w", encoding="utf-8", newline="") as handle:
+            handle.write(new)
+    return 1 if problems else 0
 
 if __name__ == "__main__":
     sys.exit(main())

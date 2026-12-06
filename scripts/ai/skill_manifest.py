@@ -779,7 +779,8 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
     a list. Sixteen skills had sub-files their entry never named, and that passed the
     audit for months. The generator derives ids, paths and sub_skills from the skill
     tree, so comparing against its output catches an undeclared sub-file or skill the
-    moment it lands.
+    moment it lands. It also generates the AGENTS.md skill list and the router from each
+    SKILL.md's metadata, so a skill missing from either, or stale in it, fails here too.
     """
     section = manifest.get("foundations", {})
     resolved: RepoLocation | None = section.get("_resolved")
@@ -805,16 +806,25 @@ def _audit_generated(manifest: dict[str, Any]) -> bool:
         return False
     for problem in result.problems:
         print(f"  [ERROR] skill list: {problem}")
+    ok = not result.problems
     if result.text != text:
         print(f"  [ERROR] skill list is out of date (changed: "
               f"{', '.join(result.changed_ids) or 'none'}; added: "
               f"{', '.join(result.added_ids) or 'none'}). "
               f"Run: python scripts/ai/generate_skill_manifest.py")
-        return False
-    if result.problems:
-        return False
-    print("  [OK    ] skill list matches generate_skill_manifest.py")
-    return True
+        ok = False
+    # The AGENTS.md list and the router are generated from each SKILL.md's metadata.
+    indexes = generator.render_indexes(root)
+    for problem in indexes.problems:
+        print(f"  [ERROR] skill index: {problem}")
+    stale = [rel for rel, (old, new) in indexes.files.items() if old != new]
+    for rel in stale:
+        print(f"  [ERROR] skill index in {rel} is out of date. "
+              f"Run: python scripts/ai/generate_skill_manifest.py")
+    ok = ok and not indexes.problems and not stale
+    if ok:
+        print("  [OK    ] skill list and skill indexes match generate_skill_manifest.py")
+    return ok
 
 
 #: Where a repo-relative path can start. Anything outside this is prose, not a path.

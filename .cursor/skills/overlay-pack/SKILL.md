@@ -13,6 +13,10 @@ description: >-
   or deciding why a pack step failed. Planning when a build repeats:
   implementation-planning. Data plans: sfdmu-data-plans. Aliases and flows:
   cci-orchestration.
+metadata:
+  area: builds
+  title: "Overlay Pack"
+  router: "Write or run an overlay pack (`pack.yml` manifest, loader, post-deploy component check) that loads a private build onto a base build"
 ---
 
 # Overlay Pack — Manifest Format and Loader Behaviour

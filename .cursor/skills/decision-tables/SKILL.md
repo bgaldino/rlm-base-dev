@@ -5,6 +5,10 @@ description: >-
   lookup data is stale, pricing differs from source data, adding table definitions or
   CSV uploads, comparing orgs, or wiring refresh after catalog, pricing, rate, or
   contract changes.
+metadata:
+  area: configuration
+  title: "Decision Tables"
+  router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
 ---
 
 # Decision Tables — Manage, Refresh and Verify

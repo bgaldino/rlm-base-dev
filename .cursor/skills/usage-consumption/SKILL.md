@@ -4,6 +4,10 @@ description: >-
   Build, rate, verify, and reset metered Revenue Cloud consumption demos. Use when
   creating usage-entitled assets, recording usage, configuring commitments,
   orchestrating drawdown and rating, or diagnosing zero or incorrect rated summaries.
+metadata:
+  area: transactions
+  title: "Usage & Consumption"
+  router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
 ---
 
 # Usage & Consumption — Building, Rating, and Verifying Metered Demos

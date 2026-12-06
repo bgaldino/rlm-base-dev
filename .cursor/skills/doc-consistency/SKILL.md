@@ -4,6 +4,10 @@ description: >-
   Check that repository documentation matches code and configuration changes before a PR
   is ready. Use when task names, flow steps, feature flags, SFDMU plans, generated
   references, or skill indexes change and related docs need updating.
+metadata:
+  area: maintenance
+  title: "Doc Consistency"
+  router: "Review docs before merge"
 ---
 
 # Documentation Consistency — Pre-Merge Doc Review
@@ -45,7 +49,7 @@ The core lookup: **when X changes, verify Y**.
 | Feature flag add/rename/default change | Generated `feature-flags.md`, `AGENTS.md` edition flags, affected `docs/guides/` guidance |
 | `robot/**` (new suite, renamed keyword) | `robot-testing/SKILL.md` task tables, `patterns.md`, `docs/guides/org-operations.md` troubleshooting |
 | `templates/` or UX assembly logic | `ux-assembly-retrieve.md`, `docs/features/dynamic-ux-assembly.md` |
-| New `.cursor/skills/` file | Parent `SKILL.md` sub-file list (the only registry), and `.cursor/skills/README.md` Skill Router for a new *top-level* skill |
+| New `.cursor/skills/` file | Parent `SKILL.md` sub-file list (the only registry); for a new *top-level* skill, its `metadata` frontmatter, then `python scripts/ai/generate_skill_manifest.py` (writes the manifest and both skill indexes) |
 | `orgs/*.json` (scratch org definitions) | `docs/guides/org-operations.md` Quick Start if it names specific configs |
 | `scripts/apex/*.apex` | `troubleshooting/SKILL.md` if it references the script |
 | `.forceignore` | No doc update, but verify retrieve/deploy intent is consistent |

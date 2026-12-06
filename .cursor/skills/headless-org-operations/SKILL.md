@@ -8,6 +8,10 @@ description: >-
   Administrator default app, and enable Einstein and Agentforce platform settings with the scriptable
   Coworker permissions. Use when CCI tasks and repo scripts are unavailable. Decision table refresh
   internals: decision-tables. Workshop clone preparation: df-workshop-setup.
+metadata:
+  area: builds
+  title: "Headless Org Operations"
+  router: "Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement)"
 ---
 
 # Headless Org Operations — Apex snippets for repo-built orgs without the repo
