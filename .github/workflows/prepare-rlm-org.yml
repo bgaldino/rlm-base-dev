@@ -114,7 +114,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install --upgrade pip "setuptools>=75.4"
-          .venv/bin/pip install "cumulusci==4.10.1"
+          .venv/bin/pip install "cumulusci==4.11.0"
           .venv/bin/pip install -r robot/requirements.txt
           echo "$(pwd)/.venv/bin" >> $GITHUB_PATH
           .venv/bin/cci version
@@ -143,7 +143,7 @@ jobs:
           printf '%s\n' "$SFDX_AUTH_URL" > "$auth_file"
           sf org login sfdx-url --sfdx-url-file "$auth_file" --set-default-dev-hub --alias devhub
 
-      # CumulusCI 4.10.1 reads the scratch-org token with `sf org auth
+      # CumulusCI 4.10.1 and later read the scratch-org token with `sf org auth
       # show-access-token` when `sf org display` redacts it, so no step needs
       # SF_TEMP_SHOW_SECRETS (see docs/guides/cci-sf-cli-token-workaround.md).
       - name: Create scratch org

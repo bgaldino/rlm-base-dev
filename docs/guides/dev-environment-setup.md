@@ -498,16 +498,16 @@ The script handles:
    requires modern setuptools. The historical `<71` pin (older docs)
    is **incompatible**; see the [local installation guide](local-installation.md#step-7--install-cumulusci), *Note on setuptools*. Note CI
    (`.github/workflows/prepare-rlm-org.yml`) installs the same
-   `setuptools>=75.4` with no upper bound, now that it pins CCI 4.10.1.
-   Then `pipx inject --force cumulusci -r robot/requirements.txt`: CCI 4.10.1
+   `setuptools>=75.4` with no upper bound, now that it pins CCI 4.11.0.
+   Then `pipx inject --force cumulusci -r robot/requirements.txt`: CCI 4.11.0
    declares `selenium<4` and `robotframework-seleniumlibrary<6`, so
    `pipx upgrade cumulusci` downgrades the Robot packages, and this puts the
    repo's pins back. `validate_setup` checks a version floor for selenium only,
    so it wouldn't catch an old SeleniumLibrary.
    CCI's pin covers only its own Salesforce Robot library, which this repo
    doesn't use; the repo's suites need selenium 4, and CI's build runs CCI
-   4.10.1 with these pins. So `pipx runpip cumulusci check` reporting
-   `cumulusci 4.10.1 has requirement selenium<4` and
+   4.11.0 with these pins. So `pipx runpip cumulusci check` reporting
+   `cumulusci 4.11.0 has requirement selenium<4` and
    `… robotframework-seleniumlibrary<6` is expected: leave it.
 7. `sf plugins update`
 8. Gate interpreter — if `<main checkout>/.venv` exists, rebuilds it with
@@ -862,7 +862,7 @@ Python's own error and a `pyenv install --force <version>` hint: with
 install is broken. Confirm with
 `brew info openssl@3` (shows `Installed (on request)`) and `cci version`.
 
-Why not rebuild on OpenSSL 4 — the toolchain can't move yet. CumulusCI 4.10.1
+Why not rebuild on OpenSSL 4 — the toolchain can't move yet. CumulusCI 4.11.0
 requires Python `<3.14`, and CPython 3.13 does not support OpenSSL 4 (support
 landed in 3.14.6+ and 3.15). Keep `openssl@3` installed until the Python line
 moves past 3.13 (see [Bumping a major line](#bumping-a-major-line)). The
@@ -1134,7 +1134,7 @@ If your pipx CumulusCI was built on Python 3.10, `pipx upgrade` can't install 4.
 `pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"` and the same
 Robot re-inject, or `scripts/bash/update-toolchain.sh`.
 
-CI (`.github/workflows/prepare-rlm-org.yml`) pins 4.10.1. The repo no longer
+CI (`.github/workflows/prepare-rlm-org.yml`) pins 4.11.0. The repo no longer
 exports the old `SF_TEMP_SHOW_SECRETS=true` shim for CumulusCI (a few scripts
 still set it on their own `sf` calls); if you added it to `~/.zshenv`
 or a LaunchAgent, remove it (see

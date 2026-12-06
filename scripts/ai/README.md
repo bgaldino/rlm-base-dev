@@ -658,7 +658,7 @@ A dependency is probed by really importing it, in a child process, not by `find_
 distinction is not academic: CumulusCI 4.8.1 imported `fs`, which imported `pkg_resources`,
 which a Python 3.12+ venv does not have until setuptools is installed — so `find_spec` called
 that install fine, and the breakage surfaced later as unrelated-looking suite failures.
-(CumulusCI 4.10.1, now pinned, no longer depends on `fs`.) The
+(CumulusCI 4.10.1 dropped `fs`; the pinned 4.11.0 does not use it either.) The
 `cumulusci` entry therefore probes `cumulusci.core.tasks`, the depth a task actually needs,
 and `--requirements` emits `setuptools>=75.4` ahead of the CumulusCI pin whenever a
 selected check needs it — the same pin `prepare-rlm-org.yml` installs. Emitting it is the
