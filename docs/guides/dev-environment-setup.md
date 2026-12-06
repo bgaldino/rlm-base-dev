@@ -37,7 +37,7 @@ ends up with the same layered structure — not the same exact patch versions.
 | **Homebrew** | macOS pkg installer (one-time) | Package manager for everything below | latest |
 | **direnv** | `brew install direnv` | Per-project env activation on `cd` | latest |
 | **nvm** | `brew install nvm` | Node version manager | latest |
-| **Node.js** | `nvm install 24` | JavaScript runtime for `sf` CLI | major line pinned in `.nvmrc` (`24`) |
+| **Node.js** | `nvm install 26` | JavaScript runtime for `sf` CLI | major line pinned in `.nvmrc` (`26`) |
 | **pyenv** | `brew install pyenv` | Python version manager | latest |
 | **OpenSSL 3** | `brew install openssl@3` | TLS library the pyenv Python 3.13 builds link against | `openssl@3`; keep installed — see [OpenSSL 4 migration](#cci-breaks-after-brew-upgrade-homebrew-openssl-4-migration) |
 | **Python** | `pyenv install $(pyenv latest -k 3.13)` | Runtime for CumulusCI + scripts | major.minor line (`3.13`) |
@@ -52,7 +52,7 @@ ends up with the same layered structure — not the same exact patch versions.
 
 **Pin philosophy:**
 - **Major line, not minor.** Patch versions move forward automatically. Bumping
-  a major line (Python 3.13 → 3.14, Node 24 → 26) is a deliberate, tested
+  a major line (Python 3.13 → 3.14, Node 26 → 27) is a deliberate, tested
   change: Python's line is `PY_LINE` in `scripts/bash/update-toolchain.sh`, and
   Node's is `.nvmrc`, which the Dockerfile's `NODE_MAJOR`, CI's setup-node and
   `package.json`'s `engines` must match (`tests/test_node_line.py` checks it).
@@ -423,7 +423,7 @@ tracked, so git overwrites local edits to it, and `direnv allow` is needed again
 python --version
 # → 3.13.x (set by PYENV_VERSION environment variable)
 pyenv version
-# → v24.x (the line pinned in .nvmrc)
+# → v26.x (the line pinned in .nvmrc)
 node --version
 # → CumulusCI 4.x
 cci --version
@@ -469,7 +469,7 @@ The script handles:
    another line or several versions is left alone. Virtualenvs built on the old
    patch aren't affected either way: they record its path, and break only if that
    patch is uninstalled
-3. `nvm install <line> --latest-npm` with `<line>` read from `.nvmrc` (`24`;
+3. `nvm install <line> --latest-npm` with `<line>` read from `.nvmrc` (`26`;
    the script stops if `.nvmrc` doesn't hold a bare major), then
    `nvm alias default <line>`, so new shells outside the repo get it too.
    Then, only if the version changed,
@@ -564,7 +564,7 @@ python3 scripts/ai/gate_python.py
 
 ### Bumping a major line
 
-When Python 3.14 stabilizes for CCI, or Node 26 becomes LTS:
+When Python 3.14 stabilizes for CCI, or the next Node major becomes LTS:
 
 1. Python: edit `PY_LINE` at the top of `scripts/bash/update-toolchain.sh`.
    Node: edit `.nvmrc`, and in the same change the Dockerfile's `NODE_MAJOR`,
@@ -600,7 +600,7 @@ When Python 3.14 stabilizes for CCI, or Node 26 becomes LTS:
 For a clean macOS workstation, in order:
 
 1. **System bootstrap** — follow the [local installation guide](local-installation.md#macos-environment-setup-homebrew--pyenv--nvm), *macOS Environment Setup*,
-   Steps 1–11. That installs Homebrew, git, gh, GCM, nvm + Node 24 (the line pinned in `.nvmrc`),
+   Steps 1–11. That installs Homebrew, git, gh, GCM, nvm + Node 26 (the line pinned in `.nvmrc`),
    pyenv + Python 3.13.x, the gate interpreter `.venv` (Step 6), pipx,
    CumulusCI, sf CLI, and SFDMU.
 2. **Add direnv** — `brew install direnv`.
@@ -930,8 +930,8 @@ Symptom: `npm` or `sf` fail with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` or
 downloads Node, and the version index it resolves versions from, with `curl`
 (or `wget` if `curl` is missing), and neither reads it. nvm fetches that index
 silently, so a certificate problem shows only as a version that isn't found:
-``Version '24' not found - try `nvm ls-remote` …`` for an explicit version
-such as `24` (what `update-toolchain.sh` installs, from `.nvmrc`; nvm prints the
+``Version '26' not found - try `nvm ls-remote` …`` for an explicit version
+such as `26` (what `update-toolchain.sh` installs, from `.nvmrc`; nvm prints the
 version as you typed it), or
 ``Version '' (with LTS filter) not found - try `nvm ls-remote --lts` …`` for
 `lts/*`.

@@ -44,7 +44,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # major only: `lts/*` would jump a major the day the next one becomes LTS.
 NODE_LINE="$(tr -d '[:space:]' < "$REPO_ROOT/.nvmrc" 2>/dev/null || true)"
 case "$NODE_LINE" in
-  ''|*[!0-9]*) printf '\n\033[1;31m[fail]\033[0m  .nvmrc must hold a bare Node major (e.g. 24), found "%s"\n' "$NODE_LINE" >&2; exit 1 ;;
+  ''|*[!0-9]*) printf '\n\033[1;31m[fail]\033[0m  .nvmrc must hold a bare Node major (e.g. 26), found "%s"\n' "$NODE_LINE" >&2; exit 1 ;;
 esac
 
 # Ensure pipx-managed bins (cci, snowfakery, etc.) are findable. pipx

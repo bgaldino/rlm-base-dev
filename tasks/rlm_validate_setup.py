@@ -345,7 +345,7 @@ class ValidateSetup(BaseTask):
                 "not found — Node.js runs an npm-installed sf CLI and the LWC tooling (npm ci, Jest, ESLint); "
                 "a standalone sf installer bundles its own Node, but the LWC tooling still needs one. "
                 "Download from https://nodejs.org or use a version manager such as nvm "
-                "(on macOS: brew install nvm && nvm install 24, the line pinned in .nvmrc).",
+                "(on macOS: brew install nvm && nvm install 26, the line pinned in .nvmrc).",
             )
         except Exception as exc:
             return self._warn(label, f"check failed: {exc}")
