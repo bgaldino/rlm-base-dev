@@ -16,6 +16,7 @@ Use this skill when working with the local build harness for:
 
 Use this skill when the request includes any of the following:
 
+- **any full org build**: `prepare_rlm_org`, or another flow that builds an org from scratch, including a build that only verifies a change. These always run through the harness, never a bare `cci flow run` (`AGENTS.md` DO NOT 10)
 - run, resume, or report a build harness run
 - profile `prepare_rlm_org` behavior across `dev`/`ent` scenarios
 - investigate harness artifacts in `.harness/runs/<run_id>/`
@@ -27,11 +28,13 @@ Use this skill when the request includes any of the following:
 
 Do **not** use this skill when:
 
-- running normal one-off CCI tasks/flows without harness orchestration
+- running a single CCI task, or a flow that changes an org already built, rather than a full org build
 - editing SFDMU plans, Robot tests, or metadata not related to harness usage
 - deploying metadata or managing scratch orgs outside the harness/TUI path
 
 ## Quick Rules
+
+**Every full org build goes through the harness, never a bare `cci flow run prepare_rlm_org`:** only the harness records where a build is and can resume it. Check an org's state with `sf org display`, never `cci org info`, which creates a scratch org for a config that has none.
 
 1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report`. Run builds from the main checkout or a regular `git clone`, never a git worktree (see **Where to run a build**).
 2. Prefer scenario-based runs from `scripts/build_harness/scenarios.json`.
