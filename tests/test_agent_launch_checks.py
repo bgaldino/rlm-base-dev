@@ -253,6 +253,18 @@ class LaunchChecks(unittest.TestCase):
         self.assertEqual(fb["skills"], ["cci-orchestration"])
         self.assertEqual(fb["skill_paths"], [".cursor/skills/cci-orchestration/SKILL.md"])
 
+    def test_commented_section_headers_without_site_packages(self):
+        self.manifest_with(GENERATED)
+        path = self.root / ".claude/skill-manifest.yml"
+        text = (path.read_text()
+                .replace("foundations:\n", "foundations:  # this repo\n# a column-0 comment\n")
+                .replace("  skills:\n", "  skills: # local skills\n  # a comment at the list's indent\n"))
+        path.write_text(text)
+        self.assertEqual(analyzer.parse_manifest_fallback(text)["auto_generated_subfiles"], GENERATED)
+        result = self.cli()  # runs with -S, so the fallback parser is the one used
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("[PASS] generated reference markers", result.stdout)
+
     def test_quoted_values_without_site_packages(self):
         self.manifest_with(GENERATED, quote='"')
         self.assertEqual(self.cli().returncode, 0, self.cli().stdout)

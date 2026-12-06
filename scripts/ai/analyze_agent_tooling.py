@@ -265,7 +265,10 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     summary: dict[str, Any] = {"skills": [], "skill_paths": [], "auto_generated_subfiles": []}
 
     foundations_text = text
-    foundations_match = re.search(r"(?ms)^foundations:\n(?P<body>.*?)(?=^\S|\Z)", text)
+    # A header may carry a trailing comment, and a comment line does not end a section: both
+    # are valid YAML, and missing either made the fallback see no skills at all.
+    foundations_match = re.search(
+        r"(?ms)^foundations:[ \t]*(?:#[^\n]*)?\n(?P<body>.*?)(?=^[^\s#]|\Z)", text)
     if foundations_match:
         foundations_text = foundations_match.group("body")
 
@@ -273,7 +276,8 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     # ending at the next sibling key, so ``- id:`` lines under cci_tasks,
     # sfdmu_shapes, grounding, etc. are not miscounted as skills.
     skills_text = ""
-    skills_match = re.search(r"(?ms)^  skills:\n(?P<body>.*?)(?=^  \S|\Z)", foundations_text)
+    skills_match = re.search(
+        r"(?ms)^  skills:[ \t]*(?:#[^\n]*)?\n(?P<body>.*?)(?=^  [^\s#]|\Z)", foundations_text)
     if skills_match:
         skills_text = skills_match.group("body")
 
