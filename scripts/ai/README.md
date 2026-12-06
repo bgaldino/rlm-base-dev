@@ -121,7 +121,8 @@ Two check modes:
 - **Baseline static checks** (`check`) — stdlib-only, no third-party
   dependencies. Verifies required agent entry points, `scripts/ai/*.py`
   syntax, the stdlib-only import invariant, dependency-guidance messages,
-  manifest high-level keys, generated-reference markers, that every skill
+  manifest high-level keys, that every file the manifest lists under a skill's
+  `auto_generated_subfiles` exists and names an existing generator script, that every skill
   sub-file is registered by its parent `SKILL.md`, that the File-Specific Rules
   table is readable, that every rule file is valid UTF-8 and every rule mapped to
   a skill has an `OWNER_KEYWORDS` owner. A stand-alone rule that matches no
@@ -176,11 +177,10 @@ Two check modes:
   — additionally dry-runs `generate_cci_reference.py`, which requires
   PyYAML/CumulusCI. Skipped with clear guidance when PyYAML is absent.
 
-PyYAML, when installed, parses the skill manifest for the `report` subcommand;
+PyYAML, when installed, parses the skill manifest for `check` and `report`;
 without it a line-oriented fallback is used. The fallback recognises skill paths
-only under `.cursor/skills/` and generated sub-files only under
-cci-orchestration — all the current manifest declares — so both give the same
-summary today. `coverage`
+only under `.cursor/skills/`, and generated sub-files only as items under an
+`auto_generated_subfiles:` key, so both give the same summary. `coverage`
 does not read the manifest.
 
 **Outputs:**

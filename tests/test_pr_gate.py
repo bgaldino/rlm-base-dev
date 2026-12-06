@@ -4566,10 +4566,15 @@ check("this suite reads repo files only through os.path.join(REPO, …)",
 tooling_src = pathlib.Path(
     os.path.join(REPO, "scripts", "ai", "analyze_agent_tooling.py")).read_text()
 required = []
-for const in ("REQUIRED_FILES", "GENERATED_CCI_REFERENCE_FILES", "BASELINE_EXTRA_FILES"):
+for const in ("REQUIRED_FILES", "BASELINE_EXTRA_FILES"):
     block = re.search(rf"^{const} = \[(.*?)\]", tooling_src, re.S | re.M)
     check(f"analyze_agent_tooling.py still declares {const}", block is not None)
     required += re.findall(r'"([^"]+)"', block.group(1) if block else "")
+# The generated files it asserts come from the manifest's auto_generated_subfiles lists.
+_generated = re.findall(r"^      auto_generated_subfiles:\n((?:        - .*\n)+)", pathlib.Path(
+    os.path.join(REPO, ".claude", "skill-manifest.yml")).read_text(), re.M)
+check("the manifest still declares generated files", bool(_generated), _generated)
+required += [item.strip()[2:] for block in _generated for item in block.splitlines()]
 tooling_check = check_named("agent_tooling")
 check("the agent_tooling check still exists under that name", tooling_check is not None)
 check("the required-file list is non-trivial", len(required) > 8, len(required))

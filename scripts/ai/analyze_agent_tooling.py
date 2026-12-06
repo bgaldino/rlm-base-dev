@@ -58,12 +58,6 @@ REQUIRED_FILES = [
     "scripts/ai/README.md",
 ]
 
-GENERATED_CCI_REFERENCE_FILES = [
-    ".cursor/skills/cci-orchestration/tasks-reference.md",
-    ".cursor/skills/cci-orchestration/flows-reference.md",
-    ".cursor/skills/cci-orchestration/feature-flags.md",
-]
-
 # Files whose presence the baseline gate asserts, beyond REQUIRED_FILES.
 BASELINE_EXTRA_FILES = [
     "scripts/ai/query_erd.py",
@@ -294,14 +288,23 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
             if line.startswith(prefix):
                 summary[key] = line[len(prefix):].strip().strip('"').strip("'")
 
+    # Items count as generated only under an `auto_generated_subfiles:` key. Matching on the
+    # path prefix instead took every cci-orchestration file in any list, sub_skills included,
+    # so the fallback disagreed with PyYAML as soon as that skill listed an ordinary sub-file.
+    in_generated = False
     for line in skills_text.splitlines():
         stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
         if stripped.startswith("- id:"):
+            in_generated = False
             summary["skills"].append(stripped.split(":", 1)[1].strip())
-        elif stripped.startswith("path: .cursor/skills/"):
-            summary["skill_paths"].append(stripped.split(":", 1)[1].strip())
-        elif stripped.startswith("- .cursor/skills/cci-orchestration/"):
-            summary["auto_generated_subfiles"].append(stripped[2:].strip())
+        elif not stripped.startswith("- "):
+            in_generated = stripped.split("#", 1)[0].strip() == "auto_generated_subfiles:"
+            if stripped.startswith("path: .cursor/skills/"):
+                summary["skill_paths"].append(stripped.split(":", 1)[1].strip())
+        elif in_generated:
+            summary["auto_generated_subfiles"].append(stripped[2:].split(" #", 1)[0].strip())
     return summary
 
 
@@ -379,8 +382,19 @@ class CheckResult:
     skipped: bool = False
 
 
+def generated_reference_files(root: Path) -> list[str]:
+    """The generated files the manifest declares, under each skill's `auto_generated_subfiles`.
+
+    This used to be a hardcoded list of the three CCI references. A generator that moved
+    or renamed its outputs would then have made these checks false-fail, or, with the list
+    edited to match, stop guarding whatever was not listed. The manifest already declares
+    the files, so it is the one list to keep.
+    """
+    return list(summarize_manifest(root).get("auto_generated_subfiles") or [])
+
+
 def check_required_files(root: Path) -> CheckResult:
-    targets = REQUIRED_FILES + BASELINE_EXTRA_FILES + GENERATED_CCI_REFERENCE_FILES
+    targets = REQUIRED_FILES + BASELINE_EXTRA_FILES + generated_reference_files(root)
     missing = [t for t in targets if not (root / t).is_file()]
     if missing:
         return CheckResult("required files", False, "missing: " + ", ".join(sorted(missing)))
@@ -466,15 +480,21 @@ def check_manifest_high_level_keys(root: Path) -> CheckResult:
 
 
 def check_generated_reference_presence(root: Path) -> CheckResult:
+    files = generated_reference_files(root)
+    if not files:
+        # An empty list would pass every loop below; the manifest has always declared some.
+        return CheckResult("generated reference markers", False,
+                           f"{MANIFEST_PATH} declares no auto_generated_subfiles")
     absent: list[str] = []
     unmarked: list[str] = []
-    for rel_path in GENERATED_CCI_REFERENCE_FILES:
+    for rel_path in files:
         path = root / rel_path
         if not path.is_file():
             absent.append(rel_path)
             continue
         text = read_text(path)
-        if "Auto-generated" not in text or "scripts/ai/generate_cci_reference.py" not in text:
+        generators = re.findall(r"scripts/[\w./-]+\.py", text)
+        if "Auto-generated" not in text or not any((root / g).is_file() for g in generators):
             unmarked.append(rel_path)
     if absent or unmarked:
         parts = []
@@ -483,7 +503,8 @@ def check_generated_reference_presence(root: Path) -> CheckResult:
         if unmarked:
             parts.append("missing generator marker: " + ", ".join(unmarked))
         return CheckResult("generated reference markers", False, "; ".join(parts))
-    return CheckResult("generated reference markers", True, "CCI reference files identify their generator")
+    return CheckResult("generated reference markers", True,
+                       f"{len(files)} generated files the manifest declares name their generator")
 
 
 def check_readme_explains_check_modes(root: Path) -> CheckResult:
@@ -1687,7 +1708,7 @@ def analyze(root: Path) -> Analysis:
         file_specific_rules_region(read_text(root / SKILLS_README)), analysis.rules, root
     )
 
-    for rel_path in GENERATED_CCI_REFERENCE_FILES:
+    for rel_path in generated_reference_files(root):
         exists = (root / rel_path).is_file()
         analysis.cci_reference_files.append(
             FileCheck(rel_path, exists, f"Found {rel_path}" if exists else f"Missing generated CCI reference file: {rel_path}")
