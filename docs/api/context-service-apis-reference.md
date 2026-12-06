@@ -64,7 +64,7 @@ Context nodes define the hierarchical structure within a context definition. Eac
   - `contextNodes` (Context Nodes Input[], Required): List of context nodes, each containing:
     - `name` (String, Required): Name of the context node.
     - `contextNodeId` (String, Required per the property table; the create example omits it): ID of the context node.
-    - `attributes` (Context Attributes Input[], Optional): List of context attributes. The doc example wraps them as `{"contextAttributes": [...]}`. Each attribute has `name`, `dataType` and `fieldType` (Required), `contextAttributeId` (Required per the table), and optional `domainSet`, `isKey`, `isValue` and `tags`.
+    - `attributes` (Context Attributes Input[], Optional): List of context attributes. The doc example wraps them as `{"contextAttributes": [...]}` and `childNodes` as `{"contextNodes": [...]}`. Each attribute has `name`, `dataType` and `fieldType` (Required), `contextAttributeId` (Required per the table), and optional `domainSet`, `isKey`, `isValue` and `tags`.
     - `childNodes` (Context Nodes Input[], Optional): List of child context nodes.
     - `isTransposable` (Boolean, Optional): Whether the node is used for the transposable feature.
     - `parentNodeId` (String, Optional): ID of the parent context node.

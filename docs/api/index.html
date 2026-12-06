@@ -263,7 +263,7 @@ const DOMAINS = {
               {name:'language',desc:'(String) Custom language for translated field data. Available Version 64.0.'},
             ]},
           { method:'POST', path:'/connect/pcm/products/bulk', title:'Bulk Product Details', version:'61.0',
-            desc:'Retrieve full product details for multiple products in a single request.',
+            desc:'Retrieve details for multiple products.',
             fields:[
               {name:'additionalFields',type:'Map&lt;String, Additional Fields Input&gt;',req:false,desc:'Map of object to additional standard/custom fields to include. Supported objects: Product2, ProductAttributeDefinition (fields must also exist on ProductClassificationAttr); if Dynamic Revenue Orchestrator is enabled, also supports AttributeDefinition with OptOutAssetization, OptOutDecompositionAction, OptOutSupplementalAction.'},
               {name:'catalogSystems',type:'String[]',req:false,desc:'Name of the catalog system — epc or pcm (default). Only one value is honored even though the parameter accepts a list. Available Version 66.0.'},
@@ -817,7 +817,7 @@ const DOMAINS = {
             desc:'Create a mapping between the pricing recipe and the Decision Tables. Post recipes with lookup tables or procedures.',
             fields:[
               {name:'recipeId',type:'String',req:true,desc:'ID of the pricing recipe'},
-              {name:'pricingRecipeLookUpTableInputRepresentations',type:'Pricing Recipe LookUp Table Input[]',req:true,desc:'Input representation of the recipe mapping: lookupId (String, ID of the decision table; the 264 property table names it lookupTableId, its examples send lookupId), pricingComponentType (String, e.g. volume, custom, attribute-based or bundle-based discount)'},
+              {name:'pricingRecipeLookUpTableInputRepresentations',type:'Pricing Recipe LookUp Table Input[]',req:true,desc:'Input representation of the recipe mapping: lookupTableId (String, ID of the decision table; the 264 examples send it as lookupId), pricingComponentType (String, e.g. volume, custom, attribute-based or bundle-based discount)'},
               {name:'pricingRecipeProcedureInputRepresentation',type:'Pricing Recipe Procedure Input',req:true,desc:'Input representation of the procedure used in the pricing recipe: procedureId (String, ID of the expression set, i.e. the pricing procedure)'}
             ]},
           { method:'POST', path:'/connect/core-pricing/revenue/pricing-recipe/clone', title:'Pricing Recipe Clone', version:'68.0',
@@ -1037,7 +1037,7 @@ const DOMAINS = {
               {name:'inputParameters',type:'Map&lt;String, Object&gt;',req:false,desc:'v67.0+. Input parameters to preview (e.g., approverComments, requestType).'}
             ]},
           { method:'POST', path:'/revenue/transaction-management/sales-transactions/actions/get-eligible-promotions', title:'Get Eligible Promotions', version:'66.0',
-            desc:'Get eligible promotions for line items within a quote or an order. Accepts line item IDs and a sales transaction ID, then initializes the promotion-evaluation context by filtering on the specified line items.',
+            desc:'Get eligible promotions for line items within a quote or an order. Accepts line item IDs and a sales transaction ID, then initializes the context by filtering on the specified line items.',
             fields:[
               {name:'salesTransactionId',type:'String',req:true,desc:'The sales transaction ID (order ID or quote ID) for the promotion evaluation.'},
               {name:'lineItemIds',type:'String[]',req:true,desc:'List of line item IDs to evaluate for promotions; the object type is auto-determined from the sales transaction ID.'}
@@ -1435,7 +1435,7 @@ const DOMAINS = {
               {name:'contextDefinitionId', desc:'ID of the context definition. Use {{contextDefinitionId}}.'}
             ],
             fields:[
-              {name:'contextNodes', type:'Context Nodes Input[]', req:true, desc:'List of context nodes. Each node has name (Required), contextNodeId (Required per the property table; the create example omits it), attributes (Context Attributes Input[]; the example wraps them as {contextAttributes:[...]}, each with name, dataType and fieldType Required, contextAttributeId Required per the table, and optional domainSet, isKey, isValue, tags), childNodes (Context Nodes Input[]), isTransposable (Boolean), parentNodeId and tags (Context Tag Input[]).'}
+              {name:'contextNodes', type:'Context Nodes Input[]', req:true, desc:'List of context nodes. Each node has name (Required), contextNodeId (Required per the property table; the create example omits it), attributes (Context Attributes Input[]; the example wraps them as {contextAttributes:[...]} and childNodes as {contextNodes:[...]}, each with name, dataType and fieldType Required, contextAttributeId Required per the table, and optional domainSet, isKey, isValue, tags), childNodes (Context Nodes Input[]), isTransposable (Boolean), parentNodeId and tags (Context Tag Input[]).'}
             ]}
         ]
       },
