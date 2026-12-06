@@ -97,8 +97,9 @@ treats `#` as a command otherwise, which breaks lines with comments.
    you may skip audit §6 (`--section 1` through `--section 5` instead of `--all`),
    and say so. On a managed workstation always run it; it can be n.a. only when
    audit §6's own conditions for that hold.
-5. **Only if the owner explicitly agrees,** run `update-toolchain.sh` and repeat the
-   audit. It upgrades the whole machine. When the owner runs it, use a standalone
+5. **Only if the owner explicitly agrees,** run `update-toolchain.sh`, then repeat
+   the audit from a new terminal as in step 4: the script can't change the PATH of
+   the terminal that ran it. It upgrades the whole machine. When the owner runs it, use a standalone
    terminal app rather than an IDE's integrated terminal: an agent can read the
    integrated one, including anything typed at a prompt. Prove it left the shell
    files alone:
@@ -122,8 +123,10 @@ new line before its repo shells work again. Until then `.envrc` warns that
   the new line, moves nvm's `default` alias to it, and carries `sf` and the other
   npm globals over from the old Node. Never run `nvm alias default <new>` by hand
   before the PR merges: `default` and `.nvmrc` must move together.
-- Then run the audit's §3 (`--section 3`). `node`, `nvm-default` and
-  `node-nested-shell` must all name the new line.
+- Then open a new terminal outside the repo and `cd` in, as in procedure step 4:
+  `update-toolchain.sh` can't change the PATH of the terminal that ran it, so an
+  audit there can still report the old line. Run the audit's §3 (`--section 3`).
+  `node`, `nvm-default` and `node-nested-shell` must all name the new line.
 - The old line can be uninstalled (`nvm uninstall <version>`) once nothing still
   uses it. First check that no other global package or `corepack enable` shim
   (`pnpm`, `pnpx`) exists only under it. Apps that capture PATH when they launch,
