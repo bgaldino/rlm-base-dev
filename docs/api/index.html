@@ -772,7 +772,7 @@ const DOMAINS = {
           { method:'POST', path:'/connect/core-pricing/pbeDerivedPricingSourceProduct', title:'PBE Derived Pricing', version:'61.0',
             desc:'Get the source product for the Price Book Entry (PBE) derived pricing.',
             fields:[
-              {name:'productId',type:'String',req:true,desc:'ID of the price book'},
+              {name:'productId',type:'String',req:true,desc:'ID of the product (the 264 property table says "ID of the price book"; its example passes a product ID, prefix 01t)'},
               {name:'pricebookEntryId',type:'String',req:true,desc:'ID of the price book entry'},
               {name:'effectiveFrom',type:'String',req:true,desc:'Date from when the price book entry is effective'},
               {name:'effectiveTo',type:'String',req:true,desc:'Date until when the price book entry is effective'}
@@ -781,7 +781,7 @@ const DOMAINS = {
             desc:'Perform a pricing request by using the instance ID of a context. If price waterfall is disabled from Salesforce Pricing Setup, this API doesn\'t return waterfall details.',
             params:[{name:'contextId',desc:'ID of the price context instance'}],
             fields:[
-              {name:'configurationOverrides',type:'Configuration Override Input',req:false,desc:'Parameters to override pricing configuration: skipWaterfall, useSessionScopedContext, persistContext, taggedData (all Boolean)'},
+              {name:'configurationOverrides',type:'Configuration Override Input',req:false,desc:'Parameters to override pricing configuration: skipWaterfall, useSessionScopedContext (default false), persistContext, displayContext, taggedData, skipDiscovery (Boolean); discoveryProcedure (String, discovery procedure that fetches asset details); referenceKey (String, for finding logs in the Pricing Operations Console); isHighVolumeLineItems (Boolean, returns pricing details for more than 100 line items, v63.0)'},
               {name:'procedureName',type:'String',req:false,desc:'Name of the pricing procedure'}
             ]},
           { method:'POST', path:'/connect/core-pricing/pricing', title:'Pricing', version:'60.0',
@@ -791,7 +791,7 @@ const DOMAINS = {
               {name:'contextMappingId',type:'String',req:true,desc:'ID of context mapping mapping input data to context instance'},
               {name:'jsonDataString',type:'String',req:true,desc:'JSON data to hydrate the context (must be passed as String using stringify())'},
               {name:'pricingProcedureId',type:'String',req:false,desc:'ID or API name of the pricing procedure'},
-              {name:'configurationOverrides',type:'Configuration Override Input',req:false,desc:'skipWaterfall, useSessionScopedContext, persistContext (Boolean); referenceKey (String, for tracking); displayContext, taggedData (Boolean); isHighVolumeLineItems (Boolean, indicator for high volume operations)'}
+              {name:'configurationOverrides',type:'Configuration Override Input',req:false,desc:'skipWaterfall, useSessionScopedContext (default false), persistContext, displayContext, taggedData, skipDiscovery (Boolean); discoveryProcedure (String, discovery procedure that fetches asset details); referenceKey (String, for finding logs in the Pricing Operations Console); isHighVolumeLineItems (Boolean, returns pricing details for more than 100 line items, v63.0)'}
             ]},
           { method:'GET', path:'/connect/core-pricing/apiexecutionlogs/{executionId}', title:'API Execution Logs', version:'63.0',
             desc:'Get the log details of a pricing API execution record by using the execution ID.',
@@ -816,8 +816,8 @@ const DOMAINS = {
             desc:'Create a mapping between the pricing recipe and the Decision Tables. Post recipes with lookup tables or procedures.',
             fields:[
               {name:'recipeId',type:'String',req:true,desc:'ID of the pricing recipe'},
-              {name:'pricingRecipeLookUpTableInputRepresentations',type:'Pricing Recipe LookUp Table Input[]',req:true,desc:'Input representation of the recipe mapping: lookupId (String, ID of the lookup table), pricingComponentType (String, component type e.g. CustomDiscount)'},
-              {name:'pricingRecipeProcedureInputRepresentation',type:'Pricing Recipe Procedure Input Representation',req:true,desc:'Input representation of the procedure used in the pricing recipe: procedureId (String, ID of the procedure)'}
+              {name:'pricingRecipeLookUpTableInputRepresentations',type:'Pricing Recipe LookUp Table Input[]',req:true,desc:'Input representation of the recipe mapping: lookupId (String, ID of the decision table; the 264 property table names it lookupTableId, its examples send lookupId), pricingComponentType (String, e.g. volume, custom, attribute-based or bundle-based discount)'},
+              {name:'pricingRecipeProcedureInputRepresentation',type:'Pricing Recipe Procedure Input',req:true,desc:'Input representation of the procedure used in the pricing recipe: procedureId (String, ID of the expression set, i.e. the pricing procedure)'}
             ]},
           { method:'POST', path:'/connect/core-pricing/revenue/pricing-recipe/clone', title:'Pricing Recipe Clone', version:'68.0',
             desc:'Clone a pricing recipe with all its associated pricing recipe table mappings.',
@@ -835,7 +835,7 @@ const DOMAINS = {
             fields:[
               {name:'entityName',type:'String',req:true,desc:'Name of the entity (e.g., AttributeBasedAdjustment, BundleBasedAdjustment)'},
               {name:'id',type:'String',req:true,desc:'ID of the record'},
-              {name:'priceAdjustmentId or priceAdjustmentScheduleId',type:'String',req:true,desc:'ID of the price adjustment schedule record'},
+              {name:'priceAdjustmentScheduleId',type:'String',req:true,desc:'ID of the price adjustment schedule record (the 264 attribute-based example sends it as priceAdjustmentId)'},
               {name:'productId',type:'String',req:true,desc:'Product ID of the record'},
               {name:'productSellingModelId',type:'String',req:false,desc:'Product selling model ID'},
               {name:'adjustmentType',type:'String',req:true,desc:'Type of adjustment (percentage, amount, override)'},
@@ -862,10 +862,11 @@ const DOMAINS = {
               {name:'currencyCode',type:'String',req:false,desc:'Currency code (e.g., USD)'},
               {name:'executionEndTimestamp',type:'String',req:false,desc:'End timestamp of execution (ISO 8601 format)'},
               {name:'executionId',type:'String',req:true,desc:'ID of the execution'},
+              {name:'apiExecutionId',type:'String',req:true,desc:'Identifies a pricing procedure execution in the Revenue Cloud Operations Console'},
               {name:'executionStartTimestamp',type:'String',req:false,desc:'Start timestamp of execution (ISO 8601 format)'},
               {name:'lineItemId',type:'String',req:true,desc:'ID of the line item'},
-              {name:'output',type:'Object',req:false,desc:'Output containing Subtotal, ListPrice, NetUnitPrice, etc.'},
-              {name:'waterfall',type:'Array of Objects',req:false,desc:'Waterfall step details: fieldToTagNameMapping (Map), inputParameters (Map), outputParameters (Map, e.g. Subtotal, ListPrice, NetUnitPrice), pricingElement (Object, adjustments/description/elementType/name), sequence (Integer, order in the waterfall)'}
+              {name:'output',type:'Map&lt;String, Object&gt;',req:false,desc:'Output containing Subtotal, ListPrice, NetUnitPrice, etc.'},
+              {name:'waterfall',type:'Pricing Waterfall Input[]',req:true,desc:'Waterfall step details: fieldToTagNameMapping (Map), inputParameters (Map), outputParameters (Map, e.g. Subtotal, ListPrice, NetUnitPrice), pricingElement (Object, adjustments/description/elementType/name), sequence (Integer, order in the waterfall)'}
             ]},
           { method:'GET', path:'/connect/core-pricing/simulationInputVariablesWithData', title:'Pricing Simulation Input Variables With Data', version:'64.0',
             desc:'Get details of the pricing simulation input variables along with associated data.',
@@ -887,9 +888,10 @@ const DOMAINS = {
               {name:'description',type:'String',req:false,desc:'Description of the procedure plan definition'},
               {name:'developerName',type:'String',req:false,desc:'Developer name of the procedure plan definition. Required if using POST; not applicable to GET.'},
               {name:'name',type:'String',req:false,desc:'Name of the procedure plan definition'},
-              {name:'processType',type:'String',req:true,desc:'Business process type (Billing, DRO, DeepClone, ProductDiscovery, Revenue Cloud; default is Default) (Required in v63.0+)'},
-              {name:'primaryObject',type:'String',req:false,desc:'Primary object for the definition (e.g., Quote, Account, Order)'},
-              {name:'procedurePlanDefinitionVersions',type:'Procedure Plan Definition Version Input[]',req:true,desc:'List of versions: active (Boolean), contextDefinition (String), readContextMapping (String), saveContextMapping (String), effectiveFrom (String), developerName (String), rank (Integer)'}
+              {name:'processType',type:'String',req:true,desc:'Business process type (Billing, DRO, DeepClone, ProductDiscovery, Revenue Cloud; default is Default) (Available Version 63.0)'},
+              {name:'primaryObject',type:'String',req:false,desc:'Source object used to create a procedure with rule-based criteria; must be a valid object name and unique in the ProcedurePlanDefinition object. Required on POST when creating a procedure with rule-based criteria'},
+              {name:'procedurePlanDefinitionVersions',type:'Procedure Plan Definition Version Input[]',req:true,desc:'List of versions: active (Boolean), contextDefinition (String), readContextMapping (String), saveContextMapping (String), effectiveFrom (String), developerName (String), rank (Integer)'},
+              {name:'subType',type:'String',req:false,desc:'Vertical or cloud-specific subclassification for the procedure plan definition (Available Version 68.0)'}
             ]},
           { method:'GET, PATCH, DELETE', path:'/connect/procedure-plan-definitions/{procedurePlanDefinitionId}', title:'Procedure Plan Definition By ID', version:'62.0',
             desc:'Get, update, or delete a procedure plan definition record by using the record ID. Note: Can only delete if it doesn\'t include any active procedure plan version.',
@@ -898,52 +900,55 @@ const DOMAINS = {
               {name:'description',type:'String',req:false,desc:'Description for the procedure plan definition'},
               {name:'developerName',type:'String',req:false,desc:'Developer name. Required if using POST; not applicable to GET or DELETE.'},
               {name:'name',type:'String',req:false,desc:'Name of the procedure plan definition'},
-              {name:'primaryObject',type:'String',req:false,desc:'Primary object'},
+              {name:'primaryObject',type:'String',req:false,desc:'Source object used to create a procedure with rule-based criteria; must be a valid object name and unique in the ProcedurePlanDefinition object. Required on POST when creating a procedure with rule-based criteria'},
               {name:'procedurePlanDefinitionVersions',type:'Procedure Plan Definition Version Input[]',req:true,desc:'List of versions of a procedure plan definition'},
               {name:'processType',type:'String',req:true,desc:'Business process type (Billing, DRO, DeepClone, ProductDiscovery, Revenue Cloud; default is Default) (Available Version 63.0)'},
-              {name:'recordId',type:'String',req:true,desc:'ID of the procedure plan definition record'}
+              {name:'recordId',type:'String',req:true,desc:'ID of the procedure plan definition record'},
+              {name:'subType',type:'String',req:false,desc:'Vertical or cloud-specific subclassification for the procedure plan definition (Available Version 68.0)'}
             ]},
           { method:'POST', path:'/connect/procedure-plan-definitions/evaluate', title:'Procedure Plan Evaluation By Object', version:'62.0',
             desc:'Evaluate a procedure plan definition based on a primary object to check for prerequisites such as usage type and context mapping details.',
             fields:[
-              {name:'idList',type:'String[]',req:true,desc:'List of object IDs'},
+              {name:'idList',type:'String[]',req:true,desc:'List of record IDs to evaluate (the 264 doc says "record IDs of the procedure plan definitions to be evaluated")'},
               {name:'evaluationDate',type:'String',req:true,desc:'Date when the evaluation is applicable (must be within the date range when the definition is effective)'},
               {name:'processType',type:'String',req:false,desc:'Business process type'},
               {name:'sectionType',type:'String[]',req:false,desc:'Section type. Valid values: PricingProcedure, ProductDiscoveryProcedure, ProductQualificationProcedure, PricingDiscoveryProcedure, DiscountSpreadServiceProcedure, RatingProcedure, Custom, RatingDiscoveryProcedure'},
-              {name:'subSectionType',type:'String[]',req:false,desc:'Sub-section type (e.g., Revenue)'}
+              {name:'subSectionType',type:'String[]',req:false,desc:'Sub-section type (e.g., Revenue)'},
+              {name:'subType',type:'String',req:false,desc:'Vertical or cloud-specific subclassification for the procedure plan definition (Available Version 68.0)'}
             ]},
           { method:'POST', path:'/connect/procedure-plan-definitions/evaluate/{procedurePlanDefinitionName}', title:'Procedure Plan Evaluation By Definition Name', version:'62.0',
             desc:'Evaluate a procedure plan definition based on the name of a definition to check for prerequisites such as usage type and context mapping details.',
             params:[{name:'procedurePlanDefinitionName',desc:'Name of the procedure plan definition'}],
-            note:'Request body fields are the same as Procedure Plan Evaluation By Object (idList, evaluationDate, processType, sectionType, subSectionType).'},
-          { method:'POST', path:'/connect/procedure-plan-definitions/{procedurePlanDefinitionId}/version', title:'Procedure Plan Version', version:'62.0+',
+            note:'Request body fields are the same as Procedure Plan Evaluation By Object (evaluationDate, processType, sectionType, subSectionType, subType), except that idList is not required here.'},
+          { method:'POST', path:'/connect/procedure-plan-definitions/{procedurePlanDefinitionId}/version', title:'Procedure Plan Version', version:'62.0',
             desc:'Create records of a procedure plan version with details.',
             params:[{name:'procedurePlanDefinitionId',desc:'ID of the procedure plan definition record'}],
             fields:[
-              {name:'active',type:'Boolean',req:false,desc:'Indicates whether the procedure plan version is active. You can\'t edit or delete a procedure plan version that\'s active'},
-              {name:'contextDefinition',type:'String',req:false,desc:'Context definition reference'},
-              {name:'developerName',type:'String',req:false,desc:'Developer name for the version'},
-              {name:'effectiveFrom',type:'String',req:false,desc:'When the version becomes effective (ISO 8601 format)'},
+              {name:'active',type:'Boolean',req:true,desc:'Indicates whether the procedure plan version is active. You can\'t edit or delete a procedure plan version that\'s active'},
+              {name:'contextDefinition',type:'String',req:true,desc:'Context definition reference'},
+              {name:'developerName',type:'String',req:true,desc:'Developer name for the version'},
+              {name:'effectiveFrom',type:'String',req:true,desc:'When the version becomes effective (ISO 8601 format)'},
               {name:'effectiveTo',type:'String',req:true,desc:'Date and time from when the procedure plan definition version is no longer in effect'},
               {name:'inheritedFrom',type:'String',req:false,desc:'Read-only. Template this procedure plan definition version is created from'},
-              {name:'procedurePlanSections',type:'Array',req:false,desc:'Array of procedure plan sections: isInherited (Boolean); procedurePlanOptions (Array) with saveContextMapping, expressionSetDefinition, expressionSetLabel, expressionSetApiName, logic (e.g. "1 AND 2 AND 3"), priority (Integer), procedurePlanCriterion (Array)'},
-              {name:'rank',type:'Integer',req:false,desc:'Rank of the version'},
+              {name:'procedurePlanSections',type:'Procedure Plan Section Input[]',req:true,desc:'Procedure setup sections. Required per section: recordId, resolutionType, sectionType (PricingProcedure, ProductDiscoveryProcedure, ProductQualificationProcedure, PricingDiscoveryProcedure, DiscountSpreadServiceProcedure, RatingProcedure, Custom, RatingDiscoveryProcedure), sequence (Integer, greater than 0 and unique within the version), subSectionType; isInherited (Boolean) is read-only. procedurePlanOptions (Array) with saveContextMapping, expressionSetDefinition, expressionSetLabel, expressionSetApiName, logic (e.g. "1 AND 2 AND 3"), priority (Integer), procedurePlanCriterion (Array)'},
+              {name:'rank',type:'Integer',req:true,desc:'Rank of the version'},
               {name:'readContextMapping',type:'String',req:false,desc:'Context mapping for reading'},
+              {name:'recordId',type:'String',req:true,desc:'ID of the procedure plan definition version record (listed as Required in the 264 POST table)'},
               {name:'saveContextMapping',type:'String',req:false,desc:'Mapping used to save data from the context definition and populate the mapped object'},
               {name:'status',type:'String',req:false,desc:'Status of the procedure plan definition version record'}
             ]},
-          { method:'GET, PATCH, DELETE', path:'/connect/procedure-plan-definitions/versions/{procedurePlanVersionId}', title:'Procedure Plan Version Details', version:'62.0+',
-            desc:'Get, update, or delete a procedure plan definition version record by using the record ID.',
+          { method:'GET, PATCH, DELETE', path:'/connect/procedure-plan-definitions/versions/{procedurePlanVersionId}', title:'Procedure Plan Version Details', version:'62.0',
+            desc:'Get, update, or delete a procedure plan definition version record by using the record ID. Note: You can\'t delete a procedure plan version if it\'s the only version in its procedure plan definition.',
             params:[{name:'procedurePlanVersionId',desc:'ID of the procedure plan definition version record'}],
             fields:[
-              {name:'active',type:'Boolean',req:false,desc:'Active status'},
-              {name:'developerName',type:'String',req:false,desc:'Developer name'},
-              {name:'effectiveFrom',type:'String',req:false,desc:'Effective from date (ISO 8601 format)'},
+              {name:'active',type:'Boolean',req:true,desc:'Active status'},
+              {name:'developerName',type:'String',req:true,desc:'Developer name'},
+              {name:'effectiveFrom',type:'String',req:true,desc:'Effective from date (ISO 8601 format)'},
               {name:'effectiveTo',type:'String',req:true,desc:'Date and time from when the procedure plan definition version is no longer in effect'},
-              {name:'contextDefinition',type:'String',req:false,desc:'Context definition'},
+              {name:'contextDefinition',type:'String',req:true,desc:'Context definition'},
               {name:'inheritedFrom',type:'String',req:false,desc:'Read-only. Template this procedure plan definition version is created from'},
-              {name:'procedurePlanSections',type:'Array',req:false,desc:'Section definitions'},
-              {name:'rank',type:'Integer',req:false,desc:'Rank'},
+              {name:'procedurePlanSections',type:'Procedure Plan Section Input[]',req:true,desc:'Procedure setup sections. Required per section: recordId, resolutionType, sectionType (PricingProcedure, ProductDiscoveryProcedure, ProductQualificationProcedure, PricingDiscoveryProcedure, DiscountSpreadServiceProcedure, RatingProcedure, Custom, RatingDiscoveryProcedure), sequence (Integer, greater than 0 and unique within the version), subSectionType; isInherited (Boolean) is read-only. procedurePlanOptions (Array) with saveContextMapping, expressionSetDefinition, expressionSetLabel, expressionSetApiName, logic (e.g. "1 AND 2 AND 3"), priority (Integer), procedurePlanCriterion (Array)'},
+              {name:'rank',type:'Integer',req:true,desc:'Rank'},
               {name:'readContextMapping',type:'String',req:false,desc:'Mapping used to read data from the mapped object and populate the context definition'},
               {name:'recordId',type:'String',req:true,desc:'ID of the procedure plan definition version record'},
               {name:'saveContextMapping',type:'String',req:false,desc:'Mapping used to save data from the context definition and populate the mapped object'},
