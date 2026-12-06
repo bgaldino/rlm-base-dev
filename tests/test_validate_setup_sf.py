@@ -173,6 +173,16 @@ class ValidateSetupSf(unittest.TestCase):
         self.assertIn("could not report its version", result["detail"])
         self.assertNotIn("different version", result["detail"])
 
+    def test_a_matching_version_from_a_failed_probe_is_not_trusted(self):
+        first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
+        second = self.fake_sf("standalone/sf/bin", "2.154.4")
+        (second / "sf").write_text(
+            "#!/bin/sh\necho '@salesforce/cli/2.154.4 darwin-arm64 node-v24.22.0'\nexit 1\n")
+        self.on_path(first, second)
+        result = self.task._check_sf_cli()
+        self.assertEqual(result["status"], WARN, result)
+        self.assertIn("could not report its version", result["detail"])
+
     def test_two_other_installs_after_npm_warn(self):
         first = self.fake_sf("npm/node_modules/@salesforce/cli/bin", "2.154.4")
         second = self.fake_sf("standalone/sf/bin", "2.154.4")

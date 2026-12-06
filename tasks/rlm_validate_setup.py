@@ -386,8 +386,9 @@ class ValidateSetup(BaseTask):
 
     def _sf_version_of(self, path: str) -> str:
         try:
-            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=20).stdout
-        except Exception:
+            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=20,
+                                 check=True).stdout
+        except Exception:  # incl. a nonzero exit: a failed probe's output is not its version
             return "unknown version"
         m = re.search(r"@salesforce/cli/(\d+\.\d+\.\d+)", out or "")
         return m.group(1) if m else "unknown version"
