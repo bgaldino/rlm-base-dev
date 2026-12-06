@@ -5,6 +5,10 @@ description: >-
   modal and control accessibility, render performance, user-facing error messages, ESLint and Jest. Use
   when adding or editing an lwc bundle under force-app or unpackaged; use robot-testing for browser
   tests and apex-authoring for the controller.
+metadata:
+  area: builds
+  title: "LWC Authoring"
+  router: "Write or review Lightning Web Components (bindings, ARIA, Jest, lint)"
 ---
 
 # LWC Authoring — Components, Accessibility and Jest

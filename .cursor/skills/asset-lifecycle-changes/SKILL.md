@@ -10,6 +10,10 @@ description: >-
   order, activation and the asset. Use before promising lifecycle numbers in a
   demo or plan. Backdated changes and billing: rlm-business-apis →
   backdated-asset-lifecycle.md. Renewal test data: renewal-asset-creation.
+metadata:
+  area: transactions
+  title: "Asset Lifecycle Changes"
+  router: "Model and verify **amend, swap, cancel and renew** on sold assets: change policies, where prices and attributes land, credits, end-to-end tests"
 ---
 
 # Asset Lifecycle Changes — Amend, Swap, Cancel, Renew

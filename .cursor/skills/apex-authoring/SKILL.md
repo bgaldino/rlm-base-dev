@@ -5,6 +5,10 @@ description: >-
   bulk-safe SOQL and DML, partial-success DML, error handling and test patterns. Use when adding or
   editing a .cls file under force-app or unpackaged; use apex-security-hardening for USER_MODE and
   permission sets, and troubleshooting for scripts/apex anonymous scripts.
+metadata:
+  area: builds
+  title: "Apex Authoring"
+  router: "Write or review Apex classes and tests (sharing, Id validation, bulk safety)"
 ---
 
 # Apex Authoring — Classes and Tests

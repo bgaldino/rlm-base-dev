@@ -6,6 +6,10 @@ description: >-
   or test needs a real applied promotion, when explaining why a promotion did or did not match a line,
   or when asking why promotions are not in a standard build. Pricing-procedure promotion elements:
   pricing-procedures. Pricing setup: pricing-setup.
+metadata:
+  area: configuration
+  title: "Promotions"
+  router: "Create, apply, verify and revert a Unified Promotion post-spin (manual, never in a build); why a promotion did or did not match a line"
 ---
 
 # Promotions — Create, Apply and Verify a Unified Promotion (Post-Spin Runbook)

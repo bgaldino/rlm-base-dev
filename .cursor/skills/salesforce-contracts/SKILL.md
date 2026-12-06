@@ -6,6 +6,10 @@ description: >-
   lifecycle state models, clause libraries, document templates, Context Service,
   permissions, and CLM data migration. Read the release-matched Help and
   Salesforce Contracts guide snapshots before asserting product behavior.
+metadata:
+  area: knowledge
+  title: "Salesforce Contracts"
+  router: "Set up, query, author, or troubleshoot Salesforce Contracts CLM"
 ---
 
 # Salesforce Contracts — Setup and Content Workflows

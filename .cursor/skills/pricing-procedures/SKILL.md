@@ -5,6 +5,10 @@ description: >-
   (Aggregate Price, discounts, Price Revision, DDS, Proration, and others), their
   ordering, discovery procedures, and day-2 pricing operations. Use expression-sets
   for generic CRUD and overlays, pricing-wiring for build sequencing.
+metadata:
+  area: configuration
+  title: "Pricing Procedures"
+  router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
 ---
 
 # Pricing Procedures — Element Configuration and Ongoing Management

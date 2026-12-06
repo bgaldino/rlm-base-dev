@@ -4,6 +4,11 @@ description: >-
   Place and integrate new Revenue Cloud Foundations features, code, metadata, and data
   plans. Use when choosing repository directories, sequencing metadata and data
   dependencies, or capturing and applying UX drift through source templates.
+metadata:
+  area: builds
+  title: "Repository Integration"
+  router: "Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`)"
+  index_note: "UX drift: `repo-integration/ux-assembly-retrieve.md`"
 ---
 
 # Repository Integration Guide

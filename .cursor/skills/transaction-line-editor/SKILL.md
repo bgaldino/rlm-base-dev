@@ -11,6 +11,10 @@ description: >-
   configurator, or explaining why a line shows blank prices, reset attributes or a doubled
   header discount. Use ramped-quotes for group-ramp builds, pricing-procedures for pricing
   elements, and repo-integration for the assembler itself.
+metadata:
+  area: transactions
+  title: "Transaction Line Editor"
+  router: "Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines)"
 ---
 
 # Transaction Line Editor — Configure and Use the Quote and Order Line Editor

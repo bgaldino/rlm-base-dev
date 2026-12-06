@@ -98,16 +98,18 @@ unaudited**, with the run passing, when it is absent. Without that split, `--che
 every fresh clone and in CI while passing on the one workstation holding the clone, which is
 what made it unfit to be a gating check. Covered by `tests/test_skill_manifest_audit.py`.
 
-`--check` also fails when `foundations.skills` is not what `generate_skill_manifest.py` would
-write, so a new skill or sub-file that was never added to the manifest fails the gate.
+`--check` also fails when `foundations.skills`, the `AGENTS.md` skill list or the router in
+`.cursor/skills/README.md` is not what `generate_skill_manifest.py` would write, so a new
+skill or sub-file that was never added to them fails the gate.
 
 ### `generate_skill_manifest.py`
 
-Regenerates the parts of `foundations.skills` that the skill tree can prove. Run it after
-adding a skill folder or a skill sub-file; it needs only the standard library.
+Regenerates the parts of `foundations.skills` that the skill tree can prove, and the two
+skill indexes. Run it after adding a skill folder or a skill sub-file, or editing a skill's
+`metadata:`; it needs only the standard library.
 
 ```bash
-python scripts/ai/generate_skill_manifest.py            # rewrite .claude/skill-manifest.yml
+python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and both indexes
 python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the diff instead
 ```
 
@@ -125,6 +127,19 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
   reported and left unchanged. A new skill whose description is
   missing, cannot be decoded, or has both quote kinds gets no entry, so the check keeps
   failing until the description or a hand-written entry fixes it.
+
+- **Skill indexes:** the `AGENTS.md` list under `## AI Agent Skill Index` and the router
+  tables under `## Skill Router` in `.cursor/skills/README.md` are rewritten between their
+  `<!-- BEGIN GENERATED: skill index ... -->` and `<!-- END GENERATED: skill index -->`
+  lines, from each SKILL.md's front-matter `metadata:` map (two-space keys, one-line
+  values, double-quoted by convention): `area` (`knowledge`, `configuration`,
+  `transactions`, `builds`, `enablement`, `maintenance` or `integrations`), `title` (the
+  router's Skill column and its sort key; `AGENTS.md` sorts by id), `router` (its "I need to..." cell; write a
+  literal `|`, it is escaped) and an optional `index_note` (after the id in `AGENTS.md`).
+  Values follow `analyze_agent_tooling.py`'s front-matter rules: double quotes are
+  JSON-compatible with nothing after the closing quote. Missing or unknown metadata, an
+  undecodable value, or a missing or repeated marker is reported and nothing is written.
+  Bytes outside the markers are kept.
 
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
 comments. Covered by `tests/test_generate_skill_manifest.py`.

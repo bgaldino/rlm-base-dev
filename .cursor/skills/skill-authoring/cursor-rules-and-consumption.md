@@ -52,8 +52,9 @@ client smoke tests below; they do not establish native client discovery.
    - Parse the entry point's YAML frontmatter. Check that `name` matches the
      directory and that both fields meet the [constraints](SKILL.md#discovery-metadata). Read the
      description alone to confirm it identifies when to choose this skill.
-   - For a **top-level skill**: confirm the `AGENTS.md` Skill Index lists its name and
-     the router links it (the skill index parity check enforces both).
+   - For a **top-level skill**: confirm the generated `AGENTS.md` Skill Index lists its
+     name and the router links it (`generate_skill_manifest.py --check` and the skill
+     index parity check enforce both).
    - For a **sub-file**: confirm the parent `SKILL.md` describes it. That is the
      only registry — `AGENTS.md` deliberately has no second-level index, so a
      sub-file its parent omits cannot be found from any entry point. This is

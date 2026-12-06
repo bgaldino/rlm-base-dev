@@ -4,6 +4,10 @@ description: >-
   Build and verify multi-year Revenue Cloud group-ramp quotes through the Connect API
   or the quote UI. Use when creating per-period quote groups, cloning ramp segments, checking price
   uplift or compound uplift, or distinguishing group ramps from line ramps.
+metadata:
+  area: transactions
+  title: "Ramped Quotes"
+  router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
 ---
 
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps

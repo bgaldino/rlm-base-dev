@@ -5,6 +5,10 @@ description: >-
   and cost books, price adjustment schedules, recipes, proration and selling models,
   price revision policies, pricing actions, data sync, and Help scenarios. Use
   pricing-procedures for elements, pricing-wiring for this repo's build order.
+metadata:
+  area: configuration
+  title: "Pricing Setup"
+  router: "Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions"
 ---
 
 # Pricing Setup — Records and Settings Pricing Procedures Read

@@ -6,6 +6,10 @@ description: >-
   writing SOQL queries, or answering questions about the RLM schema (for data
   plan authoring, use sfdmu-data-plans). Covers PCM, Pricing, Rates, Configurator, Transactions, DRO,
   Usage, Billing, and Approvals domains.
+metadata:
+  area: knowledge
+  title: "Revenue Cloud Data Model"
+  router: "Understand RLM objects/relationships"
 ---
 
 # Revenue Cloud Data Model

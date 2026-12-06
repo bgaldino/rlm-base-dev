@@ -6,6 +6,10 @@ description: >-
   steps, dependencies, scenarios, workspaces, CSV/SFDMU datasets, targeted updates,
   and supported handling of affected in-flight plans. Excludes generic business-process
   orchestration.
+metadata:
+  area: transactions
+  title: "DRO Plans"
+  router: "Design/create/load CSV/SFDMU DRO plans and maintain existing fulfillment configuration"
 ---
 
 # DRO Plans — Author, Load, and Maintain Order Fulfillment

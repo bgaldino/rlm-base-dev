@@ -5,6 +5,10 @@ description: >-
   Find, claim, track, and close durable work items across workstations and agents.
   Use for /rlm-todos, choosing work from the private tracker index,
   recording initiative progress, or retaining ownership through PR review and merge.
+metadata:
+  area: integrations
+  title: "Todo Tracker"
+  router: "Find, claim or close durable work items across workstations and agents"
 ---
 
 # Todo Tracker — Durable Work Items Across Workstations and Agents

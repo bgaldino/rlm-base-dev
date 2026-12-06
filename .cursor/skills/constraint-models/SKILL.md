@@ -5,6 +5,10 @@ description: >-
   rules. Use when editing constraint .ffxblob artifacts, wiring bundle members,
   importing models, or investigating why configurator behavior did not change after
   deployment.
+metadata:
+  area: configuration
+  title: "Constraint Models"
+  router: "Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob`"
 ---
 
 # Constraint Models (CML)

@@ -4,6 +4,10 @@ description: >-
   Harden Apex entry points with USER_MODE CRUD/FLS enforcement and self-sufficient
   permission sets. Use when reviewing SOQL or DML security, deriving least-privilege
   grants from code, or verifying deployed permission-set access.
+metadata:
+  area: builds
+  title: "Apex Security Hardening"
+  router: "Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency"
 ---
 
 # Apex Security Hardening — USER_MODE / CRUD-FLS + Permission-Set Self-Sufficiency

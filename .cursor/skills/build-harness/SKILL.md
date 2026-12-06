@@ -1,6 +1,10 @@
 ---
 name: build-harness
 description: Run, resume, report, test, or update the local build harness for prepare_rlm_org profiling and the CCI Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, or build-harness tests.
+metadata:
+  area: builds
+  title: "Build Harness"
+  router: "Run build harness profiles/resume/report"
 ---
 
 # Build Harness

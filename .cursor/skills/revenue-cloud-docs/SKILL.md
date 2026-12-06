@@ -13,6 +13,10 @@ description: >-
   tool. The snapshot replaces the per-release PDF compendiums with
   grep-friendly, diffable per-article markdown that AI agents can read
   surgically.
+metadata:
+  area: knowledge
+  title: "Revenue Cloud Docs"
+  router: "Ground claims against Salesforce Help"
 ---
 
 # Revenue Cloud Help Snapshot — AI Grounding Source

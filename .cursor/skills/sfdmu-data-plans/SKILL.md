@@ -5,6 +5,10 @@ description: >-
   modifying, or reviewing export.json files, CSV data files, or SFDMU data plans.
   Covers v5 rules, known bugs, externalId patterns, operation selection,
   deleteOldData safety, and cross-plan dependencies.
+metadata:
+  area: builds
+  title: "SFDMU Data Plans"
+  router: "Create/modify SFDMU data plans"
 ---
 
 # SFDMU v5 Data Plans

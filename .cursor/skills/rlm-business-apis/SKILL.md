@@ -6,6 +6,10 @@ description: >-
   answering questions about RLM API endpoints. Covers PCM, Product Discovery,
   Configurator, Pricing, Rate Management, Transaction Management, Usage
   Management, Billing, and Context Service APIs.
+metadata:
+  area: knowledge
+  title: "Business APIs"
+  router: "Use Revenue Cloud REST APIs"
 ---
 
 # Revenue Cloud Business APIs

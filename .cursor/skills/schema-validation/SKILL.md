@@ -6,6 +6,10 @@ description: >-
   certifying a new release upgrade (e.g. 260 → 262), diffing schemas across releases,
   removing orphan/artifact fields, or investigating whether a field is a real RC
   platform field vs a custom or other-cloud field.
+metadata:
+  area: builds
+  title: "Schema Validation"
+  router: "Validate / refresh / certify the ERD against orgs and Core source"
 ---
 
 # Schema Validation & ERD Refresh

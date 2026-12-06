@@ -6,6 +6,11 @@ description: >-
   feature flags, choosing CCI versus Salesforce CLI org aliases, or cleaning up CCI
   and sf orgs: expired/deleted scratch orgs, stale aliases/defaults, invalid auth,
   and orphaned .sf/.sfdx state.
+metadata:
+  area: builds
+  title: "CCI Orchestration"
+  router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/custom-task-authoring.md`)"
+  index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
 ---
 
 # CumulusCI Orchestration Skill

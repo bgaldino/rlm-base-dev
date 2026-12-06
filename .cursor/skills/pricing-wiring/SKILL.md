@@ -6,6 +6,10 @@ description: >-
   Use when pricing changes span these layers; use pricing-setup for pricing setup in any org,
   expression-sets for procedure authoring, pricing-procedures for element configuration,
   and decision-tables for lookup definition or refresh work.
+metadata:
+  area: configuration
+  title: "Pricing Wiring"
+  router: "Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order"
 ---
 
 # Pricing Dependency and Layering Skill

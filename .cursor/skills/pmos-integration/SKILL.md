@@ -8,6 +8,10 @@ description: >-
   scenario reference) without forking or duplicating it. Documents the temporal
   split (PMOS = future state, Foundations = current state), the resolver, and
   when each side is canonical.
+metadata:
+  area: integrations
+  title: "PMOS Integration"
+  router: "Cross-repo skill manifest (PMOS ↔ Foundations)"
 ---
 
 # PMOS ↔ Foundations Integration

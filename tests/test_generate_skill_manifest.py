@@ -5,6 +5,11 @@ The generator rewrites only what the skill tree can prove (ids, paths, sub_skill
 everything a person wrote. Each group below pins one half of that contract, on a throwaway
 tree, so a regression shows up as either lost hand-written content or an undetected drift.
 
+The second half covers the skill indexes the same script generates: the AGENTS.md skill list
+and the router tables in .cursor/skills/README.md, rendered from each SKILL.md's front-matter
+`metadata:` map between marker lines. It pins the rendering, the refusals (which must write
+nothing), the bytes outside the markers, and the `--check` drift gate.
+
 Run: python tests/test_generate_skill_manifest.py   (stdlib only; no org, no network)
 """
 
@@ -18,6 +23,7 @@ from tempfile import TemporaryDirectory
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "ai"))
 
+import analyze_agent_tooling  # noqa: E402
 import generate_skill_manifest as gen  # noqa: E402
 import skill_manifest  # noqa: E402
 from _harness import Harness  # noqa: E402
@@ -77,17 +83,23 @@ def write(root, rel, text="x\n"):
 
 def tree(root, entries):
     write(root, ".claude/skill-manifest.yml", HEADER + "\n".join(entries) + FOOTER)
-    write(root, ".cursor/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha.\n---\n")
+    meta = '\nmetadata:\n  area: "builds"\n  title: "{}"\n  router: "Do {}"\n'
+    write(root, ".cursor/skills/alpha/SKILL.md",
+          "---\nname: alpha\ndescription: Alpha." + meta.format("Alpha", "alpha") + "---\n")
     for name in ("zeta.md", "alpha-notes.md", "deep/nested.md"):
         write(root, f".cursor/skills/alpha/{name}")
-    write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n---\n")
+    write(root, ".cursor/skills/beta/SKILL.md",
+          "---\nname: beta\ndescription: Beta." + meta.format("Beta", "beta") + "---\n")
     write(root, ".cursor/skills/beta/generated.md")
     write(root, ".cursor/skills/beta/guide.md")
     write(root, ".cursor/skills/delta/SKILL.md",
           "---\nname: delta\ndescription: >-\n  Delta does \"quoted\" things\n"
-          "  across two lines. Use when testing.\n---\n\n# Delta\n")
+          "  across two lines. Use when testing." + meta.format("Delta", "delta")
+          + "---\n\n# Delta\n")
     write(root, ".cursor/skills/delta/ref/one.md")
-    write(root, ".cursor/skills/README.md", "router\n")
+    markers = f"{gen.BEGIN}\n{gen.END}\n"
+    write(root, ".cursor/skills/README.md", "## Skill Router\n\n" + markers)
+    write(root, "AGENTS.md", "## AI Agent Skill Index\n\n" + markers)
 
 
 def entry_of(text, skill_id):
@@ -389,14 +401,267 @@ def test_check_gate():
               ok is False and "out of date" in out and "generate_skill_manifest.py" in out, out)
         manifest_path.write_text(gen.render(manifest_path.read_text(), Path(root)).text)
         ok, out = gate()
-        check("--check passes once the list is regenerated", ok is True, out)
+        check("--check still fails while the skill indexes are out of date",
+              ok is False and "skill index in AGENTS.md is out of date" in out, out)
+        with redirect_stdout(io.StringIO()):
+            gen.main(["--root", root])
+        ok, out = gate()
+        check("--check passes once the list and indexes are regenerated", ok is True, out)
         write(root, ".cursor/skills/beta/new-guide.md")
         ok, out = gate()
         check("a sub-file added without regenerating fails it again",
               ok is False and "beta" in out, out)
 
 
+# --- The skill indexes ---------------------------------------------------------------
+
+INDEX_MANIFEST = """foundations:
+  name: rlm-base-dev
+  skills:
+"""
+AGENTS_HEAD = "# Guide\r\n\r\n## AI Agent Skill Index\n\nEvery top-level skill, by area:\n\n"
+AGENTS_TAIL = "\n\nEach skill has **Quick Rules**.\n\n### Script Reference\n\n| a | b |\n"
+ROUTER_HEAD = "# Skills\n\n## Skill Router\n\n"
+ROUTER_TAIL = "\n\n## Help Area to Owning Skill\n\n| x |\n"
+
+#: id -> metadata lines (already indented). Two areas are left empty on purpose.
+INDEX_SKILLS = {
+    "kappa": ['area: "knowledge"', 'title: "Kappa Docs"', 'router: "Read the docs"'],
+    "zed": ['area: "configuration"', 'title: "alpha thing"',
+            'router: "Pick a or b | c"', 'index_note: "notes: `zed/notes.md`"'],
+    "aaa": ['area: "configuration"', "title: 'Beta Thing'", "router: It's plain"],
+    "tool": ['area: "integrations"', 'title: "Tracker"', 'router: "Track \\"work\\" \\\\ items"'],
+}
+
+
+def index_write(root, rel, text):
+    path = Path(root, rel)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
+def index_read(root, rel):
+    with open(Path(root, rel), encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def index_skill(root, skill_id, meta_lines):
+    meta = "".join(f"  {line}\n" for line in meta_lines)
+    index_write(root, f".cursor/skills/{skill_id}/SKILL.md",
+          f"---\nname: {skill_id}\ndescription: The {skill_id} skill.\nmetadata:\n{meta}---\n\n# X\n")
+
+
+def index_tree(root, skills=None, agents_region="", router_region=""):
+    index_write(root, ".claude/skill-manifest.yml", INDEX_MANIFEST)
+    for skill_id, meta in (INDEX_SKILLS if skills is None else skills).items():
+        index_skill(root, skill_id, meta)
+    index_write(root, ".cursor/skills/zed/notes.md", "notes\n")
+    index_write(root, "AGENTS.md", f"{AGENTS_HEAD}{gen.BEGIN}\n{agents_region}{gen.END}{AGENTS_TAIL}")
+    index_write(root, ".cursor/skills/README.md",
+          f"{ROUTER_HEAD}{gen.BEGIN}\n{router_region}{gen.END}{ROUTER_TAIL}")
+
+
+def index_run(*argv):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = gen.main([*argv])
+    return code, buf.getvalue()
+
+
+def test_router_rendering():
+    with TemporaryDirectory() as root:
+        index_tree(root)
+        result = gen.render_indexes(Path(root))
+        check("no problems on a complete tree", not result.problems, result.problems)
+        router = result.files[gen.ROUTER][1]
+        region = router[len(ROUTER_HEAD):-len(ROUTER_TAIL)]
+        want = "\n".join([
+            gen.BEGIN,
+            "",
+            "[Knowledge and APIs](#knowledge-and-apis) ·",
+            "[Configuration and pricing](#product-configuration-and-pricing) ·",
+            "[Optional integrations](#optional-maintainer-integrations)",
+            "",
+            "### Knowledge and APIs",
+            "",
+            "| I need to... | Skill | Entry Point |",
+            "|-------------|-------|-------------|",
+            "| Read the docs | Kappa Docs | [kappa/SKILL.md](kappa/SKILL.md) |",
+            "",
+            "### Product configuration and pricing",
+            "",
+            "| I need to... | Skill | Entry Point |",
+            "|-------------|-------|-------------|",
+            "| Pick a or b \\| c | alpha thing | [zed/SKILL.md](zed/SKILL.md) |",
+            "| It's plain | Beta Thing | [aaa/SKILL.md](aaa/SKILL.md) |",
+            "",
+            "### Optional maintainer integrations",
+            "",
+            *gen.AREA_INTROS["integrations"],
+            "",
+            "| I need to... | Skill | Entry Point |",
+            "|-------------|-------|-------------|",
+            '| Track "work" \\ items | Tracker | [tool/SKILL.md](tool/SKILL.md) |',
+            "",
+            gen.END,
+        ])
+        check("router region: nav, areas in table order, empty areas left out, sort by title "
+              "ignoring case, intro before its table, | escaped, quotes decoded",
+              region == want, region)
+
+
+def test_agents_rendering():
+    with TemporaryDirectory() as root:
+        index_tree(root)
+        agents = gen.render_indexes(Path(root)).files[gen.AGENTS_INDEX][1]
+        region = agents[len(AGENTS_HEAD):-len(AGENTS_TAIL)]
+        want = "\n".join([
+            gen.BEGIN,
+            "",
+            "- **Knowledge and APIs:** `kappa`",
+            "- **Configuration and pricing:** `aaa`, `zed` (notes: `zed/notes.md`)",
+            "- **Maintainer integrations:** `tool`",
+            "",
+            gen.END,
+        ])
+        check("AGENTS.md region: one line per area, id order, index_note after the id",
+              region == want, region)
+
+
+def test_outside_markers_and_idempotence():
+    with TemporaryDirectory() as root:
+        index_tree(root, agents_region="- stale hand-written list\n", router_region="old\n\n\n")
+        code, out = index_run("--root", root)
+        check("a write run exits 0 and reports both indexes",
+              code == 0 and "AGENTS.md: skill index updated" in out
+              and ".cursor/skills/README.md: skill index updated" in out, out)
+        agents, router = index_read(root, "AGENTS.md"), index_read(root, ".cursor/skills/README.md")
+        check("AGENTS.md bytes outside the markers are kept, CRLF lines included",
+              agents.startswith(AGENTS_HEAD + gen.BEGIN + "\n")
+              and agents.endswith(gen.END + AGENTS_TAIL) and "stale" not in agents, agents)
+        check("router bytes outside the markers are kept",
+              router.startswith(ROUTER_HEAD + gen.BEGIN + "\n")
+              and router.endswith(gen.END + ROUTER_TAIL) and "old" not in router, router)
+        code, out = index_run("--root", root)
+        check("a second run changes nothing",
+              code == 0 and index_read(root, "AGENTS.md") == agents
+              and index_read(root, ".cursor/skills/README.md") == router and "current" in out, out)
+        code, out = index_run("--check", "--root", root)
+        check("--check passes on a current tree", code == 0, out)
+
+
+def test_check_reports_drift():
+    with TemporaryDirectory() as root:
+        index_tree(root)
+        index_run("--root", root)
+        index_skill(root, "newbie", ['area: "knowledge"', 'title: "Newbie"', 'router: "Be new"'])
+        before = index_read(root, "AGENTS.md"), index_read(root, ".cursor/skills/README.md")
+        code, out = index_run("--check", "--root", root)
+        check("--check exits 1 when a skill is added without regenerating",
+              code == 1 and "AGENTS.md: skill index is out of date" in out
+              and ".cursor/skills/README.md: skill index is out of date" in out, out)
+        check("--check prints a diff of each index and writes nothing",
+              "+- **Knowledge and APIs:** `kappa`, `newbie`" in out
+              and "+| Be new | Newbie | [newbie/SKILL.md](newbie/SKILL.md) |" in out
+              and (index_read(root, "AGENTS.md"), index_read(root, ".cursor/skills/README.md")) == before, out)
+        index_skill(root, "newbie", ['area: "knowledge"', 'title: "Newbie"', 'router: "Be newer"'])
+        index_run("--root", root)
+        check("an edited router value lands on regeneration",
+              "| Be newer | Newbie |" in index_read(root, ".cursor/skills/README.md"))
+
+
+def test_refusals_write_nothing():
+    cases = {
+        "missing area": ['title: "T"', 'router: "R"'],
+        "missing title": ['area: "knowledge"', 'router: "R"'],
+        "missing router": ['area: "knowledge"', 'title: "T"'],
+        "unknown area": ['area: "pricing"', 'title: "T"', 'router: "R"'],
+        "an escape that is not JSON": ['area: "knowledge"', 'title: "a \\x41"', 'router: "R"'],
+        "a comment after a quoted value": ['area: "knowledge"  # why', 'title: "T"', 'router: "R"'],
+        "a plain value YAML reads as an alias": ['area: "knowledge"', 'title: "T"',
+                                                 "router: **bold** text"],
+        "a plain value holding `: `": ['area: "knowledge"', 'title: "T"', "router: a: b"],
+        "a value on two lines": ['area: "knowledge"', 'title: "T"', 'router: "R',
+                                 '  continued"'],
+        "a nested key": ['area: "knowledge"', 'title: "T"', 'router: "R"', "  deep: x"],
+    }
+    for label, meta in cases.items():
+        with TemporaryDirectory() as root:
+            index_tree(root)
+            index_skill(root, "bad", meta)
+            before = {rel: index_read(root, rel) for rel in
+                      ("AGENTS.md", ".cursor/skills/README.md", ".claude/skill-manifest.yml")}
+            code, out = index_run("--root", root)
+            after = {rel: index_read(root, rel) for rel in before}
+            check(f"{label}: refused, naming the file, and nothing is written",
+                  code == 1 and ".cursor/skills/bad/SKILL.md" in out and after == before, out)
+
+    with TemporaryDirectory() as root:
+        index_tree(root)
+        index_write(root, ".cursor/skills/none/SKILL.md", "---\nname: none\ndescription: D.\n---\n")
+        result = gen.render_indexes(Path(root))
+        check("a SKILL.md with no metadata map is told what to add",
+              any("none/SKILL.md" in p and "add area, title, router" in p
+                  for p in result.problems), result.problems)
+        check("with a problem, render_indexes offers no new text for either index",
+              len(result.files) == 2 and all(old == new for old, new in result.files.values()),
+              list(result.files))
+
+
+def test_marker_refusals():
+    shapes = {
+        "no BEGIN": lambda text: text.replace(gen.BEGIN + "\n", ""),
+        "no END": lambda text: text.replace(gen.END, ""),
+        "BEGIN twice": lambda text: text.replace(gen.BEGIN, gen.BEGIN + "\n" + gen.BEGIN),
+        "END before BEGIN": lambda text: text.replace(gen.BEGIN, "@@").replace(
+            gen.END, gen.BEGIN).replace("@@", gen.END),
+    }
+    for label, mangle in shapes.items():
+        for rel in ("AGENTS.md", ".cursor/skills/README.md"):
+            with TemporaryDirectory() as root:
+                index_tree(root)
+                index_write(root, rel, mangle(index_read(root, rel)))
+                before = {r: index_read(root, r) for r in ("AGENTS.md", ".cursor/skills/README.md")}
+                code, out = index_run("--root", root)
+                after = {r: index_read(root, r) for r in before}
+                check(f"{rel} with {label}: refused, and neither index is written",
+                      code == 1 and f"[ERROR] {rel}: needs exactly one" in out
+                      and after == before, out)
+
+
+def test_metadata_values():
+    with TemporaryDirectory() as root:
+        cases = {
+            "double-quoted, JSON escapes": ('"say \\"hi\\" C:\\\\x"', 'say "hi" C:\\x'),
+            "single-quoted": ("'it''s'", "it's"),
+            "plain with a comment": ("plain words  # note", "plain words"),
+            "unicode": ('"a … b ↔ c"', "a … b ↔ c"),
+        }
+        for label, (raw, want) in cases.items():
+            index_skill(root, "v", ['area: "knowledge"', 'title: "T"', f"router: {raw}"])
+            got = gen.skill_metadata(Path(root, ".cursor/skills/v/SKILL.md")).get("router")
+            check(f"metadata value: {label}", got == want, got)
+        for raw in ("yes", "123", "'open", '"open', "[a, b]"):
+            index_skill(root, "v", ['area: "knowledge"', 'title: "T"', f"router: {raw}"])
+            try:
+                gen.skill_metadata(Path(root, ".cursor/skills/v/SKILL.md"))
+            except ValueError:
+                check(f"metadata value refused: {raw}", True)
+            else:
+                check(f"metadata value refused: {raw}", False, raw)
+
+
+def test_parity_check_accepts_the_output():
+    with TemporaryDirectory() as root:
+        index_tree(root)
+        index_run("--root", root)
+        result = analyze_agent_tooling.check_skill_index_parity(Path(root))
+        check("analyze_agent_tooling's skill index parity passes on generated indexes",
+              result.ok, result.detail)
+
+
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=60)
+    harness = Harness("generate_skill_manifest", expected=102)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
