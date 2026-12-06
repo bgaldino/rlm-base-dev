@@ -367,14 +367,20 @@ class ValidateSetup(BaseTask):
     def _sf_install_method(path: str) -> str:
         """How an `sf` was installed, from where it resolves; "" when it can't be told."""
         real = os.path.realpath(path).replace(os.sep, "/")
-        # Homebrew first: its sf formula is an npm package, so a Homebrew path also holds node_modules.
-        if "/Cellar/" in real or "/homebrew/" in real.lower():
+        # Homebrew first: its sf formula is an npm package, so a formula's path also holds node_modules.
+        # Only /Cellar/ marks a formula (Apple Silicon, Intel and Linuxbrew alike): an npm global under
+        # Homebrew's Node, /opt/homebrew/lib/node_modules, is a plain npm install.
+        if "/Cellar/" in real:
             return "Homebrew"
         if "/node_modules/@salesforce/cli/" in real:
             return "npm"
         if real.endswith("/sf/bin/sf") or "/share/sf/client/" in real:
             return "standalone installer"
         return ""
+
+    @staticmethod
+    def _version_tuple(version: str) -> Tuple[int, ...]:
+        return tuple(int(n) for n in re.findall(r"\d+", version))
 
     def _sf_version_of(self, path: str) -> str:
         try:
@@ -415,12 +421,22 @@ class ValidateSetup(BaseTask):
                     "shell outside the repo, run it",
                     "",
                 )
+            update_other = "`sf update`" if other_method == "standalone installer" else "`brew upgrade sf`"
+            if self._version_tuple(other_version) > self._version_tuple(running_version):
+                fix = (
+                    f"the one that runs is older: update it with `npm install -g @salesforce/cli`, or the "
+                    f"update script"
+                )
+            else:
+                fix = (
+                    f"the {other_method} one is older: update it with {update_other} from a shell outside "
+                    "the repo"
+                )
             return where, (
-                f"the {other_method} sf later on PATH is a different version: {shown}. Update it with its "
-                "own tool, from a shell outside the repo (`sf update` for a standalone install, `brew "
-                f"upgrade sf` for Homebrew); plugins are shared ({guide})."
+                f"the {other_method} sf later on PATH is a different version: {shown}; {fix}. Plugins are "
+                f"shared ({guide})."
             )
-        unclassified = any(not m for _, _, m in others)
+        unclassified = not method or any(not m for _, _, m in others)
         hint = (
             "At least one install's method could not be told from its path. " if unclassified else ""
         ) + (
