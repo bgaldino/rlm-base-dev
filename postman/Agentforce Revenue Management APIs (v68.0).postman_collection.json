@@ -3802,7 +3802,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"contextDefinitionId\": \"{{contextDefinitionId}}\",\n  \"contextMappingId\": \"{{contextMappingId}}\",\n  \"jsonDataString\": {\n    \"Cart\": [\n      {\n        \"id\": \"cart_1001\",\n        \"cart_id\": \"cart_1001\",\n        \"PriceBookId\": \"PriceBookId_1001\",\n        \"businessObjectType\": \"Cart\",\n        \"CartItem\": [\n          {\n            \"id\": \"lineItem_1001\",\n            \"line_item_id\": \"lineItem_1001\",\n            \"Quantity\": 7,\n            \"PriceType\": \"OneTime\",\n            \"Frequency\": \"\",\n            \"UOM\": \"\",\n            \"businessObjectType\": \"CartItem\",\n            \"product_id\": \"{{product_id}}\",\n            \"UnitPrice\": 6.8,\n            \"NetUnitPrice\": 0,\n            \"Attribute\": [\n              {\n                \"name\": \"Color\",\n                \"code\": \"RED\",\n                \"isPriceImpacting\": true,\n                \"businessObjectType\": \"Attribute\",\n                \"id\": \"Attribute_1001\",\n                \"attribute_id\": \"Attribute_1001\"\n              },\n              {\n                \"name\": \"Size\",\n                \"code\": \"10INCH\",\n                \"isPriceImpacting\": true,\n                \"businessObjectType\": \"Attribute\",\n                \"id\": \"Attribute_1002\",\n                \"attribute_id\": \"Attribute_1002\"\n              }\n            ]\n          },\n          {\n            \"id\": \"lineItem_1002\",\n            \"line_item_id\": \"lineItem_1002\",\n            \"quantity\": 3,\n            \"PriceType\": \"OneTime\",\n            \"Frequency\": \"\",\n            \"UOM\": \"\",\n            \"businessObjectType\": \"CartItem\",\n            \"product_id\": \"{{product_id2}}\",\n            \"unitprice\": 6,\n            \"NetUnitPrice\": 0,\n            \"Attribute\": [\n              {\n                \"name\": \"Color\",\n                \"code\": \"BLUE\",\n                \"isPriceImpacting\": true,\n                \"businessObjectType\": \"Attribute\",\n                \"id\": \"Attribute_1003\",\n                \"attribute_id\": \"Attribute_1003\"\n              },\n              {\n                \"name\": \"Size\",\n                \"code\": \"6INCH\",\n                \"isPriceImpacting\": true,\n                \"businessObjectType\": \"Attribute\",\n                \"id\": \"Attribute_1004\",\n                \"attribute_id\": \"Attribute_1004\"\n              }\n            ]\n          }\n        ]\n      }\n    ]\n  },\n  \"pricingProcedureId\": \"{{pricingProcedureId}}\",\n  \"configurationOverrides\": {\n    \"skipWaterfall\": true,\n    \"useSessionScopedContext\": true,\n    \"persistContext\": true,\n    \"referenceKey\": \"referenceKey-12345\",\n    \"displayContext\": false,\n    \"taggedData\": false,\n    \"isHighVolumeLineItems\": false\n  }\n}",
+                  "raw": "{\n  \"contextDefinitionId\": \"{{contextDefinitionId}}\",\n  \"contextMappingId\": \"{{contextMappingId}}\",\n  \"jsonDataString\": \"{\\\"Cart\\\": [{\\\"id\\\": \\\"cart_1001\\\", \\\"cart_id\\\": \\\"cart_1001\\\", \\\"PriceBookId\\\": \\\"PriceBookId_1001\\\", \\\"businessObjectType\\\": \\\"Cart\\\", \\\"CartItem\\\": [{\\\"id\\\": \\\"lineItem_1001\\\", \\\"line_item_id\\\": \\\"lineItem_1001\\\", \\\"Quantity\\\": 7, \\\"PriceType\\\": \\\"OneTime\\\", \\\"Frequency\\\": \\\"\\\", \\\"UOM\\\": \\\"\\\", \\\"businessObjectType\\\": \\\"CartItem\\\", \\\"product_id\\\": \\\"{{product_id}}\\\", \\\"UnitPrice\\\": 6.8, \\\"NetUnitPrice\\\": 0, \\\"Attribute\\\": [{\\\"name\\\": \\\"Color\\\", \\\"code\\\": \\\"RED\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1001\\\", \\\"attribute_id\\\": \\\"Attribute_1001\\\"}, {\\\"name\\\": \\\"Size\\\", \\\"code\\\": \\\"10INCH\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1002\\\", \\\"attribute_id\\\": \\\"Attribute_1002\\\"}]}, {\\\"id\\\": \\\"lineItem_1002\\\", \\\"line_item_id\\\": \\\"lineItem_1002\\\", \\\"quantity\\\": 3, \\\"PriceType\\\": \\\"OneTime\\\", \\\"Frequency\\\": \\\"\\\", \\\"UOM\\\": \\\"\\\", \\\"businessObjectType\\\": \\\"CartItem\\\", \\\"product_id\\\": \\\"{{product_id2}}\\\", \\\"unitprice\\\": 6, \\\"NetUnitPrice\\\": 0, \\\"Attribute\\\": [{\\\"name\\\": \\\"Color\\\", \\\"code\\\": \\\"BLUE\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1003\\\", \\\"attribute_id\\\": \\\"Attribute_1003\\\"}, {\\\"name\\\": \\\"Size\\\", \\\"code\\\": \\\"6INCH\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1004\\\", \\\"attribute_id\\\": \\\"Attribute_1004\\\"}]}]}]}\",\n  \"pricingProcedureId\": \"{{pricingProcedureId}}\",\n  \"configurationOverrides\": {\n    \"skipWaterfall\": true,\n    \"useSessionScopedContext\": true,\n    \"persistContext\": true,\n    \"referenceKey\": \"referenceKey-12345\",\n    \"displayContext\": false,\n    \"taggedData\": false,\n    \"isHighVolumeLineItems\": false\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -3822,7 +3822,8 @@
                     "core-pricing",
                     "pricing"
                   ]
-                }
+                },
+                "description": "The guide's example sends jsonDataString as an object, but its property table types it as a String to be stringified; this body sends the stringified JSON."
               },
               "response": []
             },
@@ -10095,7 +10096,6 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.environment.set('q2cRunStart', new Date(Date.now() - 60000).toISOString().replace(/\\.\\d+Z$/, 'Z'));",
                   "['assetIdTries'].forEach(function (k) { pm.collectionVariables.unset(k); });",
                   "['amendStartDate'].forEach(function (k) { pm.environment.unset(k); });"
                 ]
@@ -10118,7 +10118,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"contextDefinitionId\": \"{{cartContextDefinitionId}}\",\n  \"contextMappingId\": \"{{cartContextMappingId}}\",\n  \"jsonDataString\": {\n    \"Cart\": [\n      {\n        \"id\": \"cart_1001\",\n        \"cart_id\": \"cart_1001\",\n        \"PriceBookId\": \"{{standardPricebookId}}\",\n        \"businessObjectType\": \"Cart\",\n        \"CartItem\": [\n          {\n            \"id\": \"lineItem_1001\",\n            \"line_item_id\": \"lineItem_1001\",\n            \"Quantity\": 7,\n            \"PriceType\": \"OneTime\",\n            \"Frequency\": \"\",\n            \"UOM\": \"\",\n            \"businessObjectType\": \"CartItem\",\n            \"product_id\": \"{{defaultOneTimeProductId}}\",\n            \"UnitPrice\": 6.8,\n            \"NetUnitPrice\": 0,\n            \"Attribute\": [\n              {\n                \"name\": \"Color\",\n                \"code\": \"RED\",\n                \"isPriceImpacting\": true,\n                \"businessObjectType\": \"Attribute\",\n                \"id\": \"Attribute_1001\",\n                \"attribute_id\": \"Attribute_1001\"\n              },\n              {\n                \"name\": \"Size\",\n                \"code\": \"10INCH\",\n                \"isPriceImpacting\": true,\n                \"businessObjectType\": \"Attribute\",\n                \"id\": \"Attribute_1002\",\n                \"attribute_id\": \"Attribute_1002\"\n              }\n            ]\n          },\n          {\n            \"id\": \"lineItem_1002\",\n            \"line_item_id\": \"lineItem_1002\",\n            \"quantity\": 3,\n            \"PriceType\": \"OneTime\",\n            \"Frequency\": \"\",\n            \"UOM\": \"\",\n            \"businessObjectType\": \"CartItem\",\n            \"product_id\": \"{{defaultEvergreenMonthlyProductId}}\",\n            \"unitprice\": 6,\n            \"NetUnitPrice\": 0,\n            \"Attribute\": [\n              {\n                \"name\": \"Color\",\n                \"code\": \"BLUE\",\n                \"isPriceImpacting\": true,\n                \"businessObjectType\": \"Attribute\",\n                \"id\": \"Attribute_1003\",\n                \"attribute_id\": \"Attribute_1003\"\n              },\n              {\n                \"name\": \"Size\",\n                \"code\": \"6INCH\",\n                \"isPriceImpacting\": true,\n                \"businessObjectType\": \"Attribute\",\n                \"id\": \"Attribute_1004\",\n                \"attribute_id\": \"Attribute_1004\"\n              }\n            ]\n          }\n        ]\n      }\n    ]\n  },\n  \"pricingProcedureId\": \"{{cartPricingProcedureId}}\",\n  \"configurationOverrides\": {\n    \"skipWaterfall\": true,\n    \"useSessionScopedContext\": true,\n    \"persistContext\": true,\n    \"referenceKey\": \"referenceKey-12345\",\n    \"displayContext\": false,\n    \"taggedData\": false,\n    \"isHighVolumeLineItems\": false\n  }\n}",
+              "raw": "{\n  \"contextDefinitionId\": \"{{cartContextDefinitionId}}\",\n  \"contextMappingId\": \"{{cartContextMappingId}}\",\n  \"jsonDataString\": \"{\\\"Cart\\\": [{\\\"id\\\": \\\"cart_1001\\\", \\\"cart_id\\\": \\\"cart_1001\\\", \\\"PriceBookId\\\": \\\"{{standardPricebookId}}\\\", \\\"businessObjectType\\\": \\\"Cart\\\", \\\"CartItem\\\": [{\\\"id\\\": \\\"lineItem_1001\\\", \\\"line_item_id\\\": \\\"lineItem_1001\\\", \\\"Quantity\\\": 7, \\\"PriceType\\\": \\\"OneTime\\\", \\\"Frequency\\\": \\\"\\\", \\\"UOM\\\": \\\"\\\", \\\"businessObjectType\\\": \\\"CartItem\\\", \\\"product_id\\\": \\\"{{defaultOneTimeProductId}}\\\", \\\"UnitPrice\\\": 6.8, \\\"NetUnitPrice\\\": 0, \\\"Attribute\\\": [{\\\"name\\\": \\\"Color\\\", \\\"code\\\": \\\"RED\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1001\\\", \\\"attribute_id\\\": \\\"Attribute_1001\\\"}, {\\\"name\\\": \\\"Size\\\", \\\"code\\\": \\\"10INCH\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1002\\\", \\\"attribute_id\\\": \\\"Attribute_1002\\\"}]}, {\\\"id\\\": \\\"lineItem_1002\\\", \\\"line_item_id\\\": \\\"lineItem_1002\\\", \\\"quantity\\\": 3, \\\"PriceType\\\": \\\"OneTime\\\", \\\"Frequency\\\": \\\"\\\", \\\"UOM\\\": \\\"\\\", \\\"businessObjectType\\\": \\\"CartItem\\\", \\\"product_id\\\": \\\"{{defaultEvergreenMonthlyProductId}}\\\", \\\"unitprice\\\": 6, \\\"NetUnitPrice\\\": 0, \\\"Attribute\\\": [{\\\"name\\\": \\\"Color\\\", \\\"code\\\": \\\"BLUE\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1003\\\", \\\"attribute_id\\\": \\\"Attribute_1003\\\"}, {\\\"name\\\": \\\"Size\\\", \\\"code\\\": \\\"6INCH\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1004\\\", \\\"attribute_id\\\": \\\"Attribute_1004\\\"}]}]}]}\",\n  \"pricingProcedureId\": \"{{cartPricingProcedureId}}\",\n  \"configurationOverrides\": {\n    \"skipWaterfall\": true,\n    \"useSessionScopedContext\": true,\n    \"persistContext\": true,\n    \"referenceKey\": \"referenceKey-12345\",\n    \"displayContext\": false,\n    \"taggedData\": false,\n    \"isHighVolumeLineItems\": false\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10138,7 +10138,8 @@
                 "core-pricing",
                 "pricing"
               ]
-            }
+            },
+            "description": "The guide's example sends jsonDataString as an object, but its property table types it as a String to be stringified; this body sends the stringified JSON."
           },
           "response": []
         },
@@ -10345,7 +10346,7 @@
                   "const rec = pm.response.code === 200 ? pm.response.json().records : null;",
                   "const tries = Number(pm.collectionVariables.get('assetIdTries') || 0) + 1;",
                   "if (rec && rec[0]) {",
-                  "    pm.environment.set('assetId', rec[0].Id);",
+                  "    pm.environment.set('assetId', rec[0].AssetAction.AssetId);",
                   "    pm.collectionVariables.unset('assetIdTries');",
                   "} else if (pm.response.code === 200 && tries <= 10) {",
                   "    pm.collectionVariables.set('assetIdTries', tries);",
@@ -10386,7 +10387,7 @@
               }
             ],
             "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id, Name, Product2Id FROM Asset WHERE AccountId = '{{defaultAccountId}}' AND Product2Id = '{{defaultEvergreenMonthlyProductId}}' AND CreatedDate >= {{q2cRunStart}} ORDER BY CreatedDate DESC LIMIT 1",
+              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '{{orderId}}' AND Product2Id = '{{defaultEvergreenMonthlyProductId}}') LIMIT 1",
               "host": [
                 "{{_endpoint}}"
               ],
@@ -10399,11 +10400,11 @@
               "query": [
                 {
                   "key": "q",
-                  "value": "SELECT Id, Name, Product2Id FROM Asset WHERE AccountId = '{{defaultAccountId}}' AND Product2Id = '{{defaultEvergreenMonthlyProductId}}' AND CreatedDate >= {{q2cRunStart}} ORDER BY CreatedDate DESC LIMIT 1"
+                  "value": "SELECT AssetAction.AssetId FROM AssetActionSource WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '{{orderId}}' AND Product2Id = '{{defaultEvergreenMonthlyProductId}}') LIMIT 1"
                 }
               ]
             },
-            "description": "Assets are created asynchronously after the order is activated, so read back the evergreen line's asset (the one Step 6 can amend) with a SOQL query scoped to the account and to assets created since Step 1 started. The v66 collection called /asset-management/assets?orderId=, which is not in the 264 guide. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Not yet run against a live 264 org (todo 573)."
+            "description": "Assets are created asynchronously after the order is activated, so read back the asset of this order's evergreen line (the one Step 6 can amend) through its asset action source, the same link the transaction data harness follows. The v66 collection called /asset-management/assets?orderId=, which is not in the 264 guide. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Not yet run against a live 264 org (todo 573)."
           },
           "response": []
         },

@@ -12,7 +12,7 @@ API collections for Salesforce Revenue Cloud. The downloadable Postman collectio
 
 ## Environment
 
-**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 291 variables covering all API domains. Configure `url`, `clientId`, and `clientSecret` for your org, then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
+**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 290 variables covering all API domains. Configure `url`, `clientId`, and `clientSecret` for your org, then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
 
 ---
 
@@ -112,7 +112,7 @@ The Setup Runner queries your org and sets these variables:
 | Qualification | `qualificationProcedureId`, `qualificationProcedureName` |
 | Existing records | `quoteId`, `orderId`, `assetId` |
 
-The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the timestamps that scope their lookups to the current run (`q2cRunStart`, `billingRunStart`). A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
+The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the timestamp that scopes the Billing Runner's lookups to the current run (`billingRunStart`). A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
 
 ---
 
