@@ -122,7 +122,7 @@ Two check modes:
   dependencies. Verifies required agent entry points, `scripts/ai/*.py`
   syntax, the stdlib-only import invariant, dependency-guidance messages,
   manifest high-level keys, that every file the manifest lists under a skill's
-  `auto_generated_subfiles` exists and names an existing generator script, that every skill
+  `auto_generated_subfiles` exists and that its "Auto-generated … by" line names an existing script, that every skill
   sub-file is registered by its parent `SKILL.md`, that the File-Specific Rules
   table is readable, that every rule file is valid UTF-8 and every rule mapped to
   a skill has an `OWNER_KEYWORDS` owner. A stand-alone rule that matches no
