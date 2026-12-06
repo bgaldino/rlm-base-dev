@@ -308,6 +308,16 @@ class LaunchChecks(unittest.TestCase):
             "a nested key": "      extra:\n        auto_generated_subfiles: [{0}]\n",
             "a list after a section a continuation ended": '      purpose: "long\n  text"\n    - id: b\n'
                                                             "      auto_generated_subfiles: [{0}]\n",
+            "a comment inside a flow list": "      auto_generated_subfiles: [{0} #]\n        , {1}]\n",
+            "an escape in a block item": '      auto_generated_subfiles:\n        - "{0}\\t"\n',
+            "an escape in a flow item": '      auto_generated_subfiles: ["{0}\\t", {1}]\n',
+            "a mapping item": '      auto_generated_subfiles:\n        - "{0}": x\n',
+            "an escaped key": "      auto_generated_subfiles: [{0}]\n    - id: b\n"
+                              '      "auto\\x5Fgenerated_subfiles": [{1}]\n',
+            "an explicit key": '      auto_generated_subfiles: [{0}]\n    - id: b\n'
+                               '      ? "auto_generated_\\\n        subfiles"\n      : [{1}]\n',
+            "an alias key": "      auto_generated_subfiles: [{0}]\n      k: &k auto_generated_subfiles\n"
+                            "    - id: b\n      *k : [{1}]\n",
         }
         for label, body in forms.items():
             with self.subTest(form=label):
@@ -320,6 +330,11 @@ class LaunchChecks(unittest.TestCase):
         # The forms it does read whole are not flagged.
         self.manifest_with(GENERATED)
         self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text())["generated_unreadable"], [])
+        # Prose in a quoted value may hold `*`, `&` or `!`; it is data, not YAML syntax.
+        self.write(".claude/skill-manifest.yml", head + '      purpose: "10 *-comprehensive.md guides & !important"\n'
+                   "      auto_generated_subfiles:\n" + "".join(f"        - {n}\n" for n in GENERATED)
+                   + "  grounding:\npmos:\n")
+        self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text())["generated_unreadable"], [])
         # A comment that names the key is not a list.
         self.write(".claude/skill-manifest.yml", head + "      # auto_generated_subfiles: [x]\n"
                    "      auto_generated_subfiles:\n" + "".join(f"        - '{n}'  # g\n" for n in GENERATED)
@@ -327,6 +342,22 @@ class LaunchChecks(unittest.TestCase):
         self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text()),
                          {**analyzer.parse_manifest_fallback(manifest.read_text()),
                           "auto_generated_subfiles": GENERATED, "generated_unreadable": []})
+
+    def test_a_value_pyyaml_reads_as_no_list_of_paths_fails_the_generated_checks(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        manifest = self.root / ".claude/skill-manifest.yml"
+        for value in (GENERATED[0], f"[{GENERATED[0]}, [x]]", f"[{GENERATED[0]}, {{a: b}}]"):
+            with self.subTest(value=value):
+                self.write(".claude/skill-manifest.yml",
+                           "manifest_version: 2\nfoundations:\n  skills:\n    - id: cci-orchestration\n"
+                           f"      auto_generated_subfiles: {value}\n  grounding:\npmos:\n")
+                self.assertTrue(manifest.is_file())
+                result = analyzer.check_generated_reference_presence(self.root)
+                self.assertFalse(result.ok)
+                self.assertIn("not a list of paths", result.detail)
 
     def test_a_manifest_pyyaml_cannot_parse_fails_the_generated_checks(self):
         try:

@@ -261,6 +261,14 @@ def first_level_skill_dirs(root: Path) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
+#: YAML that can spell a key or value differently from its text, which the line reader
+#: doesn't decode: a backslash escape (a key continued across lines needs one too), an
+#: anchor, alias or tag, a merge key.
+_FALLBACK_UNREAD_SYNTAX = re.compile(r"\\|(?:^|[\s\[{,:])[&*!][^\s\]},]|<<\s*:")
+#: A quoted scalar on one line, whose text is data (prose may hold `*` or `!`).
+_ONE_LINE_QUOTED = re.compile(r""""[^"\\]*"|'[^']*'""")
+
+
 def parse_manifest_fallback(text: str) -> dict[str, Any]:
     """Conservative line parser for Foundations manifest metadata.
 
@@ -357,6 +365,14 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
                 value = _fallback_scalar(stripped.split(":", 1)[1])
                 if value.startswith(".cursor/skills/"):
                     summary["skill_paths"].append(value)
+    # A key can also be spelled without its own text: an escape (`"auto\x5Fgenerated…"`, or
+    # a quoted key continued after a `\`), an alias (`*k : […]`), a tag or a merge key. The
+    # manifest uses none of them, so without PyYAML any of them anywhere fails the checks.
+    for line in text.splitlines():
+        if line.strip().startswith("#"):
+            continue
+        if _FALLBACK_UNREAD_SYNTAX.search(_ONE_LINE_QUOTED.sub('""', line)):
+            unreadable.append(line.strip())
     for line in text.splitlines():
         stripped = line.strip()
         if "auto_generated_subfiles" in stripped and not stripped.startswith("#"):
@@ -367,65 +383,34 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     return summary
 
 
+#: A generated item the no-PyYAML reader accepts: a plain path, bare or wholly quoted, so it
+#: reads the same in both parsers. Anything else (escapes, an embedded quote or `#`, a
+#: space, a value YAML reads as a list, mapping or alias) is refused rather than decoded.
+_PLAIN_PATH_ITEM = re.compile(r"""(["']?)([A-Za-z0-9._/][A-Za-z0-9._/-]*)\1""")
+
+
 def _fallback_item(raw: str) -> str | None:
-    """A block list item's value as PyYAML reads it, or None when it isn't one whole scalar
-    on its line: empty, a nested list or mapping, an alias, anchor, tag or block scalar, a
-    reserved indicator, or a quote that doesn't close on the line."""
-    value = raw.strip()
-    if not value or value[0] in "[{|>&*!?%@`" or value == "-" or value.startswith("- "):
-        return None
-    if value[0] in "\"'":
-        quote, i = value[0], 1
-        while i < len(value):
-            if quote == '"' and value[i] == "\\":
-                i += 2
-                continue
-            if value[i] == quote:
-                if quote == "'" and value[i + 1:i + 2] == "'":
-                    i += 2
-                    continue
-                break
-            i += 1
-        else:
-            return None
-        if value[i + 1:].strip() and not re.match(r"\s+#", value[i + 1:]):
-            return None
-    return _fallback_scalar(value)
+    """A block list item's path, or None when it isn't one plain path (with an optional
+    trailing ` # comment`)."""
+    value = re.sub(r"\s+#.*\Z", "", raw.strip())
+    match = _PLAIN_PATH_ITEM.fullmatch(value)
+    return match.group(2) if match else None
 
 
 def _fallback_flow_list(raw: str) -> list[str] | None:
-    """The items of a one-line YAML flow list such as `["a.md", b.md]  # note`, or None when
-    the list does not close on that line (or nests one) and so can't be read whole.
-
-    Commas and the closing bracket count only outside quotes; each item is read by
-    `_fallback_scalar`, so quoting and escapes agree with the block form.
-    """
-    items, current, quote, i = [], [], None, 1
-    while i < len(raw):
-        char = raw[i]
-        if quote:
-            current.append(char)
-            if char == "\\" and quote == '"' and i + 1 < len(raw):
-                current.append(raw[i + 1])
-                i += 1
-            elif char == quote:
-                quote = None
-        elif char in "\"'":
-            quote = char
-            current.append(char)
-        elif char in "[{":
-            return None
-        elif char in ",]":
-            item = "".join(current).strip()
-            if item:
-                items.append(_fallback_scalar(item))
-            current = []
-            if char == "]":
-                return items
-        else:
-            current.append(char)
-        i += 1
-    return None
+    """The paths of a one-line flow list such as `["a.md", b.md]  # note`, or None unless
+    it closes on its line and every item is a plain path (so a ` #` inside the brackets,
+    which starts a comment the list may go on past, is refused too)."""
+    match = re.fullmatch(r"\[([^\[\]{}]*)\](?:\s+#.*)?\s*", raw)
+    if not match:
+        return None
+    parts = [part.strip() for part in match.group(1).split(",")]
+    if parts[-1] == "":  # `[]` and a trailing comma (`[a, ]`) are valid YAML
+        parts.pop()
+    items = [_PLAIN_PATH_ITEM.fullmatch(part) for part in parts]
+    if not all(items):
+        return None
+    return [item.group(2) for item in items]
 
 
 def _fallback_scalar(raw: str) -> str:
@@ -549,20 +534,28 @@ def generated_reference_files(root: Path) -> list[str]:
 
 
 def generated_unreadable(root: Path) -> list[str]:
-    """Why the manifest's `auto_generated_subfiles` lists can't be read whole: [] when PyYAML
-    reads the manifest (it reads every form); the manifest itself when PyYAML is installed but
-    rejects it; else each line the no-PyYAML reader can't read."""
+    """Why the manifest's `auto_generated_subfiles` lists can't be read whole: with PyYAML,
+    a skill whose value isn't a list of paths, or the manifest itself when PyYAML rejects it;
+    without, each line the line reader can't read."""
     manifest = root / MANIFEST_PATH
     if not manifest.is_file():
         return []
     data, label = load_yaml_optional(manifest)
     if data is not None:
+        foundations = data.get("foundations")
+        skills = foundations.get("skills") if isinstance(foundations, dict) else None
+        for skill in skills if isinstance(skills, list) else []:
+            listed = skill.get("auto_generated_subfiles") if isinstance(skill, dict) else None
+            if listed is not None and not (isinstance(listed, list)
+                                           and all(isinstance(x, str) for x in listed)):
+                return [f"skill {skill.get('id')!r} declares {listed!r}, not a list of paths"]
         return []
     if label == YAML_PARSE_FAILED:
         return ["PyYAML can't parse the manifest; fix its syntax"]
-    return [f"without PyYAML, {line!r} isn't in the one form the line reader reads (a skill's "
-            "own `auto_generated_subfiles:` key with a one-line list or one item per line); "
-            "write it that way, or install PyYAML"
+    return [f"without PyYAML, the line reader can't read {line!r} whole (it reads "
+            "auto_generated_subfiles only as a skill's own key with a one-line list or one plain "
+            "path per line, and refuses YAML escapes, explicit keys, anchors, aliases, tags and "
+            "merge keys anywhere in the manifest); write it that way, or install PyYAML"
             for line in parse_manifest_fallback(read_text(manifest))["generated_unreadable"]]
 
 

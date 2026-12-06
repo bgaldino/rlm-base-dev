@@ -181,10 +181,12 @@ PyYAML, when installed, parses the skill manifest for `check` and `report`;
 without it a line-oriented fallback is used. The fallback recognises skill paths
 only under `.cursor/skills/`, and generated sub-files in one form only: a skill's own
 `auto_generated_subfiles:` key (six spaces in) with a one-line flow list, or with one item
-per line eight spaces in. Any other line naming that key, and any item it can't read whole
-(continued, empty, an alias or a nested list), fails `required files` and
-`generated reference markers` rather than being read in part; so does a manifest that
-PyYAML is installed but can't parse. `coverage` does not read the manifest.
+per line eight spaces in, each item a plain path (bare or wholly quoted). Any other line
+naming that key, any item that isn't a plain path, and any backslash escape, anchor, alias,
+tag or merge key anywhere in the manifest (outside one-line quoted prose) fails
+`required files` and `generated reference markers` rather than being read in part. With
+PyYAML, so does a manifest it can't parse or a skill whose list isn't a list of paths.
+`coverage` does not read the manifest.
 
 **Outputs:**
 - `docs/analysis/tooling-optimization-report.md` — report (`report`)
