@@ -161,7 +161,7 @@ cci task run insert_quantumbit_pricing_data --org beta
 cci task run delete_quantumbit_pricing_data --org beta     # manual full teardown; prepare_pricing_data reloads in place
 cci task run extract_qb_pricing_data --org beta
 cci task run test_qb_pricing_idempotency --org beta
-cci flow run prepare_rlm_org --org beta
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs   # full org build: always through the harness (DO NOT 10)
 cci task run assemble_and_deploy_ux --org beta
 cci task run assemble_and_deploy_ux -o deploy false                 # dry-run: local assembly only, no org needed
 python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>   # retrieve + diff
