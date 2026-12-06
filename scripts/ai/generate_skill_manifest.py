@@ -31,8 +31,10 @@ manifest's comments and reflows its values. It needs only the standard library.
 It refuses rather than guesses. The whole file is left alone, and the line named, when
 the skill list strays from the shape it edits: entries at `    - id:`, fields at six
 spaces, list items and comments at eight. A comment between entries is the common case.
-An entry whose folder is gone, a `sub_skills` list holding a comment, and a description
-no quoting can carry unchanged are reported, and that entry is left for a person.
+An entry whose folder is gone and a `sub_skills` list holding a comment are reported and
+left for a person. A new skill whose description is missing, cannot be decoded, or has
+both quote kinds gets no entry at all, never a blank purpose, so the problem stays
+reported until the description or a hand-written entry fixes it.
 
 Usage:
     python scripts/ai/generate_skill_manifest.py            # rewrite the manifest
@@ -46,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import json
 import os
 import re
 import subprocess
@@ -74,16 +77,23 @@ class Result:
 
 
 def _scalar(value: str) -> str:
-    """The string value of a one-line YAML scalar, comment removed and quotes undone."""
+    """The string value of a one-line YAML scalar, comment removed and quotes undone.
+
+    A double-quoted value is decoded, not just unquoted: `caf\\u00e9` is `café`. Its
+    escapes are decoded as JSON's, which YAML's include; any other YAML escape (`\\x41`,
+    `\\e`, a line continuation) raises ValueError, so a value is never stored with its
+    escapes half-undone.
+    """
     value = value.strip()
     if value.startswith('"'):
-        out, i = [], 1
-        while i < len(value) and value[i] != '"':
-            if value[i] == "\\" and i + 1 < len(value):
-                i += 1
-            out.append(value[i])
-            i += 1
-        return "".join(out)
+        end = 1
+        while end < len(value) and value[end] != '"':
+            end += 2 if value[end] == "\\" else 1
+        try:
+            return json.loads(value[:end + 1], strict=False)
+        except ValueError:
+            raise ValueError(f"{value[:end + 1]} uses a quote or escape this script does not "
+                             f"decode") from None
     if value.startswith("'"):
         end = 1
         while end < len(value):
@@ -332,17 +342,28 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
 
 
 def _new_entry(skill_id: str, root: Path, problems: list[str],
-               listed: set[str] | None) -> list[str]:
-    purpose = description(root / SKILLS_DIR / skill_id / "SKILL.md")
+               listed: set[str] | None) -> list[str] | None:
+    """The entry for a new skill, or None (with a problem) when its purpose is unknown.
+
+    No placeholder is ever written: an existing purpose is kept as written, so a blank one
+    would pass every later run and check. Without an entry the skill stays undeclared,
+    and the problem is reported until the description or a hand-written entry fixes it.
+    """
+    try:
+        purpose = description(root / SKILLS_DIR / skill_id / "SKILL.md")
+    except ValueError as exc:
+        problems.append(f"{skill_id}: its SKILL.md description cannot be read ({exc}); fix it "
+                        f"or add the entry by hand")
+        return None
     if not purpose:
         problems.append(f"{skill_id}: SKILL.md has no front-matter description to use "
-                        f"as its purpose")
-        purpose = ""
+                        f"as its purpose; add one or add the entry by hand")
+        return None
     quoted = _quote(purpose)
     if quoted is None:
-        problems.append(f"{skill_id}: its description has both quote kinds and a backslash "
-                        f"or both quote kinds; write this entry's purpose by hand")
-        quoted = "''"
+        problems.append(f"{skill_id}: no quoting carries its description unchanged through "
+                        f"both manifest parsers (it has both quote kinds); add the entry by hand")
+        return None
     entry = [f"    - id: {skill_id}",
              f"      path: {SKILLS_DIR}/{skill_id}/SKILL.md",
              f"      purpose: {quoted}",
@@ -360,10 +381,14 @@ def render(text: str, root: Path) -> Result:
         return Result(text=text, problems=shape)
 
     preamble, entries = [], []
-    for line in block:
+    for offset, line in enumerate(block):
         match = _ENTRY.match(line)
         if match:
-            entries.append((_scalar(match.group(1)), [line]))
+            try:
+                skill_id = _scalar(match.group(1))
+            except ValueError as exc:
+                return Result(text=text, problems=[f"line {start + offset + 1}: {exc}"])
+            entries.append((skill_id, [line]))
         elif entries:
             entries[-1][1].append(line)
         else:
@@ -406,9 +431,12 @@ def render(text: str, root: Path) -> Result:
     for skill_id in on_disk:
         if skill_id in declared:
             continue
+        new = _new_entry(skill_id, root, result.problems, listed)
+        if new is None:
+            continue
         if rendered and (not rendered[-1] or rendered[-1][-1].strip()):
             rendered[-1] = [*rendered[-1], ""]
-        rendered.append(_new_entry(skill_id, root, result.problems, listed))
+        rendered.append(new)
         result.added_ids.append(skill_id)
 
     new_block = preamble + [line for entry in rendered for line in entry]

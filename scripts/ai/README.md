@@ -121,7 +121,9 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
 - **Left for a person:** a skill list outside the shape it edits (entries at `    - id:`,
   fields at six spaces, list items and comments at eight; a comment between entries is
   the usual cause), an entry whose folder is gone, or a `sub_skills` list holding a
-  comment. Each is reported and left unchanged.
+  comment. Each is reported and left unchanged. A new skill whose description is
+  missing, cannot be decoded, or has both quote kinds gets no entry, so the check keeps
+  failing until the description or a hand-written entry fixes it.
 
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
 comments. Covered by `tests/test_generate_skill_manifest.py`.

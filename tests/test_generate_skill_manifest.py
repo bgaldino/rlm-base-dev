@@ -259,6 +259,25 @@ def test_git_decides_what_is_in_the_folder():
               entry_of(out, "alpha"))
 
 
+def test_no_entry_without_a_usable_purpose():
+    cases = {
+        "no description": "---\nname: gamma\n---\n",
+        "an escape this script does not decode": '---\nname: gamma\ndescription: "a \\x41 b"\n---\n',
+        "both quote kinds": "---\nname: gamma\ndescription: It's \"both\"\n---\n",
+    }
+    for label, front in cases.items():
+        with TemporaryDirectory() as root:
+            tree(root, [ALPHA, BETA])
+            write(root, ".cursor/skills/gamma/SKILL.md", front)
+            text = Path(root, ".claude/skill-manifest.yml").read_text()
+            result = gen.render(text, Path(root))
+            again = gen.render(result.text, Path(root))
+            check(f"{label}: no entry and no blank purpose is written, and the problem persists",
+                  "id: gamma" not in result.text and "purpose: ''" not in result.text
+                  and any("gamma" in p for p in result.problems)
+                  and any("gamma" in p for p in again.problems), result.problems)
+
+
 def test_quoting():
     for value in ("plain", 'has "double"', r"C:\temp \d+", "it's"):
         quoted = gen._quote(value)
@@ -276,6 +295,7 @@ def test_descriptions():
             "missing": ("name: x\n", None),
             "continued": ("description: Use this skill when\n  you need it.\n",
                           "Use this skill when you need it."),
+            "escaped": ('description: "caf\\u00e9 \\"menu\\""\n', 'café "menu"'),
         }
         for name, (front, want) in cases.items():
             write(root, f"{name}.md", f"---\n{front}---\nbody\n")
@@ -312,6 +332,6 @@ def test_check_gate():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=48)
+    harness = Harness("generate_skill_manifest", expected=52)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
