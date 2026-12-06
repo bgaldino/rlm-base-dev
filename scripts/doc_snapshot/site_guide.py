@@ -20,9 +20,12 @@ becomes a heading and ``<dx-code-block code-block="...">`` a ``<pre>`` block.
 The result goes through the same HTML -> markdown converter as atlas pages.
 
 NO VERSION SELECTOR. The site serves one release at a time (API 68.0 = release
-264 when this was written); older releases exist only as PDFs. A capture
-therefore collects the ``/services/data/vNN.0`` versions in the pages it fetched
-and refuses, before writing anything, when any of them is NEWER than the preset's
+264 when this was written); older releases exist only as PDFs, listed on the guide's
+``<guide>-pdf-archive`` page. That page is the release signal: every run that saves a
+manifest fetches it once and refuses, before writing anything, unless its newest row
+(the release number in its PDF link, and its API version) is the preset's. Only when
+the archive cannot be read does the run fall back to the example URLs: it collects
+the ``/services/data/vNN.0`` versions in the pages it fetched and refuses, before writing anything, when any of them is NEWER than the preset's
 ``api_version``. It passes when the preset's version is present. Older versions
 are not evidence of an older site: endpoint pages carry "available since" notes
 (``v56.0`` on a page of a 68.0 guide). When only older versions appear the check
@@ -30,8 +33,9 @@ is undecided; it then fetches ``probe_page`` (at most once per run) and, still u
 refuses. Every run that saves a manifest is checked, discover-only runs included
 (the saved TOC is version-specific); with no ``probe_page`` an undecided check
 refuses. A single stray newer version string refuses the whole capture, deliberately.
-Without that check a run after the next GA would write the new release's text
-into the old release's tree.
+The fallback is weaker than the archive: pages keep old example URLs, so after the
+next GA it can pass while the site serves the newer release. Without a release check
+a run after the next GA would write the new release's text into the old release's tree.
 
 LEGACY IDS. Atlas page ids (``rlm_get_started.htm``) become slugs
 (``rlm-get-started``). The manifest's ``legacy_id_map`` maps old ids to new
@@ -494,6 +498,26 @@ def observed_version(votes: Counter) -> Optional[str]:
     return max(votes, key=_vtuple).lstrip("v")
 
 
+_ARCHIVE_ROW_RE = re.compile(r"<tr\b.*?</tr>", re.DOTALL | re.IGNORECASE)
+_ARCHIVE_PDF_RE = re.compile(r"https://resources\.docs\.salesforce\.com/(\d+)/")
+_ARCHIVE_API_RE = re.compile(r"<td>\s*(\d+\.\d+)\s*</td>")
+
+
+def archive_releases(body: str) -> List[Tuple[str, Optional[str]]]:
+    """(release, API version) for each row of a guide's PDF archive table that links a PDF.
+
+    The PDF links carry the release number (``resources.docs.salesforce.com/264/...``);
+    the row's first numeric cell is its API version, None when absent.
+    """
+    rows = []
+    for row in _ARCHIVE_ROW_RE.findall(body):
+        pdf = _ARCHIVE_PDF_RE.search(row)
+        if pdf:
+            api = _ARCHIVE_API_RE.search(row)
+            rows.append((pdf.group(1), api.group(1) if api else None))
+    return rows
+
+
 def guess_slug(legacy_id: str) -> str:
     """The usual rename of an atlas page id: ``rlm_get_started.htm`` -> ``rlm-get-started``."""
     return normalize_key(legacy_id)
@@ -592,8 +616,8 @@ class SiteGuideSnapshot:
         concurrency      pages fetched per batch (default 4)
         batch_delay_ms   ms between batches (default 500)
         max_pages        safety cap on pages fetched (default 5000)
-        probe_page       slug of a page that shows /services/data/vNN.0, fetched (once
-                         per run) whenever the fetched pages do not settle the version, i.e.
+        probe_page       fallback only (the PDF archive page is unreadable): slug of a page
+                         that shows /services/data/vNN.0, fetched (once per run) whenever the fetched pages do not settle the version, i.e.
                          show neither api_version nor a newer one (e.g. a metadata-only section)
         accept_shrinkage page ids whose capture may shrink past the guard's stub threshold
         accept_uncovered atlas page ids (with .htm) a sectioned atlas-to-site switch may leave
@@ -608,6 +632,8 @@ class SiteGuideSnapshot:
         self._version_verified = False
         self._switching = False
         self._start_votes: Counter = Counter()
+        self._archive: Optional[Tuple[str, Optional[str]]] = None
+        self._archive_checked = False
         self._fetch_once = fetcher or http_fetch
         self._redirect = redirect_resolver or http_redirect_target
         self._sleep = sleep
@@ -955,6 +981,7 @@ class SiteGuideSnapshot:
         self._version_verified = False
         self._switching = "_legacy_ids" in manifest
         self._start_votes = Counter()
+        self._archive, self._archive_checked = None, False
         self._toc_ids = None
         self._section_ids = None
         self.refused, self.accepted, self.orphaned = [], [], []
@@ -1157,16 +1184,17 @@ class SiteGuideSnapshot:
         return ids
 
     def _verify_version(self, votes: Counter, manifest) -> None:
-        """Refuse unless the site's observed API versions fit the preset's.
+        """Refuse unless the site's release fits the preset's.
 
-        ``votes`` counts pages (not mentions) per ``/services/data/vNN.0``. A
+        The guide's PDF archive page decides when it can be read (``_verify_by_archive``).
+        Otherwise, as a fallback, ``votes`` counts pages (not mentions) per ``/services/data/vNN.0``. A
         version newer than the preset's refuses; the preset's version present
         passes; otherwise (nothing, or older versions alone, which may be "available
         since" notes) the check is undecided, so the preset's ``probe_page`` is
         fetched for evidence, at most once per run. A check still undecided refuses, always:
         with no ``probe_page``, or when its fetch fails or shows neither the preset's
         version nor a newer one. A single stray newer version string, such as an
-        example URL, refuses the whole capture, deliberately. Residual risk: the check
+        example URL, refuses the whole capture, deliberately. Residual risk of the fallback: it
         guards the common case and is not proof. On a guide whose pages keep old
         example URLs (at the 2026-11-29 whole-guide refresh the contracts manifest had 18 pages
         on v56.0 and 13 on v68.0; its votes are the last run's, so they change),
@@ -1175,6 +1203,8 @@ class SiteGuideSnapshot:
         """
         o = self.options
         votes = Counter(votes)
+        if self._verify_by_archive(votes, manifest):
+            return
         want = _vtuple(o["api_version"])
         want_key = f"v{o['api_version']}"
 
@@ -1208,6 +1238,55 @@ class SiteGuideSnapshot:
             )
         self._version_verified = True
         self.logger.info(f"  API version check: site shows {o['api_version']}, none newer (matches the preset)")
+
+    def _archive_slug(self) -> str:
+        return self.guide_path.split("/")[3] + "-pdf-archive"
+
+    def _newest_archived(self) -> Optional[Tuple[str, Optional[str]]]:
+        """The newest (release, API version) on the guide's PDF archive page; None if unreadable.
+
+        Fetched at most once per run. The page lists one row per release with a PDF, the
+        current one included, so its newest row names the release the site serves now.
+        """
+        if not self._archive_checked:
+            self._archive_checked = True
+            page = self._fetch_page(self._archive_slug())
+            rows = [] if "error" in page else archive_releases(page["body"])
+            if rows:
+                self._archive = max(rows, key=lambda r: int(r[0]))
+            else:
+                self.logger.warning(
+                    f"  PDF archive page {self._archive_slug()!r} "
+                    + (f"failed ({page['error']})" if "error" in page else "lists no PDF releases")
+                    + "; falling back to the example-URL API versions")
+        return self._archive
+
+    def _verify_by_archive(self, votes: Counter, manifest) -> bool:
+        """Settle the release from the guide's PDF archive page; False when it cannot.
+
+        Passes when the archive's newest release is the preset's ``release_version`` (and its
+        API version, when the row shows one, is the preset's ``api_version``); refuses when it
+        names any other release, older or newer, because the site serves only that one.
+        """
+        o = self.options
+        newest = self._newest_archived()
+        if newest is None:
+            return False
+        release, api = newest
+        manifest["observed_release"] = release
+        manifest["observed_api_version"] = api or observed_version(votes)
+        manifest["api_version_votes"] = dict(votes)
+        if release != o["release_version"] or (api and api != o["api_version"]):
+            raise SnapshotError(
+                f"the guide's PDF archive page ({self._page_url(self._archive_slug())}) lists "
+                f"release {release} (API {api or 'not shown'}) as its newest, but this preset is "
+                f"for release {o['release_version']} (API {o['api_version']}). Nothing was "
+                "written: the site serves only its newest release. Update the preset on purpose, "
+                "or use the older release's PDF from that page."
+            )
+        self._version_verified = True
+        self.logger.info(f"  Release check: the PDF archive's newest release is {release} (matches the preset)")
+        return True
 
     def _capture_pages(self, pages, output_dir: Path, manifest, manifest_path) -> Tuple[List[str], int]:
         o = self.options

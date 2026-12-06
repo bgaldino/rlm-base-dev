@@ -234,9 +234,19 @@ the site over plain HTTP (no browser) through `site_guide.py`:
 - **Files** are named by slug (`articles/rlm-get-started.md`); `page_id` is the
   slug and `source_url` the new page URL. Intra-guide links point at sibling files
   when the target was captured, else keep the online URL.
-- **API version check.** The site has no version selector: it serves one release
+- **Release check.** The site has no version selector: it serves one release
   (API 68.0 is release 264) and older ones exist only as PDFs on the guide's
-  `*-pdf-archive.html` page. The capture collects the `/services/data/vNN.0`
+  `<guide>-pdf-archive.html` page (for example `clm-developer-pdf-archive.html`). That
+  page is the release signal: it lists one row per release (API version, release name,
+  a PDF link whose path carries the release number, `resources.docs.salesforce.com/264/...`),
+  the current release included. Every run that saves a manifest fetches it once and
+  **refuses before writing anything** unless its newest row is the preset's
+  `release_version` (and, when the row shows one, its `api_version`); a newer row means
+  the site has moved on, an older one that the preset's release is not published yet.
+  The newest row goes in the manifest as `observed_release`. Example-URL versions do
+  not track the release (pages keep old example URLs), which is why the archive decides.
+- **API version check (fallback).** When the archive page cannot be fetched or lists no
+  PDF links, the run logs a warning and falls back to the example URLs. It collects the `/services/data/vNN.0`
   versions in the fetched pages and **refuses before writing anything** when any is
   newer than the preset's `api_version`; it passes when the preset's version is
   present. A single stray newer version string (an example URL, say) refuses the
@@ -248,7 +258,7 @@ the site over plain HTTP (no browser) through `site_guide.py`:
   error). The check runs on every run that saves a manifest, discover-only and an
   idempotent rerun with nothing pending included, because the saved TOC is
   version-specific: a guide whose start page shows no version needs a `probe_page`.
-  Residual risk: the check guards the common case and is not proof. On a guide whose
+  Residual risk of this fallback: it guards the common case and is not proof. On a guide whose
   pages keep old example URLs (at the 2026-11-29 whole-guide refresh the contracts manifest had 18 pages on v56.0
   and 13 on v68.0; the manifest's votes are the last run's, so they change), a whole-guide refresh after the next GA can pass the check while writing
   newer text into the older release's directory, and the probe cannot catch it. The newest version seen
@@ -300,7 +310,7 @@ the site over plain HTTP (no browser) through `site_guide.py`:
 | `source` | `atlas` | `site` selects this fetcher. |
 | `site_url` | none | Required. Any page of the guide. |
 | `api_version` | none | Required at run time, for example `68.0`. Dropped by `bootstrap`. |
-| `probe_page` | none | Slug of a page that shows the preset's `api_version` in a `/services/data/vNN.0` URL. Fetched at most once per run, whenever the fetched pages show neither that version nor a newer one. A safe slug only. |
+| `probe_page` | none | Used only by the fallback check (the guide's PDF archive page is unreadable). Slug of a page that shows the preset's `api_version` in a `/services/data/vNN.0` URL. Fetched at most once per run, whenever the fetched pages show neither that version nor a newer one. A safe slug only. |
 | `deliverable` | the guide's path segment | The legacy atlas id; frontmatter and the redirect lookup use it. |
 | `sections`, `output_dir`, `mode`, `concurrency`, `batch_delay_ms`, `max_pages` | as for atlas | `doc_version` is rejected; `follow_links` does not apply. |
 
