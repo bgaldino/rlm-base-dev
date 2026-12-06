@@ -58,12 +58,6 @@ REQUIRED_FILES = [
     "scripts/ai/README.md",
 ]
 
-GENERATED_CCI_REFERENCE_FILES = [
-    ".cursor/skills/cci-orchestration/tasks-reference.md",
-    ".cursor/skills/cci-orchestration/flows-reference.md",
-    ".cursor/skills/cci-orchestration/feature-flags.md",
-]
-
 # Files whose presence the baseline gate asserts, beyond REQUIRED_FILES.
 BASELINE_EXTRA_FILES = [
     "scripts/ai/query_erd.py",
@@ -181,6 +175,10 @@ def looks_like_concrete_path(token: str) -> bool:
     return True
 
 
+#: load_yaml_optional's label when PyYAML imports but can't parse the file.
+YAML_PARSE_FAILED = "line-oriented fallback (PyYAML can't parse it)"
+
+
 def load_yaml_optional(path: Path) -> tuple[dict[str, Any] | None, str]:
     """Load YAML with PyYAML when importable; otherwise return ``(None, label)``.
 
@@ -192,12 +190,15 @@ def load_yaml_optional(path: Path) -> tuple[dict[str, Any] | None, str]:
         if importlib.util.find_spec("yaml") is None:
             return None, "line-oriented fallback"
         yaml = importlib.import_module("yaml")
+    except Exception:
+        return None, "line-oriented fallback"
+    try:
         data = yaml.safe_load(read_text(path)) or {}
     except Exception:
-        # Any import-time OR parse failure (incl. malformed YAML) degrades to
-        # the line fallback, which produces the same environment-independent
-        # summary, so report/coverage still write their artifacts.
-        return None, "line-oriented fallback"
+        # A parse failure (malformed YAML) also degrades to the line fallback, so
+        # report/coverage still write their artifacts; the label tells the checks, which
+        # must not trust a partial read of a file PyYAML rejects.
+        return None, YAML_PARSE_FAILED
     if not isinstance(data, dict):
         return {}, "PyYAML"
     return data, "PyYAML"
@@ -268,10 +269,14 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     ids are limited to the ``foundations:`` section so PMOS skill ids do not
     inflate this repo's local count.
     """
-    summary: dict[str, Any] = {"skills": [], "skill_paths": [], "auto_generated_subfiles": []}
+    summary: dict[str, Any] = {"skills": [], "skill_paths": [], "auto_generated_subfiles": [],
+                               "generated_unreadable": []}
 
     foundations_text = text
-    foundations_match = re.search(r"(?ms)^foundations:\n(?P<body>.*?)(?=^\S|\Z)", text)
+    # A header may carry a trailing comment, and a comment line does not end a section: both
+    # are valid YAML, and missing either made the fallback see no skills at all.
+    foundations_match = re.search(
+        r"(?ms)^foundations:[ \t]*(?:#[^\n]*)?\n(?P<body>.*?)(?=^[^\s#]|\Z)", text)
     if foundations_match:
         foundations_text = foundations_match.group("body")
 
@@ -279,7 +284,8 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     # ending at the next sibling key, so ``- id:`` lines under cci_tasks,
     # sfdmu_shapes, grounding, etc. are not miscounted as skills.
     skills_text = ""
-    skills_match = re.search(r"(?ms)^  skills:\n(?P<body>.*?)(?=^  \S|\Z)", foundations_text)
+    skills_match = re.search(
+        r"(?ms)^  skills:[ \t]*(?:#[^\n]*)?\n(?P<body>.*?)(?=^  [^\s#]|\Z)", foundations_text)
     if skills_match:
         skills_text = skills_match.group("body")
 
@@ -294,15 +300,133 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
             if line.startswith(prefix):
                 summary[key] = line[len(prefix):].strip().strip('"').strip("'")
 
+    # Items count as generated only under an `auto_generated_subfiles:` key. Matching on the
+    # path prefix instead took every cci-orchestration file in any list, sub_skills included,
+    # so the fallback disagreed with PyYAML as soon as that skill listed an ordinary sub-file.
+    # It reads the key in one shape only, the one the manifest writes: a skill's own key
+    # (6 spaces in) with a one-line flow list, or with block items 8 spaces in, one scalar
+    # per line. Anything else is recorded in `generated_unreadable` rather than read in part,
+    # so the checks fail on it instead of guarding only the files they happened to see. That
+    # includes every other line naming the key anywhere in the file (a quoted key, a key
+    # first in its item, a flow mapping, a list a misread section boundary hid): listing the
+    # forms it can't read never ended, so it lists the one it can.
+    in_generated = False
+    unreadable = summary["generated_unreadable"]
+    read_keys: list[str] = []
     for line in skills_text.splitlines():
         stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if in_generated:
+            if indent == 8 and stripped.startswith("- "):
+                item = _fallback_item(stripped[2:])
+                if item is None:
+                    unreadable.append(stripped)
+                else:
+                    summary["auto_generated_subfiles"].append(item)
+                continue
+            if (indent > 6 or line[indent:indent + 1] == "\t"
+                    or indent == 6 and stripped.startswith("-")):
+                # A continued item, an empty `-`, or an item at another indent (YAML reads
+                # `- x` at the key's own indent as an item too)
+                unreadable.append(stripped)
+                continue
+            in_generated = False
         if stripped.startswith("- id:"):
-            summary["skills"].append(stripped.split(":", 1)[1].strip())
-        elif stripped.startswith("path: .cursor/skills/"):
-            summary["skill_paths"].append(stripped.split(":", 1)[1].strip())
-        elif stripped.startswith("- .cursor/skills/cci-orchestration/"):
-            summary["auto_generated_subfiles"].append(stripped[2:].strip())
+            in_generated = False
+            summary["skills"].append(_fallback_scalar(stripped.split(":", 1)[1]))
+        elif not stripped.startswith("- "):
+            key, _, rest = stripped.partition(":")
+            if key == "auto_generated_subfiles" and indent == 6:
+                read_keys.append(stripped)
+                inline = rest.strip()
+                if inline.startswith("["):
+                    # A flow list (`[a.md, "b.md"]`) is valid YAML too; skipping it would let a
+                    # missing generated file pass every check without PyYAML.
+                    items = _fallback_flow_list(inline)
+                    if items is None:
+                        unreadable.append(stripped)
+                    else:
+                        summary["auto_generated_subfiles"].extend(items)
+                elif not inline or inline.startswith("#"):
+                    in_generated = True
+                else:
+                    unreadable.append(stripped)
+            if stripped.startswith("path:"):
+                value = _fallback_scalar(stripped.split(":", 1)[1])
+                if value.startswith(".cursor/skills/"):
+                    summary["skill_paths"].append(value)
+    # Only an escape spells a key without its own text (`"auto\x5Fgenerated…"`, a quoted key
+    # continued after a `\`); an alias or merge key repeats a key already written out. The
+    # manifest has no backslash, so without PyYAML one on any line fails the checks.
+    unreadable.extend(line.strip() for line in text.splitlines()
+                      if "\\" in line and not line.strip().startswith("#"))
+    for line in text.splitlines():
+        stripped = line.strip()
+        if "auto_generated_subfiles" in stripped and not stripped.startswith("#"):
+            if stripped in read_keys:
+                read_keys.remove(stripped)
+            else:
+                unreadable.append(stripped)
     return summary
+
+
+#: A generated item the no-PyYAML reader accepts: a plain path, bare or wholly quoted, so it
+#: reads the same in both parsers. Anything else (escapes, an embedded quote or `#`, a
+#: space, a value YAML reads as a list, mapping or alias) is refused rather than decoded.
+_PLAIN_PATH_ITEM = re.compile(r"""(["']?)([A-Za-z0-9._/][A-Za-z0-9._/-]*)\1""")
+
+
+def _fallback_item(raw: str) -> str | None:
+    """A block list item's path, or None when it isn't one plain path (with an optional
+    trailing ` # comment`)."""
+    value = re.sub(r"\s+#.*\Z", "", raw.strip())
+    match = _PLAIN_PATH_ITEM.fullmatch(value)
+    return match.group(2) if match else None
+
+
+def _fallback_flow_list(raw: str) -> list[str] | None:
+    """The paths of a one-line flow list such as `["a.md", b.md]  # note`, or None unless
+    it closes on its line and every item is a plain path (so a ` #` inside the brackets,
+    which starts a comment the list may go on past, is refused too)."""
+    match = re.fullmatch(r"\[([^\[\]{}]*)\](?:\s+#.*)?\s*", raw)
+    if not match:
+        return None
+    parts = [part.strip() for part in match.group(1).split(",")]
+    if parts[-1] == "":  # `[]` and a trailing comma (`[a, ]`) are valid YAML
+        parts.pop()
+    items = [_PLAIN_PATH_ITEM.fullmatch(part) for part in parts]
+    if not all(items):
+        return None
+    return [item.group(2) for item in items]
+
+
+def _fallback_scalar(raw: str) -> str:
+    """A one-line YAML scalar as PyYAML reads it, for the values the fallback collects.
+
+    Quotes are removed (a quoted path is the same path) and a trailing comment dropped, so
+    `- ".cursor/x.md"  # note` and `- .cursor/x.md` both give `.cursor/x.md`. Escapes inside
+    double quotes are undone for the backslash and the double quote, all a path can need.
+    """
+    value = raw.strip()
+    if value and value[0] in "\"'":
+        quote, out, i = value[0], [], 1
+        while i < len(value):
+            char = value[i]
+            if quote == "'" and char == "'" and value[i + 1:i + 2] == "'":
+                out.append("'")
+                i += 2
+                continue
+            if char == quote:
+                break
+            if quote == '"' and char == "\\" and i + 1 < len(value):
+                i += 1
+                char = value[i]
+            out.append(char)
+            i += 1
+        return "".join(out)
+    return re.split(r"\s#", value, maxsplit=1)[0].strip()
 
 
 def _version_str(value: Any) -> Any:
@@ -379,8 +503,60 @@ class CheckResult:
     skipped: bool = False
 
 
+#: The banner a generated file carries: "Auto-generated by scripts/...py", with the
+#: markdown the CCI references use (`> **Auto-generated** by `scripts/ai/x.py``) allowed.
+#: The path must end at `.py`: a name that runs on (`.pyc`, `.py.bak`, `.py-old`) is not
+#: read as the script it starts with. A sentence-ending period is allowed.
+_GENERATOR_MARKER = re.compile(
+    r"Auto-generated\**\s+by\s+`?(scripts/[\w./-]+?\.py)(?![\w/-]|\.[\w/-])`?")
+
+
+def generated_reference_files(root: Path) -> list[str]:
+    """The generated files the manifest declares, under each skill's `auto_generated_subfiles`.
+
+    This used to be a hardcoded list of the three CCI references. A generator that moved
+    or renamed its outputs would then have made these checks false-fail, or, with the list
+    edited to match, stop guarding whatever was not listed. The manifest already declares
+    the files, so it is the one list to keep.
+    """
+    return list(summarize_manifest(root).get("auto_generated_subfiles") or [])
+
+
+def generated_unreadable(root: Path) -> list[str]:
+    """Why the manifest's `auto_generated_subfiles` lists can't be read whole: with PyYAML,
+    a skill whose value isn't a list of paths, or the manifest itself when PyYAML rejects it;
+    without, each line the line reader can't read."""
+    manifest = root / MANIFEST_PATH
+    if not manifest.is_file():
+        return []
+    data, label = load_yaml_optional(manifest)
+    if data is not None:
+        foundations = data.get("foundations")
+        skills = foundations.get("skills") if isinstance(foundations, dict) else None
+        for skill in skills if isinstance(skills, list) else []:
+            listed = skill.get("auto_generated_subfiles") if isinstance(skill, dict) else None
+            if listed is not None and not (isinstance(listed, list)
+                                           and all(isinstance(x, str) for x in listed)):
+                return [f"skill {skill.get('id')!r} declares {listed!r}, not a list of paths"]
+        return []
+    if label == YAML_PARSE_FAILED:
+        return ["PyYAML can't parse the manifest; fix its syntax"]
+    return [f"without PyYAML, the line reader can't read {line!r} whole (it reads "
+            "auto_generated_subfiles only as a skill's own key with a one-line list or one plain "
+            "path per line, and refuses a backslash anywhere in the manifest); write it that way, "
+            "or install PyYAML"
+            for line in parse_manifest_fallback(read_text(manifest))["generated_unreadable"]]
+
+
+def _unreadable_detail(lines: list[str]) -> str:
+    return f"{MANIFEST_PATH}: auto_generated_subfiles can't be read whole: {lines[0]}"
+
+
 def check_required_files(root: Path) -> CheckResult:
-    targets = REQUIRED_FILES + BASELINE_EXTRA_FILES + GENERATED_CCI_REFERENCE_FILES
+    unreadable = generated_unreadable(root)
+    if unreadable:
+        return CheckResult("required files", False, _unreadable_detail(unreadable))
+    targets = REQUIRED_FILES + BASELINE_EXTRA_FILES + generated_reference_files(root)
     missing = [t for t in targets if not (root / t).is_file()]
     if missing:
         return CheckResult("required files", False, "missing: " + ", ".join(sorted(missing)))
@@ -466,15 +642,27 @@ def check_manifest_high_level_keys(root: Path) -> CheckResult:
 
 
 def check_generated_reference_presence(root: Path) -> CheckResult:
+    unreadable = generated_unreadable(root)
+    if unreadable:
+        return CheckResult("generated reference markers", False, _unreadable_detail(unreadable))
+    files = generated_reference_files(root)
+    if not files:
+        # An empty list would pass every loop below; the manifest has always declared some.
+        return CheckResult("generated reference markers", False,
+                           f"{MANIFEST_PATH} declares no auto_generated_subfiles")
     absent: list[str] = []
     unmarked: list[str] = []
-    for rel_path in GENERATED_CCI_REFERENCE_FILES:
+    for rel_path in files:
         path = root / rel_path
         if not path.is_file():
             absent.append(rel_path)
             continue
         text = read_text(path)
-        if "Auto-generated" not in text or "scripts/ai/generate_cci_reference.py" not in text:
+        # The generator is the script the "Auto-generated ... by" line names, not any script
+        # the file mentions: a reference lists commands, so a body example must not stand in
+        # for a broken banner.
+        declared = _GENERATOR_MARKER.search(text)
+        if not declared or not (root / declared.group(1)).is_file():
             unmarked.append(rel_path)
     if absent or unmarked:
         parts = []
@@ -483,7 +671,8 @@ def check_generated_reference_presence(root: Path) -> CheckResult:
         if unmarked:
             parts.append("missing generator marker: " + ", ".join(unmarked))
         return CheckResult("generated reference markers", False, "; ".join(parts))
-    return CheckResult("generated reference markers", True, "CCI reference files identify their generator")
+    return CheckResult("generated reference markers", True,
+                       f"{len(files)} generated files the manifest declares name their generator")
 
 
 def check_readme_explains_check_modes(root: Path) -> CheckResult:
@@ -1687,7 +1876,7 @@ def analyze(root: Path) -> Analysis:
         file_specific_rules_region(read_text(root / SKILLS_README)), analysis.rules, root
     )
 
-    for rel_path in GENERATED_CCI_REFERENCE_FILES:
+    for rel_path in generated_reference_files(root):
         exists = (root / rel_path).is_file()
         analysis.cci_reference_files.append(
             FileCheck(rel_path, exists, f"Found {rel_path}" if exists else f"Missing generated CCI reference file: {rel_path}")
