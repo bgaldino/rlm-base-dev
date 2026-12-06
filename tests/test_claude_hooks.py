@@ -315,7 +315,7 @@ class PushGuard(unittest.TestCase):
         self.assertEqual(self.decision(f"cd -L {art}/{art_link.name}/.. && git push"), "allow")
         self.assertEqual(self.decision(f"cd {art}/{art_link.name}/.. && git push"), "deny")
         # A redirection's operand named cd is not a change of directory.
-        for command in ("cat < cd && git push origin feature", "echo x > cd && git push origin feature",
+        for command in ("cat < cd && git push origin feature", "grep x < cd && git push origin feature",
                         "cat <<< cd && git push origin feature",
                         "git add cd-notes.md && git push origin feature"):
             with self.subTest(command=command):
@@ -613,6 +613,26 @@ class PushGuard(unittest.TestCase):
                 "/opt/homebrew/opt/git/libexec/git-core/git-pus? origin main",
                 # `#` after `(` or `|` is a zsh pattern character, not a comment.
                 "[[ a != (x|#) ]] && git push origin main",
+                # An unquoted `case` word beside git, wherever it sits, by design.
+                "git log --grep case --oneline -1",
+                'echo "$(case x in x) git push origin main ;; esac>&2)"',
+                'echo "$(case x in x) git push origin main ;; es\\\nac)"',
+                # `#` after any operator is a zsh pattern character.
+                "[[ a != (x)# ]] && git push origin main",
+                "[[ a != <-># ]] && git push origin main",
+                # `\u` and `\U` take 1-4 and 1-8 hex digits.
+                "$'\\u67it' $'\\u70ush' origin main",
+                "$'\\U67it' $'\\U70ush' origin main",
+                # A program the shell picks by pattern.
+                "/opt/homebrew/opt/git/libexec/git-core/g*-push origin main",
+                "/opt/homebrew/opt/git/libexec/git-core/[g]it-push origin main",
+                # Beside a push, only companions: no config, file write, export or branch change.
+                "printf '[alias]\\n\\tp = push\\n' >> .git/config; git p origin main",
+                "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; git p origin main",
+                "/opt/homebrew/opt/git/libexec/git-core/git-config remote.origin.push "
+                "refs/heads/feature:refs/heads/main && git push origin feature",
+                "git checkout -b x && git push -u origin x",
+                "echo x > cd && git push origin feature",
                 # Config the same command changes first isn't what the guard reads.
                 "git config alias.p2 push && git p2 origin main",
                 "git config remote.origin.push refs/heads/feature:refs/heads/main && git push origin feature",
@@ -623,14 +643,15 @@ class PushGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "deny")
         for command in ("echo `date`", 'echo "`git rev-parse HEAD`"', "case x in x) echo hi;; esac",
-                        "git log --grep case --oneline -1",
+                        # A quoted `case` is a word; an unquoted one beside git is refused.
+                        'git log --grep "case" --oneline -1',
                         # Too many brace expansions to list is only a worry next to git.
                         "printf %s {a..z}{a..z}",
-                        # `case` as an argument, with no statement in the command.
-                        "git log --oneline -3 && echo \"done: $?\" && grep -c case README.md",
-                        "for f in $(git diff --name-only); do grep -l case \"$f\"; done",
-                        "echo x > case && echo esac && git status",
+                        # A `case` that is a redirection's target is not a word.
+                        "echo x > case && git status",
                         "git config --get user.name && git status",
+                        # A git-* pattern that is an argument, not the program.
+                        "git add docs/git-*.md",
                         # A path that only contains the letters doesn't name git.
                         "V=/Users/me/GitHub/repo/.venv/bin/python; $V probe.py | grep x; echo =====",
                         "echo $'\\t' && mkdir -p a/{b,c}/{d,e}/{f,g}/{h,i}/{j,k}/{l,m}/{n,o}/{p,q}/{r,s}"):
