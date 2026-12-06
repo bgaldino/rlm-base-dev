@@ -287,6 +287,28 @@ class LaunchChecks(unittest.TestCase):
         (self.root / GENERATED[0]).unlink()
         self.assertNotEqual(self.cli().returncode, 0)
 
+    def test_a_generated_list_the_fallback_cannot_read_whole_fails(self):
+        manifest = self.root / ".claude/skill-manifest.yml"
+        head = ("manifest_version: 2\nfoundations:\n  skills:\n    - id: cci-orchestration\n"
+                "      path: .cursor/skills/cci-orchestration/SKILL.md\n")
+        forms = {
+            "a flow list continued on the next line": "      auto_generated_subfiles: [{0},\n        {1}, {2}]\n",
+            "a nested flow list": "      auto_generated_subfiles: [[{0}], {1}, {2}]\n",
+            "an alias": "      auto_generated_subfiles: *generated\n",
+            "an empty item": "      auto_generated_subfiles:\n        - {0}\n        -\n        - {1}\n",
+        }
+        for label, body in forms.items():
+            with self.subTest(form=label):
+                self.write(".claude/skill-manifest.yml",
+                           head + body.format(*GENERATED) + "  grounding:\npmos:\n")
+                self.assertTrue(analyzer.parse_manifest_fallback(manifest.read_text())["generated_unreadable"])
+                result = self.cli()
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("can't be read whole", result.stdout)
+        # The forms it does read whole are not flagged.
+        self.manifest_with(GENERATED)
+        self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text())["generated_unreadable"], [])
+
     def test_quoted_values_without_site_packages(self):
         self.manifest_with(GENERATED, quote='"')
         self.assertEqual(self.cli().returncode, 0, self.cli().stdout)

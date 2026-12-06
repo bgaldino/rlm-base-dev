@@ -179,9 +179,11 @@ Two check modes:
 
 PyYAML, when installed, parses the skill manifest for `check` and `report`;
 without it a line-oriented fallback is used. The fallback recognises skill paths
-only under `.cursor/skills/`, and generated sub-files only as items under an
-`auto_generated_subfiles:` key, so both give the same summary. `coverage`
-does not read the manifest.
+only under `.cursor/skills/`, and generated sub-files only under an
+`auto_generated_subfiles:` key, as a block list or a one-line flow list, so both give
+the same summary. Any other form of that list (a flow list continued on the next line,
+an alias, an empty item) fails `required files` and `generated reference markers`
+rather than being read in part. `coverage` does not read the manifest.
 
 **Outputs:**
 - `docs/analysis/tooling-optimization-report.md` — report (`report`)

@@ -262,7 +262,8 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     ids are limited to the ``foundations:`` section so PMOS skill ids do not
     inflate this repo's local count.
     """
-    summary: dict[str, Any] = {"skills": [], "skill_paths": [], "auto_generated_subfiles": []}
+    summary: dict[str, Any] = {"skills": [], "skill_paths": [], "auto_generated_subfiles": [],
+                               "generated_unreadable": []}
 
     foundations_text = text
     # A header may carry a trailing comment, and a comment line does not end a section: both
@@ -295,10 +296,18 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     # Items count as generated only under an `auto_generated_subfiles:` key. Matching on the
     # path prefix instead took every cci-orchestration file in any list, sub_skills included,
     # so the fallback disagreed with PyYAML as soon as that skill listed an ordinary sub-file.
+    # A form it can't read whole (a flow list continued on the next line, an anchor, a block
+    # scalar, …) is recorded in `generated_unreadable` rather than read in part, so the checks
+    # fail on it instead of guarding only the files they happened to see.
     in_generated = False
+    unreadable = summary["generated_unreadable"]
     for line in skills_text.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
+            continue
+        if in_generated and (stripped == "-" or stripped[2:3] in tuple("[{|>&*!")
+                             and stripped.startswith("- ")):
+            unreadable.append(stripped)
             continue
         if stripped.startswith("- id:"):
             in_generated = False
@@ -311,9 +320,15 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
                 if inline.startswith("["):
                     # A flow list (`[a.md, "b.md"]`) is valid YAML too; skipping it would let a
                     # missing generated file pass every check without PyYAML.
-                    summary["auto_generated_subfiles"].extend(_fallback_flow_list(inline))
+                    items = _fallback_flow_list(inline)
+                    if items is None:
+                        unreadable.append(stripped)
+                    else:
+                        summary["auto_generated_subfiles"].extend(items)
+                elif not inline or inline.startswith("#"):
+                    in_generated = True
                 else:
-                    in_generated = not inline or inline.startswith("#")
+                    unreadable.append(stripped)
             if stripped.startswith("path:"):
                 value = _fallback_scalar(stripped.split(":", 1)[1])
                 if value.startswith(".cursor/skills/"):
@@ -323,8 +338,9 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     return summary
 
 
-def _fallback_flow_list(raw: str) -> list[str]:
-    """The items of a one-line YAML flow list such as `["a.md", b.md]  # note`.
+def _fallback_flow_list(raw: str) -> list[str] | None:
+    """The items of a one-line YAML flow list such as `["a.md", b.md]  # note`, or None when
+    the list does not close on that line (or nests one) and so can't be read whole.
 
     Commas and the closing bracket count only outside quotes; each item is read by
     `_fallback_scalar`, so quoting and escapes agree with the block form.
@@ -342,17 +358,19 @@ def _fallback_flow_list(raw: str) -> list[str]:
         elif char in "\"'":
             quote = char
             current.append(char)
+        elif char in "[{":
+            return None
         elif char in ",]":
             item = "".join(current).strip()
             if item:
                 items.append(_fallback_scalar(item))
             current = []
             if char == "]":
-                break
+                return items
         else:
             current.append(char)
         i += 1
-    return items
+    return None
 
 
 def _fallback_scalar(raw: str) -> str:
@@ -475,7 +493,24 @@ def generated_reference_files(root: Path) -> list[str]:
     return list(summarize_manifest(root).get("auto_generated_subfiles") or [])
 
 
+def generated_unreadable(root: Path) -> list[str]:
+    """The `auto_generated_subfiles` lines the no-PyYAML reader can't read whole; [] when
+    PyYAML reads the manifest (it reads every form)."""
+    manifest = root / MANIFEST_PATH
+    if not manifest.is_file() or load_yaml_optional(manifest)[0] is not None:
+        return []
+    return parse_manifest_fallback(read_text(manifest))["generated_unreadable"]
+
+
+def _unreadable_detail(lines: list[str]) -> str:
+    return (f"{MANIFEST_PATH}: without PyYAML, auto_generated_subfiles can't be read whole at "
+            f"{lines[0]!r}; write it as a one-line list or a block list, or install PyYAML")
+
+
 def check_required_files(root: Path) -> CheckResult:
+    unreadable = generated_unreadable(root)
+    if unreadable:
+        return CheckResult("required files", False, _unreadable_detail(unreadable))
     targets = REQUIRED_FILES + BASELINE_EXTRA_FILES + generated_reference_files(root)
     missing = [t for t in targets if not (root / t).is_file()]
     if missing:
@@ -562,6 +597,9 @@ def check_manifest_high_level_keys(root: Path) -> CheckResult:
 
 
 def check_generated_reference_presence(root: Path) -> CheckResult:
+    unreadable = generated_unreadable(root)
+    if unreadable:
+        return CheckResult("generated reference markers", False, _unreadable_detail(unreadable))
     files = generated_reference_files(root)
     if not files:
         # An empty list would pass every loop below; the manifest has always declared some.
