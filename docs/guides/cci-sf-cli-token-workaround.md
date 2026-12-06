@@ -3,7 +3,7 @@
 > **Status:** resolved in **CumulusCI 4.10.1**. When `sf org display` redacts the token,
 > 4.10.1 falls back to `sf org auth show-access-token`, so `SF_TEMP_SHOW_SECRETS` is no
 > longer needed. The repo no longer sets it for CumulusCI: the shared `.envrc` export, the
-> Docker image `ENV` and the `prepare-rlm-org.yml` steps (now pinned to 4.10.1) all dropped
+> Docker image `ENV` and the `prepare-rlm-org.yml` steps (pinned to 4.10.1 at the time) all dropped
 > it. A few scripts that call `sf` themselves still set it on their own `sf` calls
 > (`scripts/build_quote_to_asset.py`, `scripts/qb_usage.py`, the DF workshop scripts), and
 > `docker/README.md` uses it once for `sf org auth show-sfdx-auth-url`. Those are deliberate
