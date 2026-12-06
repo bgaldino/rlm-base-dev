@@ -248,9 +248,10 @@ def test_git_decides_what_is_in_the_folder():
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
-        write(root, ".gitignore", "node_modules/\n")
         write(root, ".cursor/skills/alpha/node_modules/pkg/README.md")
         subprocess.run(["git", "init", "-q", root], check=True, env=env)
+        # The throwaway repo's own exclude file, which git applies like an ignore file.
+        write(root, os.path.join(".git", "info", "exclude"), "node_modules/\n")
         out = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root)).text
         check("a gitignored .md is not listed", "node_modules" not in out, entry_of(out, "alpha"))
         check("an untracked file that is not ignored is listed: it is about to be committed",
