@@ -90,7 +90,8 @@ Worked example: the 262 → 264 refresh as run on 2026-08-15, with placeholder o
 (substitute your own; the committed snapshot is now a later single-build capture). The SF CLI
 aliases `<merged-org-alias>` and `<fresh-org-alias>` are `rlm-base__<merged-cci-alias>` and
 `rlm-base__<fresh-cci-alias>`, where each CCI alias is the `org_alias` the build harness
-records in `.harness/runs/<run_id>/checkpoint.json` for the build below.
+records for the build below, in `.harness/runs/<run_id>/scenarios/<scenario_id>/checkpoint.json`
+(for the first build, `.harness/runs/erd-merged/scenarios/ent-default/checkpoint.json`).
 `diff_schemas.py` needs **Python 3.10+** (it uses `X | None` annotations), so run these with
 the interpreter CumulusCI is installed under, not a 3.9 system Python.
 
