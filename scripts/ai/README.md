@@ -112,13 +112,16 @@ python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the d
 ```
 
 - **Generated:** one entry per `.cursor/skills/<id>/SKILL.md`, its `path`, and its
-  `sub_skills` (every other `.md` in the folder, minus `auto_generated_subfiles`). Listed
-  files keep their order, new files follow in path order, and a listed file that is gone
-  is dropped. A new skill's entry takes its `purpose` from the SKILL.md `description`.
+  `sub_skills` (every other `.md` in the folder that git tracks or would add, minus
+  `auto_generated_subfiles`). Listed files keep their order, new files follow in path
+  order, and a listed file inside the folder is dropped only when it is gone. A new
+  skill's entry takes its `purpose` from the SKILL.md `description`.
 - **Kept as written:** `purpose` once set, every other field, comments, `sub_skills` items
   outside the skill folder, and everything outside `foundations.skills`.
-- **Left for a person:** an entry whose folder is gone, or a `sub_skills` list holding a
-  comment. Both are reported and left unchanged.
+- **Left for a person:** a skill list outside the shape it edits (entries at `    - id:`,
+  fields at six spaces, list items and comments at eight; a comment between entries is
+  the usual cause), an entry whose folder is gone, or a `sub_skills` list holding a
+  comment. Each is reported and left unchanged.
 
 It edits lines rather than reloading and dumping YAML, which would drop the manifest's
 comments. Covered by `tests/test_generate_skill_manifest.py`.

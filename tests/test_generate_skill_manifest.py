@@ -55,8 +55,7 @@ ALPHA = """    - id: alpha
         - "kept as written"
 """
 BETA = """    - id: "beta"
-      path: .cursor/skills/wrong/SKILL.md
-      # a note under path that must survive the rewrite
+      path: .cursor/skills/wrong/SKILL.md  # a note on path that must survive the rewrite
       purpose: "Beta"
       consumed_by_pmos: []
       provenance: hand-authored
@@ -119,9 +118,10 @@ def test_generated_fields():
               "        - docs/references/shared.md" in alpha, alpha)
         beta = entry_of(result.text, "beta")
         check("a wrong path is rewritten to the folder's SKILL.md",
-              "      path: .cursor/skills/beta/SKILL.md" in beta, beta)
-        check("a quoted id is read as its value, and a comment under path survives",
-              "      # a note under path that must survive the rewrite" in beta, beta)
+              any(line.startswith("      path: .cursor/skills/beta/SKILL.md") for line in beta), beta)
+        check("a quoted id is read as its value, and a comment on path survives",
+              "      path: .cursor/skills/beta/SKILL.md  # a note on path that must survive "
+              "the rewrite" in beta, beta)
         check("a new sub_skills list goes after consumed_by_pmos",
               beta.index("      sub_skills:") == beta.index("      consumed_by_pmos: []") + 1, beta)
         check("files listed as auto_generated_subfiles are not repeated in sub_skills",
@@ -198,6 +198,74 @@ def test_what_needs_a_person():
               and any("alpha" in p for p in result.problems), result.problems)
 
 
+def test_shapes_it_will_not_guess_at():
+    """Each of these used to be read as part of a neighbouring entry (review on todo 132)."""
+    shapes = {
+        "a comment between entries": ALPHA + "  # -- section --\n" + BETA,
+        "an entry that does not start with id": ALPHA + BETA.replace(
+            '    - id: "beta"\n      path: .cursor/skills/wrong/SKILL.md',
+            '    - path: .cursor/skills/wrong/SKILL.md\n      id: beta'),
+        "list items at the key's own indent": ALPHA + BETA.replace(
+            "        - .cursor/skills/beta/generated.md", "      - .cursor/skills/beta/generated.md"),
+        "a path on the next line": ALPHA + BETA.replace(
+            "      path: .cursor/skills/wrong/SKILL.md", "      path:\n        .cursor/skills/beta/SKILL.md"),
+    }
+    for label, body in shapes.items():
+        with TemporaryDirectory() as root:
+            tree(root, [body])
+            text = Path(root, ".claude/skill-manifest.yml").read_text()
+            result = gen.render(text, Path(root))
+            check(f"{label}: the file is left alone and the line is named",
+                  result.text == text and any("outside the shape" in p for p in result.problems),
+                  result.problems)
+
+
+def test_what_the_rewrite_keeps():
+    with TemporaryDirectory() as root:
+        inline = ALPHA.replace("""      sub_skills:
+        - .cursor/skills/alpha/zeta.md
+        - docs/references/shared.md
+        - .cursor/skills/alpha/gone.md
+""", "      sub_skills: [.cursor/skills/alpha/data.json]  # why these\n")
+        tree(root, [inline, BETA.replace("      provenance:", "      sub_skills: []  # none on purpose\n"
+                                         "      provenance:")])
+        write(root, ".cursor/skills/alpha/data.json", "{}\n")
+        (Path(root) / ".cursor/skills/beta/guide.md").unlink()
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        out = gen.render(text, Path(root)).text
+        alpha = entry_of(out, "alpha")
+        check("an inline list's comment moves onto the regenerated field",
+              "      sub_skills:  # why these" in alpha, alpha)
+        check("a listed in-folder file that is not markdown but exists is kept",
+              "        - .cursor/skills/alpha/data.json" in alpha, alpha)
+        beta = entry_of(out, "beta")
+        check("an empty list with a comment stays, comment and all",
+              "      sub_skills: []  # none on purpose" in beta, beta)
+
+
+def test_git_decides_what_is_in_the_folder():
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        write(root, ".gitignore", "node_modules/\n")
+        write(root, ".cursor/skills/alpha/node_modules/pkg/README.md")
+        subprocess.run(["git", "init", "-q", root], check=True, env=env)
+        out = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root)).text
+        check("a gitignored .md is not listed", "node_modules" not in out, entry_of(out, "alpha"))
+        check("an untracked file that is not ignored is listed: it is about to be committed",
+              "        - .cursor/skills/alpha/alpha-notes.md" in entry_of(out, "alpha"),
+              entry_of(out, "alpha"))
+
+
+def test_quoting():
+    for value in ("plain", 'has "double"', r"C:\temp \d+", "it's"):
+        quoted = gen._quote(value)
+        parsed = skill_manifest._load_manifest_minimal(f"k: {quoted}\n").get("k")
+        check(f"_quote reads back the same without PyYAML: {value!r}", parsed == value, quoted)
+    check("both quote kinds have no safe form", gen._quote("it's \"x\"") is None)
+
+
 def test_descriptions():
     with TemporaryDirectory() as root:
         cases = {
@@ -205,6 +273,8 @@ def test_descriptions():
             "quoted": ("description: 'It''s quoted'\n", "It's quoted"),
             "literal": ("description: |\n  Line one\n  line two\n", "Line one line two"),
             "missing": ("name: x\n", None),
+            "continued": ("description: Use this skill when\n  you need it.\n",
+                          "Use this skill when you need it."),
         }
         for name, (front, want) in cases.items():
             write(root, f"{name}.md", f"---\n{front}---\nbody\n")
@@ -241,6 +311,6 @@ def test_check_gate():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=33)
+    harness = Harness("generate_skill_manifest", expected=48)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

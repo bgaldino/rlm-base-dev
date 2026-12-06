@@ -6,19 +6,21 @@ generate_skill_manifest.py — regenerate the derived fields of the Foundations 
 entry can be read off the skill tree, and part is judgement only a person can supply.
 This script owns the first part and never touches the second:
 
-  Generated, from `.cursor/skills/<id>/`:
+  Generated, from `.cursor/skills/<id>/` (the files git tracks or would add, so an
+  ignored file never reaches the manifest; a plain directory walk outside a work tree):
     - one entry per skill folder that has a SKILL.md. A folder with no entry gets one,
       appended in id order, with `purpose` taken from its SKILL.md `description` and
       `consumed_by_pmos: []`;
     - `path`, always `.cursor/skills/<id>/SKILL.md`;
     - `sub_skills`: every other `.md` file in the folder, at any depth, except the ones
       the entry lists under `auto_generated_subfiles`. Files already listed keep their
-      place; new ones are added in path order; a listed file inside the folder that no
-      longer exists is dropped.
+      place; new ones are added in path order; a listed file inside the folder is dropped
+      only when it no longer exists or is listed as generated.
 
   Kept as written (the entry itself is the overlay):
     - `purpose` once an entry has one, `consumed_by_pmos`, `provenance`, `caveats`,
-      `tooling`, `governs` and every other field, with their comments;
+      `tooling`, `governs` and every other field, with their comments (a comment on a
+      `sub_skills:` or `path:` line moves with the regenerated line);
     - `sub_skills` items that point outside the skill's folder, such as a shared
       reference under `docs/`: a folder scan cannot find them, so they are kept.
 
@@ -26,8 +28,11 @@ Everything outside `foundations.skills` is left byte-for-byte alone. The script 
 lines rather than reloading and dumping YAML, because a YAML round-trip drops the
 manifest's comments and reflows its values. It needs only the standard library.
 
-An entry whose folder is gone is reported and left in place: removing it would discard
-the hand-written fields, so that is for a person to do.
+It refuses rather than guesses. The whole file is left alone, and the line named, when
+the skill list strays from the shape it edits: entries at `    - id:`, fields at six
+spaces, list items and comments at eight. A comment between entries is the common case.
+An entry whose folder is gone, a `sub_skills` list holding a comment, and a description
+no quoting can carry unchanged are reported, and that entry is left for a person.
 
 Usage:
     python scripts/ai/generate_skill_manifest.py            # rewrite the manifest
@@ -41,7 +46,9 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -90,13 +97,19 @@ def _scalar(value: str) -> str:
     return re.split(r"\s#", value, maxsplit=1)[0].strip()
 
 
-def _quote(value: str) -> str:
-    """A one-line YAML scalar for `value`. Single quotes when the text has a double quote
-    and no single one, so skill_manifest.py's no-PyYAML fallback, which strips quotes but
-    undoes no escapes, reads the same string PyYAML does."""
-    if '"' in value and "'" not in value:
+def _quote(value: str) -> str | None:
+    """A one-line YAML scalar that PyYAML and skill_manifest.py's no-PyYAML fallback read
+    as the same string, or None when there is none.
+
+    The fallback strips the quotes and undoes no escapes, so the value may need none:
+    single quotes keep backslashes literal and need escaping only for a single quote,
+    and double quotes need it only for a double quote or a backslash.
+    """
+    if "'" not in value:
         return "'" + value + "'"
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if '"' not in value and "\\" not in value:
+        return '"' + value + '"'
+    return None
 
 
 def description(skill_md: Path) -> str | None:
@@ -116,13 +129,14 @@ def description(skill_md: Path) -> str | None:
         if not match:
             continue
         value = match.group(1).strip()
-        if value and not re.fullmatch(r"[|>][+-]?[0-9]?", value):
-            return " ".join(_scalar(value).split()) or None
         block = []
         for follow in lines[index + 1:]:
             if follow.strip() == "---" or (follow and not follow[0].isspace()):
                 break
             block.append(follow.strip())
+        if value and not re.fullmatch(r"[|>][+-]?[0-9]?", value):
+            # A plain or quoted value may continue on indented lines; YAML folds them.
+            return " ".join(_scalar(" ".join([value, *block])).split()) or None
         return " ".join(" ".join(block).split()) or None
     return None
 
@@ -146,12 +160,63 @@ def _skills_block(lines: list[str]) -> tuple[int, int]:
     end = start
     while end < len(lines):
         line = lines[end]
-        if line.strip() and len(line) - len(line.lstrip(" ")) <= 2:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and len(line) - len(line.lstrip(" ")) <= 2:
             break
         end += 1
-    while end > start and not lines[end - 1].strip():
-        end -= 1  # trailing blank lines belong to what follows
+    # Trailing blank lines and comments at the list's own indent or less introduce what
+    # follows (the manifest has `  # CCI tasks ...` above `cci_tasks:`). A comment between
+    # two entries stays inside, where _shape_problems refuses it.
+    while end > start and (not lines[end - 1].strip() or (
+            lines[end - 1].lstrip().startswith("#")
+            and len(lines[end - 1]) - len(lines[end - 1].lstrip(" ")) <= 4)):
+        end -= 1
     return start, end
+
+
+def _shape_problems(block: list[str], first_line: int) -> list[str]:
+    """Lines in the skill list outside the shape this script edits safely.
+
+    The script edits lines, so it relies on that shape: entries at `    - id:`, fields at
+    six spaces, list items at eight, and nothing else below eight spaces but blank lines.
+    A comment between entries, an entry that does not start with `id`, or a list item at
+    the key's own indent would otherwise be read as part of a neighbouring entry. Rather
+    than guess, the whole file is left alone and the line is named.
+    """
+    problems = []
+    for offset, line in enumerate(block):
+        if not line.strip() or _ENTRY.match(line) or _FIELD.match(line):
+            continue
+        if line.startswith("        ") and (_ITEM.match(line) or line.strip().startswith("#")):
+            continue
+        problems.append(f"line {first_line + offset + 1}: {line.strip()!r} is outside the "
+                        f"shape the generator edits (entries at `    - id:`, fields at six "
+                        f"spaces, list items and comments at eight); move or reformat it")
+    if block and block[0].strip() and not _ENTRY.match(block[0]):
+        problems.append(f"line {first_line + 1}: the skill list must start with `    - id:`")
+    return problems
+
+
+def _listed_files(root: Path) -> set[str] | None:
+    """Files under the skill tree that git tracks or would add, or None outside a work tree.
+
+    Asking git rather than walking the disk keeps ignored files (a `node_modules/`) out of
+    the manifest, so a workstation and CI derive the same list. Untracked files that are
+    not ignored still count: they are about to be committed.
+    """
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
+             "--exclude-standard", "--", SKILLS_DIR],
+            capture_output=True, text=True, env=env, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True, env=env).stdout.strip()
+    if not top or Path(top).resolve() != root.resolve():
+        return None  # root is inside some other repository, not its own work tree
+    return {rel for rel in out.split("\0") if rel and (root / rel).is_file()}
 
 
 def _fields(entry: list[str]) -> list[tuple[str, int, int]]:
@@ -170,46 +235,66 @@ def _fields(entry: list[str]) -> list[tuple[str, int, int]]:
     return spans
 
 
-def _list_values(entry: list[str], begin: int, stop: int) -> list[tuple[str, str]]:
-    """(value, original line) for each item of a block list field, or of an inline one."""
+def _head(entry: list[str], begin: int) -> tuple[str, str]:
+    """(value, comment) of a field's first line."""
     head = _FIELD.match(entry[begin]).group(2).strip()
-    if head and not head.startswith("#"):
-        inner = _scalar(head) if head[0] in "\"'" else head
-        inner = re.split(r"\s#", inner, maxsplit=1)[0].strip()
-        if inner.startswith("[") and inner.endswith("]"):
-            return [(_scalar(part), "") for part in inner[1:-1].split(",") if part.strip()]
-        return [(_scalar(inner), "")]
-    items = []
-    for line in entry[begin + 1:stop]:
-        match = _ITEM.match(line)
-        if match:
-            items.append((_scalar(match.group(1)), line))
-    return items
+    match = re.match(r"^(.*?)(?:^|\s)(#.*)$", head)
+    return (match.group(1).strip(), match.group(2)) if match else (head, "")
 
 
-def _folder_files(root: Path, skill_id: str, excluded: set[str]) -> list[str]:
-    folder = root / SKILLS_DIR / skill_id
-    found = []
-    for path in folder.rglob("*.md"):
-        rel = path.relative_to(root).as_posix()
-        if path == folder / "SKILL.md" or rel in excluded or not path.is_file():
-            continue
-        found.append(rel)
-    return sorted(found)
+def _list_values(entry: list[str], begin: int, stop: int) -> list[tuple[str, str]]:
+    """(value, original line) for each item of a block list field, or of an inline one.
+
+    Raises ValueError when the field holds a line that is not an item, so a value the
+    script cannot read is never mistaken for an empty list.
+    """
+    value, _ = _head(entry, begin)
+    stray = [line for line in entry[begin + 1:stop] if line.strip() and not _ITEM.match(line)]
+    if stray:
+        raise ValueError(f"its {_FIELD.match(entry[begin]).group(1)} list holds a line the "
+                         f"generator cannot read or would drop: {stray[0].strip()!r}")
+    if value:
+        if value.startswith("[") and value.endswith("]"):
+            return [(_scalar(part), "") for part in value[1:-1].split(",") if part.strip()]
+        return [(_scalar(value), "")]
+    return [(_scalar(match.group(1)), line)
+            for line in entry[begin + 1:stop] if (match := _ITEM.match(line))]
 
 
-def _sub_skills_lines(declared: list[tuple[str, str]], on_disk: list[str],
-                      folder_prefix: str) -> list[str]:
-    disk = set(on_disk)
+def _folder_files(root: Path, skill_id: str, excluded: set[str],
+                  listed: set[str] | None) -> list[str]:
+    prefix = f"{SKILLS_DIR}/{skill_id}/"
+    if listed is not None:
+        candidates = [rel for rel in listed if rel.startswith(prefix) and rel.endswith(".md")]
+    else:
+        candidates = [p.relative_to(root).as_posix() for p in (root / prefix).rglob("*.md")
+                      if p.is_file()]
+    return sorted(rel for rel in candidates if rel != prefix + "SKILL.md" and rel not in excluded)
+
+
+def _sub_skills_lines(declared: list[tuple[str, str]], on_disk: list[str], root: Path,
+                      folder_prefix: str, excluded: set[str], head: tuple[str, str] | None
+                      ) -> list[str]:
+    """The regenerated field. `head` is the existing field's (value, comment), else None.
+
+    A listed item inside the folder is dropped only when it is gone or is declared as
+    generated; anything else listed (a .json, a directory, a path outside the folder) is
+    kept, because the scan of `.md` files cannot prove it should not be there.
+    """
     kept = [(value, line) for value, line in declared
-            if value in disk or not value.startswith(folder_prefix)]
+            if not value.startswith(folder_prefix)
+            or ((root / value).exists() and value not in excluded)]
     seen = {value for value, _ in kept}
     lines = [line or f"        - {value}" for value, line in kept]
     lines += [f"        - {value}" for value in on_disk if value not in seen]
-    return ["      sub_skills:", *lines] if lines else []
+    comment = f"  {head[1]}" if head and head[1] else ""
+    if lines:
+        return [f"      sub_skills:{comment}", *lines]
+    return [f"      sub_skills: []{comment}"] if head else []
 
 
-def _regenerate_entry(entry: list[str], skill_id: str, root: Path) -> list[str]:
+def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
+                      listed: set[str] | None) -> list[str]:
     spans = _fields(entry)
     by_key = {key: (begin, stop) for key, begin, stop in spans}
     out = list(entry)
@@ -217,28 +302,25 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path) -> list[str]:
     expected_path = f"{SKILLS_DIR}/{skill_id}/SKILL.md"
     if "path" in by_key:
         begin, stop = by_key["path"]
-        if _scalar(_FIELD.match(entry[begin]).group(2)) != expected_path:
-            out[begin] = f"      path: {expected_path}"  # lines under it are kept
-            return _regenerate_entry(out, skill_id, root)
+        value, comment = _head(entry, begin)
+        if stop != begin + 1 or not value:
+            raise ValueError("its path is not a one-line value")
+        if _scalar(value) != expected_path:
+            out[begin] = f"      path: {expected_path}" + (f"  {comment}" if comment else "")
+            return _regenerate_entry(out, skill_id, root, listed)
     else:
         out[1:1] = [f"      path: {expected_path}"]
-        return _regenerate_entry(out, skill_id, root)
+        return _regenerate_entry(out, skill_id, root, listed)
 
     excluded = set()
     if "auto_generated_subfiles" in by_key:
         excluded = {v for v, _ in _list_values(entry, *by_key["auto_generated_subfiles"])}
-    on_disk = _folder_files(root, skill_id, excluded)
-    declared = []
+    on_disk = _folder_files(root, skill_id, excluded, listed)
+    declared, head = [], None
     if "sub_skills" in by_key:
-        begin, stop = by_key["sub_skills"]
-        stray = [line for line in entry[begin + 1:stop] if line.strip() and not _ITEM.match(line)]
-        if stray:
-            # A comment or nested value here has no place in a regenerated list; keep
-            # the entry as written rather than silently dropping it.
-            raise ValueError(f"its sub_skills list holds a line the generator would drop: "
-                             f"{stray[0].strip()!r}")
-        declared = _list_values(entry, begin, stop)
-    new = _sub_skills_lines(declared, on_disk, f"{SKILLS_DIR}/{skill_id}/")
+        declared = _list_values(entry, *by_key["sub_skills"])
+        head = _head(entry, by_key["sub_skills"][0])
+    new = _sub_skills_lines(declared, on_disk, root, f"{SKILLS_DIR}/{skill_id}/", excluded, head)
 
     if "sub_skills" in by_key:
         begin, stop = by_key["sub_skills"]
@@ -249,17 +331,23 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path) -> list[str]:
     return out
 
 
-def _new_entry(skill_id: str, root: Path, problems: list[str]) -> list[str]:
+def _new_entry(skill_id: str, root: Path, problems: list[str],
+               listed: set[str] | None) -> list[str]:
     purpose = description(root / SKILLS_DIR / skill_id / "SKILL.md")
     if not purpose:
         problems.append(f"{skill_id}: SKILL.md has no front-matter description to use "
                         f"as its purpose")
         purpose = ""
+    quoted = _quote(purpose)
+    if quoted is None:
+        problems.append(f"{skill_id}: its description has both quote kinds and a backslash "
+                        f"or both quote kinds; write this entry's purpose by hand")
+        quoted = "''"
     entry = [f"    - id: {skill_id}",
              f"      path: {SKILLS_DIR}/{skill_id}/SKILL.md",
-             f"      purpose: {_quote(purpose)}",
+             f"      purpose: {quoted}",
              "      consumed_by_pmos: []"]
-    return _regenerate_entry(entry, skill_id, root)
+    return _regenerate_entry(entry, skill_id, root, listed)
 
 
 def render(text: str, root: Path) -> Result:
@@ -267,6 +355,9 @@ def render(text: str, root: Path) -> Result:
     lines = text.split("\n")
     start, end = _skills_block(lines)
     block = lines[start:end]
+    shape = _shape_problems(block, start)
+    if shape:
+        return Result(text=text, problems=shape)
 
     preamble, entries = [], []
     for line in block:
@@ -278,7 +369,12 @@ def render(text: str, root: Path) -> Result:
         else:
             preamble.append(line)
 
-    on_disk = sorted(p.parent.name for p in (root / SKILLS_DIR).glob("*/SKILL.md"))
+    listed = _listed_files(root)
+    if listed is not None:
+        on_disk = sorted({rel.split("/")[2] for rel in listed
+                          if re.fullmatch(rf"{re.escape(SKILLS_DIR)}/[^/]+/SKILL\.md", rel)})
+    else:
+        on_disk = sorted(p.parent.name for p in (root / SKILLS_DIR).glob("*/SKILL.md"))
     result = Result(text="")
     declared = []
     rendered: list[list[str]] = []
@@ -294,7 +390,7 @@ def render(text: str, root: Path) -> Result:
             rendered.append(entry)
             continue
         try:
-            new = _regenerate_entry(body, skill_id, root)
+            new = _regenerate_entry(body, skill_id, root, listed)
         except ValueError as exc:
             result.problems.append(f"{skill_id}: left as written; {exc}")
             rendered.append(entry)
@@ -312,7 +408,7 @@ def render(text: str, root: Path) -> Result:
             continue
         if rendered and (not rendered[-1] or rendered[-1][-1].strip()):
             rendered[-1] = [*rendered[-1], ""]
-        rendered.append(_new_entry(skill_id, root, result.problems))
+        rendered.append(_new_entry(skill_id, root, result.problems, listed))
         result.added_ids.append(skill_id)
 
     new_block = preamble + [line for entry in rendered for line in entry]
