@@ -1579,7 +1579,7 @@ function renderOverview() {
     <p class="page-subtitle">Revenue Management APIs v68.0 — Winter '27 (Release 264)</p>
 
     <div class="info-box">
-      <strong>This viewer</strong> documents 155 endpoints across 9 API domains. Of these, 148 are grounded in the Release 264 (v68.0) developer guides: 143 in the Revenue Management guide and the five Context Service endpoints in the Industries Common guide. The remaining 7 are retained for continuity rather than fresh 264-guide extractions — six Billing entries are external Salesforce Commerce Payments APIs (documented under <code class="inline">/commerce/payments/</code>, outside the 264 Revenue Management Developer Guide), and one PCM entry (Product Related Records, v59.0) is a legacy route no longer present in the 264 snapshot. The downloadable Postman collection and its Setup Runner are being regenerated against a live 264 org — until that lands, treat the JSON exports in the repository-root <code class="inline">postman/</code> folder as the prior (v66.0) baseline.
+      <strong>This viewer</strong> documents 155 endpoints across 9 API domains. Of these, 148 are grounded in the Release 264 (v68.0) developer guides: 143 in the Revenue Management guide and the five Context Service endpoints in the Industries Common guide. The remaining 7 are retained for continuity rather than fresh 264-guide extractions — six Billing entries are external Salesforce Commerce Payments APIs (documented under <code class="inline">/commerce/payments/</code>, outside the 264 Revenue Management Developer Guide), and one PCM entry (Product Related Records, v59.0) is a legacy route no longer present in the 264 snapshot. The downloadable Postman collection in the repository-root <code class="inline">postman/</code> folder follows the 264 (v68.0) guide but has not yet been run against a live 264 org; treat a live org as ground truth.
     </div>
 
     <h2 class="section-heading">Collections</h2>
@@ -1606,10 +1606,10 @@ function renderOverview() {
     </div>
 
     <h2 class="section-heading">Setup</h2>
-    <div class="workflow-step"><div class="step-num">1</div><div class="step-text">Import <code class="inline">Agentforce Revenue Management APIs (v66.0).postman_collection.json</code> and <code class="inline">Agentforce Revenue Management v66.0.postman_environment.json</code> from the repository-root <code class="inline">postman/</code> folder into Postman (the v66.0 baseline until the 264 collection is regenerated)</div></div>
+    <div class="workflow-step"><div class="step-num">1</div><div class="step-text">Import <code class="inline">Agentforce Revenue Management APIs (v68.0).postman_collection.json</code> and <code class="inline">Agentforce Revenue Management v68.0.postman_environment.json</code> from the repository-root <code class="inline">postman/</code> folder into Postman (built from the 264 guide; not yet run against a live 264 org)</div></div>
     <div class="workflow-step"><div class="step-num">2</div><div class="step-text">Set <code class="inline">clientId</code> and <code class="inline">clientSecret</code> for your Connected App (client_credentials flow)</div></div>
     <div class="workflow-step"><div class="step-num">3</div><div class="step-text">Set <code class="inline">url</code> (defaults to <code class="inline">https://login.salesforce.com</code>)</div></div>
-    <div class="workflow-step"><div class="step-num">4</div><div class="step-text">Run the <strong>Setup Runner</strong> folder — auto-discovers products, catalogs, pricing procedures, and context definitions, populating all 35 environment variable entries</div></div>
+    <div class="workflow-step"><div class="step-num">4</div><div class="step-text">Run the <strong>Setup Runner</strong> folder — auto-discovers products, catalogs, pricing procedures, and context definitions, populating the record IDs the runners and requests read</div></div>
     <div class="workflow-step"><div class="step-num">5</div><div class="step-text">Start making API calls</div></div>
 
     <h2 class="section-heading">Authentication</h2>

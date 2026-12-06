@@ -214,7 +214,7 @@ foundations:
       provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshots (docs/salesforce/264/dev-guide/ and docs/salesforce/264/dev-guide-industries/) — 148 grounded (143 Revenue Management guide, 5 Context Service from the Industries Common guide), 7 retained/external
       caveats:
         - "Treat a live 264 org as ground truth over the dev-guide-derived references"
-        - "The Postman collection JSON under postman/ is still the v66.0 baseline pending regeneration against a live 264 org; cite docs/api/ Markdown, not collection payloads"
+        - "The Postman collection JSON under postman/ follows the 264 (v68.0) guide but has not been run against a live 264 org yet; cite docs/api/ Markdown, not collection payloads"
         - "The docs/api/index.html viewer (155 endpoints) is hand-maintained; the docs/api/ Markdown wins on any disagreement"
 
     - id: advanced-approvals
@@ -1156,9 +1156,9 @@ foundations:
 
     # Corrected 2026-07-26: the two filenames advertised here never existed in postman/.
     postman_collections:
-      - postman/Agentforce Revenue Management APIs (v66.0).postman_collection.json
-    postman_environment: postman/Agentforce Revenue Management v66.0.postman_environment.json
-    postman_v67_status: needs_refresh
+      - postman/Agentforce Revenue Management APIs (v68.0).postman_collection.json
+    postman_environment: postman/Agentforce Revenue Management v68.0.postman_environment.json
+    postman_status: built_from_264_guide_not_run_live  # todo 573: live R0 run pending
 
 # ─── PMOS (sibling repo; owner = the `maintainer` field in the section below) ─
 #
