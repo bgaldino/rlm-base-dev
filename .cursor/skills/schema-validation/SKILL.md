@@ -89,7 +89,9 @@ same explicit object selection.
 Worked example: the 262 → 264 refresh as run on 2026-08-15, with placeholder org aliases
 (substitute your own; the committed snapshot is now a later single-build capture). The SF CLI
 aliases `<merged-org-alias>` and `<fresh-org-alias>` are `rlm-base__<merged-cci-alias>` and
-`rlm-base__<fresh-cci-alias>`, where the CCI aliases are the `--org` values below.
+`rlm-base__<fresh-cci-alias>`, where each CCI alias is the `org_alias` the build harness
+records for the build below, in `.harness/runs/<run_id>/scenarios/<scenario_id>/checkpoint.json`
+(for the first build, `.harness/runs/erd-merged/scenarios/ent-default/checkpoint.json`).
 `diff_schemas.py` needs **Python 3.10+** (it uses `X | None` annotations), so run these with
 the interpreter CumulusCI is installed under, not a 3.9 system Python.
 
@@ -99,8 +101,10 @@ the interpreter CumulusCI is installed under, not a 3.9 system Python.
 #    it is only meaningful if both orgs expose the same feature set.
 #    Step 5 (orphan classification) wants the opposite — see the note there. The two
 #    checks have genuinely different requirements; a same-shape pair satisfies one.
-cci flow run prepare_rlm_org --org <merged-cci-alias>
-cci flow run prepare_rlm_org --org <fresh-cci-alias>
+#    Build through the harness (AGENTS.md DO NOT 10): one scenario twice, each with its
+#    own --run-id, so the two orgs get distinct aliases.
+python scripts/build_harness/harness.py run --scenario ent-default --run-id erd-merged --keep-orgs
+python scripts/build_harness/harness.py run --scenario ent-default --run-id erd-fresh --keep-orgs
 
 # 2. Extract from both, then confirm they agree field-for-field before trusting either.
 #    Pass no object flag: the default reads the list from erd-data.json. Do NOT pass

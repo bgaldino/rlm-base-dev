@@ -91,6 +91,14 @@ Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
    live run passes. Exempt: comment/`[Documentation]`-only edits, and resource
    files with no behavioral change. See
    `.cursor/skills/robot-testing/SKILL.md` → **Verification**.
+10. **DO NOT** run a full org build (`prepare_rlm_org`, or any flow that builds
+   an org from scratch) with a bare `cci flow run`, verification builds
+   included. Run it through the build harness
+   (`python scripts/build_harness/harness.py run`, from the main checkout), which
+   records each step under `.harness/runs/<run_id>/` and can `resume` a failed
+   or interrupted build. Ask before it creates a scratch org. Check an org's
+   state with `sf org display`, never `cci org info`: for a config with no live
+   org, `cci org info` creates one. See `.cursor/skills/build-harness/SKILL.md`.
 
 ## Org Identity: CCI vs SF CLI
 
@@ -153,7 +161,7 @@ cci task run insert_quantumbit_pricing_data --org beta
 cci task run delete_quantumbit_pricing_data --org beta     # manual full teardown; prepare_pricing_data reloads in place
 cci task run extract_qb_pricing_data --org beta
 cci task run test_qb_pricing_idempotency --org beta
-cci flow run prepare_rlm_org --org beta
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs   # full org build: always through the harness (DO NOT 10)
 cci task run assemble_and_deploy_ux --org beta
 cci task run assemble_and_deploy_ux -o deploy false                 # dry-run: local assembly only, no org needed
 python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>   # retrieve + diff

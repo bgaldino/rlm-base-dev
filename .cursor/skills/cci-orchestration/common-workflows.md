@@ -10,8 +10,8 @@ That procedure audits first, removes only entries a Dev Hub shows are gone,
 and verifies both CLI registries and residual local state.
 
 ```bash
-# Full org setup
-cci flow run prepare_rlm_org --org beta
+# Full org setup: always through the build harness, never a bare `cci flow run` (AGENTS.md DO NOT 10)
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 
 # Run a single data plan
 cci task run insert_quantumbit_pricing_data --org beta
