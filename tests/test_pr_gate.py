@@ -4570,11 +4570,17 @@ for const in ("REQUIRED_FILES", "BASELINE_EXTRA_FILES"):
     block = re.search(rf"^{const} = \[(.*?)\]", tooling_src, re.S | re.M)
     check(f"analyze_agent_tooling.py still declares {const}", block is not None)
     required += re.findall(r'"([^"]+)"', block.group(1) if block else "")
-# The generated files it asserts come from the manifest's auto_generated_subfiles lists.
-_generated = re.findall(r"^      auto_generated_subfiles:\n((?:        - .*\n)+)", pathlib.Path(
-    os.path.join(REPO, ".claude", "skill-manifest.yml")).read_text(), re.M)
+# The generated files it asserts come from the manifest's auto_generated_subfiles lists, read
+# with the analyzer's own manifest reader so this suite asks the same question the check does
+# (a regex over the YAML failed on a harmless comment in the list).
+_spec = importlib.util.spec_from_file_location(
+    "analyze_agent_tooling", os.path.join(REPO, "scripts", "ai", "analyze_agent_tooling.py"))
+_analyzer = importlib.util.module_from_spec(_spec)
+sys.modules.setdefault(_spec.name, _analyzer)  # dataclasses resolves annotations through it
+_spec.loader.exec_module(sys.modules[_spec.name])
+_generated = sys.modules[_spec.name].generated_reference_files(pathlib.Path(REPO))
 check("the manifest still declares generated files", bool(_generated), _generated)
-required += [item.strip()[2:] for block in _generated for item in block.splitlines()]
+required += _generated
 tooling_check = check_named("agent_tooling")
 check("the agent_tooling check still exists under that name", tooling_check is not None)
 check("the required-file list is non-trivial", len(required) > 8, len(required))
