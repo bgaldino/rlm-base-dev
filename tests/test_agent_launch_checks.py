@@ -296,6 +296,18 @@ class LaunchChecks(unittest.TestCase):
             "a nested flow list": "      auto_generated_subfiles: [[{0}], {1}, {2}]\n",
             "an alias": "      auto_generated_subfiles: *generated\n",
             "an empty item": "      auto_generated_subfiles:\n        - {0}\n        -\n        - {1}\n",
+            "a quoted key": '      "auto_generated_subfiles": [{0}, {1}, {2}]\n',
+            "a space before the colon": "      auto_generated_subfiles : [{0}, {1}, {2}]\n",
+            "a continued item": "      auto_generated_subfiles:\n        - {0}\n          x\n        - {1}\n",
+            "an item at another indent": "      auto_generated_subfiles:\n      - {0}\n      - {1}\n",
+            "a quote that doesn't close": '      auto_generated_subfiles:\n        - "{0}\n          {1}"\n',
+            "an anchored item": "      auto_generated_subfiles:\n        - &a {0}\n",
+            "a key first in its item": "      sub_skills: []\n    - auto_generated_subfiles:\n        - {0}\n      id: b\n",
+            "a flow mapping": "    - {{id: b, auto_generated_subfiles: [{0}]}}\n",
+            "a merge key": "      <<: {{auto_generated_subfiles: [{0}]}}\n",
+            "a nested key": "      extra:\n        auto_generated_subfiles: [{0}]\n",
+            "a list after a section a continuation ended": '      purpose: "long\n  text"\n    - id: b\n'
+                                                            "      auto_generated_subfiles: [{0}]\n",
         }
         for label, body in forms.items():
             with self.subTest(form=label):
@@ -308,6 +320,26 @@ class LaunchChecks(unittest.TestCase):
         # The forms it does read whole are not flagged.
         self.manifest_with(GENERATED)
         self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text())["generated_unreadable"], [])
+        # A comment that names the key is not a list.
+        self.write(".claude/skill-manifest.yml", head + "      # auto_generated_subfiles: [x]\n"
+                   "      auto_generated_subfiles:\n" + "".join(f"        - '{n}'  # g\n" for n in GENERATED)
+                   + "  grounding:\npmos:\n")
+        self.assertEqual(analyzer.parse_manifest_fallback(manifest.read_text()),
+                         {**analyzer.parse_manifest_fallback(manifest.read_text()),
+                          "auto_generated_subfiles": GENERATED, "generated_unreadable": []})
+
+    def test_a_manifest_pyyaml_cannot_parse_fails_the_generated_checks(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        self.manifest_with(GENERATED)
+        manifest = self.root / ".claude/skill-manifest.yml"
+        manifest.write_text(manifest.read_text().replace("pmos:\n", "pmos:\n  bad: [unclosed\n"))
+        for check in (analyzer.check_required_files, analyzer.check_generated_reference_presence):
+            result = check(self.root)
+            self.assertFalse(result.ok)
+            self.assertIn("PyYAML can't parse the manifest", result.detail)
 
     def test_quoted_values_without_site_packages(self):
         self.manifest_with(GENERATED, quote='"')

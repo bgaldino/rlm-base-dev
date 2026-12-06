@@ -175,6 +175,10 @@ def looks_like_concrete_path(token: str) -> bool:
     return True
 
 
+#: load_yaml_optional's label when PyYAML imports but can't parse the file.
+YAML_PARSE_FAILED = "line-oriented fallback (PyYAML can't parse it)"
+
+
 def load_yaml_optional(path: Path) -> tuple[dict[str, Any] | None, str]:
     """Load YAML with PyYAML when importable; otherwise return ``(None, label)``.
 
@@ -186,12 +190,15 @@ def load_yaml_optional(path: Path) -> tuple[dict[str, Any] | None, str]:
         if importlib.util.find_spec("yaml") is None:
             return None, "line-oriented fallback"
         yaml = importlib.import_module("yaml")
+    except Exception:
+        return None, "line-oriented fallback"
+    try:
         data = yaml.safe_load(read_text(path)) or {}
     except Exception:
-        # Any import-time OR parse failure (incl. malformed YAML) degrades to
-        # the line fallback, which produces the same environment-independent
-        # summary, so report/coverage still write their artifacts.
-        return None, "line-oriented fallback"
+        # A parse failure (malformed YAML) also degrades to the line fallback, so
+        # report/coverage still write their artifacts; the label tells the checks, which
+        # must not trust a partial read of a file PyYAML rejects.
+        return None, YAML_PARSE_FAILED
     if not isinstance(data, dict):
         return {}, "PyYAML"
     return data, "PyYAML"
@@ -296,26 +303,43 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     # Items count as generated only under an `auto_generated_subfiles:` key. Matching on the
     # path prefix instead took every cci-orchestration file in any list, sub_skills included,
     # so the fallback disagreed with PyYAML as soon as that skill listed an ordinary sub-file.
-    # A form it can't read whole (a flow list continued on the next line, an anchor, a block
-    # scalar, …) is recorded in `generated_unreadable` rather than read in part, so the checks
-    # fail on it instead of guarding only the files they happened to see.
+    # It reads the key in one shape only, the one the manifest writes: a skill's own key
+    # (6 spaces in) with a one-line flow list, or with block items 8 spaces in, one scalar
+    # per line. Anything else is recorded in `generated_unreadable` rather than read in part,
+    # so the checks fail on it instead of guarding only the files they happened to see. That
+    # includes every other line naming the key anywhere in the file (a quoted key, a key
+    # first in its item, a flow mapping, a list a misread section boundary hid): listing the
+    # forms it can't read never ended, so it lists the one it can.
     in_generated = False
     unreadable = summary["generated_unreadable"]
+    read_keys: list[str] = []
     for line in skills_text.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        if in_generated and (stripped == "-" or stripped[2:3] in tuple("[{|>&*!")
-                             and stripped.startswith("- ")):
-            unreadable.append(stripped)
-            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if in_generated:
+            if indent == 8 and stripped.startswith("- "):
+                item = _fallback_item(stripped[2:])
+                if item is None:
+                    unreadable.append(stripped)
+                else:
+                    summary["auto_generated_subfiles"].append(item)
+                continue
+            if (indent > 6 or line[indent:indent + 1] == "\t"
+                    or indent == 6 and stripped.startswith("-")):
+                # A continued item, an empty `-`, or an item at another indent (YAML reads
+                # `- x` at the key's own indent as an item too)
+                unreadable.append(stripped)
+                continue
+            in_generated = False
         if stripped.startswith("- id:"):
             in_generated = False
             summary["skills"].append(_fallback_scalar(stripped.split(":", 1)[1]))
         elif not stripped.startswith("- "):
             key, _, rest = stripped.partition(":")
-            in_generated = False
-            if key == "auto_generated_subfiles":
+            if key == "auto_generated_subfiles" and indent == 6:
+                read_keys.append(stripped)
                 inline = rest.strip()
                 if inline.startswith("["):
                     # A flow list (`[a.md, "b.md"]`) is valid YAML too; skipping it would let a
@@ -333,9 +357,40 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
                 value = _fallback_scalar(stripped.split(":", 1)[1])
                 if value.startswith(".cursor/skills/"):
                     summary["skill_paths"].append(value)
-        elif in_generated:
-            summary["auto_generated_subfiles"].append(_fallback_scalar(stripped[2:]))
+    for line in text.splitlines():
+        stripped = line.strip()
+        if "auto_generated_subfiles" in stripped and not stripped.startswith("#"):
+            if stripped in read_keys:
+                read_keys.remove(stripped)
+            else:
+                unreadable.append(stripped)
     return summary
+
+
+def _fallback_item(raw: str) -> str | None:
+    """A block list item's value as PyYAML reads it, or None when it isn't one whole scalar
+    on its line: empty, a nested list or mapping, an alias, anchor, tag or block scalar, a
+    reserved indicator, or a quote that doesn't close on the line."""
+    value = raw.strip()
+    if not value or value[0] in "[{|>&*!?%@`" or value == "-" or value.startswith("- "):
+        return None
+    if value[0] in "\"'":
+        quote, i = value[0], 1
+        while i < len(value):
+            if quote == '"' and value[i] == "\\":
+                i += 2
+                continue
+            if value[i] == quote:
+                if quote == "'" and value[i + 1:i + 2] == "'":
+                    i += 2
+                    continue
+                break
+            i += 1
+        else:
+            return None
+        if value[i + 1:].strip() and not re.match(r"\s+#", value[i + 1:]):
+            return None
+    return _fallback_scalar(value)
 
 
 def _fallback_flow_list(raw: str) -> list[str] | None:
@@ -494,17 +549,25 @@ def generated_reference_files(root: Path) -> list[str]:
 
 
 def generated_unreadable(root: Path) -> list[str]:
-    """The `auto_generated_subfiles` lines the no-PyYAML reader can't read whole; [] when
-    PyYAML reads the manifest (it reads every form)."""
+    """Why the manifest's `auto_generated_subfiles` lists can't be read whole: [] when PyYAML
+    reads the manifest (it reads every form); the manifest itself when PyYAML is installed but
+    rejects it; else each line the no-PyYAML reader can't read."""
     manifest = root / MANIFEST_PATH
-    if not manifest.is_file() or load_yaml_optional(manifest)[0] is not None:
+    if not manifest.is_file():
         return []
-    return parse_manifest_fallback(read_text(manifest))["generated_unreadable"]
+    data, label = load_yaml_optional(manifest)
+    if data is not None:
+        return []
+    if label == YAML_PARSE_FAILED:
+        return ["PyYAML can't parse the manifest; fix its syntax"]
+    return [f"without PyYAML, {line!r} isn't in the one form the line reader reads (a skill's "
+            "own `auto_generated_subfiles:` key with a one-line list or one item per line); "
+            "write it that way, or install PyYAML"
+            for line in parse_manifest_fallback(read_text(manifest))["generated_unreadable"]]
 
 
 def _unreadable_detail(lines: list[str]) -> str:
-    return (f"{MANIFEST_PATH}: without PyYAML, auto_generated_subfiles can't be read whole at "
-            f"{lines[0]!r}; write it as a one-line list or a block list, or install PyYAML")
+    return f"{MANIFEST_PATH}: auto_generated_subfiles can't be read whole: {lines[0]}"
 
 
 def check_required_files(root: Path) -> CheckResult:

@@ -179,11 +179,12 @@ Two check modes:
 
 PyYAML, when installed, parses the skill manifest for `check` and `report`;
 without it a line-oriented fallback is used. The fallback recognises skill paths
-only under `.cursor/skills/`, and generated sub-files only under an
-`auto_generated_subfiles:` key, as a block list or a one-line flow list, so both give
-the same summary. Any other form of that list (a flow list continued on the next line,
-an alias, an empty item) fails `required files` and `generated reference markers`
-rather than being read in part. `coverage` does not read the manifest.
+only under `.cursor/skills/`, and generated sub-files in one form only: a skill's own
+`auto_generated_subfiles:` key (six spaces in) with a one-line flow list, or with one item
+per line eight spaces in. Any other line naming that key, and any item it can't read whole
+(continued, empty, an alias or a nested list), fails `required files` and
+`generated reference markers` rather than being read in part; so does a manifest that
+PyYAML is installed but can't parse. `coverage` does not read the manifest.
 
 **Outputs:**
 - `docs/analysis/tooling-optimization-report.md` — report (`report`)
@@ -722,7 +723,7 @@ citations) takes under a second, `dockerignore` about three (measured 2026-11-10
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24), and
 `do_not_rules` under a second (measured 2026-11-29).
 
-Verified by `tests/test_pr_gate.py` (939 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (940 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure

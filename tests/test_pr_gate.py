@@ -4578,6 +4578,8 @@ _spec = importlib.util.spec_from_file_location(
 _analyzer = importlib.util.module_from_spec(_spec)
 sys.modules.setdefault(_spec.name, _analyzer)  # dataclasses resolves annotations through it
 _spec.loader.exec_module(sys.modules[_spec.name])
+_unreadable = sys.modules[_spec.name].generated_unreadable(pathlib.Path(REPO))
+check("the manifest's generated lists read whole", not _unreadable, _unreadable)
 _generated = sys.modules[_spec.name].generated_reference_files(pathlib.Path(REPO))
 check("the manifest still declares generated files", bool(_generated), _generated)
 required += _generated
@@ -6411,7 +6413,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 939
+EXPECTED = 940
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "
