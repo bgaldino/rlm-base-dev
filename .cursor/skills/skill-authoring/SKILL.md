@@ -31,7 +31,8 @@ agent that can read repository files.
    context bloat, has variant-specific detail, or contains references that only
    some tasks need.
 5. **Register new skills everywhere agents discover them** — update
-   `.cursor/skills/README.md`, `AGENTS.md`, and `.claude/skill-manifest.yml`;
+   `.cursor/skills/README.md` and `AGENTS.md`, and run
+   `python scripts/ai/generate_skill_manifest.py` for `.claude/skill-manifest.yml`;
    add matching directory links in `.agents/skills/` and `.claude/skills/`;
    update `.github/copilot-instructions.md` only when Copilot's entry-point
    guidance changes.
@@ -327,9 +328,10 @@ See the [Codex instruction-loading reference](https://learn.chatgpt.com/docs/age
 
 ### `.claude/skill-manifest.yml`
 
-Update the manifest when the skill should be discoverable through the cross-repo
-skill resolver or consumed by PMOS workflows. Add a `foundations.skills`
-entry with:
+Every skill folder has a `foundations.skills` entry, and part of it is generated.
+After adding a skill or a sub-file, run `python scripts/ai/generate_skill_manifest.py`:
+it adds the entry, sets `path`, and lists the folder's other `.md` files as
+`sub_skills`. `skill_manifest.py --check` fails until you do. A new entry looks like:
 
 ```yaml
 - id: skill-authoring
@@ -338,8 +340,11 @@ entry with:
   consumed_by_pmos: []
 ```
 
-Use additional fields only when they add real resolver value, such as
-`sub_skills`, `tooling`, `grounding_inputs`, or `governs`.
+The generated `purpose` is the SKILL.md `description`; rewrite it as a shorter
+purpose if you like, since the generator keeps a purpose once it exists. Add
+`consumed_by_pmos` targets and other fields by hand only when they add real
+resolver value, such as `tooling`, `grounding_inputs`, or `governs`. A `sub_skills`
+item outside the skill folder is kept; one inside it is maintained for you.
 
 ### `.github/copilot-instructions.md`
 
@@ -440,4 +445,4 @@ Also review:
 - `.cursor/skills/README.md` Skill Router and File-Specific Rules tables.
 - The parent `SKILL.md`'s own sub-file list, for any sub-file you added.
 - `.github/copilot-instructions.md` quick-start and entry-point guidance.
-- `.claude/skill-manifest.yml` path validity for any new manifest entry.
+- `python scripts/ai/skill_manifest.py --check`: paths resolve and the skill list matches `generate_skill_manifest.py`.
