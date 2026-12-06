@@ -8,11 +8,13 @@ that can be checked from a diff belongs in `scripts/ai/pr_gate.py` as well.
 
 1. Push target (DO NOT 8). Detection is an allowlist. The command is read once, as bash reads
    it (Lexer). A simple command is a push when it runs git (a word named `git` or `git-…`,
-   wherever it sits) and names `push`, `send-pack` or `http-push` anywhere, or when its git
-   subcommand is computed by the shell or is an alias that pushes. Every push must then be
-   exactly `git [-C <dir>] [-c <key>=<value>] push [<options>] [<remote> [<refspec>…]]`: run
-   directly, literal paths and values, options spelled in full, and at most one leading
-   `cd <dir> &&` (or `(cd <dir> && …)`) reaching it through `&&` and pipes only. Anything
+   wherever it sits) and names `push`, `send-pack` or `http-push` anywhere, when it names one
+   after a program the shell computes (`"$GIT" push`), or when its git subcommand is computed
+   by the shell or is an alias that pushes. Every push must then be exactly
+   `git [-C <dir>] [-c <key>=<value>] push [<options>] [<remote> [<refspec>…]]`: run directly,
+   literal paths and values, options spelled in full, after at most one leading `cd <dir> &&`
+   (or `(cd <dir> && …)`). A push the cd reaches through `&&` and pipes runs there; one after
+   a `;`, newline, `||` or `&` may run in either directory, so both are checked. Anything
    else that pushes is refused, whatever its target, with a message naming the accepted form.
    That trades a refusal for an unusual spelling (`env git push`, `--forc`, `echo git push`)
    for a guard with no next case to find. An accepted push is resolved to its destinations:
@@ -182,7 +184,7 @@ class Word:
     is not necessarily what runs."""
 
     def __init__(self, text: str = "") -> None:
-        self.text, self.dynamic = text, False
+        self.text, self.dynamic, self.quoted = text, False, False
 
 
 class Simple:
@@ -254,6 +256,7 @@ class Lexer:
                     i += 2
                     continue
                 current().text += s[i + 1:i + 2] or "\\"
+                current().quoted = True
                 i += 2
             elif c in " \t":
                 end_word()
@@ -266,8 +269,10 @@ class Lexer:
                 if end < 0:
                     raise Unparsable("an unterminated quote")
                 current().text += s[i + 1:end]
+                current().quoted = True
                 i = end + 1
             elif c == '"':
+                current().quoted = True
                 i = self.double(i + 1, current())
             elif c == "$":
                 i = self.dollar(i, current(), quoted=False)
@@ -296,7 +301,7 @@ class Lexer:
                     # `2>&1`: digits (or `{fd}`) written against the operator name the
                     # descriptor; they are not a word.
                     if (word is not None and not operand and not word.dynamic
-                            and FD_PREFIX.fullmatch(word.text)):
+                            and not word.quoted and FD_PREFIX.fullmatch(word.text)):
                         word = None
                     end_word()
                     if op in ("<<", "<<-"):
@@ -349,12 +354,21 @@ class Lexer:
             inner, i = self.lex(i + 2, ")")
             self.nested.append(inner)
             return i
-        if nxt == "{":
-            end = s.find("}", i + 2)
-            if end < 0:
+        if nxt == "{":  # `${…}`, whose operators can hold substitutions (`${x:-$(…)}`)
+            j, depth = i + 2, 1
+            while j < len(s) and depth:
+                if s[j] == "\\":
+                    j += 1
+                elif s.startswith("${", j):
+                    depth, j = depth + 1, j + 1
+                elif s[j] == "}":
+                    depth -= 1
+                j += 1
+            if depth:
                 raise Unparsable("an unterminated `${`")
             w.dynamic = True
-            return end + 1
+            self.substitutions(s[i + 2:j - 1])
+            return j
         if nxt == "'" and not quoted:  # `$'…'`, with backslash escapes
             j = i + 2
             while j < len(s) and s[j] != "'":
@@ -401,21 +415,29 @@ class Lexer:
             newline = s.find("\n", i)
             end = len(s) if newline < 0 else newline
             line = s[i:end]
-            if (line.lstrip("\t") if tabs else line) == delimiter or newline < 0:
+            if (line.lstrip("\t") if tabs else line) == delimiter:
                 body, i = s[start:i], min(end + 1, len(s))
                 break
+            if newline < 0:  # no delimiter line: bash still runs the body, to the end
+                body, i = s[start:], len(s)
+                break
             i = newline + 1
+        if not literal:
+            self.substitutions(body)
+        return i
+
+    def substitutions(self, text: str) -> None:
+        """Lex the command substitutions in `text` (a heredoc body, a `${…}`) into nested."""
         j = 0
-        while not literal and j < len(body):
-            if body[j] == "\\":
+        while j < len(text):
+            if text[j] == "\\":
                 j += 2
-            elif body.startswith("$(", j) or body[j] == "`":
-                sub = Lexer(body, self.nested)
-                inner, j = sub.lex(j + 2, ")") if body[j] == "$" else sub.lex(j + 1, "`")
+            elif text.startswith("$(", j) or text[j] == "`":
+                sub = Lexer(text, self.nested)
+                inner, j = sub.lex(j + 2, ")") if text[j] == "$" else sub.lex(j + 1, "`")
                 self.nested.append(inner)
             else:
                 j += 1
-        return i
 
 
 # The git commands that update a remote, and their exec-path programs (`git-push` run directly).
@@ -468,11 +490,17 @@ def pushes(cmd: Simple, directory: Optional[str], depth: int = 0) -> str:
     anywhere, or when a git subcommand is computed by the shell or is an alias that pushes.
     `directory` is where its aliases are looked up; None when that can't be known."""
     words = cmd.words
-    if not any(gitlike(w) for w in words):
-        return ""
-    for w in words:
+    runs_git = any(gitlike(w) for w in words)
+    for n, w in enumerate(words):
         if w.text in PUSHERS or os.path.basename(w.text) in GIT_PUSHERS:
-            return f"it runs git and names `{w.text}`"
+            if runs_git:
+                return f"it runs git and names `{w.text}`"
+            # A program the shell computes (`$(which git) push`, `"$GIT" push`) may be git.
+            computed = [v.text for v in words[:n] if v.dynamic and not ENV_ASSIGNMENT.match(v.text)]
+            if computed:
+                return f"it runs `{computed[0]}`, which the shell computes, and names `{w.text}`"
+    if not runs_git:
+        return ""
     override = any(m and (m.group(1).startswith("GIT_") or m.group(1) in CONFIG_LOCATION)
                    for m in (ENV_ASSIGNMENT.match(w.text) for w in words))
     for k, w in enumerate(words):
@@ -518,7 +546,9 @@ def invocation(words: List[Word], k: int, directory: Optional[str], override: bo
     if alias is None or depth >= 10:  # git refuses alias loops; the bound only stops this one
         return ""
     why = f"the git alias `{sub.text}` runs a push"
-    if alias.startswith("!"):
+    if alias.startswith("!"):  # a shell command: any push it names, quoted (`sh -c '…'`) or not
+        if re.search(r"\b(?:push|send-pack|http-push)\b", alias):
+            return why
         return why if command_pushes(alias[1:], directory, depth + 1) else ""
     try:
         expansion = [Word(t) for t in shlex.split(alias)]
@@ -644,53 +674,69 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
     # such as `time` or `command` can hide one), makes where a push runs unresolvable.
     moves = sum(w.text in MOVES for part in [items, *lexer.nested] for cmd in part
                 if isinstance(cmd, Simple) for w in cmd.words) - (lead >= 0)
-    # Where each top-level command runs: in the leading cd's directory while every operator
-    # since it, at its own level, is `&&` or a pipe (so a failed cd skips them too, and its
-    # subshell hasn't closed); in the starting one without a cd; else unknown (None).
-    commands, chained, level = [], lead >= 0, 0
+    # Where each top-level command may run. Without a leading cd: the starting directory. With
+    # one: its directory while every operator since it, at its own level, is `&&` or a pipe (a
+    # failed cd skips those too); either directory once another operator (`;`, a newline, `||`,
+    # `&`) lets a command run after a failed cd; the starting one once the cd's own subshell has
+    # closed. A newline straight after `&&`, `||` or a pipe continues the list, as in bash.
+    commands, state, level, previous = [], "chained", 0, ""
     for n, item in enumerate(items):
         if isinstance(item, Simple):
-            here = None if moves else target if lead >= 0 and chained else None if lead >= 0 else cwd
-            commands.append((item, here, n == lead))
-        elif lead >= 0 and n > lead:
+            if moves:
+                dirs: Optional[List[str]] = None
+            elif lead < 0 or state == "outside":
+                dirs = [cwd]
+            else:
+                dirs = [target] if state == "chained" else [target, cwd]
+            commands.append((item, dirs, n == lead))
+            previous = ""
+        elif lead >= 0 and n > lead and state != "outside":
+            if item == "\n" and previous in ("&&", "||", "|", "|&"):
+                continue
             level += (item == "(") - (item == ")")
-            if level < 0 or (level == 0 and item not in ("&&", "|", "|&", "(", ")")):
-                chained = False
-    nested_dir = None if moves or lead >= 0 else cwd
-    commands += [(cmd, nested_dir, None) for part in lexer.nested for cmd in part
+            if level < 0:
+                state = "outside"
+            elif level == 0 and item not in ("&&", "|", "|&", "(", ")"):
+                state = "either"
+            previous = item
+    nested_dirs = None if moves or lead >= 0 else [cwd]
+    commands += [(cmd, nested_dirs, None) for part in lexer.nested for cmd in part
                  if isinstance(cmd, Simple)]
     worst = ("allow", "")
     # Each command is judged on its own, so an error in one cannot hide a later deny.
-    for cmd, directory, top in commands:
+    for cmd, dirs, top in commands:
         if top:  # the leading cd itself
             continue
-        try:
-            why = pushes(cmd, directory)
-            if not why:
-                continue
-            if top is None:
-                decision = ("deny", f"this runs a push inside a command substitution ({why}); "
-                                    f"{ACCEPTED}")
-            elif directory is None:
-                decision = ("deny", f"this command pushes ({why}) after changing directory in a "
-                                    "way the guard can't follow; only one leading `cd <dir> &&` "
-                                    f"to a literal path is followed. {ACCEPTED}")
-            else:
-                shape = push_shape(cmd)
-                if isinstance(shape, str):
-                    decision = ("deny", f"this command pushes ({why}) but {shape}; {ACCEPTED}")
-                else:
-                    chdirs, opts, args = shape
-                    decision = push_decision(Push(os.path.join(directory, *chdirs), args, opts))
-        except Exception as exc:  # noqa: BLE001  recorded as an ask; a deny still wins
-            word = cmd.words[0].text if cmd.words else "?"
-            decision = ("ask", f"the push check could not judge `{word}` "
-                               f"({type(exc).__name__}); confirm it")
-        if decision[0] == "deny":
-            return decision
-        if decision[0] == "ask":
-            worst = decision
+        for directory in dirs or [None]:
+            decision = command_decision(cmd, directory, top is None)
+            if decision[0] == "deny":
+                return decision
+            if decision[0] == "ask":
+                worst = decision
     return worst
+
+
+def command_decision(cmd: Simple, directory: Optional[str], nested: bool) -> Tuple[str, str]:
+    """Rule 1 for one simple command run in `directory` (None: unknown)."""
+    try:
+        why = pushes(cmd, directory)
+        if not why:
+            return "allow", ""
+        if nested:
+            return "deny", f"this runs a push inside a command substitution ({why}); {ACCEPTED}"
+        if directory is None:
+            return "deny", (f"this command pushes ({why}) after changing directory in a way the "
+                            "guard can't follow; only one leading `cd <dir> &&` to a literal "
+                            f"path is followed. {ACCEPTED}")
+        shape = push_shape(cmd)
+        if isinstance(shape, str):
+            return "deny", f"this command pushes ({why}) but {shape}; {ACCEPTED}"
+        chdirs, opts, args = shape
+        return push_decision(Push(os.path.join(directory, *chdirs), args, opts))
+    except Exception as exc:  # noqa: BLE001  recorded as an ask; a deny elsewhere still wins
+        word = cmd.words[0].text if cmd.words else "?"
+        return "ask", (f"the push check could not judge `{word}` ({type(exc).__name__}); "
+                       "confirm it")
 
 
 class Push:

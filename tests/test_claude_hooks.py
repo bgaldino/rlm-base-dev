@@ -248,6 +248,13 @@ class PushGuard(unittest.TestCase):
                 self.assertEqual(self.decision(command, branch="main"), "deny")
         self.assertEqual(self.decision(f"cd {art} && git push", branch="main"), "allow")
         self.assertEqual(self.decision(f"(cd {art} && git push)", branch="main"), "allow")
+        # A push after a newline runs in either directory, so both are checked: allowed when
+        # both are safe, and a newline straight after `&&` continues the list.
+        for command in (f"cd {art} && git commit -q -F - <<'EOF'\nmsg\nEOF\ngit push",
+                        f"cd {art} &&\n  git push"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+        self.assertEqual(self.decision(f"cd {art} &&\n  git push", branch="main"), "allow")
         # After the subshell's `)`, commands run back in the starting directory.
         for command in (f"(cd {art} && true) && git push", f"(cd {art} && (true)) && git push",
                         f"(cd {art} && echo '(') && git push",
@@ -452,9 +459,12 @@ class PushGuard(unittest.TestCase):
         sh(self.work, "git", "config", "alias.cp", "-c remote.origin.push=HEAD:main push")
         sh(self.work, "git", "config", "alias.pf", "p -f")
         sh(self.work, "git", "config", "alias.loop", "loop")
+        # A shell alias whose push is inside a string another shell runs.
+        sh(self.work, "git", "config", "alias.ship2", "!sh -c 'git push origin HEAD:main'")
         try:
             self.assertEqual(self.decision("git p origin HEAD:main"), "deny")
             self.assertEqual(self.decision("git ship"), "deny")
+            self.assertEqual(self.decision("git ship2"), "deny")
             self.assertEqual(self.decision("git cp origin"), "deny")
             self.assertEqual(self.decision("git pf origin HEAD:main"), "deny")
             # An alias that pushes is refused wherever it points: spell it `git push`.
@@ -467,7 +477,7 @@ class PushGuard(unittest.TestCase):
             self.assertEqual(self.decision("git lg"), "allow")
             self.assertEqual(self.decision("git -c alias.q=status q"), "allow")
         finally:
-            for name in ("p", "ship", "lg", "cp", "pf", "loop"):
+            for name in ("p", "ship", "ship2", "lg", "cp", "pf", "loop"):
                 sh(self.work, "git", "config", "--unset", f"alias.{name}")
 
     def test_spellings_outside_the_accepted_form_are_refused_by_design(self):
@@ -528,9 +538,19 @@ class PushGuard(unittest.TestCase):
                         "git pu?h origin main", 'git "$(echo push)" origin main',
                         "X=push; git $X origin main",
                         "git send-pack origin main", "git subtree push --prefix=x origin main",
-                        "git-send-pack origin main", "git lfs push origin main"):
+                        "git-send-pack origin main", "git lfs push origin main",
+                        # A substitution inside `${…}`, and an unterminated heredoc's last line.
+                        "echo ${x:-$(git push origin main)}", "echo ${a:-${b:-`git push`}}",
+                        "cat <<EOF\n$(git push origin main)",
+                        # A program the shell computes may be git.
+                        "$(which git) push origin main", '"$GIT" push origin main'):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "deny")
+        self.assertEqual(self.decision("docker push $IMAGE && echo ${HOME:-x}"), "allow")
+        # Quoted digits before `>` are an argument, not a descriptor.
+        self.assertEqual(self.decision('git push origin feature "2">/dev/null'), "allow")
+        self.assertEqual(self.decision('git push origin feature "1">/dev/null', branch="main"),
+                         "allow")
         # A quoted heredoc's body is data, even when it has a substitution in it.
         self.assertEqual(self.decision("cat <<'EOF'\n$(git push origin main)\nEOF"), "allow")
         self.assertEqual(self.decision("cat <<EOF\n\\$(git push origin main)\nEOF"), "allow")
