@@ -465,6 +465,8 @@ class PushGuard(unittest.TestCase):
             self.assertEqual(self.decision("git p origin HEAD:main"), "deny")
             self.assertEqual(self.decision("git ship"), "deny")
             self.assertEqual(self.decision("git ship2"), "deny")
+            # An alias is still looked up beside a `case` that isn't a statement.
+            self.assertEqual(self.decision("echo case; git p origin main"), "deny")
             self.assertEqual(self.decision("git cp origin"), "deny")
             self.assertEqual(self.decision("git pf origin HEAD:main"), "deny")
             # An alias that pushes is refused wherever it points: spell it `git push`.
@@ -594,6 +596,28 @@ class PushGuard(unittest.TestCase):
                 # computing git's subcommand.
                 "case a in a) ;; esac; P=pu; git ${P}sh origin main",
                 "echo $'x'; git $(echo pu)$(echo sh) origin main",
+                "case a in a) ;; esac; P=pu; g''it ${P}sh origin main",
+                "case a in a) ;; esac; P=pu; {g,}it ${P}sh origin main",
+                "case a in a) ;; esac; P=pu; $'\\x67it' ${P}sh origin main",
+                "case a in a) ;; esac; P=pu; /usr/bin/git ${P}sh origin main",
+                # zsh's `case word { … }` form.
+                'echo "$(case x { x) git push origin main;; })"',
+                # Any git in a command it can't read, since its subcommand can't be checked.
+                "case a in a) ;; esac; git -c help.autocorrect=immediate psuh origin main",
+                # Too many brace expansions beside a git spelled as a glob or an expansion.
+                "echo {a..z}{a..z} >/dev/null; /opt/homebrew/bin/g?t push origin main",
+                "echo {a..z}{a..z} >/dev/null; /opt/homebrew/bin/g?t p?sh origin main",
+                "echo {a..z}{a..z} >/dev/null; $(printf '\\x67it') push origin main",
+                # A globbed subcommand or git-* program, read in full.
+                "echo case; git pus? origin main",
+                "/opt/homebrew/opt/git/libexec/git-core/git-pus? origin main",
+                # `#` after `(` or `|` is a zsh pattern character, not a comment.
+                "[[ a != (x|#) ]] && git push origin main",
+                # Config the same command changes first isn't what the guard reads.
+                "git config alias.p2 push && git p2 origin main",
+                "git config remote.origin.push refs/heads/feature:refs/heads/main && git push origin feature",
+                "git config remote.origin.mirror true && git push origin feature",
+                "git branch -u origin/main && git push",
                 # Each alternative counts: `git {pu,zz}sh main` is `git push zzsh main`.
                 "git {pu,zz}sh main", "git {p..p}ush origin main"):
             with self.subTest(command=command):
@@ -602,6 +626,13 @@ class PushGuard(unittest.TestCase):
                         "git log --grep case --oneline -1",
                         # Too many brace expansions to list is only a worry next to git.
                         "printf %s {a..z}{a..z}",
+                        # `case` as an argument, with no statement in the command.
+                        "git log --oneline -3 && echo \"done: $?\" && grep -c case README.md",
+                        "for f in $(git diff --name-only); do grep -l case \"$f\"; done",
+                        "echo x > case && echo esac && git status",
+                        "git config --get user.name && git status",
+                        # A path that only contains the letters doesn't name git.
+                        "V=/Users/me/GitHub/repo/.venv/bin/python; $V probe.py | grep x; echo =====",
                         "echo $'\\t' && mkdir -p a/{b,c}/{d,e}/{f,g}/{h,i}/{j,k}/{l,m}/{n,o}/{p,q}/{r,s}"):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "allow")

@@ -8,8 +8,9 @@ that can be checked from a diff belongs in `scripts/ai/pr_gate.py` as well.
 
 1. Push target (DO NOT 8). Detection is an allowlist. The command is read once, as bash reads
    it (Lexer), for the syntax agents write. Syntax outside that subset (brace expansion,
-   `$'…'`, quotes inside `${…}`, nested backticks, zsh's `=command`) isn't modelled: a command
-   that uses it is refused if its letters spell a push anywhere, and otherwise allowed. A
+   `$'…'`, quotes inside `${…}`, nested backticks, zsh's `=command`, a `case` statement, a `#`
+   straight after `(` or `|`) isn't modelled: a command that uses it is refused if a word of
+   it runs git or its letters spell a push anywhere, and otherwise allowed. A
    simple command is a push when it runs git (a word named `git` or `git-…`, wherever it
    sits) and names `push`, `send-pack` or `http-push` (except as the data of a git command
    that never runs its arguments: `git log -S push`), when it names one after a program the
@@ -73,7 +74,9 @@ What this guard does not catch, and what backs it up:
   array subscript in arithmetic (`$(( a[$x] ))`), in the class of `eval`.
 - A branch change a compound command makes before its push runs: `git checkout main &&
   git push` is resolved against the branch the command started on. An explicit destination
-  (`git push origin main`) is caught either way.
+  (`git push origin main`) is caught either way. A config change in the same command (`git
+  config`, `git branch -u`, `git remote`) is refused beside any push, since the guard reads
+  config before the command runs.
 - For both push cases above the server is the backstop: the "Approvals" branch ruleset on
   `main`, `preview/*` and `release/*` requires a PR and blocks force-pushes and deletion,
   and its admin bypass applies to pull-request merges only, so a direct push with the
@@ -214,6 +217,8 @@ OPERATORS = ("&>>", "<<<", "<<-", "&&", "||", "|&", ";;", "&>", ">>", ">&", ">|"
 # `{a,b}` and `{1..3}` (bash and zsh): a word that becomes several. Unquoted characters only.
 BRACE_EXPANSION = re.compile(r"\{[^{}]*(?:,|\.\.)[^{}]*\}")
 FD_PREFIX = re.compile(r"\d+|\{[A-Za-z_][A-Za-z0-9_]*\}")  # `2>`, `{fd}>`
+# The words that end a `case` statement: `esac`, or `}` in zsh's `case word { … }`.
+CASE_END = re.compile(r"(?:^|[\s;&|()`])(?:esac|\})(?=$|[\s;&|()`])")
 PARAMETER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]")
 
 
@@ -241,12 +246,14 @@ class Lexer:
             nonlocal word, operand
             if word is not None and BRACE_EXPANSION.search(word.bare):
                 raise Unparsable("brace expansion")
-            if word is not None and word.text == word.bare == "case" and not operand:
+            if (word is not None and word.text == word.bare == "case" and not operand
+                    and CASE_END.search(self.s)):
                 # A `case` pattern's `)` would read as the end of a `$(…)` or a subshell, and
                 # the rest of the statement as something it isn't. Too many words put the
                 # next one in command position (`time -p`, `coproc`, zsh's `repeat 1`) to
-                # tell the keyword from an argument, so every unquoted `case` counts.
-                raise Unparsable("a `case` word")
+                # tell the keyword from an argument, so any unquoted `case` counts once the
+                # text can end a statement (`esac`, or zsh's `case x { … }`).
+                raise Unparsable("a `case` statement")
             if word is not None:
                 if operand:
                     operand = False  # a redirection's target, not a word of the command
@@ -281,6 +288,8 @@ class Lexer:
             elif c in " \t":
                 end_word()
                 i += 1
+            elif c == "#" and word is None and i and s[i - 1] in "(|":
+                raise Unparsable("a `#` straight after `(` or `|`, a pattern character in zsh")
             elif c == "#" and word is None:  # a comment runs to the end of the line
                 while i < len(s) and s[i] != "\n":
                     i += 1
@@ -576,18 +585,28 @@ def brace_variants(text: str, limit: int = 256) -> Optional[List[str]]:
     return done
 
 
-def spells_push(text: str) -> bool:
-    """Whether `text` spells a push however its letters are split up (`pu''sh`, `{pu,}sh`,
-    `{pu,zz}sh`): the check for a command the lexer can't read."""
+def decode_ansi_c(text: str) -> str:
+    """`text` with each `$'…'` replaced by what it decodes to (`$'\x70ush'` is `push`)."""
     def ansi_c(m: "re.Match[str]") -> str:
         try:
             return codecs.decode(m.group(1).encode("latin-1", "backslashreplace"), "unicode_escape")
         except (UnicodeDecodeError, ValueError):
             return m.group(1)
-    text = re.sub(r"\$'((?:[^'\\]|\\.)*)'", ansi_c, text)  # `$'\x70ush'` is `push`
+    return re.sub(r"\$'((?:[^'\\]|\\.)*)'", ansi_c, text)
+
+
+def spells_push(text: str) -> bool:
+    """Whether `text` spells a push however its letters are split up (`pu''sh`, `{pu,}sh`,
+    `{pu,zz}sh`): the check for a command the lexer can't read. With too many brace
+    expansions to list, a text that names git or holds a glob or expansion counts too."""
+    text = decode_ansi_c(text)
     variants = brace_variants(text)
-    if variants is None:  # too many expansions to check one by one: assume the worst of git
-        return names_git(text)
+    if variants is None:
+        # Too many expansions to check one by one: assume the worst wherever git or a push
+        # could be spelled other than in letters (a glob, an expansion).
+        if names_git(text) or re.search(r"[*?\[$`]", text):
+            return True
+        variants = []
     for variant in [text, *variants]:
         letters = re.sub(r"[^a-z]", "", variant.lower())
         if any(name.replace("-", "") in letters for name in PUSHERS):
@@ -596,14 +615,29 @@ def spells_push(text: str) -> bool:
 
 
 def names_git(text: str) -> bool:
-    """Whether `text`'s letters spell `git` however they are split up (`g''it`, `{g,}it`)."""
-    return "git" in re.sub(r"[^a-z]", "", text.lower())
+    """Whether a word of `text` may run git: one that, with its quotes and backslashes taken
+    out and its braces expanded (`g''it`, `g\\it`, `{g,}it`, `$'\x67it'`, `/usr/bin/git`,
+    `=git`, `git-push`), names `git` or a `git-*` command. A path that merely contains the
+    letters (`~/GitHub/repo`) doesn't."""
+    for token in re.split(r"[\s;&|()<>`]+", decode_ansi_c(text)):
+        token = re.sub(r"^[=$]+", "", re.sub(r"[\"'\\]", "", token))
+        variants = brace_variants(token, limit=64)
+        if variants is None:  # too many to list: any of them may be git
+            if "git" in token.lower():
+                return True
+            continue
+        for variant in [token, *variants]:
+            base = variant.rsplit("/", 1)[-1].lower()
+            if base == "git" or base.startswith("git-"):
+                return True
+    return False
 
 
 def unreadable_pushes(text: str) -> bool:
-    """Whether a command the lexer can't read may push: it spells a push, or it names git and
-    expands something, which may compute the subcommand (`git ${P}sh`, `git $(echo pu)sh`)."""
-    return spells_push(text) or (names_git(text) and ("$" in text or "`" in text))
+    """Whether a command the lexer can't read may push: it runs git, whose subcommand may be
+    computed, an alias or autocorrected, none of which can be checked without reading it; or
+    it spells a push (a git spelled as a glob or an expansion, `/usr/bin/g?t push`)."""
+    return names_git(text) or spells_push(text)
 
 
 def gitlike(word: Word) -> bool:
@@ -631,6 +665,9 @@ def pushes(cmd: Simple, directory: Optional[str], depth: int = 0) -> str:
                 return f"it runs `{computed[0]}`, which the shell computes, and names `{w.text}`"
     if not runs_git:
         return ""
+    for w in words:
+        if w.dynamic and os.path.basename(w.text).startswith("git-"):
+            return f"it runs `{w.text}`, a git command whose name the shell computes (a glob or expansion)"
     override = any(m and (m.group(1).startswith("GIT_") or m.group(1) in CONFIG_LOCATION)
                    for m in (ENV_ASSIGNMENT.match(w.text) for w in words))
     for k, w in enumerate(words):
@@ -828,8 +865,8 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
     except Unparsable as exc:
         if unreadable_pushes(command):
             return "deny", (f"the push guard doesn't read this command's syntax ({exc}), and it "
-                            "mentions a push, or names git and expands something that may "
-                            f"compute git's subcommand; {ACCEPTED}")
+                            "runs git or mentions a push, so whether it pushes can't be checked; "
+                            f"run the git command on its own, without that syntax; {ACCEPTED}")
         return "allow", ""
     lead, target = leading_cd(items, cwd)
     # Any other change of directory, anywhere (a `cd` word counts wherever it sits, so no prefix
@@ -865,10 +902,22 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
     commands += [(cmd, nested_dirs, None) for part in lexer.nested for cmd in part
                  if isinstance(cmd, Simple)]
     worst = ("allow", "")
+    # Config is read when the hook runs, so a change the same command makes first (`git config
+    # alias.p push && git p origin main`, a new remote.<name>.push or upstream) is not seen.
+    changed = next((cmd for cmd, _, _ in commands if changes_push_config(cmd)), None)
     # Each command is judged on its own, so an error in one cannot hide a later deny.
     for cmd, dirs, top in commands:
         if top:  # the leading cd itself
             continue
+        if changed is not None and cmd is not changed:
+            try:
+                why = pushes(cmd, None)
+            except Exception:  # noqa: BLE001  judged below like any other command
+                why = ""
+            if why:
+                return "deny", (f"this command pushes ({why}) after changing git's configuration "
+                                f"(`{' '.join(w.text for w in changed.words)}`), which the guard "
+                                "reads before the command runs; run the change on its own first")
         for directory in dirs or [None]:
             decision = command_decision(cmd, directory, top is None)
             if decision[0] == "deny":
@@ -876,6 +925,25 @@ def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
             if decision[0] == "ask":
                 worst = decision
     return worst
+
+
+CONFIG_READS = {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "get",
+                "list", "--show-origin", "--show-scope"}
+
+
+def changes_push_config(cmd: Simple) -> bool:
+    """Whether this simple command may change what a later push in the same command resolves
+    to: a `git config` write, `git branch` setting an upstream, or any `git remote` command."""
+    words = [w.text for w in cmd.words]
+    if not any(gitlike(w) for w in cmd.words):
+        return False
+    if "config" in words and not CONFIG_READS & set(words):
+        return True
+    if "branch" in words and any(w in ("-u", "-t", "--track", "--set-upstream-to")
+                                 or w.startswith(("--set-upstream-to=", "--track="))
+                                 for w in words):
+        return True
+    return "remote" in words
 
 
 def command_decision(cmd: Simple, directory: Optional[str], nested: bool) -> Tuple[str, str]:
