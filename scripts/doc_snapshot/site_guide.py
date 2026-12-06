@@ -1250,8 +1250,9 @@ class SiteGuideSnapshot:
         current one included, so its newest row names the release the site serves now.
         None (fall back to the example URLs) only when the page does not exist (HTTP 404) or
         lists no PDF; any other fetch failure refuses, so a transient error cannot drop the
-        run to the weaker check. ``page`` is the archive's response when the capture already
-        fetched it (a whole-guide TOC lists the archive page), so it is not fetched twice.
+        run to the weaker check. ``page`` is the archive's response, or its error, when the
+        capture already fetched it (a whole-guide TOC lists the archive page), so it is not
+        fetched twice.
         """
         if not self._archive_checked:
             self._archive_checked = True
@@ -1326,8 +1327,11 @@ class SiteGuideSnapshot:
                 fetched[res["id"]] = res
             if start + o["concurrency"] < len(queue):
                 self._sleep(o["batch_delay_ms"] / 1000.0)
-        if self._archive_slug() in fetched:
-            self._newest_archived(fetched[self._archive_slug()])  # settles from this response, no refetch
+        archive = self._archive_slug()
+        if archive in fetched or archive in errors:
+            # Settle from the capture's own response, success or failure, so it is not fetched
+            # again (a refetch could turn a captured 5xx into a 404 and a weaker check).
+            self._newest_archived(fetched.get(archive) or {"id": archive, "error": errors[archive]})
         # The start page's votes count too (a capture of other sections may show no version).
         # (Skipped when the start page was fetched here: its vote is already in `votes`.)
         self._verify_version(votes + (Counter() if self.start_slug in fetched else self._start_votes), manifest)

@@ -998,6 +998,23 @@ def main():
         check("a whole-guide run whose TOC lists the archive page captures it and does not fetch it twice",
               rec2.count(ARCHIVE) == 1 and load(tmp)["observed_release"] == "264"
               and (Path(tmp) / "articles" / "revenue-management-pdf-archive.md").exists())
+    with tempfile.TemporaryDirectory() as tmp:
+        rec3: list = []
+        failing = snap(tmp, mode="all", probe_page=None, fetcher=make_fetcher(
+            {ARCHIVE: (503, "", ARCHIVE), START: (200, start_toc, START)}, rec3))
+        check("a captured archive 5xx refuses before anything is written, with no refetch after the retries",
+              raises(SnapshotError, failing.run) and not (Path(tmp) / "manifest.json").exists()
+              and rec3.count(ARCHIVE) == 3)
+    with tempfile.TemporaryDirectory() as tmp:
+        rec4: list = []
+        gone = snap(tmp, mode="all", fetcher=make_fetcher(
+            {ARCHIVE: (404, "", ARCHIVE), START: (200, start_toc, START)}, rec4))
+        try:
+            gone.run()
+        except SnapshotError:
+            pass  # the TOC's archive page failed to capture; only the fetch count matters here
+        check("a captured archive 404 falls back without fetching it again", rec4.count(ARCHIVE) == 1
+              and any("does not exist" in line for line in gone.logger.lines))
 
     return harness.finish()
 
