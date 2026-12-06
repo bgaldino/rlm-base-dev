@@ -100,7 +100,15 @@ what made it unfit to be a gating check. Covered by `tests/test_skill_manifest_a
 
 `--check` also fails when `foundations.skills`, the `AGENTS.md` skill list or the router in
 `.cursor/skills/README.md` is not what `generate_skill_manifest.py` would write, so a new
-skill or sub-file that was never added to them fails the gate.
+skill, sub-file or link to another skill that was never added to them fails the gate.
+
+It also checks the hand-kept fields consumers read. On any skill entry: `visibility`
+(`public`, `internal` or `artifacts`; default `public`) must be `public`, because this
+manifest is public and the other two belong only in a private overlay; `home` (default: the
+section the entry is in) must name a repo section, `foundations` or `pmos`; `ssot_domain`
+must be a list of non-empty strings, and no two entries may claim the same domain. Each
+`foundations.condensations` item is `{path, canonical}`: both files must exist and no `path`
+may repeat.
 
 ### `generate_skill_manifest.py`
 
@@ -113,20 +121,28 @@ python scripts/ai/generate_skill_manifest.py            # rewrite the manifest a
 python scripts/ai/generate_skill_manifest.py --check    # exit 1 and print the diff instead
 ```
 
-- **Generated:** one entry per `.cursor/skills/<id>/SKILL.md`, its `path`, and its
-  `sub_skills` (every other `.md` in the folder that git tracks or would add, minus
-  `auto_generated_subfiles`). Listed files keep their order, new files follow in path
+- **Generated:** one entry per `.cursor/skills/<id>/SKILL.md`, its `path`, its `version`
+  (right after `path`, copied from the SKILL.md `metadata:` map; removed when the skill has
+  none), and its `sub_skills` (every other `.md` in the folder that git tracks or would add,
+  minus `auto_generated_subfiles`). Listed files keep their order, new files follow in path
   order, and a listed file inside the folder is dropped only when it is gone. A new
-  skill's entry takes its `purpose` from the SKILL.md `description`.
+  skill's entry takes its `purpose` from the SKILL.md `description`. `related_skills`
+  lists, sorted, the other skills its SKILL.md or sub-files link to: a Markdown link
+  outside code and comments (read as `analyze_agent_tooling.py`'s link check reads
+  them) whose target, resolved against the linking file (`#fragment` dropped; URLs and
+  absolute paths skipped), lands in another skill folder.
+  It goes after `sub_skills`, is left out when empty, and is rewritten whole each run.
+  There is no `cliTools` field: nothing reads one, and it would be a hand-kept list.
 - **Kept as written:** `purpose` once set, every other field, comments, `sub_skills` items
   outside the skill folder, and everything outside `foundations.skills`.
 - **Left for a person:** a skill list outside the shape it edits (entries at `    - id:`,
   fields at six spaces, list items and comments at eight; a comment between entries is
   the usual cause), an entry whose folder is gone, a `sub_skills` list holding a comment,
-  a non-empty inline list, or a new file whose name would need YAML quoting. Each is
-  reported and left unchanged. A new skill whose description is
-  missing, cannot be decoded, or has both quote kinds gets no entry, so the check keeps
-  failing until the description or a hand-written entry fixes it.
+  a non-empty inline list, a new file whose name would need YAML quoting, a skill PMOS
+  consumes (non-empty `consumed_by_pmos`) with no metadata `version`, or a `version` that
+  is not `MAJOR.MINOR.PATCH`. Each is reported and left unchanged. A new skill whose
+  description is missing, cannot be decoded, or has both quote kinds gets no entry, so the
+  check keeps failing until the description or a hand-written entry fixes it.
 
 - **Skill indexes:** the `AGENTS.md` list under `## AI Agent Skill Index` and the router
   tables under `## Skill Router` in `.cursor/skills/README.md` are rewritten between their

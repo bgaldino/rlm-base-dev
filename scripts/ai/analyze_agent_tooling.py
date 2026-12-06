@@ -1520,6 +1520,32 @@ def _unbalanced_list_code_spans(text: str) -> list[int]:
     return found
 
 
+# Angle-bracket paths may contain spaces; bare paths allow balanced parentheses
+# one level deep. Optional titles are separate from the destination.
+_LINK_DESTINATION = r"(<(?:\\[^\n]|[^<>\\\n])*?>|(?!<)(?:[^\s()\\]|\\.|\([^()\n]*\))+)"
+_LINK_SPACING = r"[ \t]*(?:\n[ \t]*)?"
+_LINK_SEPARATOR = r"(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)"
+# Escaped delimiters and nonblank line endings are valid within all titles.
+_LINK_TITLE = r'''(?:"(?:\\(?:[^\n]|(?=\n))|[^"\\\n]|\n(?![ \t]*\n))*"|'(?:\\(?:[^\n]|(?=\n))|[^'\\\n]|\n(?![ \t]*\n))*'|\((?:\\(?:[^\n]|(?=\n))|[^()\\\n]|\n(?![ \t]*\n))*\))'''
+_INLINE_LINK = re.compile(r"\(" + _LINK_SPACING + _LINK_DESTINATION + r"(?:" + _LINK_SEPARATOR + _LINK_TITLE + r")?" + _LINK_SPACING + r"\)")
+_REFERENCE_LINK = re.compile(r"^ {0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?" + _LINK_DESTINATION, re.M)
+
+
+def markdown_link_targets(text: str) -> list[str]:
+    """Targets of the inline links and reference definitions in Markdown prose.
+
+    Comments, fenced and indented code, and code spans are masked first
+    (``_markdown_prose``); angle brackets and backslash escapes are undone. Targets are
+    returned as written otherwise: URLs, fragments and %-escapes included.
+    """
+    prose = _markdown_prose(text)
+    targets = []
+    for match in [*_inline_link_matches(prose, _INLINE_LINK), *_REFERENCE_LINK.finditer(prose)]:
+        raw_target = match[1][1:-1] if match[1].startswith("<") else match[1]
+        targets.append(re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", raw_target))
+    return targets
+
+
 def check_skill_navigation_links(root: Path) -> CheckResult:
     """Check local file targets in inline links and reference definitions.
 
@@ -1537,27 +1563,15 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
     failures = []
     checked = private = 0
     anchor_cache: dict[Path, set[str]] = {}
-    # Angle-bracket paths may contain spaces; bare paths allow balanced parentheses
-    # one level deep. Optional titles are separate from the destination.
-    destination = r"(<(?:\\[^\n]|[^<>\\\n])*?>|(?!<)(?:[^\s()\\]|\\.|\([^()\n]*\))+)"
-    spacing = r"[ \t]*(?:\n[ \t]*)?"
-    separator = r"(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)"
-    # Escaped delimiters and nonblank line endings are valid within all titles.
-    title = r'''(?:"(?:\\(?:[^\n]|(?=\n))|[^"\\\n]|\n(?![ \t]*\n))*"|'(?:\\(?:[^\n]|(?=\n))|[^'\\\n]|\n(?![ \t]*\n))*'|\((?:\\(?:[^\n]|(?=\n))|[^()\\\n]|\n(?![ \t]*\n))*\))'''
-    inline = re.compile(r"\(" + spacing + destination + r"(?:" + separator + title + r")?" + spacing + r"\)")
-    reference = re.compile(r"^ {0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?" + destination, re.M)
     for path in sorted(sources):
         try:
             raw = path.read_text(encoding="utf-8")
-            text = _markdown_prose(raw)
         except (OSError, UnicodeError) as exc:
             failures.append(f"{rel(path, root)}: unreadable ({exc})")
             continue
         failures.extend(f"{rel(path, root)}:{n}: unbalanced backtick in a list item (unclosed code span)"
                         for n in _unbalanced_list_code_spans(raw))
-        for match in [*_inline_link_matches(text, inline), *reference.finditer(text)]:
-            raw_target = match[1][1:-1] if match[1].startswith("<") else match[1]
-            target = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", raw_target)
+        for target in markdown_link_targets(raw):
             try:
                 parts = urlsplit(target)
                 if parts.scheme or parts.netloc or not (parts.path or parts.fragment):

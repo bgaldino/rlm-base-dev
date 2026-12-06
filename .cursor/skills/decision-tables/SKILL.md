@@ -9,6 +9,7 @@ metadata:
   area: configuration
   title: "Decision Tables"
   router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
+  version: "1.0.0"
 ---
 
 # Decision Tables — Manage, Refresh and Verify

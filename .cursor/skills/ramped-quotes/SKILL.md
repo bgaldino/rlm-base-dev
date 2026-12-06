@@ -8,6 +8,7 @@ metadata:
   area: transactions
   title: "Ramped Quotes"
   router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
+  version: "1.0.0"
 ---
 
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps

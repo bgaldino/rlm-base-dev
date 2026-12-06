@@ -11,6 +11,7 @@ metadata:
   title: "CCI Orchestration"
   router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/custom-task-authoring.md`)"
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+  version: "1.0.0"
 ---
 
 # CumulusCI Orchestration Skill

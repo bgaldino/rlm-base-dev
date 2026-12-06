@@ -9,6 +9,7 @@ metadata:
   area: configuration
   title: "Expression Sets"
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
+  version: "1.0.0"
 ---
 
 # Expression Sets — Programmatic CRUD & Overlay Authoring

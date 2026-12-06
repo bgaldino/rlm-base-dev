@@ -17,6 +17,7 @@ metadata:
   area: knowledge
   title: "Revenue Cloud Docs"
   router: "Ground claims against Salesforce Help"
+  version: "1.0.0"
 ---
 
 # Revenue Cloud Help Snapshot — AI Grounding Source

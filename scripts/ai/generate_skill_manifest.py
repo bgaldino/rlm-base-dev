@@ -13,10 +13,24 @@ This script owns the first part and never touches the second:
       appended in id order, with `purpose` taken from its SKILL.md `description` and
       `consumed_by_pmos: []`;
     - `path`, always `.cursor/skills/<id>/SKILL.md`;
+    - `version`, right after `path`: the SKILL.md `metadata:` map's `version`
+      (`"MAJOR.MINOR.PATCH"`), removed when the skill has none. A skill whose entry has
+      a non-empty `consumed_by_pmos` must have one; a missing or malformed version is
+      reported and that entry is left for a person;
     - `sub_skills`: every other `.md` file in the folder, at any depth, except the ones
       the entry lists under `auto_generated_subfiles`. Files already listed keep their
       place; new ones are added in path order; a listed file inside the folder is dropped
       only when it no longer exists or is listed as generated.
+    - `related_skills`: the sorted ids of the other skills that the SKILL.md or one of
+      those sub-files links to. A link is a Markdown `[text](target)` or `[x]: target`
+      outside code (fenced, indented, code spans) and HTML comments, read as
+      analyze_agent_tooling.py's link check reads it (front matter is not read). Its
+      target, with any `#fragment` dropped, is resolved against the linking file's
+      folder; URLs and absolute paths are skipped. It counts when it lands inside another folder that
+      has a SKILL.md. Written right after `sub_skills` (or where that would go), left
+      out when empty, and rewritten whole each run, so a hand edit or comment is lost.
+      (A hand list of the CLI tools a skill uses was considered and dropped: nothing
+      reads it, and it would be one more list to keep by hand.)
 
   Kept as written (the entry itself is the overlay):
     - `purpose` once an entry has one, `consumed_by_pmos`, `provenance`, `caveats`,
@@ -68,7 +82,8 @@ Usage:
     python scripts/ai/generate_skill_manifest.py --check    # exit 1, with a diff, if any would change
 
 `python scripts/ai/skill_manifest.py --check` runs the same comparison, so a skill added,
-a sub-file created or metadata edited without regenerating fails the PR gate.
+a sub-file created, a link to another skill changed or metadata edited without
+regenerating fails the PR gate.
 """
 
 from __future__ import annotations
@@ -82,6 +97,11 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+# A stdlib-only sibling; skill_manifest.py loads this file by path, so add its folder.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import analyze_agent_tooling  # noqa: E402
 
 MANIFEST = ".claude/skill-manifest.yml"
 SKILLS_DIR = ".cursor/skills"
@@ -99,6 +119,8 @@ _YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null"}
 #: Fields the new sub_skills field goes after, in order of preference. The manifest's
 #: entries read id, path, purpose, consumed_by_pmos, then the rest.
 _SUB_SKILLS_AFTER = ("consumed_by_pmos", "purpose", "path")
+#: A skill's `metadata.version`: MAJOR.MINOR.PATCH, no leading zeros, nothing after.
+_SEMVER = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 
 
 @dataclass
@@ -363,6 +385,33 @@ def _sub_skills_lines(declared: list[tuple[str, str]], on_disk: list[str], root:
     return [f"      sub_skills: []{comment}"] if head else []
 
 
+def _consumed(entry: list[str], by_key: dict[str, tuple[int, int]]) -> bool:
+    """Whether the entry's `consumed_by_pmos` names anything. Raises ValueError when it
+    is not a list this script can read."""
+    if "consumed_by_pmos" not in by_key:
+        return False
+    begin, stop = by_key["consumed_by_pmos"]
+    value, _ = _head(entry, begin)
+    if value.startswith("[") and value.endswith("]") and stop == begin + 1:
+        return bool(value[1:-1].strip())
+    if not value:
+        return bool(_list_values(entry, begin, stop))
+    raise ValueError("its consumed_by_pmos is not a list")
+
+
+def _skill_version(root: Path, skill_id: str, consumed: bool) -> str:
+    """The skill's `metadata.version`, or "" when it has none and is not consumed."""
+    meta = skill_metadata(root / SKILLS_DIR / skill_id / "SKILL.md")
+    version = meta.get("version", "")
+    if version and not _SEMVER.fullmatch(version):
+        raise ValueError(f"its SKILL.md metadata version {version!r} is not "
+                         f"MAJOR.MINOR.PATCH (for example \"1.0.0\")")
+    if consumed and not version:
+        raise ValueError("it is consumed by PMOS, so its SKILL.md `metadata:` map needs "
+                         "a version (for example `version: \"1.0.0\"`)")
+    return version
+
+
 def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
                       listed: set[str] | None) -> list[str]:
     spans = _fields(entry)
@@ -382,6 +431,27 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
         out[1:1] = [f"      path: {expected_path}"]
         return _regenerate_entry(out, skill_id, root, listed)
 
+    # `version` sits right after `path`, copied from the SKILL.md metadata.
+    version = _skill_version(root, skill_id, _consumed(entry, by_key))
+    after_path = by_key["path"][1]
+    want = [f'      version: "{version}"'] if version else []
+    if "version" in by_key:
+        begin, stop = by_key["version"]
+        if stop != begin + 1:
+            raise ValueError("its version is not a one-line value")
+        comment = _head(entry, begin)[1]
+        if want and comment:
+            want[0] += f"  {comment}"
+        if begin != after_path or entry[begin:stop] != want:
+            del out[begin:stop]
+            if begin < after_path:
+                after_path -= stop - begin
+            out[after_path:after_path] = want
+            return _regenerate_entry(out, skill_id, root, listed)
+    elif want:
+        out[after_path:after_path] = want
+        return _regenerate_entry(out, skill_id, root, listed)
+
     excluded = set()
     if "auto_generated_subfiles" in by_key:
         excluded = {v for v, _ in _list_values(entry, *by_key["auto_generated_subfiles"])}
@@ -398,7 +468,72 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
     elif new:
         anchor = next(by_key[key][1] for key in (*_SUB_SKILLS_AFTER, "id") if key in by_key)
         out[anchor:anchor] = new
-    return out
+    return _place_related(out, related_skills(root, skill_id, on_disk, listed))
+
+
+def _link_targets(text: str) -> list[str]:
+    """Link targets in the file's Markdown prose, front matter skipped.
+
+    The prose is read by analyze_agent_tooling.py's link check, so a link counts here
+    exactly when that check would follow it: not in comments, fenced or indented code,
+    or code spans.
+    """
+    lines = text.split("\n")
+    if lines and lines[0].rstrip() == "---":
+        close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
+        lines = lines[close + 1:]
+    return analyze_agent_tooling.markdown_link_targets("\n".join(lines))
+
+
+def related_skills(root: Path, skill_id: str, sub_files: list[str],
+                   listed: set[str] | None) -> list[str]:
+    """Sorted ids of the other skills that the skill's SKILL.md or sub-files link to.
+
+    Links are read, and targets resolved, as analyze_agent_tooling.py's link check does:
+    relative to the linking file, `#fragment` and `%`-escapes undone, URLs skipped.
+    Absolute paths are skipped too. A target counts when it lands in another skill folder.
+    """
+    skills = set(_skill_ids(root, listed)) - {skill_id}
+    base = (root / SKILLS_DIR).resolve()
+    found = set()
+    for rel in [f"{SKILLS_DIR}/{skill_id}/SKILL.md", *sub_files]:
+        try:
+            text = (root / rel).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ValueError(f"{rel} cannot be read for its links ({exc})") from None
+        for target in _link_targets(text):
+            parts = urlsplit(target)
+            if parts.scheme or parts.netloc or not parts.path or parts.path.startswith("/"):
+                continue
+            resolved = ((root / rel).parent / unquote(parts.path)).resolve()
+            try:
+                first = resolved.relative_to(base).parts[0]
+            except (ValueError, IndexError):
+                continue
+            if first in skills:
+                found.add(first)
+    return sorted(found)
+
+
+def _place_related(entry: list[str], related: list[str]) -> list[str]:
+    """entry with its `related_skills` field rewritten after `sub_skills`, or dropped if empty."""
+    spans = {key: (begin, stop) for key, begin, stop in _fields(entry)}
+    if "related_skills" in spans:
+        begin, stop = spans["related_skills"]
+        entry = entry[:begin] + entry[stop:]
+        spans = {key: (begin, stop) for key, begin, stop in _fields(entry)}
+    if not related:
+        return entry
+    items = []
+    for skill_id in related:
+        plain = re.fullmatch(r"[a-z][a-z0-9-]*", skill_id) and skill_id not in _YAML_WORDS
+        item = skill_id if plain else _quote(skill_id)
+        if item is None:
+            raise ValueError(f"related skill {skill_id!r} cannot be written safely")
+        items.append(f"        - {item}")
+    anchor = next(spans[key][1] for key in ("sub_skills", *_SUB_SKILLS_AFTER, "id")
+                  if key in spans)
+    return entry[:anchor] + ["      related_skills:", *items] + entry[anchor:]
 
 
 def _new_entry(skill_id: str, root: Path, problems: list[str],
@@ -613,8 +748,9 @@ def _metadata_scalar(value: str) -> str:
 def skill_metadata(skill_md: Path) -> dict[str, str]:
     """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
 
-    Only the keys the indexes use are decoded; others must still be one-line `  key: value`
-    lines. No map gives {}. Raises ValueError, naming the line, for anything else.
+    Only the keys the indexes and the manifest's `version` use are decoded; others must
+    still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
+    line, for anything else.
     """
     lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
     if not lines or lines[0].rstrip() != "---":
@@ -643,7 +779,7 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
             raise ValueError(f"metadata key {key!r} appears twice")
         found[key] = value
     out = {}
-    for key in (*_REQUIRED_METADATA, "index_note"):
+    for key in (*_REQUIRED_METADATA, "index_note", "version"):
         if found.get(key):
             try:
                 out[key] = _metadata_scalar(found[key])

@@ -208,6 +208,7 @@ metadata:
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: ..."
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+  version: "1.0.0"
 ```
 
 - **`area`**: the router section: `knowledge`, `configuration`, `transactions`,
@@ -217,8 +218,13 @@ metadata:
   code span, not a link.
 - **`index_note`** (optional): a parenthetical after the skill's name in the
   `AGENTS.md` list.
-- Quote `title`, `router` and `index_note` with double quotes, each on one line,
-  escaping only `"` and `\` (as `\"` and `\\`); `area` may be plain.
+- **`version`**: `"MAJOR.MINOR.PATCH"`, required when the skill's manifest entry
+  has a non-empty `consumed_by_pmos`. The generator copies it into the manifest
+  entry. Bump MINOR when the guidance changes in substance, MAJOR when you remove
+  or rename something a consumer may rely on, PATCH for fixes. The bump is your
+  call; no check enforces it.
+- Quote `title`, `router`, `index_note` and `version` with double quotes, each on
+  one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may be plain.
 
 `python scripts/ai/generate_skill_manifest.py` rewrites both indexes and the
 manifest; `--check`, and `skill_manifest.py --check` in the PR gate, fail when
@@ -360,8 +366,10 @@ See the [Codex instruction-loading reference](https://learn.chatgpt.com/docs/age
 
 Every skill folder has a `foundations.skills` entry, and part of it is generated.
 After adding a skill or a sub-file, run `python scripts/ai/generate_skill_manifest.py`:
-it adds the entry, sets `path`, and lists the folder's other `.md` files as
-`sub_skills`. `skill_manifest.py --check` fails until you do. A new entry looks like:
+it adds the entry, sets `path`, lists the folder's other `.md` files as
+`sub_skills`, and lists as `related_skills` the other skills those files link to
+(Markdown links outside code and comments, read as the link check reads them; never
+edit the list by hand). `skill_manifest.py --check` fails until you do. A new entry looks like:
 
 ```yaml
 - id: skill-authoring

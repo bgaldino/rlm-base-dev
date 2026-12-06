@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """Offline checks for scripts/ai/generate_skill_manifest.py and the `--check` drift gate.
 
-The generator rewrites only what the skill tree can prove (ids, paths, sub_skills) and keeps
-everything a person wrote. Each group below pins one half of that contract, on a throwaway
-tree, so a regression shows up as either lost hand-written content or an undetected drift.
+The generator rewrites only what the skill tree can prove (ids, paths, versions,
+sub_skills, related_skills) and keeps everything a person wrote. Each group below pins
+one half of that contract, on a throwaway tree, so a regression shows up as either lost
+hand-written content or an undetected drift.
 
 The second half covers the skill indexes the same script generates: the AGENTS.md skill list
 and the router tables in .cursor/skills/README.md, rendered from each SKILL.md's front-matter
@@ -81,11 +82,12 @@ def write(root, rel, text="x\n"):
     path.write_text(text, encoding="utf-8")
 
 
-def tree(root, entries):
+def tree(root, entries, alpha_version='  version: "1.2.3"\n'):
+    """A throwaway skill tree. alpha is consumed by PMOS, so its metadata carries a version."""
     write(root, ".claude/skill-manifest.yml", HEADER + "\n".join(entries) + FOOTER)
     meta = '\nmetadata:\n  area: "builds"\n  title: "{}"\n  router: "Do {}"\n'
-    write(root, ".cursor/skills/alpha/SKILL.md",
-          "---\nname: alpha\ndescription: Alpha." + meta.format("Alpha", "alpha") + "---\n")
+    write(root, ".cursor/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha."
+          + meta.format("Alpha", "alpha") + alpha_version + "---\n")
     for name in ("zeta.md", "alpha-notes.md", "deep/nested.md"):
         write(root, f".cursor/skills/alpha/{name}")
     write(root, ".cursor/skills/beta/SKILL.md",
@@ -413,6 +415,210 @@ def test_check_gate():
               ok is False and "beta" in out, out)
 
 
+def test_version():
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        write(root, ".cursor/skills/delta/SKILL.md", "---\nname: delta\ndescription: Delta.\n"
+              'metadata:\n  area: "builds"\n  title: "Delta"\n  router: "Do delta"\n'
+              '  version: "0.1.0"\n---\n')
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        out = gen.render(text, Path(root)).text
+        alpha = entry_of(out, "alpha")
+        check("a consumed skill's metadata version is written right after path",
+              alpha[1].startswith("      path:") and alpha[2] == '      version: "1.2.3"', alpha)
+        check("a skill without a version gets no version field",
+              not any("version:" in line for line in entry_of(out, "beta")), entry_of(out, "beta"))
+        check("a version is copied for a skill PMOS does not consume too",
+              entry_of(out, "delta")[2] == '      version: "0.1.0"', entry_of(out, "delta"))
+        skills = skill_manifest._load_manifest_minimal(out)["foundations"]["skills"]
+        check("the version reads back as a string without PyYAML",
+              skills[0]["version"] == "1.2.3", skills[0])
+        check("a second run changes nothing", gen.render(out, Path(root)).text == out)
+
+    with TemporaryDirectory() as root:
+        misplaced = ALPHA.replace("      consumed_by_pmos: [spec]\n", "      consumed_by_pmos: [spec]\n"
+                                  '      version: "0.9.0"  # first consumed release\n')
+        stale = BETA.replace("      provenance:", '      version: "2.0.0"\n      provenance:')
+        tree(root, [misplaced, stale])
+        out = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root)).text
+        alpha = entry_of(out, "alpha")
+        check("an existing version moves after path, takes the metadata value, keeps its comment",
+              alpha[2] == '      version: "1.2.3"  # first consumed release'
+              and sum("version:" in line for line in alpha) == 1, alpha)
+        check("a version is removed from an entry whose skill no longer has one",
+              not any("version:" in line for line in entry_of(out, "beta")), entry_of(out, "beta"))
+
+    cases = {
+        "a consumed skill with no version": ("", "needs a version"),
+        "a two-part version": ('  version: "1.0"\n', "MAJOR.MINOR.PATCH"),
+        "a version with a leading zero": ('  version: "1.02.0"\n', "MAJOR.MINOR.PATCH"),
+        "a version with a suffix": ('  version: "1.0.0-rc1"\n', "MAJOR.MINOR.PATCH"),
+    }
+    for label, (version, reason) in cases.items():
+        with TemporaryDirectory() as root:
+            tree(root, [ALPHA, BETA], alpha_version=version)
+            manifest_path = Path(root, ".claude/skill-manifest.yml")
+            text = manifest_path.read_text()
+            result = gen.render(text, Path(root))
+            check(f"{label}: reported, and the entry is left as written",
+                  entry_of(result.text, "alpha") == entry_of(text, "alpha")
+                  and any(p.startswith("alpha:") and reason in p for p in result.problems),
+                  result.problems)
+
+            class Resolved:
+                path = Path(root)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                ok = skill_manifest._audit_generated(
+                    {"_manifest_path": str(manifest_path), "foundations": {"_resolved": Resolved()}})
+            check(f"{label}: skill_manifest.py --check fails", ok is False and reason in buf.getvalue(),
+                  buf.getvalue())
+
+
+# --- related_skills -----------------------------------------------------------------
+
+ALPHA_FRONT = ("---\nname: alpha\ndescription: Alpha.\nmetadata:\n  area: \"builds\"\n"
+               "  title: \"Alpha\"\n  router: \"Do alpha\"\n  version: \"1.2.3\"\n---\n\n")
+
+#: label -> (SKILL.md body, the related skills expected). The tree has skills alpha (the
+#: one linking), beta, delta, gamma and epsilon, and a folder `shared/` with no SKILL.md.
+LINK_CASES = {
+    "a relative link to another SKILL.md counts": ("[b](../beta/SKILL.md)", ["beta"]),
+    "a deeper path with a #fragment counts": ("See [one](../delta/ref/one.md#part).", ["delta"]),
+    "a link to the folder itself counts": ("[g](../gamma/)", ["gamma"]),
+    "a reference-style definition counts": (
+        'Read [g][ref].\n\n[ref]: ../gamma/SKILL.md "Gamma"', ["gamma"]),
+    "a URL is skipped, even one with a relative-looking path": (
+        "[u](https://example.com/.cursor/skills/beta/SKILL.md) [v](https:../beta/SKILL.md)", []),
+    "an absolute path is skipped": ("[a](/.cursor/skills/beta/SKILL.md)", []),
+    "a link in a ``` fence is skipped": ("```md\n[b](../beta/SKILL.md)\n```", []),
+    "a link in a ~~~ fence is skipped, a ``` inside it included": (
+        "~~~\n```\n[b](../beta/SKILL.md)\n~~~", []),
+    "a link after a closed fence counts": (
+        "```\nx\n```\n[g](../gamma/SKILL.md)", ["gamma"]),
+    "a link inside a code span is skipped": ("`[b](../beta/SKILL.md)`", []),
+    "a link in a four-backtick fence is skipped, a ``` line inside it included": (
+        "````md\n```\n[b](../beta/SKILL.md)\n```\n````", []),
+    "a link in a fence inside a blockquote is skipped": (
+        "> ```\n> [b](../beta/SKILL.md)\n> ```", []),
+    "a link in a code span over two lines is skipped": (
+        "`one\n[b](../beta/SKILL.md) two`", []),
+    "a link in an indented code block is skipped": ("Text.\n\n    [b](../beta/SKILL.md)", []),
+    "a link in an HTML comment is skipped": ("<!-- [b](../beta/SKILL.md) -->", []),
+    "a destination on the line after the label counts": ("[g](\n../gamma/SKILL.md)", ["gamma"]),
+    "a bare or code-span mention is not a link": ("Use `beta` or beta.", []),
+    "a self-link is skipped": ("[me](SKILL.md) and [z](../alpha/zeta.md#x)", []),
+    "a folder without a SKILL.md is skipped": ("[n](../shared/notes.md)", []),
+    "a link to a missing skill is skipped": ("[m](../missing/SKILL.md)", []),
+    "the router README beside the skills is skipped": ("[r](../README.md)", []),
+    "ids are sorted and deduplicated": (
+        "[g](../gamma/SKILL.md) [b](../beta/SKILL.md) [b2](<../beta/SKILL.md#x>)",
+        ["beta", "gamma"]),
+}
+
+
+def links_tree(root, alpha_skill_md=None):
+    tree(root, [ALPHA, BETA])
+    meta = '\nmetadata:\n  area: "builds"\n  title: "{0}"\n  router: "Do {0}"\n'
+    for name in ("gamma", "epsilon"):
+        write(root, f".cursor/skills/{name}/SKILL.md",
+              f"---\nname: {name}\ndescription: {name}." + meta.format(name) + "---\n")
+    write(root, ".cursor/skills/shared/notes.md")
+    if alpha_skill_md is not None:
+        write(root, ".cursor/skills/alpha/SKILL.md", alpha_skill_md)
+
+
+def related(root, skill_id="alpha"):
+    listed = gen._listed_files(Path(root))
+    return gen.related_skills(Path(root), skill_id,
+                              gen._folder_files(Path(root), skill_id, set(), listed), listed)
+
+
+def test_related_skills_links():
+    for label, (body, expected) in LINK_CASES.items():
+        with TemporaryDirectory() as root:
+            links_tree(root, ALPHA_FRONT + body + "\n")
+            got = related(root)
+            check(label, got == expected, got)
+
+    with TemporaryDirectory() as root:
+        links_tree(root, "---\nname: alpha\ndescription: \"[b](../beta/SKILL.md)\"\n---\n")
+        check("front matter is not read", related(root) == [], related(root))
+
+    with TemporaryDirectory() as root:
+        links_tree(root)
+        write(root, ".cursor/skills/alpha/deep/nested.md", "[e](../../epsilon/SKILL.md)\n")
+        check("a sub-file's link counts, resolved against the sub-file's own folder",
+              related(root) == ["epsilon"], related(root))
+
+
+def test_related_skills_field():
+    with TemporaryDirectory() as root:
+        links_tree(root, ALPHA_FRONT + "[g](../gamma/SKILL.md) [b](../beta/SKILL.md)\n")
+        manifest = Path(root, ".claude/skill-manifest.yml")
+        out = gen.render(manifest.read_text(), Path(root)).text
+        alpha = entry_of(out, "alpha")
+        at = alpha.index("      related_skills:")
+        check("related_skills follows the sub_skills items, before the hand-written fields",
+              alpha[at - 1] == "        - .cursor/skills/alpha/deep/nested.md"
+              and alpha[at + 1:at + 4] == ["        - beta", "        - gamma", "      tooling:"],
+              alpha)
+        check("an entry whose files link to no skill gets no related_skills field",
+              not any("related_skills" in line for line in entry_of(out, "beta")),
+              entry_of(out, "beta"))
+        parsed = skill_manifest._load_manifest_minimal(out)
+        check("the manifest parser reads the generated list",
+              parsed["foundations"]["skills"][0].get("related_skills") == ["beta", "gamma"],
+              parsed["foundations"]["skills"][0])
+        check("a second run changes nothing", gen.render(out, Path(root)).text == out)
+
+        edited = out.replace("      related_skills:\n        - beta\n        - gamma\n",
+                             "      related_skills:  # a hand note\n        - gamma\n"
+                             "        - zeta\n", 1)
+        check("a hand-edited list is rewritten whole, comment and all",
+              edited != out and gen.render(edited, Path(root)).text == out)
+        moved = out.replace("      related_skills:\n        - beta\n        - gamma\n", "", 1)
+        moved = moved.replace('        - "kept as written"\n',
+                              '        - "kept as written"\n      related_skills:\n'
+                              '        - beta\n', 1)
+        check("a list written in another place goes back after sub_skills",
+              gen.render(moved, Path(root)).text == out)
+
+        write(root, ".cursor/skills/alpha/SKILL.md", ALPHA_FRONT + "No links now.\n")
+        gone = gen.render(out, Path(root)).text
+        check("a list that becomes empty is removed",
+              not any("related_skills" in line for line in entry_of(gone, "alpha")),
+              entry_of(gone, "alpha"))
+
+
+def test_related_skills_check_gate():
+    with TemporaryDirectory() as root:
+        links_tree(root, ALPHA_FRONT + "[b](../beta/SKILL.md)\n")
+        with redirect_stdout(io.StringIO()):
+            gen.main(["--root", root])
+        manifest = Path(root, ".claude/skill-manifest.yml")
+        generated = manifest.read_text()
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gen.main(["--check", "--root", root])
+        check("--check passes on the generated manifest", code == 0, buf.getvalue())
+        manifest.write_text(generated.replace("        - beta\n", "        - gamma\n", 1))
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gen.main(["--check", "--root", root])
+        check("--check reports a hand edit to related_skills as drift",
+              code == 1 and "-        - gamma" in buf.getvalue()
+              and "+        - beta" in buf.getvalue(), buf.getvalue())
+        manifest.write_text(generated)
+        write(root, ".cursor/skills/beta/guide.md", "[g](../gamma/SKILL.md)\n")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gen.main(["--check", "--root", root])
+        check("--check reports a new link that was never regenerated",
+              code == 1 and "beta" in buf.getvalue(), buf.getvalue())
+
+
 # --- The skill indexes ---------------------------------------------------------------
 
 INDEX_MANIFEST = """foundations:
@@ -663,6 +869,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=106)
+    harness = Harness("generate_skill_manifest", expected=155)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

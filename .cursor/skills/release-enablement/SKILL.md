@@ -12,6 +12,7 @@ metadata:
   area: enablement
   title: "Release Enablement"
   router: "Author/update enablement exercises"
+  version: "1.0.0"
 ---
 
 # Release Enablement
