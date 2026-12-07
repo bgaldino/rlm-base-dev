@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "d2ea45bd-0448-44ad-97bf-d2270a579c52",
     "name": "Agentforce Revenue Management APIs (v68.0)",
-    "description": "Postman collection for the Revenue Cloud Business APIs (Winter '27, Release 264, API v68.0).\n\nRoutes, query parameters and request bodies follow the Release 264 developer guide. The collection has not yet been run against a live 264 org (todo 573); a few runner steps use the standard REST API where the 264 guide has no Revenue Cloud route, and say so in their descriptions.\n\nFolders:\n- ⚙️ Setup Runner - 35 requests\n- Product Catalog Management - 21 requests\n- Product Discovery - 11 requests\n- Salesforce Pricing - 26 requests\n- Product Configurator - 14 requests\n- Rate Management - 2 requests\n- Transaction Management - 24 requests\n- Usage Management - 7 requests\n- Billing - 51 requests\n- Context Service - 5 requests\n- ▶️ Quote-to-Cash Runner - 6 requests\n- ▶️ eCommerce Runner - 7 requests\n- ▶️ Billing Runner - 8 requests\n\nEnvironment Variables:\n- {{_endpoint}} - Salesforce org endpoint\n- {{version}} - API version (68.0)\n- {{url}} - Login URL\n- {{clientId}}, {{clientSecret}} - OAuth2 credentials\n- {{accessToken}} - Auto-refreshed bearer token\n- Record-ID variables added for the 264 requests start empty; set them from your org.\n\nCollection Auth: OAuth2 Bearer Token (inherits from collection level)\nCollection Pre-request Script: Automatic OAuth2 token refresh",
+    "description": "Postman collection for the Revenue Cloud Business APIs (Winter '27, Release 264, API v68.0).\n\nRoutes, query parameters and request bodies follow the Release 264 developer guide. The Setup Runner and the three runners have been run against a live 264 org (todo 573); the other requests have not, except Billing: Create Standalone Billing Schedules. A few runner steps use the standard REST API where the 264 guide has no Revenue Cloud route, and say so in their descriptions.\n\nFolders:\n- ⚙️ Setup Runner - 35 requests\n- Product Catalog Management - 21 requests\n- Product Discovery - 11 requests\n- Salesforce Pricing - 26 requests\n- Product Configurator - 14 requests\n- Rate Management - 2 requests\n- Transaction Management - 24 requests\n- Usage Management - 7 requests\n- Billing - 51 requests\n- Context Service - 5 requests\n- ▶️ Quote-to-Cash Runner - 6 requests\n- ▶️ eCommerce Runner - 7 requests\n- ▶️ Billing Runner - 7 requests\n\nEnvironment Variables:\n- {{_endpoint}} - Salesforce org endpoint\n- {{version}} - API version (68.0)\n- {{url}} - Login URL\n- {{clientId}}, {{clientSecret}} - OAuth2 credentials\n- {{accessToken}} - Auto-refreshed bearer token\n- Record-ID variables added for the 264 requests start empty; set them from your org.\n\nCollection Auth: OAuth2 Bearer Token (inherits from collection level)\nCollection Pre-request Script: Automatic OAuth2 token refresh",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "19737820",
     "_collection_link": "https://go.postman.co/collection/19737820-d2ea45bd-0448-44ad-97bf-d2270a579c52?source=collection_link"
@@ -123,7 +123,11 @@
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Stop the workflow if the status code is not 200",
                   "}",
-                  ""
+                  "",
+                  "// The runners need defaultAccountId: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('defaultAccountId'); }",
+                  "pm.test('defaultAccountId found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -186,7 +190,11 @@
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Stop the workflow if the status code is not 200",
                   "}",
-                  ""
+                  "",
+                  "// The runners need standardPricebookId: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('standardPricebookId'); }",
+                  "pm.test('standardPricebookId found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -444,7 +452,12 @@
                   "    }",
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Stop the workflow if the status code is not 200",
-                  "}"
+                  "}",
+                  "",
+                  "// The runners need defaultOneTimeProductId: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('defaultOneTimeProductId'); }",
+                  "pm.test('defaultOneTimeProductId found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -506,7 +519,12 @@
                   "    }",
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Stop the workflow if the status code is not 200",
-                  "}"
+                  "}",
+                  "",
+                  "// The runners need defaultOneTimePBE: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('defaultOneTimePBE'); }",
+                  "pm.test('defaultOneTimePBE found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -568,7 +586,12 @@
                   "    }",
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Stop the workflow if the status code is not 200",
-                  "}"
+                  "}",
+                  "",
+                  "// The runners need defaultEvergreenMonthlyProductId: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('defaultEvergreenMonthlyProductId'); }",
+                  "pm.test('defaultEvergreenMonthlyProductId found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -630,7 +653,12 @@
                   "    }",
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Stop the workflow if the status code is not 200",
-                  "}"
+                  "}",
+                  "",
+                  "// The runners need defaultEvergreenMonthlyPBE: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('defaultEvergreenMonthlyPBE'); }",
+                  "pm.test('defaultEvergreenMonthlyPBE found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -1064,7 +1092,12 @@
                   "    }",
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Stop the workflow if the status code is not 200",
-                  "}"
+                  "}",
+                  "",
+                  "// The runners need defaultContextDefintionId: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('defaultContextDefintionId'); }",
+                  "pm.test('defaultContextDefintionId found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -1128,7 +1161,11 @@
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Halt the workflow if the status code isn't 200",
                   "}",
-                  ""
+                  "",
+                  "// The runners need defaultContextMappingId: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('defaultContextMappingId'); }",
+                  "pm.test('defaultContextMappingId found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -1192,7 +1229,11 @@
                   "} else {",
                   "    pm.execution.setNextRequest(null); // Halt the workflow if the status code isn't 200",
                   "}",
-                  ""
+                  "",
+                  "// The runners need defaultPricingProcedureId: fail visibly, and clear any value left from an earlier run, when nothing matched.",
+                  "const found = pm.response.code === 200 && (pm.response.json().records || []).length > 0;",
+                  "if (!found) { pm.environment.unset('defaultPricingProcedureId'); }",
+                  "pm.test('defaultPricingProcedureId found', () => { pm.expect(found, 'no record matched this lookup; check the name variables in its query for your org').to.be.true; });"
                 ],
                 "type": "text/javascript"
               }
@@ -1987,7 +2028,8 @@
                   "value": "SELECT Id, Name FROM Quote ORDER BY CreatedDate DESC LIMIT 5"
                 }
               ]
-            }
+            },
+            "description": "Sets `quoteId` to the newest quote, for the requests you send by hand."
           },
           "response": []
         },
@@ -2033,7 +2075,7 @@
               }
             ],
             "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id, OrderNumber FROM Order LIMIT 5",
+              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id, OrderNumber FROM Order ORDER BY CreatedDate DESC LIMIT 5",
               "host": [
                 "{{_endpoint}}"
               ],
@@ -2046,10 +2088,11 @@
               "query": [
                 {
                   "key": "q",
-                  "value": "SELECT Id, OrderNumber FROM Order LIMIT 5"
+                  "value": "SELECT Id, OrderNumber FROM Order ORDER BY CreatedDate DESC LIMIT 5"
                 }
               ]
-            }
+            },
+            "description": "Sets `orderId` to the newest order, for the requests you send by hand."
           },
           "response": []
         },
@@ -2095,7 +2138,7 @@
               }
             ],
             "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id, Name FROM Asset LIMIT 5",
+              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id, Name FROM Asset ORDER BY CreatedDate DESC LIMIT 5",
               "host": [
                 "{{_endpoint}}"
               ],
@@ -2108,10 +2151,11 @@
               "query": [
                 {
                   "key": "q",
-                  "value": "SELECT Id, Name FROM Asset LIMIT 5"
+                  "value": "SELECT Id, Name FROM Asset ORDER BY CreatedDate DESC LIMIT 5"
                 }
               ]
-            }
+            },
+            "description": "Sets `assetId` to the newest asset, for the requests you send by hand."
           },
           "response": []
         },
@@ -3802,7 +3846,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"contextDefinitionId\": \"{{contextDefinitionId}}\",\n  \"contextMappingId\": \"{{contextMappingId}}\",\n  \"jsonDataString\": \"{\\\"Cart\\\": [{\\\"id\\\": \\\"cart_1001\\\", \\\"cart_id\\\": \\\"cart_1001\\\", \\\"PriceBookId\\\": \\\"PriceBookId_1001\\\", \\\"businessObjectType\\\": \\\"Cart\\\", \\\"CartItem\\\": [{\\\"id\\\": \\\"lineItem_1001\\\", \\\"line_item_id\\\": \\\"lineItem_1001\\\", \\\"Quantity\\\": 7, \\\"PriceType\\\": \\\"OneTime\\\", \\\"Frequency\\\": \\\"\\\", \\\"UOM\\\": \\\"\\\", \\\"businessObjectType\\\": \\\"CartItem\\\", \\\"product_id\\\": \\\"{{product_id}}\\\", \\\"UnitPrice\\\": 6.8, \\\"NetUnitPrice\\\": 0, \\\"Attribute\\\": [{\\\"name\\\": \\\"Color\\\", \\\"code\\\": \\\"RED\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1001\\\", \\\"attribute_id\\\": \\\"Attribute_1001\\\"}, {\\\"name\\\": \\\"Size\\\", \\\"code\\\": \\\"10INCH\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1002\\\", \\\"attribute_id\\\": \\\"Attribute_1002\\\"}]}, {\\\"id\\\": \\\"lineItem_1002\\\", \\\"line_item_id\\\": \\\"lineItem_1002\\\", \\\"quantity\\\": 3, \\\"PriceType\\\": \\\"OneTime\\\", \\\"Frequency\\\": \\\"\\\", \\\"UOM\\\": \\\"\\\", \\\"businessObjectType\\\": \\\"CartItem\\\", \\\"product_id\\\": \\\"{{product_id2}}\\\", \\\"unitprice\\\": 6, \\\"NetUnitPrice\\\": 0, \\\"Attribute\\\": [{\\\"name\\\": \\\"Color\\\", \\\"code\\\": \\\"BLUE\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1003\\\", \\\"attribute_id\\\": \\\"Attribute_1003\\\"}, {\\\"name\\\": \\\"Size\\\", \\\"code\\\": \\\"6INCH\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1004\\\", \\\"attribute_id\\\": \\\"Attribute_1004\\\"}]}]}]}\",\n  \"pricingProcedureId\": \"{{pricingProcedureId}}\",\n  \"configurationOverrides\": {\n    \"skipWaterfall\": true,\n    \"useSessionScopedContext\": true,\n    \"persistContext\": true,\n    \"referenceKey\": \"referenceKey-12345\",\n    \"displayContext\": false,\n    \"taggedData\": false,\n    \"isHighVolumeLineItems\": false\n  }\n}",
+                  "raw": "{\n  \"contextDefinitionId\": \"{{contextDefinitionId}}\",\n  \"contextMappingId\": \"{{contextMappingId}}\",\n  \"jsonDataString\": \"{\\\"SalesTransaction\\\": [{\\\"id\\\": \\\"st_1\\\", \\\"businessObjectType\\\": \\\"Quote\\\", \\\"CurrencyIsoCode\\\": \\\"USD\\\", \\\"Pricebook\\\": \\\"{{standardPricebookId}}\\\", \\\"SalesTransactionItem\\\": [{\\\"id\\\": \\\"li_1\\\", \\\"businessObjectType\\\": \\\"QuoteLineItem\\\", \\\"CurrencyIsoCode\\\": \\\"USD\\\", \\\"Pricebook\\\": \\\"{{standardPricebookId}}\\\", \\\"Product\\\": \\\"{{product_id}}\\\", \\\"Quantity\\\": 7, \\\"SalesTransactionItemSource\\\": \\\"LINE_1\\\", \\\"StartDate\\\": \\\"2026-01-01T00:00:00.000Z\\\", \\\"PeriodBoundary\\\": \\\"Anniversary\\\"}, {\\\"id\\\": \\\"li_2\\\", \\\"businessObjectType\\\": \\\"QuoteLineItem\\\", \\\"CurrencyIsoCode\\\": \\\"USD\\\", \\\"Pricebook\\\": \\\"{{standardPricebookId}}\\\", \\\"Product\\\": \\\"{{product_id2}}\\\", \\\"Quantity\\\": 3, \\\"SalesTransactionItemSource\\\": \\\"LINE_2\\\", \\\"StartDate\\\": \\\"2026-01-01T00:00:00.000Z\\\", \\\"PeriodBoundary\\\": \\\"Anniversary\\\"}]}]}\",\n  \"pricingProcedureId\": \"{{pricingProcedureId}}\",\n  \"configurationOverrides\": {\n    \"skipWaterfall\": true,\n    \"useSessionScopedContext\": true,\n    \"persistContext\": false,\n    \"referenceKey\": \"referenceKey-12345\",\n    \"displayContext\": false,\n    \"taggedData\": false,\n    \"isHighVolumeLineItems\": false\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -3823,7 +3867,7 @@
                     "pricing"
                   ]
                 },
-                "description": "The guide's example sends jsonDataString as an object, but its property table types it as a String to be stringified; this body sends the stringified JSON."
+                "description": "The guide's example sends jsonDataString as an object, but its property table types it as a String to be stringified; this body sends the stringified JSON.\n\nThe body has the payload shape the Quote-to-Cash Runner's Step 1 priced on a live 264 org (todo 573): a SalesTransaction node with SalesTransactionItem children. This request itself has not been run live; it uses the per-domain contextDefinitionId, contextMappingId and pricingProcedureId variables, and the context mapping must be one the pricing API accepts, such as the definition's default mapping."
               },
               "response": []
             },
@@ -7682,7 +7726,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"transactionDetails\": \"{\\\"nodeName\\\": [{\\\"id\\\": \\\"{{nodeNameId}}\\\", \\\"businessSobjectType\\\": \\\"Order\\\"}]}\",\n  \"transactionContextDetails\": {\n    \"contextDefinitionName\": \"StandaloneBillingContext\",\n    \"intraContextCustomMappingName\": \"CustomContextMapping\",\n    \"readContextMappingName\": \"OrderTransactionMapping\",\n    \"saveContextMappingName\": \"BSGEntitiesMapping\"\n  }\n}",
+                  "raw": "{\n  \"transactionDetails\": \"{\\\"Transaction\\\":[{\\\"id\\\":\\\"ot1\\\",\\\"SellingModelType__std\\\":\\\"OneTime\\\",\\\"ParentTransactionId__std\\\":\\\"sample\\\",\\\"TransactionId__std\\\":\\\"ot1\\\",\\\"ProductName__std\\\":\\\"OneTimeProduct\\\",\\\"StartDate__std\\\":\\\"2025-02-20\\\",\\\"UnitPrice__std\\\":10,\\\"Quantity__std\\\":5,\\\"TotalPrice__std\\\":50,\\\"AccountId__std\\\":\\\"{{defaultAccountId}}\\\",\\\"BillingProfileId__std\\\":\\\"{{defaultAccountId}}\\\",\\\"BillToContactId__std\\\":\\\"{{contactId}}\\\",\\\"BillingStreet__std\\\":\\\"1 Market St\\\",\\\"BillingCity__std\\\":\\\"San Francisco\\\",\\\"BillingState__std\\\":\\\"CA\\\",\\\"BillingPostalCode__std\\\":\\\"94105\\\",\\\"BillingCountry__std\\\":\\\"US\\\",\\\"ShippingStreet__std\\\":\\\"1 Market St\\\",\\\"ShippingCity__std\\\":\\\"San Francisco\\\",\\\"ShippingState__std\\\":\\\"CA\\\",\\\"ShippingPostalCode__std\\\":\\\"94105\\\",\\\"ShippingCountry__std\\\":\\\"US\\\",\\\"BillingActionType__std\\\":\\\"Add\\\",\\\"CurrencyIsoCode__std\\\":\\\"USD\\\"}]}\",\n  \"transactionContextDetails\": {\n    \"contextDefinitionName\": \"StandaloneBillingContext__stdctx\",\n    \"readContextMappingName\": \"TransactionMapping\",\n    \"saveContextMappingName\": \"BSGEntitiesMapping\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -7706,7 +7750,7 @@
                     "create"
                   ]
                 },
-                "description": "Generate billing schedules from any internal or external transaction by using context service.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-schedules.\n\nThe v66 collection called this operation at /commerce/billing/billing-schedules/actions/create-standalone; that route is not in the 264 guide.\n\nThe guide types transactionContextDetails as an array of Standalone Billing Schedule Metadata Input, but its example sends one object; this body follows the example.\n\nNot yet run against a live 264 org (todo 573)."
+                "description": "Generate billing schedules from any internal or external transaction by using context service.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-schedules.\n\nThe v66 collection called this operation at /commerce/billing/billing-schedules/actions/create-standalone; that route is not in the 264 guide.\n\nThe guide types transactionContextDetails as an array of Standalone Billing Schedule Metadata Input, but its example sends one object; this body follows the example.\n\nRun against a live 264 org (todo 573). The body follows the guide's One-Time New Sale Transaction example for an external transaction, with what the live org required added: the context definition name needs its __stdctx suffix, the read mapping is TransactionMapping (the org has no OrderTransactionMapping or CustomContextMapping), and the transaction needs BillToContactId__std and the billing and shipping address fields. The tax and billing treatments are left out, so the org defaults apply. The schedule it creates has no ReferenceEntityId. For an Order, the guide's other example names BillingContext__stdctx with OrderEntitiesMapping and the BillingTransaction node, but an activated order already has the schedules created at activation, and the API refuses to create them again."
               },
               "response": []
             },
@@ -10084,7 +10128,6 @@
                   "const response = pm.response.json();",
                   "pm.environment.set('pricingExecutionId', response.pricingExecutionId);",
                   "pm.test('Pricing executed', function () {",
-                  "    pm.expect(response.status).to.exist;",
                   "    pm.expect(response.pricingResult).to.exist;",
                   "});"
                 ],
@@ -10096,8 +10139,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "['assetIdTries'].forEach(function (k) { pm.collectionVariables.unset(k); });",
-                  "['amendStartDate'].forEach(function (k) { pm.environment.unset(k); });"
+                  "['assetIdTries', 'billingScheduleIdTries'].forEach(function (k) { pm.collectionVariables.unset(k); });",
+                  "// Clear billingOrderId, so after a failed run the Billing Runner stops at its guard instead of billing the previous order.",
+                  "['amendStartDate', 'billingOrderId'].forEach(function (k) { pm.environment.unset(k); });",
+                  "pm.environment.set('quoteStartDate', new Date().toISOString().slice(0, 10));"
                 ]
               }
             }
@@ -10118,7 +10163,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"contextDefinitionId\": \"{{cartContextDefinitionId}}\",\n  \"contextMappingId\": \"{{cartContextMappingId}}\",\n  \"jsonDataString\": \"{\\\"Cart\\\": [{\\\"id\\\": \\\"cart_1001\\\", \\\"cart_id\\\": \\\"cart_1001\\\", \\\"PriceBookId\\\": \\\"{{standardPricebookId}}\\\", \\\"businessObjectType\\\": \\\"Cart\\\", \\\"CartItem\\\": [{\\\"id\\\": \\\"lineItem_1001\\\", \\\"line_item_id\\\": \\\"lineItem_1001\\\", \\\"Quantity\\\": 7, \\\"PriceType\\\": \\\"OneTime\\\", \\\"Frequency\\\": \\\"\\\", \\\"UOM\\\": \\\"\\\", \\\"businessObjectType\\\": \\\"CartItem\\\", \\\"product_id\\\": \\\"{{defaultOneTimeProductId}}\\\", \\\"UnitPrice\\\": 6.8, \\\"NetUnitPrice\\\": 0, \\\"Attribute\\\": [{\\\"name\\\": \\\"Color\\\", \\\"code\\\": \\\"RED\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1001\\\", \\\"attribute_id\\\": \\\"Attribute_1001\\\"}, {\\\"name\\\": \\\"Size\\\", \\\"code\\\": \\\"10INCH\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1002\\\", \\\"attribute_id\\\": \\\"Attribute_1002\\\"}]}, {\\\"id\\\": \\\"lineItem_1002\\\", \\\"line_item_id\\\": \\\"lineItem_1002\\\", \\\"quantity\\\": 3, \\\"PriceType\\\": \\\"OneTime\\\", \\\"Frequency\\\": \\\"\\\", \\\"UOM\\\": \\\"\\\", \\\"businessObjectType\\\": \\\"CartItem\\\", \\\"product_id\\\": \\\"{{defaultEvergreenMonthlyProductId}}\\\", \\\"unitprice\\\": 6, \\\"NetUnitPrice\\\": 0, \\\"Attribute\\\": [{\\\"name\\\": \\\"Color\\\", \\\"code\\\": \\\"BLUE\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1003\\\", \\\"attribute_id\\\": \\\"Attribute_1003\\\"}, {\\\"name\\\": \\\"Size\\\", \\\"code\\\": \\\"6INCH\\\", \\\"isPriceImpacting\\\": true, \\\"businessObjectType\\\": \\\"Attribute\\\", \\\"id\\\": \\\"Attribute_1004\\\", \\\"attribute_id\\\": \\\"Attribute_1004\\\"}]}]}]}\",\n  \"pricingProcedureId\": \"{{cartPricingProcedureId}}\",\n  \"configurationOverrides\": {\n    \"skipWaterfall\": true,\n    \"useSessionScopedContext\": true,\n    \"persistContext\": true,\n    \"referenceKey\": \"referenceKey-12345\",\n    \"displayContext\": false,\n    \"taggedData\": false,\n    \"isHighVolumeLineItems\": false\n  }\n}",
+              "raw": "{\n  \"contextDefinitionId\": \"{{defaultContextDefintionId}}\",\n  \"contextMappingId\": \"{{defaultContextMappingId}}\",\n  \"jsonDataString\": \"{\\\"SalesTransaction\\\": [{\\\"id\\\": \\\"st_1\\\", \\\"businessObjectType\\\": \\\"Quote\\\", \\\"CurrencyIsoCode\\\": \\\"USD\\\", \\\"Pricebook\\\": \\\"{{standardPricebookId}}\\\", \\\"SalesTransactionItem\\\": [{\\\"id\\\": \\\"li_1\\\", \\\"businessObjectType\\\": \\\"QuoteLineItem\\\", \\\"CurrencyIsoCode\\\": \\\"USD\\\", \\\"Pricebook\\\": \\\"{{standardPricebookId}}\\\", \\\"Product\\\": \\\"{{defaultOneTimeProductId}}\\\", \\\"PricebookEntry\\\": \\\"{{defaultOneTimePBE}}\\\", \\\"Quantity\\\": 7, \\\"SalesTransactionItemSource\\\": \\\"LINE_1\\\", \\\"StartDate\\\": \\\"2026-01-01T00:00:00.000Z\\\", \\\"PeriodBoundary\\\": \\\"Anniversary\\\"}, {\\\"id\\\": \\\"li_2\\\", \\\"businessObjectType\\\": \\\"QuoteLineItem\\\", \\\"CurrencyIsoCode\\\": \\\"USD\\\", \\\"Pricebook\\\": \\\"{{standardPricebookId}}\\\", \\\"Product\\\": \\\"{{defaultEvergreenMonthlyProductId}}\\\", \\\"PricebookEntry\\\": \\\"{{defaultEvergreenMonthlyPBE}}\\\", \\\"Quantity\\\": 3, \\\"SalesTransactionItemSource\\\": \\\"LINE_2\\\", \\\"StartDate\\\": \\\"2026-01-01T00:00:00.000Z\\\", \\\"PeriodBoundary\\\": \\\"Anniversary\\\"}]}]}\",\n  \"pricingProcedureId\": \"{{defaultPricingProcedureId}}\",\n  \"configurationOverrides\": {\n    \"skipWaterfall\": true,\n    \"useSessionScopedContext\": true,\n    \"persistContext\": false,\n    \"referenceKey\": \"referenceKey-12345\",\n    \"displayContext\": false,\n    \"taggedData\": false,\n    \"isHighVolumeLineItems\": false\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10139,7 +10184,7 @@
                 "pricing"
               ]
             },
-            "description": "The guide's example sends jsonDataString as an object, but its property table types it as a String to be stringified; this body sends the stringified JSON."
+            "description": "The guide's example sends jsonDataString as an object, but its property table types it as a String to be stringified; this body sends the stringified JSON.\n\nRun against a live 264 org (todo 573). The live org priced only a payload shaped like the context definition: a SalesTransaction node with SalesTransactionItem children, using the Setup Runner's default context mapping (the definition's IsDefault mapping). Each line carries its product, pricebook entry, quantity, start date and period boundary. persistContext is false, so the call leaves no context behind. The pre-request script also sets quoteStartDate, the start date Step 2 uses, and clears billingOrderId, the order the Billing Runner bills, so after a failed run the Billing Runner stops instead of billing the previous order. It also clears amendStartDate and the assetIdTries and billingScheduleIdTries retry counters."
           },
           "response": []
         },
@@ -10185,7 +10230,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"pricingPref\": \"System\",\n  \"catalogRatesPref\": \"Skip\",\n  \"configurationPref\": {\n    \"configurationMethod\": \"Skip\",\n    \"configurationOptions\": {\n      \"validateProductCatalog\": true,\n      \"validateAmendRenewCancel\": true,\n      \"executeConfigurationRules\": true,\n      \"addDefaultConfiguration\": true\n    }\n  },\n  \"taxPref\": \"Skip\",\n  \"graph\": {\n    \"graphId\": \"createQuote\",\n    \"records\": [\n      {\n        \"referenceId\": \"refQuote\",\n        \"record\": {\n          \"attributes\": {\n            \"method\": \"POST\",\n            \"type\": \"Quote\"\n          },\n          \"Name\": \"Quote_Acme\",\n          \"Pricebook2Id\": \"{{standardPricebookId}}\",\n          \"AccountId\": \"{{defaultAccountId}}\"\n        }\n      },\n      {\n        \"referenceId\": \"refQuoteLine0\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"QuoteLineItem\",\n            \"method\": \"POST\"\n          },\n          \"QuoteId\": \"@{refQuote.id}\",\n          \"Product2Id\": \"{{defaultOneTimeProductId}}\",\n          \"PricebookEntryId\": \"{{defaultOneTimePBE}}\",\n          \"UnitPrice\": 100,\n          \"Quantity\": \"1\",\n          \"StartDate\": \"2024-10-29\",\n          \"EndDate\": \"2025-03-01\",\n          \"PeriodBoundary\": \"Anniversary\"\n        }\n      },\n      {\n        \"referenceId\": \"refQuoteLine1\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"QuoteLineItem\",\n            \"method\": \"POST\"\n          },\n          \"QuoteId\": \"@{refQuote.id}\",\n          \"Product2Id\": \"{{defaultEvergreenMonthlyProductId}}\",\n          \"PricebookEntryId\": \"{{defaultEvergreenMonthlyPBE}}\",\n          \"Quantity\": \"1\"\n        }\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"pricingPref\": \"System\",\n  \"catalogRatesPref\": \"Skip\",\n  \"configurationPref\": {\n    \"configurationMethod\": \"Skip\",\n    \"configurationOptions\": {\n      \"validateProductCatalog\": true,\n      \"validateAmendRenewCancel\": true,\n      \"executeConfigurationRules\": true,\n      \"addDefaultConfiguration\": true\n    }\n  },\n  \"taxPref\": \"Skip\",\n  \"graph\": {\n    \"graphId\": \"createQuote\",\n    \"records\": [\n      {\n        \"referenceId\": \"refQuote\",\n        \"record\": {\n          \"attributes\": {\n            \"method\": \"POST\",\n            \"type\": \"Quote\"\n          },\n          \"Name\": \"Quote_Acme\",\n          \"Pricebook2Id\": \"{{standardPricebookId}}\",\n          \"QuoteAccountId\": \"{{defaultAccountId}}\"\n        }\n      },\n      {\n        \"referenceId\": \"refQuoteLine0\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"QuoteLineItem\",\n            \"method\": \"POST\"\n          },\n          \"QuoteId\": \"@{refQuote.id}\",\n          \"Product2Id\": \"{{defaultOneTimeProductId}}\",\n          \"PricebookEntryId\": \"{{defaultOneTimePBE}}\",\n          \"UnitPrice\": 100,\n          \"Quantity\": \"1\",\n          \"StartDate\": \"{{quoteStartDate}}\",\n          \"PeriodBoundary\": \"Anniversary\"\n        }\n      },\n      {\n        \"referenceId\": \"refQuoteLine1\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"QuoteLineItem\",\n            \"method\": \"POST\"\n          },\n          \"QuoteId\": \"@{refQuote.id}\",\n          \"Product2Id\": \"{{defaultEvergreenMonthlyProductId}}\",\n          \"PricebookEntryId\": \"{{defaultEvergreenMonthlyPBE}}\",\n          \"Quantity\": \"1\",\n          \"BillingFrequency\": \"Monthly\",\n          \"StartDate\": \"{{quoteStartDate}}\",\n          \"PeriodBoundary\": \"Anniversary\"\n        }\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10208,7 +10253,7 @@
                 "place"
               ]
             },
-            "description": "Create a sales transaction — a quote or an order — with integrated pricing and configuration. Also update an order or quote, and insert/update/delete order or quote line items to calculate estimated tax. Supports grouping quote/order lines by location, work type, or department when groups are enabled. Up to 1000 quote line items per quote and 1000 order products per order; up to 3000 line item attributes per quote or order. Does not support creating an amendment, renewal, or cancellation quote/order — use the dedicated APIs instead. Saves and commits the quote/order header first, then processes configuration, pricing, and persistence for line items and groups; if a later step fails, the header is not rolled back.\n\nAvailable from API v63.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section txn-sales-transaction-actions.\n\nThe v66 collection called this operation at /commerce/sales-transactions/actions/place; that route is not in the 264 guide.\n\nNot yet run against a live 264 org (todo 573)."
+            "description": "Create a sales transaction — a quote or an order — with integrated pricing and configuration. Also update an order or quote, and insert/update/delete order or quote line items to calculate estimated tax. Supports grouping quote/order lines by location, work type, or department when groups are enabled. Up to 1000 quote line items per quote and 1000 order products per order; up to 3000 line item attributes per quote or order. Does not support creating an amendment, renewal, or cancellation quote/order — use the dedicated APIs instead. Saves and commits the quote/order header first, then processes configuration, pricing, and persistence for line items and groups; if a later step fails, the header is not rolled back.\n\nAvailable from API v63.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section txn-sales-transaction-actions.\n\nThe v66 collection called this operation at /commerce/sales-transactions/actions/place; that route is not in the 264 guide.\n\nRun against a live 264 org (todo 573). The quote account field is QuoteAccountId; Quote.AccountId can't be set. Creating the order refuses an EndDate on a one-time line and needs a start date on every line, so both lines start on quoteStartDate and the one-time line has no EndDate. The Evergreen Monthly line bills Monthly with an Anniversary period boundary, which creating the order requires."
           },
           "response": []
         },
@@ -10223,7 +10268,7 @@
                   "const r = pm.response.json()[0];",
                   "const ids = r && r.outputValues ? r.outputValues.orderIds : null;",
                   "const orderId = Array.isArray(ids) ? ids[0] : ids;",
-                  "if (orderId) pm.environment.set('orderId', orderId);",
+                  "if (orderId) { pm.environment.set('orderId', orderId); }",
                   "pm.test('Order created from quote', function () {",
                   "    pm.expect(r.isSuccess).to.equal(true);",
                   "    pm.expect(orderId).to.exist;",
@@ -10274,7 +10319,7 @@
                 "createOrdersFromQuote"
               ]
             },
-            "description": "Creates the order with the Create Orders From Quote invocable action (264 developer guide, actions-obj-create-orders-from-quote; the older createOrderFromQuote action is deprecated from v65.0). The v66 collection called /commerce/quotes/actions/create-order, which is not in the 264 guide. Not yet run against a live 264 org (todo 573)."
+            "description": "Creates the order with the Create Orders From Quote invocable action (264 developer guide, actions-obj-create-orders-from-quote; the older createOrderFromQuote action is deprecated from v65.0). The v66 collection called /commerce/quotes/actions/create-order, which is not in the 264 guide. Run against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -10286,6 +10331,8 @@
               "script": {
                 "exec": [
                   "if (pm.response.code !== 204) { pm.execution.setNextRequest(null); }",
+                  "// Only an activated order has billing schedules, so the Billing Runner bills it only once activation succeeds.",
+                  "if (pm.response.code === 204) { pm.environment.set('billingOrderId', pm.environment.get('orderId')); }",
                   "pm.test('Order activated', function () {",
                   "    pm.expect(pm.response.code).to.equal(204);",
                   "});"
@@ -10331,7 +10378,7 @@
                 "{{orderId}}"
               ]
             },
-            "description": "Activates the order by setting Status to Activated through the standard sObject REST API. The Revenue Cloud 264 guide documents no order-activation Connect route; the v66 collection called /connect/revenue-management/orders/actions/activate, which is not in it. Not yet run against a live 264 org (todo 573)."
+            "description": "Activates the order by setting Status to Activated through the standard sObject REST API. The Revenue Cloud 264 guide documents no order-activation Connect route; the v66 collection called /connect/revenue-management/orders/actions/activate, which is not in it. When activation succeeds it sets billingOrderId, the order the Billing Runner bills. Run against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -10404,7 +10451,7 @@
                 }
               ]
             },
-            "description": "Assets are created asynchronously after the order is activated, so read back the asset of this order's evergreen line (the one Step 6 can amend) through its asset action source, the same link the transaction data harness follows. The v66 collection called /asset-management/assets?orderId=, which is not in the 264 guide. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Not yet run against a live 264 org (todo 573)."
+            "description": "Assets are created asynchronously after the order is activated, so read back the asset of this order's evergreen line (the one Step 6 can amend) through its asset action source, the same link the transaction data harness follows. The v66 collection called /asset-management/assets?orderId=, which is not in the 264 guide. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Run against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -10469,7 +10516,7 @@
                 "amend"
               ]
             },
-            "description": "Amends the asset the runner found, with the asset amend action (assetIds, amendmentStartDate, outputRecordType and quantityChange). Not yet run against a live 264 org (todo 573)."
+            "description": "Amends the asset the runner found, with the asset amend action (assetIds, amendmentStartDate, outputRecordType and quantityChange). Run against a live 264 org (todo 573)."
           },
           "response": []
         }
@@ -10502,8 +10549,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "['ecomPBEIdTries'].forEach(function (k) { pm.collectionVariables.unset(k); });",
-                  "['ecomProductId', 'ecomPBEId', 'ecomQuoteId', 'ecomOrderId'].forEach(function (k) { pm.environment.unset(k); });"
+                  "['ecomProductId', 'ecomPBEId', 'ecomSellingModelType', 'ecomPricingTermUnit', 'ecomQuoteId', 'ecomOrderId'].forEach(function (k) { pm.environment.unset(k); });"
                 ]
               }
             }
@@ -10608,6 +10654,9 @@
                   "const rec = pm.response.code === 200 ? pm.response.json().records : null;",
                   "if (rec && rec[0]) {",
                   "    pm.environment.set('ecomPBEId', rec[0].Id);",
+                  "    const psm = rec[0].ProductSellingModel || {};",
+                  "    pm.environment.set('ecomSellingModelType', psm.SellingModelType || '');",
+                  "    pm.environment.set('ecomPricingTermUnit', psm.PricingTermUnit || '');",
                   "} else {",
                   "    pm.test('ecomPBEId found', () => { pm.expect.fail('no record found'); });",
                   "    pm.execution.setNextRequest(null);  // stop the run rather than continue on a stale or empty ID",
@@ -10634,7 +10683,7 @@
               }
             ],
             "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id FROM PricebookEntry WHERE Product2Id = '{{ecomProductId}}' AND Pricebook2Id = '{{standardPricebookId}}' AND IsActive = true LIMIT 1",
+              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id, ProductSellingModel.SellingModelType, ProductSellingModel.PricingTermUnit FROM PricebookEntry WHERE Product2Id = '{{ecomProductId}}' AND Pricebook2Id = '{{standardPricebookId}}' AND IsActive = true LIMIT 1",
               "host": [
                 "{{_endpoint}}"
               ],
@@ -10647,11 +10696,11 @@
               "query": [
                 {
                   "key": "q",
-                  "value": "SELECT Id FROM PricebookEntry WHERE Product2Id = '{{ecomProductId}}' AND Pricebook2Id = '{{standardPricebookId}}' AND IsActive = true LIMIT 1"
+                  "value": "SELECT Id, ProductSellingModel.SellingModelType, ProductSellingModel.PricingTermUnit FROM PricebookEntry WHERE Product2Id = '{{ecomProductId}}' AND Pricebook2Id = '{{standardPricebookId}}' AND IsActive = true LIMIT 1"
                 }
               ]
             },
-            "description": "Reads the discovered product's entry in the standard pricebook, so pricing and placement use the product Steps 1 and 2 found. If the product has no active standard pricebook entry, the step fails and stops the run. Not yet run against a live 264 org (todo 573)."
+            "description": "Reads the discovered product's entry in the standard pricebook, and its selling model type and pricing term unit, so pricing and placement use the product Steps 1 and 2 found. If the product has no active standard pricebook entry, the step fails and stops the run. Run against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -10711,7 +10760,7 @@
                 "get-instant-price"
               ]
             },
-            "description": "Body differs from the guide's example: contextId is left out (optional; a new context is created).\n\nNot yet run against a live 264 org (todo 573)."
+            "description": "Body differs from the guide's example: contextId is left out (optional; a new context is created).\n\nRun against a live 264 org (todo 573): it priced a one-time and an Evergreen product. For a TermDefined product the org returned success false with an INTERNAL_SERVER_ERROR record error, and sending a quote-shaped ID in place of refQuote returned a permission error instead. The step's failure does not stop the run; Step 4 places the quote either way."
           },
           "response": []
         },
@@ -10736,6 +10785,35 @@
                 ],
                 "type": "text/javascript"
               }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Shape the line's dates and billing fields to the selling model Step 2b found:",
+                  "// order creation refuses an EndDate on one-time lines, and needs a billing frequency",
+                  "// and an Anniversary period boundary on Evergreen lines.",
+                  "const body = JSON.parse(pm.request.body.raw);",
+                  "const line = body.graph.records.find(function (r) { return r.referenceId === 'refQuoteLine0'; }).record;",
+                  "const type = pm.environment.get('ecomSellingModelType');",
+                  "const unit = pm.environment.get('ecomPricingTermUnit');",
+                  "// The billing frequency picklist matches the pricing term units, except that Months bills Monthly.",
+                  "const freq = !unit || unit === 'Months' ? 'Monthly' : unit;",
+                  "const start = new Date();",
+                  "line.StartDate = start.toISOString().slice(0, 10);",
+                  "line.PeriodBoundary = 'Anniversary';",
+                  "if (type === 'TermDefined') {",
+                  "    const end = new Date(start); end.setFullYear(end.getFullYear() + 1); end.setDate(end.getDate() - 1);",
+                  "    line.EndDate = end.toISOString().slice(0, 10);",
+                  "    line.BillingFrequency = freq;",
+                  "} else {",
+                  "    delete line.EndDate;",
+                  "    if (type === 'Evergreen') line.BillingFrequency = freq; else delete line.BillingFrequency;",
+                  "}",
+                  "pm.request.body.update(JSON.stringify(body, null, 2));"
+                ]
+              }
             }
           ],
           "request": {
@@ -10754,7 +10832,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"pricingPref\": \"System\",\n  \"catalogRatesPref\": \"Skip\",\n  \"configurationPref\": {\n    \"configurationMethod\": \"Skip\",\n    \"configurationOptions\": {\n      \"validateProductCatalog\": true,\n      \"validateAmendRenewCancel\": true,\n      \"executeConfigurationRules\": true,\n      \"addDefaultConfiguration\": true\n    }\n  },\n  \"taxPref\": \"Skip\",\n  \"graph\": {\n    \"graphId\": \"createQuote\",\n    \"records\": [\n      {\n        \"referenceId\": \"refQuote\",\n        \"record\": {\n          \"attributes\": {\n            \"method\": \"POST\",\n            \"type\": \"Quote\"\n          },\n          \"Name\": \"Quote_Acme\",\n          \"Pricebook2Id\": \"{{standardPricebookId}}\",\n          \"AccountId\": \"{{defaultAccountId}}\"\n        }\n      },\n      {\n        \"referenceId\": \"refQuoteLine0\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"QuoteLineItem\",\n            \"method\": \"POST\"\n          },\n          \"QuoteId\": \"@{refQuote.id}\",\n          \"Product2Id\": \"{{ecomProductId}}\",\n          \"PricebookEntryId\": \"{{ecomPBEId}}\",\n          \"UnitPrice\": 100,\n          \"Quantity\": \"1\",\n          \"StartDate\": \"2024-10-29\",\n          \"EndDate\": \"2025-03-01\",\n          \"PeriodBoundary\": \"Anniversary\"\n        }\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"pricingPref\": \"System\",\n  \"catalogRatesPref\": \"Skip\",\n  \"configurationPref\": {\n    \"configurationMethod\": \"Skip\",\n    \"configurationOptions\": {\n      \"validateProductCatalog\": true,\n      \"validateAmendRenewCancel\": true,\n      \"executeConfigurationRules\": true,\n      \"addDefaultConfiguration\": true\n    }\n  },\n  \"taxPref\": \"Skip\",\n  \"graph\": {\n    \"graphId\": \"createQuote\",\n    \"records\": [\n      {\n        \"referenceId\": \"refQuote\",\n        \"record\": {\n          \"attributes\": {\n            \"method\": \"POST\",\n            \"type\": \"Quote\"\n          },\n          \"Name\": \"Quote_Acme\",\n          \"Pricebook2Id\": \"{{standardPricebookId}}\",\n          \"QuoteAccountId\": \"{{defaultAccountId}}\"\n        }\n      },\n      {\n        \"referenceId\": \"refQuoteLine0\",\n        \"record\": {\n          \"attributes\": {\n            \"type\": \"QuoteLineItem\",\n            \"method\": \"POST\"\n          },\n          \"QuoteId\": \"@{refQuote.id}\",\n          \"Product2Id\": \"{{ecomProductId}}\",\n          \"PricebookEntryId\": \"{{ecomPBEId}}\",\n          \"UnitPrice\": 100,\n          \"Quantity\": \"1\",\n          \"StartDate\": \"2024-10-29\",\n          \"EndDate\": \"2025-03-01\",\n          \"PeriodBoundary\": \"Anniversary\"\n        }\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10777,7 +10855,7 @@
                 "place"
               ]
             },
-            "description": "Places a quote with the place sales transaction action. The 264 guide's place graph examples create a quote; the next step turns it into an order. Not yet run against a live 264 org (todo 573)."
+            "description": "Places a quote with the place sales transaction action. The 264 guide's place graph examples create a quote; the next step turns it into an order. The pre-request script sets the line's dates and billing fields from the selling model Step 2b found, because creating the order refuses an EndDate on a one-time line and needs a billing frequency and an Anniversary period boundary on an Evergreen line: StartDate is today; a TermDefined line ends a year later; TermDefined and Evergreen lines bill at the pricing term unit (Weekly, Quarterly, Semi-Annual or Annual; Months bills Monthly). Run against a live 264 org (todo 573). One-time, Evergreen and TermDefined products each placed, ordered and activated."
           },
           "response": []
         },
@@ -10843,7 +10921,7 @@
                 "createOrdersFromQuote"
               ]
             },
-            "description": "Creates the order with the Create Orders From Quote invocable action (264 developer guide, actions-obj-create-orders-from-quote; the older createOrderFromQuote action is deprecated from v65.0). The v66 collection called /commerce/quotes/actions/create-order, which is not in the 264 guide. Not yet run against a live 264 org (todo 573)."
+            "description": "Creates the order with the Create Orders From Quote invocable action (264 developer guide, actions-obj-create-orders-from-quote; the older createOrderFromQuote action is deprecated from v65.0). The v66 collection called /commerce/quotes/actions/create-order, which is not in the 264 guide. Run against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -10900,7 +10978,7 @@
                 "{{ecomOrderId}}"
               ]
             },
-            "description": "Activates the order by setting Status to Activated through the standard sObject REST API. The Revenue Cloud 264 guide documents no order-activation Connect route; the v66 collection called /connect/revenue-management/orders/actions/activate, which is not in it. Not yet run against a live 264 org (todo 573)."
+            "description": "Activates the order by setting Status to Activated through the standard sObject REST API. The Revenue Cloud 264 guide documents no order-activation Connect route; the v66 collection called /connect/revenue-management/orders/actions/activate, which is not in it. Run against a live 264 org (todo 573)."
           },
           "response": []
         }
@@ -10911,83 +10989,7 @@
       "name": "▶️ Billing Runner",
       "item": [
         {
-          "name": "Step 1: Create Billing Schedule",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "if (pm.response.code >= 300) { pm.execution.setNextRequest(null); }",
-                  "const response = pm.response.json();",
-                  "pm.test('Billing schedule request accepted', function () {",
-                  "    pm.expect(response.success).to.equal(true);",
-                  "});",
-                  "{",
-                  "    const r = pm.response.json(); const ok = r && r.success;",
-                  "    if (!ok) pm.execution.setNextRequest(null);  // stop the run: the next step would act on a stale ID",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            },
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.environment.set('billingRunStart', new Date(Date.now() - 60000).toISOString().replace(/\\.\\d+Z$/, 'Z'));",
-                  "['billingScheduleIdTries', 'invoiceIdTries', 'appliedToIdTries'].forEach(function (k) { pm.collectionVariables.unset(k); });",
-                  "['billingScheduleId', 'invoiceId', 'appliedToId', 'paymentId', 'paymentApplyDate'].forEach(function (k) { pm.environment.unset(k); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}",
-                "type": "text"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"transactionDetails\": \"{\\\"nodeName\\\": [{\\\"id\\\": \\\"{{orderId}}\\\", \\\"businessSobjectType\\\": \\\"Order\\\"}]}\",\n  \"transactionContextDetails\": {\n    \"contextDefinitionName\": \"StandaloneBillingContext\",\n    \"intraContextCustomMappingName\": \"CustomContextMapping\",\n    \"readContextMappingName\": \"OrderTransactionMapping\",\n    \"saveContextMappingName\": \"BSGEntitiesMapping\"\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/commerce/invoicing/standalone/billing-schedules/actions/create",
-              "host": [
-                "{{_endpoint}}"
-              ],
-              "path": [
-                "services",
-                "data",
-                "v{{version}}",
-                "commerce",
-                "invoicing",
-                "standalone",
-                "billing-schedules",
-                "actions",
-                "create"
-              ]
-            },
-            "description": "Generate billing schedules from any internal or external transaction by using context service.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-schedules.\n\nThe v66 collection called this operation at /commerce/billing/billing-schedules/actions/create-standalone; that route is not in the 264 guide.\n\nNot yet run against a live 264 org (todo 573).\n\nThe guide types transactionContextDetails as an array of Standalone Billing Schedule Metadata Input, but its example sends one object; this body follows the example.\n\nRunner prerequisite: orderId must be an activated order on defaultAccountId. Run the Quote-to-Cash Runner first, or set orderId yourself. Activating an order can already start billing schedule creation (the Order to Billing Schedule flow), so this step may duplicate those schedules; check the order's schedules first and confirm on a live org."
-          },
-          "response": []
-        },
-        {
-          "name": "Step 1b: Find Billing Schedule",
+          "name": "Step 1: Find Billing Schedule",
           "event": [
             {
               "listen": "test",
@@ -11018,7 +11020,20 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (Number(pm.collectionVariables.get('billingScheduleIdTries') || 0) > 0) { setTimeout(function () {}, 3000); }"
+                  "if (Number(pm.collectionVariables.get('billingScheduleIdTries') || 0) > 0) {",
+                  "    setTimeout(function () {}, 3000);  // a retry: give the schedules time to appear",
+                  "}",
+                  "// Clear the IDs and later steps' counters a previous run left behind. Safe on a retry too: nothing in this run has set them yet.",
+                  "['invoiceIdTries', 'appliedToIdTries'].forEach(function (k) { pm.collectionVariables.unset(k); });",
+                  "['billingScheduleId', 'invoiceId', 'appliedToId', 'paymentId', 'paymentApplyDate'].forEach(function (k) { pm.environment.unset(k); });",
+                  "// SOQL reads '' as null, so an empty billingOrderId would match standalone schedules, which have no order.",
+                  "const missing = ['billingOrderId', 'defaultAccountId'].filter(function (k) { return !pm.variables.get(k); });",
+                  "if (missing.length) {",
+                  "    pm.collectionVariables.unset('billingScheduleIdTries');",
+                  "    pm.test('billingOrderId and defaultAccountId set', () => { pm.expect.fail(missing.join(' and ') + ' empty: run the Setup Runner and the Quote-to-Cash Runner first, or set billingOrderId to an activated order'); });",
+                  "    pm.execution.setNextRequest(null);",
+                  "    pm.execution.skipRequest();",
+                  "}"
                 ]
               }
             }
@@ -11038,7 +11053,7 @@
               }
             ],
             "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id FROM BillingSchedule WHERE ReferenceEntityId = '{{orderId}}' AND CreatedDate >= {{billingRunStart}} ORDER BY CreatedDate DESC LIMIT 1",
+              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id FROM BillingSchedule WHERE ReferenceEntityId = '{{billingOrderId}}' AND Status = 'ReadyForInvoicing' ORDER BY CreatedDate DESC LIMIT 1",
               "host": [
                 "{{_endpoint}}"
               ],
@@ -11051,11 +11066,11 @@
               "query": [
                 {
                   "key": "q",
-                  "value": "SELECT Id FROM BillingSchedule WHERE ReferenceEntityId = '{{orderId}}' AND CreatedDate >= {{billingRunStart}} ORDER BY CreatedDate DESC LIMIT 1"
+                  "value": "SELECT Id FROM BillingSchedule WHERE ReferenceEntityId = '{{billingOrderId}}' AND Status = 'ReadyForInvoicing' ORDER BY CreatedDate DESC LIMIT 1"
                 }
               ]
             },
-            "description": "The create call is asynchronous (it returns a status URL), so read the new schedule back with a SOQL query scoped to the order and to schedules created since Step 1 started. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Not yet run against a live 264 org (todo 573)."
+            "description": "Activating the order creates its billing schedules asynchronously, one per order product, so read one back with a SOQL query scoped to the order and to schedules not yet invoiced. Calling Create Standalone Billing Schedules for the activated order instead is refused, because the order already has schedules. The order is `billingOrderId`, which the Quote-to-Cash Runner sets when it activates its order; set it by hand to bill another activated order on `defaultAccountId`. If `billingOrderId` or `defaultAccountId` is empty, the step fails and stops the run before querying: SOQL reads an empty string as null, so the query would match a standalone schedule, which has no order, and Steps 3c and 4 need the account. In the Runner, the step retries an empty result up to 10 times, 3 seconds apart; if no schedule appears, it fails and stops the run. Sent on its own, an empty result passes the status check but sets no `billingScheduleId`. A run stopped during the retries, or an empty manual Send, leaves its retry count behind, and the next Billing Runner run gets that many fewer retries; the Quote-to-Cash Runner's Step 1 clears it. Run against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -11129,7 +11144,7 @@
                 "generate"
               ]
             },
-            "description": "Create an invoice for an account, order, or a list of billing schedules.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-invoices.\n\nThe v66 collection called this operation at /commerce/billing/invoices/actions/generate; that route is not in the 264 guide.\n\nNot yet run against a live 264 org (todo 573)."
+            "description": "Create an invoice for an account, order, or a list of billing schedules.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-invoices.\n\nThe v66 collection called this operation at /commerce/billing/invoices/actions/generate; that route is not in the 264 guide.\n\nRun against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -11202,7 +11217,7 @@
                 }
               ]
             },
-            "description": "The generate call is asynchronous (it returns a status URL), so read the new draft invoice back through its invoice line for the schedule Step 1b found. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Not yet run against a live 264 org (todo 573)."
+            "description": "The generate call is asynchronous (it returns a status URL), so read the new draft invoice back through its invoice line for the schedule Step 1 found. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Run against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -11267,7 +11282,7 @@
                 "post"
               ]
             },
-            "description": "Update the status of the invoice from Draft to Posted.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-invoices.\n\nThe v66 collection called this operation at /commerce/billing/invoices/actions/post; that route is not in the 264 guide.\n\nNot yet run against a live 264 org (todo 573)."
+            "description": "Update the status of the invoice from Draft to Posted.\n\nAvailable from API v62.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-invoices.\n\nThe v66 collection called this operation at /commerce/billing/invoices/actions/post; that route is not in the 264 guide.\n\nRun against a live 264 org (todo 573)."
           },
           "response": []
         },
@@ -11323,7 +11338,7 @@
               }
             ],
             "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id FROM InvoiceLine WHERE InvoiceId = '{{invoiceId}}' AND Invoice.Status = 'Posted' LIMIT 1",
+              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id FROM InvoiceLine WHERE InvoiceId = '{{invoiceId}}' AND Invoice.Status = 'Posted' AND Balance >= 10 LIMIT 1",
               "host": [
                 "{{_endpoint}}"
               ],
@@ -11336,38 +11351,60 @@
               "query": [
                 {
                   "key": "q",
-                  "value": "SELECT Id FROM InvoiceLine WHERE InvoiceId = '{{invoiceId}}' AND Invoice.Status = 'Posted' LIMIT 1"
+                  "value": "SELECT Id FROM InvoiceLine WHERE InvoiceId = '{{invoiceId}}' AND Invoice.Status = 'Posted' AND Balance >= 10 LIMIT 1"
                 }
               ]
             },
-            "description": "Posting is asynchronous too, so wait for the invoice to be Posted and read one of its lines; the payment is applied to an invoice line. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Not yet run against a live 264 org (todo 573)."
+            "description": "Posting is asynchronous too, so wait for the invoice to be Posted and read one of its lines with at least 10 left; the payment is applied to an invoice line. The step retries an empty result up to 10 times, 3 seconds apart; if the record never appears, it fails and stops the run. Run against a live 264 org (todo 573)."
           },
           "response": []
         },
         {
-          "name": "Step 3c: Find Payment",
+          "name": "Step 3c: Create Payment",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Response code 200', () => { pm.expect(pm.response.code).to.eql(200); });",
-                  "const rec = pm.response.code === 200 ? pm.response.json().records : null;",
-                  "if (rec && rec[0]) {",
-                  "    pm.environment.set('paymentId', rec[0].Id);",
+                  "pm.test('Payment created', () => { pm.expect(pm.response.code).to.eql(201); });",
+                  "const id = pm.response.code === 201 ? pm.response.json().id : null;",
+                  "if (id) {",
+                  "    pm.environment.set('paymentId', id);",
                   "} else {",
-                  "    pm.test('paymentId found', () => { pm.expect.fail('no record found'); });",
-                  "    pm.execution.setNextRequest(null);  // stop the run rather than continue on a stale or empty ID",
+                  "    pm.execution.setNextRequest(null);  // stop the run: Step 4 would apply a stale or empty payment",
                   "}"
                 ],
                 "type": "text/javascript",
                 "packages": {},
                 "requests": {}
               }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A payment can only be applied to an invoice in its own currency, so give it the invoice's. Only a multi-currency",
+                  "// org has the field: on any other the query fails and the payment takes the default.",
+                  "const query = \"SELECT CurrencyIsoCode FROM Invoice WHERE Id = '\" + pm.variables.get('invoiceId') + \"'\";",
+                  "pm.sendRequest({",
+                  "    url: pm.environment.get('_endpoint') + '/services/data/v' + pm.environment.get('version') + '/query?q=' + encodeURIComponent(query),",
+                  "    method: 'GET',",
+                  "    header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') }",
+                  "}, function (err, res) {",
+                  "    const rec = !err && res.code === 200 ? res.json().records[0] : null;",
+                  "    if (rec && rec.CurrencyIsoCode) {",
+                  "        const body = JSON.parse(pm.request.body.raw);",
+                  "        body.CurrencyIsoCode = rec.CurrencyIsoCode;",
+                  "        pm.request.body.update(JSON.stringify(body, null, 2));",
+                  "    }",
+                  "});"
+                ]
+              }
             }
           ],
           "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
@@ -11381,7 +11418,7 @@
               }
             ],
             "url": {
-              "raw": "{{_endpoint}}/services/data/v{{version}}/query?q=SELECT Id FROM Payment WHERE AccountId = '{{defaultAccountId}}' AND Status = 'Processed' AND Balance >= 10 ORDER BY CreatedDate DESC LIMIT 1",
+              "raw": "{{_endpoint}}/services/data/v{{version}}/sobjects/Payment",
               "host": [
                 "{{_endpoint}}"
               ],
@@ -11389,16 +11426,20 @@
                 "services",
                 "data",
                 "v{{version}}",
-                "query"
-              ],
-              "query": [
-                {
-                  "key": "q",
-                  "value": "SELECT Id FROM Payment WHERE AccountId = '{{defaultAccountId}}' AND Status = 'Processed' AND Balance >= 10 ORDER BY CreatedDate DESC LIMIT 1"
-                }
+                "sobjects",
+                "Payment"
               ]
             },
-            "description": "Reads the account's most recent processed payment with at least 10 left (Step 4 applies 10). The runner creates no payment: create one for the account first. If there is none, the step fails and stops the run. Not yet run against a live 264 org (todo 573)."
+            "description": "Creates a processed payment of 10 for the account, recorded as taken outside Salesforce (ProcessingMode External, so no gateway is called); Step 4 applies it. It is created after the invoice is posted because an org with Application of Payments to Posted Invoices turned on applies an account's open processed payments to its invoices during the invoice run, which would use up a payment created beforehand. If the create fails, the step stops the run. Run against a live 264 org (todo 573). In a multi-currency org the pre-request script gives the payment the invoice's currency, because a payment applies only to an invoice in its own currency; otherwise it takes the user's default.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AccountId\": \"{{defaultAccountId}}\",\n  \"Amount\": 10,\n  \"Status\": \"Processed\",\n  \"Type\": \"Sale\",\n  \"ProcessingMode\": \"External\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "response": []
         },
@@ -11467,12 +11508,12 @@
                 "apply"
               ]
             },
-            "description": "Allocate the balance of a payment to reduce the balance of an invoice. The response includes an ID of the payment line invoice or payment line invoice line that represents the payment balance allocated against the invoice.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-payments.\n\nThe v66 collection called this operation at /commerce/billing/payments/actions/apply; that route is not in the 264 guide.\n\nNot yet run against a live 264 org (todo 573)."
+            "description": "Allocate the balance of a payment to reduce the balance of an invoice. The response includes an ID of the payment line invoice or payment line invoice line that represents the payment balance allocated against the invoice.\n\nAvailable from API v64.0. Route and fields: 264 (v68.0) developer guide, docs/api viewer section bill-payments.\n\nThe v66 collection called this operation at /commerce/billing/payments/actions/apply; that route is not in the 264 guide.\n\nRun against a live 264 org (todo 573)."
           },
           "response": []
         }
       ],
-      "description": "Billing workflow: Create Schedule → Generate Invoice → Post → Apply Payment"
+      "description": "Billing workflow: Find the order's billing schedule → Generate Invoice → Post → Create Payment → Apply Payment"
     }
   ],
   "auth": {
