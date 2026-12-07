@@ -96,7 +96,7 @@ sf data query -q "SELECT Id, Name, UsageModelType, EntitlementProcessingStatus F
 Management Limits says Consumption Management doesn't process monetary or quantity
 commitment products ([264 snapshot](../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
 `QB-QTY-CMT` and `QB-MTY-CMT` stay `PENDING` while `Anchor` and `Commit` assets reach
-`PROCESSED` (re-measured on 264, 2026-12-07). Use a token `Commit` model type
+`PROCESSED` (on 264: `QB-QTY-CMT` re-measured 2026-12-07, `QB-MTY-CMT` 2026-08-14). Use a token `Commit` model type
 (e.g. `QB-CMT-TKN-FLAT`) instead; it processes correctly.
 
 ---

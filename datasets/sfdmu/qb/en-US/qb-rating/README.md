@@ -256,7 +256,7 @@ The CommitmentSpend product (`QB-MTY-CMT`) carries Usage-category PURs alongside
 "Consumption Management doesn't support processing of data from monetary and quantity
 commitment products" ([264 snapshot](../../../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
 The two products still load, sell and assetize for Usage Selling, but they never rate.
-Re-measured on 264, 2026-12-07.
+On 264, `CommitmentQuantity` was re-measured on 2026-12-07 and `CommitmentSpend` on 2026-08-14.
 
 Live-verified 2026-07-24 on `pr308`. A `UsageModelType=Commit` (token) commitment
 assetizes cleanly — 3 `TransactionUsageEntitlement` rows all `PROCESSED`, its own
@@ -281,7 +281,7 @@ difference is `Product2.UsageModelType`.
 
 Only the token `Commit` products are demonstrable end to end. A token `Commit`
 can't carry a quantity commitment instead: the platform requires a `Commit` product
-to have a Token PUR, a `TokenResourceId` on each Usage PUR, and its Commit grant on
+to have a Token PUR, Usage resources backed by that token, and its Commit grant on
 the Token PUR.
 
 ### Anchor Products Require Token PUR

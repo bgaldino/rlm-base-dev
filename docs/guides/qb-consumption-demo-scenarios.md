@@ -100,7 +100,7 @@ blow through the commitment.
 
 ## The nine scenarios
 
-1–8 verified live (see the caveat on 6); 9 is a blocked path. Currencies differ per
+1–8 verified live (see the caveat on 6); 9 is not supported by the platform. Currencies differ per
 scenario deliberately — it costs nothing and proves multicurrency at the same time.
 
 ### 1 — Direct-currency tiered rating (the baseline)
@@ -225,11 +225,12 @@ anchor tier**, the same as scenario 1. Nothing errors, and neither
 `retriggerEntlCreaProc` nor `refreshUsageEntitlementBucket` changes anything.
 Re-measured on a fresh 264 org on 2026-12-07: the anchor reached `PROCESSED` within
 minutes, and the `CommitmentQuantity` rows were still `PENDING` with 0 buckets 11
-minutes later.
+minutes later. `CommitmentSpend` was last measured on 264 on 2026-08-14, with the same
+result.
 
 A token `Commit` product can't stand in for a quantity commitment either. The platform
-requires a `Commit` product to carry a Token resource, to name a token on each Usage
-resource, and to put its Commit grant on the Token resource. A Commit grant on a Usage
+requires a `Commit` product to carry a Token resource, to back each Usage resource with
+that token, and to put its Commit grant on the Token resource. A Commit grant on a Usage
 resource is accepted only under the two unsupported types. **For a commitment demo, use
 a token commitment** (`QB-CMT-TKN-*`, scenarios 3–5, 7 and 8).
 
@@ -300,7 +301,7 @@ than `Self`* has a scenario — scenario 6 (Pack top-up) **is** this, built and 
 
 | Permutation | Where the setup already is |
 |---|---|
-| **Multicurrency commitments** | All 6 commit SKUs (`QB-CMT-TKN-FLAT/EACH/TIER/BND`, `QB-QTY-CMT`, `QB-MTY-CMT`) carry `PricebookEntry` rows in **7/7** currencies. Build is complete; only USD/GBP/AUD have been exercised at runtime |
+| **Multicurrency commitments** | All 6 commit SKUs (`QB-CMT-TKN-FLAT/EACH/TIER/BND`, `QB-QTY-CMT`, `QB-MTY-CMT`) carry `PricebookEntry` rows in **7/7** currencies. Build is complete; only USD/GBP/AUD have been exercised at runtime. Only the 4 token SKUs can demo consumption: `QB-QTY-CMT` and `QB-MTY-CMT` sell but never rate (scenario 9) |
 
 ### Built and silently active — never isolated or asserted
 
