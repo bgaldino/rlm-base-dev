@@ -3,8 +3,9 @@
 Every consumption permutation QuantumBit can demonstrate, what to sell, what to
 record, and the exact number that must come out. **Scenarios 1–8 were verified
 live** on a 262 scratch org — the arithmetic is what the platform actually
-produced, not what the design intends. **Scenario 9 is a blocked path**: it
-documents a platform issue and has no valid arithmetic to demo.
+produced, not what the design intends. **Scenario 9 is not supported**: the
+platform doesn't process quantity or spend commitments, so there is no arithmetic
+to demo.
 
 ⚠ Scenario 6's drawdown figure predates the current pack grant sizes and is flagged
 inline for re-verification. Everything else reflects the shipped data.
