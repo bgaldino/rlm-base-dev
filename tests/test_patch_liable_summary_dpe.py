@@ -98,11 +98,37 @@ def test_active_stock_definition_is_deactivated_patched_and_reactivated():
     assert all(argv[argv.index("--target-org") + 1] == USER for argv in org.argvs)
 
 
-def test_inactive_definition_is_patched_in_one_deploy_and_stays_inactive():
+def test_inactive_stock_definition_is_patched_and_activated_in_one_deploy():
+    # What a run whose patch and restore both failed leaves behind: a rerun must repair it.
     org = FakeOrg(definition(status="Inactive"))
     error, _ = run(org)
     assert error is None, error
-    assert org.deploys == [definition(mod.PATCHED, "Inactive")]
+    assert org.deploys == [definition(mod.PATCHED)]
+
+
+def test_patched_but_inactive_definition_is_activated():
+    # What a run whose patch landed but whose activation did not leaves behind.
+    org = FakeOrg(definition(mod.PATCHED, "Inactive"))
+    error, messages = run(org)
+    assert error is None, error
+    assert org.deploys == [definition(mod.PATCHED)]
+    assert not any("already" in m for _, m in messages)
+
+
+def test_rerun_after_a_failed_restore_ends_patched_and_active():
+    org = FakeOrg(definition(), deploy_fail={2, 3})
+    assert run(org)[0] is not None
+    org.deploy_fail = set()
+    error, _ = run(org)
+    assert error is None, error
+    assert org.text == definition(mod.PATCHED)
+
+
+def test_failed_deactivate_raises_without_a_restore():
+    org = FakeOrg(definition(), deploy_fail={1})
+    error, _ = run(org)
+    assert isinstance(error, mod.CommandException) and "deactivate deploy failed" in str(error)
+    assert len(org.deploys) == 1 and org.text == definition()
 
 
 def test_already_patched_deploys_nothing():
@@ -160,7 +186,22 @@ def test_readback_without_the_patch_fails():
 
     org.run = drop_patch
     error, _ = run(org)
-    assert isinstance(error, mod.CommandException) and "read back" in str(error)
+    assert isinstance(error, mod.CommandException) and "read back" in str(error) and "Inactive" in str(error)
+
+
+def test_readback_still_inactive_fails():
+    org = FakeOrg(definition())
+    real = org.run
+
+    def keep_inactive(argv, **kw):
+        result = real(argv, **kw)
+        if argv[1:3] == ["project", "deploy"] and len(org.deploys) == 2:
+            org.text = definition(mod.PATCHED, "Inactive")  # the patch landed, the activation did not
+        return result
+
+    org.run = keep_inactive
+    error, _ = run(org)
+    assert isinstance(error, mod.CommandException) and "Inactive" in str(error)
 
 
 def test_missing_username_is_refused_before_any_sf_call():

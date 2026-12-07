@@ -10,8 +10,10 @@ without a commitment. There the ISNULL branch takes the wrong side and the liabl
 build, 2026-12-07: stock 0 twice, patched 10,919.75 = 15,500 x 0.7045 on the same row.
 
 The task patches the org's own copy rather than deploying a file from the repo, because the rest of
-the definition belongs to the platform release. It changes nothing when the definition is missing,
-already patched, or no longer carries the stock expression (Salesforce may have fixed it).
+the definition belongs to the platform release. It always leaves the definition Active, the state
+liable summaries need, so a rerun repairs one an earlier failed run left Inactive. It changes nothing
+when the definition is missing, already patched and Active, or no longer carries the stock
+expression (Salesforce may have fixed it).
 """
 import re
 import subprocess
@@ -60,31 +62,42 @@ class PatchLiableSummaryDpe(BaseSalesforceTask):
                 return
             source = self._definition_file(bundle)
             text = source.read_text(encoding="utf-8")
-            if PATCHED in text:
-                self.logger.info(f"{DEFINITION} already carries the != null overage expression; nothing to do.")
-                return
-            if text.count(STOCK) != 1:
+            patched = PATCHED in text
+            if not patched and text.count(STOCK) != 1:
                 self.logger.warning(
                     f"{DEFINITION} no longer carries the stock ISNULL overage expression, so it was left as is. "
                     "Salesforce may have changed or fixed it: check that an uncommitted asset's overage still "
                     "bills a non-zero UsageBillingPeriodItem.OverageAmount (todo 047).")
                 return
+            # Active is the end state, whatever the org holds now: an earlier run that failed after
+            # deactivating it leaves it Inactive, and liable summaries do not run while it is.
             status = self._status(text)
-            if dry_run:
-                self.logger.info(f"dry run: would patch {DEFINITION} (status {status}); deployed nothing.")
+            if patched and status == "Active":
+                self.logger.info(f"{DEFINITION} already carries the != null overage expression; nothing to do.")
                 return
-            if status == "Active":
-                # An active definition cannot be deployed over: deploy it inactive first.
-                self._deploy(bundle, source, text.replace("<status>Active</status>", "<status>Inactive</status>"),
-                             "deactivate")
-            try:
-                self._deploy(bundle, source, text.replace(STOCK, PATCHED), "patch")
-            except CommandException:
+            active = text.replace(f"<status>{status}</status>", "<status>Active</status>")
+            if dry_run:
+                action = "activate" if patched else "patch"
+                self.logger.info(f"dry run: would {action} {DEFINITION} (now {status}); deployed nothing.")
+                return
+            if patched:
+                self._deploy(bundle, source, active, "activate")
+            else:
                 if status == "Active":
-                    self._restore(bundle, source, text)
-                raise
-            self._verify(Path(tmp) / "check", status)
-            self.logger.info(f"{DEFINITION}: overage amount now uses != null (todo 047); status {status}.")
+                    # An active definition cannot be deployed over: deploy it inactive first.
+                    self._deploy(bundle, source, text.replace("<status>Active</status>", "<status>Inactive</status>"),
+                                 "deactivate")
+                try:
+                    self._deploy(bundle, source, active.replace(STOCK, PATCHED), "patch")
+                except CommandException:
+                    if status == "Active":
+                        self._restore(bundle, source, text)
+                    else:
+                        self.logger.error(f"{DEFINITION} was Inactive and is still Inactive: usage liable summaries "
+                                          "will not run until it is activated.")
+                    raise
+            self._verify(Path(tmp) / "check")
+            self.logger.info(f"{DEFINITION}: overage amount uses != null (todo 047); status Active.")
 
     def _sf(self, args):
         return subprocess.run(["sf", *args, "--target-org", self._username, "--json"],
@@ -96,6 +109,8 @@ class PatchLiableSummaryDpe(BaseSalesforceTask):
                            "--target-metadata-dir", str(target), "--unzip", "--wait", "10"])
         if result.returncode != 0:
             raise CommandException(f"Retrieving {DEFINITION} failed: {sf_error_detail(result)}")
+        # A missing component is not a failure: sf exits 0 and writes only package.xml, with a
+        # "cannot be found" message [Measured: 2026-12-07, sf 2.160, 264 scratch org].
         files = list(target.rglob(f"{DEFINITION}.batchCalcJobDefinition"))
         return files[0].parent.parent if files else None
 
@@ -125,9 +140,10 @@ class PatchLiableSummaryDpe(BaseSalesforceTask):
                 f"{DEFINITION} is left INACTIVE: the patch deploy failed and so did restoring it ({exc}). "
                 "Usage liable summaries will not run until it is activated again.")
 
-    def _verify(self, target: Path, status: str):
+    def _verify(self, target: Path):
         bundle = self._retrieve(target)
         text = self._definition_file(bundle).read_text(encoding="utf-8") if bundle else ""
-        if PATCHED not in text or self._status(text) != status:
+        if PATCHED not in text or self._status(text) != "Active":
             raise CommandException(
-                f"{DEFINITION} deployed, but the org does not read back the patched expression with status {status}.")
+                f"{DEFINITION} deployed, but the org does not read back the patched expression, Active. It may be "
+                "left Inactive, and liable summaries do not run while it is: rerun patch_liable_summary_dpe.")
