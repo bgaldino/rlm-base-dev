@@ -1,27 +1,27 @@
 # Revenue Cloud Postman Collections
 
-API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below are still the Spring '26 (Release 260, API v66.0) baseline and are being regenerated against a live 264 org. The per-domain reference guides under [`docs/`](../docs/api/) have already been re-extracted for Release 264 (Winter '27, API v68.0) — see [Reference Guides](#reference-guides).
+API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. **They have not yet been run against a live 264 org** (todo 573); treat a live org as ground truth, and expect request bodies to need value fixes the first time a request is run.
 
 ---
 
 ## Collections
 
-**`Agentforce Revenue Management APIs (v66.0).postman_collection.json`** — The primary, comprehensive collection, covering PCM, Product Discovery, Pricing (Core Pricing + Procedure Plan Definitions), Product Configurator, Rate Management, Transaction Management (including the deprecated v63 quote/order place actions), Usage Management, Billing, and Context Service. Includes a Setup Runner plus three pre-configured runners for end-to-end workflows: Quote-to-Cash, eCommerce, and Billing. This is the single canonical collection.
+**`Agentforce Revenue Management APIs (v68.0).postman_collection.json`** — The primary, comprehensive collection, covering PCM, Product Discovery, Pricing (Core Pricing + Procedure Plan Definitions), Product Configurator, Rate Management, Transaction Management (including the deprecated v63 quote/order place actions), Usage Management, Billing, and Context Service. Includes a Setup Runner plus three pre-configured runners for end-to-end workflows: Quote-to-Cash, eCommerce, and Billing. This is the single canonical collection.
 
 ---
 
 ## Environment
 
-**`Agentforce Revenue Management v66.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 174 variables covering all API domains. Configure `url`, `clientId`, and `clientSecret` for your org, then run the Setup Runner to auto-populate all remaining variables.
+**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 290 variables covering all API domains. Configure `url`, `clientId`, and `clientSecret` for your org, then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
 
 ---
 
 ## Setup
 
-1. Import `Agentforce Revenue Management APIs (v66.0).postman_collection.json` and `Agentforce Revenue Management v66.0.postman_environment.json` into Postman
+1. Import `Agentforce Revenue Management APIs (v68.0).postman_collection.json` and `Agentforce Revenue Management v68.0.postman_environment.json` into Postman
 2. Set `clientId` and `clientSecret` for your Connected App (client_credentials flow)
 3. Set `url` (defaults to `https://login.salesforce.com`)
-4. Run the **⚙️ Setup Runner** folder using Postman's Collection Runner — this auto-discovers your org's products, catalogs, pricing procedures, and context definitions, populating all 35 environment variable entries
+4. Run the **⚙️ Setup Runner** folder using Postman's Collection Runner — this auto-discovers your org's products, catalogs, pricing procedures, and context definitions, populating the variables listed under [Auto-populated by Setup Runner](#auto-populated-by-setup-runner)
 5. Start making API calls
 
 ---
@@ -47,7 +47,7 @@ Per-domain endpoint references are in [`docs/api/`](../docs/api/). Each guide co
 
 Located in `utilities/`:
 
-- `validate_collection.py` — Validates all collections for structural integrity, API version compliance, request body validity, and completeness against the v260 (v66.0) API inventory. Validates every collection in `postman/` by default. Run with `python3 utilities/validate_collection.py`.
+- `validate_collection.py` — Validates all collections for structural integrity, API version compliance, request body validity, and request structure. Validates every collection in `postman/` by default. Run with `python3 utilities/validate_collection.py`.
 
 The checked-in collection JSON is the only source of truth. It is a Postman export (OAuth 2.0 collection auth, request scripts, bodies), edited in Postman or by hand and re-exported. There is no generator; a former Python builder was retired because it produced different output (bearer auth, different scripts, headers, bodies and descriptions) and had never been used after its initial import. Run `validate_collection.py` after every change.
 
@@ -90,29 +90,29 @@ On first run, provide `clientId`, `clientSecret`, and `url`. Subsequent requests
 | `clientId` | Connected App consumer key | *(from your org)* |
 | `clientSecret` | Connected App consumer secret | *(from your org)* |
 | `_endpoint` | Salesforce org instance URL | `https://your-org.my.salesforce.com` |
-| `version` | API version | `66.0` |
+| `version` | API version | `68.0` |
 
 ### Auto-populated by Setup Runner
 
-The Setup Runner queries your org and populates all of the following:
+The Setup Runner queries your org and sets these variables:
 
 | Category | Variables |
 |----------|-----------|
-| Account & Contact | `defaultAccountId`, `defaultAccountName`, `contactId` |
-| Catalog | `defaultCatalogId`, `defaultCatalogName` |
-| Category | `defaultCategoryId`, `defaultCategoryName` |
-| Products (by type) | `defaultOneTimeProductId`, `defaultEvergreenMonthlyProductId`, `defaultEvergreenAnnualProductId`, `defaultTermMonthlyProductId`, `defaultTermDefinedAnnualProductId` |
-| Product Selling Models | `defaultOneTimePSMId`, `defaultEvergreenMonthlyPSMId`, `defaultEvergreenAnnualPSMId`, `defaultTermMonthlyPSMId`, `defaultTermDefinedAnnualPSMId` |
-| Pricebook | `standardPricebookId` |
-| Pricebook Entries (by type) | `defaultOneTimePBEId`, `defaultEvergreenMonthlyPBEId`, `defaultEvergreenAnnualPBEId`, `defaultTermMonthlyPBEId`, `defaultTermDefinedAnnualPBEId` |
-| Context (Default) | `contextDefinitionId`, `contextMappingId`, `defaultPricingProcedureId` |
-| Context (Custom) | `customContextDefinitionId`, `customContextMappingId` |
-| Context (Cart) | `cartContextDefinitionId`, `cartContextMappingId` |
-| Context (Product Discovery) | `pdContextDefinitionId`, `pdContextMappingId` |
-| Qualification | `qualificationProcedureId` |
-| Transactions | `quoteId`, `orderId`, `assetId` |
-| Billing | `invoiceId`, `paymentId`, `creditMemoId`, `billingScheduleId` |
-| Usage | `bindingObjectId` |
+| Org | `_endpoint`, `version`, `apiVersion` |
+| Account | `defaultAccountId` |
+| Catalog and category | `defaultCatalogId`, `defaultCategoryId` |
+| Pricebook | `standardPricebookId`, `pbeId` |
+| Selling models | `defaultOneTimePSM`, `defaultEvergreenMonthlyPSM`, `defaultEvergreenAnnualPSM`, `defaultTermDefinedMonthlyPSM`, `defaultTermDefinedAnnualPSM` |
+| Products (by selling model) | `defaultOneTimeProductId`, `defaultEvergreenMonthlyProductId`, `defaultEvergreenAnnualProductId`, `defaultTermDefinedMonthlyProductId`, `defaultTermDefinedAnnualProductId` |
+| Pricebook entries (by selling model) | `defaultOneTimePBE`, `defaultEvergreenMonthlyPBE`, `defaultEvergreenAnnualPBE`, `defaultTermDefinedMonthlyPBE`, `defaultTermDefinedAnnualPBE` |
+| Context and procedure (default) | `defaultContextDefintionId` (the variable name keeps this spelling), `contextDefinitionId`, `defaultContextMappingId`, `defaultContextMappingName`, `defaultPricingProcedureId`, `defaultPricingProcedureName` |
+| Context and procedure (custom) | `customContextDefinitionId`, `customContextMappingId`, `customContextMappingName`, `customPricingProcedureId`, `customPricingProcedureName` |
+| Context and procedure (cart) | `cartContextDefinitionId`, `cartContextMappingId`, `cartPricingProcedureId`, `cartPricingProcedureName` |
+| Context and procedure (Product Discovery) | `pdContextDefinitionId`, `pdContextMappingId`, `pdContextMappingName`, `pdPricingProcedureId`, `pdPricingProcedureName` |
+| Qualification | `qualificationProcedureId`, `qualificationProcedureName` |
+| Existing records | `quoteId`, `orderId`, `assetId` |
+
+The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the timestamp that scopes the Billing Runner's lookups to the current run (`billingRunStart`). A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
 
 ---
 
@@ -128,54 +128,55 @@ Services used in this collection:
 
 | Service Path | Domain |
 |-------------|--------|
-| `/connect/pcm/` | Product Catalog Management |
-| `/connect/cpq/` | Product Discovery and Configurator |
-| `/connect/core-pricing/` | Pricing Engine |
-| `/connect/procedure-plan-definitions/` | Pricing Procedure Plans |
+| `/connect/pcm/`, `/revenue/product-catalog-management/` | Product Catalog Management |
+| `/connect/cpq/`, `/revenue/product-discovery/`, `/revenue/product-configurator/` | Product Discovery and Configurator |
+| `/connect/core-pricing/` | Pricing engine |
+| `/connect/procedure-plan-definitions/` | Procedure plans |
 | `/connect/core-rating/` | Rate Management |
-| `/connect/revenue-management/` | Asset Lifecycle |
+| `/connect/rev/sales-transaction/`, `/connect/revenue/transaction-management/`, `/revenue/transaction-management/` | Transaction Management (place, read, ramp deals) |
+| `/connect/revenue-management/` | Asset lifecycle |
+| `/connect/advanced-approvals/` | Approvals preview |
+| `/global-promotions-management/` | Promotions |
+| `/commerce/quotes/`, `/commerce/sales-orders/` | Deprecated v63 quote/order place actions; quote and order usage details |
+| `/industries/cpq/` | Instant pricing |
+| `/asset-management/`, `/revenue/usage-management/` | Usage Management |
+| `/commerce/invoicing/`, `/commerce/billing/`, `/revenue/billing/`, `/commerce/taxes/`, `/connect/sequences/`, `/connect/collections/` | Billing |
+| `/commerce/payments/` | Commerce Payments |
 | `/connect/context-definitions/` | Context Service |
-| `/commerce/sales-transactions/` | Transaction Management (v63+) |
-| `/commerce/quotes/`, `/commerce/sales-orders/` | Transaction Management (deprecated v63 quote/order place) |
-| `/industries/cpq/` | Instant Pricing |
-| `/asset-management/` | Usage Management (assets) |
-| `/revenue/usage-management/` | Usage Management (consumption, v66) |
-| `/commerce/billing/` | Billing |
-| `/query` | SOQL (Setup Runner discovery queries) |
+| `/query`, `/sobjects/`, `/actions/` | Standard REST (Setup Runner lookups and runner steps) |
 
 ---
 
 ## Common Workflows
 
-### Discover → Price → Order (Simple)
-1. Run Setup Runner
-2. Product Discovery > List Products
-3. Pricing > Instant Pricing
-4. Transaction Management > Place Sales Transaction
-5. Asset Lifecycle > Asset Amendment / Renewal (as needed)
+Request names below are as they appear in the collection.
+
+### Discover → Price → Quote
+1. Run the Setup Runner
+2. Product Discovery → Discovery: List Products
+3. Transaction Management → Transaction: Instant Pricing
+4. Transaction Management → Transaction: Place Sales Transaction (creates a quote)
+5. Or run the ▶️ Quote-to-Cash Runner, which chains price → quote → order → activation → assets
 
 ### Full Quote-to-Cash
-1. Run Setup Runner
-2. Product Discovery → Guided Selection → Qualification
-3. Product Configurator → Configure → Add/Update Nodes
-4. Pricing → Price Context → Review Waterfall
-5. Transaction Management → Place Sales Transaction → Preview Approval
-6. [Approval workflow if triggered]
-7. Transaction Management → Place Sales Transaction (order)
-8. Billing → Create Invoice → Create Payment
+1. Run the Setup Runner
+2. Product Discovery → Discovery: Guided Selection, Discovery: Qualification
+3. Product Configurator → Config: Configure, Config: Add Nodes / Config: Update Nodes
+4. Salesforce Pricing → Pricing: Price Context, Pricing: Waterfall (GET)
+5. Transaction Management → Transaction: Preview Approval, then Transaction: Place Sales Transaction
+6. Or run the ▶️ Quote-to-Cash Runner end to end
 
 ### Asset Lifecycle
-1. Transaction Management → Asset Amendment / Cancellation / Renewal
-2. Usage Management → Asset Usage Details (to verify consumption)
-3. Rate Management → Rating Waterfall (to audit pricing)
-4. Billing → Create Invoice (from amended asset)
+1. Transaction Management → Transaction: Asset Amendment / Asset Cancellation / Asset Renewal
+2. Usage Management → Usage: Asset Usage Details
+3. Rate Management → Rate: Get Rating Waterfall
 
 ### Billing End-to-End
-1. Place Sales Transaction (creates order and contract)
-2. Billing → Create Invoice (from order)
-3. Billing → Create Payment (pays invoice)
-4. Billing → Apply Payment (allocates to invoice)
-5. Billing → Finalize Invoice (closes)
+The ▶️ Billing Runner chains these, reading each asynchronous result back with a SOQL lookup step: Step 1b takes the order's schedule created since Step 1 started, Step 2b the Draft invoice that carries that schedule, and Step 3b waits for the invoice to post. Those lookups retry an empty result; any lookup that finds nothing stops the run. Run it after the Quote-to-Cash Runner, since `orderId` must be an activated order on `defaultAccountId`, and give the account a processed payment with at least 10 left first; Step 3c finds it. Activating an order can already start billing schedule creation, so Step 1 may duplicate those schedules; check the order's schedules first and confirm on a live org:
+1. Billing → Billing: Create Standalone Billing Schedules (from an activated order)
+2. Billing → Billing: Generate Invoice
+3. Billing → Billing: Post Draft Invoice
+4. Billing → Billing: Apply Payment (to an invoice line)
 
 ---
 
@@ -190,11 +191,11 @@ Services used in this collection:
 **Missing Variables (blank `{{variable}}` in request)**
 - Run the Setup Runner first — all product, catalog, and context variables are populated by it
 - Check the Postman console for test script errors during the Setup Runner run
-- Ensure the correct environment (`Agentforce Revenue Management v66.0`) is selected in the dropdown
+- Ensure the correct environment (`Agentforce Revenue Management v68.0`) is selected in the dropdown
 
 **404 Not Found**
 - Verify `_endpoint` is set to your org's instance URL (not the login URL)
-- Confirm `version` is set to `66.0` (or the version your org supports)
+- Confirm `version` is set to `68.0` (or the version your org supports)
 - Check that the endpoint name matches a supported API path for your org edition
 
 **400 Bad Request**
@@ -207,4 +208,4 @@ Services used in this collection:
 
 ---
 
-*Collections: Spring '26 (Release 260, API v66.0), last updated 2026-03-26. Reference guides: Release 264 (Winter '27, API v68.0).*
+*Collections: Winter '27 (Release 264, API v68.0), routes and fields from the 264 developer guide, not yet run live. Reference guides: Release 264 (Winter '27, API v68.0).*

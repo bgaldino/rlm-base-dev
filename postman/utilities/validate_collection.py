@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Comprehensive Postman Collection Validator for Revenue Cloud APIs (v260/Spring '26)
+Postman Collection Validator for Revenue Cloud APIs
 
 Validates every collection in the postman directory against:
   1. Structural integrity (metadata, folders, endpoints, auth, JSON bodies)
-  2. v66.0 API versioning standards ({{version}} variable usage)
-  3. Completeness against the v260 API inventory (95 endpoints across 8 categories)
+  2. API versioning ({{version}} variable usage, no hardcoded vNN.0)
+  3. Completeness against an endpoint inventory that is still the v260 floor
+     (95 endpoints across 8 categories); a 264 refresh is a todo 573 follow-up
   4. Consistency rules (naming, duplicates, variable references)
 
 Exit codes:
@@ -191,10 +192,10 @@ class APIInventory:
 
 
 class PostmanCollectionValidator:
-    """Validates a single Postman collection against v260 standards."""
+    """Validates a single Postman collection (structure, versioning, v260 endpoint floor)."""
 
     # Hardcoded version patterns that should be replaced with {{version}}
-    HARDCODED_VERSIONS = ["v60.0", "v61.0", "v62.0", "v63.0", "v64.0", "v65.0", "v66.0"]
+    HARDCODED_VERSIONS = ["v60.0", "v61.0", "v62.0", "v63.0", "v64.0", "v65.0", "v66.0", "v67.0", "v68.0"]
 
     def __init__(self, collection_path: Path, verbose: bool = False):
         self.path = collection_path
@@ -533,7 +534,7 @@ class ValidationReport:
         """Print report header."""
         print()
         print(cls._colorize("=" * 100, "BLUE"))
-        print(cls._colorize("🔍 Postman Collection Validator — Revenue Cloud APIs (v260/Spring '26)", "CYAN"))
+        print(cls._colorize("🔍 Postman Collection Validator — Revenue Cloud APIs", "CYAN"))
         print(cls._colorize("=" * 100, "BLUE"))
         print()
 
@@ -682,14 +683,14 @@ def auto_fix_hardcoded_versions(collection_path: Path) -> int:
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
-        description="Validate Postman collections against v260 Revenue Cloud API standards",
+        description="Validate Postman collections: structure, {{version}} use, and the v260 endpoint floor",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
   validate_collection.py              # Validate all collections in the postman/ directory
   validate_collection.py --verbose    # Validate with detailed endpoint output
   validate_collection.py --fix        # Auto-fix hardcoded API versions
-  validate_collection.py --collection "Agentforce Revenue Management APIs (v66.0).postman_collection.json"   # run from postman/
+  validate_collection.py --collection "Agentforce Revenue Management APIs (v68.0).postman_collection.json"   # run from postman/
         """,
     )
 
