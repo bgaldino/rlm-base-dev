@@ -168,6 +168,16 @@ code, out, _ = run(fake, passes=3)
 check("a chain still running after the last poll exits 1 without re-running orchestration",
       code == 1 and fake.apex_runs == 1, f"apex_runs={fake.apex_runs} code={code}\n{out}")
 
+print("journals that arrive while polling are not reported processed")
+# pending() is read twice on the draining pass (0 before, 0 after), then once more when the
+# jobs settle -- by then 2 journals have arrived.
+fake = FakeOrg(journals=[0, 0, 2], jobs=[RUNNING, WITH_LIABLE_DONE])
+code, out, _ = run(fake, passes=8)
+check("settled jobs with newly pending journals exit 1, not 0", code == 1, out)
+check("without claiming every journal was processed", "all journals processed" not in out, out)
+check("and without re-running orchestration", fake.apex_runs == 1,
+      f"apex_runs={fake.apex_runs}\n{out}")
+
 print("still-running and unknown statuses are not settled")
 fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_RUNNING])
 code, out, _ = run(fake, passes=1)

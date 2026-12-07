@@ -597,6 +597,15 @@ def cmd_orchestrate(args):
                 aggregated = True
             settled, jobs = rating_settled()
             if settled:
+                # Re-count journals before claiming they are all processed. Later passes
+                # no longer read pending() (they only poll the jobs), so usage recorded
+                # while the chain ran would otherwise sit Pending behind an exit 0.
+                # Exit 1 rather than re-run orchestration here: that restarts the chain.
+                late = pending()
+                if late:
+                    print(f"  rating jobs settled, but {late} journal(s) arrived while they "
+                          "ran — run orchestrate again\n  to aggregate and rate them.")
+                    return 1
                 print("  all journals processed and rating jobs settled "
                       f"(no job running or started for {args.quiet_window}s)")
                 return 0
