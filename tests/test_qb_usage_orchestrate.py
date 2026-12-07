@@ -141,6 +141,33 @@ fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_DONE])
 code, out, _ = run(fake, passes=1, quiet_window=150)
 check("--quiet-window sets the wait", 150 in fake.sleeps and code == 0, str(fake.sleeps))
 
+print("orchestration is not re-run once journals reach 0")
+# Live run, 2026-12-07: re-running startOrchestration every pass restarted the DPE chain
+# (Create Empty Summaries every ~95s), so it never went quiet and orchestrate exited 1.
+# Once a pass leaves no journal pending, later passes must only poll the jobs.
+RUNNING = DONE + ["InProgress"]
+fake = FakeOrg(journals=[3, 0], jobs=[RUNNING] * 6 + [WITH_LIABLE_DONE])
+code, out, _ = run(fake, passes=8)
+check("a chain that runs for several passes settles with exit 0", code == 0, out)
+check("orchestration ran exactly once -- the pass that drained the journals",
+      fake.apex_runs == 1, f"apex_runs={fake.apex_runs}\n{out}")
+check("and the later passes say they only poll", "polling rating jobs only" in out, out)
+
+fake = FakeOrg(journals=[0], jobs=[RUNNING] * 4 + [WITH_LIABLE_DONE])
+code, out, _ = run(fake, passes=8)
+check("nothing pending from the start: one kick, then poll", fake.apex_runs == 1 and code == 0,
+      f"apex_runs={fake.apex_runs} code={code}\n{out}")
+
+fake = FakeOrg(journals=[5, 3, 3, 0], jobs=[RUNNING] * 4 + [WITH_LIABLE_DONE])
+code, out, _ = run(fake, passes=8)
+check("while journals are still pending each pass re-runs orchestration, then it stops",
+      fake.apex_runs == 2 and code == 0, f"apex_runs={fake.apex_runs} code={code}\n{out}")
+
+fake = FakeOrg(journals=[3, 0], jobs=[RUNNING])
+code, out, _ = run(fake, passes=3)
+check("a chain still running after the last poll exits 1 without re-running orchestration",
+      code == 1 and fake.apex_runs == 1, f"apex_runs={fake.apex_runs} code={code}\n{out}")
+
 print("still-running and unknown statuses are not settled")
 fake = FakeOrg(journals=[3, 0], jobs=[WITH_LIABLE_RUNNING])
 code, out, _ = run(fake, passes=1)

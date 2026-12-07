@@ -34,7 +34,8 @@ Exit codes (orchestrate):
        Engine job running at two looks --quiet-window seconds apart, and none created
        between them -- safe to validate
     1  journals still pending, or aggregation finished while Data Processing Engine
-       rating jobs are still running. Zero pending journals is NOT "rated"; validating
+       rating jobs are still running. Once no journal is pending, later passes only
+       poll those jobs: re-running orchestration would restart the rating chain. Zero pending journals is NOT "rated"; validating
        on that signal reads a healthy run as a failure.
     2  orchestration stalled with journals still pending -- usually stranded
        behind a period that closed before the usage was recorded
@@ -562,37 +563,52 @@ def cmd_orchestrate(args):
               f"(up to {args.passes} passes, {args.interval}s apart)")
         # One pass is never enough: pass 1 seeds the empty summaries and only a later
         # pass aggregates the journals into them and rates the result.
+        #
+        # But once a pass has left no journal pending, STOP re-running orchestration
+        # and only poll the rating jobs. Each startOrchestration call starts the DPE
+        # chain over (Create Empty Summaries onward), so re-running it every interval
+        # kept the chain permanently busy: on 2026-12-07 every pass read "rating jobs
+        # still running", Create_Liable_Summary_v4 ran twice, and the command exited 1
+        # after 8 passes although the first chain had already rated the period.
+        aggregated = False
         for p in range(1, args.passes + 1):
-            before = pending()
-            sf_apex(org, tmp)
-            time.sleep(args.interval)
-            after = pending()
-            print(f"  pass {p}: pending journals {before} -> {after}")
-            if after == 0:
-                settled, jobs = rating_settled()
-                if settled:
-                    print("  all journals processed and rating jobs settled "
-                          f"(no job running or started for {args.quiet_window}s)")
-                    return 0
-                if jobs:
-                    print(f"  journals aggregated; {jobs} rating job(s) still running")
-                if p == args.passes:
-                    # Exit 1, NOT 0. Aggregation finished but rating did not, so the
-                    # org is not ready to validate. Reporting success here is what
-                    # makes a healthy run look like a failed one downstream.
-                    print("  rating still in flight after the last pass — wait for the "
-                          "Data Processing Engine jobs\n  to finish before validating.")
-                    return 1
-                continue
-            if after == before and p >= 3:
-                # Exit 2, NOT 0. Journals still Pending means the run did not do
-                # what this command promises; reporting success would let
-                # automation treat a stranded orchestration as a good build.
-                print(f"  no progress for a full pass and {after} journal(s) still pending "
-                      "— either rating is\n  complete for every open period, or these "
-                      "journals are stranded behind a period that\n  already closed "
-                      "(unrecoverable: record usage BEFORE orchestrating that period).")
-                return 2
+            if aggregated:
+                time.sleep(args.interval)
+                print(f"  pass {p}: polling rating jobs only (re-running orchestration "
+                      "would restart the chain)")
+            else:
+                before = pending()
+                sf_apex(org, tmp)
+                time.sleep(args.interval)
+                after = pending()
+                print(f"  pass {p}: pending journals {before} -> {after}")
+                if after != 0:
+                    if after == before and p >= 3:
+                        # Exit 2, NOT 0. Journals still Pending means the run did not do
+                        # what this command promises; reporting success would let
+                        # automation treat a stranded orchestration as a good build.
+                        print(f"  no progress for a full pass and {after} journal(s) still "
+                              "pending — either rating is\n  complete for every open "
+                              "period, or these journals are stranded behind a period "
+                              "that\n  already closed (unrecoverable: record usage BEFORE "
+                              "orchestrating that period).")
+                        return 2
+                    continue
+                aggregated = True
+            settled, jobs = rating_settled()
+            if settled:
+                print("  all journals processed and rating jobs settled "
+                      f"(no job running or started for {args.quiet_window}s)")
+                return 0
+            if jobs:
+                print(f"  journals aggregated; {jobs} rating job(s) still running")
+            if p == args.passes:
+                # Exit 1, NOT 0. Aggregation finished but rating did not, so the
+                # org is not ready to validate. Reporting success here is what
+                # makes a healthy run look like a failed one downstream.
+                print("  rating still in flight after the last pass — wait for the "
+                      "Data Processing Engine jobs\n  to finish before validating.")
+                return 1
         print(f"  still {pending()} pending after {args.passes} passes")
         return 1
     finally:

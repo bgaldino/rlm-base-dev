@@ -153,7 +153,9 @@ python scripts/qb_usage.py orchestrate --org <alias>
 ```
 
 Rating is asynchronous and multi-stage, so this loops until the journals stop moving.
-A single pass is not enough.
+A single pass is not enough. Once a pass leaves no journal pending, the later passes only poll the
+rating jobs: each orchestration run starts the Data Processing Engine chain over, so
+re-running it every interval would keep the chain busy and never let it settle.
 
 > ⚠ **Read the exit code — "all journals processed" is not "rating finished."** Zero
 > pending journals means *aggregated*, not *rated*: rating continues afterwards in Data

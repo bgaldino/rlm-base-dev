@@ -165,7 +165,9 @@ The command polls the rating jobs itself, so exit `0` already covers them; treat
 `scripts/qb_usage.py`. The chain runs its steps a few seconds apart, ending with
 `Create_Liable_Summary_v4`, so between two steps nothing is running yet rating is not done.
 Exit `0` therefore needs two looks `--quiet-window` seconds apart (default 60) with no job
-running and none created between them. A step that starts later than that window after the
+running and none created between them. Once no journal is pending, later passes stop re-running
+orchestration and only poll: each run restarts the chain, so re-running it every pass kept
+the chain busy and the command exited `1` on a healthy org. A step that starts later than that window after the
 previous one is the case the exit code cannot cover, so confirm before verifying:
 
 ```bash
