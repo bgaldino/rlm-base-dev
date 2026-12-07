@@ -248,9 +248,15 @@ The CommitmentSpend product (`QB-MTY-CMT`) carries Usage-category PURs alongside
 >
 > Guarded by `tests/test_qb_multicurrency_data.py::check_addon_usage_resources_exist_on_anchor`, whose allowlist is now empty: any commitment or pack resource that no anchor consumes fails the suite.
 >
-> ⚠️ Still unverifiable end to end — CommitmentSpend entitlements never leave PENDING (see below), so this repoint is correct by construction but has not been proven live.
+> ⚠️ Unverifiable end to end. Consumption Management doesn't process CommitmentSpend products (see below), so this repoint is correct by construction and can never be proven live.
 
 ### CommitmentQuantity / CommitmentSpend entitlements never leave PENDING
+
+**Platform scope, not a defect.** Salesforce Help's Usage Management Limits says
+"Consumption Management doesn't support processing of data from monetary and quantity
+commitment products" ([264 snapshot](../../../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
+The two products still load, sell and assetize for Usage Selling, but they never rate.
+Re-measured on 264, 2026-12-07.
 
 Live-verified 2026-07-24 on `pr308`. A `UsageModelType=Commit` (token) commitment
 assetizes cleanly — 3 `TransactionUsageEntitlement` rows all `PROCESSED`, its own
@@ -273,8 +279,10 @@ the **Call Entitlement Refresh Service** flow that the help requires for
 backdated assets). The order items are field-identical across all three; the only
 difference is `Product2.UsageModelType`.
 
-Until this is resolved, only the three token `Commit` products are demonstrable
-end to end.
+Only the token `Commit` products are demonstrable end to end. A token `Commit`
+can't carry a quantity commitment instead: the platform requires a `Commit` product
+to have a Token PUR, a `TokenResourceId` on each Usage PUR, and its Commit grant on
+the Token PUR.
 
 ### Anchor Products Require Token PUR
 
