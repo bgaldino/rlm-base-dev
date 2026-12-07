@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**280 tasks** across **9 groups**.
+**281 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*190 task(s)*
+*191 task(s)*
 
 ### `activate_agents`
 
@@ -2909,6 +2909,14 @@
 - `key_field`: `DeveloperName`
 - `api_version`: `None`
 - `dry_run`: `False`
+
+---
+
+### `patch_liable_summary_dpe`
+
+**Description:** Patch the org's Create_Liable_Summary_v4 DPE so an asset with no commitment bills its rated usage overage. The platform's IF(ISNULL({CmtNetUnitRate}), ...) expression bills that overage as 0; the task swaps in IF({CmtNetUnitRate} != null, ...). It retrieves the org's copy, deactivates it, deploys the patch as Active and reads it back. Active is always the end state, so a rerun repairs a definition an earlier failed run left Inactive. Changes nothing when the definition is missing, already patched and Active, or no longer carries the stock expression (it warns in that last case). -o dry_run true reports without deploying.
+
+**Class:** `tasks.rlm_patch_liable_summary_dpe.PatchLiableSummaryDpe`
 
 ---
 

@@ -2831,6 +2831,18 @@ tasks:
       (platform regression in SOAP Execute Anonymous for RateCardEntry).
     class_path: tasks.rlm_activate_rates.ActivateRateCardEntries
 
+  patch_liable_summary_dpe:
+    group: Revenue Lifecycle Management
+    description: >
+      Patch the org's Create_Liable_Summary_v4 DPE so an asset with no commitment bills its rated
+      usage overage. The platform's IF(ISNULL({CmtNetUnitRate}), ...) expression bills that overage
+      as 0; the task swaps in IF({CmtNetUnitRate} != null, ...). It retrieves the org's copy,
+      deactivates it, deploys the patch as Active and reads it back. Active is always the end
+      state, so a rerun repairs a definition an earlier failed run left Inactive. Changes nothing
+      when the definition is missing, already patched and Active, or no longer carries the stock
+      expression (it warns in that last case). -o dry_run true reports without deploying.
+    class_path: tasks.rlm_patch_liable_summary_dpe.PatchLiableSummaryDpe
+
 
 #--------------------#
 # DATA MAINTENANCE    #
@@ -4733,6 +4745,11 @@ flows:
       8:
         task: activate_rates
         when: project_config.project__custom__rating and project_config.project__custom__rates
+      9:
+        # The platform's liable-summary DPE bills an uncommitted asset's overage as 0 (todo 047).
+        # Patches the org's own copy; idempotent, so it also runs on a refresh.
+        task: patch_liable_summary_dpe
+        when: project_config.project__custom__rating
 
   extract_rating:
     group: Revenue Lifecycle Management

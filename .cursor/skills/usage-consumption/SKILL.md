@@ -75,6 +75,12 @@ End-user runbook: `docs/guides/usage-consumption-runbook.md`.
   one org]; see decision-tables rule 1), but on an older org
   nothing re-syncs the table and consumption rates at the undiscounted anchor rate with no
   error. Check `LastSyncDate` is after the `AssetRateAdjustment` rows
+- **DO NOT** read a zero `UsageBillingPeriodItem.OverageAmount` on an asset with no
+  commitment as "nothing to bill" when its rated summary is non-zero. The platform's
+  `Create_Liable_Summary_v4` DPE bills that overage as 0 (an `ISNULL` branch on the missing
+  commitment rate). `prepare_rating` step 9 (`patch_liable_summary_dpe`) patches it. An org
+  built earlier needs that task run by hand, then the row reset to `LiableSummaryComplete`
+  and orchestrated again [Measured: 2026-12-07, 264, scratch, one org; todo 047]
 - **DO NOT** read a non-zero `UsageRatableSummary.OverageQuantity` as commitment
   exhaustion — on ordinary rows it mirrors `TierQuantity` and means "beyond the
   included allowance"

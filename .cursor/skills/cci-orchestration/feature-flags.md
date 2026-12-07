@@ -52,7 +52,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `quantumbit` | `True` | 31 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
-| `rating` | `True` | 13 flow step(s) |
+| `rating` | `True` | 14 flow step(s) |
 | `refresh` | `False` | 16 flow step(s) |
 | `sample_data` | `True` | 5 flow step(s) |
 | `tax` | `True` | 15 flow step(s) |
@@ -488,6 +488,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rating` step 6 → `insert_q3_rates_data`
 - `prepare_rating` step 7 → `activate_rating_records`
 - `prepare_rating` step 8 → `activate_rates`
+- `prepare_rating` step 9 → `patch_liable_summary_dpe`
 - `refresh_all_decision_tables` step 3 → `refresh_dt_asset`
 - `refresh_all_decision_tables` step 4 → `refresh_dt_rating`
 - `refresh_all_decision_tables` step 5 → `refresh_dt_rating_discovery`

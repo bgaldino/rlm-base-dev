@@ -667,6 +667,7 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 6. **task** `insert_q3_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb`
 7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
 8. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
+9. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
 
 ---
 
