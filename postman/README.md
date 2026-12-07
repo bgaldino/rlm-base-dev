@@ -1,6 +1,6 @@
 # Revenue Cloud Postman Collections
 
-API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. **They have not yet been run against a live 264 org** (todo 573); treat a live org as ground truth, and expect request bodies to need value fixes the first time a request is run.
+API collections for Salesforce Revenue Cloud. The downloadable Postman collection JSON and environment file below follow the Release 264 (Winter '27, API v68.0) developer guide: routes, path variables and request-body fields come from the same 264 snapshot as the per-domain reference guides under [`docs/`](../docs/api/) (see [Reference Guides](#reference-guides)). Exceptions: the six Commerce Payments requests take their routes from the 264 Billing overview, which documents their fields in the Salesforce Commerce Payments API reference instead; the runner steps use standard REST (an invocable action, an sObject update, a SOQL query) where the guide has no business API; and request bodies keep the article's example values, with record IDs replaced by `{{variables}}`, and where an example and its property table disagree, the request's description says which one the body follows. The Setup Runner and the three runners have been run against a live 264 org built by this repository (todo 573), and their bodies carry the fixes that run needed. The per-domain requests have not been run live, except Billing: Create Standalone Billing Schedules; treat a live org as ground truth, and expect their request bodies to need value fixes the first time one is run.
 
 ---
 
@@ -12,7 +12,7 @@ API collections for Salesforce Revenue Cloud. The downloadable Postman collectio
 
 ## Environment
 
-**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 290 variables covering all API domains. Configure `url`, `clientId`, and `clientSecret` for your org, then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
+**`Agentforce Revenue Management v68.0.postman_environment.json`** — Canonical environment file for the Agentforce collection with 292 variables covering all API domains. Configure `url`, `clientId`, and `clientSecret` for your org, check the Setup Runner's name variables (see [Names the Setup Runner looks up](#names-the-setup-runner-looks-up)), then run the Setup Runner to populate the variables it looks up. The record-ID variables added for the 264 requests start empty: set them from your org before running those requests.
 
 ---
 
@@ -92,6 +92,23 @@ On first run, provide `clientId`, `clientSecret`, and `url`. Subsequent requests
 | `_endpoint` | Salesforce org instance URL | `https://your-org.my.salesforce.com` |
 | `version` | API version | `68.0` |
 
+### Names the Setup Runner looks up
+
+The Setup Runner finds records by name, so these variables must name records in your org. The environment ships with the names in an org built by this repository with its QuantumBit data; change them for any other org.
+
+| Variable | Shipped value |
+|----------|---------------|
+| `defaultAccountName` | Global Media |
+| `defaultCatalogName`, `defaultCategoryName` | QuantumBit Software, Subscription |
+| `defaultOneTimeProductName` | 16GB RDIMM |
+| `defaultEvergreenMonthlyProductName`, `defaultEvergreenAnnualProductName` | QuantumBit Subscription |
+| `defaultTermDefinedMonthlyProductName`, `defaultTermDefinedAnnualProductName` | Cloud License (Monthly), Additional API |
+| `defaultContextDefinitionName`, `pdContextDefinitionName` | RLM_SalesTransactionContext, RLM_ProductDiscoveryContext |
+| `defaultPricingProcedureDeveloperName`, `pdPricingProcedureDeveloperName` | RLM_DefaultPricingProcedure, RLM_ProductDiscoveryPricingProcedure |
+| `qualificationProcedureDeveloperName` | RLM_ProductDiscoveryQualificationProcedure |
+
+The context mappings are each definition's default mapping, whatever the mapping name variables say. The custom and cart context and procedure names ship empty; set them only if your org has those records. The lookups the runners depend on (the account, the standard pricebook, the one-time and Evergreen Monthly products and their pricebook entries, and the default context definition, mapping and pricing procedure) fail their test and clear the variable when nothing matches; the other lookups leave the variable unchanged. Placing a quote also needs a default pricing procedure set in the org's Revenue Settings.
+
 ### Auto-populated by Setup Runner
 
 The Setup Runner queries your org and sets these variables:
@@ -110,9 +127,9 @@ The Setup Runner queries your org and sets these variables:
 | Context and procedure (cart) | `cartContextDefinitionId`, `cartContextMappingId`, `cartPricingProcedureId`, `cartPricingProcedureName` |
 | Context and procedure (Product Discovery) | `pdContextDefinitionId`, `pdContextMappingId`, `pdContextMappingName`, `pdPricingProcedureId`, `pdPricingProcedureName` |
 | Qualification | `qualificationProcedureId`, `qualificationProcedureName` |
-| Existing records | `quoteId`, `orderId`, `assetId` |
+| Existing records (newest) | `quoteId`, `orderId`, `assetId` |
 
-The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the timestamp that scopes the Billing Runner's lookups to the current run (`billingRunStart`). A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
+The runners set the IDs they create or look up as they go (`transactionId`, `quoteId`, `orderId`, `billingOrderId`, `ecomQuoteId`, `ecomOrderId`, `billingScheduleId`, `invoiceId`, `appliedToId`, `paymentId` and others), and the eCommerce Runner records the discovered product's selling model (`ecomSellingModelType`, `ecomPricingTermUnit`) and the Quote-to-Cash Runner its quote start date (`quoteStartDate`). A lookup step fails and stops the run rather than continue on a stale ID, after retrying an empty result when the record is written asynchronously; the steps that create a quote or an order, or activate one, also stop the run when they fail or return no ID. Every other record-ID variable starts empty; set it from your org before running the request that uses it.
 
 ---
 
@@ -172,11 +189,14 @@ Request names below are as they appear in the collection.
 3. Rate Management → Rate: Get Rating Waterfall
 
 ### Billing End-to-End
-The ▶️ Billing Runner chains these, reading each asynchronous result back with a SOQL lookup step: Step 1b takes the order's schedule created since Step 1 started, Step 2b the Draft invoice that carries that schedule, and Step 3b waits for the invoice to post. Those lookups retry an empty result; any lookup that finds nothing stops the run. Run it after the Quote-to-Cash Runner, since `orderId` must be an activated order on `defaultAccountId`, and give the account a processed payment with at least 10 left first; Step 3c finds it. Activating an order can already start billing schedule creation, so Step 1 may duplicate those schedules; check the order's schedules first and confirm on a live org:
-1. Billing → Billing: Create Standalone Billing Schedules (from an activated order)
-2. Billing → Billing: Generate Invoice
-3. Billing → Billing: Post Draft Invoice
-4. Billing → Billing: Apply Payment (to an invoice line)
+The ▶️ Billing Runner chains these, reading each asynchronous result back with a SOQL lookup step. Run it after the Quote-to-Cash Runner. It bills the order in `billingOrderId`, which the Quote-to-Cash Runner clears when it starts and sets when it activates its order (the Setup Runner doesn't touch it); set it by hand to bill another activated order on `defaultAccountId`. Step 1 stops the run if `billingOrderId` or `defaultAccountId` is empty:
+1. Step 1 finds a billing schedule of the order that is ready for invoicing. Activating the order creates its schedules, one per order product; the Create Standalone Billing Schedules API refuses an order that already has them, so the runner doesn't call it.
+2. Billing → Billing: Generate Invoice, as a Draft; Step 2b finds the Draft invoice that carries the schedule.
+3. Billing → Billing: Post Draft Invoice; Step 3b waits for the invoice to post and finds a line with at least 10 left.
+4. Step 3c creates a processed payment of 10 for the account, recorded as taken outside Salesforce. It is created after posting because an org with Application of Payments to Posted Invoices turned on applies an account's open processed payments during the invoice run.
+5. Billing → Billing: Apply Payment, to that invoice line.
+
+The lookups retry an empty result; any lookup that finds nothing, or a payment create that fails, stops the run.
 
 ---
 
@@ -208,4 +228,4 @@ The ▶️ Billing Runner chains these, reading each asynchronous result back wi
 
 ---
 
-*Collections: Winter '27 (Release 264, API v68.0), routes and fields from the 264 developer guide, not yet run live. Reference guides: Release 264 (Winter '27, API v68.0).*
+*Collections: Winter '27 (Release 264, API v68.0), routes and fields from the 264 developer guide; the Setup Runner and the three runners run against a live 264 org. Reference guides: Release 264 (Winter '27, API v68.0).*
