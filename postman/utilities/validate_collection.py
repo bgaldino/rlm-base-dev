@@ -5,8 +5,8 @@ Postman Collection Validator for Revenue Cloud APIs
 Validates every collection in the postman directory against:
   1. Structural integrity (metadata, folders, endpoints, auth, JSON bodies)
   2. API versioning ({{version}} variable usage, no hardcoded vNN.0)
-  3. Completeness against an endpoint inventory that is still the v260 floor
-     (95 endpoints across 8 categories); a 264 refresh is a todo 573 follow-up
+  3. Completeness: every endpoint in the API viewer (docs/api/index.html) has a
+     request, or is listed in ViewerInventory.OMISSIONS with a reason
   4. Consistency rules (naming, duplicates, variable references)
 
 Exit codes:
@@ -45,154 +45,66 @@ class ValidationIssue:
         return f"{self.level.value} | {self.collection_name} > {self.folder_name} > {self.endpoint_name}: {self.message}"
 
 
-class APIInventory:
-    """The complete v260 Revenue Cloud Business API endpoint inventory."""
+class ViewerInventory:
+    """The endpoints the API viewer (docs/api/index.html) documents, which the collection must cover."""
 
-    # All 95 endpoints across 8 API categories
-    ENDPOINTS = {
-        "PCM": [
-            "/connect/pcm/catalogs",
-            "/connect/pcm/catalogs/{id}",
-            "/connect/pcm/catalogs/{id}/categories",
-            "/connect/pcm/categories/{id}",
-            "/connect/pcm/products",
-            "/connect/pcm/products/{id}",
-            "/connect/pcm/products/bulk",
-            "/connect/pcm/products/{id}/related-records",
-            "/connect/pcm/products/classification",
-            "/connect/pcm/products/{id}/actions/deep-clone",
-            "/connect/pcm/index/configurations",
-            "/connect/pcm/index/setting",
-            "/connect/pcm/index/snapshots",
-            "/connect/pcm/index/snapshots/{id}/actions/deploy",
-            "/connect/pcm/index/snapshots/{id}/errors",
-            "/connect/pcm/unit-of-measure",
-            "/connect/pcm/unit-of-measure/actions/round",
-        ],
-        "PD (Product Details)": [
-            "/connect/cpq/catalogs",
-            "/connect/cpq/catalogs/{id}",
-            "/connect/cpq/categories",
-            "/connect/cpq/categories/{id}",
-            "/connect/cpq/products",
-            "/connect/cpq/products/{id}",
-            "/connect/cpq/products/search",
-            "/connect/cpq/products/bulk",
-            "/connect/cpq/products/guided-selection",
-            "/connect/cpq/qualification",
-        ],
-        "Pricing": [
-            "/connect/core-pricing/derived-pricing",
-            "/connect/core-pricing/price-context",
-            "/connect/core-pricing/pricing",
-            "/connect/core-pricing/pricing/api-execution-logs",
-            "/connect/core-pricing/pricing/execution",
-            "/connect/core-pricing/pricing/execution/line-items",
-            "/connect/core-pricing/sync/syncData",
-            "/connect/core-pricing/recipe",
-            "/connect/core-pricing/recipe/mapping",
-            "/connect/core-pricing/versioned-revision-details",
-            "/connect/core-pricing/waterfall/{id}/{id}",
-            "/connect/core-pricing/waterfall",
-            "/connect/core-pricing/simulation/input-variables",
-            "/connect/procedure-plan-definitions",
-            "/connect/procedure-plan-definitions/{id}",
-            "/connect/procedure-plan-definitions/actions/evaluate",
-        ],
-        "Configurator": [
-            "/connect/cpq/configurator/actions/configure",
-            "/connect/cpq/configurator/saved-configuration",
-            "/connect/cpq/configurator/saved-configuration/{id}",
-            "/connect/cpq/configurator/actions/get-instance",
-            "/connect/cpq/configurator/actions/load-instance",
-            "/connect/cpq/configurator/actions/save-instance",
-            "/connect/cpq/configurator/actions/set-instance",
-            "/connect/cpq/configurator/actions/add-nodes",
-            "/connect/cpq/configurator/actions/delete-nodes",
-            "/connect/cpq/configurator/actions/update-nodes",
-            "/connect/cpq/configurator/actions/set-product-quantity",
-        ],
-        "Rate Management": [
-            "/connect/core-rating/rate-plan",
-            "/connect/core-pricing/waterfall/{id}/{id}",
-        ],
-        "Transaction Management": [
-            "/commerce/sales-transactions/actions/place",
-            "/commerce/sales-transactions/actions/read",
-            "/commerce/sales-transactions/actions/clone",
-            "/industries/cpq/quotes/actions/get-instant-price",
-            "/commerce/sales-transactions/actions/preview-approval",
-            "/commerce/sales-transactions/actions/get-eligible-promotions",
-            "/commerce/sales-transactions/api-errors",
-            "/commerce/sales-transactions/actions/place-supplemental",
-            "/connect/revenue-management/assets/actions/amend",
-            "/connect/revenue-management/assets/actions/cancel",
-            "/connect/revenue-management/assets/actions/renew",
-            "/commerce/sales-transactions/ramp-deals",
-            "/commerce/sales-transactions/ramp-deals/actions/update",
-            "/commerce/sales-transactions/ramp-deals/actions/delete",
-            "/commerce/sales-orders/actions/place",
-            "/commerce/quotes/actions/place",
-        ],
-        "Usage Management": [
-            "/asset-management/assets/{id}/usage-details",
-            "/commerce/sales-orders/line-items/{id}/usage-details",
-            "/commerce/quotes/line-items/{id}/usage-details",
-            "/revenue/usage-management/binding-objects/{id}/actions/usage-details",
-            "/revenue/usage-management/consumption/actions/trace",
-            "/revenue/usage-management/usage-products/actions/validate",
-        ],
-        "Billing": [
-            "/commerce/billing/credit-memos/actions/apply",
-            "/commerce/billing/credit-memos/actions/generate",
-            "/commerce/billing/credit-memos/actions/void",
-            "/commerce/billing/credit-memos/actions/unapply",
-            "/commerce/billing/billing-schedules/actions/create-from-billing-transaction",
-            "/commerce/billing/billing-schedules/actions/create-standalone",
-            "/commerce/billing/billing-schedules/actions/suspend",
-            "/commerce/billing/billing-schedules/actions/resume",
-            "/commerce/billing/billing-schedules/actions/recover",
-            "/commerce/billing/invoices/actions/generate",
-            "/commerce/billing/invoices/actions/post",
-            "/commerce/billing/invoices/actions/post-batch",
-            "/commerce/billing/invoices/actions/preview",
-            "/commerce/billing/invoices/actions/write-off",
-            "/commerce/billing/invoices/actions/void",
-            "/commerce/billing/invoices/actions/ingest",
-            "/commerce/billing/invoices/actions/generate-documents",
-            "/commerce/billing/invoice-schedulers",
-            "/commerce/billing/payments/actions/apply",
-            "/commerce/billing/payments/actions/unapply",
-            "/commerce/billing/payment-credits/actions/apply-by-rules",
-            "/commerce/billing/refunds/actions/generate",
-            "/commerce/billing/tax/actions/calculate",
-            "/commerce/billing/tax/actions/estimate",
-            "/commerce/billing/account-statements/actions/generate",
-        ],
-        "Context Service": [
-            "/connect/context-definitions",
-        ],
+    VIEWER = Path(__file__).resolve().parents[2] / "docs" / "api" / "index.html"
+    # Viewer endpoints the collection leaves out on purpose: (method, normalized path) -> reason.
+    OMISSIONS = {
+        ("POST", "/connect/pcm/products/{}/related-records"):
+            "legacy v59.0 route the viewer keeps for continuity; not in the 264 developer guide",
+        # The guide lists GET and PUT on the base route but documents only the POST body. Live 264 answers
+        # a bare GET with "Specify a valid promotion ID." and a bare PUT with a 500; both reach the service
+        # at /promotions/{promotionId}, which the collection's GET and PUT requests use (todo 573).
+        ("GET", "/global-promotions-management/promotions"):
+            "live 264 takes the promotion ID as a path segment; the collection's GET uses /promotions/{promotionId}",
+        ("PUT", "/global-promotions-management/promotions"):
+            "live 264 takes the promotion ID as a path segment; the collection's PUT uses /promotions/{promotionId}",
+    }
+    # Omissions whose reason names the request that stands in for them: omission -> that request's
+    # (method, normalized path), which the collection must still have.
+    REPLACED_BY = {
+        ("GET", "/global-promotions-management/promotions"): ("GET", "/global-promotions-management/promotions/{}"),
+        ("PUT", "/global-promotions-management/promotions"): ("PUT", "/global-promotions-management/promotions/{}"),
     }
 
-    @classmethod
-    def get_all_endpoints(cls) -> Set[str]:
-        """Get all endpoint paths as a flat set."""
-        return set(ep for endpoints in cls.ENDPOINTS.values() for ep in endpoints)
+    @staticmethod
+    def normalize(url: str) -> str:
+        """Path without host, /services/data/vNN.0 prefix, query string or path-variable names."""
+        path = url.split("?")[0]
+        path = re.sub(r"\{\{[^}]*\}\}", "{}", path)
+        path = re.sub(r"\{[^}]*\}", "{}", path)
+        path = re.sub(r"^.*?/services/data/v(\{\}|\d+\.\d+)", "", path)
+        return path.rstrip("/").lower()
 
     @classmethod
-    def get_normalized_endpoints(cls) -> Set[str]:
-        """Get all endpoints with {id} normalized to a placeholder for matching."""
-        endpoints = cls.get_all_endpoints()
-        normalized = set()
-        for ep in endpoints:
-            # Normalize {id} patterns for comparison
-            normalized_ep = ep.replace("{id}", "{{id}}")
-            normalized.add(normalized_ep)
-        return normalized
+    def endpoints(cls) -> Set[Tuple[str, str]]:
+        """(method, normalized path) for every viewer endpoint; empty if the viewer is missing."""
+        if not cls.VIEWER.exists():
+            return set()
+        html = cls.VIEWER.read_text(encoding="utf-8")
+        # An entry can list several methods ('GET, PATCH, DELETE'); each is its own endpoint.
+        return {
+            (m.strip(), cls.normalize(p))
+            for methods, p in cls._entries(html)
+            for m in methods.split(",") if m.strip()
+        }
+
+    @staticmethod
+    def _entries(html: str) -> List[Tuple[str, str]]:
+        return re.findall(r"\{\s*method:\s*'([A-Z, ]+)',\s*path:\s*'([^']+)'", html)
+
+    @classmethod
+    def unparsed_entries(cls) -> int:
+        """Viewer entries with a quoted method that the entry pattern did not read (another key order or quoting)."""
+        if not cls.VIEWER.exists():
+            return 0
+        html = cls.VIEWER.read_text(encoding="utf-8")
+        return len(re.findall(r"\bmethod:\s*['\"`]", html)) - len(cls._entries(html))
 
 
 class PostmanCollectionValidator:
-    """Validates a single Postman collection (structure, versioning, v260 endpoint floor)."""
+    """Validates a single Postman collection (structure, versioning, API viewer coverage)."""
 
     # Hardcoded version patterns that should be replaced with {{version}}
     HARDCODED_VERSIONS = ["v60.0", "v61.0", "v62.0", "v63.0", "v64.0", "v65.0", "v66.0", "v67.0", "v68.0"]
@@ -201,7 +113,7 @@ class PostmanCollectionValidator:
         self.path = collection_path
         self.verbose = verbose
         self.issues: List[ValidationIssue] = []
-        self.endpoints_found: Set[str] = set()
+        self.endpoints_found: Set[Tuple[str, str]] = set()
         self.endpoint_names: Dict[str, List[str]] = defaultdict(list)
 
     def validate(self) -> Tuple[bool, Dict]:
@@ -376,7 +288,7 @@ class PostmanCollectionValidator:
             return
 
         # Track endpoint for completeness
-        self.endpoints_found.add(raw_url)
+        self.endpoints_found.add((str(method).upper(), raw_url))
 
         # Check for hardcoded versions
         for version in self.HARDCODED_VERSIONS:
@@ -480,21 +392,45 @@ class PostmanCollectionValidator:
                 )
 
     def _validate_completeness(self):
-        """Check which API inventory endpoints are covered."""
-        api_inventory = APIInventory.get_all_endpoints()
+        """Every viewer endpoint is in the collection, or listed in ViewerInventory.OMISSIONS with a reason."""
+        viewer = ViewerInventory.endpoints()
+        if not viewer:
+            # The viewer is tracked, so a missing file or a format the parser no longer reads is an error,
+            # not a reason to skip the check.
+            self.issues.append(ValidationIssue(IssueLevel.ERROR, self.path.stem, "", "",
+                                               f"No endpoints read from the API viewer at {ViewerInventory.VIEWER}; "
+                                               "coverage not checked (file missing, or its endpoint format changed)"))
+            return
+        unparsed = ViewerInventory.unparsed_entries()
+        if unparsed:
+            self.issues.append(ValidationIssue(IssueLevel.ERROR, self.path.stem, "", "",
+                                               f"{unparsed} API viewer entries were not read (write them as "
+                                               "{ method:'GET', path:'/...' }); their coverage is not checked"))
+        found = {(m, ViewerInventory.normalize(u)) for m, u in self.endpoints_found}
 
-        # Normalize found endpoints for comparison
-        found_normalized = set()
-        for ep in self.endpoints_found:
-            # Extract the path part from full URL
-            if "/services/data/" in ep:
-                # Salesforce core APIs - skip from inventory check
-                continue
-            # Normalize {id} for comparison
-            normalized = ep.replace("{id}", "{{id}}")
-            found_normalized.add(normalized)
+        def covered(method: str, path: str) -> bool:
+            # An /actions/{action} viewer route is covered by any request that fixes the action to a literal
+            # (the collection has one request per action). Other path variables must match a variable.
+            segs = path.split("/")
+            return any(
+                m == method and len(p.split("/")) == len(segs)
+                and all(v == s or (v == "{}" and i > 0 and segs[i - 1] == "actions")
+                        for i, (v, s) in enumerate(zip(segs, p.split("/"))))
+                for m, p in found
+            )
 
-        self.missing_endpoints = api_inventory - self.endpoints_found
+        for method, path in sorted(e for e in viewer - found - set(ViewerInventory.OMISSIONS) if not covered(*e)):
+            self.issues.append(ValidationIssue(IssueLevel.ERROR, self.path.stem, "", f"{method} {path}",
+                                               "Endpoint in the API viewer has no request in the collection "
+                                               "(add one, or list it in ViewerInventory.OMISSIONS with a reason)"))
+        for method, path in sorted(set(ViewerInventory.OMISSIONS) - viewer):
+            self.issues.append(ValidationIssue(IssueLevel.WARNING, self.path.stem, "", f"{method} {path}",
+                                               "Listed in ViewerInventory.OMISSIONS but no longer in the API viewer"))
+        for (method, path), (r_method, r_path) in sorted(ViewerInventory.REPLACED_BY.items()):
+            if (r_method, r_path) not in found:
+                self.issues.append(ValidationIssue(IssueLevel.ERROR, self.path.stem, "", f"{method} {path}",
+                                                   f"Omitted because {r_method} {r_path} stands in for it, "
+                                                   "but the collection has no such request"))
 
     def _extract_raw_url(self, url_data) -> str:
         """Extract raw URL from various Postman URL formats."""
@@ -683,7 +619,7 @@ def auto_fix_hardcoded_versions(collection_path: Path) -> int:
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
-        description="Validate Postman collections: structure, {{version}} use, and the v260 endpoint floor",
+        description="Validate Postman collections: structure, {{version}} use, and API viewer coverage",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
