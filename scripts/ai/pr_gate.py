@@ -1243,6 +1243,7 @@ STDLIB_SUITES = [
     "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
     "tests/test_org_cleanup.py",
+    "tests/test_patch_liable_summary_dpe.py",
     "tests/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
     "tests/test_project_memory_schema.py",
