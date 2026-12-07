@@ -1,0 +1,231 @@
+# Lab 5: Fulfilment and troubleshooting: predicting the plan, then diagnosing it (60 min)
+
+[Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
+
+Fulfilment is where the quote's promises become work: provisioning, activation, the first
+invoice. It is also where most day-two problems surface, because a plan that stalls or a
+price that drifts is noticed by the customer, not by the person who configured it. This
+lab has two halves. In 5A you **predict** the fulfillment plan Dynamic Revenue
+Orchestrator (DRO) should create for an order, from the configuration alone, and compare
+it with the org. In 5B you **diagnose** a failure with reads only, and decide what you
+would change before you change anything.
+
+You may already have built decomposition rules. The aim here is different: to read the
+configuration well enough to predict the plan's shape (steps, edges, what completes by
+itself and what waits for a person), and to know which evidence separates "waiting" from
+"broken".
+
+**By the end you can:**
+
+- predict the steps and dependency edges of a fulfillment plan from decomposition rules,
+  scenarios and step definitions, and say which parts are configuration and which DRO
+  generates at run time
+- tell a plan that is waiting for a person from one that has failed
+- diagnose a wrong price, a stuck plan and a "can't work" claim with reads first, and name
+  the smallest safe fix
+- say what an amendment does to a plan that is already in flight (the Lab 6 question)
+
+| Min | Block |
+|---|---|
+| 0–10 | Recap: the lab loop (pick a task, ask with a skill, verify in the org) |
+| 10–15 | Facilitator demo (connected agent) |
+| 15–37 | 5A Predict, then verify, the fulfillment plan |
+| 37–55 | 5B Troubleshooting station (pick one, or two if you are quick) |
+| 55–60 | Debrief: where did the prediction differ from the org? |
+
+## Background: how an order becomes a plan
+
+**Configuration, then runtime.** DRO reads three kinds of configuration. A
+*decomposition rule* says which technical products a sellable product breaks into. A
+*scenario* ties a set of technical products to a step group. A *step definition* (with
+*dependency definitions* between steps) says what work happens and in what order. When an
+order is activated, DRO combines the rules that match its lines into one *fulfillment
+plan*, made of *fulfillment lines*, *steps* and *edges* (dependencies). The plan, the
+steps and the edges are runtime records; the rules, scenarios and definitions are the
+configuration you can read in advance.
+
+**Scope and merging.** A step can run once per line (line scope) or once per order (order
+scope). When two lines decompose to technical products that share a step, the plan can
+contain the step twice or merge it, depending on scope. This is the usual reason a
+predicted count is off by one. You measure it in 5A rather than assume it.
+
+**Waiting is not failing.** Many steps are manual tasks: they exist so a person (or an
+integration) completes them. A plan whose state is InProgress and whose blocking step is
+a manual task with no error message is working as designed. A step with an
+`ExecutionMessage`, retry attempts and a next run time is the one that has failed.
+`FulfillmentOrder.Status` does not tell you which: read the plan and its steps.
+
+**Not every product has a plan.** A product with no decomposition rule produces no
+technical lines, so the order can activate, bill and have nothing to fulfil. That is a
+design decision, not a defect, but it must be a decision someone made.
+
+![DRO app home](img/lab5-dro-app-home.png)
+*The Dynamic Revenue Orchestrator app: workspaces, scenarios and rules are configuration.*
+
+![Product fulfillment decomposition rules](img/lab5-decomposition-rules-list.png)
+*Decomposition rules: which sellable product maps to which technical products.*
+
+## 5A Predict, then verify, the fulfillment plan (22 min)
+
+**Why:** predicting the plan from configuration is the quickest review of a DRO build, and
+a prediction that is wrong tells you which part of the configuration you misread.
+
+1. **Warm-up (2 min):** ask the skill whether your Lab 3 order (QuantumBit Generative AI
+   License) gets a fulfillment plan at all. Check its answer against
+   `ProductFulfillmentDecompRule.csv` in `datasets/sfdmu/qb/en-US/qb-dro/`, then against
+   the org. (On the reference org the order gets a plan in state Completed with no steps,
+   and still a billing schedule: you decide whether that is what a customer expects.)
+2. **Place a small order to fulfil:** Infinitech → New Opportunity → New Quote → add
+   *Additional Messages - QB Starter* (`QB-MSG-STRT`), quantity 8, Term Annual → Reprice
+   All → Create Order → open the order → Activate. QB-MSG-STRT has no catalog category, so
+   if Browse Catalogs does not list it, add QB-COMPLETE and, in its configurator, the
+   Add-Ons *Additional Messages - QB Starter* at quantity 8. If activation fails, your
+   facilitator gives you a backup order.
+
+```text
+Use the dro-plans skill. My order <order number> contains Additional Messages - QB Starter
+(QB-MSG-STRT), quantity 8. Predict the fulfillment plan DRO should create: for each
+product, which technical
+products it decomposes to, which step group and steps apply, the step types, and the
+dependency edges, with a count of lines, steps and edges. Say which records are
+configuration and which DRO generates at runtime, and which steps you expect to
+complete on their own versus wait for a person. Say whether any step could appear twice
+and why. Read only: do not change the org or any file. Cite the files you used and mark
+anything inferred or measured on one org.
+```
+
+- **Chat users paste, in this order:** `.cursor/skills/dro-plans/SKILL.md`,
+  `examples-and-grounding.md`, the "Objects" table and "Key Object Groups" section of
+  `datasets/sfdmu/qb/en-US/qb-dro/README.md`, then the small CSVs
+  `ProductFulfillmentDecompRule.csv`, `ProductFulfillmentScenario.csv`,
+  `FulfillmentStepDefinition.csv` and `FulfillmentStepDependencyDef.csv` from the same
+  folder.
+- **Agent users:** the agent finds these itself.
+- **Write your counts down first** (lines, steps, edges), then verify.
+- **Verify in the org:** Order → Fulfillment Lines tab → View Orchestration Plan. Then, in
+  Developer Console → Query Editor:
+
+  ```sql
+  SELECT Id, Name, State, SourceType FROM FulfillmentPlan WHERE SourceIdentifier = '<orderId>'
+  SELECT Name, State, StepType, ExecutionMessage, RetryAttempts, NextEarliestRunTime
+    FROM FulfillmentStep WHERE FulfillmentPlan.SourceIdentifier = '<orderId>'
+  ```
+
+  Do not use `FulfillmentOrder.Status` as the signal.
+- **Success:** your predicted counts match the org, or you can explain every difference
+  with evidence (a missing credential, scope merging, a step that completed itself).
+- **What to notice:** on the reference org the plan has **five** steps and **four** edges,
+  not the four and three that a first read of the CSVs gives: *Provision
+  Licensing/Features* appears twice and both copies feed *Initiate Billing*. Ask the skill
+  why, and read the source product of each Provision step to settle it. That is the
+  "merge or duplicate" question from the background, answered by measurement.
+- **Stretch (throwaway order only, not reversible):** in the plan UI, complete a manual
+  step on your own order and watch which step starts next.
+- **Stretch for experienced attendees (count-the-steps race):** before you look, predict
+  which of QB-GEN-AI-LIC and QB-MSG-STRT gives the longer plan, and by how many steps.
+  Then decide, for a customer who sells both, whether "no plan" for the first is a gap or a
+  design.
+
+## 5B Troubleshooting stations (18 min)
+
+Pick one. Diagnose with reads first; change nothing until your assistant has told you
+what it expects the fix to do. The point is the order of work: symptom, hypothesis, the
+smallest read that would confirm or kill it, and only then the change.
+
+### T1. "The price doesn't match the price book"
+
+**Why:** the most common ticket on a working build, and the one where pressing refresh
+destroys the evidence.
+
+Your facilitator will tell you which training product to use. In Price Management, change
+one price book entry for that product by +1, then price a quote line.
+
+```text
+Use the decision-tables and troubleshooting skills. Quote line <SKU> shows a price that
+does not match the price book entry I just edited. Diagnose read-only first: tell me
+which table is likely stale, how to confirm it in the UI and with a query, and what
+refresh you would run. Do not change anything until I say go. Cite the sections you
+used.
+```
+
+- **Paste:** `.cursor/skills/troubleshooting/SKILL.md`, `pricing-and-rating-errors.md`,
+  `.cursor/skills/decision-tables/SKILL.md`.
+- **Verify:** Home → Decision Tables shows the table Stale, naming the object. The
+  `DecisionTable.Status` field reads Active for every table, fresh or stale, so it cannot
+  show this: use the page for freshness and the query only for the sync dates.
+  Query: `SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName = 'Price_Book_Entry_Decision_Table_v2'`
+
+  ![Decision tables in Setup](img/lab2-decision-tables-setup.png)
+  *Setup → Decision Tables lists each table and its status.*
+- **Fix, then revert:** once your assistant has said what the refresh should change,
+  refresh only that table: Home → **Decision Tables** → select it → **Refresh 1 selected**.
+  Reprice and confirm the new price. Then edit the entry back and refresh it once more.
+- **What to notice:** only the one table the edit affects goes Stale. A refresh of
+  everything would have fixed the price and taught you nothing about which table it was.
+
+### T2. "My fulfillment plan is stuck"
+
+**Why:** support calls say "stuck" for both a plan waiting on a person and a plan that has
+failed. They need different responses.
+
+```text
+Use the dro-plans and troubleshooting skills. The fulfillment plan for order <id> stays
+InProgress. Tell me which step blocks it and why, using only reads. Do not complete,
+retry or edit any step. Mark which conclusions come from a measurement on one org.
+```
+
+- **Verify:** the step queries from 5A. Read `State` and `ExecutionMessage` on the
+  blocking step.
+- **Success:** you can name the blocking step and say whether it is waiting for a person
+  or has failed. On your 5A order the plan waits at *Provision Licensing/Features*, a
+  manual task: working as designed.
+- **What to notice:** which field would tell you it had failed (an execution message,
+  retry attempts, a next run time), and which person or system the customer would need to
+  assign to the manual task for the plan to move.
+
+### T3. "Tiers can't work, the schedule is inactive"
+
+**Why:** it is the same claim you tested in Lab 1.3, now with a number to measure.
+
+```text
+Use the pricing-setup and troubleshooting skills. A colleague says QB-MSG-STRT volume
+tiers cannot apply because the "Standard Price Adjustment Tier" schedule is inactive.
+Check the claim against the repo and tell me how to verify it on a quote. Read only.
+Cite the files.
+```
+
+- **Verify:** price QB-MSG-STRT at quantities 2, 8 and 13 on a quote (standalone if Browse
+  Catalogs lists it, otherwise as a QB-COMPLETE Add-Ons component). Compare
+  with `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. **Do not activate the schedule.**
+- **What to notice:** 2 pays list, 8 pays the first tier, 13 the second. The tiers apply
+  although the schedule is loaded inactive on this release, so "inactive" is not the
+  switch your colleague thinks it is. Record the release and the evidence, because
+  another release may behave differently.
+
+## Going further: fulfilment through the lifecycle
+
+These are the questions that matter once the first order works. Ask with the named
+skills, read only, and predict before you look. [Lab 6](lab-6-advanced-lifecycle.md)
+(if your facilitator runs it) tests several of them on a second org.
+
+1. **Amendment of an order that is still in flight.** A customer adds units while the
+   plan waits at Provision. Does the amendment create a second plan, change the first or
+   queue behind it? What does the skill say, and where does it say "measured"?
+   (dro-plans, asset-lifecycle-changes)
+2. **Cancellation and credits.** Cancel a line whose plan has completed. Which part of
+   the work is undone by the platform, and which is the customer's team's job?
+3. **A manual step nobody owns.** Who is assigned to *Provision Licensing/Features* in
+   your design? What does the customer see while it waits, and what reminds anyone?
+4. **Billing without fulfilment.** QB-GEN-AI-LIC bills with an empty plan. Which
+   checks would catch a product that should have had a rule and does not?
+
+## Debrief
+
+- Which evidence did you collect before you proposed a fix?
+- Which conclusion did the skill label as measured on one org, and why does that matter?
+- Where did your plan counts differ from the org, and which part of the configuration did
+  you misread?
+
+**Take away:** predict the plan from configuration, count it, then measure; a plan that
+waits on a manual task is not a failed plan; read the step before you retry anything; and
+refresh only the table the evidence points at.
