@@ -1,0 +1,117 @@
+# Environment check: org, skills and a first prompt (30 min)
+
+[Workshop index](README.md) · [Prep page](../partner-workshop-prep.md) · [Example prompts](../example-prompts.md)
+
+**Goal:** by the end of this block you are logged in to your own training org, have
+refreshed its pricing lookups and catalog index, can find and copy a skill, and have run
+the lab loop once: pick the task, ask with a skill, verify in the org.
+
+| Min | Block |
+|---|---|
+| 0–5 | Log in to your org |
+| 5–10 | Refresh decision tables and build the catalog index (they finish in the background) |
+| 10–14 | Find the skills |
+| 14–22 | 0.1 Your first prompt |
+| 22–30 | 0.2 Verify in the org, including the refresh; pair up if stuck |
+
+## Log in to your org
+
+![App Launcher](img/block0-app-launcher.png)
+*App Launcher: open the Revenue Cloud app (and, later, Products, Accounts and the other
+apps the labs name).*
+
+Your facilitator gives you a username and password or a claim code. Each attendee has
+their own org; nobody else works in it. The org lasts 14 days from the day it was
+created.
+
+1. Log in. You are asked to change your password on first login. Keep the new one.
+2. Bookmark the org's URL.
+
+If the login fails, raise your hand now. Do not wait until Lab 1.
+
+## Refresh decision tables and build the catalog index
+
+Do this first, before any lab. Your org was copied from a template, and a copy keeps the
+template's last decision-table refresh and catalog search index, not its own. Until you
+refresh, prices can be wrong without any error, and Browse Catalogs may not find
+products ([decision-tables](../../../.cursor/skills/decision-tables/SKILL.md);
+[org operations](../org-operations.md), "Use an org spun from a Trialforce template").
+
+1. Open the **Home** tab. In the utilities accordion, expand **Decision Tables**.
+2. Clear any filters and leave **Incremental refresh** off. Select **Refresh all shown**.
+   The refreshes are queued and finish in the background over the next few minutes.
+3. Expand **Catalog Index** and select **Build Catalog Index**. Allow up to 15 minutes.
+4. Carry on with the next section while both run. You check them in 0.2.
+
+![Revenue Cloud Home, Decision Tables](img/block0-home-decision-tables.png)
+*The Revenue Cloud app's Home tab: the Decision Tables section. The Catalog Index section
+sits in the same accordion list; if it does not open on the first click, click its header
+again.*
+
+You work as the org's admin throughout. If the Decision Tables section says refresh is
+for admins anyway, tell your facilitator: your user is missing a permission. Run each action once; do not keep pressing them.
+
+## Find the skills
+
+1. Open the [skill catalog](../../../.cursor/skills/README.md) on GitHub. It answers "I
+   need to…" with a skill.
+2. Open [`revenue-cloud-data-model/SKILL.md`](../../../.cursor/skills/revenue-cloud-data-model/SKILL.md)
+   and select **Raw**. That plain text is what you paste into a chat assistant.
+3. **Agent users:** clone the full repository and open its root
+   ([discovery guide](../agent-skill-discovery.md)). Ask your agent "Which skills do you
+   see?" and check that it lists them.
+
+## 0.1 Your first prompt
+
+```text
+Use the revenue-cloud-data-model skill. Which objects hold a quote line, an order line,
+an asset and a billing schedule, and how are they related? Read only: do not change an org
+or any file. Cite the skill sections you used, mark anything you inferred, and tell me
+which linked file you would need to be sure.
+```
+
+- **Chat users paste:** `revenue-cloud-data-model/SKILL.md`, then the linked file it asks
+  for.
+- **Read the answer for the four parts:** did it name the objects, cite sections, mark
+  what it inferred, and name a file? If it skipped one, ask for it.
+
+## 0.2 Verify in the org
+
+1. App Launcher → **Products** → search *QuantumBit Complete Solution*. Open it and look
+   at its structure.
+2. Open Developer Console (gear menu) → **Query Editor**, and run:
+
+   ```sql
+   SELECT StockKeepingUnit, Name, Type FROM Product2
+   WHERE StockKeepingUnit IN ('QB-COMPLETE', 'QB-API', 'QB-API-MGMT')
+   ```
+
+3. **Check the refresh.** Home → **Decision Tables**: select the reload icon. Every table
+   should read **Fresh**. If any reads Stale after ten minutes, select **Refresh stale
+   only** once and tell your facilitator which table it was. Then run:
+
+   ```sql
+   SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable
+   WHERE DeveloperName = 'Price_Book_Entry_Decision_Table_v2'
+   ```
+
+   `Status` reads Active for every table, fresh or not: it cannot show Stale. Use the
+   Decision Tables page for freshness, and the query only to read the sync dates.
+
+4. **Check the catalog index.** App Launcher → **Accounts** → **Infinitech** (most labs
+   start here) → New Opportunity → New Quote → Browse Catalogs. Search for *QuantumBit
+   Complete Solution*. If nothing is found and the index build started less than 15
+   minutes ago, wait; otherwise tell your facilitator. Keep this quote; you can use it in Lab 2.
+
+- **Success:** three product rows, QB-COMPLETE is a bundle, every decision table reads
+  Fresh, and Browse Catalogs finds the bundle. Check the names of QB-API and QB-API-MGMT:
+  you will need them in Lab 2, and assistants often mix them up.
+- **Stuck?** Pair with a neighbour. Labs work as well in pairs as alone.
+
+## Rules for the whole workshop
+
+- Ask for **read-only** answers first. Say explicitly when an assistant may change your
+  org.
+- Treat anything marked `[inferred]` as a hypothesis. The org is the evidence.
+- Work only in your training org. Never paste customer data or credentials into an
+  assistant.
