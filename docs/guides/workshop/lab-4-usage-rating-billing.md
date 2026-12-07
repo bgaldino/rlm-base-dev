@@ -194,7 +194,7 @@ new data; the first two use the Lab 3 amendment.
 2. **Backdated changes.** What happens to invoices already generated when an amendment
    starts in the past? (rlm-business-apis → `backdated-asset-lifecycle.md`)
 3. **A ramped contract.** Each ramp segment is its own line. Predict the number of
-   schedules for the Lab 3.1 ramp if you ordered and activated it, and which amount each
+   schedules for the Lab 3.1 ramp if it were ordered and activated, and which amount each
    carries. (ramped-quotes, billing-setup)
 4. **Milestone billing.** A service line bills on completion, not on a date. What
    decides when its schedule becomes ready? (billing-setup → `milestone-billing.md`;

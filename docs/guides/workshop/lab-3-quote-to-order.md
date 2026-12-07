@@ -3,14 +3,14 @@
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
 Multi-year deals, sign-off rules and mid-term changes are where Revenue Cloud projects get
-hard. This lab takes one quote each way through them: a three-year ramp with compounding
+hard. This lab takes you through them: a prediction for a three-year ramp with compounding
 uplift, an approval driven by both discount and payment terms, and an order taken to an
 asset and amended. Each step is something you may have done before; the point here is to
 **predict the outcome with a skill first**, then compare, and to understand the mechanism
 well enough to explain the edge cases to a customer.
 
 Work alone, in your own org, on the **Infinitech** account. Keep your activated order and
-its asset: Lab 4 and Build from the plan (Track C) build on them.
+its asset: Lab 4 builds on them.
 
 **By the end you can:**
 
@@ -23,12 +23,12 @@ its asset: Lab 4 and Build from the plan (Track C) build on them.
 | Min | Block |
 |---|---|
 | 0–8 | Facilitator demo (connected agent) and brief |
-| 8–25 | 3.1 Build a Compound group ramp |
-| 25–40 | 3.2 Advanced Approvals: discount plus payment terms |
-| 40–55 | 3.3 Order, activate, amend |
+| 8–18 | 3.1 Predict a Compound group ramp |
+| 18–36 | 3.2 Advanced Approvals: discount plus payment terms |
+| 36–55 | 3.3 Order, activate, amend |
 | 55–60 | Debrief. Confirm you have an activated Infinitech order |
 
-If you are behind at minute 40, skip the stretch in 3.2 and go to 3.3.
+If you are behind at minute 36, skip the stretch in 3.2 and go to 3.3.
 
 ## Background
 
@@ -60,11 +60,15 @@ Where the delta's price comes from depends on the asset's `PricingSource`
 (asset-lifecycle-changes → `change-policy-mapping.md`). Once a lifecycle order is
 activated, repricing its quote rewrites prices to 0.
 
-## 3.1 Build a Compound group ramp (17 min)
+## 3.1 Predict a Compound group ramp (10 min)
 
 **Why:** "5 % then 3 %" is ambiguous until you say Standard or Compound. Customers'
 contracts usually mean compound; a demo built Standard is wrong by a few dollars a year,
 which is enough to lose the room.
+
+This section is a prediction exercise: you do not build the ramp in your org. You check
+your prediction against a real priced ramp below, and the facilitator gives the Compound
+result.
 
 **Ask:**
 
@@ -82,44 +86,31 @@ anything inferred.
 
 **Product:** *QuantumBit Subscription* (`TEST-SUB`), USD 360, Term Annual.
 
-**Do it:**
+**Check your prediction:**
 
-1. Infinitech → Opportunities → New → Create Quote.
-2. In the line editor choose **Create Ramp Schedule**: Segment Type Annual, start today,
-   duration 36.
-3. Set **Trial Segment = No**. It defaults to Yes and adds a free 30-day segment.
-4. Set uplift 0 / 5 / 3.
-5. Actions → **Edit Ramp Schedule** → Ramp Uplift Type **Compound**.
-6. On the Year 1 row: Actions → Browse Catalogs → QuantumBit Software → **Subscription** →
-   QuantumBit Subscription, and choose **Current and Subsequent Segments**.
-7. Finish with **Reprice All**. Do not stop at a System reprice.
+1. Write down your three yearly prices for Standard and for Compound.
+2. Compare the Standard ones with the priced ramp below.
+3. Compare your Compound Year 3 price with the facilitator's.
 
-![Quote with the 3 Year Ramp Schedule group and Year 1, Year 2, Year 3 segments](img/lab3-ramp-schedule-segments.png)
-*The quote line editor after Create Ramp Schedule: one ramp group with three yearly segments. Add the product to each segment as described above.*
+![Quote with a ramp schedule group and its yearly segments](img/lab3-ramp-schedule-segments.png)
+*A quote after Create Ramp Schedule: one ramp group with a segment per year. The line editor names the segments "Year 1", "Year 1 - Year 2" and "Year 1 - Year 3".*
 
-<!-- shot UNRESOLVED: Compound uplift and priced segment lines (360/378/389.34) not captured -->
+![A priced ramp: Year 1, Year 2 and Year 3 lines at 360, 378 and 370.80](img/lab3-ramp-priced-segments.png)
+*A priced ramp quote (TEST-SUB, Term Annual, uplift 0 / 5 / 3, Standard).*
 
-
-**Verify:**
-
-```sql
-SELECT SegmentName, RampIdentifier, SegmentIdentifier, RampUpliftType, UnitPriceUplift,
-       ApplUnitPriceUpliftPct, NetUnitPrice, PriceWaterfallIdentifier, QuoteLineGroup.Name
-FROM QuoteLineItem WHERE QuoteId = '<quoteId>' ORDER BY StartDate
-```
-
-**Success:** three segment lines sharing one `RampIdentifier`, and a NetUnitPrice per year
-that matches your Compound prediction.
+**Success:** your Standard prices match the image, and you can explain why Compound Year 3
+is higher.
 
 **What to notice:** if every year shows the same price, the quote was priced by a System
 reprice, which prices only what changed. Reprice All forces every line. That distinction
 comes back in every lifecycle quote.
 
-**Stretch:** switch the type to Standard, Reprice All, and compare. Then ask the skill:
-what happens to this ramp at renewal, and why is amending an API-built ramped bundle with a
-one-time or evergreen child a known limitation (`bundle-children-lifecycle.md`)?
+**Stretch:** ask the skill what happens to this ramp at renewal, and why amending an
+API-built ramped bundle with a one-time or evergreen child is a known limitation
+(`bundle-children-lifecycle.md`). To build a ramp yourself after the workshop, follow
+`ramped-quotes/ui-group-ramp.md`.
 
-## 3.2 Advanced Approvals: discount plus payment terms (15 min)
+## 3.2 Advanced Approvals: discount plus payment terms (18 min)
 
 **Why:** a customer's sign-off matrix rarely has one dimension. Seeing two chains start
 from one submission shows how the shipped approval composes them, and where a third
@@ -137,7 +128,7 @@ files, tag claims, mark inferred.
 
 **Paste (chat users):** `advanced-approvals/SKILL.md` and `actions-and-objects.md`.
 
-**Do it on a fresh one-line quote, not the ramp:**
+**Do it on a new one-line quote** (Infinitech → Opportunities → New → Create Quote):
 
 1. Add *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10.
 2. Give the line a 20 % discount and **Reprice All** *before* you submit: the level is
@@ -166,7 +157,7 @@ of the two a customer means by "Net 60".
 **Stretch:** change the discount to 30 %, Reprice All, resubmit, and watch the Discount
 chain lengthen. Or reject one work item and resubmit.
 
-## 3.3 Order, activate, amend (15 min)
+## 3.3 Order, activate, amend (19 min)
 
 **Why:** the first amendment is where an implementation's assumptions meet the platform.
 Co-terming, where the delta's price comes from, and what the asset records are all
@@ -190,7 +181,8 @@ only. Cite files, tag claims, mark inferred.
 1. From the approved quote choose **Create Order**.
 2. Open the order and **Activate**. If activation fails, check the account has addresses
    and a bill-to contact.
-3. Infinitech → **Managed Assets** → select the asset → **Amend** → quantity +2 → Submit.
+3. Infinitech → **Assets** tab → in the **Managed Assets** list select the asset →
+   **Amend** → quantity +2 → Submit.
 
 ![Infinitech Assets tab with the Managed Assets list and the Amend, Renew and Cancel actions](img/lab3-managed-assets-amend.png)
 *Managed Assets on the account's Assets tab: the order's assets, with Amend, Renew and Cancel above the list.*
@@ -218,9 +210,9 @@ predicted.
 new total. A customer whose contract says "additional units at the then-current volume
 tier" needs a procedure change, and that is a plan decision, not a defect.
 
-**Stretch:** order and activate the ramp from 3.1 and compare its asset state periods with
-the ramp segments. One asset per product, or one per segment? And for a bundle: does each
-component get its own asset, or only the root?
+**Stretch:** ask the skill how a three-year ramp would be assetized: one asset per product,
+or one per segment? And for a bundle: does each component get its own asset, or only the
+root?
 
 ## Going further
 

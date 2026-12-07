@@ -140,7 +140,8 @@ after attribute, after bundle, after volume, predicted net.
    component, so Browse Catalogs does not list it on its own.)
 4. Read List Price and Net Unit Price on each line, and the price waterfall if it is shown.
 
-<!-- shot: lab2 quote line editor with QB-COMPLETE configured, Net Unit Price column -->
+![Quote line editor with QB-COMPLETE, Additional API and Additional Messages lines and the Net Unit Price column](img/lab2-quote-line-editor-qb-complete.png)
+*The line editor for a quote with QB-COMPLETE configured (Additional API Gov at 8,075; Additional Messages quantity 8 at 27,000 per unit).*
 
 **Success:** the measured numbers match your predictions, or you can name the record or
 step that explains every difference. Mark which part of your prediction was `[inferred]`
