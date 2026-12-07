@@ -10797,7 +10797,9 @@
                   "const body = JSON.parse(pm.request.body.raw);",
                   "const line = body.graph.records.find(function (r) { return r.referenceId === 'refQuoteLine0'; }).record;",
                   "const type = pm.environment.get('ecomSellingModelType');",
-                  "const freq = pm.environment.get('ecomPricingTermUnit') === 'Annual' ? 'Annual' : 'Monthly';",
+                  "const unit = pm.environment.get('ecomPricingTermUnit');",
+                  "// The billing frequency picklist matches the pricing term units, except that Months bills Monthly.",
+                  "const freq = !unit || unit === 'Months' ? 'Monthly' : unit;",
                   "const start = new Date();",
                   "line.StartDate = start.toISOString().slice(0, 10);",
                   "line.PeriodBoundary = 'Anniversary';",
@@ -10853,7 +10855,7 @@
                 "place"
               ]
             },
-            "description": "Places a quote with the place sales transaction action. The 264 guide's place graph examples create a quote; the next step turns it into an order. The pre-request script sets the line's dates and billing fields from the selling model Step 2b found, because creating the order refuses an EndDate on a one-time line and needs a billing frequency and an Anniversary period boundary on an Evergreen line: StartDate is today; a TermDefined line ends a year later; TermDefined and Evergreen lines bill Annual when the pricing term unit is Annual, else Monthly. Run against a live 264 org (todo 573). One-time, Evergreen and TermDefined products each placed, ordered and activated."
+            "description": "Places a quote with the place sales transaction action. The 264 guide's place graph examples create a quote; the next step turns it into an order. The pre-request script sets the line's dates and billing fields from the selling model Step 2b found, because creating the order refuses an EndDate on a one-time line and needs a billing frequency and an Anniversary period boundary on an Evergreen line: StartDate is today; a TermDefined line ends a year later; TermDefined and Evergreen lines bill at the pricing term unit (Weekly, Quarterly, Semi-Annual or Annual; Months bills Monthly). Run against a live 264 org (todo 573). One-time, Evergreen and TermDefined products each placed, ordered and activated."
           },
           "response": []
         },
@@ -11376,6 +11378,29 @@
                 "packages": {},
                 "requests": {}
               }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A payment can only be applied to an invoice in its own currency, so give it the invoice's. Only a multi-currency",
+                  "// org has the field: on any other the query fails and the payment takes the default.",
+                  "const query = \"SELECT CurrencyIsoCode FROM Invoice WHERE Id = '\" + pm.variables.get('invoiceId') + \"'\";",
+                  "pm.sendRequest({",
+                  "    url: pm.environment.get('_endpoint') + '/services/data/v' + pm.environment.get('version') + '/query?q=' + encodeURIComponent(query),",
+                  "    method: 'GET',",
+                  "    header: { Authorization: 'Bearer ' + pm.environment.get('accessToken') }",
+                  "}, function (err, res) {",
+                  "    const rec = !err && res.code === 200 ? res.json().records[0] : null;",
+                  "    if (rec && rec.CurrencyIsoCode) {",
+                  "        const body = JSON.parse(pm.request.body.raw);",
+                  "        body.CurrencyIsoCode = rec.CurrencyIsoCode;",
+                  "        pm.request.body.update(JSON.stringify(body, null, 2));",
+                  "    }",
+                  "});"
+                ]
+              }
             }
           ],
           "request": {
@@ -11405,7 +11430,7 @@
                 "Payment"
               ]
             },
-            "description": "Creates a processed payment of 10 for the account, recorded as taken outside Salesforce (ProcessingMode External, so no gateway is called); Step 4 applies it. It is created after the invoice is posted because an org with Application of Payments to Posted Invoices turned on applies an account's open processed payments to its invoices during the invoice run, which would use up a payment created beforehand. If the create fails, the step stops the run. Run against a live 264 org (todo 573).",
+            "description": "Creates a processed payment of 10 for the account, recorded as taken outside Salesforce (ProcessingMode External, so no gateway is called); Step 4 applies it. It is created after the invoice is posted because an org with Application of Payments to Posted Invoices turned on applies an account's open processed payments to its invoices during the invoice run, which would use up a payment created beforehand. If the create fails, the step stops the run. Run against a live 264 org (todo 573). In a multi-currency org the pre-request script gives the payment the invoice's currency, because a payment applies only to an invoice in its own currency; otherwise it takes the user's default.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"AccountId\": \"{{defaultAccountId}}\",\n  \"Amount\": 10,\n  \"Status\": \"Processed\",\n  \"Type\": \"Sale\",\n  \"ProcessingMode\": \"External\"\n}",

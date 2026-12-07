@@ -193,7 +193,7 @@ The ▶️ Billing Runner chains these, reading each asynchronous result back wi
 1. Step 1 finds a billing schedule of the order that is ready for invoicing. Activating the order creates its schedules, one per order product; the Create Standalone Billing Schedules API refuses an order that already has them, so the runner doesn't call it.
 2. Billing → Billing: Generate Invoice, as a Draft; Step 2b finds the Draft invoice that carries the schedule.
 3. Billing → Billing: Post Draft Invoice; Step 3b waits for the invoice to post and finds a line with at least 10 left.
-4. Step 3c creates a processed payment of 10 for the account, recorded as taken outside Salesforce. It is created after posting because an org with Application of Payments to Posted Invoices turned on applies an account's open processed payments during the invoice run.
+4. Step 3c creates a processed payment of 10 for the account, recorded as taken outside Salesforce, in the invoice's currency in a multi-currency org. It is created after posting because an org with Application of Payments to Posted Invoices turned on applies an account's open processed payments during the invoice run.
 5. Billing → Billing: Apply Payment, to that invoice line.
 
 The lookups retry an empty result; any lookup that finds nothing, or a payment create that fails, stops the run.
