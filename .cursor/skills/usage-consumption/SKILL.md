@@ -147,7 +147,7 @@ sf apex run --file scripts/apex/consumeUsageProfile.apex --target-org <alias>
 ### 3. Orchestrate
 
 ```bash
-python scripts/qb_usage.py orchestrate --org <alias> [--passes N] [--interval SECS]
+python scripts/qb_usage.py orchestrate --org <alias> [--passes N] [--interval SECS] [--quiet-window SECS]
 ```
 
 Rating is asynchronous and multi-stage, and zero pending journals means
@@ -162,8 +162,11 @@ jobs. **Branch on the exit code, not on the last line of output:**
 
 The command polls the rating jobs itself, so exit `0` already covers them; treat exit
 `1` as "check again", not as a failed run. Contract is stated at the top of
-`scripts/qb_usage.py`. A job that starts after the final poll is the one case the exit
-code cannot cover, so confirm before verifying:
+`scripts/qb_usage.py`. The chain runs its steps a few seconds apart, ending with
+`Create_Liable_Summary_v4`, so between two steps nothing is running yet rating is not done.
+Exit `0` therefore needs two looks `--quiet-window` seconds apart (default 60) with no job
+running and none created between them. A step that starts later than that window after the
+previous one is the case the exit code cannot cover, so confirm before verifying:
 
 ```bash
 sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'" --target-org <alias>

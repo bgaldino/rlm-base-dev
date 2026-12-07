@@ -176,11 +176,17 @@ A single pass is not enough.
 > name it matches nothing and reads as "rating finished" immediately. The script itself is
 > immune because it polls on non-terminal *status* rather than on job name.
 >
-> One residual gap the exit code cannot close: a rating job that starts *after* the final
-> poll. On a single-account run `Create_Liable_Summary_v4` was still `InProgress` about five
-> minutes after the command returned. So exit `0` is a strong signal rather than a
-> guarantee, and it costs nothing to confirm before validating — **Setup → Data Processing
-> Engine → job runs**, or:
+> Exit `0` waits out the gaps *between* the chain's steps. Each pass runs its rating jobs
+> one after another, a few seconds apart, with `Create_Liable_Summary_v4` (the step that
+> writes `UsageBillingPeriodItem.OverageAmount` and status) last. In such a gap every job so
+> far is `Completed` and the next one does not exist yet, so a single "nothing running" look
+> once exited `0` and the liable-summary job then ran for about four minutes afterwards. So
+> the command looks twice, `--quiet-window` seconds apart (default 60), and reports settled
+> only if no job is running at either look and none was created in between.
+>
+> The residual gap: a step that starts more than `--quiet-window` seconds after the one
+> before it. Raise the window if your org queues Data Processing Engine work, and it costs
+> nothing to confirm before validating — **Setup → Data Processing Engine → job runs**, or:
 >
 > ```bash
 > sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'" --target-org <alias>

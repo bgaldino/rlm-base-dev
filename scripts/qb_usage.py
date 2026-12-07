@@ -30,7 +30,9 @@ only settle once a period completes. See
 datasets/sfdmu/qb/en-US/qb-rating/README.md.
 
 Exit codes (orchestrate):
-    0  journals aggregated AND the rating jobs have settled -- safe to validate
+    0  journals aggregated AND the rating jobs have settled -- no Data Processing
+       Engine job running at two looks --quiet-window seconds apart, and none created
+       between them -- safe to validate
     1  journals still pending, or aggregation finished while Data Processing Engine
        rating jobs are still running. Zero pending journals is NOT "rated"; validating
        on that signal reads a healthy run as a failure.
@@ -488,26 +490,68 @@ def cmd_orchestrate(args):
                 f"-- see the error above. Refusing to report progress for org {org}.")
         return rows[0].get("c")
 
-    def rating_jobs_running():
-        """Data Processing Engine jobs still working, after journals go quiet.
+    def batch_job_counts():
+        """(non-terminal, total) BatchJob rows created today.
 
         Zero pending journals means AGGREGATED, not RATED -- rating finishes in DPE
         jobs (Create_Liable_Summary_v4, Create Ratable Summary For ...). Returning 0
         while those run tells automation the pipeline is settled when it is not, and
         anything that validates on that signal reads a half-rated org as a failure.
 
-        Deliberately broad -- any non-terminal BatchJob from today, not a name match.
+        Deliberately broad -- any BatchJob from today, not a name match.
         Over-matching costs an extra wait; under-matching would restore the lie.
 
         Excludes the TERMINAL states rather than listing the running ones, so a status
         this predates is treated as still-running (an extra wait) instead of as done.
         Note 'Canceled' is spelled with ONE l in the picklist, and
         'CompletedWithFailures' is terminal -- verified against the org, not assumed.
+
+        The total is what makes the quiet window work (see rating_settled): it rises
+        when the next step of the chain is created, even if that step also finishes
+        between the two looks.
         """
-        rows = sf_query(org, "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY "
-                             "AND Status NOT IN ('Completed','Failed','Canceled',"
-                             "'CompletedWithFailures')")
-        return rows[0].get("c") if rows else 0
+        counts = []
+        for soql in (
+                "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY "
+                "AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')",
+                "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY"):
+            rows = sf_query(org, soql)
+            # Same rule as pending(): an aggregate COUNT always returns one row, so an
+            # empty result is a failed query. Reading it as 0 jobs reported "settled".
+            if not rows:
+                raise ApexRunError(
+                    "BatchJob count query returned no rows. An aggregate COUNT always "
+                    "returns one row, so this means the query failed (auth/session/SOQL) "
+                    f"-- see the error above. Refusing to report rating settled for org {org}.")
+            counts.append(rows[0].get("c") or 0)
+        return counts[0], counts[1]
+
+    def rating_settled():
+        """(settled, running): settled only when the DPE chain has stayed quiet.
+
+        The chain runs its steps one after another, a few seconds apart, ending with
+        Create_Liable_Summary_v4 -- the step that writes UsageBillingPeriodItem
+        OverageAmount and status. Between two steps every job so far is terminal and
+        the next does not exist yet, so a single "0 non-terminal" look read the gap as
+        settled (2026-12-07: exit 0, then Create_Liable_Summary_v4 ran for ~4 minutes).
+
+        So look twice, --quiet-window seconds apart, and call it settled only if
+        nothing is running at either look AND no job was created in between. This keys
+        on status and on the job count, never on a job name, so it survives the next
+        release renaming the steps the way 264 dropped the _v3 names.
+        """
+        running, total = batch_job_counts()
+        if running:
+            return False, running
+        time.sleep(args.quiet_window)
+        running_after, total_after = batch_job_counts()
+        if running_after:
+            return False, running_after
+        if total_after != total:
+            print(f"  {total_after - total} rating job(s) started during the "
+                  f"{args.quiet_window}s quiet window — the chain is still stepping")
+            return False, 0
+        return True, 0
 
     try:
         print(f"driving orchestration on {org} "
@@ -521,11 +565,13 @@ def cmd_orchestrate(args):
             after = pending()
             print(f"  pass {p}: pending journals {before} -> {after}")
             if after == 0:
-                jobs = rating_jobs_running()
-                if not jobs:
-                    print("  all journals processed and rating jobs settled")
+                settled, jobs = rating_settled()
+                if settled:
+                    print("  all journals processed and rating jobs settled "
+                          f"(no job running or started for {args.quiet_window}s)")
                     return 0
-                print(f"  journals aggregated; {jobs} rating job(s) still running")
+                if jobs:
+                    print(f"  journals aggregated; {jobs} rating job(s) still running")
                 if p == args.passes:
                     # Exit 1, NOT 0. Aggregation finished but rating did not, so the
                     # org is not ready to validate. Reporting success here is what
@@ -571,6 +617,10 @@ def main():
     o.add_argument("--org", required=True)
     o.add_argument("--passes", type=int, default=8)
     o.add_argument("--interval", type=int, default=90, help="seconds between passes")
+    o.add_argument("--quiet-window", type=int, default=60,
+                   help="seconds the rating jobs must stay quiet (none running, none "
+                        "started) before orchestrate reports them settled; must exceed "
+                        "the gap between two DPE steps")
     o.set_defaults(func=cmd_orchestrate)
 
     args = ap.parse_args()
