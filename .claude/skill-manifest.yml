@@ -163,8 +163,8 @@ foundations:
         - tests/test_qb_multicurrency_data.py
       provenance: live-verified on scratch org 2026-07; usage-setup.md is Help-grounded (264 snapshot) and not live-measured
       caveats:
-        - "Runtime commitment behaviour is documented in neither the dev-guide nor help snapshot; rules here came from live verification"
-        - "CommitmentQuantity/CommitmentSpend entitlements stay PENDING (platform issue); re-verified on fresh 264 2026-08-14, still unfixed. Commit works on both releases"
+        - "Runtime commitment behaviour is documented in neither the dev-guide nor help snapshot beyond the Usage Management Limits article; rules here came from live verification"
+        - "CommitmentQuantity/CommitmentSpend entitlements stay PENDING: Consumption Management does not process them (Help, Usage Management Limits; on 264, CommitmentQuantity re-measured 2026-12-07, CommitmentSpend 2026-08-14). Use token Commit products"
 
     - id: rate-management
       path: .cursor/skills/rate-management/SKILL.md
