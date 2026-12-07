@@ -96,11 +96,15 @@ class ViewerInventory:
 
     @classmethod
     def unparsed_entries(cls) -> int:
-        """Viewer entries with a quoted method that the entry pattern did not read (another key order or quoting)."""
+        """Viewer entries with a quoted method that the entry pattern did not read (another key order or quoting).
+
+        Counts a `method` key with a quoted value in any JavaScript form (a quoted key, whitespace before the
+        colon), so an entry written in a form `_entries` does not read is reported instead of dropped.
+        """
         if not cls.VIEWER.exists():
             return 0
         html = cls.VIEWER.read_text(encoding="utf-8")
-        return len(re.findall(r"\bmethod:\s*['\"`]", html)) - len(cls._entries(html))
+        return len(re.findall(r"""\bmethod['"]?\s*:\s*['"`]""", html)) - len(cls._entries(html))
 
 
 class PostmanCollectionValidator:
