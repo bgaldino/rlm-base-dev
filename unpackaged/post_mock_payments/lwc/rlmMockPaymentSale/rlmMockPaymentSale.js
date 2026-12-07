@@ -1,11 +1,13 @@
 import { LightningElement, api, wire } from 'lwc';
 import { refreshApex } from '@salesforce/apex';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
+import getRecordContext from '@salesforce/apex/RLM_MockPaymentSaleController.getRecordContext';
 import getSavedPaymentMethods from '@salesforce/apex/RLM_MockPaymentSaleController.getSavedPaymentMethods';
 import createPaymentSale from '@salesforce/apex/RLM_MockPaymentSaleController.createPaymentSale';
 
 export default class RlmMockPaymentSale extends LightningElement {
     @api recordId;
+    @api objectApiName;
     @api paymentGatewayId;
     @api paymentGatewayName;
     @api componentTitle = 'Payment Sale';
@@ -25,6 +27,16 @@ export default class RlmMockPaymentSale extends LightningElement {
     isLoadingMethods = true;
     isSubmitting = false;
     wiredMethodsResult;
+    amountEdited = false;
+
+    @wire(getRecordContext, { recordId: '$recordId' })
+    wiredContext({ data }) {
+        // On an Invoice, prefill the open balance unless the user already typed an amount.
+        const balance = data?.invoiceBalance;
+        if (!this.amountEdited && balance > 0) {
+            this.amount = Number(balance).toFixed(2);
+        }
+    }
 
     paymentTypeOptions = [
         { label: 'Card', value: 'CARD' },
@@ -32,7 +44,7 @@ export default class RlmMockPaymentSale extends LightningElement {
     ];
 
     @wire(getSavedPaymentMethods, {
-        accountId: '$recordId',
+        recordId: '$recordId',
         paymentGatewayId: '$configuredPaymentGateway'
     })
     wiredMethods(result) {
@@ -80,6 +92,10 @@ export default class RlmMockPaymentSale extends LightningElement {
         return this.paymentGatewayId || this.paymentGatewayName;
     }
 
+    get ownerLabel() {
+        return this.objectApiName === 'Invoice' ? 'Invoice\u2019s Billing Account' : 'Account';
+    }
+
     get paymentTypeLabel() {
         return this.paymentTypeFilter === 'ACH' ? 'ACH bank account' : 'card';
     }
@@ -123,6 +139,7 @@ export default class RlmMockPaymentSale extends LightningElement {
 
     handleAmountChange(event) {
         this.amount = event.detail.value;
+        this.amountEdited = true;
         this.saleResult = undefined;
         this.saleError = undefined;
     }
@@ -133,7 +150,7 @@ export default class RlmMockPaymentSale extends LightningElement {
         this.saleResult = undefined;
         try {
             this.saleResult = await createPaymentSale({
-                accountId: this.recordId,
+                recordId: this.recordId,
                 paymentGatewayId: this.configuredPaymentGateway,
                 savedPaymentMethodId: this.selectedMethodId,
                 amount: Number(this.amount)

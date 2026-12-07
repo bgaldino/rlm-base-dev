@@ -38,13 +38,44 @@ public with sharing class RLM_MockPaymentSaleController {
         @AuraEnabled public String gatewayReferenceNumber { get; set; }
     }
 
+    public class RecordContext {
+        @AuraEnabled public Id accountId { get; set; }
+        @AuraEnabled public Decimal invoiceBalance { get; set; }
+        @AuraEnabled public String invoiceDocumentNumber { get; set; }
+    }
+
+    /**
+     * Context for the record the component sits on. On an Invoice this returns
+     * the Billing Account and the open balance so the amount can be prefilled.
+     */
+    @AuraEnabled(cacheable=true)
+    public static RecordContext getRecordContext(Id recordId) {
+        RecordContext context = new RecordContext();
+        context.accountId = RLM_MockPaymentControllerSupport.resolveAccountId(
+            recordId,
+            'You must have access to the Account to view its saved payment methods.'
+        );
+        if (recordId.getSObjectType() == Invoice.SObjectType) {
+            Invoice invoice = [
+                SELECT Balance, DocumentNumber
+                FROM Invoice
+                WHERE Id = :recordId
+                WITH USER_MODE
+                LIMIT 1
+            ];
+            context.invoiceBalance = invoice.Balance;
+            context.invoiceDocumentNumber = invoice.DocumentNumber;
+        }
+        return context;
+    }
+
     @AuraEnabled(cacheable=true)
     public static List<SavedMethodOption> getSavedPaymentMethods(
-        Id accountId,
+        Id recordId,
         String paymentGatewayId
     ) {
-        RLM_MockPaymentControllerSupport.validateAccountAccess(
-            accountId,
+        Id accountId = RLM_MockPaymentControllerSupport.resolveAccountId(
+            recordId,
             'You must have access to the Account to view its saved payment methods.'
         );
         PaymentGateway gateway = RLM_MockPaymentControllerSupport.getActiveGateway(
@@ -81,13 +112,13 @@ public with sharing class RLM_MockPaymentSaleController {
 
     @AuraEnabled
     public static SaleResult createPaymentSale(
-        Id accountId,
+        Id recordId,
         String paymentGatewayId,
         Id savedPaymentMethodId,
         Decimal amount
     ) {
-        RLM_MockPaymentControllerSupport.validateAccountAccess(
-            accountId,
+        Id accountId = RLM_MockPaymentControllerSupport.resolveAccountId(
+            recordId,
             'You must have access to the Account to create a payment.'
         );
         if (savedPaymentMethodId == null ||

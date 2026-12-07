@@ -3,7 +3,7 @@
     <apiVersion>68.0</apiVersion>
     <isExposed>true</isExposed>
     <masterLabel>RLM Payment Sale</masterLabel>
-    <description>Submit a payment using an Account's saved card or ACH method.</description>
+    <description>Submit a payment using an Account's saved card or ACH method. On an Invoice it uses the Billing Account and prefills the open balance.</description>
     <targets>
         <target>lightning__RecordPage</target>
     </targets>
@@ -11,6 +11,7 @@
         <targetConfig targets="lightning__RecordPage">
             <objects>
                 <object>Account</object>
+                <object>Invoice</object>
             </objects>
             <property
                 name="paymentGatewayId"
@@ -53,7 +54,7 @@
                 name="defaultAmount"
                 type="String"
                 label="Default amount"
-                description="Initial amount shown in the sale form. The user can change it; the maximum remains 100,000."
+                description="Initial amount shown in the sale form. On an Invoice the open balance is used instead when it is greater than zero. The user can change it; the maximum remains 100,000."
                 default="1.00" />
             <supportedFormFactors>
                 <supportedFormFactor type="Large" />

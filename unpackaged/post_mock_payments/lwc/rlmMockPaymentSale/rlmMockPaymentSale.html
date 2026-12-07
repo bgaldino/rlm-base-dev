@@ -61,7 +61,7 @@
                     </lightning-button>
                 </template>
                 <template lwc:else>
-                    <p>No active saved {paymentTypeLabel} methods are available for this Account and gateway.</p>
+                    <p>No active saved {paymentTypeLabel} methods are available for this {ownerLabel} and gateway.</p>
                 </template>
             </template>
             <template lwc:if={isSubmitting}>
