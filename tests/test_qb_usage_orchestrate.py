@@ -35,9 +35,11 @@ class FakeOrg:
     """Answers the three COUNT queries orchestrate makes, from scripted job lists.
 
     `journals` is consumed one value per TransactionJournal query (the last one repeats).
-    `jobs` is a list of BatchJob snapshots, each a list of Status values; one snapshot is
-    consumed per pair of BatchJob queries (non-terminal count, then total). The last
-    snapshot repeats. `fail_batch` makes every BatchJob query fail as sf_query does: [].
+    `jobs` is a list of org states, each a list of BatchJob Status values. ONE state is
+    consumed per BatchJob query, whichever count it asks for, and the last one repeats --
+    so a job can appear between any two queries, as it can in a live org. A settle check
+    makes four: total, non-terminal, (quiet window), non-terminal, total.
+    `fail_batch` makes every BatchJob query fail as sf_query does: [].
     """
 
     def __init__(self, journals, jobs, fail_batch=False):
@@ -47,7 +49,6 @@ class FakeOrg:
         self.batch_soql = []
         self.sleeps = []
         self.apex_runs = 0
-        self._snapshot = None
 
     def _next(self, seq):
         return seq.pop(0) if len(seq) > 1 else seq[0]
@@ -59,10 +60,10 @@ class FakeOrg:
             self.batch_soql.append(soql)
             if self.fail_batch:
                 return []
+            state = self._next(self.jobs)
             if "NOT IN" in soql:
-                self._snapshot = self._next(self.jobs)
-                return [{"c": sum(1 for s in self._snapshot if s not in TERMINAL)}]
-            return [{"c": len(self._snapshot)}]
+                return [{"c": sum(1 for s in state if s not in TERMINAL)}]
+            return [{"c": len(state)}]
         raise AssertionError(f"unexpected SOQL: {soql}")
 
     def apex(self, org, path):
@@ -95,7 +96,7 @@ WITH_LIABLE_DONE = DONE + ["Completed"]
 print("the between-steps gap is not settled")
 # Pass 1 looks in the gap: five jobs Completed, Create_Liable_Summary_v4 not created yet.
 # During the quiet window it is created and is running at the second look.
-fake = FakeOrg(journals=[3, 0], jobs=[DONE, WITH_LIABLE_RUNNING, WITH_LIABLE_DONE])
+fake = FakeOrg(journals=[3, 0], jobs=[DONE, DONE, WITH_LIABLE_RUNNING, WITH_LIABLE_DONE])
 code, out, _ = run(fake, passes=1)
 check("the gap on the last pass exits 1, not 0", code == 1, out)
 check("and never prints settled", "settled" not in out, out)
@@ -103,14 +104,29 @@ check("it waited the quiet window before deciding", 60 in fake.sleeps, str(fake.
 
 # Same gap, but the liable job is created AND completes inside the window: nothing is
 # running at either look, only the job count gives it away.
-fake = FakeOrg(journals=[3, 0], jobs=[DONE, WITH_LIABLE_DONE])
+fake = FakeOrg(journals=[3, 0], jobs=[DONE, DONE, WITH_LIABLE_DONE])
 code, out, _ = run(fake, passes=1)
 check("a step created and finished inside the window still exits 1", code == 1, out)
 check("and says a job started during the window", "started during the 60s quiet window" in out,
       out)
 
+print("a job created between the first look's two queries is not settled")
+# The race the bracketing closes. The liable job is created just after the first total
+# read and finishes before the first status read, so no status read ever sees it running
+# and its successor has not started by the second look. Only the last total read, taken
+# after the window, can see it -- read running-then-total and it hides in the baseline.
+fake = FakeOrg(journals=[3, 0], jobs=[DONE, WITH_LIABLE_DONE])
+code, out, _ = run(fake, passes=1)
+check("a step that hides between the first look's queries exits 1", code == 1, out)
+check("the first look reads the total before the status",
+      len(fake.batch_soql) == 4 and "NOT IN" not in fake.batch_soql[0]
+      and "NOT IN" in fake.batch_soql[1], "\n".join(fake.batch_soql))
+check("and the second look reads the status before the total",
+      "NOT IN" in fake.batch_soql[2] and "NOT IN" not in fake.batch_soql[3],
+      "\n".join(fake.batch_soql))
+
 print("a quiet chain settles")
-fake = FakeOrg(journals=[3, 0], jobs=[DONE, WITH_LIABLE_RUNNING, WITH_LIABLE_DONE])
+fake = FakeOrg(journals=[3, 0], jobs=[DONE, DONE, WITH_LIABLE_RUNNING, WITH_LIABLE_DONE])
 code, out, _ = run(fake, passes=4)
 check("the gap, then the liable job, then quiet: exit 0 on a later pass", code == 0, out)
 check("only after the liable job finished",

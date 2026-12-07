@@ -490,8 +490,8 @@ def cmd_orchestrate(args):
                 f"-- see the error above. Refusing to report progress for org {org}.")
         return rows[0].get("c")
 
-    def batch_job_counts():
-        """(non-terminal, total) BatchJob rows created today.
+    def batch_job_count(running_only):
+        """BatchJob rows created today: the non-terminal ones, or all of them.
 
         Zero pending journals means AGGREGATED, not RATED -- rating finishes in DPE
         jobs (Create_Liable_Summary_v4, Create Ratable Summary For ...). Returning 0
@@ -505,26 +505,20 @@ def cmd_orchestrate(args):
         this predates is treated as still-running (an extra wait) instead of as done.
         Note 'Canceled' is spelled with ONE l in the picklist, and
         'CompletedWithFailures' is terminal -- verified against the org, not assumed.
-
-        The total is what makes the quiet window work (see rating_settled): it rises
-        when the next step of the chain is created, even if that step also finishes
-        between the two looks.
         """
-        counts = []
-        for soql in (
-                "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY "
-                "AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')",
-                "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY"):
-            rows = sf_query(org, soql)
-            # Same rule as pending(): an aggregate COUNT always returns one row, so an
-            # empty result is a failed query. Reading it as 0 jobs reported "settled".
-            if not rows:
-                raise ApexRunError(
-                    "BatchJob count query returned no rows. An aggregate COUNT always "
-                    "returns one row, so this means the query failed (auth/session/SOQL) "
-                    f"-- see the error above. Refusing to report rating settled for org {org}.")
-            counts.append(rows[0].get("c") or 0)
-        return counts[0], counts[1]
+        soql = "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY"
+        if running_only:
+            soql += (" AND Status NOT IN ('Completed','Failed','Canceled',"
+                     "'CompletedWithFailures')")
+        rows = sf_query(org, soql)
+        # Same rule as pending(): an aggregate COUNT always returns one row, so an
+        # empty result is a failed query. Reading it as 0 jobs reported "settled".
+        if not rows:
+            raise ApexRunError(
+                "BatchJob count query returned no rows. An aggregate COUNT always "
+                "returns one row, so this means the query failed (auth/session/SOQL) "
+                f"-- see the error above. Refusing to report rating settled for org {org}.")
+        return rows[0].get("c") or 0
 
     def rating_settled():
         """(settled, running): settled only when the DPE chain has stayed quiet.
@@ -539,14 +533,24 @@ def cmd_orchestrate(args):
         nothing is running at either look AND no job was created in between. This keys
         on status and on the job count, never on a job name, so it survives the next
         release renaming the steps the way 264 dropped the _v3 names.
+
+        The two status reads are BRACKETED by the total reads: total first, total
+        last. Each COUNT is its own query, so a job can be created between any two of
+        them. Read the other way round (running, then total), a step created between
+        the two reads of the first look lands in the baseline total without ever
+        being seen running; if it then finishes inside the window, both looks read
+        (0, same total) and the chain is called settled mid-step. Bracketed, any job
+        created after the first total read raises the last one.
         """
-        running, total = batch_job_counts()
+        total = batch_job_count(running_only=False)
+        running = batch_job_count(running_only=True)
         if running:
             return False, running
         time.sleep(args.quiet_window)
-        running_after, total_after = batch_job_counts()
-        if running_after:
-            return False, running_after
+        running = batch_job_count(running_only=True)
+        if running:
+            return False, running
+        total_after = batch_job_count(running_only=False)
         if total_after != total:
             print(f"  {total_after - total} rating job(s) started during the "
                   f"{args.quiet_window}s quiet window — the chain is still stepping")
