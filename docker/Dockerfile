@@ -72,11 +72,12 @@ RUN set -eux; \
 # so CCI can drive `robot`. PyYAML goes in the system interpreter for the build
 # harness (scripts/build_harness, which runs under the ambient `python3`).
 # robot/requirements.txt is copied first so this layer caches independently of
-# repo source churn.
+# repo source churn. pipx is pinned: an unpinned install pulled a newer pipx
+# that broke this build; raise the pin deliberately after a clean image build.
 # ---------------------------------------------------------------------------
 COPY robot/requirements.txt /tmp/robot-requirements.txt
 RUN set -eux; \
-    pip install pipx PyYAML; \
+    pip install pipx==1.19.2 PyYAML; \
     pipx install "cumulusci>=4.10.1"; \
     pipx inject cumulusci "setuptools>=75.4"; \
     pipx inject cumulusci --force -r /tmp/robot-requirements.txt; \
