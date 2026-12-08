@@ -1,7 +1,7 @@
 # Decision table and matrix lookups (`GetOutputsFromDecisionTable`, `GetOutputsFromDecisionMatrix`)
 
 > Release 264 / API v68.0. Sources: `meta_expressionsetdefinition.htm` (actionType enum,
-> `ExpressionSetDecisionTable`), `connect_requests_expression_set_version.htm` (JSON
+> `ExpressionSetDecisionTable`), `connect-requests-expression-set-version` (JSON
 > example); `ind.pricing_configure_decision_tables.htm`. Shipped XML: none (no shipped
 > procedure uses these actionTypes). Lookup parameter convention read in core's List Price parameter code [Core].
 
@@ -11,8 +11,22 @@ columns into procedure variables. Not pricing-specific; no price waterfall entry
 ## When to use it
 
 - Use when you need a plain lookup (tax code, region, tier label, rate) that no dedicated element covers. [inferred]
+- To read a value (here a discount rate) from a decision table over custom fields without changing the price,
+  the shipped PRM distributor procedure uses a Price Adjustment Matrix with a zero adjustment instead of this
+  step: see
+  [price-adjustment-matrix.md](./price-adjustment-matrix.md#lookup-without-a-price-change)
+  [Repo: `unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml`]
+  [Repo: `datasets/sfdmu/qb/en-US/qb-prm-pricing/ChannelProgramMember.csv`].
+- Per line or per header depends on the context node of the tags an element reads and writes, not on
+  placement [Repo: `.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md`]. This step runs in
+  the generic rules engine, outside the pricing module [Core] (see the lookup-step note below); whether the
+  context-node rule holds for it is
+  [Open: Simulate one line first to confirm the step's output variables populate at all; then place a 3-line
+  quote whose input values differ, each matching a different table row, with the step inside a list group and
+  then at top level, and check each line's `<LookupName>__<Column>` value in the Simulate output (or the line
+  tag it is assigned to); control: the zero-adjustment matrix on the same quote].
 - Do not use for base price: use [List Price](./list-price.md) (waterfall, currency, contract handling).
-- Do not use for matrix-driven price adjustment: use the Price Adjustment Matrix element. [Help: `ind.pricing_add_the_price_adjustment_matrix_element.htm`]
+- Do not use for matrix-driven price adjustment: use the Price Adjustment Matrix element. [Help: ind.pricing_add_the_price_adjustment_matrix_element.htm]
 - `DecisionTable` = Salesforce decision table (refreshable object); `DecisionMatrix` = Business Rules Engine decision matrix. Both enumerated as actionTypes and as variable `dataType`/`lookupType`. [Dev guide]
 
 ## Configuration
@@ -48,12 +62,13 @@ Both `GetOutputsFromDecisionTable` and `GetOutputsFromDecisionMatrix` are allowe
 | `Exception in pricing element. Lookup API name: <name>, but LookUpId is null.` | `LookUpApiName` set, `LookUpId` does not load, and the name resolves to no table or matrix |
 | No rows | Not an error for List Price: prior values are kept [Help]; other elements [inferred] |
 
-The step shape below comes from the dev guide; how the generic step binds to line-level context in a pricing run is [inferred] until Simulated.
+The step shape above (Configuration) comes from the dev guide; how the generic step binds to line-level
+context in a pricing run is the open check under When to use it.
 
 ## Placement and ordering
 
 - After Pricing Setting; before any element that reads its output variables.
-- Top-level or inside a ListGroup like other BKM steps. [inferred]
+- Top-level or inside a ListGroup like other BKM steps [inferred]; see the open check under When to use it.
 - No pricing-specific ordering rules documented. See [procedure anatomy and ordering](../procedure-anatomy-and-ordering.md).
 
 ## Rules and limits
@@ -112,6 +127,17 @@ and similar. Discover with
 | Output variables null | No matching row, stale table, or input variable unset | Refresh table; check inputs |
 | Step rejected on save | Wrong `lookupTable.type`, or lookup name not found | Match name and type |
 | Works in one org only | Org-specific lookup record | Reference by name, not id |
+
+## Plan cache after a deploy
+
+After deploying a procedure: deactivate the plan version, run `deactivate_expression_sets` (the expression-set version gate), deploy
+with `activate_and_deploy_expression_sets` (it substitutes the `__LOOKUPID_*__` placeholders and flips the Draft versions to Active;
+`deploy_expression_sets` keeps them Draft, which leaves the procedure inactive; both cover `force-app` only, so deploy and activate a
+feature-bundle procedure with that bundle's own task), then reactivate the plan version
+[Repo: .cursor/skills/pricing-wiring/SKILL.md] [Repo: cumulusci.yml]; then refresh the decision tables. Whether a plan cache also
+exists is the Open in the recipe below. The full recipe is in
+[`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
+Wiring order: [`../../pricing-wiring/SKILL.md`](../../pricing-wiring/SKILL.md).
 
 ## Open questions
 

@@ -36,7 +36,12 @@
                                 <div class="slds-form-element__control">
                                     <div class="slds-form-element__static slds-text-color_error">
                                         <lightning-icon icon-name="utility:warning" size="x-small" class="slds-m-right_x-small"></lightning-icon>
-                                        No Billing Account associated with this Account
+                                        <template if:true={billingLinkUnreadable}>
+                                            The billing account for this Account could not be read. Ask your administrator for access.
+                                        </template>
+                                        <template if:false={billingLinkUnreadable}>
+                                            No Billing Account associated with this Account
+                                        </template>
                                     </div>
                                 </div>
                             </div>
@@ -271,11 +276,11 @@
 
                 <lightning-layout-item size="6" class="slds-p-bottom_small slds-p-right_x-small">
                     <lightning-combobox
-                        name="taxTreatment"
-                        label="Tax Treatment"
-                        value={taxTreatmentId}
-                        options={taxTreatmentOptions}
-                        onchange={handleTaxTreatmentChange}
+                        name="legalEntity"
+                        label="Legal Entity"
+                        value={legalEntityId}
+                        options={legalEntityOptions}
+                        onchange={handleLegalEntityChange}
                         required
                     >
                     </lightning-combobox>
@@ -283,11 +288,11 @@
 
                 <lightning-layout-item size="6" class="slds-p-left_x-small">
                     <lightning-combobox
-                        name="legalEntity"
-                        label="Legal Entity"
-                        value={legalEntityId}
-                        options={legalEntityOptions}
-                        onchange={handleLegalEntityChange}
+                        name="taxTreatment"
+                        label="Tax Treatment"
+                        value={taxTreatmentId}
+                        options={taxTreatmentOptions}
+                        onchange={handleTaxTreatmentChange}
                         required
                     >
                     </lightning-combobox>
@@ -303,6 +308,9 @@
                 onclick={handleCancel}
                 disabled={isLoading}
             ></lightning-button>
+            <template if:true={submitBlocker}>
+                <span class="slds-text-color_error slds-m-left_x-small" role="alert">{submitBlocker}</span>
+            </template>
             <lightning-button
                 variant="brand"
                 class="slds-m-left_x-small"

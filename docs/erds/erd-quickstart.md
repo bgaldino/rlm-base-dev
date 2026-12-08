@@ -48,15 +48,15 @@ in `.cursor/skills/revenue-cloud-data-model/SKILL.md`. Both are gated by
 
 | Domain | File | Entities | Purpose |
 |--------|------|---------|---------|
-| PCM | `pcm.mermaid` | 11 | Product definitions, attributes, classifications |
-| Pricing | `pricing.mermaid` | 26 | Price books and pricing strategy |
+| PCM | `pcm.mermaid` | 33 | Product definitions, attributes, classifications |
+| Pricing | `pricing.mermaid` | 27 | Price books and pricing strategy |
 | Rate Management | `rate-management.mermaid` | 11 | Rate cards and rating rules |
 | Configurator | `configurator.mermaid` | 4 | Product configuration flows |
-| Transaction Management | `transaction-management.mermaid` | 44 | Orders, assets, quotes, contracts |
-| DRO | `dro.mermaid` | 29 | Dynamic revenue orchestration engine |
-| Usage Management | `usage-management.mermaid` | 24 | Usage grants, tracking, policies |
+| Transaction Management | `transaction-management.mermaid` | 60 | Orders, assets, quotes, contracts |
+| DRO | `dro.mermaid` | 32 | Dynamic revenue orchestration engine |
+| Usage Management | `usage-management.mermaid` | 23 | Usage grants, tracking, policies |
 | Billing | `billing.mermaid` | 72 | Invoicing, payments, tax, GL integration |
-| Approvals | `approvals.mermaid` | 1 | Approval workflow submissions |
+| Approvals | `approvals.mermaid` | 3 | Approval workflow submissions |
 
 ## Legend
 

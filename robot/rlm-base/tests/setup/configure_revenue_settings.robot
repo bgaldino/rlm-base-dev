@@ -11,6 +11,12 @@ Documentation     Configure Revenue Settings page: set default procedures (Prici
 ...               When not set, the step content area is empty until expanded. When set,
 ...               it shows a pill. All selectors are scoped to the parent <li> to avoid
 ...               cross-section interference (preventing accidental Asset Context changes).
+...
+...               Every requested section, input, option and Save button must be found, or the
+...               suite fails; a procedure picked from the combobox is read back from its pill.
+...               A missing one is an error, never a skipped step: a run that reached a login page
+...               instead of Revenue Settings once passed with nothing set, and quotes on that org
+...               could not be priced (todo 497).
 Resource          ../../resources/SetupToggles.robot
 Suite Setup       Open Browser For Setup
 Suite Teardown    Close Browser After Setup
@@ -34,6 +40,11 @@ Configure Revenue Settings
     ...    4. Set Up Flow for Creating Orders from Quotes (text + Save)
     ...    5. Set Up Flow for Creating Contracts from Quotes (text + Save, conditional)
     ...    6. Set Up Flow for Managing Assets (text + Save, conditional)
+    # Open Browser For Setup ends with Maximize Browser Window, which in headless
+    # Chrome shrinks the window to the 800x600 default screen. At that width the
+    # procedure pill's remove button straddles the viewport's right edge and a
+    # Selenium click on it is intercepted.
+    Set Window Size    1920    1080
     Open Revenue Settings Page
     Set Procedure Field    Set Up Salesforce Pricing    ${PRICING_PROCEDURE}
     Dismiss Toast If Present
@@ -72,19 +83,21 @@ Set Procedure Field
     ...    Flow:
     ...    1. Scroll to the step title to trigger lazy rendering of step content
     ...    2. Click the step title to expand/toggle the content area
-    ...    3. Check if a pill already shows the correct value → skip
-    ...    4. If wrong pill, clear it
+    ...    3. Check if a pill already shows exactly the target value → skip
+    ...    4. If wrong pill, clear it (the platform saves the empty value at once)
     ...    5. Find and use the <select> or combobox dropdown to set the value
+    ...
+    ...    Names are compared exactly, never by substring: a clone named
+    ...    "<procedure> Clone" must not pass for "<procedure>", or the reverse.
+    ...    Fails if the step is not on the page or the value could not be set: either
+    ...    leaves the org with no procedure for the step, and with no pricing procedure
+    ...    a quote cannot be priced or saved.
     [Arguments]    ${step_title}    ${target_value}
     # Find the step LI element that contains this title
     ${step_li}=    Set Variable    xpath=//li[.//span[contains(normalize-space(text()), '${step_title}')]]
     # Scroll to step title to trigger rendering
     ${title_span}=    Set Variable    xpath=//span[contains(normalize-space(text()), '${step_title}')]
-    ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    2s    _Scroll To Element    ${title_span}
-    IF    not ${found}
-        Log    WARNING: "${step_title}" not found on page. Skipping.    WARN
-        RETURN
-    END
+    _Wait For Section    ${title_span}    ${step_title}
     Sleep    1s
     # Click the step title to expand the content area
     Click Element    ${title_span}
@@ -94,22 +107,14 @@ Set Procedure Field
     ${has_pill}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${pill_label}    timeout=5s
     IF    ${has_pill}
         ${pill_text}=    Get Text    ${pill_label}
-        ${correct}=    Run Keyword And Return Status    Should Contain    ${pill_text}    ${target_value}
-        IF    ${correct}
+        ${pill_text}=    Strip String    ${pill_text}
+        IF    $pill_text == $target_value.strip()
             Log    "${step_title}" already set to "${target_value}". No change needed.
             RETURN
         END
         # Wrong value - clear the pill (scoped to this <li>)
         Log    "${step_title}" has wrong value "${pill_text}". Clearing pill.
-        ${pill_area}=    Set Variable    ${step_li}//span[contains(@class, 'slds-pill')]
-        Mouse Over    ${pill_area}
-        Sleep    1s    reason=Reveal X button on hover
-        ${remove_btn}=    Set Variable    ${step_li}//button[contains(@class, 'pill__rem') or contains(@class, 'slds-pill__remove')]
-        ${btn_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${remove_btn}    timeout=5s
-        IF    ${btn_found}
-            Click Element    ${remove_btn}
-            Sleep    2s    reason=Allow pill to clear and dropdown to appear
-        END
+        _Remove Pill In Step    ${step_li}    ${step_title}
     END
     Capture Page Screenshot
     # Try to find a native <select> within this specific <li>
@@ -118,6 +123,7 @@ Set Procedure Field
     IF    ${is_select}
         Scroll Element Into View    ${select_el}
         Sleep    0.5s
+        _Wait For Spinners Gone
         Select From List By Label    ${select_el}    ${target_value}
         Sleep    2s    reason=Allow selection to persist
         Capture Page Screenshot
@@ -130,31 +136,33 @@ Set Procedure Field
     IF    ${is_cb}
         Scroll Element Into View    ${cb_trigger}
         Sleep    0.5s
-        Click Element    ${cb_trigger}
+        _Click With Retry    ${cb_trigger}
         Sleep    2s    reason=Allow dropdown to populate
         Capture Page Screenshot
         # Search for the target option using multiple patterns
-        ${option}=    Set Variable    xpath=(//*[@role='option' and contains(normalize-space(.), '${target_value}')])[1]
+        # Exact text match: contains() would pick "<name> Clone" for "<name>".
+        ${option}=    Set Variable    xpath=(//*[@role='option' and normalize-space(.)='${target_value}'])[1]
         ${opt_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${option}    timeout=10s
         IF    not ${opt_found}
             # Try lightning-base-combobox-item
-            ${option}=    Set Variable    xpath=(//lightning-base-combobox-item[contains(normalize-space(.), '${target_value}')])[1]
+            ${option}=    Set Variable    xpath=(//lightning-base-combobox-item[normalize-space(.)='${target_value}'])[1]
             ${opt_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${option}    timeout=5s
         END
         IF    not ${opt_found}
             # Try any element in a listbox
-            ${option}=    Set Variable    xpath=(//*[@role='listbox']//*[contains(normalize-space(text()), '${target_value}')])[1]
+            ${option}=    Set Variable    xpath=(//*[@role='listbox']//*[normalize-space(text())='${target_value}'])[1]
             ${opt_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${option}    timeout=5s
         END
         IF    not ${opt_found}
             # Try any link/span in the step li that appeared after click
-            ${option}=    Set Variable    ${step_li}//*[contains(normalize-space(text()), '${target_value}')]
+            ${option}=    Set Variable    ${step_li}//*[normalize-space(text())='${target_value}']
             ${opt_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${option}    timeout=5s
         END
         IF    ${opt_found}
-            Click Element    ${option}
+            _Click With Retry    ${option}
             Sleep    2s    reason=Allow selection to apply
             Capture Page Screenshot
+            _Pill In Step Should Be    ${step_li}    ${step_title}    ${target_value}
             Log    "${step_title}" set to "${target_value}" (combobox).
             RETURN
         ELSE
@@ -169,17 +177,19 @@ Set Procedure Field
             ...        return 'visible_options:[' + result.join('|') + '] total=' + opts.length;
             ...    })()
             Log    WARNING: Option "${target_value}" not found for "${step_title}". ${all_opts}    WARN
-            Press Keys    ${cb_trigger}    ESCAPE
+            _Wait For Spinners Gone
+            Press Keys    ${NONE}    ESCAPE
         END
     END
     # Fallback: try clicking the step title again and re-check
     Log    No dropdown found on first attempt. Clicking step title again.    WARN
-    Click Element    ${title_span}
+    _Click With Retry    ${title_span}
     Sleep    3s    reason=Retry: allow content to render
     ${is_select2}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${select_el}    timeout=8s
     IF    ${is_select2}
         Scroll Element Into View    ${select_el}
         Sleep    0.5s
+        _Wait For Spinners Gone
         Select From List By Label    ${select_el}    ${target_value}
         Sleep    2s
         Capture Page Screenshot
@@ -190,30 +200,27 @@ Set Procedure Field
     IF    ${is_cb2}
         Scroll Element Into View    ${cb_trigger}
         Sleep    0.5s
-        Click Element    ${cb_trigger}
+        _Click With Retry    ${cb_trigger}
         Sleep    2s
-        ${option2}=    Set Variable    xpath=(//*[@role='option' and contains(normalize-space(.), '${target_value}')])[1]
+        ${option2}=    Set Variable    xpath=(//*[@role='option' and normalize-space(.)='${target_value}'])[1]
         ${opt_found2}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${option2}    timeout=10s
         IF    ${opt_found2}
-            Click Element    ${option2}
+            _Click With Retry    ${option2}
             Sleep    2s
             Capture Page Screenshot
+            _Pill In Step Should Be    ${step_li}    ${step_title}    ${target_value}
             Log    "${step_title}" set to "${target_value}" (combobox, retry).
             RETURN
         END
     END
-    Log    WARNING: Could not set "${step_title}" to "${target_value}". No interactive element found.    WARN
     Capture Page Screenshot
+    Fail    Could not set "${step_title}" to "${target_value}"; the org has no value for this step.
 
 Enable Instant Pricing Toggle
     [Documentation]    Enables the Instant Pricing toggle on Revenue Settings.
     ...    Uses JavaScript shadow DOM traversal to detect state and click.
     ${section}=    Set Variable    xpath=//*[normalize-space(text())='Instant Pricing']
-    ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    2s    _Scroll To Element    ${section}
-    IF    not ${found}
-        Log    WARNING: "Instant Pricing" section not found on page. Skipping.    WARN
-        RETURN
-    END
+    _Wait For Section    ${section}    Instant Pricing
     Sleep    1s
     ${result}=    Execute JavaScript
     ...    return (function(){
@@ -245,8 +252,8 @@ Enable Instant Pricing Toggle
         Capture Page Screenshot
         Log    Instant Pricing toggle clicked and should now be Enabled.
     ELSE
-        Log    WARNING: Instant Pricing toggle input (instantPricingEnabled) not found. Check manually.    WARN
         Capture Page Screenshot
+        Fail    The Instant Pricing toggle input (instantPricingEnabled) is not on the page.
     END
 
 Set Create Orders Flow
@@ -276,18 +283,13 @@ Set Flow Text Input In Step
     [Arguments]    ${step_title}    ${flow_api_name}    ${log_label}
     ${step_li}=    Set Variable    xpath=//li[.//span[contains(normalize-space(text()), '${step_title}')]]
     ${title_span}=    Set Variable    xpath=//span[contains(normalize-space(text()), '${step_title}')]
-    ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    20s    2s    _Scroll To Element    ${title_span}
-    IF    not ${found}
-        Log    WARNING: "${step_title}" section not found. Skipping.    WARN
-        RETURN
-    END
+    _Wait For Section    ${title_span}    ${step_title}
     Sleep    1s
     ${input}=    Set Variable    ${step_li}//input[@type='text' and not(@role='combobox')]
     ${input_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${input}    timeout=10s
     IF    not ${input_found}
-        Log    WARNING: Could not find input field for "${step_title}". Skipping.    WARN
         Capture Page Screenshot
-        RETURN
+        Fail    Could not find the input field for "${step_title}".
     END
     ${input_el}=    Get WebElement    ${input}
     Execute JavaScript    arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});
@@ -311,9 +313,8 @@ Set Flow Text Input In Step
     ${save_btn}=    Set Variable    ${step_li}//button[normalize-space(.)='Save']
     ${save_found}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${save_btn}    timeout=10s
     IF    not ${save_found}
-        Log    WARNING: Could not find Save button for ${log_label}. Skipping.    WARN
         Capture Page Screenshot
-        RETURN
+        Fail    Could not find the Save button for ${log_label}.
     END
     ${save_el}=    Get WebElement    ${save_btn}
     Execute JavaScript
@@ -324,6 +325,77 @@ Set Flow Text Input In Step
     Capture Page Screenshot
     Log    ${log_label} set to "${flow_api_name}" and saved.
 
+_Remove Pill In Step
+    [Documentation]    Removes the procedure pill in a setup-assistant step with a JavaScript
+    ...    click, then waits for the pill to go. A Selenium click can land outside
+    ...    the rendered content when the button sits at the viewport's edge
+    ...    (ElementClickInterceptedException). The platform saves the empty value as
+    ...    soon as the pill is removed.
+    [Arguments]    ${step_li}    ${step_title}
+    ${remove_btn}=    Set Variable    ${step_li}//button[contains(@class, 'slds-pill__remove')]
+    ${btn_found}=    Run Keyword And Return Status    Wait Until Page Contains Element    ${remove_btn}    timeout=5s
+    IF    not ${btn_found}
+        Capture Page Screenshot
+        Fail    Could not find the remove button on the "${step_title}" pill.
+    END
+    ${btn_el}=    Get WebElement    ${remove_btn}
+    Execute JavaScript
+    ...    arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});
+    ...    arguments[0].click();
+    ...    ARGUMENTS    ${btn_el}
+    Wait Until Page Does Not Contain Element    ${step_li}//span[contains(@class, 'slds-pill__label')]
+    ...    timeout=10s    error=The "${step_title}" pill was still present 10s after its remove button was clicked.
+    Sleep    1s    reason=Allow the combobox to render in place of the pill
+    # Not fatal here: the next click waits again and retries.
+    Run Keyword And Ignore Error    _Wait For Spinners Gone
+
+_Wait For Spinners Gone
+    [Documentation]    Waits until no Lightning spinner is visible. Clearing or saving a
+    ...    procedure shows a spinner over the step; a click that lands while it is up fails
+    ...    with ElementClickInterceptedException and, after a clear, leaves the org with no value.
+    [Arguments]    ${timeout}=30s
+    Wait Until Keyword Succeeds    ${timeout}    1s    _No Spinner Visible
+
+_No Spinner Visible
+    [Documentation]    Counts visible spinners with XPath: document.evaluate reaches nodes that
+    ...    LWC synthetic shadow hides from querySelectorAll.
+    ${count}=    Execute JavaScript
+    ...    var xp = "//lightning-spinner | //*[contains(concat(' ', normalize-space(@class), ' '), ' slds-spinner ')"
+    ...        + " or contains(concat(' ', normalize-space(@class), ' '), ' slds-spinner_container ')]";
+    ...    var snap = document.evaluate(xp, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    ...    var n = 0;
+    ...    for (var i = 0; i < snap.snapshotLength; i++) {
+    ...        var e = snap.snapshotItem(i);
+    ...        if (e.getClientRects().length > 0 && window.getComputedStyle(e).visibility !== 'hidden') { n++; }
+    ...    }
+    ...    return n;
+    Should Be Equal As Integers    ${count}    0    A Lightning spinner is still visible.
+
+_Click With Retry
+    [Documentation]    Clicks once spinners are gone, making up to 5 attempts, so a late spinner
+    ...    that intercepts the click is waited out and the click is tried again.
+    [Arguments]    ${locator}
+    Wait Until Keyword Succeeds    5x    2s    _Click After Spinners    ${locator}
+
+_Click After Spinners
+    [Arguments]    ${locator}
+    _Wait For Spinners Gone
+    Click Element    ${locator}
+
+_Pill In Step Should Be
+    [Documentation]    Fails unless the step's pill reads exactly the expected value.
+    [Arguments]    ${step_li}    ${step_title}    ${expected}
+    ${pill_label}=    Set Variable    ${step_li}//span[contains(@class, 'slds-pill__label')]
+    ${shown}=    Run Keyword And Return Status    Wait Until Element Is Visible    ${pill_label}    timeout=10s
+    IF    not ${shown}
+        Fail    No pill appeared in "${step_title}" after selecting "${expected}".
+    END
+    ${pill_text}=    Get Text    ${pill_label}
+    ${pill_text}=    Strip String    ${pill_text}
+    IF    $pill_text != $expected.strip()
+        Fail    "${step_title}" shows "${pill_text}" after selecting "${expected}".
+    END
+
 Dismiss Toast If Present
     [Documentation]    Clicks the close button on any visible Salesforce toast messages.
     ${close_btns}=    Get WebElements    xpath=//button[contains(@class, 'toastClose') or (@title='Close' and ancestor::*[contains(@class, 'toast')])]
@@ -332,6 +404,25 @@ Dismiss Toast If Present
         Run Keyword If    ${visible}    Click Element    ${btn}
     END
     Sleep    0.5s
+
+_Wait For Section
+    [Documentation]    Scrolls to a Revenue Settings section title, waiting up to 30s for it to
+    ...    render. If it hasn't, reopens the page once and waits again, since the Setup
+    ...    content frame can stay blank after a reload. Fails if the section is still
+    ...    missing: the page is not Revenue Settings (the browser may be on a login page),
+    ...    and skipping the step would leave the setting unset.
+    [Arguments]    ${locator}    ${label}
+    ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    30s    2s    _Scroll To Element    ${locator}
+    IF    not ${found}
+        Capture Page Screenshot
+        Log    "${label}" was not on the page after 30s; reopening Revenue Settings once.    WARN
+        Open Revenue Settings Page
+        ${found}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    30s    2s    _Scroll To Element    ${locator}
+    END
+    IF    not ${found}
+        Capture Page Screenshot
+        Fail    "${label}" is not on the page, so Revenue Settings did not load (the browser may be on a login page).
+    END
 
 _Scroll To Element
     [Arguments]    ${locator}

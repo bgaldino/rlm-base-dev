@@ -1,0 +1,138 @@
+---
+name: lwc-authoring
+description: >-
+  Author and review Lightning Web Components in Revenue Cloud Foundations: template and class bindings,
+  modal and control accessibility, render performance, user-facing error messages, ESLint and Jest. Use
+  when adding or editing an lwc bundle under force-app or unpackaged; use robot-testing for browser
+  tests and apex-authoring for the controller.
+metadata:
+  area: builds
+  title: "LWC Authoring"
+  router: "Write or review Lightning Web Components (bindings, ARIA, Jest, lint)"
+---
+
+# LWC Authoring — Components, Accessibility and Jest
+
+Parent skill for `.cursor/rules/lwc-components.mdc`, the Cursor-only reminder that injects on
+`force-app/**/lwc/**/*.{html,js}` and `unpackaged/**/lwc/**/*.{html,js}`. The rule stays the short
+trigger surface; this skill is the long form any agent can read. [Repo: .cursor/rules/lwc-components.mdc]
+Existing bundles can pre-date a rule: `rlmSetUpQuoteHierarchyTree.html` still uses `class:` directives.
+Fix what you touch; do not copy the pattern. [Repo: unpackaged/post_large_stx/lwc/rlmSetUpQuoteHierarchyTree]
+
+## Quick Rules
+
+1. **Build conditional classes in JS** and bind `class={computed}`. `class:foo={bar}` is not LWC: on API v67
+   it deploys clean and is a silent runtime no-op. [Repo: .cursor/rules/lwc-components.mdc]
+2. **Every custom modal** needs `role="dialog"`, `aria-modal="true"` and `aria-labelledby`, initial focus
+   on open and a focus trap while it is open. `rlmDecisionTableManager` is a worked example.
+3. **Never `role="tablist"` without tabs.** A step indicator is a plain `<ol>`/`<ul>` with `aria-label`.
+4. **Anything not a native `<button>`** needs `aria-label`, `aria-expanded` (`'true'`/`'false'` strings) when
+   it toggles a region, and an `onkeydown` handler for Enter and Space.
+5. **Pair `ondblclick` with a keyboard-reachable trigger**, for example a `lightning-button-icon` with
+   `alternative-text`.
+6. **Parse once per render.** Parse JSON in a getter once and pass the result down; do not re-parse in
+   helpers.
+7. **User-facing errors are short and actionable.** Put details in `console.error`, never raw JSON, char
+   codes or file content in the UI.
+8. **Lint and test.** `npm run lint` and `npm test` (`sfdx-lwc-jest`) must pass; put suites in a `__tests__`
+   folder next to the component. [Repo: package.json, eslint.config.mjs, jest.config.js]
+
+## DO NOT
+
+- **DO NOT** use `class:foo={bar}` directives.
+- **DO NOT** add `role="tablist"` to a list whose items are not tabs.
+- **DO NOT** ship a custom modal without the three dialog attributes.
+- **DO NOT** make rename or edit reachable only by `ondblclick`.
+- **DO NOT** call `JSON.parse` (or a helper that does) repeatedly on the same property in one render.
+- **DO NOT** surface debug output in a toast or error panel.
+- **DO NOT** hand-edit components under `unpackaged/post_ux/`; it is assembler output. UX source is in
+  `templates/`.
+- **DO NOT** treat `robot --dryrun` or a Jest pass as proof of shadow-DOM behaviour in a real org; see
+  `robot-testing` for the live-verification rule.
+
+## Entry Conditions
+
+| Task | Use |
+|------|-----|
+| Add or change an `lwc/` bundle (html, js, css, meta) | This skill |
+| Write the `@AuraEnabled` controller it calls | `apex-authoring` (and `apex-security-hardening`) |
+| Choose `force-app/` versus an `unpackaged/post_*` bundle | `repo-integration` |
+| Drive the component in a browser, pierce shadow DOM | `robot-testing` (`setup-ui-shadow-dom.md`) |
+| Expose the component on a record page or app | `repo-integration/ux-assembly-retrieve.md` |
+
+## Conventions seen in this repo
+
+[Repo: force-app/main/default/lwc, unpackaged/*/lwc] A snapshot that will age; refresh with `ls`.
+
+- Bundles use `@wire` for reactive reads and imperative Apex for actions, and `ShowToastEvent` for feedback
+  (`rlmRefundButton`, `rlmInvoiceBatchRunMonitor`).
+- Computed getters supply class strings and state flags rather than template expressions.
+- ESLint extends `@salesforce/eslint-config-lwc/recommended.js`; `no-async-operation` is relaxed only in
+  `__tests__`.
+- Jest runs with `TZ=UTC` pinned; a suite that needs another zone sets it per case
+  (`rlmInvoiceHealth.timezones.test.js`).
+- Mocked Apex and wire adapters come from `@salesforce/sfdx-lwc-jest`; test the rendered output, not
+  private fields.
+
+## Patterns
+
+### Computed class
+
+```js
+get rowClass() {
+    return 'tree-row' + (this.isSelected ? ' tree-row-selected' : '');
+}
+```
+
+```html
+<div class={rowClass}></div>
+```
+
+### Modal
+
+```html
+<section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="my-modal-title">
+    <h2 id="my-modal-title">Modal title</h2>
+</section>
+```
+
+### Rename trigger
+
+```html
+<lightning-button-icon icon-name="utility:edit" alternative-text="Rename" data-path={row.path}
+    onclick={handleRenameClick}></lightning-button-icon>
+```
+
+### Parse once
+
+```js
+get visibleRows() {
+    const pathCounts = this._pathCounts();      // parse once
+    return this._buildRows(pathCounts);         // pass through
+}
+```
+
+## Examples
+
+- "Add a confirm dialog to the refund button": use the modal pattern, focus the first control on open, trap
+  Tab, and close on Escape; add a Jest test that the dialog attributes render.
+- "Highlight the selected row": add a `rowClass` getter, not `class:selected`.
+- "Show a CSV import failure": `Invalid CSV header. Expected: <header>.` in the UI; the offending line to
+  `console.error`.
+
+## Validation Checks
+
+```bash
+rg -n "class:[A-Za-z]" -g '*.html' force-app unpackaged   # known: rlmSetUpQuoteHierarchyTree.html
+rg -n 'role="tablist"' -g '*.html' force-app unpackaged   # each hit must have role="tab" children
+npm run lint
+npm test
+python scripts/ai/analyze_agent_tooling.py check
+```
+
+Jest runs in jsdom and proves logic and rendered markup, not platform behaviour. A behavioural change that
+only shows in a browser needs a live run; `robot-testing` owns that rule.
+
+## Related
+
+`apex-authoring`, `robot-testing`, `repo-integration`, `apex-security-hardening`.

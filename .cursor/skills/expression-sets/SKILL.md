@@ -5,6 +5,11 @@ description: >-
   including step and variable overlays and activation lifecycle. Use for pricing,
   qualification, discovery, rating, or constraint procedures; use pricing-procedures
   for pricing element configuration and pricing-wiring for integration sequencing.
+metadata:
+  area: configuration
+  title: "Expression Sets"
+  router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
+  version: "1.0.0"
 ---
 
 # Expression Sets — Programmatic CRUD & Overlay Authoring
@@ -27,85 +32,6 @@ procedure (what each computes, its parameters, ordering rules, troubleshooting),
 table**'s output via a `GetOutputsFromDecisionTable` step (with a `DecisionTable`
 parameter) — to inspect, author, or manage those tables see
 `.cursor/skills/decision-tables/SKILL.md`.
-
-> **Pinned to Release 264 / API v68.0.** Re-verify enums and behavior on the
-> target release at merge time. This `SKILL.md` is the task-level entry point;
-> deep detail lives in three companion files (read on demand):
-> - **`authoring-and-overlays.md`** — building/applying overlays, capturing a
->   step's three dependency scopes, safe step removal.
-> - **`metadata-vs-connect.md`** — the two authoring paths, the Connect mutation
->   lifecycle, verb-specific field rules, GET serializer gotchas, Metadata API
->   authoring, create-with-content.
-> - **`docs/references/expression-set-connect-api-reference.md`** — the
->   exhaustive object/ID model, OAS-confirmed schema enums, every known error +
->   resolution, and the verification checklist.
->
-> The standalone helper toolkit lives at **`scripts/expression_sets/`** (see its
-> `README.md` and the [script routing table](#script-routing) below).
-
-## <a name="expression-set-types"></a>Expression Set types (Revenue Cloud)
-
-Every Expression Set carries an `interfaceSourceType` (the consuming-cloud
-discriminator, on the runtime `ExpressionSet` object) paired with a `usageType`.
-The engine enum has 11 members (see the [full enum](#the-full-enum) below), but
-**Revenue Cloud uses six** — grounded against the live org
-(`SELECT InterfaceSourceType, UsageType, COUNT(Id) FROM ExpressionSet …`) and the
-Release 262 dev-guide/Help snapshots:
-
-| `interfaceSourceType` | What it computes / when it runs | Paired `usageType` (live) | Shipped example(s) in this repo | Authoring |
-|---|---|---|---|---|
-| **PricingProcedure** | The pricing waterfall — list price → discounts → derived/rounded net price. Runs on quote/order repricing. | `DefaultPricing` | `RLM_DefaultPricingProcedure`, `RLM_ProductDiscoveryPricingProcedure`, `RLM_PRM_DISTI_Pricing_Procedure`, `RLM_Price_Distribution_Procedure`, `RLM_Revenue_Management_Recalc_Procedure` | Step graph (this skill); element configuration in `pricing-procedures` |
-| **DiscoveryProcedure** | Product Discovery pricing — computes prices shown while browsing/adding products (pre-quote). | `PricingDiscovery` | `RLM_DefaultPricingDiscoveryProcedure`, `Salesforce_Pricing_Discovery_Procedure` | Step graph (this skill) |
-| **RatingProcedure** | Usage/consumption rating — turns usage into rated amounts. | `DefaultRating` | `RLM_DefaultRatingProcedure`, `Negotiable_Rating_Procedure` | Step graph (this skill) |
-| **RatingDiscoveryProcedure** | Rating discovery — the discovery-phase counterpart for rating. | `RatingDiscovery` | `RLM_DefaultRatingDiscoveryProcedure` | Step graph (this skill) |
-| **QualificationProcedure** | Product qualification/disqualification — eligibility gating in Product Discovery. | `ProductQualification` | `RLM_ProductDiscoveryQualificationProcedure` | Step graph (this skill) |
-| **Constraint** ⚠ | Product Configurator constraint rules — compatibility/recommendation logic (GA 262 "Product Discovery with Constraint Rules"). | `Constraint` | *(shipped as constraint models, not `expressionSetDefinition` step XML)* | **CML** — see note |
-
-> ⚠ **Constraint is CML-based, not a step graph — use
-> [`.cursor/skills/constraint-models/SKILL.md`](../constraint-models/SKILL.md), not this
-> skill.** Constraint expression sets are authored in **CML** (Constraint Modeling
-> Language) and shipped as a plain-text `.ffxblob`, not as a flat `steps[]` graph. The
-> Connect-overlay tooling, the `steps[]`/`parentStep` model, and the script routing in
-> this skill **do not apply** to Constraint sets. They surface in the same
-> `ExpressionSet`/`interfaceSourceType` enum, so they are listed here for completeness.
->
-> **Two rules in this skill are actively misleading for Constraint sets:**
->
-> 1. **Quick Rule 7 / DO NOT (“PATCH on an active version is rejected”).** Constraint
->    models fail the *opposite* way: `import_cml` against an **active** version
->    **succeeds** and simply does not redeploy — no error, stale model still running.
->    You get no signal from the import, and there is no separately readable
->    "deployed" artifact either: `ExpressionSetDefinitionVersion.ConstraintModel` is the
->    field `import_cml` writes, so reading it back only confirms the upload. Verify by
->    exercising the configurator.
-> 2. **The activation tooling differs.** `scripts/expression_sets/activate_expression_set.py`
->    and the Connect deactivate→PATCH→reactivate cycle are for step-graph sets.
->    Constraint models go through `manage_expression_sets` + `import_cml`.
->    `manage_expression_sets` activates and deactivates a constraint model through
->    `/industries/constraints/{setId}/versions/{versionId}`, which deploys it to the solver; a
->    plain `ExpressionSetVersion.IsActive` update never does. `prepare_constraints` deactivates
->    only AFTER importing. See the constraint-models skill.
->
-> Source material: `docs/salesforce/262/dev-guide/` (`cml_*` articles) and the
-> Configurator Help suite.
-
-### <a name="the-full-enum"></a>The full enum vs. Revenue Cloud
-
-The `interfaceSourceType` enum (`INTERFACE_SOURCE_TYPES` in
-`tasks/expression_set_schema.py` — **the single source of truth**) has 11 members.
-The five **not** used by Revenue Cloud belong to other clouds/verticals and are
-listed only so an unexpected value isn't mistaken for RC:
-
-- **Not Revenue Cloud:** `EventOrchestration`, `GpaCalculationProcedure`,
-  `IntelligentDecisionStudio`, `ItServiceManagement`.
-- **Doc/test placeholder (not a real RC type):** `Sample` — appears only as the
-  dev-guide's own "Declarative Metadata Sample Definition" example; **0** live
-  instances. Do not author RC procedures with it (`usageType: sample` also keeps
-  the ES from surfacing in the pricing UI).
-
-Ground truth: the code enum (`tasks/expression_set_schema.py`) →
-`validate_expression_set` errors on an out-of-enum value. The
-`docs/references/expression-set-connect-api-reference.md` enum list mirrors it.
 
 ## Quick Rules
 
@@ -150,6 +76,34 @@ Ground truth: the code enum (`tasks/expression_set_schema.py`) →
    `describe_expression_set.py --labels` / `relabel_expression_set.py`, and run
    any relabel **last** (after all Connect work). See
    `metadata-vs-connect.md` → *Step names vs. labels*.
+
+> **Pinned to Release 264 / API v68.0.** Re-verify enums and behavior on the
+> target release at merge time. This `SKILL.md` is the task-level entry point;
+> deep detail lives in companion files (read on demand):
+> - **`authoring-and-overlays.md`**: building/applying overlays, capturing a
+>   step's three dependency scopes, safe step removal.
+> - **`metadata-vs-connect.md`**: the two authoring paths, the Connect mutation
+>   lifecycle, verb-specific field rules, GET serializer gotchas, Metadata API
+>   authoring, create-with-content.
+> - **`multi-version-orgs.md`**: which version executes, and editing, re-ranking,
+>   overlaying, importing and deploying on a set with several versions.
+> - **`expression-set-types.md`**: the six Revenue Cloud types, the full enum, and why
+>   Constraint sets (CML) fall outside this skill's tooling.
+> - **`toolkit-quick-start-and-examples.md`**: the worked command sequence, the CCI task
+>   table, run times, running the tools from an agent sandbox, and example overlays.
+> - **`docs/references/expression-set-connect-api-reference.md`**: the
+>   exhaustive object/ID model, OAS-confirmed schema enums, every known error +
+>   resolution, and the verification checklist.
+>
+> The standalone helper toolkit lives at **`scripts/expression_sets/`** (see its
+> `README.md` and the [script routing table](#script-routing) below).
+
+## <a name="expression-set-types"></a>Expression Set types (Revenue Cloud)
+
+Revenue Cloud uses **six** `interfaceSourceType` values: PricingProcedure, DiscoveryProcedure, RatingProcedure, RatingDiscoveryProcedure, QualificationProcedure (step graphs, this skill) and Constraint (**CML**, not a step graph: use [`constraint-models`](../constraint-models/SKILL.md); the overlay tooling and the activation rules here do not apply to it). The table, the shipped examples, the full 11-member enum and the two rules that mislead for Constraint sets are in [`expression-set-types.md`](expression-set-types.md).
+
+<a name="the-full-enum"></a>
+
 
 ## DO NOT
 
@@ -197,6 +151,11 @@ Ground truth: the code enum (`tasks/expression_set_schema.py`) →
   PATCH on an **active** version is rejected (`INVALID_ID_FIELD:
   LatestVersionSnapshotId not found …`) — deactivate first, PATCH, reactivate.
 
+- **DO NOT** run an overlay apply, import or step-formula edit in a foreground call
+  with a short timeout: they block for minutes on a large procedure and stop half way
+  when the caller gives up. See *Running the tools* in
+  [`toolkit-quick-start-and-examples.md`](toolkit-quick-start-and-examples.md).
+
 ## Entry Conditions
 
 | Situation | Use |
@@ -216,54 +175,17 @@ Ground truth: the code enum (`tasks/expression_set_schema.py`) →
 
 ## <a name="quick-start"></a>Quick Start
 
-Export → trace → slice a validated overlay → apply to a **disposable clone** —
-using the standalone toolkit (`--target-org` is the *SF CLI* alias, never the CCI
-alias):
+Export, trace, slice a validated overlay, preview, apply to a **disposable clone**, verify labels, with the standalone toolkit (`--target-org` is the *SF CLI* alias, never the CCI alias). The command sequence is in [`toolkit-quick-start-and-examples.md`](toolkit-quick-start-and-examples.md); the CCI task table, run times (overlay apply takes minutes on a large procedure: run it in the background) and the shipped example overlays are there too.
 
-```bash
-ORG=rlm-base__beta
-
-# 1. What's in the org, grouped by Revenue Cloud type.
-python scripts/expression_sets/list_expression_sets.py --target-org $ORG
-
-# 2. Export a procedure (import-ready: stripped + HTML-unescaped).
-python scripts/expression_sets/export_expression_set.py --target-org $ORG \
-    --developer-name RLM_DefaultPricingProcedure --for-import --out /tmp/pp.json
-
-# 3. Trace a variable: who produces it, who consumes it (safe-removal view).
-python scripts/expression_sets/trace_expression_set.py --target-org $ORG \
-    --developer-name RLM_DefaultPricingProcedure --variable NetUnitPrice
-
-# 3b. Or draw it — a kind-shaped Mermaid dependency graph (or --mermaid flow).
-#     --labels titles step nodes with their readable Tooling label (Connect has none).
-python scripts/expression_sets/trace_expression_set.py --target-org $ORG \
-    --developer-name RLM_DefaultPricingProcedure --mermaid deps --labels --out /tmp/pp.deps.mmd
-
-# 4. Slice a step into a validated overlay (three scopes pre-classified).
-python scripts/expression_sets/export_expression_set_overlay.py --target-org $ORG \
-    --developer-name RLM_DefaultPricingProcedure --step "Apply Discount" \
-    --out /tmp/apply_discount.overlay.json
-
-# 5. Preview applying it to a clone (no --confirm = no write), then apply.
-python scripts/expression_sets/apply_expression_set_overlay.py --target-org $ORG \
-    --expression-set RLM_MyClone --overlay /tmp/apply_discount.overlay.json
-
-# 6. Apply for real. Wait for "Successfully applied overlay" message — label
-#    restoration runs a second cycle, taking 30-60s for large procedures.
-python scripts/expression_sets/apply_expression_set_overlay.py --target-org $ORG \
-    --expression-set RLM_MyClone --overlay /tmp/apply_discount.overlay.json --confirm
-
-# 7. Verify labels were preserved
-python scripts/expression_sets/describe_expression_set.py --target-org $ORG \
-    --developer-name RLM_MyClone --labels
-```
 
 ## <a name="script-routing"></a>Task + script routing
 
 Two independent surfaces cover Expression Set CRUD — the **CCI tasks** (build
 work) and the standalone **`scripts/expression_sets/` toolkit** (inspection +
-one-off lifecycle, `sf`-CLI transport, no access token). They share no code; the
-toolkit mirrors the tasks' live-verified rules. Full toolkit detail:
+one-off lifecycle, `sf`-CLI transport, no access token). They share the
+deactivate → mutate → recover engine (`scripts/expression_sets/_engine.py`) and the
+version guards (`_guards.py`), both stdlib-only; everything else is separate.
+Full toolkit detail:
 `scripts/expression_sets/README.md`.
 
 | I need to… | Use |
@@ -277,30 +199,14 @@ toolkit mirrors the tasks' live-verified rules. Full toolkit detail:
 | Slice step(s) into a validated overlay with scoped deps | `python scripts/expression_sets/export_expression_set_overlay.py --target-org <sf_alias> --developer-name <name> --step <s> --out <path>` (read-only; writes a local file) |
 | Create/replace a whole ES from JSON | `import_expression_set` (CCI, build) **or** `python scripts/expression_sets/import_expression_set.py --target-org <sf_alias> --input-file <path>` (preview; `--confirm` to write) |
 | Apply a declarative overlay | `apply_expression_set_overlay` (CCI, build) **or** `python scripts/expression_sets/apply_expression_set_overlay.py --target-org <sf_alias> --expression-set <name> --overlay <path>` (preview; `--confirm`) |
-| Activate / deactivate a version (+ procedure-plan cascade) | `python scripts/expression_sets/activate_expression_set.py --target-org <sf_alias> --expression-set <name> --activate \| --deactivate` (preview; `--confirm`) |
+| Change one step's formula on one version (the executing one by default), with read-back | `python scripts/expression_sets/set_step_formula.py --target-org <sf_alias> --expression-set <name> --step <s> \| --parent-step <p> --formula '<text>'` (preview; `--confirm`; `--show` reads only) — see [Multi-version orgs](#multi-version-orgs) |
+| Activate / deactivate a version (+ procedure-plan cascade) | `python scripts/expression_sets/activate_expression_set.py --target-org <sf_alias> --expression-set <name> --activate \| --deactivate` (preview; `--confirm`). `--wait [--timeout <s>]` confirms a `--no-wait` submit from the import, formula and overlay tools |
 | Delete a whole ES or one version | `delete_expression_set` (CCI) **or** `python scripts/expression_sets/delete_expression_set.py --target-org <sf_alias> --expression-set <name> [--version <v>] --confirm` (destructive) |
+| Price lines through one procedure with no quote (headless; golden numbers for a clone) | `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>` (read-only; adds the Pricebook, currency and end-date inputs pricing needs; see [`../pricing-procedures/runtime-and-observability.md`](../pricing-procedures/runtime-and-observability.md)) |
 | Pre-flight a JSON file offline (no org) | `python scripts/ai/validate_expression_set.py <path> [--definition\|--overlay]` |
 
 ---
 
-## The CCI tasks
-
-`tasks/rlm_expression_set_connect.py` wraps
-`/connect/business-rules/expression-set` and handles the activation lifecycle,
-HTML-entity normalization, version-id rules, and the procedure-plan cascade.
-
-| Task | Verb | Use |
-|---|---|---|
-| `export_expression_set` | GET | Export a definition to JSON (`-o expression_set_api_name <DevName> -o output_file <path>`). |
-| `import_expression_set` | POST create / PATCH replace | Create a new ES or replace an existing one whole (`-o input_file <path>`). Auto-detects create vs replace from whether the ES already exists. |
-| `apply_expression_set_overlay` | declarative PATCH | Add/remove/update/reorder steps & variables without rewriting the whole definition (`-o overlay_file <path>`). |
-| `delete_expression_set` | DELETE | Destructive; requires `-o confirm true`. Whole ES, or one version via `-o version_api_name`. |
-| `validate_expression_set` | — (org-less) | Pre-flight a JSON file offline: `-o file <path> -o kind definition\|overlay`. CLI form: `python scripts/ai/validate_expression_set.py <file> [--definition\|--overlay]`. |
-
-Common options on the mutation tasks: `dry_run` (log without mutating),
-`skip_validation` (bypass the pre-flight — avoid), `normalize_html_entities`
-(default true — leave on), `activate_after_import`/`activate_after_apply`,
-`cascade_deactivate_procedure_plan`, `max_wait_seconds`/`poll_interval_seconds`.
 
 ---
 
@@ -312,8 +218,9 @@ Every Connect mutation runs **deactivate → PATCH/POST → reactivate** in a gu
 raised** (non-atomic), but the cascaded procedure plans are **reactivated** — an
 inactive plan silently skips its procedures — once the version is confirmed off.
 They stay off under `activate_after=false`, or when the version can't be
-confirmed off (a failed PATCH can re-enable a half-written version; don't
-restore a plan over it). Each record the run left inactive is reported with its
+confirmed off (the tool treats a failed PATCH as possibly leaving a half-written or
+active version, a precaution not traced to platform behaviour; don't restore a plan
+over it). Each record the run left inactive is reported with its
 restore command, except a version a failed PATCH may have half-written: re-import
 it before reactivating. Verb-specific field rules (version `id` omit-on-create /
 keep-on-replace, `contextDefinitions[].id`, immutable `resourceInitializationType`,
@@ -323,6 +230,11 @@ source-controlled path (nested graphs, no lifecycle, create-with-content) all li
 in **`metadata-vs-connect.md`** — read it before any Connect mutation or
 source-controlled edit.
 
+## <a name="multi-version-orgs"></a>Multi-version orgs
+
+A set can hold several active versions; the runtime runs the **highest Rank** among enabled versions whose date window covers the call. Edit the executing version (`set_step_formula.py`), give a version a Rank before cycling it, and expect overlays, whole-set imports and deploy read-backs to refuse the shapes that fail on the platform. The measured rules, the version-list query and the open questions are in [`multi-version-orgs.md`](multi-version-orgs.md); toolkit detail in `scripts/expression_sets/README.md` → *Multi-version expression sets*.
+
+
 ## Overlays & dependency capture (summary)
 
 Overlays declare placement by **anchor** (`afterStep`/`beforeStep`), not numeric
@@ -331,13 +243,15 @@ sequence; capture them from a live GET (don't hand-author) — the toolkit's
 referenced name is one of **three scopes**: version variable → `addVariables`;
 custom (`__c`/`__r`) → `externalDependencies` (the overlay can't create it);
 standard context → nothing. Top-level and child steps are sliced differently
-(placement vs `parentStep` + `sequenceNumber`). And **validation is structural,
+(placement vs `parentStep` + `sequenceNumber`). To put several overlays on one
+procedure, merge them locally and import once: a second overlay applied to a
+procedure that already carried one failed and left the version inactive (measured
+on 264, cause not isolated). And **validation is structural,
 not functional** — a `removeSteps` that reactivates can still leave a consumer
 orphaned and silently misbehave. The full slicing table, the three-scope
-classifier, the `externalDependencies` block shape, and safe-removal guidance
-live in **`authoring-and-overlays.md`**.
+classifier, the `externalDependencies` block shape, the local-merge recipe and
+safe-removal guidance live in **`authoring-and-overlays.md`**.
 
----
 
 ## <a name="compound-ramp-uplift"></a>Compound ramp uplift
 
@@ -350,48 +264,9 @@ Moved to the pricing-procedures skill, which owns pricing element configuration:
 
 ---
 
-## Performance Expectations
-
-For reference, a 93-step pricing procedure (live-tested 2026-07-08):
-- **Read operations** (list, describe, export, trace, Mermaid): 3-5 seconds
-- **Import (CREATE):** ~45 seconds
-- **Overlay application (with label preservation):** ~60 seconds
-- **Overlay application (--no-preserve-labels):** ~30 seconds
-
-The bulk of time is spent in version activation polling and large payload
-transmission (129KB+ JSON for 93 steps). Use `--no-preserve-labels` if speed is
-critical, then run a manual `relabel_expression_set.py` batch later.
 
 ---
 
-## Examples
-
-Shipped overlays in `datasets/expression_set_overlays/` are generally
-applicable examples. Environment-specific examples live under
-`docs/references/expression-set-overlay-examples/` so they remain available for
-study without looking like safe default overlays. Capture each from a live GET,
-HTML-unescape, validate, cross-check, then apply to a **disposable clone** before
-any real target.
-
-| Overlay | Shape | Dependency scopes demonstrated |
-|---|---|---|
-| `map_line_item.json` | flat, single step (`actionType: BreakdownLineMapping`; maps `SalesTransactionItem` → `SalesTransactionItemDetail`, 18 `sectionJsonStringN` field-mappings) | standard context only — no `addVariables`, no `externalDependencies` |
-| `discount_distribution.json` | **nested** — 3 `ListGroup` parents (each with an `AdvancedListFilter` + `AssignmentElement` child) feeding a `DiscountDistributionService` element | ships 4 `Constant_DDS_*` constants in `addVariables`; rest standard context (incl. `__std` discount fields) → no `externalDependencies` |
-| `docs/references/expression-set-overlay-examples/facility-quantity.overlay.example.json` | **Environment-specific reference** — 2 `ListGroup` blocks, incl. a `FormulaBasedPricing` child computing `SalesTransaction_Hospitals__c - ItemStartQuantity` | **all three scopes**: `HospitalPrice` in `addVariables`; the custom field `SalesTransaction_Hospitals__c` (mapped into `RLM_SalesTransactionContext`) in `externalDependencies`; `ItemProductCode`/`ItemStartQuantity`/etc. standard context |
-
-The facility-quantity example is intentionally not in
-`datasets/expression_set_overlays/`: it depends on an org-specific custom field,
-context mapping, and procedure-shape anchor. It also shows that a custom field
-can be referenced inside a `Formula` string, not just a `Parameter`, so the
-dependency scan must tokenize formula text, which the validator does.
-
-### Map Line Item — special case
-
-How to configure the Map Line Item element (`BreakdownLineMapping`), where it sits and its
-`sectionJsonStringN` encoding is in
-[`../pricing-procedures/elements/map-line-item.md`](../pricing-procedures/elements/map-line-item.md).
-For the overlay mechanics here: author the `sectionJsonStringN` values **unescaped**, or
-deploy the same shape as an `expressionSetDefinition` `<steps>` block.
 
 ---
 
@@ -456,6 +331,7 @@ Checklist:
   validator `tasks/expression_set_schema.py`; tests
   `tests/test_expression_set_schema.py`.
 - **External doc link index:**
-  `docs/salesforce/262/dev-guide/expression-set-business-apis-links.md`.
+  `docs/salesforce/262/dev-guide/expression-set-business-apis-links.md` (262 capture;
+  not in the 264 snapshot).
 - **Writing the Python task class:**
   `.cursor/skills/cci-orchestration/custom-task-authoring.md`.

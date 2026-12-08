@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from abc import abstractmethod
 from typing import Dict, Any, List, Optional
 
@@ -14,11 +15,17 @@ from typing import Dict, Any, List, Optional
 # primitives (`sfdmu_export`) resolve when this task module is imported by CCI.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import sfdmu_export  # noqa: E402  (after the path bootstrap above)
+import sfdmu_conditional_steps  # noqa: E402
 import sfdmu_id_lookups  # noqa: E402
 
 # ANSI escape code pattern for stripping color codes from subprocess output.
 # SFDMU and other CLI tools emit color codes; stripping them improves log readability.
 ANSI_ESCAPE_PATTERN = re.compile(r'\x1b\[[0-9;]*m')
+
+# Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
+# sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_flag, project_api_version, require_identifier, soql_quote
+from scripts.sf_errors import sf_error_detail
 
 # Note: If CumulusCI is not installed, you'll need to install it or mock these imports for development.
 try:
@@ -60,15 +67,14 @@ def target_org_user_name(username) -> str:
         )
     # Use username for -o so SF CLI finds the org (CCI org name like 'tfid-cdo' may not be a valid CLI alias)
     org_for_cli = str(username)
-    escaped = org_for_cli.replace("\\", "\\\\").replace("'", "\\'")
-    query = "SELECT Name FROM User WHERE Username = '%s'" % escaped
+    query = "SELECT Name FROM User WHERE Username = " + soql_quote(org_for_cli)
     result = subprocess.run(
         ["sf", "data", "query", "-q", query, "-o", org_for_cli, "--json"],
         capture_output=True,
         text=True,
     )
     if result.returncode != 0:
-        raise CommandException(f"Failed to query User Name: {strip_ansi_codes(result.stderr or result.stdout)}")
+        raise CommandException(f"Failed to query User Name: {sf_error_detail(result)}")
     out = json.loads(result.stdout)
     records = out.get("result", {}).get("records") or []
     if not records:
@@ -174,12 +180,16 @@ def run_post_process_script(
 
 def copy_plan_control_files(plan_dir: str, dest_dir: str) -> None:
     """Copy the files that make `dest_dir` loadable as `plan_dir`: export.json and, when the plan
-    has one, its parent_id_lookups.json. Without the lookups file a processed extraction of a
-    lookup plan loads with no Ids for its children's matching key."""
+    has them, its parent_id_lookups.json and conditional_steps.json. Without the lookups file a
+    processed extraction of a lookup plan loads with no Ids for its children's matching key; without
+    the conditions file it loads steps the org cannot run."""
     shutil.copy2(os.path.join(plan_dir, EXPORT_JSON_FILENAME), os.path.join(dest_dir, EXPORT_JSON_FILENAME))
     lookups_src = os.path.join(plan_dir, sfdmu_id_lookups.LOOKUPS_FILENAME)
     if os.path.isfile(lookups_src):
         shutil.copy2(lookups_src, os.path.join(dest_dir, sfdmu_id_lookups.LOOKUPS_FILENAME))
+    conditions_src = os.path.join(plan_dir, sfdmu_conditional_steps.CONDITIONS_FILENAME)
+    if os.path.isfile(conditions_src):
+        shutil.copy2(conditions_src, os.path.join(dest_dir, sfdmu_conditional_steps.CONDITIONS_FILENAME))
 
 
 def redact_secret(text: str, *secrets: Optional[str]) -> str:
@@ -231,7 +241,7 @@ def sf_query_records(org: str, soql: str) -> List[dict]:
     except json.JSONDecodeError:
         payload = {}
     if result.returncode != 0 or payload.get("status", 0) != 0:
-        detail = payload.get("message") or strip_ansi_codes(result.stderr or result.stdout)
+        detail = sf_error_detail(result)
         raise CommandException(f"sf data query failed ({soql}): {detail}")
     return payload.get("result", {}).get("records") or []
 
@@ -476,6 +486,21 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             self.pathtoexportjson, lambda soql: sf_query_records(org, soql), self.logger.info)
         self.logger.info(f"Resolved parent Ids for {filled} row(s) ({sfdmu_id_lookups.LOOKUPS_FILENAME}).")
 
+    def _apply_conditional_steps(self) -> None:
+        """Drop the plan's conditional DRO steps whose requirement the target org lacks, in a temp copy."""
+        try:
+            if not sfdmu_conditional_steps.load_conditions(self.pathtoexportjson):
+                return
+        except sfdmu_conditional_steps.ConditionalStepError as exc:
+            raise CommandException(str(exc))
+        self._ensure_temp_plan_copy("sfdmu_cond_")
+        org = sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
+        try:
+            sfdmu_conditional_steps.apply_conditions(
+                self.pathtoexportjson, lambda soql: sf_query_records(org, soql), self.logger.info)
+        except sfdmu_conditional_steps.ConditionalStepError as exc:
+            raise CommandException(str(exc))
+
     def _apply_dynamic_assigned_to_user(self) -> None:
         """Copy plan to a temp dir and replace DRO assigned-to placeholder with target org user Name."""
         placeholder = self.options.get("assigned_to_placeholder") or DRO_ASSIGNED_TO_PLACEHOLDER
@@ -532,6 +557,11 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
     def _prep_runtime(self) -> None:
         # First, so a bad value fails before any side effect (temp copy, export.json rewrite).
         self._row_error_ignores = _parse_row_error_ignores(self.options.get("ignore_row_errors_for"))
+        # The boolean options too, though some are read only after the load: a refused one must
+        # fail before the temp copy, the export.json rewrite or the run.
+        for name in ("dynamic_assigned_to_user", "sync_objectset_source_to_source", "simulation"):
+            _as_bool(self.options.get(name), name)
+        _as_bool(self.options.get("fail_on_row_errors"), "fail_on_row_errors", default=True)
         self._load_keychain()
         
         self.pathtoexportjson = self.options.get("pathtoexportjson", "datasets/sfdmu/")
@@ -545,10 +575,12 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         self.accesstoken = self.options.get("accesstoken") or self.org_config.access_token
         self.instanceurl = self.options.get("instanceurl") or self.org_config.instance_url
 
-        if _as_bool(self.options.get("dynamic_assigned_to_user")):
+        if _as_bool(self.options.get("dynamic_assigned_to_user"), "dynamic_assigned_to_user"):
             self._apply_dynamic_assigned_to_user()
         self._apply_parent_id_lookups()
-        if self.options.get("sync_objectset_source_to_source"):
+        self._apply_conditional_steps()
+        # Was raw truthiness: `-o sync_objectset_source_to_source false` is the truthy string "false".
+        if _as_bool(self.options.get("sync_objectset_source_to_source"), "sync_objectset_source_to_source"):
             self._sync_objectset_source_to_source()
         self._prepare_export_json_file()
     
@@ -597,7 +629,7 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
 
     def _check_row_errors(self, baseline: Dict[str, float]) -> None:
         """Fail (or warn) on rows Salesforce rejected; the exit code does not show them."""
-        if _as_bool(self.options.get("simulation")):
+        if _as_bool(self.options.get("simulation"), "simulation"):
             return  # nothing was written, so there is nothing to have been rejected
         if not os.path.isdir(os.path.join(self.pathtoexportjson, "target")):
             # Not expected (SFDMU always writes target/), so say so rather than read as clean.
@@ -607,8 +639,8 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
         if not found:
             return
         known, unknown = sfdmu_export.split_known_row_errors(found, self._row_error_ignores)
-        fail = self.options.get("fail_on_row_errors")
-        failing = fail is None or _as_bool(fail)
+        # Blank is the default (fail); it used to read as false and let rejected rows through.
+        failing = _as_bool(self.options.get("fail_on_row_errors"), "fail_on_row_errors", default=True)
         plan = self.options.get("pathtoexportjson")
         if getattr(self, "_temp_plan_dir", None):
             plan += " (target/ paths are in the temp plan copy, removed after the run)"
@@ -642,7 +674,7 @@ class LoadSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                 pathtoexportjson=self.pathtoexportjson,
                 instanceurl=trimmed_instance_url
             )
-        if _as_bool(self.options.get("simulation")):
+        if _as_bool(self.options.get("simulation"), "simulation"):
             cmd += " --simulation"
         return cmd
         
@@ -668,11 +700,13 @@ def _parse_row_error_ignores(value) -> Dict[str, Optional[str]]:
         raise TaskOptionsError(f"ignore_row_errors_for: cannot parse {value!r}: {exc}") from exc
 
 
-def _as_bool(value) -> bool:
-    """A CCI option as a bool: `-o name false` arrives as the string "false"."""
-    if isinstance(value, str):
-        return value.strip().lower() in ("1", "true", "yes", "y", "on")
-    return bool(value)
+def _as_bool(value, option: str, default: bool = False) -> bool:
+    """A CCI option as a bool: `-o name false` arrives as the string "false".
+
+    soql_utils.option_flag: None, blank or whitespace is `default`, padded text is read, and a
+    list (which bool() read as True) or a value outside CumulusCI's vocabulary is refused by name.
+    """
+    return option_flag(value, option, TaskOptionsError, default)
 
 
 def _sobjects_from_export_json(export_path: str) -> list:
@@ -771,11 +805,8 @@ class DeleteSFDMUData(BaseSalesforceTask):
 
     @property
     def _api_version(self) -> str:
-        if self.options.get("api_version"):
-            return str(self.options["api_version"])
         return (
-            getattr(self.org_config, "api_version", None)
-            or getattr(self.project_config, "project__package__api_version", "68.0")
+            project_api_version(self.project_config, TaskOptionsError, "68.0", self.options.get("api_version"))
         )
 
     @property
@@ -821,7 +852,12 @@ class DeleteSFDMUData(BaseSalesforceTask):
             named = self.options["sobjects"]
             if isinstance(named, str):
                 named = named.split(",")
-            named_set = {str(n).strip() for n in named} - {""}
+            # An int, a dict or a list item that is not a string (`- ~`) is refused, not stringified.
+            if not isinstance(named, (list, tuple)) or not all(isinstance(n, str) for n in named):
+                raise TaskOptionsError(
+                    f"sobjects must be a comma-separated string or a list of object names, got {named!r}"
+                )
+            named_set = {n.strip() for n in named} - {""}
             # Given but empty must fail: falling back to Insert mode would delete a different
             # set of types than the caller named (all of them, on a still-Insert plan).
             if not named_set:
@@ -879,6 +915,9 @@ class DeleteSFDMUData(BaseSalesforceTask):
 
         # Reverse = children first, matching SFDMU's deleteOldData sequence.
         deletion_order = list(reversed(insert_sobjects))
+        # Validate every name before the first delete, so a bad one cannot stop the run halfway.
+        for sobject_name in deletion_order:
+            require_identifier(sobject_name, "sobject", CommandException)
         self.logger.info(
             f"Deleting {len(deletion_order)} "
             f"{'named' if named_set is not None else 'Insert-operation'} object type(s) "
@@ -903,7 +942,9 @@ class DeleteSFDMUData(BaseSalesforceTask):
         query_url = f"{self._instance_url}/services/data/v{self._api_version}/query"
         records: List[dict] = []
         url = query_url
-        params: Optional[Dict] = {"q": f"SELECT Id FROM {sobject_name}"}
+        params: Optional[Dict] = {
+            "q": f"SELECT Id FROM {require_identifier(sobject_name, 'sobject', CommandException)}"
+        }
 
         while True:
             resp = requests.get(url, headers=self._auth_headers, params=params)
@@ -1060,40 +1101,60 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         # orgs block where SFDMU needs it.
         return sfdmu_cli_org(self.org_config, self.options.get("targetusername"))
 
+    # A count query that fails (a timeout, a dropped connection) is retried; one that still fails
+    # leaves the object out of the result, never counted as 0 (todo 554).
+    COUNT_QUERY_ATTEMPTS = 3
+    COUNT_RETRY_DELAY_SECONDS = 5
+
     def _get_record_counts(self, sobjects: list) -> Dict[str, int]:
         org_alias = self._get_org_for_cli()
         counts = {}
         for sobject in sobjects:
-            try:
-                result = subprocess.run(
-                    ["sf", "data", "query", "-q", f"SELECT COUNT(Id) cnt FROM {sobject}", "-o", org_alias, "--json"],
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                    cwd=self.options.get("dir"),
-                )
-            except subprocess.TimeoutExpired:
-                self.logger.warning(f"Timeout querying {sobject}, skipping")
-                continue
-            if result.returncode != 0:
-                self.logger.warning(f"Query {sobject} failed: {strip_ansi_codes(result.stderr or result.stdout)}, skipping")
-                continue
-            try:
-                out = json.loads(result.stdout)
-                records = out.get("result", {}).get("records") or []
-                if records and "cnt" in records[0]:
-                    counts[sobject] = int(records[0]["cnt"])
-                else:
-                    counts[sobject] = 0
-            except (json.JSONDecodeError, KeyError, IndexError):
-                self.logger.warning(f"Could not parse count for {sobject}, skipping")
+            require_identifier(sobject, "sobject", CommandException)
+            for attempt in range(1, self.COUNT_QUERY_ATTEMPTS + 1):
+                count, problem = self._count_once(sobject, org_alias)
+                if problem is None:
+                    counts[sobject] = count
+                    break
+                self.logger.warning(
+                    f"Count query for {sobject} failed (attempt {attempt} of {self.COUNT_QUERY_ATTEMPTS}): {problem}")
+                if attempt < self.COUNT_QUERY_ATTEMPTS:
+                    time.sleep(self.COUNT_RETRY_DELAY_SECONDS)
         return counts
+
+    def _count_once(self, sobject: str, org_alias: str):
+        """(count, None) on success, (None, why) on a failed or unreadable query."""
+        try:
+            result = subprocess.run(
+                ["sf", "data", "query", "-q", f"SELECT COUNT(Id) cnt FROM {sobject}", "-o", org_alias, "--json"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                cwd=self.options.get("dir"),
+            )
+        except subprocess.TimeoutExpired:
+            return None, "timed out"
+        if result.returncode != 0:
+            return None, sf_error_detail(result)
+        try:
+            out = json.loads(result.stdout)
+            records = out.get("result", {}).get("records") or []
+            if not records or "cnt" not in records[0]:
+                # A COUNT() query always returns one row, so a reply without one is unreadable, not 0.
+                return None, "no count in the reply"
+            return int(records[0]["cnt"]), None
+        except (json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+            return None, "could not parse the count"
 
     def _run_load_once(self, plan_dir: Optional[str] = None, strict: bool = True) -> None:
         plan_dir = plan_dir or self.options.get("pathtoexportjson", "datasets/sfdmu/")
         lookups = sfdmu_id_lookups.load_lookups(plan_dir)
+        try:
+            conditions = sfdmu_conditional_steps.load_conditions(plan_dir)
+        except sfdmu_conditional_steps.ConditionalStepError as exc:
+            raise CommandException(str(exc))
         user_name = self._assigned_to_user_name()
-        if not lookups and not user_name:
+        if not lookups and not user_name and not conditions:
             self._run_load_in(plan_dir, strict)
             return
         # Same per-org steps as LoadSFDMUData, in a temp copy, never the plan.
@@ -1109,13 +1170,20 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
                 filled = sfdmu_id_lookups.apply_lookups(
                     work, lambda soql: sf_query_records(org, soql), self.logger.info)
                 self.logger.info(f"Resolved parent Ids for {filled} row(s) in a temp copy of {plan_dir}.")
+            if conditions:
+                org = self._get_org_for_cli()
+                try:
+                    sfdmu_conditional_steps.apply_conditions(
+                        work, lambda soql: sf_query_records(org, soql), self.logger.info)
+                except sfdmu_conditional_steps.ConditionalStepError as exc:
+                    raise CommandException(str(exc))
             self._run_load_in(work, strict)
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
 
     def _assigned_to_user_name(self) -> Optional[str]:
         """The target org user's Name when dynamic_assigned_to_user is set (queried once), else None."""
-        if not _as_bool(self.options.get("dynamic_assigned_to_user")):
+        if not _as_bool(self.options.get("dynamic_assigned_to_user"), "dynamic_assigned_to_user"):
             return None
         if getattr(self, "_assigned_to_name", None) is None:
             # A real username, as LoadSFDMUData uses: the query matches Username = '<x>'.
@@ -1246,6 +1314,11 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         plan_dir = self.options.get("pathtoexportjson", "datasets/sfdmu/")
         if not os.path.isdir(plan_dir):
             raise FileNotFoundError(f"Plan directory not found: {plan_dir}")
+        # Booleans are read before the first load: the roundtrip ones used to be read after it,
+        # and `str(v).lower() in {...}` read " true ", "on" and [True] as false.
+        use_roundtrip = _as_bool(self.options.get("use_extraction_roundtrip"), "use_extraction_roundtrip")
+        persist_output = _as_bool(self.options.get("persist_extraction_output"), "persist_extraction_output")
+        _as_bool(self.options.get("dynamic_assigned_to_user"), "dynamic_assigned_to_user")
         if isinstance(self.org_config, ScratchOrgConfig):
             self.targetusername = self.org_config.username
         else:
@@ -1262,10 +1335,8 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
         self._run_load_once(strict=False)
         self._run_post_load_apex_if_configured()
         counts_after_first = self._get_record_counts(sobjects)
-        use_roundtrip = str(self.options.get("use_extraction_roundtrip", "")).lower() in {"1", "true", "yes"}
         if use_roundtrip:
             self.logger.info("Extraction roundtrip: extract -> post-process -> load from processed (validates v5 re-import)")
-            persist_output = str(self.options.get("persist_extraction_output", "")).lower() in {"1", "true", "yes"}
             if persist_output:
                 from datetime import datetime
                 plan_name = os.path.basename(os.path.normpath(plan_dir))
@@ -1342,20 +1413,34 @@ class TestSFDMUIdempotency(SFDXBaseTask, BaseSalesforceTask):
             self._run_load_once()
             self._run_post_load_apex_if_configured()
         counts_after_second = self._get_record_counts(sobjects)
-        failures = []
+        failures, unavailable = self._compare_counts(sobjects, counts_after_first, counts_after_second)
+        if failures or unavailable:
+            self.logger.error("Idempotency check failed:")
+            for msg in failures + unavailable:
+                self.logger.error(f"  {msg}")
+            if failures:
+                raise CommandException(
+                    "Re-run added records. Ensure composite-key objects have a $$ column in the CSV (SFDMU v5).")
+            raise CommandException(
+                "A record count could not be read, so idempotency was not checked for: "
+                + ", ".join(m.split(":", 1)[0] for m in unavailable) + ". Rerun the test.")
+        self.logger.info("Idempotency check passed: no record count increase on second run.")
+
+    def _compare_counts(self, sobjects: list, first: Dict[str, int], second: Dict[str, int]):
+        """(increases, unavailable) messages. A count that could not be read is unavailable, never 0:
+        reading it as 0 reported a false increase, or hid a real one (todo 554)."""
+        failures, unavailable = [], []
         for sobject in sobjects:
-            c1 = counts_after_first.get(sobject, 0)
-            c2 = counts_after_second.get(sobject, 0)
-            if c2 > c1:
+            c1, c2 = first.get(sobject), second.get(sobject)
+            if c1 is None or c2 is None:
+                which = "both loads" if c1 is None and c2 is None else (
+                    "the first load" if c1 is None else "the second load")
+                unavailable.append(f"{sobject}: count unavailable after {which} (the count query failed)")
+            elif c2 > c1:
                 failures.append(f"{sobject}: count increased from {c1} to {c2} (not idempotent)")
             else:
                 self.logger.info(f"  {sobject}: {c1} -> {c2} (ok)")
-        if failures:
-            self.logger.error("Idempotency check failed:")
-            for msg in failures:
-                self.logger.error(f"  {msg}")
-            raise CommandException("Re-run added records. Ensure composite-key objects have a $$ column in the CSV (SFDMU v5).")
-        self.logger.info("Idempotency check passed: no record count increase on second run.")
+        return failures, unavailable
 
 
 class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):
@@ -1592,7 +1677,7 @@ class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             return []
         if res.returncode != 0:
             self.logger.warning(
-                f"Code-map query failed ({soql}): {strip_ansi_codes((res.stderr or '')[:200])}"
+                f"Code-map query failed ({soql}): {sf_error_detail(res, limit=200)}"
             )
             return []
         try:
@@ -1670,6 +1755,12 @@ class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                     seen.add(key)
                     if not self._extracted_column_all_blank(output_dir, objname, comp):
                         continue  # SFDMU resolved it (or target is a plan object)
+                    try:
+                        for ident in (objname, rel, field):
+                            require_identifier(ident, "relationship lookup", CommandException)
+                    except CommandException as exc:
+                        self.logger.warning(f"Skipping code backfill for {objname}.{comp}: {exc}")
+                        continue
                     recs = self._sf_query_records(
                         f"SELECT {rel}.Name, {rel}.{field} FROM {objname} WHERE {rel}.{field} != null"
                     )
@@ -1743,11 +1834,10 @@ class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):
             self.accesstoken = self.org_config.access_token
             self.instanceurl = self.org_config.instance_url
 
-            raw_run_post_process = self.options.get("run_post_process")
-            if raw_run_post_process is None:
-                run_post_process = True  # default when option is absent
-            else:
-                run_post_process = str(raw_run_post_process).strip().lower() not in {"0", "false", "no"}
+            # Before the extract. None, blank or whitespace is the default (post-process; copy_to_plan
+            # off); "off", "n" and a list used to read as true, "maybe" too.
+            run_post_process = _as_bool(self.options.get("run_post_process"), "run_post_process", default=True)
+            copy_to_plan = _as_bool(self.options.get("copy_to_plan"), "copy_to_plan")
             # Once, before the extract: a bad referenceplandir fails fast, and only when used.
             reference_plan_dir = self._resolve_reference_plan_dir(plan_dir) if run_post_process else None
 
@@ -1804,7 +1894,6 @@ class ExtractSFDMUData(SFDXBaseTask, BaseSalesforceTask):
                     with open(code_map_file, "w", encoding="utf-8") as f:
                         json.dump(code_map, f, indent=2, ensure_ascii=False)
                     self.logger.info(f"Wrote code backfill map: {code_map_file}")
-                copy_to_plan = str(self.options.get("copy_to_plan", "")).strip().lower() in {"1", "true", "yes"}
                 run_post_process_script(
                     output_dir, plan_dir, processed_dir,
                     cwd=self.options.get("dir"), logger=self.logger,

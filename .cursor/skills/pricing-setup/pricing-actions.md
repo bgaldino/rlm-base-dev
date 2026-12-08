@@ -5,8 +5,8 @@
 > `ind.pricing_standard_pricing_actions.htm`, `ind.pricing_configure_pricing_action_parameters_for_standards_objects.htm`,
 > `ind.pricing_configure_pricing_action_button_using_LWC.htm`, `ind.pricing_add_calculate_price_button.htm`,
 > `ind.pricing_calculate_price_of_object.htm`, `ind.pricing_create_constant_resource.htm`; dev guide
-> `meta_pricingactionparameters.htm`, `sforce_api_objects_pricingactionparameters.htm`;
-> `unpackaged/post_quantumbit/pricingActionParameters/`. Not live-verified.
+> `meta-pricingactionparameters.md`, `sforce-api-objects-pricingactionparameters.md`;
+> `unpackaged/post_quantumbit/pricingActionParameters/`. Mostly not live-verified.
 
 A pricing action is a Calculate Price button on a record page. Each action binds an object to a
 context definition, a context mapping and a pricing procedure, so pricing results are stored on
@@ -20,7 +20,7 @@ path (see Limits).
 
 ## Set it up
 
-Prerequisites ("get ready") [Help `ind.pricing_get_ready_to_create_pricing_actions.htm`]:
+Prerequisites ("get ready") [Help: ind.pricing_get_ready_to_create_pricing_actions.htm]:
 
 1. An **extended** context definition with nodes, attributes, tags and a mapping to the target object.
    The base `SalesTransactionContext__stdctx` does not work directly; extend it. See
@@ -44,19 +44,23 @@ Prerequisites ("get ready") [Help `ind.pricing_get_ready_to_create_pricing_actio
 2. Name the action; choose context definition, context mapping and pricing procedure on the component (no parameter record). Save.
 
 Help is inconsistent on supported objects: the layout steps list five objects, the run article also
-lists Sales Agreement and Work Order. The dev guide's `objectName` values include all seven. Check
-the layout in the org. [Help, Dev guide]
+lists Sales Agreement and Work Order. The dev guide's `objectName` values include all seven. [Help,
+Dev guide] The New dialog under Pricing Action Parameters (titled Create Pricing Parameter) offers five (Quote, Order, Contract, Case,
+Opportunity), not Sales Agreement or Work Order; Work Order exists in the org and Sales Agreement
+isn't enabled there. A describe of `PricingActionParameters.ObjectName` lists all seven [Measured:
+2026-11-18, 264, scratch, one org]. [Open: why the dialog omits Work Order, and whether a Work
+Order parameter created through the API works]
 
 ## Fields and rules
 
 Object `PricingActionParameters` (metadata type and setup entity, API 60.0+) [Dev guide:
-`meta_pricingactionparameters.htm`, `sforce_api_objects_pricingactionparameters.htm`]. Core exposes
+meta-pricingactionparameters.md, sforce-api-objects-pricingactionparameters.md]. Core exposes
 it in the Tooling family, so query it with the Tooling API. Create, edit and delete need Pricing
 Design Time User, Pricing Manager or Pricing Admin. [Core]
 
 | UI label | API name | Rules |
 |---|---|---|
-| Object | `objectName` | `Case`, `Contract`, `Opportunity`, `Order`, `Quote`, `SalesAgreement`, `WorkOrder` [Dev guide]. Help's setup list omits the last two |
+| Object | `objectName` | `Case`, `Contract`, `Opportunity`, `Order`, `Quote`, `SalesAgreement`, `WorkOrder` [Dev guide]. The dev guide's sample and the repo's parameters write the value uppercase (`ORDER`, `QUOTE`) [Dev guide][Repo]. Help's setup list omits the last two; the Setup dialog omits Work Order too (see above) |
 | Context definition | `contextDefinition` | Required. Must be extended, with nodes, attributes, tags [Help] |
 | Context mapping | `contextMapping` | Required. Must match the target object type or pricing errors [Help] |
 | Pricing procedure | `pricingProcedure` | Text (name or id), not a lookup; optional. Blank: see below [Core] |
@@ -85,7 +89,7 @@ custom-built button acting on persisted data).
 ## Constant resources
 
 Constants hold fixed values for variables that lack context tags (for example the resolution
-strategy text for output resolution). [Help `ind.pricing_create_constant_resource.htm`]
+strategy text for output resolution). [Help: ind.pricing_create_constant_resource.htm]
 
 1. Open the procedure in the builder; click the resource icon > Resource Manager > Add Resource.
 2. Set type (Constant is the only supported type), name, data type, default value; save.
@@ -99,8 +103,11 @@ Used in [lowest price](scenarios/lowest-price-across-price-books.md) and
 
 Parameters are records; bulk paths in [import-export-and-bulk-data.md](import-export-and-bulk-data.md).
 Query them with `sf data query --use-tooling-api -q "SELECT DeveloperName, ObjectName,
-PricingProcedure, EffectiveFrom, EffectiveTo FROM PricingActionParameters"` (fields per core;
-not yet run live). An active parameter blocks deactivating its context definition
+PricingProcedure, EffectiveFrom, EffectiveTo FROM PricingActionParameters"` (fields per core).
+The Tooling API accepted `SELECT Id, DeveloperName, ObjectName FROM PricingActionParameters` and
+returned no rows on a freshly built org [Measured: 2026-11-13, 264, scratch, one org]. [Open: run
+the full query on an org that has a parameter record] An active parameter blocks deactivating
+its context definition
 ([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md)). [Repo]
 
 ## Verify
@@ -126,5 +133,5 @@ not yet run live). An active parameter blocks deactivating its context definitio
 
 ## Open questions
 
-- Whether the Help setup UI offers Sales Agreement and Work Order as the dev guide's `objectName` values do.
-- The Tooling query above has not been run on a live org.
+- The full Tooling query above has not been run on a live org; only `Id`, `DeveloperName` and
+  `ObjectName` were (see Data and automation).

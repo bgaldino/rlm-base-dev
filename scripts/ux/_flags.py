@@ -23,7 +23,7 @@ UX_KNOWN_FLAGS: List[str] = [
     "quantumbit", "billing", "billing_ui", "tax", "rating", "rates", "clm", "dro",
     "guidedselling", "tso", "prm", "agents", "docgen",
     "payments", "constraints", "analytics", "procedureplans", "large_stx",
-    "collections", "personas", "prm_pricing", "approvals",
+    "collections", "personas", "prm_pricing", "approvals", "asset_lifecycle_actions",
 ]
 
 #: A tier's gate: the flags that must all be true for it to be assembled. It
@@ -36,6 +36,8 @@ Gate = Tuple[str, ...]
 APPROVALS_GATE: Gate = ("quantumbit", "approvals")
 #: ``deploy_post_prm_pricing`` deploys post_prm_pricing only when both are true.
 PRM_PRICING_GATE: Gate = ("prm", "prm_pricing")
+#: ``prepare_quantumbit`` deploys post_asset_lifecycle_actions only when both are true.
+ASSET_LIFECYCLE_ACTIONS_GATE: Gate = ("quantumbit", "asset_lifecycle_actions")
 
 
 def gate_enabled(gate: Gate, features: Mapping[str, bool]) -> bool:
@@ -78,6 +80,7 @@ _STANDALONE_ORDER: List[Tuple[str, Gate]] = [
 FLEXIPAGE_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("quantumbit",),    "quantumbit"),
     (("quantumbit",),    "utils"),
+    (ASSET_LIFECYCLE_ACTIONS_GATE, "asset_lifecycle_actions"),
     (("guidedselling",), "guidedselling"),
     (("billing",),       "billing"),
     (("billing_ui",),    "billing_ui"),
@@ -99,6 +102,16 @@ APP_PATCH_ORDER: List[Tuple[Gate, str]] = [
     (("payments",),    "payments"),
     (("rates",),       "rates"),
     (PRM_PRICING_GATE, "prm_pricing"),
+]
+
+#: Navigation patches for the conditional standalone apps, in apply order, as (gate, patch_dir).
+#: A patch is ``templates/applications/patches/{patch_dir}/{app name}.patch.xml`` holding bare
+#: ``<tabs>`` and ``<mappings>`` (console workspace) elements; it is applied only when the app
+#: itself is assembled (its own flag) and the gate is on, so a tab shipped by another feature's
+#: bundle is never named in a build without it. billing_ui: the Collections Dashboard tab
+#: (unpackaged/post_billing_ui) in the Billing - Collections console (collections).
+CONDITIONAL_APP_PATCH_ORDER: List[Tuple[Gate, str]] = [
+    (("billing_ui",), "billing_ui"),
 ]
 
 
@@ -137,13 +150,25 @@ _TRUE_VALUES = ("true", "1", "yes", "y", "on")
 _FALSE_VALUES = ("false", "0", "no", "n", "off")
 
 
-def to_bool(val: Any) -> bool:
-    """Coerce a flag value the way CumulusCI's process_bool_arg does."""
-    if isinstance(val, bool):
-        return val
+def to_bool(val: Any, name: str = "flag") -> bool:
+    """Coerce a flag value with CumulusCI's process_bool_arg vocabulary (``_TRUE_VALUES`` /
+    ``_FALSE_VALUES``, any case; a bool or an int is its truth value).
+
+    Like ``tasks.soql_utils.option_flag``, None, blank or whitespace is False and padded text is
+    read. Anything else ("maybe", a list) raises UxOptionError naming the flag: it used to read as
+    False, which assembled the flag-off variant of every page without a word.
+    """
+    if isinstance(val, (bool, int)):
+        return bool(val)
     if val is None:
         return False
-    return str(val).strip().lower() in _TRUE_VALUES
+    if isinstance(val, str):
+        text = val.strip().lower()
+        if not text or text in _FALSE_VALUES:
+            return False
+        if text in _TRUE_VALUES:
+            return True
+    raise UxOptionError(f"UX feature flag {name} must be true or false, got {val!r}")
 
 
 def features_from_custom(custom: Optional[Mapping[str, Any]]) -> Dict[str, bool]:
@@ -151,8 +176,7 @@ def features_from_custom(custom: Optional[Mapping[str, Any]]) -> Dict[str, bool]
     custom = custom or {}
     flags: Dict[str, bool] = {}
     for flag in UX_KNOWN_FLAGS:
-        val = custom.get(flag, False)
-        flags[flag] = to_bool(val) if isinstance(val, (str, bool)) else bool(val)
+        flags[flag] = to_bool(custom.get(flag, False), flag)
     return flags
 
 

@@ -52,7 +52,7 @@ cost books (Help calls them tracking-only): [`../../pricing-setup/cost-books.md`
 
 | Rows returned | Resolution off | Resolution on |
 |---|---|---|
-| 0 | Prior `ListPrice` and `Subtotal` untouched; `IsContracted` set false | Disputed: Help says the line stops with a configuration error (no zero, no skip); the core path read showed nothing to resolve. Verify on the target org |
+| 0 | Prior `ListPrice` and `Subtotal` untouched; `IsContracted` set false | Help: the line stops with a configuration error (no zero, no skip). [Core] read found nothing to resolve. One probe: no error in the overall response (line-level not read), see [output resolution](../operations-and-troubleshooting.md#4-procedure-output-resolution) [Measured: 2026-11-30, 264, fresh scratch build] |
 | 1 | `IsContracted` set true; `ListPrice` from the `ListPriceField` column (default column `UnitPrice`; a null column value writes nothing); `Subtotal` = ListPrice x Quantity | Resolved the same way |
 | More than 1 | Error `DUPLICATE_VALUE_FOUND_IN_LOOKUP` ("Duplicate entries found while looking up {0}") | Not an error: the resolution strategy picks the final row(s) by candidate priority / final price sequence; `UseAsList` keeps all |
 
@@ -65,7 +65,7 @@ variable binding (inferred). `IsDerived` appears as an output on some steps. [Re
 ## Placement and ordering
 
 - After [Pricing Setting](./pricing-setting.md) (and Map Line Item if used). Everything that discounts or adjusts must come after it.
-- If the table returns no match, the element keeps whatever List Price and Subtotal earlier elements set; it does not zero them [Help]. With output resolution on, Help instead says the line stops pricing (see the table above).
+- If the table returns no match, the element keeps whatever List Price and Subtotal earlier elements set; it does not zero them [Help]. With output resolution on, Help instead says the line stops pricing (see the 0-row cell in the table above).
 - Contract flow: contract List Price step, then a List Group filtered on `IsContracted = true` holding Manual Discount and Stop Pricing. [Help]
 - Shipped default procedure runs a cost-book `ListPrice` after the price-book one, and re-runs `ListPrice` inside ListGroups for contract-dated and undated lines. [Repo]
 - Ordering across elements: [procedure anatomy and ordering](../procedure-anatomy-and-ordering.md).
@@ -75,7 +75,7 @@ variable binding (inferred). `IsDerived` appears as an output on some steps. [Re
 - [Core] If `LookUpApiName` is set but neither `LookUpId` nor the name resolves: `Exception in pricing element. Lookup API name: <name>, but LookUpId is null.`
 - Save-time validation fails with `Ensure that the lookup table in the ListPrice step is valid and try again.` [Core] Core checks the step's lookup id against the active recipe table mappings for the procedure's usage subtype (grouped by element type). The error fires when (a) the lookup id cannot be resolved, (b) the element type has no recipe-mapped table at all (inner text: "The pricing element type isn't valid. Use elements that are associated with lookup tables and try again."), or (c) the step's table is not among those mapped for the element type. The check is skipped during package install. So a missing recipe mapping for ListPrice is a confirmed cause. See [pricing-wiring sections A and B](../../pricing-wiring/SKILL.md).
 - Save-time hierarchy check applies to the tags `Product2Id`, `ProductSellingModelId`, `Id`, `IsDerived`, `Quantity`, `Subtotal`, `ListPrice` (they must share the line item's hierarchy). [Core]
-- Pricing recipes bundle the predefined tables (Price Book Entries, Contract Pricing Entries, etc.); sync or create via recipe. [Help: `ind.pricing_pricing_recipes.htm`, `ind.pricing_create_or_use_predefined_lookup_tables.htm`]
+- Pricing recipes bundle the predefined tables (Price Book Entries, Contract Pricing Entries, etc.); sync or create via recipe. [Help: ind.pricing_pricing_recipes.htm, ind.pricing_create_or_use_predefined_lookup_tables.htm]
 - `LookUpApiName` vs `LookUpId`: prefer `LookUpApiName`; add `__LOOKUPID_*__` only when needed and never both casually; never commit real record ids. Full rules: [pricing-wiring section B](../../pricing-wiring/SKILL.md). The Default and PRM procedures ship `__LOOKUPID_*__` placeholders, replaced at deploy; the Recalc procedure (`unpackaged/post_procedureplans`) ships literal source-org `LookUpId` values that no transform replaces, and the discovery List Price step has no `LookUpId`. [Repo]
 - Contract pricing needs: products linked to an activated contract with Contract Item Prices, then **refresh** the Contract Pricing Entries decision table. [Help] Refresh/freshness: [decision-tables](../../decision-tables/SKILL.md).
 - Contract-based pricing takes a boolean Contract Pricing output (`IsContracted`) to gate later discounts. [Help]
@@ -149,15 +149,16 @@ Cost = `RLM_CostBookEntries`. Seq is within the parent (or top level).
 | `Ensure that the lookup table in the ListPrice step is valid and try again.` (save/activation time) | Lookup id unresolvable, no recipe-mapped table for ListPrice, or the table is not one of the mapped tables [Core] | Map the table in the recipe (pricing-wiring sections A and B); fix `LookUpApiName`/`LookUpId` |
 | `DUPLICATE_VALUE_FOUND_IN_LOOKUP` at runtime | More than one row matched and output resolution is off | Make inputs unique, or enable output resolution |
 | `Exception in pricing element. Lookup API name: <name>, but LookUpId is null.` | `LookUpId` does not load and `LookUpApiName` is not found as a decision table / matrix in the org | Fix `LookUpApiName`; deploy the table first |
-| Plausible but wrong-currency price | `CurrencyIsoCode` not an input on the step; lookup returns first row | Add input on every currency-denominated lookup (list price, adjustment, tiers); see pricing-wiring "Wrong-currency price returned" |
-| Price stays at earlier value | No matching row with resolution off; element keeps prior values (with resolution on, Help says the line stops instead) | Check table freshness, product/price book/selling model inputs |
+| Plausible but wrong-currency price | `CurrencyIsoCode` not an input on the step: several currency rows for the product give a duplicate-value error (single output; an error, not this symptom) [Platform behaviour, traced: multiple matching rows only] or, with output resolution on, a pick by resolution strategy [Help] and candidate priority [Platform behaviour, traced] that can be another currency's row [inferred]; a lone other-currency row prices the line [inferred] | Add input on every currency-denominated lookup (list price, adjustment, tiers); see pricing-wiring "Wrong-currency price returned" |
+| Price stays at earlier value | No matching row with resolution off; element keeps prior values (with resolution on, Help says the line stops; see the 0-row cell above) | Check table freshness, product/price book/selling model inputs |
+| No list price on a new line in one currency | The step passes `CurrencyIsoCode` and the table has no row for that currency: no match and no currency conversion, so the step sets no list price [Platform behaviour, traced: resolution off; with resolution on, Help says the line stops instead, not measured for a missing currency row; for a missing product row see the 0-row cell above] | Load a row per currency you sell in, then refresh the table |
 | Contract price not applied | Table stale, contract not activated, dates outside Contract Item Price range | Activate, refresh Contract Pricing Entries, check `StartDate` |
 | Derived product prices at 0 | Expected: list price must be 0 | Add Derived Price element after |
 
 ## Feasibility / not supported
 
 - Several matching rows without output resolution: error, not first-row-wins (see table above). [Core]
-- With resolution off, a table with no matching row leaves prior values untouched; the element never zeroes them (only `IsContracted` is set false). [Help, Core] With resolution on, Help says every product needs a matching row or the line stops; core was read otherwise, so verify on the org. To force a default, add a later Assignment or Formula. [inferred]
+- With resolution off, a table with no matching row leaves prior values untouched; the element never zeroes them (only `IsContracted` is set false). [Help, Core] With resolution on, Help says every product needs a matching row or the line stops; see the 0-row cell above. To force a default, add a later Assignment or Formula. [inferred]
 - A matched row whose `ListPriceField` column is null writes nothing (prior values kept). [Core]
 - Price column other than the default needs `ListPriceField` naming it. [Core]
 

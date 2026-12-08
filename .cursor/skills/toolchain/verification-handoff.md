@@ -97,8 +97,9 @@ treats `#` as a command otherwise, which breaks lines with comments.
    you may skip audit §6 (`--section 1` through `--section 5` instead of `--all`),
    and say so. On a managed workstation always run it; it can be n.a. only when
    audit §6's own conditions for that hold.
-5. **Only if the owner explicitly agrees,** run `update-toolchain.sh` and repeat the
-   audit. It upgrades the whole machine. When the owner runs it, use a standalone
+5. **Only if the owner explicitly agrees,** run `update-toolchain.sh`, then repeat
+   the audit from a new terminal as in step 4: the script can't change the PATH of
+   the terminal that ran it. It upgrades the whole machine. When the owner runs it, use a standalone
    terminal app rather than an IDE's integrated terminal: an agent can read the
    integrated one, including anything typed at a prompt. Prove it left the shell
    files alone:
@@ -109,6 +110,30 @@ treats `#` as a command otherwise, which breaks lines with comments.
    ```
 6. **Change nothing else.** Anything that fails goes in the report with the guide
    section that covers it. The owner decides on fixes.
+
+## Rolling out a Node major-line change
+
+After a PR that moves `.nvmrc` to a new major merges, every workstation needs the
+new line before its repo shells work again. Until then `.envrc` warns that
+`.nvmrc`'s Node isn't installed and leaves the old one on PATH, and
+`validate_setup` fails it as below the pinned line.
+
+- `.envrc` doesn't change for a Node bump, so no `direnv allow` is needed.
+- With the owner's OK, run `update-toolchain.sh` once (procedure step 5). It installs
+  the new line, moves nvm's `default` alias to it, and carries `sf` and the other
+  npm globals over from the old Node. Never run `nvm alias default <new>` by hand
+  before the PR merges: `default` and `.nvmrc` must move together.
+- Then open a new terminal outside the repo and `cd` in, as in procedure step 4:
+  `update-toolchain.sh` can't change the PATH of the terminal that ran it, so an
+  audit there can still report the old line. Run the audit's §3 (`--section 3`).
+  `node`, `nvm-default` and `node-nested-shell` must all name the new line.
+- The old line can be uninstalled (`nvm uninstall <version>`) once nothing still
+  uses it. First check that no other global package or `corepack enable` shim
+  (`pnpm`, `pnpx`) exists only under it. Apps that capture PATH when they launch,
+  such as a desktop client running MCP servers through `npx`, keep pointing at a
+  removed Node until they restart.
+- The published Docker image picks up the new `NODE_MAJOR` on its next weekly
+  rebuild from `main`, or on a manual run of the publish workflow.
 
 ## Report (one per workstation)
 
@@ -129,8 +154,8 @@ pyenv global                   | pass   | 3.13.x (the installed patch), or <a de
 TUI venvs                      | pass   | 3.13.x in each checkout that has one, or none
 pipx shared venv               | pass   | on 3.13.x, lib python3.13; every app's pipx_shared.pth matches
 openssl@3                      | pass   | Installed (on request); _ssl links openssl@3
-node / sf / sfdmu              | pass   | v24.x (nvm; the line in .nvmrc) / 2.x / 5.x (≥ 5.6.4)
-nvm default / nested shell     | pass   | default -> 24 -> v24.x / nested shell: same node path and nvm dirs as the repo shell
+node / sf / sfdmu              | pass   | v26.x (nvm; the line in .nvmrc) / 2.x / 5.x (≥ 5.6.4)
+nvm default / nested shell     | pass   | default -> 26 -> v26.x / nested shell: same node path and nvm dirs as the repo shell
 .envrc + .env.local            | pass   | allowed; keys: <names only, or no .env.local>
 PATH (cd in from outside)      | pass   | pyenv shim, nvm node
 NODE_EXTRA_CA_CERTS            | n.a.   | plain workstation; no corporate CA needed

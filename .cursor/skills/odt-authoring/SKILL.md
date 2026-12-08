@@ -5,6 +5,10 @@ description: >-
   Transform mappers. Use for query hierarchies, joins, output JSON, empty results, or
   malformed arrays; use document-generation for .docx templates and DocumentTemplate
   lifecycle.
+metadata:
+  area: transactions
+  title: "ODT Authoring"
+  router: "Author, debug, and validate OmniDataTransform (ODT) mappers"
 ---
 
 # OmniDataTransform (ODT) Authoring
@@ -43,6 +47,11 @@ DocumentTemplate lifecycle, token rendering, or final output verification.
   `InputObjectQuerySequence` value — queries define hierarchy; mappings define fields.
 - **DO NOT** skip `OutputObjectName` on any item — the engine silently drops items
   without it rather than erroring.
+- **DO NOT** read an admin's successful generation as proof that a persona can generate. A cold
+  ODT is loaded as the generating user, and a user without Omnistudio runtime access gets a
+  Success with an empty PDF. An admin run warms the cache and hides this; editing the ODT record
+  drops it. Test the persona first, on a cold cache
+  (`document-generation/quote-line-attributes-and-rep-access.md`).
 - **DO NOT** create depth-uneven hierarchies (sibling branches at different depths) —
   the engine flattens them unpredictably. See the depth-uniformity rule in
   `document-generation/extract-engine-reference.md`.
@@ -75,6 +84,8 @@ python scripts/docgen/docgen_odt_inspect_hierarchy.py RLMQuoteProposalExtract --
 - `document-generation/data-mapper-authoring.md` — programmatic ODT creation via
   REST API, cloning patterns, shell escaping pitfalls
 - `document-generation/dynamic-images.md` — dynamic image rendering contract
+- `document-generation/quote-line-attributes-and-rep-access.md` — extracting the virtual
+  `QuoteLineItemAttribute` object, picklist labels, and why a rep's output is blank
 
 ## Examples
 

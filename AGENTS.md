@@ -91,6 +91,14 @@ Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
    live run passes. Exempt: comment/`[Documentation]`-only edits, and resource
    files with no behavioral change. See
    `.cursor/skills/robot-testing/SKILL.md` → **Verification**.
+10. **DO NOT** run a full org build (`prepare_rlm_org`, or any flow that builds
+   an org from scratch) with a bare `cci flow run`, verification builds
+   included. Run it through the build harness
+   (`python scripts/build_harness/harness.py run`, from the main checkout), which
+   records each step under `.harness/runs/<run_id>/` and can `resume` a failed
+   or interrupted build. Ask before it creates a scratch org. Check an org's
+   state with `sf org display`, never `cci org info`: for a config with no live
+   org, `cci org info` creates one. See `.cursor/skills/build-harness/SKILL.md`.
 
 ## Org Identity: CCI vs SF CLI
 
@@ -153,7 +161,7 @@ cci task run insert_quantumbit_pricing_data --org beta
 cci task run delete_quantumbit_pricing_data --org beta     # manual full teardown; prepare_pricing_data reloads in place
 cci task run extract_qb_pricing_data --org beta
 cci task run test_qb_pricing_idempotency --org beta
-cci flow run prepare_rlm_org --org beta
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs   # full org build: always through the harness (DO NOT 10)
 cci task run assemble_and_deploy_ux --org beta
 cci task run assemble_and_deploy_ux -o deploy false                 # dry-run: local assembly only, no org needed
 python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>   # retrieve + diff
@@ -279,17 +287,22 @@ Skills are plain-markdown guides, one `SKILL.md` per directory under `.cursor/sk
 ("I need to…" → skill), or by its `description`; read it before using its tools. Every
 top-level skill, by area:
 
-- **Knowledge and APIs:** `revenue-cloud-data-model`, `rlm-business-apis`, `revenue-cloud-docs`, `salesforce-contracts`
-- **Configuration and pricing:** `product-catalog-modeling`, `constraint-models`, `pricing-setup`, `pricing-procedures`, `pricing-wiring`, `expression-sets`, `decision-tables`, `context-service`
-- **Transactions, usage and documents:** `advanced-approvals`, `transaction-line-editor`, `quote-negotiation-rounds`, `ramped-quotes`, `asset-lifecycle-changes`, `billing-setup`, `renewal-asset-creation`, `usage-consumption`, `txn-data-harness`, `dro-plans`, `document-generation`, `odt-authoring`
-- **Builds, data and environment:** `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `sfdmu-data-plans`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `build-harness`, `pde-org-build`, `toolchain` (containerized: `docker/README.md`), `mcp-integration`, `schema-validation`, `robot-testing`, `troubleshooting`, `apex-security-hardening`
-- **Demos and enablement:** `qb-demo-script`, `release-enablement`, `df-workshop-setup`, `inapp-framework`
+<!-- BEGIN GENERATED: skill index (scripts/ai/generate_skill_manifest.py; edit each skill's SKILL.md metadata) -->
+
+- **Knowledge and APIs:** `revenue-cloud-data-model`, `revenue-cloud-docs`, `rlm-business-apis`, `salesforce-contracts`
+- **Configuration and pricing:** `constraint-models`, `context-service`, `decision-tables`, `expression-sets`, `pricing-procedures`, `pricing-setup`, `pricing-wiring`, `product-catalog-modeling`, `promotions`
+- **Transactions, usage and documents:** `advanced-approvals`, `asset-lifecycle-changes`, `billing-operations`, `billing-setup`, `collections`, `document-generation`, `dro-plans`, `odt-authoring`, `quote-negotiation-rounds`, `ramped-quotes`, `rate-management`, `renewal-asset-creation`, `transaction-line-editor`, `txn-data-harness`, `usage-consumption`
+- **Builds, data and environment:** `apex-authoring`, `apex-security-hardening`, `build-harness`, `cci-orchestration` (Python tasks: `cci-orchestration/custom-task-authoring.md`), `headless-org-operations`, `lwc-authoring`, `mcp-integration`, `overlay-pack`, `pde-org-build`, `repo-integration` (UX drift: `repo-integration/ux-assembly-retrieve.md`), `robot-testing`, `schema-validation`, `sfdmu-data-plans`, `toolchain` (containerized: `docker/README.md`), `troubleshooting`
+- **Demos and enablement:** `df-workshop-setup`, `implementation-planning`, `qb-demo-script`, `release-enablement`
 - **Repository maintenance:** `audit-review`, `doc-consistency`, `skill-authoring`
-- **Maintainer integrations:** `todo-tracker`, `pmos-integration`
+- **Maintainer integrations:** `pmos-integration`, `todo-tracker`
+
+<!-- END GENERATED: skill index -->
 
 Each skill has **Quick Rules**; new ones also need **DO NOT**, **Entry Conditions**,
-**Examples** and **Validation Checks**, and register in this list and the router (plus
-the manifest when cross-repo discovery applies; see `skill-authoring`). Sub-files are listed only in their parent `SKILL.md`.
+**Examples** and **Validation Checks**, and `metadata` front matter from which
+`python scripts/ai/generate_skill_manifest.py` writes this list, the router and the manifest
+(see `skill-authoring`). Sub-files are listed only in their parent `SKILL.md`.
 
 ### Script Reference
 
@@ -302,13 +315,19 @@ Read it rather than guessing flags:
 | `scripts/erd/*` | `schema-validation` |
 | `scripts/context_service/*` | `context-service` |
 | `scripts/expression_sets/*` | `expression-sets` |
-| `tasks/rlm_cml.py` | `constraint-models` |
+| `tasks/rlm_cml.py`, `scripts/constraint_models/*` | `constraint-models` |
 | `scripts/ux/*` | `repo-integration` |
 | `scripts/renewal_assets/*` | `renewal-asset-creation` |
+| `scripts/decision_tables/*` | `decision-tables` |
+| `scripts/mcp/*` | `mcp-integration` |
+| `scripts/txn_data_harness/*` | `txn-data-harness` |
+| `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
+| `scripts/run_as_probe.py` | `apex-security-hardening` |
+| `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
 | `scripts/doc_snapshot/*` | `revenue-cloud-docs` |
-| `scripts/ai/skill_manifest.py` | `pmos-integration` |
+| `scripts/ai/skill_manifest.py`, `generate_skill_manifest.py` | `pmos-integration` |
 | `scripts/ai/check_branch_scope.py` | `audit-review` → **Step −1** |
 | `scripts/ai/pr_review.py` | **Responding to Automated PR Reviews**, above |
 | `scripts/ai/pr_gate.py`, `generate_cci_reference.py`, `check_plan_readme_consistency.py`, `generate_plan_readme.py`; `scripts/validate_sfdmu_v5_datasets.py` | **Pre-merge checklists**, above |
@@ -339,6 +358,5 @@ Placement:
 | `docs/enablement/` | Hands-on exercises: `master/` (living source), `{version}/` (release extracts), `_template/` |
 | `docs/erds/` | ERD diagrams (Mermaid source + HTML viewer) |
 | `docs/salesforce/{version}/` | Per-release feature indexes and Help portal snapshots |
-| `docs/integration/` | Integration-related documentation |
 
 ---

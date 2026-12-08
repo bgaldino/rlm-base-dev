@@ -18,6 +18,7 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from scripts.doc_snapshot.guard import refusal_reason  # noqa: E402
 from scripts.doc_snapshot.help_portal import (  # noqa: E402
     HelpSnapshot,
     OptionsError,
@@ -25,17 +26,10 @@ from scripts.doc_snapshot.help_portal import (  # noqa: E402
 )
 
 
-_passed = _total = 0
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(label, cond):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}")
+harness = Harness("snapshot help")
+check = harness.check
 
 
 class _NullLogger:
@@ -59,10 +53,12 @@ def _task(**options):
         "root_article_id": "ind.example_introduction.htm",
         "expect_min_articles": None,
         "wait_ms": 1,
+        "accept_shrinkage": frozenset(),
         "discover_timeout_ms": 5,
         "release_version": "264",
         **options,
     }
+    t._walked_ids = None
     t.logger = _NullLogger()
     return t
 
@@ -444,8 +440,9 @@ def main():
         "breadcrumb": None,
     })
     result11 = asyncio.run(run_capture(t11, page11))
-    check("rejects the rendered not-found shell as an error",
-          "error" in result11 and "not-found" in result11["error"])
+    check("the not-found shell comes back from _capture_one for the guard to refuse",
+          "error" not in result11
+          and refusal_reason(result11["title"], result11["body"], None) is not None)
 
     t12 = _task()
     page12 = _FakeCapturePage({
@@ -530,18 +527,20 @@ def main():
         ))
 
         refreshed = manifest["articles"][0]
-        check("refresh-to-error clears the stale file field",
-              "file" not in refreshed)
-        check("refresh-to-error clears the stale body_length field",
-              "body_length" not in refreshed)
-        check("refresh-to-error deletes the stale markdown file from disk",
-              not stale_path.exists())
-        check("refresh-to-error preserves the discovery/prior title",
+        check("refresh onto a not-found shell keeps the prior file on disk",
+              stale_path.exists() and stale_path.read_text(encoding="utf-8")
+              == "stale captured content")
+        check("refresh onto a not-found shell keeps file and body_length",
+              refreshed.get("file") == f"articles/{article_id}.md"
+              and refreshed.get("body_length") == 23)
+        check("refresh onto a not-found shell keeps the prior title",
               refreshed["title"] == "A Previously Real Title")
-        check("refresh-to-error marks status error",
-              refreshed["status"] == "error")
+        check("refresh onto a not-found shell marks status error with a refused reason",
+              refreshed["status"] == "error" and refreshed["error"].startswith("refused:"))
         check("_capture_articles returns this run's failed ids",
               failed13 == [article_id])
+        check("the refusal is recorded for the run summary",
+              [a for a, _ in t13.refused] == [article_id])
 
     # --- run-level failure reporting ------------------------------------------
     # A run whose own captures errored must exit non-zero (after saving), and a
@@ -590,8 +589,31 @@ def main():
             else:
                 sys.modules[k] = v
 
-    print(f"\n{_passed}/{_total} checks passed.")
-    return 0 if _passed == _total else 1
+    # --- per-article source attribution ---------------------------------------
+    # Every rendered article ends with the attribution note naming its own
+    # source URL, after the body, so the captured text still comes first.
+    from scripts.doc_snapshot.help_portal import render_article_markdown
+
+    url = "https://help.salesforce.com/s/articleView?id=ind.example.htm&type=5&release=264"
+    md = render_article_markdown(
+        article_id="ind.example.htm", title="Example", body="Body text.\n",
+        source_url=url, release_version="264", release_name="Winter '27",
+        area="pricing", parent_article_id=None, fetched_at="2026-11-23",
+    )
+    check("article ends with the attribution note and a newline",
+          md.endswith(_core.attribution_note(url, "Salesforce Help content") + "\n"))
+    check("attribution links the article's own source URL",
+          f"([source]({url}))" in md)
+    check("body precedes the attribution note",
+          md.index("Body text.") < md.index("Source attribution"))
+    # Without the blank line, `---` under the body would turn its last
+    # paragraph into a setext H2 heading.
+    check("a blank line separates the body from the note's rule",
+          "Body text.\n\n---\n\n> **Source attribution" in md)
+    check("frontmatter still opens the file",
+          md.startswith("---\narticle_id: ind.example.htm\n"))
+
+    return harness.finish()
 
 
 if __name__ == "__main__":

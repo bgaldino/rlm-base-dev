@@ -2,6 +2,57 @@
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <decisions>
+        <name>Caller_Check</name>
+        <label>Caller Check</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Update_Quote_Status</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Internal or automated caller</defaultConnectorLabel>
+        <rules>
+            <name>External_User</name>
+            <conditionLogic>or</conditionLogic>
+            <conditions>
+                <leftValueReference>$User.UserType</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>PowerPartner</stringValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$User.UserType</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>PowerCustomerSuccess</stringValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$User.UserType</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>CustomerSuccess</stringValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$User.UserType</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>CspLitePortal</stringValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>$User.UserType</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>Guest</stringValue>
+                </rightValue>
+            </conditions>
+            <label>External user</label>
+        </rules>
+    </decisions>
+    <description>Sets Quote.RLM_Approval_Status__c for the RLM_Quote_Smart_Approval orchestration's background steps. Ends without updating when the running user is an external (partner, customer or guest) user, so a portal user who can run flows cannot set a quote's approval status through it (todo 560).</description>
     <environments>Default</environments>
     <interviewLabel>RLM AA Set Quote Status {!$Flow.CurrentDateTime}</interviewLabel>
     <label>RLM AA Set Quote Status</label>
@@ -49,7 +100,7 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <connector>
-            <targetReference>Update_Quote_Status</targetReference>
+            <targetReference>Caller_Check</targetReference>
         </connector>
     </start>
     <status>Active</status>

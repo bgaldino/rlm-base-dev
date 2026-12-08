@@ -51,13 +51,18 @@ carries HTML entities (i.e. un-normalized GET output). Pass
 """
 import html
 import json
+import tempfile
 import time
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 import requests
+
+# Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
+# sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_flag, option_text, positive_int, project_api_version, soql_quote
 
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -69,7 +74,6 @@ except ImportError:
     TaskOptionsError = Exception
 
 from tasks.expression_set_schema import (
-    RESOURCE_INIT_TYPES,
     existing_step_differences,
     overlay_step_content_errors,
     detect_kind,
@@ -77,21 +81,131 @@ from tasks.expression_set_schema import (
     validate_overlay,
     validate_overlay_against_definition,
 )
+# Stdlib-only modules shared with the standalone toolkit (no CumulusCI import): the
+# version guards and the one deactivate → mutate → recover engine.
+from scripts.expression_sets._engine import (
+    ROW_LOCK,
+    ROW_LOCK_ATTEMPTS,
+    LifecycleCore,
+    row_lock_backoff,
+)
+from scripts.expression_sets._guards import (
+    NO_ACTIVATION_CCI_APPLY,
+    NO_ACTIVATION_CCI_IMPORT,
+    VERSION_FIELDS,
+    executing_version,
+    import_target_refusal,
+    null_rank_delete_refusal,
+    null_rank_reactivation_refusal,
+    other_active_versions_refusal,
+    relabel_command,
+    select_version,
+    version_name_collision_refusal,
+    rank_order_warning,
+    target_version_warning,
+)
 
 
 _REQUEST_TIMEOUT = 120
 
-# The platform's rejection of an update to an enabled version; proves it is active.
-_ALREADY_ENABLED = "An enabled Expression Set Version cannot be updated"
+
+class _TaskLifecycle(LifecycleCore):
+    """The shared lifecycle engine, adapted to an ``ExpressionSetConnectBase`` task.
+
+    Every read, write, wait and lifecycle step goes through the task's own methods
+    (``_soql_query``, ``_patch_sobject``, ``_set_version_active``,
+    ``_wait_for_version_state``, ``_cascade_*``, ``_report_procedure_health`` …),
+    so a subclass or test that overrides one of them changes the engine's
+    behaviour exactly as it changed the task's before the engine was shared.
+    Failures raise ``TaskOptionsError``; a dry-run is announced, not issued.
+    """
+
+    error_class = TaskOptionsError
+    dry_run_style = "announce"
+
+    def __init__(self, task, dry_run: bool):
+        super().__init__(dry_run=bool(dry_run))
+        self.task = task
+
+    # I/O
+    def query(self, soql):
+        return self.task._soql_query(soql)
+
+    def write_sobject(self, sobject, record_id, body):
+        self.task._patch_sobject(sobject, record_id, body)
+
+    def delete_sobject(self, sobject, record_id):
+        self.task._delete_sobject(sobject, record_id)
+
+    def delete_definition(self, es_id):
+        return self.task._delete_expression_set_via_connect(es_id)
+
+    def wait_for_version_state(self, version_id, active):
+        self.task._wait_for_version_state(version_id, active)
+
+    def emit(self, level, message):
+        getattr(self.task.logger, level)(message)
+
+    def restore_target_org(self):
+        return self.task.org_config.username
+
+    def command_target_org(self):
+        return self.task._org_username()
+
+    def definition_name(self, es_def_id):
+        return self.task._definition_name(es_def_id)
+
+    # Lifecycle steps, through the task's (overridable) methods. ``force`` is
+    # passed only when the engine passes one, matching the task's call shapes.
+    def set_version_active(self, version_id, active, *, force=None):
+        if force is None:
+            self.task._set_version_active(version_id, active, self.dry_run)
+        else:
+            self.task._set_version_active(version_id, active, self.dry_run, force=force)
+
+    def find_referencing_procedure_plans(self, es_def_id):
+        return self.task._find_referencing_procedure_plans(es_def_id)
+
+    def cascade_deactivate_procedure_plans(self, es_def_id, *, rollback=True):
+        if rollback:
+            return self.task._cascade_deactivate_procedure_plans(es_def_id, self.dry_run)
+        return self.task._cascade_deactivate_procedure_plans(
+            es_def_id, self.dry_run, rollback=False
+        )
+
+    def cascade_reactivate_procedure_plans(self, version_ids):
+        self.task._cascade_reactivate_procedure_plans(version_ids, self.dry_run)
+
+    def report_procedure_health(self, es_def_id, esv_id, *, taken_down,
+                                version_taken_down, version_may_be_half_written=False):
+        return self.task._report_procedure_health(
+            es_def_id, esv_id, taken_down=taken_down,
+            version_taken_down=version_taken_down,
+            version_may_be_half_written=version_may_be_half_written,
+        )
 
 
-def _parse_bool_option(value: Any, default: bool) -> bool:
-    """Parse a CCI bool option: None → default, bool → as-is, string → truthy match."""
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    return str(value).lower() in ("true", "1", "yes")
+# Every boolean option these tasks declare, with its default.
+_BOOL_OPTION_DEFAULTS = {
+    "dry_run": False, "verify": True, "skip_validation": False, "normalize_html_entities": True,
+    "preserve_labels": True, "activate_after_apply": True, "activate_after_import": True,
+    "cascade_deactivate_procedure_plan": True, "confirm": False, "strict": False,
+}
+
+
+def _parse_bool_option(value: Any, default: bool, option: str = "option") -> bool:
+    """Parse a CCI bool option through soql_utils.option_flag: None, blank or whitespace is
+    `default`, padded text is read, and a list or a value outside CumulusCI's vocabulary is
+    refused by name (it was `str(v).lower() in ("true", "1", "yes")`: " true " and "on" read false)."""
+    return option_flag(value, option, TaskOptionsError, default)
+
+
+def _validate_bool_options(task) -> None:
+    """Parse every boolean option the task declares, before its first request: some are read only
+    mid-run (preserve_labels, normalize_html_entities), after a deactivation."""
+    for name in getattr(task, "task_options", {}):
+        if name in _BOOL_OPTION_DEFAULTS:
+            _parse_bool_option(task.options.get(name), _BOOL_OPTION_DEFAULTS[name], name)
 
 
 class ExpressionSetConnectBase(BaseSalesforceTask):
@@ -104,13 +218,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
     @property
     def _api_version(self) -> str:
         return (
-            self.options.get("api_version")
-            or getattr(self.org_config, "api_version", None)
-            or getattr(
-                self.project_config,
-                "project__package__api_version",
-                "68.0",
-            )
+            project_api_version(self.project_config, TaskOptionsError, "68.0", self.options.get("api_version"))
         )
 
     @property
@@ -129,10 +237,6 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         return f"{self._base_url}/connect/business-rules/expression-set"
 
     # -- SOQL helpers --------------------------------------------------
-
-    @staticmethod
-    def _soql_escape(value: str) -> str:
-        return value.replace("\\", "\\\\").replace("'", "\\'")
 
     def _soql_query(self, soql: str) -> List[dict]:
         # Raise on HTTP failure rather than returning []. Callers like
@@ -164,7 +268,8 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
 
     def _patch_sobject(self, sobject: str, record_id: str, payload: dict) -> None:
         url = f"{self._base_url}/sobjects/{sobject}/{record_id}"
-        max_attempts = 4
+        # The shared row-lock policy (the toolkit applies it in its engine adapter).
+        max_attempts = ROW_LOCK_ATTEMPTS
         for attempt in range(1, max_attempts + 1):
             resp = requests.patch(
                 url, headers=self._headers, json=payload, timeout=_REQUEST_TIMEOUT
@@ -172,8 +277,9 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
             if resp.status_code in (200, 204):
                 return
             resp_text = resp.text or ""
-            if "UNABLE_TO_LOCK_ROW" in resp_text and attempt < max_attempts:
-                wait = attempt * 2
+            # Anywhere in the body: the errorCode, or a message wrapping the lock.
+            if ROW_LOCK in resp_text and attempt < max_attempts:
+                wait = row_lock_backoff(attempt)
                 self.logger.warning(
                     "Row lock on %s/%s (attempt %s/%s). Retrying in %ss.",
                     sobject, record_id, attempt, max_attempts, wait,
@@ -196,9 +302,9 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
     # -- BRE Connect API helpers ---------------------------------------
 
     def _get_expression_set_definition_id(self, api_name: str) -> str:
-        safe = self._soql_escape(api_name)
+        safe = soql_quote(api_name)
         records = self._soql_query(
-            f"SELECT Id FROM ExpressionSetDefinition WHERE DeveloperName = '{safe}'"
+            f"SELECT Id FROM ExpressionSetDefinition WHERE DeveloperName = {safe}"
         )
         if not records:
             raise TaskOptionsError(
@@ -208,10 +314,10 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
 
     def _get_expression_set_id(self, api_name: str) -> str:
         """Get the ExpressionSet runtime record ID (used by the Connect API)."""
-        safe = self._soql_escape(api_name)
+        safe = soql_quote(api_name)
         records = self._soql_query(
             "SELECT Id FROM ExpressionSet "
-            f"WHERE ExpressionSetDefinition.DeveloperName = '{safe}'"
+            f"WHERE ExpressionSetDefinition.DeveloperName = {safe}"
         )
         if not records:
             raise TaskOptionsError(
@@ -227,37 +333,58 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         whose version identity can be a transiently stale clone name. We match
         on the ExpressionSetId FK rather than guessing by naming convention.
 
-        Prefer the ACTIVE version (the one actually executing) over a merely
-        higher VersionNumber: mutating/deactivating the latest-numbered draft
-        while a different version is live would target the wrong record. Order
-        by IsActive then VersionNumber so the active (or, absent any active one,
-        the highest-numbered) version is first.
+        Prefer the version actually executing (the shared
+        ``_guards.executing_version``: highest Rank among active versions whose
+        date window covers now) over a merely higher VersionNumber:
+        mutating/deactivating the latest-numbered draft while a different version
+        is live would target the wrong record. Absent an executing version, the
+        active (then highest-numbered) version comes first.
         """
-        safe = self._soql_escape(es_id)
+        safe = soql_quote(es_id)
         records = self._soql_query(
-            "SELECT Id, ApiName, IsActive, VersionNumber "
-            f"FROM ExpressionSetVersion WHERE ExpressionSetId = '{safe}' "
+            f"SELECT {VERSION_FIELDS} "
+            f"FROM ExpressionSetVersion WHERE ExpressionSetId = {safe} "
             "ORDER BY IsActive DESC, VersionNumber DESC"
         )
         if not records:
             raise TaskOptionsError(
                 f"No ExpressionSetVersion found for ExpressionSet {es_id}."
             )
-        chosen = records[0]
+        try:
+            running = executing_version(records)
+            note = rank_order_warning(records)
+        except ValueError as exc:  # an unreadable StartDateTime/EndDateTime
+            raise TaskOptionsError(str(exc)) from exc
+        chosen = running or records[0]
         active = [r for r in records if r.get("IsActive")]
-        if len(active) > 1:
-            self.logger.warning(
-                "ExpressionSet %s has %d active versions; operating on the "
-                "highest-numbered active one (%s).",
-                es_id, len(active), chosen.get("ApiName"),
-            )
+        message = target_version_warning(es_id, active, running, chosen)
+        if message:
+            self.logger.warning(message)
+            if note:
+                self.logger.warning(note)
         return chosen
 
+    def _org_username(self) -> Optional[str]:
+        """The org's username, the ``--target-org`` a printed toolkit or ``sf``
+        command needs (never the access token); None when there is no org."""
+        return getattr(getattr(self, "org_config", None), "username", None)
+
+    def _definition_name(self, es_def_id: str) -> Optional[str]:
+        """The set's DeveloperName, for a printed command; None when unreadable."""
+        try:
+            rows = self._soql_query(
+                "SELECT DeveloperName FROM ExpressionSetDefinition "
+                f"WHERE Id = {soql_quote(es_def_id)}")
+        except Exception:  # noqa: BLE001 -- only fills a message
+            return None
+        return (rows[0].get("DeveloperName") if rows else None) or None
+
     def _list_versions(self, es_id: str) -> List[dict]:
-        """Every ExpressionSetVersion of an ExpressionSet, lowest number first."""
+        """Every ExpressionSetVersion of an ExpressionSet, lowest number first, with
+        the fields the shared executing-version resolver reads (Rank, date window)."""
         return self._soql_query(
-            "SELECT Id, ApiName, IsActive, VersionNumber FROM ExpressionSetVersion "
-            f"WHERE ExpressionSetId = '{self._soql_escape(es_id)}' "
+            f"SELECT {VERSION_FIELDS} FROM ExpressionSetVersion "
+            f"WHERE ExpressionSetId = {soql_quote(es_id)} "
             "ORDER BY VersionNumber"
         )
 
@@ -295,11 +422,14 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
             if definition is None:
                 definition = self._get_expression_set_via_connect(es_id)
             versions = definition.get("versions", [])
-            get_api = versions[0].get("apiName") if versions else None
+            get_apis = [v.get("apiName") for v in versions if v.get("apiName")]
         except Exception:
             return
         sobject_api = esv.get("ApiName")
-        if get_api and sobject_api and get_api != sobject_api:
+        # On a multi-version set the GET lists every version, and the targeted one
+        # need not come first: warn only when none of them carries its name.
+        if get_apis and sobject_api and sobject_api not in get_apis:
+            get_api = get_apis[0] if len(get_apis) == 1 else ", ".join(get_apis)
             self.logger.warning(
                 "Connect GET version apiName '%s' disagrees with the "
                 "ExpressionSetVersion sObject ApiName '%s' (stale clone name). "
@@ -325,53 +455,15 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         stored field would be aligned to "Off" and then mismatch the body.
 
         The field is immutable once set: if it already holds a value, this only
-        warns on a conflict (the caller cannot change it) and never rewrites it.
+        raises on a conflict (before _run_connect_mutation deactivates anything)
+        and never rewrites it. The logic is the shared engine's
+        (``scripts/expression_sets/_engine.py``).
         """
-        target = desired or "Off"
-        if target not in RESOURCE_INIT_TYPES:
-            self.logger.warning(
-                "Ignoring unrecognized resourceInitializationType '%s'; "
-                "valid values are %s.",
-                target, sorted(RESOURCE_INIT_TYPES),
-            )
-            target = "Off"
-        safe = self._soql_escape(es_id)
-        records = self._soql_query(
-            "SELECT Id, ResourceInitializationType "
-            f"FROM ExpressionSet WHERE Id = '{safe}'"
-        )
-        if not records:
-            return
-        current = records[0].get("ResourceInitializationType")
-        if current:
-            # Immutable once set. If the body wants a different value the PATCH
-            # would be rejected — fail fast BEFORE _run_connect_mutation
-            # deactivates the version, so we don't leave the version (and any
-            # cascaded procedure plan versions) deactivated on a guaranteed
-            # PATCH failure.
-            if desired and desired != current:
-                raise TaskOptionsError(
-                    f"ExpressionSet {es_id} ResourceInitializationType is "
-                    f"already '{current}' and is immutable; the payload's "
-                    f"'{desired}' cannot be applied. Update the payload to "
-                    f"match the stored value before retrying."
-                )
-            return
-        if dry_run:
-            self.logger.info(
-                "[dry-run] Would set ExpressionSet %s "
-                "ResourceInitializationType=%s (currently null).",
-                es_id, target,
-            )
-            return
-        self.logger.info(
-            "ExpressionSet %s has null ResourceInitializationType; "
-            "setting it to '%s' so the Connect PATCH is accepted.",
-            es_id, target,
-        )
-        self._patch_sobject(
-            "ExpressionSet", es_id, {"ResourceInitializationType": target}
-        )
+        self._lifecycle(dry_run).ensure_resource_initialization_type_impl(es_id, desired)
+
+    def _lifecycle(self, dry_run: bool) -> "_TaskLifecycle":
+        """The shared lifecycle engine, bound to this task's seams for one call."""
+        return _TaskLifecycle(self, dry_run)
 
     def _connect_error(self, verb: str, es_id: str, resp) -> TaskOptionsError:
         """Build a TaskOptionsError surfacing the Connect errorCode/message."""
@@ -435,81 +527,27 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         state. Recovery after an unconfirmed deactivation uses it: the stale read
         that made the deactivation poll time out would otherwise skip the
         reactivation. A forced PATCH rejected with the platform's "already
-        enabled" error is taken as active; any other rejection raises.
+        enabled" error is taken as active; any other rejection raises. Under
+        dry_run it logs what it would do and reads nothing. Idempotent: a
+        Connect PATCH whose body carries ``enabled: true`` reactivates the
+        version itself, so a later explicit reactivation is skipped rather than
+        rejected.
         """
-        if dry_run:
-            self.logger.info(
-                "[dry-run] Would set ExpressionSetVersion %s IsActive=%s",
-                version_id, active,
-            )
-            return
-        # Idempotent: skip the sObject PATCH if the version is already in the
-        # desired state. A Connect full-graph PATCH whose body carries
-        # `enabled: true` re-activates the version itself, so a subsequent
-        # explicit reactivation would otherwise hit the "An enabled Expression
-        # Set Version cannot be updated/deleted." guardrail and fail a
-        # genuinely-successful mutation.
-        def _reads_as(state):
-            records = self._soql_query(
-                "SELECT Id, IsActive FROM ExpressionSetVersion "
-                f"WHERE Id = '{self._soql_escape(version_id)}'"
-            )
-            return bool(records) and bool(records[0].get("IsActive")) is state
-
-        if not force and _reads_as(active):
-            self.logger.info(
-                "ExpressionSetVersion %s already IsActive=%s; no change needed.",
-                version_id, active,
-            )
-            return
-        try:
-            self._patch_sobject("ExpressionSetVersion", version_id, {"IsActive": active})
-        except Exception as exc:
-            # Only the platform's own "already enabled" rejection proves the
-            # version is active. A read can't: recovery forces the PATCH because
-            # reads were stale.
-            if force and active and _ALREADY_ENABLED in str(exc):
-                self.logger.warning(
-                    "ExpressionSetVersion %s rejected the forced PATCH as already "
-                    "enabled; taking it as active.", version_id,
-                )
-                return
-            raise
-        self.logger.info(
-            "Set ExpressionSetVersion %s IsActive=%s.", version_id, active
-        )
+        self._lifecycle(dry_run).set_version_active_impl(version_id, active, force=force)
 
     def _wait_for_version_state(self, version_id: str, active: bool):
-        max_wait = self._int_option("max_wait_seconds", 45)
-        interval = self._int_option("poll_interval_seconds", 3, minimum=1)
-        waited = 0
-        while waited <= max_wait:
-            records = self._soql_query(
-                "SELECT Id, IsActive FROM ExpressionSetVersion "
-                f"WHERE Id = '{self._soql_escape(version_id)}'"
-            )
-            if records and bool(records[0].get("IsActive")) is active:
-                self.logger.info(
-                    "Confirmed ExpressionSetVersion %s IsActive=%s after %ss.",
-                    version_id, active, waited,
-                )
-                return
-            time.sleep(interval)
-            waited += interval
-        raise TaskOptionsError(
-            f"ExpressionSetVersion {version_id} did not reach "
-            f"IsActive={active} within {max_wait}s."
+        max_wait, poll = self._wait_options()
+        self._lifecycle(False).poll_version_state(
+            version_id, active,
+            max_wait=max_wait,
+            poll=poll,
+            sleep=time.sleep,
         )
 
     # -- Cascade deactivation (procedure plan references) --------------
 
     def _find_referencing_procedure_plans(self, es_def_id: str) -> List[dict]:
-        safe = self._soql_escape(es_def_id)
-        return self._soql_query(
-            "SELECT Id, ProcedurePlanSection.ProcedurePlanVersionId "
-            "FROM ProcedurePlanOption "
-            f"WHERE ExpressionSetDefinitionId = '{safe}'"
-        )
+        return self._lifecycle(False).find_referencing_procedure_plans_impl(es_def_id)
 
     def _cascade_deactivate_procedure_plans(
         self, es_def_id: str, dry_run: bool, *, rollback: bool = True
@@ -525,111 +563,14 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         nothing is turned back on, and the raised error's ``left_inactive``
         names the plans it did turn off.
         """
-        options = self._find_referencing_procedure_plans(es_def_id)
-        if not options:
-            return []
-        version_ids = set()
-        for opt in options:
-            section = opt.get("ProcedurePlanSection") or {}
-            vid = section.get("ProcedurePlanVersionId")
-            if vid:
-                version_ids.add(vid)
-        deactivated = []
-        if not rollback and not dry_run:
-            failures: List[str] = []
-            for vid in sorted(version_ids):
-                try:
-                    records = self._soql_query(
-                        "SELECT Id, IsActive FROM ProcedurePlanDefinitionVersion "
-                        f"WHERE Id = '{self._soql_escape(vid)}'"
-                    )
-                    if records and records[0].get("IsActive"):
-                        self._patch_sobject(
-                            "ProcedurePlanDefinitionVersion", vid, {"IsActive": False}
-                        )
-                        self.logger.info(
-                            "Deactivated ProcedurePlanDefinitionVersion %s.", vid
-                        )
-                        deactivated.append(vid)
-                except Exception as exc:
-                    failures.append(f"{vid}: {exc}")
-            if failures:
-                error = TaskOptionsError(
-                    "Could not deactivate ProcedurePlanDefinitionVersion(s): "
-                    + "; ".join(failures)
-                )
-                error.left_inactive = list(deactivated)
-                raise error
-            return deactivated
-        try:
-            for vid in sorted(version_ids):
-                records = self._soql_query(
-                    "SELECT Id, IsActive FROM ProcedurePlanDefinitionVersion "
-                    f"WHERE Id = '{self._soql_escape(vid)}'"
-                )
-                if records and records[0].get("IsActive"):
-                    if dry_run:
-                        self.logger.info(
-                            "[dry-run] Would deactivate ProcedurePlanDefinitionVersion %s",
-                            vid,
-                        )
-                    else:
-                        self._patch_sobject(
-                            "ProcedurePlanDefinitionVersion", vid, {"IsActive": False}
-                        )
-                        self.logger.info(
-                            "Deactivated ProcedurePlanDefinitionVersion %s (cascade).",
-                            vid,
-                        )
-                    deactivated.append(vid)
-        except Exception as exc:
-            if deactivated and not dry_run:
-                try:
-                    self._cascade_reactivate_procedure_plans(deactivated, False)
-                except Exception as rollback_exc:
-                    error = TaskOptionsError(
-                        "Cascade deactivation failed after deactivating "
-                        f"ProcedurePlanDefinitionVersion(s) {deactivated}, and "
-                        f"rollback also failed: {rollback_exc}"
-                    )
-                    # Callers restore and report these; the return value never
-                    # reaches them on this path.
-                    error.left_inactive = list(deactivated)
-                    raise error from exc
-                raise TaskOptionsError(
-                    "Cascade deactivation failed after deactivating "
-                    f"ProcedurePlanDefinitionVersion(s) {deactivated}; "
-                    "rolled them back before aborting."
-                ) from exc
-            raise
-        return deactivated
+        return self._lifecycle(dry_run).cascade_deactivate_impl(es_def_id, rollback=rollback)
 
     def _cascade_reactivate_procedure_plans(
         self, version_ids: List[str], dry_run: bool
     ):
-        # Every ID is attempted before raising, so one failed PATCH can't leave
-        # the later plans offline.
-        failures: List[str] = []
-        for vid in version_ids:
-            if dry_run:
-                self.logger.info(
-                    "[dry-run] Would reactivate ProcedurePlanDefinitionVersion %s", vid
-                )
-                continue
-            try:
-                self._patch_sobject(
-                    "ProcedurePlanDefinitionVersion", vid, {"IsActive": True}
-                )
-                self.logger.info(
-                    "Reactivated ProcedurePlanDefinitionVersion %s.", vid
-                )
-            except Exception as exc:
-                failures.append(f"{vid}: {exc}")
-        if failures:
-            raise TaskOptionsError(
-                "Could not reactivate ProcedurePlanDefinitionVersion(s): "
-                + "; ".join(failures)
-            )
+        """Reactivate each plan version; every id is attempted before raising,
+        so one failed PATCH can't leave the later plans offline."""
+        self._lifecycle(dry_run).cascade_reactivate_impl(version_ids)
 
     # -- Shared mutation lifecycle -------------------------------------
 
@@ -667,7 +608,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         ``preserve_labels`` task option (default true) turns it off. See
         ``_run_activation_cycle`` for the activation guarantees.
         """
-        preserve_requested = self._bool_option(self.options.get("preserve_labels"), True)
+        preserve_requested = self._bool_option(self.options.get("preserve_labels"), True, "preserve_labels")
         label_target = label_esv or esv
         versions = list(label_versions or [esv])
         if not any(v.get("VersionNumber") == label_target.get("VersionNumber")
@@ -684,6 +625,14 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         elif dry_run and preserve_requested:
             self.logger.info("[dry-run] Would restore step labels after the PATCH.")
         self._labels_clobbered = False
+        # Each version's state once this run ends, for a printed relabel command:
+        # the cycled version ends active only with activate_after; the others keep
+        # their own state.
+        self._label_final_active = {
+            version.get("Id"): (bool(activate_after) if version.get("Id") == esv.get("Id")
+                                else bool(version.get("IsActive")))
+            for version, _ in captured
+        }
 
         def mutate_and_restore():
             mutate()
@@ -741,178 +690,15 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
 
         Re-raises the original failure (chaining a reactivation failure onto it
         when both happen) so the caller surfaces it.
+
+        The state machine is the shared engine's
+        (``scripts/expression_sets/_engine.py``, ``LifecycleCore.run_mutation``);
+        it reaches the org through this task's methods (see ``_TaskLifecycle``).
         """
-        esv_id = esv["Id"]
-        was_active = bool(esv.get("IsActive"))
-        deactivated = False
-        cascaded_ppvs: List[str] = []
-        failure: Optional[Exception] = None
-        reactivate_error: Optional[Exception] = None
-        mutate_succeeded = False
-        # Set before the version PATCH, so a PATCH that lands but whose
-        # confirmation poll fails still counts as taken down.
-        version_off_attempted = False
-        mutate_started = False
-
-        try:
-            if was_active:
-                if cascade:
-                    try:
-                        cascaded_ppvs = self._cascade_deactivate_procedure_plans(
-                            es_def_id, dry_run
-                        )
-                    except Exception as cascade_exc:
-                        cascaded_ppvs = list(getattr(cascade_exc, "left_inactive", ()))
-                        raise
-                version_off_attempted = True
-                self._set_version_active(esv_id, False, dry_run)
-                if not dry_run:
-                    self._wait_for_version_state(esv_id, False)
-                deactivated = True
-            else:
-                self.logger.info(
-                    "ExpressionSetVersion %s already inactive.", esv_id
-                )
-
-            mutate_started = True
-            mutate()
-            mutate_succeeded = True
-        except Exception as exc:
-            failure = exc
-        finally:
-            # A failure before mutate() started wrote nothing, so everything
-            # this run took down is safe to restore.
-            failed_before_mutate = bool(failure) and not mutate_started
-            should_activate = activate_after and (
-                mutate_succeeded
-                or dry_run
-                or (failed_before_mutate and (version_off_attempted or cascaded_ppvs))
-            )
-            if should_activate:
-                if failed_before_mutate and not dry_run:
-                    self.logger.warning(
-                        "%s failed before the mutation ran, so nothing was "
-                        "written; restoring ExpressionSetVersion %s and the "
-                        "cascaded procedure plans. The failure is still reported.",
-                        verb, esv_id,
-                    )
-                # The version and the plans are restored independently, so a
-                # failed version reactivation can't leave the plans offline.
-                # Errors are raised after the health report below.
-                if was_active or not failed_before_mutate:
-                    try:
-                        # After an unconfirmed deactivation, a stale read could
-                        # make the idempotent setter skip the PATCH; force it.
-                        self._set_version_active(
-                            esv_id, True, dry_run,
-                            force=failed_before_mutate and version_off_attempted,
-                        )
-                        if not dry_run:
-                            self._wait_for_version_state(esv_id, True)
-                    except Exception as reactivate_exc:
-                        reactivate_error = reactivate_exc
-                if cascaded_ppvs:
-                    try:
-                        self._cascade_reactivate_procedure_plans(
-                            cascaded_ppvs, dry_run
-                        )
-                    except Exception as plan_exc:
-                        if reactivate_error:
-                            self.logger.error(
-                                "Plan reactivation also failed: %s", plan_exc
-                            )
-                        else:
-                            reactivate_error = plan_exc
-            elif failure and mutate_started and not dry_run:
-                self.logger.error(
-                    "%s failed and may have partially applied. Leaving "
-                    "ExpressionSetVersion %s DEACTIVATED to avoid re-enabling a "
-                    "corrupted definition. Inspect/restore it manually, then "
-                    "reactivate it.",
-                    verb, esv_id,
-                )
-                # A failed full-graph PATCH may still have applied
-                # `enabled: true`, leaving a half-written version active, even
-                # one that was off before the run. Turn it off and confirm,
-                # whether or not any plans are waiting to be restored.
-                try:
-                    # Forced: a read right after the PATCH can still say false
-                    # (stale) while the version is active. A forced
-                    # IsActive=false on an inactive version is accepted
-                    # (live-checked on 264), so this is safe either way.
-                    self._set_version_active(esv_id, False, False, force=True)
-                    self._wait_for_version_state(esv_id, False)
-                    version_off = True
-                except Exception as off_exc:
-                    version_off = False
-                    reactivate_error = off_exc
-                    self.logger.error(
-                        "Could not confirm ExpressionSetVersion %s is inactive "
-                        "after the failed %s (%s); it may be active and "
-                        "half-written. Any cascaded procedure plans stay off, "
-                        "because they could route pricing to it.",
-                        esv_id, verb, off_exc,
-                    )
-                    if cascade:
-                        # A plan that was active before the run (the version
-                        # started inactive, so nothing cascaded) would route
-                        # pricing to it too; take every active one off.
-                        try:
-                            more = self._cascade_deactivate_procedure_plans(
-                                es_def_id, False, rollback=False
-                            )
-                        except Exception as plan_off_exc:
-                            more = list(getattr(plan_off_exc, "left_inactive", ()))
-                            self.logger.error(
-                                "Could not deactivate the referencing procedure "
-                                "plans: %s", plan_off_exc,
-                            )
-                        cascaded_ppvs = cascaded_ppvs + [
-                            vid for vid in more if vid not in cascaded_ppvs
-                        ]
-                if activate_after and cascaded_ppvs and version_off:
-                    try:
-                        self._cascade_reactivate_procedure_plans(cascaded_ppvs, False)
-                        self.logger.info(
-                            "Reactivated the cascaded procedure plans, so pricing "
-                            "doesn't silently skip the plan: with no other active "
-                            "version of this expression set it fails loudly instead."
-                        )
-                    except Exception as plan_exc:
-                        # Kept, so the combined error below says a plan is
-                        # still off.
-                        reactivate_error = plan_exc
-            elif deactivated and not dry_run:
-                # Success, but activate_after=false: leave the version (and any
-                # cascaded procedure plans) deactivated as the caller requested.
-                self.logger.info(
-                    "activate_after=false; leaving ExpressionSetVersion %s and "
-                    "cascaded procedure plans %s DEACTIVATED as requested.",
-                    esv_id, cascaded_ppvs or "(none)",
-                )
-
-        if (failure or reactivate_error) and not dry_run:
-            try:
-                self._report_procedure_health(
-                    es_def_id, esv_id,
-                    taken_down=cascaded_ppvs, version_taken_down=version_off_attempted,
-                    version_may_be_half_written=mutate_started and not mutate_succeeded,
-                )
-            except Exception as health_exc:
-                self.logger.error(
-                    "Could not read procedure health after the failure: %s",
-                    health_exc,
-                )
-
-        if reactivate_error:
-            if failure:
-                raise TaskOptionsError(
-                    f"{verb} failed, and recovery also failed: "
-                    f"{reactivate_error}"
-                ) from failure
-            raise reactivate_error
-        if failure:
-            raise failure
+        self._lifecycle(dry_run).run_mutation(
+            es_def_id=es_def_id, esv=esv, mutate=mutate,
+            activate_after=activate_after, cascade=cascade, verb=verb,
+        )
 
     # -- Step labels (Tooling API) -------------------------------------
     #
@@ -942,7 +728,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         # Resolve by definition Id + VersionNumber, never by DeveloperName: a
         # Connect PATCH rewrites the ESDV DeveloperName in place, so a lookup
         # by the version ApiName right after one can miss.
-        where = f"ExpressionSetDefinitionId = '{self._soql_escape(es_def_id)}'"
+        where = f"ExpressionSetDefinitionId = {soql_quote(es_def_id)}"
         if version_number is not None:
             where += f" AND VersionNumber = {int(version_number)}"
         soql = (
@@ -1002,6 +788,38 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
             return {}
         return {n: l for n, l in labels.items() if l and l != n}
 
+    def _relabel_hint(self, es_def_id: str, esv: dict, labels: Dict[str, str],
+                      current: Optional[Dict[str, str]]) -> str:
+        """How to restore ``labels`` on ``esv``, as a relabel_expression_set.py
+        command that runs as printed: the labels (only steps the version still has,
+        when known) go to a JSON file; the command names the org's username and the
+        set, and adds --no-activate when the version ends this run inactive, so it
+        does not switch it on."""
+        keep = {n: l for n, l in labels.items()
+                if l and (current is None or n in current)}
+        if not keep:
+            return (f"nothing to restore on {esv.get('ApiName')} (none of its labelled "
+                    "steps remain).")
+        final_active = getattr(self, "_label_final_active", {}).get(
+            esv.get("Id"), bool(esv.get("IsActive")))
+        try:
+            with tempfile.NamedTemporaryFile(
+                    "w", encoding="utf-8", suffix=".json", delete=False,
+                    prefix=f"relabel-{esv.get('ApiName')}-") as fh:
+                json.dump(keep, fh, indent=2, ensure_ascii=False)
+                path = fh.name
+        except OSError as exc:
+            return f"could not save the labels to a file ({exc})."
+        command = relabel_command(path, target_org=self._org_username(),
+                                  es_api_name=self._definition_name(es_def_id),
+                                  version_api_name=esv.get("ApiName"),
+                                  no_activate=not final_active)
+        if command is None:  # the org or the set name is unknown: describe it
+            return (f"run relabel_expression_set.py on {esv.get('ApiName')} with "
+                    f"--labels-file {path} (the labels saved)"
+                    + (", adding --no-activate." if not final_active else "."))
+        return "run " + command
+
     def _restore_step_labels(
         self,
         *,
@@ -1017,6 +835,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         """
         if not labels:
             return True
+        current: Optional[Dict[str, str]] = None
         try:
             esdv_id = self._resolve_esdv_id(es_def_id, esv.get("VersionNumber"))
             metadata = self._get_step_metadata(esdv_id)
@@ -1044,8 +863,8 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         except Exception as exc:  # noqa: BLE001 — only label work is cosmetic
             self.logger.warning(
                 "The Connect mutation succeeded, but restoring step labels "
-                "failed (%s). Re-run scripts/expression_sets/"
-                "relabel_expression_set.py to restore them.", exc,
+                "failed (%s). To restore them: %s", exc,
+                self._relabel_hint(es_def_id, esv, labels, current),
             )
             return False
         self.logger.info("Restored %d step label(s).", len(planned))
@@ -1082,110 +901,14 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
 
         ``version_may_be_half_written`` marks a failed definition PATCH: if the
         version still reads active, restoring a plan would route pricing to it,
-        so the report says to inspect and deactivate the version first.
+        so the report says to inspect and deactivate the version first. Restore
+        commands name this org's username.
         """
-        left_off: List[str] = []
-        version_was_off = False
-        records = self._soql_query(
-            "SELECT Id, IsActive FROM ExpressionSetVersion "
-            f"WHERE Id = '{self._soql_escape(esv_id)}'"
+        return self._lifecycle(False).report_procedure_health_impl(
+            es_def_id, esv_id, taken_down=taken_down,
+            version_taken_down=version_taken_down,
+            version_may_be_half_written=version_may_be_half_written,
         )
-        # Records whose state couldn't be read; never counted as healthy.
-        unknown: List[str] = []
-        if not records:
-            unknown.append(f"ExpressionSetVersion {esv_id}")
-        version_confirmed_off = bool(records) and not records[0].get("IsActive")
-        if version_confirmed_off:
-            if version_taken_down:
-                left_off.append(f"ExpressionSetVersion {esv_id}")
-            else:
-                version_was_off = True
-        plan_ids = sorted({
-            (opt.get("ProcedurePlanSection") or {}).get("ProcedurePlanVersionId")
-            for opt in self._find_referencing_procedure_plans(es_def_id)
-        } - {None} | set(taken_down))
-        other_inactive: List[str] = []
-        for vid in plan_ids:
-            records = self._soql_query(
-                "SELECT Id, IsActive FROM ProcedurePlanDefinitionVersion "
-                f"WHERE Id = '{self._soql_escape(vid)}'"
-            )
-            if not records:
-                unknown.append(f"ProcedurePlanDefinitionVersion {vid}")
-            elif not records[0].get("IsActive"):
-                if vid in taken_down:
-                    left_off.append(f"ProcedurePlanDefinitionVersion {vid}")
-                else:
-                    other_inactive.append(vid)
-        version_unsafe = version_may_be_half_written and not version_confirmed_off
-        if not left_off and not other_inactive and not version_was_off \
-                and not version_unsafe and not unknown:
-            self.logger.info(
-                "Procedure health after the failure: the version and all "
-                "referencing procedure plans are active."
-            )
-            return left_off
-        self.logger.error("!" * 72)
-        if unknown:
-            self.logger.error(
-                "WARNING: could not read the state of %s. Check each before "
-                "reading any price; an inactive plan this run deactivated needs "
-                "IsActive=true.", ", ".join(unknown),
-            )
-        if version_unsafe:
-            self.logger.error(
-                "WARNING: ExpressionSetVersion %s is NOT confirmed inactive after "
-                "the failed PATCH and may be half-written. Inspect it and "
-                "deactivate it before restoring any plan; an active plan would "
-                "route pricing to it.", esv_id,
-            )
-        if left_off:
-            self.logger.error(
-                "WARNING: records this run deactivated are still INACTIVE."
-            )
-            if any(r.startswith("ProcedurePlanDefinitionVersion") for r in left_off):
-                self.logger.error(
-                    "An inactive procedure plan is skipped: pricing silently falls back "
-                    "to the Revenue Settings default procedure and none of the plan's "
-                    "other procedures run, so prices look plausible but are wrong."
-                )
-                if not version_unsafe:
-                    self.logger.error("Restore the plan before reading any price.")
-            for record in left_off:
-                sobject, record_id = record.split(" ", 1)
-                if sobject == "ExpressionSetVersion" and version_may_be_half_written:
-                    self.logger.error(
-                        "  %s: no command; the failed PATCH may have left it "
-                        "half-written. Re-import a known-good definition before "
-                        "reactivating it.", record,
-                    )
-                    continue
-                self.logger.error(
-                    "  %s: sf data update record --target-org %s --sobject %s "
-                    "--record-id %s --values \"IsActive=true\"",
-                    record, self.org_config.username, sobject, record_id,
-                )
-            if (f"ExpressionSetVersion {esv_id}" in left_off
-                    and not version_may_be_half_written):
-                self.logger.error(
-                    "Inspect the expression-set version before reactivating it; a "
-                    "failed PATCH can leave it half-written."
-                )
-        if version_was_off:
-            self.logger.error(
-                "ExpressionSetVersion %s is inactive, as it was before this run; "
-                "it was not reactivated.", esv_id,
-            )
-        if other_inactive:
-            self.logger.error(
-                "Other procedure-plan versions referencing this expression set are "
-                "inactive: %s. They may be intentional (draft, expired or "
-                "lower-ranked) or left off by an earlier failed run; check which "
-                "version should be active before changing any.",
-                ", ".join(other_inactive),
-            )
-        self.logger.error("!" * 72)
-        return left_off
 
     # -- Payload sanitization -----------------------------------------
     #
@@ -1281,7 +1004,7 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
         Off only when `normalize_html_entities: false` is passed (a probe
         escape hatch to reproduce the un-normalized gack on demand).
         """
-        if not self._bool_option(self.options.get("normalize_html_entities"), True):
+        if not self._bool_option(self.options.get("normalize_html_entities"), True, "normalize_html_entities"):
             self.logger.info(
                 "normalize_html_entities=false — sending payload WITHOUT "
                 "HTML-entity normalization (escaped GET output may gack)."
@@ -1298,11 +1021,11 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
     # a payload the validator is too strict about).
 
     def _skip_validation(self) -> bool:
-        return self._bool_option(self.options.get("skip_validation"), False)
+        return self._bool_option(self.options.get("skip_validation"), False, "skip_validation")
 
     def _raise_on_validation_errors(self, result, what: str, *, log_summary: bool = True) -> None:
         handled = 0
-        normalize = self._bool_option(self.options.get("normalize_html_entities"), True)
+        normalize = self._bool_option(self.options.get("normalize_html_entities"), True, "normalize_html_entities")
         for issue in result.warnings:
             automatic = what == "definition" and (
                 issue.code in {"output_only_fields", "version_id"}
@@ -1365,18 +1088,14 @@ class ExpressionSetConnectBase(BaseSalesforceTask):
 
     _bool_option = staticmethod(_parse_bool_option)
 
-    def _int_option(self, name: str, default: int, minimum: int = 0) -> int:
-        """Read an int option, raising a clear TaskOptionsError on a non-numeric
-        value rather than letting int() throw an opaque ValueError mid-run."""
-        value = self.options.get(name)
-        if value is None:
-            return max(minimum, default)
-        try:
-            return max(minimum, int(value))
-        except (TypeError, ValueError):
-            raise TaskOptionsError(
-                f"Option '{name}' must be an integer (got {value!r})."
-            )
+    def _wait_options(self) -> Tuple[int, int]:
+        """(max_wait_seconds, poll_interval_seconds). None, blank or whitespace is the default (45, 3);
+        anything but a positive integer ("abc", 0, a list) is refused by name. Each _run_task calls this
+        up front, because the values are first used after the deactivation PATCH."""
+        def read(name: str, default: int) -> int:
+            text = option_text(self.options.get(name), name, TaskOptionsError)
+            return default if text is None else positive_int(text, name, TaskOptionsError)
+        return read("max_wait_seconds", 45), read("poll_interval_seconds", 3)
 
 
 # ======================================================================
@@ -1400,6 +1119,7 @@ class ExportExpressionSet(ExpressionSetConnectBase):
     }
 
     def _run_task(self):
+        _validate_bool_options(self)
         api_name = self.options["expression_set_api_name"]
         output_path = Path(self.options["output_file"])
 
@@ -1442,7 +1162,8 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         },
         "version_api_name": {
             "description": (
-                "Override version API name (default: from overlay file)."
+                "Version API name to edit (default: the overlay's versionApiName, "
+                "else the executing version)."
             ),
             "required": False,
         },
@@ -1489,16 +1210,18 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
             "required": False,
         },
         "max_wait_seconds": {
-            "description": "Max seconds to poll for activation state changes.",
+            "description": "Max seconds to poll for activation state changes. Default 45, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
         "poll_interval_seconds": {
-            "description": "Seconds between activation state polls.",
+            "description": "Seconds between activation state polls. Default 3, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
     }
 
     def _run_task(self):
+        _validate_bool_options(self)
+        self._wait_options()  # max_wait / poll are first used after the deactivation PATCH
         overlay = self._load_overlay()
         # Validate the overlay shape up front — before any deactivation — so a
         # malformed overlay never leaves a version toggled off.
@@ -1512,23 +1235,32 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
                 "expression_set_api_name required in options or overlay file."
             )
 
-        dry_run = self._bool_option(self.options.get("dry_run"), False)
-        verify = self._bool_option(self.options.get("verify"), True)
+        dry_run = self._bool_option(self.options.get("dry_run"), False, "dry_run")
+        verify = self._bool_option(self.options.get("verify"), True, "verify")
         activate_after = self._bool_option(
-            self.options.get("activate_after_apply"), True
+            self.options.get("activate_after_apply"), True, "activate_after_apply"
         )
         cascade = self._bool_option(
-            self.options.get("cascade_deactivate_procedure_plan"), True
+            self.options.get("cascade_deactivate_procedure_plan"), True, "cascade_deactivate_procedure_plan"
         )
 
         es_id = self._get_expression_set_id(es_api_name)
         es_def_id = self._get_expression_set_definition_id(es_api_name)
         esv = self._resolve_version_by_es_id(es_id)
 
-        version_api_name = (
-            self.options.get("version_api_name")
-            or overlay.get("versionApiName")
-        )
+        # With no version named, edit the version the lifecycle cycles: the
+        # executing one. The GET lists versions lowest first, so its first entry
+        # can be a draft (measured on 264, 2026-11-25: an overlay with no version
+        # edited the draft v1 while reporting the active v2).
+        self._executing_api_name = esv.get("ApiName")
+        version_api_name = self._overlay_version_api_name(overlay)
+        if version_api_name != esv.get("ApiName"):
+            self.logger.warning(
+                "The overlay edits %s, but %s is the executing version (highest Rank "
+                "among active versions in their date window; earliest created among "
+                "null Ranks), so pricing does not run the edited version.",
+                version_api_name, esv.get("ApiName"),
+            )
 
         # Fetch the live definition up front (before any deactivation) for the
         # read-only pre-flights: the overlay/definition cross-check — which
@@ -1537,12 +1269,22 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         # version-name consistency warning. The actual overlay is applied to a
         # fresh post-deactivation GET inside the mutate body below so the PATCH
         # payload reflects the deactivated state.
+        all_versions = self._list_versions(es_id)
+        # The GET's block is matched by VersionNumber: its apiName can be a stale
+        # clone name (see _find_version).
+        self._overlay_version_number = next(
+            (v.get("VersionNumber") for v in all_versions
+             if v.get("ApiName") == version_api_name), None)
         preflight_definition = self._get_expression_set_via_connect(es_id)
+        # Cross-check against exactly the block the run edits (found by number), so
+        # a stale GET name that repeats another version's cannot pick the wrong one.
         self._preflight_validate_overlay_against_definition(
-            overlay, preflight_definition, version_api_name
+            overlay,
+            dict(preflight_definition, versions=[self._find_version(
+                preflight_definition.get("versions") or [], version_api_name)]),
+            None,
         )
         self._check_version_name_consistency(es_id, esv, preflight_definition)
-        all_versions = self._list_versions(es_id)
         label_esv = self._resolve_label_version(esv, version_api_name, all_versions)
 
         # Simulate the merge on the preflight snapshot and validate the merged
@@ -1557,6 +1299,18 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         simulated = self._apply_overlay(preflight_definition, overlay)
         self._preflight_validate_definition(simulated, log_summary=False)
 
+        # Before any write: a null-Rank active version could not be reactivated,
+        # the PATCH must not rewrite another active version, and a PATCH whose
+        # versions' names are not unique is rejected.
+        refusal = (null_rank_reactivation_refusal(esv, activate_after,
+                                                  NO_ACTIVATION_CCI_APPLY,
+                                                  target_org=self._org_username(),
+                                                  es_api_name=es_api_name)
+                   or other_active_versions_refusal(es_api_name, all_versions, esv,
+                                                    target_org=self._org_username())
+                   or version_name_collision_refusal(es_api_name, all_versions, simulated))
+        if refusal:
+            raise TaskOptionsError(refusal)
         # Align ResourceInitializationType to the value the PATCH body will
         # carry (GET fabricates "Off" over a stored null), before touching
         # activation state.
@@ -1624,6 +1378,15 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
             raise TaskOptionsError(f"Overlay file not found: {path}")
         return json.loads(path.read_text(encoding="utf-8"))
 
+    def _overlay_version_api_name(self, overlay: dict) -> Optional[str]:
+        """The version the overlay edits: the option, the overlay's versionApiName,
+        else the executing version ``_run_task`` resolved."""
+        return (
+            self.options.get("version_api_name")
+            or overlay.get("versionApiName")
+            or getattr(self, "_executing_api_name", None)
+        )
+
     # -- Overlay transformation (pure function) ------------------------
 
     def _apply_overlay(self, definition: dict, overlay: dict) -> dict:
@@ -1633,11 +1396,7 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         if not versions:
             raise TaskOptionsError("Expression set has no versions to modify.")
 
-        version_api_name = (
-            self.options.get("version_api_name")
-            or overlay.get("versionApiName")
-        )
-        version = self._find_version(versions, version_api_name)
+        version = self._find_version(versions, self._overlay_version_api_name(overlay))
         steps = version.get("steps", [])
         variables = version.get("variables", [])
 
@@ -1660,14 +1419,18 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         return result
 
     def _find_version(self, versions: list, version_api_name: Optional[str]) -> dict:
-        if version_api_name:
-            for v in versions:
-                if v.get("apiName") == version_api_name:
-                    return v
+        """The target version block: by the VersionNumber ``_run_task`` resolved (the
+        GET's apiName can be a stale clone name), then ``apiName``; a one-version
+        definition gives its only version. Never the first of several."""
+        version = select_version(versions, version_api_name,
+                                 getattr(self, "_overlay_version_number", None))
+        if version is None:
             raise TaskOptionsError(
                 f"Version '{version_api_name}' not found in definition."
+                if version_api_name else
+                f"Definition has {len(versions)} versions; name the target version."
             )
-        return versions[0]
+        return version
 
     @staticmethod
     def _overlay_change_summary(before: dict, after: dict) -> str:
@@ -1915,10 +1678,7 @@ class ApplyExpressionSetOverlay(ExpressionSetConnectBase):
         if not versions:
             raise TaskOptionsError("Verification failed: no versions found.")
 
-        version_api_name = (
-            self.options.get("version_api_name")
-            or overlay.get("versionApiName")
-        )
+        version_api_name = self._overlay_version_api_name(overlay)
         version = self._find_version(versions, version_api_name)
         expected_version = self._find_version(expected.get("versions", []), version_api_name)
         errors = overlay_step_content_errors(overlay, expected_version, version)
@@ -2027,16 +1787,18 @@ class ImportExpressionSet(ExpressionSetConnectBase):
             "required": False,
         },
         "max_wait_seconds": {
-            "description": "Max seconds to poll for activation state changes.",
+            "description": "Max seconds to poll for activation state changes. Default 45, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
         "poll_interval_seconds": {
-            "description": "Seconds between activation state polls.",
+            "description": "Seconds between activation state polls. Default 3, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
     }
 
     def _run_task(self):
+        _validate_bool_options(self)
+        self._wait_options()  # max_wait / poll are first used after the deactivation PATCH
         input_path = Path(self.options["input_file"])
         if not input_path.exists():
             raise TaskOptionsError(f"Input file not found: {input_path}")
@@ -2049,25 +1811,36 @@ class ImportExpressionSet(ExpressionSetConnectBase):
         # Pre-flight: validate the full definition before any create/replace.
         self._preflight_validate_definition(payload)
 
-        dry_run = self._bool_option(self.options.get("dry_run"), False)
+        dry_run = self._bool_option(self.options.get("dry_run"), False, "dry_run")
         activate_after = self._bool_option(
-            self.options.get("activate_after_import"), True
+            self.options.get("activate_after_import"), True, "activate_after_import"
         )
         cascade = self._bool_option(
-            self.options.get("cascade_deactivate_procedure_plan"), True
+            self.options.get("cascade_deactivate_procedure_plan"), True, "cascade_deactivate_procedure_plan"
         )
 
         # Check if expression set already exists
-        safe = self._soql_escape(api_name)
+        safe = soql_quote(api_name)
         existing = self._soql_query(
-            f"SELECT Id FROM ExpressionSetDefinition WHERE DeveloperName = '{safe}'"
+            f"SELECT Id FROM ExpressionSetDefinition WHERE DeveloperName = {safe}"
         )
 
         if existing:
             es_def_id = existing[0]["Id"]
             es_id = self._get_expression_set_id(api_name)
             self.logger.info("Expression set '%s' exists, updating...", api_name)
+            versions = self._list_versions(es_id)
             esv = self._resolve_version_by_es_id(es_id)
+            # On a multi-version set, refuse a PATCH that would rebind the
+            # payload's version onto another one, before ANY write (the
+            # ResourceInitializationType alignment below is a write too).
+            refusal = (import_target_refusal(api_name, versions, esv, payload)
+                       or null_rank_reactivation_refusal(esv, activate_after,
+                                                         NO_ACTIVATION_CCI_IMPORT,
+                                                         target_org=self._org_username(),
+                                                         es_api_name=api_name))
+            if refusal:
+                raise TaskOptionsError(refusal)
 
             # Align ResourceInitializationType to the value the PATCH body will
             # carry, before touching activation state.
@@ -2102,7 +1875,7 @@ class ImportExpressionSet(ExpressionSetConnectBase):
                 cascade=cascade,
                 verb="Import",
                 # The PATCH relabels every version of the set, not just esv.
-                label_versions=self._list_versions(es_id),
+                label_versions=versions,
             )
         else:
             self.logger.info("Expression set '%s' does not exist, creating...", api_name)
@@ -2182,20 +1955,22 @@ class DeleteExpressionSet(ExpressionSetConnectBase):
             "required": False,
         },
         "max_wait_seconds": {
-            "description": "Max seconds to poll for activation state changes.",
+            "description": "Max seconds to poll for activation state changes. Default 45, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
         "poll_interval_seconds": {
-            "description": "Seconds between activation state polls.",
+            "description": "Seconds between activation state polls. Default 3, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
     }
 
     def _run_task(self):
+        _validate_bool_options(self)
+        self._wait_options()  # max_wait / poll are first used after the deactivation PATCH
         api_name = self.options["expression_set_api_name"]
         version_api_name = self.options.get("version_api_name")
-        dry_run = self._bool_option(self.options.get("dry_run"), False)
-        confirm = self._bool_option(self.options.get("confirm"), False)
+        dry_run = self._bool_option(self.options.get("dry_run"), False, "dry_run")
+        confirm = self._bool_option(self.options.get("confirm"), False, "confirm")
 
         if not confirm and not dry_run:
             raise TaskOptionsError(
@@ -2221,109 +1996,27 @@ class DeleteExpressionSet(ExpressionSetConnectBase):
         # record byte-identical, so re-enabling is safe. Restoring only the
         # plans would leave them referencing a deactivated ES — worse than the
         # state the user saw before the delete attempt.
+        # The cascade, deactivation, DELETE and rollback (ES version first, then
+        # the plans only if that succeeded) are the shared engine's
+        # (LifecycleCore.delete_expression_set).
         es_def_id = self._get_expression_set_definition_id(api_name)
         esv = self._resolve_version_by_es_id(es_id)
-        esv_was_active = bool(esv.get("IsActive"))
-        cascaded_ppvs: List[str] = []
-        esv_deactivated_by_us = False
-        try:
-            try:
-                cascaded_ppvs = self._cascade_deactivate_procedure_plans(
-                    es_def_id, dry_run
-                )
-            except Exception as cascade_exc:
-                cascaded_ppvs = list(getattr(cascade_exc, "left_inactive", ()))
-                raise
-            if esv_was_active:
-                self._set_version_active(esv["Id"], False, dry_run)
-                if not dry_run:
-                    self._wait_for_version_state(esv["Id"], False)
-                    esv_deactivated_by_us = True
-
-            if dry_run:
-                self.logger.info(
-                    "[dry-run] Would DELETE expression set %s (%s).", api_name, es_id
-                )
-                return
-            self._delete_expression_set_via_connect(es_id)
-        except Exception:
-            if not dry_run:
-                rollback_errors = []
-                # Reactivate the ES version FIRST so that when we re-enable
-                # the procedure plans they reference an active definition.
-                # If the ES rollback fails — or we never deactivated it
-                # because it was already inactive — DO NOT reactivate the
-                # cascaded plans: doing so would point active traffic at an
-                # inactive ES, the exact worse state we're trying to avoid.
-                es_rollback_safe = not esv_deactivated_by_us
-                if esv_deactivated_by_us:
-                    try:
-                        self._set_version_active(esv["Id"], True, False)
-                        self._wait_for_version_state(esv["Id"], True)
-                        es_rollback_safe = True
-                    except Exception as rb_exc:
-                        rollback_errors.append(
-                            f"ExpressionSetVersion {esv['Id']}: {rb_exc}"
-                        )
-                if cascaded_ppvs:
-                    if es_rollback_safe:
-                        try:
-                            self._cascade_reactivate_procedure_plans(
-                                cascaded_ppvs, False
-                            )
-                        except Exception as rb_exc:
-                            rollback_errors.append(
-                                f"ProcedurePlanDefinitionVersion(s) "
-                                f"{cascaded_ppvs}: {rb_exc}"
-                            )
-                    else:
-                        rollback_errors.append(
-                            f"ProcedurePlanDefinitionVersion(s) {cascaded_ppvs} "
-                            f"LEFT DEACTIVATED — ES version rollback failed, so "
-                            f"reactivating the plans would point them at an "
-                            f"inactive ES"
-                        )
-                if rollback_errors:
-                    self.logger.error(
-                        "Delete failed AND rollback reactivation failed: %s. "
-                        "Manual intervention required.",
-                        "; ".join(rollback_errors),
-                    )
-            raise
-        self.logger.info("Deleted expression set %s (%s).", api_name, es_id)
+        # A failed DELETE is rolled back by reactivating the version, which the API
+        # refuses for a version with no Rank: refuse before any write.
+        refusal = null_rank_delete_refusal(esv, target_org=self._org_username(),
+                                           es_api_name=api_name)
+        if refusal:
+            raise TaskOptionsError(refusal)
+        self._lifecycle(dry_run).delete_expression_set(
+            es_id=es_id, es_def_id=es_def_id, esv=esv, api_name=api_name,
+        )
 
     def _delete_single_version(
         self, version_api_name: str, es_id: str, api_name: str, dry_run: bool,
     ):
-        safe_name = self._soql_escape(version_api_name)
-        safe_es_id = self._soql_escape(es_id)
-        records = self._soql_query(
-            "SELECT Id, IsActive FROM ExpressionSetVersion "
-            f"WHERE ApiName = '{safe_name}' "
-            f"AND ExpressionSetId = '{safe_es_id}'"
-        )
-        if not records:
-            raise TaskOptionsError(
-                f"ExpressionSetVersion '{version_api_name}' not found under "
-                f"expression set '{api_name}' ({es_id}). Verify the version "
-                f"name belongs to this expression set."
-            )
-        version_id = records[0]["Id"]
-        if bool(records[0].get("IsActive")):
-            # An enabled version cannot be deleted; deactivate first.
-            self._set_version_active(version_id, False, dry_run)
-            if not dry_run:
-                self._wait_for_version_state(version_id, False)
-        if dry_run:
-            self.logger.info(
-                "[dry-run] Would delete ExpressionSetVersion %s (%s).",
-                version_api_name, version_id,
-            )
-            return
-        self._delete_sobject("ExpressionSetVersion", version_id)
-        self.logger.info(
-            "Deleted ExpressionSetVersion %s (%s).", version_api_name, version_id
-        )
+        """Delete one version (deactivating it first); the shared engine's
+        LifecycleCore.delete_single_version."""
+        self._lifecycle(dry_run).delete_single_version(version_api_name, es_id, api_name)
 
 
 # ======================================================================
@@ -2358,6 +2051,7 @@ class ValidateExpressionSet(BaseTask):
     _bool_option = staticmethod(_parse_bool_option)
 
     def _run_task(self):
+        _validate_bool_options(self)
         path = Path(self.options["file"])
         if not path.exists():
             raise TaskOptionsError(f"File not found: {path}")
@@ -2372,7 +2066,7 @@ class ValidateExpressionSet(BaseTask):
         for issue in result.errors:
             self.logger.error("%s: %s", issue.location, issue.message)
 
-        strict = self._bool_option(self.options.get("strict"), False)
+        strict = self._bool_option(self.options.get("strict"), False, "strict")
         if result.errors or (strict and result.warnings):
             raise TaskOptionsError(
                 f"Schema validation failed for {path} as {kind}: "

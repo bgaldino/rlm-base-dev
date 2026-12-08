@@ -8,6 +8,10 @@
 Prices a bundle component using Bundle Based Adjustment records keyed on root bundle,
 parent product and product. Also zeroes components flagged as inclusive.
 
+It acts on components only, never the root line, and gives a shared child a different net price under each
+parent, with or without a contract [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build, one org].
+Contract price on a bundle's root and children: [`../../pricing-setup/contract-pricing.md`](../../pricing-setup/contract-pricing.md).
+
 ## When to use it
 - A product's price changes when sold inside a specific root bundle/parent. [Help]
 - Not for quantity or attribute rules: see
@@ -51,7 +55,20 @@ as shipped. [inferred]
   price and subtotal 0 and the line flagged inclusive; the skipping of later elements is
   not re-verified in core. [Core][Help]
 - Prerequisites: product, root bundle, parent in a price book, with selling models for
-  each. [Help]
+  each. [Help] Insert each row with both `ParentProductSellingModelId` and
+  `RootProductSellingModelId`: both are create-only, and a row without them never matched
+  ([`root-answer-child-price.md`](root-answer-child-price.md)) [Measured: 2026-11-16, 264, scratch].
+- A `BundleBasedAdjustment` row inserted while its schedule was **active** succeeded, and after
+  a decision-table refresh it priced the component [Measured: 2026-11-11, 264, fresh ent-sb0
+  scratch org]. The adjustment validation has no check on the schedule's active flag, whereas adding or removing a tier and bound edits are refused while the schedule is active [Platform behaviour, traced]; do not treat this as a supported way to change an active schedule. Volume tiers behave differently: adding or removing a tier, or changing its bounds, fails while its schedule is active
+  ([`volume-and-tier-discount.md`](volume-and-tier-discount.md) → Rules and limits, [Repo,
+  measured]). Help still says to deactivate a
+  schedule before adding records
+  ([`../../pricing-setup/price-adjustment-schedules.md`](../../pricing-setup/price-adjustment-schedules.md)).
+- A Bundle-Based Adjustment on a bundle whose root, parent and child selling models were all Term Defined
+  Annual (root at 0.00) priced the child, and the quote was ordered [Measured: 2026-11-11, 264, scratch, one org;
+  a configurable root with direct components]. On another org's waterfall the bundle-based percentage sat
+  between the attribute-based and volume steps [Measured: 2026-11-11, 264, scratch, one org].
 - Types: Percentage, Amount, Override. [Help] Core also accepts the legacy values
   `AdjustmentPercentage`, `AdjustmentAmount`, `OverrideAmount`, all case-insensitive. [Core]
 - Lookup payload errors: "Unexpected error occurred while looking up {element}"
@@ -137,6 +154,6 @@ Entries table.
 
 ## Settled notes
 - Root selling model (settled): the Bundle Based Adjustment field is
-  `RootProductSellingModel`, as in the shipped XML and the sfdmu CSVs. The context tag
-  `RootItemProductSellingModel` (the Help name) is a separate, built-in sales
-  transaction tag. Use the XML names above. [Repo]
+  `RootProductSellingModelId` (relationship `RootProductSellingModel`), as in the sfdmu plans.
+  The context tag in the shipped XML is `RootProductSellingModel`; Help's
+  `RootItemProductSellingModel` is a separate, built-in sales transaction tag. [Repo]

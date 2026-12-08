@@ -2,7 +2,8 @@
 
 > Sub-file of `.cursor/skills/pricing-procedures/SKILL.md`. Release 264 / API v68.0. Sources:
 > Help `ind.pricing_*` articles (cited inline); core 264 for the runtime model. Not
-> live-verified, except the headless pricing action (measured on 2026-11-10, below). Companion to [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md), which covers
+> live-verified, except the headless pricing action (measured on 2026-11-10 and 2026-11-11,
+> below) and the persisted waterfall read (2026-11-11). Companion to [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md), which covers
 > procedure selection, Simulate/activate, plans, output resolution, tag mapping, decision-table
 > sync and the cross-element symptom table.
 
@@ -17,7 +18,8 @@ Endpoint reference: [`docs/api/pricing-business-apis-v68.md`](../../../docs/api/
 Headless call shapes (v68.0): `POST /connect/contexts` (metadata + data as a JSON string;
 returns `contextId`), `POST /connect/core-pricing/price-contexts/{contextId}` with
 `{"procedureName": "<name>", "configurationOverrides": {...}}` (returns an `executionId`),
-`GET /connect/core-pricing/waterfall/{lineItemId}/{executionId}`, and
+`GET /connect/core-pricing/waterfall/{ref}/{executionId}` (`ref` is the part of
+`PriceWaterfallIdentifier` before its last colon, used as stored; measured below), and
 `POST /connect/contexts/query-tags` with `{"contextId","tags":[...]}` to read results. Naming a
 procedure bypasses the procedure plan. Waterfall needs the waterfall setting on (below). This
 multi-call chain is not exercised in this repo; the single-call action below was run by hand
@@ -33,14 +35,14 @@ the context, prices it and returns `pricingResult` in the same request, so the d
 scope is enough (`businessObjectType` in `pricingData` must be the SObject the mapping uses). Or
 use one Flow that builds the context, runs `runSalesforcePricing` (Flow-only) with its
 `contextInstanceId` and `pricingProcedureName`, and reads the tags in the same transaction
-[Dev guide `pricing_invocable_actions_parent.htm`, `actions_obj_run_salesforce_headless_pricing.htm`,
-`actions_obj_run_salesforce_pricing.htm`]. The multi-call REST path works only with
+[Dev guide: pricing-invocable-actions-parent.md, actions-obj-run-salesforce-headless-pricing.md,
+actions-obj-run-salesforce-pricing.md]. The multi-call REST path works only with
 SESSION scope or context reuse enabled, plus the query pilot. Which path fits which org:
 [`../context-service/runtime-and-persistence.md`](../context-service/runtime-and-persistence.md).
 
 **Measured: `runSalesforceHeadlessPricing` against a named procedure** [Measured: 2026-11-10, 264,
-QuantumBit scratch org; worked example in
-[`elements/commitment-term-discount.md`](elements/commitment-term-discount.md)]:
+scratch]; worked example in
+[elements/commitment-term-discount.md](elements/commitment-term-discount.md):
 
 - Request: `POST /services/data/v68.0/actions/standard/runSalesforceHeadlessPricing` with
   `{"inputs":[{"contextDefinitionId":"<RLM_SalesTransactionContext 11O…>","contextMappingId":"<QuoteEntitiesMapping 11j…>","pricingProcedureId":"<procedure API name>","pricingData":"<JSON string>","skipDiscovery":true,"isSkipWaterfall":true,"persistContext":false,"useSessionScopedContext":false,"displayContext":false,"taggedData":false}]}`.
@@ -55,11 +57,18 @@ QuantumBit scratch org; worked example in
   `Discount`, `SubscriptionTerm`, `SubscriptionTermUnit`, `SellingModelType`, `PricingTermUnit`,
   `SalesTransactionItemSource`, …). Values passed inline price the line without any record:
   `ListPrice` still came from the price book entry, and `UnitPrice` was used as the input unit price.
+- Line inputs that failed pricing when missing or malformed [Measured: 2026-11-11, 264, fresh ent-sb0 scratch org]:
+  - `SalesTransactionItemSource` missing: the first step fails with `nulltagName = LineItem`. A
+    per-line string such as `PROBE_LINE_1` worked.
+  - `PeriodBoundary` missing: `INVALID_PERIOD_BOUNDARY`. `Anniversary` worked.
+  - `StartDate` or `EndDate` as a bare date: proration fails with `StartDate and EndDate are
+    required`. Date-times (`2027-01-01T00:00:00.000Z`) worked. One Time and Evergreen lines
+    priced without an `EndDate`.
 - The dev guide sample's mapping (`businessObjectType` `SalesTransaction` with the definition's
   `SalesTransaction` mapping) failed both ways tried (a root object without `id` keys, and a root array with `id` keys):
   `INTERNAL_ERROR: We couldn’t fetch the data for RLM_SalesTransactionContext context definition.
   Try again later or contact your Salesforce admin for help.` [Dev guide:
-  `actions_obj_run_salesforce_headless_pricing.htm` shows that sample].
+  actions-obj-run-salesforce-headless-pricing.md shows that sample].
 - Response: `outputValues.pricingResult` (and `contextDetails`, `pricingProcessErrors`) come back
   as **JSON strings**, not the nested objects the dev guide sample shows. `pricingResult` is keyed
   by context attribute name (`NetUnitPrice`, `NetTotalPrice`, `PricingTermCount`, `TotalAmount`,
@@ -72,6 +81,33 @@ QuantumBit scratch org; worked example in
 - With `persistContext: false` and inline values, no context is stored and no quote record is
   changed. The run is still recorded as a pricing API execution log (table below).
 
+**Measured: reading a saved line's waterfall** [Measured: 2026-11-11, 264, fresh ent-sb0 scratch
+org]. For a priced quote line, read `QuoteLineItem.PriceWaterfallIdentifier`, a `<ref>:<executionId>`
+pair, split it at the last colon, and call `GET /connect/core-pricing/waterfall/<ref>/<executionId>`.
+The response lists each step with its `pricingElement` and output values. Calls built from the
+line's record id and from a `PricingApiExecution.ExecutionKey` returned
+`FETCH_EXPLAINABILITY_LOG_ERROR`. The describe spells the object `PricingApiExecution`
+[Repo: `scripts/erd/schema_diff/264-schema.json`]; the dev guide titles it `PricingAPIExecution`
+[Dev guide: `sforce-api-objects-pricingapiexecution`].
+
+`FETCH_EXPLAINABILITY_LOG_ERROR` is the fetch path's catch-all for an exception while reading the log;
+bad input returns `INVALID_INPUT` instead. [Core: PricingServiceImpl] An id with no stored waterfall
+rows is the likely trigger. [inferred]
+Order lines read the same way: the part of `OrderItem.PriceWaterfallIdentifier` before the last colon is
+the Place graph referenceId (for example `refOrderLine1`), and the part after it is the execution id.
+That call returned 21-22 steps for both a Draft and an Activated order; the OrderItem id returned
+`FETCH_EXPLAINABILITY_LOG_ERROR`, as the QuoteLineItem id does for a quote (its referenceId works).
+[Measured: 2026-11-30, 264, fresh default scratch build]
+
+Each step's input parameters carry the hydrated input values it consumed, including a field the
+quote's rep cannot read (Elevated Data Access); anyone who can open the line can read it in the
+waterfall [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build, one org]. See
+[`../pricing-setup/elevated-data-access.md`](../pricing-setup/elevated-data-access.md).
+
+An order whose custom Order plan is active can fail every Place with a generic context message; see
+[`../pricing-wiring/procedure-plans-and-overlays.md`](../pricing-wiring/procedure-plans-and-overlays.md)
+-> *An Order plan*. [Open: does an Order waterfall error body name the failing criterion; settle by reading the waterfall of a failed Order Place on an active Order plan]
+
 | Capability | Enable / find | Notes |
 |---|---|---|
 | Price waterfall | Salesforce Pricing Setup > Activate Price Waterfall for API responses | `ind.pricing_enable_price_waterfall.htm` |
@@ -81,7 +117,7 @@ QuantumBit scratch org; worked example in
 | Price Logs Capture | Salesforce Pricing Setup > Price Logs Capture | Turning it on auto-enables waterfall and persistence (logs derive from waterfall data); `ind.pricing_set_up_price_logs_capture.htm` |
 | Advanced price logs | Salesforce Pricing Setup > Advanced Price Log Settings | Per-element input values and exceptions (Attribute-Based, Derived, Price Propagation, Pricing Promotion). Needs Salesforce Pricing Admin. Turn off after debugging (performance). Read via Pricing Waterfall API; `ind.pricing_advanced_price_log_settings.htm` |
 | Decision explainer | Setup > Decision Explainer: Expression Set Message Token, Explainability Message Template (Step Type Business Element, Usage Type Pricing) | Then in the Builder: deactivate, refresh, element gear > Show decision explainer, pick success/failure templates, map tokens (`${TokenName}`) to tags; `ind.pricing_configure_decision_explainer_for_price_waterfall.htm` |
-| API execution logs | App Launcher > Revenue Cloud Operations Console | Every headless/pricing API run (discovery and pricing) incl. failures; Details and Debug Details tabs. Deleting a log removes it from PricingAPIExecution / PricingProcessExecution but the waterfall still shows it; `ind.pricing_view_pricing_api_execution_logs.htm` |
+| API execution logs | App Launcher > Revenue Cloud Operations Console | Every headless/pricing API run (discovery and pricing) incl. failures; Details and Debug Details tabs. Deleting a log removes it from PricingApiExecution / PricingProcessExecution but the waterfall still shows it; `ind.pricing_view_pricing_api_execution_logs.htm` |
 | Price history tracking | Salesforce Pricing Setup > min/max price tracking, duration | Max 30 days, default 7. Changing it resets the daily history jobs; avoid; `ind.pricing_set_price_history_tracking.htm` |
 
 ### Pricing adjustment batch jobs
@@ -110,6 +146,38 @@ article gives guidance, not a message catalog; summary of what it states:
 | Error status but empty error log | A line item was never executed for pricing |
 | "Specify a context tag for the Price Waterfall variable in the Map Line Item element when price waterfall is enabled and setup in the Pricing Settings element." | Waterfall on but Map Line Item lacks the `price_water_fall` mapping [Help] |
 
+### Price log cleanup
+
+The Price Logs Capture setup page names no retention or purge setting
+[Help: `ind.pricing_set_up_price_logs_capture`], so old `PricingApiExecution` and `PricingProcessExecution`
+rows probably stay until something deletes them [inferred]. Deleting an execution log record removes it from
+both objects and the waterfall view keeps the details (see the API execution logs row in the table above)
+[Help: `ind.pricing_view_pricing_api_execution_logs`]. The two objects share only an `ExecutionKey` string,
+with no lookup between them [Repo: `scripts/erd/schema_diff/264-schema.json`], so whether an API delete of a
+`PricingApiExecution` row also removes its `PricingProcessExecution` rows is part of the Open below. Until it
+is settled, a cleanup job should delete both by `ExecutionKey` [inferred].
+
+- The dev guide lists `delete()` for `PricingApiExecution`
+  [Dev guide: `sforce-api-objects-pricingapiexecution`]; whether Apex and Flow deletes succeed on 264 is
+  unverified.
+  [Open: on 264, delete a few `PricingApiExecution` rows from anonymous Apex, from a Flow Delete Records
+  element and from REST; control: a delete from the record page; for a job outside the org, a Bulk API 2.0
+  hard delete of a few rows under an integration user; for each path, count
+  `PricingProcessExecution` rows with the same `ExecutionKey` before and after].
+- The objects are available in API version 63.0 and later
+  [Dev guide: `sforce-api-objects-pricingapiexecution`]
+  [Dev guide: `sforce-api-objects-pricingprocessexecution`]; that Apex saved at an earlier version fails to
+  compile is [inferred] [Open: compile a class at an earlier API version
+  that queries `PricingApiExecution`; control: the same class at 63 or later].
+- Pricing adjustment batch jobs are a separate pair, `PricingAdjBatchJob` and `PricingAdjBatchJobLog`
+  (API 62.0, `delete()` listed) [Dev guide: `sforce-api-objects-pricingadjbatchjob`]
+  [Dev guide: `sforce-api-objects-pricingadjbatchjoblog`]. The four batch-job Help articles listed under
+  Pricing adjustment batch jobs above name no retention setting. `PricingAdjBatchJobLog.PricingAdjBatchJobId`
+  is a master-detail to `PricingAdjBatchJob` [Dev guide: `sforce-api-objects-pricingadjbatchjoblog`], so
+  deleting a job should delete its log rows [inferred]. Whether a `PricingAdjBatchJob` delete works from Apex,
+  Flow and REST is [Open: the same delete paths as above, on a few `PricingAdjBatchJob` rows, confirming the
+  job's log rows go with it; for retention, read the oldest `CreatedDate` on a long-lived org].
+
 ## Execution
 
 ### Place Sales Transaction order of execution
@@ -120,6 +188,71 @@ Save header; header triggers; sync context data in; hydrate; configuration; reso
 hook; persist context; record triggers; sync context out; record-triggered flows. ARC validation
 runs **before** the pre-pricing hook, so hook edits to Start Date or Quantity bypass ARC
 validation: set them in the request payload instead.
+
+### Quote action after a procedure changes an amended line
+
+On an amendment, the action resolution service sets each line's action (Amend, No Change and so on)
+and runs before the pricing procedure. If the procedure changes an amended line's sales price, the
+action does not update until a new transaction runs. A manual price edit does update it, because the
+edit happens before action resolution. The Help covers the sales price case and suggests a custom
+post-pricing Apex class that updates the action [Help: `ind.qocal_amend_line_items_pricing_procedure`].
+
+A quantity the procedure changes on a No Change line may fail at save with "Specify 0 in Quantity of the
+Quote Line Item record with the action of type No Change": the check fires while the line's action is No
+Change [Platform behaviour, traced in part], and the Help says a procedure change to the sales price leaves
+the action unchanged [Help: `ind.qocal_amend_line_items_pricing_procedure`]; that a quantity change does
+too is [inferred]. Whether the check reads the quantity before or after the procedure runs is not traced,
+so a silent persist isn't ruled out. The measured refusal was of a quantity the caller sent
+([quantities-from-attributes.md](../constraint-models/quantities-from-attributes.md#reading-a-result)).
+[Open: first confirm a procedure step can write `Quantity` back at all; then, with a step that changes a No
+Change child's quantity on an amendment, check whether the error reproduces, and if it does not, read back
+`Quantity` and `QuoteAction.Type` (a non-zero quantity on a No Change line is the silent case); then repeat
+the same run sent with Force (expect Amend and the procedure's quantity kept), with `Skip` plus a
+`QuoteAction` update to Amend, and with a post-pricing Apex class that sets Amend (expect the action to land
+before the save check)].
+That this is the save-time quantity check and not ARC validation is [inferred] from the check firing only
+while the action is No Change
+([Reading a result](../constraint-models/quantities-from-attributes.md#reading-a-result)). ARC validation
+runs before pricing, so it never sees procedure changes
+[Help: `ind.pricing_understand_the_order_of_execution_for_place_sales_transaction`].
+The Help names no fix for quantity. Routes:
+
+- Force the configuration method on the request. `Force` accepted a non-zero quantity sent by the caller and
+  set Amend [Measured: 2026-11-12, 264, scratch; caller-sent quantity, one standalone asset]; see
+  [quantities-from-attributes.md](../constraint-models/quantities-from-attributes.md#reading-a-result).
+  Whether it helps when the procedure sets the quantity is part of the No Change check above. On a bundle
+  quote, Force also turned untouched lines to Amend: the root in both runs, the other sibling in one
+  [Measured: 2026-11-12, 264, scratch, one org]; see
+  [amendments-and-attributes.md](../asset-lifecycle-changes/amendments-and-attributes.md#rule-7-constraints-apply-to-amendments-too).
+- Set the action from the caller: `Skip` plus a QuoteAction update to Amend in one request was accepted and
+  stayed on that line, but it let an incomplete bundle through to an order [Measured: 2026-11-12, 264,
+  scratch, one org]; on a component price change it also left no detail rows and a 0 total
+  [Measured: 2026-11-17, 264, fresh ent-sb0 scratch org]; see
+  [amendments-and-attributes.md](../asset-lifecycle-changes/amendments-and-attributes.md#rule-7-constraints-apply-to-amendments-too)
+  and, for the component price change,
+  [Rule 3](../asset-lifecycle-changes/amendments-and-attributes.md#rule-3-amend-renew-and-cancel-act-on-top-level-assets).
+  It covers changes the caller makes, not a rep's edit in the standard line editor [inferred]. Whether it
+  holds when the procedure sets the quantity is part of the No Change check above.
+- Derive the child quantity in the constraint model instead of the procedure. Configuration runs before ARC
+  data resolution [Help: `ind.pricing_understand_the_order_of_execution_for_place_sales_transaction`], which
+  we take to be where the action is set [inferred], so a quantity the model sets should arrive as an ordinary
+  line change [inferred]. Changing the root's sizing answer on an amendment re-derived each CML-sized child as
+  a delta line at its price, and activation wrote "Change / Upsells" actions [Measured: 2026-11-11, 264,
+  fresh `ent-sb0` scratch org]; see
+  [amendments-and-attributes.md](../asset-lifecycle-changes/amendments-and-attributes.md#rule-3-amend-renew-and-cancel-act-on-top-level-assets).
+  On that path a changed answer resets the others to their defaults unless the root's asset action source
+  rows carry node status; see
+  [Rule 2](../asset-lifecycle-changes/amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices).
+  [Open: in that run shape, read each re-derived child's `QuoteAction.Type` after pricing; control: the same
+  change typed by hand in the line editor]
+- A post-pricing Apex class that sets the line's action to Amend. Documented for price only; whether it
+  covers quantity is part of the No Change check above.
+- Proportional quantity scaling on the bundle relationship avoids the action problem when the ratio is
+  fixed [inferred], but it refuses manual quantity edits on amendment, and the scale method sticks on assets,
+  so a later amendment that changes a sizing answer is refused
+  (`PROPORTIONAL_QUANTITY_MANUAL_UPDATE_NOT_ALLOWED`) [Measured: 2026-11-16, 264, scratch, one org]; Quick
+  Rule 10 in [quantities-from-attributes.md](../constraint-models/quantities-from-attributes.md#quick-rules)
+  says to leave `QuantityScaleMethod` blank.
 
 ### Parallel execution
 [Help] `ind.pricing_execute_pricing_elements_in_parallel.htm`
@@ -135,7 +268,7 @@ to use that element.
 
 - Class implements `RevSignaling.SignalingApexProcessor`; add as an Apex-type section in the
   procedure plan, prehooks above and posthooks below the Pricing Procedure section.
-- Apex must be the first or last element of the plan sequence (Revenue Management process type).
+- Apex must be the first or last element of the plan sequence (the Revenue Cloud process type, as Help words it).
 - No DML in hooks (stale context). External callouts only when PST is triggered from the UI or
   PST API (not Apex/Flow), and not with Double Persist; they hurt performance, no SLO.
 - Governor limits are cumulative; retrieve only needed data (heap).
@@ -149,10 +282,7 @@ to use that element.
   recipe's default procedure), then execute elements in order. Each element runs list operation,
   payload update (decision-table lookup), calculate. The waterfall is assembled at the end and
   written back to the context.
-- **Delta pricing** [Core]: a run mode (set through configuration overrides; the waterfall reports execution mode "Delta Pricing") in which
-  all non-deleted lines start skipped, updated lines become roots of the dependency graph, and lines derived from them are found and repriced.
-  A deleted line gets error `LINE_ITEM_DELETED_IN_CONTEXT` and is not priced; Map Product and Rule Fetch also handle deleted lines in discovery, and Asset Discovery runs only when a derived line or contributor was updated or deleted.
-  Setup: Setup > Revenue Settings > Delta Pricing for Quotes and Orders; applied automatically to updates that have no validation errors and follow a successful pricing run, otherwise a full reprice [Help]. Compound Price Revision still reprices every line of a ramp group (see its element file). [Help] `ind.qocal_use_delta_pricing_for_quotes_and_orders.htm`: recalculates modified lines and their dependents; incompatible with Dual Persistence mode.
+- Delta pricing: see [Delta pricing](#delta-pricing).
 - **Parallel execution:** the procedure is split into per-element tasks; independent tasks run on a
   bounded thread pool (per-request and org-wide thread caps are org values). Apex Action and Price
   Propagation elements are not eligible, and one of either makes the whole procedure run
@@ -165,6 +295,38 @@ to use that element.
   element-count check and both runtime-timeout checks are skipped only when an internal
   performance-environment gate is open (not a production path); the procedure-count check is not gated [Core].
 - Version selection rank: [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) → section 2.
+
+### Delta pricing
+
+Delta pricing is an org setting (Setup > Revenue Settings > Delta Pricing for Quotes and Orders)
+[Core], off unless enabled; its platform declaration marks it beta [Platform behaviour, traced],
+though neither Help nor the Metadata API reference says so (Setup label not checked). Delta pricing
+applies only when all of these hold: the org setting is on and Dual Persistence mode is off; the
+request is a PATCH of a Quote, Order or Cart with System pricing; the header's calculation status is
+Completed with Pricing or Completed with Tax (a Cart: Completed with Pricing only) with no
+validation errors; and the transaction tracks its updates. Force pricing, Reprice All and any other
+request reprice every line [Platform behaviour, traced]. Under delta pricing, unchanged lines are
+skipped unless they depend on a changed line or the step always runs (aggregation, discount
+distribution, compound uplift in Price Revision) [Platform behaviour, traced]. The repo enables it
+in `config/project-scratch-def.json` and most `orgs/*.json` (not dev-mfg or the TFID shapes), and
+`prepare_rlm_org` deploys it as true from the pre settings bundle on every build, including shapes
+whose definition does not set it, so an org built by `prepare_rlm_org` has it on [Repo]. Its
+documented default is false [Metadata API: `meta-revenuemanagementsettings`], so an org that does
+not set it has it off. When it applies, the run mode (set through configuration overrides; the
+waterfall reports execution mode "Delta Pricing") starts all non-deleted lines skipped, updated
+lines become roots of the dependency graph, and lines derived from them are found and repriced: a
+partial PATCH reprices the edited lines plus the lines that depend on them and skips the rest; which
+relations count as a dependency was not traced [Platform behaviour, traced]. A deleted line gets
+error `LINE_ITEM_DELETED_IN_CONTEXT` and is not priced; Map Product and Rule Fetch also handle
+deleted lines in discovery, and Asset Discovery runs only when a derived line or contributor was
+updated or deleted [Platform behaviour, traced]. Help: delta pricing recalculates modified lines and
+their dependents, applies automatically to updates with no validation errors that follow a
+successful pricing run (otherwise a full reprice), and can't be used with Dual Persistence mode
+[Help: ind.qocal_use_delta_pricing_for_quotes_and_orders]. Reprice All runs a full recalculation
+whatever the delta setting [Help: ind.qocal_reprice_all_quotes_and_orders]. Compound Uplift lines
+in a ramp group reprice on every run regardless of delta pricing [Help:
+ind.pricing_use_the_price_revision_element_in_a_pricing_procedure]; what System PATCHes did to
+compound ramp lines when measured is in [Price Revision](elements/price-revision.md).
 
 ### Pricing limits
 [Help] `ind.pricing_limits.htm` (raise via Support ticket)
@@ -210,6 +372,25 @@ Other limits [Help]: no children of sibling nodes in any context definition; ele
 restricted to tags at Transaction Item and Transaction Header level; Connect REST returns
 numbers >= 10,000,000 in plain decimal; the Invocable Headless API returns values below 0.000001
 in scientific notation; stored trailing zeros are returned at full precision.
+
+## Headless pricing inputs and the helper
+
+`runSalesforceHeadlessPricing` prices without a quote. Inputs the run needs [Measured:
+2026-11-26, 264, ent-sb0 harness build]:
+
+- `Pricebook` and `CurrencyIsoCode` on the header and on every line. Without them `ListPrice` is empty and `NetUnitPrice` is 0.
+- End date = start + term - 1 day. A full-year end date counts one term too many (a term count of 2 for a 1-year term).
+- Date-times, not bare dates; `PeriodBoundary` Anniversary; a per-line `SalesTransactionItemSource`; a root `SalesTransaction` with a `SalesTransactionItem` array and no `id` keys.
+
+`python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>`
+fills these in, runs one request (nothing saved) and prints each line's `ListPrice`, `NetUnitPrice`
+and `NetTotalPrice` [Repo: `scripts/expression_sets/run_headless_pricing.py`]. `--print-request` shows the body.
+Run live against the shipped default procedure (a 2-year Term Annual line, list 15,000, headless):
+`ListPrice` 15,000, `NetTotalPrice` 30,000, `PricingTermCount` 2. Without the pricebook:
+`ListPrice` empty and `NetUnitPrice` 0. With a full-year end date (start + 2 years, not minus a
+day): `PricingTermCount` 3 and `NetTotalPrice` 45,000 [Measured: 2026-11-26, 264, ent-sb0
+harness build]. The response carries each result's `dataPath` as a list, for example
+`["CTX_Quote_1", "CTX_QuoteLineItem_2"]`.
 
 ## Open questions
 

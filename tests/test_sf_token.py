@@ -2,6 +2,7 @@
 """Offline tests for scripts/sf_token.py (stdlib only; sf is stubbed)."""
 
 import json
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -16,18 +17,10 @@ TOKEN = "00DAB0000000001!AQEAQ.secret-token-value"
 REDACTED = "[REDACTED] Use 'sf org auth show-access-token' to view."
 INSTANCE = "https://example.my.salesforce.com/"
 
-_PASS = 0
-_FAIL = 0
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(name, condition, detail=None):
-    global _PASS, _FAIL
-    if condition:
-        _PASS += 1
-        print(f"  [PASS] {name}")
-    else:
-        _FAIL += 1
-        print(f"  [FAIL] {name}" + (f" -- {detail}" if detail is not None else ""))
+harness = Harness("sf token")
+check = harness.check
 
 
 def _completed(returncode=0, stdout="", stderr=""):
@@ -93,6 +86,18 @@ def test_redacted_or_missing_token_falls_back():
               len(calls) == 2 and calls[1][:4] == ["sf", "org", "auth", "show-access-token"],
               calls)
         check(f"{label}: fallback targets the alias", len(calls) == 2 and ALIAS in calls[1], calls)
+    # The fallback is logged (Robot shows it in log.html), and the log never holds the token.
+    messages = []
+    capture = logging.Handler()
+    capture.emit = lambda record: messages.append(record.getMessage())
+    m._logger.addHandler(capture)
+    m._logger.setLevel(logging.DEBUG)
+    try:
+        _run([_display(token=REDACTED), _show()])
+    finally:
+        m._logger.removeHandler(capture)
+    check("fallback is logged", any("show-access-token" in msg for msg in messages), messages)
+    check("token absent from the log", all(TOKEN not in msg for msg in messages), messages)
 
 
 def test_failures_raise_named_and_without_token():
@@ -177,8 +182,7 @@ def main():
                test_failures_raise_named_and_without_token, test_requires_alias,
                test_token_rule):
         fn()
-    print(f"\n{_PASS} passed, {_FAIL} failed.")
-    return 1 if _FAIL else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":

@@ -17,15 +17,12 @@ from pathlib import Path
 import yaml
 
 REPO = Path(__file__).resolve().parent.parent
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("prepare constraints validation")
+check = harness.check
 
 
 config = yaml.safe_load((REPO / "cumulusci.yml").read_text(encoding="utf-8"))
@@ -75,8 +72,4 @@ for n, s in cycles:
 check("both lifecycle steps follow the imports", bool(cycles) and bool(imports)
       and min(n for n, _ in cycles) > max(n for n, _ in imports))
 
-print()
-if FAILURES:
-    print(f"{len(FAILURES)} FAILING CHECK(S): " + "; ".join(FAILURES))
-    sys.exit(1)
-print("All checks passed.")
+sys.exit(harness.finish())

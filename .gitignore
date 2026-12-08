@@ -46,8 +46,8 @@ $RECYCLE.BIN/
 
 # Python Salesforce Functions
 **/__pycache__/
-**/.venv/
-**/venv/
+**/.venv
+**/venv
 
 .vscode
 .husky
@@ -194,3 +194,9 @@ force-app/main/default/aiEvaluationDefinitions/
 .mcp.json
 .mcp-state/
 **/.mcp.json
+
+# cml_tool.py push backup of the model it replaced
+*.previous
+
+# manage_promotions apply state (incumbents deactivated), written next to a definition file
+*.state.json

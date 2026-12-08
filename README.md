@@ -41,17 +41,35 @@ outside their own folders.
 
 | I want to… | Start here |
 |---|---|
+| Plan a build from a customer's quoting spreadsheet, price list or RFP before anything is built | [Implementation planning](.cursor/skills/implementation-planning/SKILL.md) · [Overlay pack](.cursor/skills/overlay-pack/SKILL.md) |
 | Understand Revenue Cloud objects and relationships | [Data model](.cursor/skills/revenue-cloud-data-model/SKILL.md) |
 | Build integrations and work with Revenue Cloud APIs | [Business APIs](.cursor/skills/rlm-business-apis/SKILL.md) |
-| Configure pricing recipes and procedures | [Pricing wiring](.cursor/skills/pricing-wiring/SKILL.md) · [Expression sets](.cursor/skills/expression-sets/SKILL.md) |
-| Author product configuration rules | [Constraint models](.cursor/skills/constraint-models/SKILL.md) |
+| Turn commercial offerings into a product catalog | [Product catalog modeling](.cursor/skills/product-catalog-modeling/SKILL.md) · [Constraint models](.cursor/skills/constraint-models/SKILL.md) |
+| Set up pricing and control how a price is calculated | [Pricing setup](.cursor/skills/pricing-setup/SKILL.md) · [Pricing procedures](.cursor/skills/pricing-procedures/SKILL.md) · [Pricing wiring](.cursor/skills/pricing-wiring/SKILL.md) (this repository's build order) |
+| Edit procedures or fix a stale lookup | [Expression sets](.cursor/skills/expression-sets/SKILL.md) · [Decision tables](.cursor/skills/decision-tables/SKILL.md) |
 | Extend context definitions and mappings | [Context Service](.cursor/skills/context-service/SKILL.md) |
-| Build and verify usage-based consumption scenarios | [Usage and consumption](.cursor/skills/usage-consumption/SKILL.md) |
+| Configure quotes, ramps, approvals and negotiation rounds | [Line editor](.cursor/skills/transaction-line-editor/SKILL.md) · [Ramped quotes](.cursor/skills/ramped-quotes/SKILL.md) · [Advanced approvals](.cursor/skills/advanced-approvals/SKILL.md) · [Negotiation rounds](.cursor/skills/quote-negotiation-rounds/SKILL.md) |
+| Decide how lines are billed, then run and verify billing | [Billing setup](.cursor/skills/billing-setup/SKILL.md) · [Billing operations](.cursor/skills/billing-operations/SKILL.md) |
+| Set up usage and rates, then build and verify a consumption scenario | [Usage setup](.cursor/skills/usage-consumption/usage-setup.md) · [Rate management](.cursor/skills/rate-management/SKILL.md) · [Usage and consumption](.cursor/skills/usage-consumption/SKILL.md) |
+| Set up collections and read back plans, promises and disputes | [Collections](.cursor/skills/collections/SKILL.md) |
+| Apply a Unified Promotion to a quote line on an existing org (manual runbook, not in a default build) | [Promotions](.cursor/skills/promotions/SKILL.md) |
+| Design and load order fulfillment (DRO) | [DRO plans](.cursor/skills/dro-plans/SKILL.md) |
+| Follow an asset through amend, cancel and renew | [Asset lifecycle changes](.cursor/skills/asset-lifecycle-changes/SKILL.md) · [Renewal assets](.cursor/skills/renewal-asset-creation/SKILL.md) |
 | Create document templates and data mappings | [Document generation](.cursor/skills/document-generation/SKILL.md) |
+| Set up or troubleshoot Contracts (CLM) | [Salesforce Contracts](.cursor/skills/salesforce-contracts/SKILL.md) |
+| Author or review SFDMU data plans | [SFDMU data plans](.cursor/skills/sfdmu-data-plans/SKILL.md) |
+| Write or review Apex and Lightning web components | [Apex authoring](.cursor/skills/apex-authoring/SKILL.md) · [LWC authoring](.cursor/skills/lwc-authoring/SKILL.md) |
+| Prepare a demo walkthrough or a hands-on workshop clone | [QB demo script](.cursor/skills/qb-demo-script/SKILL.md) · [DF workshop setup](.cursor/skills/df-workshop-setup/SKILL.md) |
+| Operate a built org from a runner with no checkout of this repository | [Headless org operations](.cursor/skills/headless-org-operations/SKILL.md) |
+| Generate transaction data for a demo or test | [Transaction data harness](.cursor/skills/txn-data-harness/SKILL.md) |
 | Diagnose a build or deployment problem | [Troubleshooting](.cursor/skills/troubleshooting/SKILL.md) |
 
-For more workflows, including decision tables, ramped quotes, renewal assets, and
-data loading, see the **[complete skill catalog](.cursor/skills/README.md)**.
+New here? Copy a starter from the **[example prompts](docs/guides/example-prompts.md)**.
+Preparing for a partner workshop, using a chat assistant with pasted skills? Start with the
+**[partner workshop prep guide](docs/guides/partner-workshop-prep.md)**.
+For more outcomes, including the order to chain skills in, see the
+**[outcome guide](docs/guides/outcome-guide.md)**. The agent's own router is the
+**[complete skill catalog](.cursor/skills/README.md)**.
 
 ## What this repository provides
 
@@ -66,8 +84,9 @@ Revenue Cloud, formerly Revenue Lifecycle Management (RLM):
   context mappings, metadata, and UX templates to inspect and adapt to your needs.
 
 Examples and tools cover **product catalogs, pricing, billing, tax, contract
-lifecycle management (CLM), rating**, and more. Browse the
-[data plans](docs/guides/data-plans.md) and [skill catalog](.cursor/skills/README.md).
+lifecycle management (CLM), rating, approvals, fulfillment (DRO) and collections**, and
+more. Browse the [data plans](docs/guides/data-plans.md) and
+[skill catalog](.cursor/skills/README.md).
 
 **Skills guide the agent; the repository's tools execute the work.** The main
 CumulusCI flow, `prepare_rlm_org`, coordinates deployment, data loading,
@@ -87,30 +106,48 @@ Choose the setup path that fits your workstation:
 | Maintain or replicate an existing local toolchain | [Developer environment](docs/guides/dev-environment-setup.md) |
 
 Building requires a Salesforce org with Revenue Cloud licenses and appropriate
-metadata-deployment permissions; scratch-org creation also requires a Dev Hub.
+metadata-deployment permissions; scratch-org creation also requires a Dev Hub on the
+release this branch targets (a scratch org takes its Dev Hub's release).
 The data-loading toolchain requires **SFDMU v5.6.4 or later**.
 See the [complete prerequisites](docs/guides/local-installation.md#prerequisites).
 
-Once your tools and org connection are ready, use the
-[org quick start](docs/guides/org-operations.md#quick-start). For repeatable builds
-with progress reporting and resume support, use the [build harness](docs/guides/build-harness.md).
+In order:
+
+1. **Set up the workstation** with one of the paths above, then confirm it with
+   `cci task run validate_setup` (no org needed).
+2. **Get an org.** Either build a scratch org from this repository (log in to a Dev Hub,
+   then `cci org scratch ent <alias>`), or connect an org spun from a Trialforce template.
+3. **Build it** (scratch org): `cci flow run prepare_rlm_org --org <alias>`, roughly 45 to 75
+   minutes for a full configuration [inferred]. A spun org already carries the build; run the
+   post-spin checks instead.
+4. **Verify it** with [Verify your org](docs/guides/org-operations.md#verify-your-org).
+5. **Learn, maintain and extend** with the [skills](#start-with-a-skill),
+   the [data plans](docs/guides/data-plans.md) and the [outcome guide](docs/guides/outcome-guide.md).
+
+Steps 2 to 4 are in the [org quick start](docs/guides/org-operations.md#quick-start). For repeatable
+builds with progress reporting and resume support, use the [build harness](docs/guides/build-harness.md).
 
 ### macOS Environment Setup
 
 Follow the [local installation guide](docs/guides/local-installation.md#macos-environment-setup-homebrew--pyenv--nvm)
-for the step-by-step macOS setup referenced by the contributing guide.
+for the step-by-step macOS setup.
 
 ## Documentation
 
 | Find… | Reference |
 |---|---|
 | All guides and feature documentation | [Documentation index](docs/index.md) |
+| What you can do, by outcome, and which skill to use | [Outcome guide](docs/guides/outcome-guide.md) |
+| Starter prompts for your coding agent | [Example prompts](docs/guides/example-prompts.md) |
+| Preparing for a partner workshop, with no install | [Partner workshop prep](docs/guides/partner-workshop-prep.md) |
+| What changed since the previous release tag | [What's new](docs/guides/whats-new.md) |
 | Task names and options | [Generated task reference](.cursor/skills/cci-orchestration/tasks-reference.md) |
 | Flow steps and conditions | [Generated flow reference](.cursor/skills/cci-orchestration/flows-reference.md) |
 | Feature flags and defaults | [Generated flag reference](.cursor/skills/cci-orchestration/feature-flags.md) |
 | MCP servers on a built org (opt-in `mcp` flag, `prepare_mcp` flow) | [MCP integration skill](.cursor/skills/mcp-integration/SKILL.md) |
 | Data plans, validation, and dataset READMEs | [Data-plan guide](docs/guides/data-plans.md) |
 | Deployment examples and troubleshooting | [Org operations](docs/guides/org-operations.md) |
+| What the build does not set up for Release 264 | [Known limitations](docs/guides/known-limitations-264.md) |
 | Revenue Cloud API collections | [Postman guide](postman/README.md) |
 | Data-model diagrams | [ERD guide](docs/erds/README.md) |
 | Hands-on learning | [Enablement exercises](docs/enablement/README.md) |

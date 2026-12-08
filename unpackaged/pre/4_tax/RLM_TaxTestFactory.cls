@@ -17,8 +17,8 @@
  * setAmountDetails(null) to throw an exception named commercetax.TaxApiException, and
  * setTaxTransactionType(null) to throw System.NullPointerException. A release that changes
  * either fails those tests, and setterNullInput_matchesHelperPremise names the cause. That test
- * covers both directions. It holds every commercetax setter that RLM_MockAppAdapter,
- * RLM_MockTaxAdapter or RLM_CalculateTaxService calls with null in these tests: the two above
+ * covers both directions. It holds every commercetax setter that RLM_MockTaxAdapter
+ * calls with null in these tests: the two above
  * reject null, and these accept it: CalculateTaxResponse setReferenceDocumentCode and
  * setReferenceEntityId; LineItemResponse setLineNumber and setAddresses; AddressesResponse
  * setShipFrom, setShipTO and setSoldTo; TaxDetailsResponse setImposition and setJurisdiction.
@@ -44,11 +44,11 @@ public with sharing class RLM_TaxTestFactory {
      * tax engine address = Chicago.
      */
     public static commercetax.LineTaxAddressesRequest lineAddresses() {
-        commercetax.TaxAddressRequest shipFrom = address('1 Market St', 'San Francisco', 'CA', '94105');
-        commercetax.TaxAddressRequest shipTo = address('255 S King St', 'Seattle', 'WA', '98104');
-        commercetax.TaxAddressRequest soldTo = address('100 Congress Ave', 'Austin', 'TX', '78701');
-        commercetax.TaxAddressRequest billTo = address('1437 Bannock St', 'Denver', 'CO', '80202');
-        commercetax.TaxAddressRequest taxEngine = address('121 N LaSalle St', 'Chicago', 'IL', '60602');
+        commercetax.TaxAddressRequest shipFrom = address('100 Example St', 'San Francisco', 'CA', '94105');
+        commercetax.TaxAddressRequest shipTo = address('200 Example St', 'Seattle', 'WA', '98104');
+        commercetax.TaxAddressRequest soldTo = address('300 Example St', 'Austin', 'TX', '78701');
+        commercetax.TaxAddressRequest billTo = address('400 Example St', 'Denver', 'CO', '80202');
+        commercetax.TaxAddressRequest taxEngine = address('500 Example St', 'Chicago', 'IL', '60602');
         return new commercetax.LineTaxAddressesRequest(shipFrom, shipTo, soldTo, billTo, taxEngine);
     }
 
@@ -65,7 +65,7 @@ public with sharing class RLM_TaxTestFactory {
 
     /**
      * A request with customer code, seller code and USD; no account id, commit flag, dates, or tax
-     * transaction type (RLM_CalculateTaxService requires one, so its success tests set it).
+     * transaction type.
      */
     public static commercetax.CalculateTaxRequest request(
         commercetax.CalculateTaxType taxType,
@@ -327,27 +327,5 @@ public with sharing class RLM_TaxTestFactory {
         Assert.areEqual('commercetax.TaxApiException', amountError.getTypeName(),
             'setAmountDetails(null) throws a TaxApiException: ' + amountError);
         Assert.isTrue(acceptErrors.isEmpty(), 'These setters accept null; these now throw: ' + acceptErrors);
-    }
-
-    /** Records every request and answers with a fixed status and body. Never reaches the network. */
-    public class RecordingHttpMock implements HttpCalloutMock {
-        public List<HttpRequest> requests = new List<HttpRequest>();
-        private Integer statusCode;
-        private String body;
-
-        public RecordingHttpMock(Integer statusCode, String body) {
-            this.statusCode = statusCode;
-            this.body = body;
-        }
-
-        public HttpResponse respond(HttpRequest request) {
-            requests.add(request);
-            HttpResponse response = new HttpResponse();
-            response.setStatusCode(statusCode);
-            response.setStatus(statusCode >= 200 && statusCode < 300 ? 'OK' : 'Error');
-            response.setHeader('Content-Type', 'application/json');
-            response.setBody(body);
-            return response;
-        }
     }
 }

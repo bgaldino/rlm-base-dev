@@ -16,15 +16,31 @@ Full guidance lives in the **expression-sets skill**:
 `metadata-vs-connect.md`), with the exhaustive object/ID/enum/error reference in
 `docs/references/expression-set-connect-api-reference.md`.
 
-## Independent of the CCI tasks
+## Independent of CumulusCI
 
-This package imports **nothing** from `tasks/`, and nothing under `tasks/`
-imports from it. The CCI task `tasks/rlm_expression_set_connect.py` (and
-`tasks/expression_set_schema.py`) is **reference-only**: the toolkit mirrors its
-live-verified Connect/lifecycle rules but runs as its own program. The validator
-is therefore **vendored** here as `_schema.py` rather than imported (the task
-imports the canonical copy; a standalone CLI must not share an import with a CCI
-task). The two encode the same platform truths independently.
+This package imports **nothing** from `tasks/`; the toolkit is its own program over
+the `sf` CLI. Two modules are shared with the CCI task
+`tasks/rlm_expression_set_connect.py`, which imports them (both are stdlib-only, no
+CumulusCI): `_engine.py`, the one deactivate → mutate → recover state machine both
+sides run, and `_guards.py`, so both importers apply one multi-version rule.
+Everything else is separate; the validator is **vendored** here as `_schema.py` (a
+mirror of `tasks/expression_set_schema.py`) rather than imported.
+
+**Known, deliberate differences between the two adapters.** The engine runs the same
+state machine for both, but two behaviours differ by design:
+
+- **Failure recovery for a non-definition mutation.** The toolkit's Tooling
+  `Metadata` mutations (`relabel_expression_set.py`, `set_step_formula.py`, the
+  label auto-restore) call `run_mutation(reactivate_on_failure=True)`: when one
+  fails, the version and the cascaded plans are reactivated and the error is still
+  raised. The CCI task has no such path; every CCI mutation is a Connect PATCH, and
+  after a failed one it leaves the version off and fails loudly. After a failed
+  Connect PATCH the toolkit does the same.
+- **Label restore.** The CCI task sends the Connect PATCH with `enabled: false` and
+  restores step labels in the same inactive window, before reactivating; a restore
+  failure is logged and the task still succeeds. The toolkit reactivates first and
+  restores labels in a second deactivate → Tooling PATCH → reactivate cycle; a
+  restore failure makes the CLI exit 1 (`labelRestore.ok=false` in `--json`).
 
 **How these fit the lifecycle** (what to reach for, and when):
 
@@ -35,7 +51,7 @@ task). The two encode the same platform truths independently.
 | **Slice a step into a portable overlay** | — | `export_expression_set_overlay.py` (read-only; writes a local file only) |
 
 So: the CCI tasks + Metadata API own the build; the **read-only** CLIs are always
-safe; the **mutators** (`import` / `apply_expression_set_overlay` / `activate` / `delete`) are
+safe; the **mutators** (`import` / `apply_expression_set_overlay` / `set_step_formula` / `activate` / `delete`) are
 **preview-by-default** and require `--confirm` to write — use them for one-off
 exploration and updates on a **disposable clone**, never a shipped procedure
 (Quick Rule 8).
@@ -48,17 +64,19 @@ exploration and updates on a **disposable clone**, never a shipped procedure
 |--------|------|---------|
 | `list_expression_sets.py` | Read-only | One row per set: `interfaceSourceType` (the RC type), `usageType`, active version, IsActive — grouped by type. |
 | `describe_expression_set.py` | Read-only | Pretty-print one set: version → steps in execution (per-parent `sequenceNumber`) order → params / variables. `--params` for the full parameter dump; `--labels` joins the readable step **labels** from the Tooling API (Connect has none) and flags `label==name` drift. |
-| `export_expression_set.py` | Read-only | GET a definition → JSON file (the read half of the round trip). `--for-import` strips read-only fields + HTML-unescapes so the output is import-ready. |
+| `export_expression_set.py` | Read-only | GET a definition → JSON file (the read half of the round trip). `--for-import` strips read-only fields + HTML-unescapes so the output is import-ready. `--with-labels` adds a top-level `labels` block (readable step labels from Tooling) that `import_expression_set.py` applies after a create or replace (never sent to Connect). |
 | **`trace_expression_set.py`** | Read-only | **Flagship** — variable producer→consumer graph + three-scope classifier (version / custom / standard). `--variable` (safe-removal view), `--step` (dependency closure + capture guidance), `--field`, `--orphans`. `--mermaid deps\|flow` renders a diagram (`--out` to a `.mmd` file) where each node is **shaped & colored by kind** (step / version constant / version variable / custom / `__std` field / context tag); `--step` scopes `deps` to one step's neighborhood; `--labels` titles step nodes with their readable Tooling label. |
-| `diff_expression_set.py` | Read-only | Added / removed / changed / reordered steps + variables, org-vs-org or org-vs-JSON. |
+| `diff_expression_set.py` | Read-only | Added / removed / changed / reordered steps + variables of one version per side, org-vs-org or org-vs-JSON. An org side uses `--left-version` / `--right-version`, else the executing version; a JSON file with several versions needs the option. |
 | `export_expression_set_overlay.py` | Read-only (writes local file) | Slice step(s) from a live GET into a **validated** `addSteps` overlay with the three dependency scopes pre-classified (version deps → `addVariables`; custom refs → `externalDependencies`). `--with-labels` joins each sliced step's readable **label** (from the Tooling Metadata — Connect can't serialize it) into a top-level `labels` block, so the overlay is self-describing and `apply_expression_set_overlay` restores the label after the Connect PATCH clobbers it. |
 
 **Mutators (preview by default; `--confirm` to write — never on a shipped procedure):**
 
 | Script | Org? | Purpose |
 |--------|------|---------|
-| `import_expression_set.py` | **Mutates** | Create (POST) or replace (PATCH) a whole set from a JSON file; **auto-detects** create-vs-replace **by querying the org for an existing top-level `apiName`** (NOT the version name). For a clone/CREATE, change top-level `apiName`, top-level `name`, and version `apiName`. On a REPLACE it **auto-preserves step labels** (captures them before the clobbering PATCH, restores the survivors after — `--no-preserve-labels` to skip). |
-| `apply_expression_set_overlay.py` | **Mutates** | Merge a declarative overlay (`addSteps` / `removeSteps` / `updateSteps` / `reorderSteps` / `addVariables` / `removeVariables`) into a live version; **all local pre-flights run BEFORE any deactivation**. **Auto-preserves step labels** (captures the survivors before the PATCH + honors any labels the overlay carries for added or updated steps, restores after — `--no-preserve-labels` to skip). |
+| `import_expression_set.py` | **Mutates** | Create (POST) or replace (PATCH) a whole set from a JSON file; **auto-detects** create-vs-replace **by querying the org for an existing top-level `apiName`** (NOT the version name). For a clone/CREATE, change top-level `apiName`, top-level `name`, and version `apiName`. On a REPLACE it **auto-preserves step labels** (captures them before the clobbering PATCH, restores the survivors after — `--no-preserve-labels` to skip). On a set with several versions it imports only a one-version payload for the targeted version whose label no other version shares, and **refuses anything else before any write** (see [Multi-version expression sets](#multi-version-expression-sets)). |
+| `set_step_formula.py` | **Mutates** | Set one step's formula (`formula-section-<N>-input`) on **one version** through the Tooling `Metadata` PATCH: the executing version by default (see [Multi-version expression sets](#multi-version-expression-sets)), or `--version-api-name`. Select the step by `--step`, or by `--parent-step` (the one child carrying the formula; stable when versions rename the child). Runs deactivate → PATCH → reactivate (an inactive target stays inactive), reads the formula, the version and every referencing plan back, and exits 1 on any mismatch. `--show` reads only. The tool for formula edits on a multi-version set. |
+| `apply_expression_set_overlay.py` | **Mutates** | Merge a declarative overlay (`addSteps` / `removeSteps` / `updateSteps` / `reorderSteps` / `addVariables` / `removeVariables`) into a live version; **all local pre-flights run BEFORE any deactivation**. **Auto-preserves step labels** (captures the survivors before the PATCH + honors any labels the overlay carries for added or updated steps, restores after — `--no-preserve-labels` to skip). Before any write it refuses a `removeSteps` that would empty a group (`removeSteps` entries are objects with a `name`). Without `--confirm` every lifecycle line is prefixed `[preview]`. After `--confirm` it reads the version back, prints `Final ExpressionSetVersion ... IsActive=...` and exits 1 if activation was requested but the version is off (`finalIsActive` in `--json`). It blocks for minutes on a large procedure: run it in the background with a 600 s or longer timeout. |
+| `run_headless_pricing.py` | Read-only (no quote, nothing saved) | Price lines through one pricing procedure with `runSalesforceHeadlessPricing`. Adds the inputs pricing needs (Pricebook and currency on header and lines, end date = start + term - 1 day, date-times, `PeriodBoundary`) and prints each line's `ListPrice` / `NetUnitPrice` / `NetTotalPrice`. `--print-request` shows the body. |
 | `activate_expression_set.py` | **Mutates** | `--activate` / `--deactivate` a version (+ the procedure-plan cascade), standalone. Use to re-enable a version left off by a failed apply. |
 | `relabel_expression_set.py` | **Mutates** | Set readable step **labels** via the Tooling `Metadata` PATCH (the ONLY place labels live — Connect has no `label` and clobbers it on every PATCH). Label source: `--auto` (lossy derive for drift steps), `--labels-file` (`{name: label}` JSON), `--set NAME=LABEL` (repeatable), or **`--from-metadata <file>`** (read the authoritative `{name: label}` map straight from a `*.expressionSetDefinition-meta.xml` — the source-controlled `force-app/…/expressionSetDefinition/` files, or a target-org retrieve). Runs the same deactivate→PATCH→reactivate lifecycle. The Connect mutators now auto-restore labels, so this is mainly for a manual fix or a bulk relabel from the repo XML. |
 | `delete_expression_set.py` | **Destructive** | Delete a whole set (Connect DELETE + cascade) or one version (`--version`). `--confirm` REQUIRED (absence of `--confirm` IS the preview). |
@@ -68,19 +86,23 @@ exploration and updates on a **disposable clone**, never a shipped procedure
 | Module | Purpose |
 |--------|---------|
 | `_client.py` | The `sf api request rest` wrapper; Connect base `connect/business-rules/expression-set/{9QL}`; SOQL with `nextRecordsUrl` paging; the injectable `Transport` seam (binds `target_org` / `api_version` / `dry_run` / `logger`, short-circuits mutating verbs under dry-run). |
-| `_resolve.py` | api-name → `ExpressionSetDefinition` (9QA) / `ExpressionSet` (9QL) / active `ExpressionSetVersion`; the "prefer active version" ordering. |
+| `_resolve.py` | api-name → `ExpressionSetDefinition` (9QA) / `ExpressionSet` (9QL) / `ExpressionSetVersion`. The mutators' default version (`resolve_version_by_es_id`) is the executing one from `_guards.executing_version` (then the highest-numbered active, then the highest-numbered), with a warning when several are active. |
+| `_guards.py` | Pure, stdlib-only version guards, also imported by the CCI task: `executing_version` (the highest `Rank` among active versions whose date window covers now; earliest created among null Ranks; measured on 264), `rank_order_warning`, `target_version_warning`, `VERSION_FIELDS` (the fields every caller selects for it), `import_target_refusal` (the measured multi-version import rule), `version_name_collision_refusal` and `other_active_versions_refusal` (the overlay's multi-version refusals), and `null_rank_reactivation_refusal` / `null_rank_delete_refusal` (a version with no Rank cannot be reactivated). |
 | `_schema.py` | **Vendored** validator + enums (mirror of `tasks/expression_set_schema.py`): `validate_definition` / `validate_overlay` / `validate_overlay_against_definition`, `_step_variable_refs` / `_step_all_refs`, `_is_custom_ref`, `INTERFACE_SOURCE_TYPES` / `USAGE_TYPES`. Stdlib-only. |
 | `_payload.py` | Verb-specific field rules (strip top-level `id`; keep-and-rewrite vs strip version `id`); HTML-entity normalization (`unescape_value` / `normalize_html_entities`). Pure. |
 | `_overlay.py` | Declarative step / variable merge (`add_steps` / `remove_steps` / `update_steps` / `reorder_steps` / `add_variables` / `remove_variables` / `renumber_top_level_steps`) + `overlay_labels` (harvest the `{name: label}` map an overlay carries — top-level `labels` block and/or per-`addSteps` or `updateSteps` `label`, per-step wins) + `OVERLAY_ONLY_STEP_KEYS` (`placement` / `label` — stripped from a step before the Connect send). Pure. |
 | `_graph.py` | Flat `steps[]` → producer/consumer dependency graph + three-scope classifier. Imports `_schema` (in-package). Pure. |
 | `_tooling.py` | Tooling-API access for step **labels** — the one thing Connect can't touch. Pure helpers (`step_labels` / `label_drift` / `readable_labels` / `humanize_name` / `derive_labels` / `apply_labels` / `strip_metadata_readonly` / `labels_from_metadata_xml` (read `{name: label}` from a `*.expressionSetDefinition-meta.xml`)) + I/O over the `Transport` (`resolve_esdv` (9QB) / `fetch_metadata` / `patch_metadata`, dropping the read-only `urls` key). **Label-preservation trio:** `capture_labels` (best-effort snapshot of the readable labels a Connect PATCH will clobber), `relabel_version` (the shared deactivate→Tooling PATCH→reactivate core, used by both `relabel_expression_set.py` and auto-restore), and `restore_labels_after_clobber` (non-fatal re-apply after a Connect mutation — re-resolves the version, restores survivors, never fails the mutation). `capture_version_labels` / `restore_version_labels` run the capture and restore over **every** version of the set, since the full-graph PATCH clobbers all of them. The active-version guard applies to the Metadata PATCH exactly as to a Connect mutation. |
-| `_lifecycle.py` | The `LifecycleEngine`: deactivate → PATCH/POST → reactivate sequencer, the `ProcedurePlanDefinitionVersion` cascade (with rollback), version-state polling, `ResourceInitializationType` alignment, and delete-with-rollback — all on the `Transport` seam. A failed PATCH leaves the version **DEACTIVATED** and re-raises (never reactivated over a half-mutated definition). Drives both the Connect and the Tooling-`Metadata` (relabel) mutations. |
+| `_engine.py` | `LifecycleCore`, the one deactivate → mutate → recover state machine, shared with the CCI task: the `ProcedurePlanDefinitionVersion` cascade (with rollback), version-state transitions and polling, `ResourceInitializationType` alignment, failure recovery with the health report, and delete-with-rollback. Stdlib-only; an adapter supplies I/O, logging, the error class and the dry-run style. A failed PATCH leaves the version **DEACTIVATED** and re-raises (never reactivated over a half-mutated definition). |
+| `_lifecycle.py` | `LifecycleEngine`, the toolkit's adapter over `_engine.LifecycleCore`: every call on the `Transport` seam, `LifecycleError`, the transport's dry-run, plus the Connect GET/PATCH/POST/DELETE. Drives both the Connect and the Tooling-`Metadata` (relabel, `set_step_formula`) mutations. |
 
 **Tests:** `tests/test_expression_sets_toolkit.py` — offline unit tests (no org,
 no `sf`, no pytest) for `_graph` / `_payload` / `_overlay` / `_tooling` (incl. the
 label-preservation trio `capture_labels` / `relabel_version` /
 `restore_labels_after_clobber`, `labels_from_metadata_xml`, and `overlay_labels`) /
-`export_expression_set_overlay` + shipped-fixture validator parity. Run:
+`export_expression_set_overlay` + shipped-fixture validator parity, `_guards`
+(the multi-version import rule over a version-chain table) and
+`set_step_formula`. Run:
 `python tests/test_expression_sets_toolkit.py`.
 
 ## Quick start — export → trace → slice → apply-to-clone
@@ -201,7 +223,133 @@ Qualification). For Constraint sets:
 - **export** — captures `contextDefinitions` but empty `steps[]`/`variables[]`
 - **import/apply_overlay** — NOT applicable (CML authoring uses Configurator UI + SFDMU data)
 
-See `docs/salesforce/262/dev-guide/` (cml_* articles) for CML authoring guidance.
+See `docs/salesforce/264/dev-guide/` (cml-* articles) for CML authoring guidance.
+
+### <a name="multi-version-expression-sets"></a>Multi-version expression sets
+
+An org can hold several versions of one set, several of them active, and the
+runtime runs one. Which one (`_guards.executing_version`, over the active versions
+whose window covers now; the platform uses the call's effective date):
+
+- the **highest Rank** [Dev guide: `sforce_api_objects_expressionsetversion`]: Rank 2
+  ran over Rank 1 whatever the VersionNumbers, and a numeric Rank ran over a null one
+  [Measured: 2026-11-24, 264, QB scratch build, disposable sets];
+- among **null Ranks, the earliest created**: VersionNumber 2 created before
+  VersionNumber 1 ran, and in a one-deploy pair the first-created V1 ran [Measured:
+  2026-11-25, 264, QB scratch build, disposable sets];
+- **equal numeric Ranks**: a deploy is refused ("Assign a unique rank to expression
+  set version …"), and activating a version through the sObject API needs a Rank
+  ("Enter a valid rank to enable …"), so null Ranks only come from a Metadata API
+  deploy [Measured: 2026-11-24/25, 264, QB scratch build, disposable sets]. [Open:
+  which version runs when two active versions share a numeric Rank; settle it by
+  setting an inactive version's Rank equal to the active one's with an sObject
+  update, activating it, and invoking the set, or record that the activation is
+  refused.]
+
+The rules were measured by invoking the sets directly (Connect `POST
+connect/business-rules/expressionSet/{name}`, 3 of 3 calls each). The tools note
+when the version that runs is not the highest-numbered one. An upgraded org can
+carry `RLM_DefaultPricingProcedure` as such a chain: v1 to v4, three active, v4 ran
+[Measured: 2026-09-03, 264, upgraded org]. Consequences:
+
+- **A whole-set import works on a multi-version set in one shape only.**
+  `import_expression_set` (toolkit and CCI) rewrites the payload's first version id
+  to the version it targets (the executing one). On two-version sets, two-version
+  payloads failed: named alike, on the version-name collision; target first with the
+  other version renamed in the payload, on a duplicate `CalculationProcedureId`
+  [Measured: 2026-11-24, 264, QB scratch build, disposable sets]. A one-version
+  payload for the target failed on the version-name collision when the other
+  version's `Name` equalled its label, and succeeded when it did not, where that
+  `Name` had been changed by an sObject update [Measured: 2026-11-24, 264, QB scratch
+  build, disposable sets] and on versions deployed with their own labels, CLI and
+  CCI, the other version left untouched [Measured: 2026-11-25, 264, QB scratch build,
+  disposable sets]. Both importers allow only that last shape — exactly one payload
+  version, the targeted one, no other version with its label — and refuse
+  everything else before any write, naming the condition that failed. [Open: the
+  platform's answer to a two-version import payload on versions with their own
+  labels; the importers' guard refuses it first, so settle it with a raw Connect
+  PATCH of that payload on a disposable set.] To change every version in one PATCH,
+  an overlay sends each under its own id. Platform version chains share one label,
+  so expect a refusal there.
+- **Edit the version that executes.** A change to any other version changes no
+  price: a constant written into `_V1` changed no price, written into the executing
+  version, VersionNumber 4 (ApiName `…_v40`), it changed every price [Measured:
+  2026-09-03, 264, upgraded org]. Use
+  `set_step_formula.py` for formula edits; it defaults to the executing version and
+  reads the result back.
+- **No tool picks the first version.** A tool given no version works on the
+  executing one (`describe`, `trace`, `export_expression_set_overlay`, `diff` org
+  sides, the overlay and import), and finds it in the Connect GET by
+  `VersionNumber`, since the GET can serve a stale clone `apiName`. A definition
+  with one version uses that version when none is named; a name that matches
+  nothing is refused. A JSON file with several versions needs the version named.
+- **A version with no Rank cannot be cycled.** Activating a version through the API
+  needs a Rank ("Enter a valid rank to enable …") [Measured: 2026-11-25, 264, QB
+  scratch build, disposable sets], so a run that would end by activating a null-Rank
+  version fails after its change is written: an active version would be left off, a
+  draft changed but not activated. These tools refuse it before any write and say to
+  give the version a Rank first: `set_step_formula`, `relabel_expression_set` and
+  the label restore, `import_expression_set`, `apply_expression_set_overlay`,
+  `activate_expression_set --activate` and `delete_expression_set` (whose rollback
+  reactivates), and the CCI `import_expression_set`, `apply_expression_set_overlay`
+  and `delete_expression_set` tasks. Other activation paths do not pre-check: the
+  CCI `ManageExpressionSets` tasks (`activate_expression_sets`,
+  `activate_prm_expression_sets`, `activate_procedure_plan_expression_sets`, and
+  `manage_expression_sets` with `operation: activate_version` or
+  `activate_versions`) only set the status, so a null-Rank version fails at the
+  platform's refusal with nothing else written for it. Runs without
+  activation (`--no-activate`; CCI `activate_after_apply` / `activate_after_import`
+  false) are allowed; `activate_expression_set --deactivate` warns that the step is
+  one-way. To give a version a Rank: an sObject update of `ExpressionSetVersion.Rank`
+  works on an inactive version; on an active one it is refused ("An enabled
+  Expression Set Version cannot be updated/deleted."), as is a redeploy, so
+  deactivate it without cascading (`activate_expression_set.py --deactivate
+  --no-cascade`; it does not run while off), set a numeric Rank, higher than every
+  other active version's if it should execute (equal Ranks are refused), and
+  activate it again (`--activate --no-cascade`) [Measured: 2026-11-25, 264, QB
+  scratch build, disposable sets]. The refusals print the activate commands filled
+  with the run's org and set, and describe the Rank step.
+- **An overlay sends every version.** `apply_expression_set_overlay` (toolkit and
+  CCI) PATCHes the whole definition its GET returned. On two-version sets, active
+  and draft, it succeeded when the versions were deployed with their own labels, and
+  was rejected ("An expression set version with the name … exists in this expression
+  set") when the GET returned one name for both, whether the rows' `Name` was shared
+  or had been made distinct by an sObject update, which does not change the name the
+  GET returns; with no version named it edited the GET's first version, the draft
+  [Measured: 2026-11-25, 264, QB scratch build, disposable sets]. So both surfaces
+  edit the executing version when none is named (naming another warns that pricing
+  does not run it), and refuse before any write when a version in the PATCH has no
+  name, shares one with another, or carries another version's `Name`, and when any
+  version other than the executing one is active: the run deactivates only the
+  executing version, so the PATCH would rewrite an active one. [Open: whether a
+  PATCH that rewrites an active version is accepted; settle it with an overlay on a
+  disposable set with two active versions, each with its own label, with the guard
+  bypassed.] Deactivate the other active versions first with
+  `activate_expression_set.py --deactivate --no-cascade` (a cascade would also turn
+  off the procedure plans the executing version serves), or use
+  `set_step_formula.py`. Platform version chains share one label and keep several
+  versions active, so expect a refusal there.
+
+In the build, `activate_and_deploy_expression_sets` reads back which version each
+deployed repo procedure executes and fails when it is not the deployed one. The
+deploy handler matches versions by VersionNumber, and its code path suggests a
+version found under another number can be skipped silently [Platform behaviour,
+traced]; the one construction measured (lower version deleted, `_V1` redeployed at
+the freed number) failed the deploy loudly instead [Measured: 2026-11-24, 264, QB
+scratch build, disposable sets]. The read-back reports any VersionNumber mismatch
+either way. Its two read-only queries are retried on a transient error (HTTP 5xx, a
+connection reset, a timeout; up to 3 attempts), while an auth or SOQL error fails at
+once; a failure then says the deploy succeeded and the read-back could not run. It
+runs only after a successful deploy, and that step cannot be re-run
+in place on a built org: the redeploy is refused ("You can't update the expression
+set version … because it's active") [Measured: 2026-11-24, 264, QB scratch build].
+When it fails, run the build's remaining steps after it, in order (`cci flow info
+prepare_rlm_org` lists them; a build-harness `resume` restarts at the failed step,
+so it would re-run it) and, if the wrong version executes, edit or re-rank the
+executing version. For future builds on an org whose chain is known, set the check
+to warn: `-o version_check warn` on `cci task run activate_and_deploy_expression_sets`,
+or `-o activate_and_deploy_expression_sets__version_check warn` on `cci flow run
+prepare_rlm_org`.
 
 ### Discovery Procedure "Unused" Outputs
 
@@ -244,6 +392,11 @@ expected behavior; the outputs are not dead code.
   cosmetic labels are stale. That path therefore **reactivates** the version even
   on failure (`run_mutation(reactivate_on_failure=True)`), so a cosmetic relabel
   error never knocks a live procedure offline; the error is still reported.
+- **Row locks are retried.** Every sObject PATCH the engine sends (version and plan
+  `IsActive`, `ResourceInitializationType`) retries `UNABLE_TO_LOCK_ROW` up to four
+  attempts, waiting 2, 4 and 6 seconds, as the CCI task does, whether the code is
+  the error's own or quoted in its message; any error that does not mention
+  `UNABLE_TO_LOCK_ROW` fails at once.
 - **Default reactivation.** Every mutator defaults to `activate_after=True`, so
   applying/importing/relabeling reactivates the version on success. If you are
   operating on an **intentionally inactive** version, pass `--no-activate` or it

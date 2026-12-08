@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Mechanism tests for tests/_harness.py, the shared check() aggregator.
+
+Each case writes a small suite to a temp directory, runs it in a subprocess with this directory
+on its path, and checks the exit status and the outcome line. Every case is a way a hand-rolled
+copy once reported a broken run as a pass. Run directly: `python tests/test_harness.py`.
+"""
+import ast
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from _harness import Harness  # noqa: E402
+
+harness = Harness("shared harness mechanism", expected=61)
+check = harness.check
+
+
+def run_suite(body):
+    """Run `body` as a suite that imports _harness; return (exit status, combined output)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "suite.py")
+        with open(path, "w") as fh:
+            fh.write("import os, sys\nsys.path.insert(0, %r)\nfrom _harness import Harness\n" % HERE)
+            fh.write(textwrap.dedent(body))
+        proc = subprocess.run([sys.executable, path], capture_output=True, text=True, timeout=60)
+        return proc.returncode, proc.stdout + proc.stderr
+
+
+def expect(label, body, status, *needles):
+    code, out = run_suite(body)
+    check(f"{label}: exits {status}", code == status, f"exit {code}; output:\n{out}")
+    for needle in needles:
+        check(f"{label}: says {needle!r}", needle in out, out)
+
+
+def test_passing_and_failing_runs():
+    expect("all pass", """
+        h = Harness("demo")
+        def test_a(): h.check("one", True); h.check("two", True)
+        sys.exit(h.run_groups(globals()))
+    """, 0, "2/2 checks passed.")
+    expect("one failure", """
+        h = Harness("demo")
+        def test_a(): h.check("one", True); h.check("two", False, "why")
+        sys.exit(h.run_groups(globals()))
+    """, 1, "1 FAILED: two", "[FAIL] two — why")
+
+
+def test_run_tests_counts_each_assert_test_once():
+    expect("assert tests that pass", """
+        h = Harness("demo")
+        def test_a(): assert 1 + 1 == 2
+        def test_b(): pass
+        sys.exit(h.run_tests(globals()))
+    """, 0, "2/2 checks passed.", "[PASS] test_a")
+    expect("a failed assert", """
+        h = Harness("demo")
+        def test_a(): assert 1 + 1 == 2
+        def test_b(): assert 1 == 2, "one is not two"
+        sys.exit(h.run_tests(globals()))
+    """, 1, "1 FAILED: test_b", "AssertionError: one is not two")
+    expect("a test exiting 0", """
+        h = Harness("demo")
+        def test_a(): sys.exit(0)
+        def test_b(): pass
+        sys.exit(h.run_tests(globals()))
+    """, 1, "1 FAILED: test_a")
+    expect("no tests", """
+        h = Harness("demo")
+        sys.exit(h.run_tests(globals()))
+    """, 1, "NO CHECKS RAN")
+
+
+def test_equal_compares_and_names_both_values():
+    expect("equal passes on a match", """
+        h = Harness("demo")
+        h.equal("same", [1, 2], [1, 2])
+        sys.exit(h.finish())
+    """, 0, "[PASS] same")
+    expect("equal fails on a mismatch", """
+        h = Harness("demo")
+        h.equal("different", 1, 2)
+        sys.exit(h.finish())
+    """, 1, "[FAIL] different — got 1, want 2")
+
+
+def test_raising_groups_are_results():
+    expect("a group raises", """
+        h = Harness("demo")
+        def test_a(): h.check("before", True); raise ValueError("boom")
+        def test_b(): h.check("later group still ran", True)
+        sys.exit(h.run_groups(globals()))
+    """, 1, "test_a ran without raising", "later group still ran", "ValueError: boom")
+    expect("a group calls sys.exit(0)", """
+        h = Harness("demo")
+        def test_a(): h.check("before", True); sys.exit(0)
+        sys.exit(h.run_groups(globals()))
+    """, 1, "test_a ran without raising", "SystemExit")
+
+
+def test_runs_that_never_finish_are_aborted():
+    expect("a driver raises before finish", """
+        h = Harness("demo")
+        h.check("one", True)
+        raise RuntimeError("driver broke")
+    """, 1, "ABORTED", "1 check(s) registered")
+    expect("an early sys.exit(0)", """
+        h = Harness("demo")
+        h.check("one", True)
+        sys.exit(0)
+    """, 1, "ABORTED")
+    expect("a bare finish() on a failing run", """
+        h = Harness("demo")
+        h.check("one", False)
+        h.finish()
+    """, 1, "1 FAILED: one")
+    expect("a sys.exit(0) before any check", """
+        h = Harness("demo")
+        sys.exit(0)
+    """, 1, "ABORTED", "0 check(s) registered")
+    expect("a __main__ guard that never runs", """
+        h = Harness("demo")
+        def test_a(): h.check("one", True)
+        if __name__ == "main":
+            sys.exit(h.run_groups(globals()))
+    """, 1, "ABORTED")
+    expect("manual finish passes", """
+        h = Harness("demo")
+        h.check("one", True)
+        sys.exit(h.finish())
+    """, 0, "1/1 checks passed.")
+
+
+def test_checks_after_the_summary_void_it():
+    expect("a passing check after finish", """
+        h = Harness("demo")
+        h.check("one", True)
+        code = h.finish()
+        h.check("late", True)
+        sys.exit(code)
+    """, 1, "CHECKS AFTER THE SUMMARY: 1", "VOID")
+    expect("a failing check after finish", """
+        h = Harness("demo")
+        h.check("one", True)
+        code = h.finish()
+        h.check("late", False)
+        sys.exit(code)
+    """, 1, "1 of them failed: late")
+
+
+def test_empty_and_miscounted_runs():
+    expect("zero checks", """
+        h = Harness("demo")
+        sys.exit(h.run_groups(globals()))
+    """, 1, "NO CHECKS RAN")
+    expect("expected count too high", """
+        h = Harness("demo", expected=3)
+        def test_a(): h.check("one", True); h.check("two", True)
+        sys.exit(h.run_groups(globals()))
+    """, 1, "CHECK COUNT: 2 registered, expected exactly 3")
+    expect("expected count too low", """
+        h = Harness("demo", expected=1)
+        def test_a(): h.check("one", True); h.check("two", True)
+        sys.exit(h.run_groups(globals()))
+    """, 1, "CHECK COUNT: 2 registered, expected exactly 1")
+    expect("a loop whose data went empty", """
+        h = Harness("demo", expected=3)
+        CASES = []
+        def test_a():
+            h.check("fixed", True)
+            for case in CASES:
+                h.check(case, True)
+        sys.exit(h.run_groups(globals()))
+    """, 1, "CHECK COUNT: 1 registered")
+    expect("a failure and a wrong count are both reported", """
+        h = Harness("demo", expected=3)
+        def test_a(): h.check("one", True); h.check("two", False)
+        sys.exit(h.run_groups(globals()))
+    """, 1, "1 FAILED: two", "CHECK COUNT: 2 registered, expected exactly 3")
+    expect("exact expected count passes", """
+        h = Harness("demo", expected=2)
+        def test_a(): h.check("one", True); h.check("two", True)
+        sys.exit(h.run_groups(globals()))
+    """, 0, "2/2 checks passed.")
+
+
+def test_output_errors_cannot_turn_a_failure_into_a_pass():
+    expect("a raising flush in the summary of a failing run", """
+        class Broken:
+            def __init__(self, real): self.real = real
+            def write(self, s): return self.real.write(s)
+            def flush(self): raise OSError("flush failed")
+        h = Harness("demo")
+        h.check("one", False)
+        sys.stdout = Broken(sys.__stdout__)
+        code = h.finish()
+        sys.stdout = sys.__stdout__
+        sys.exit(code)
+    """, 1)
+    expect("a raising flush in the exit hook", """
+        class Broken:
+            def __init__(self, real): self.real = real
+            def write(self, s): return self.real.write(s)
+            def flush(self): raise OSError("flush failed")
+        h = Harness("demo")
+        h.check("one", True)
+        sys.stdout = Broken(sys.__stdout__)
+        sys.exit(0)
+    """, 1)
+
+
+# --- New suites use the shared harness (todo 568) -------------------------------------------------
+# Every top-level suite either imports `_harness`, or hands itself to a test framework in its
+# `__main__` (`pytest.main`, or `unittest.main` for a unittest TestCase suite). A suite that does
+# none of these keeps its own accounting, which is how the hand-rolled copies drifted. Every suite
+# that predated the rule has migrated, so there is no exemption list: a suite outside these models
+# fails here.
+
+
+def suite_model(path):
+    """'harness', 'pytest', 'unittest' or 'other' for a top-level suite, read from its AST."""
+    tree = ast.parse(open(path).read())
+    if any(isinstance(n, ast.ImportFrom) and n.module == "_harness" for n in ast.walk(tree)):
+        return "harness"
+    if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "main"
+           and isinstance(n.func.value, ast.Name) and n.func.value.id == "pytest"
+           for n in ast.walk(tree)):
+        return "pytest"
+    if any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "main"
+           and isinstance(n.func.value, ast.Name) and n.func.value.id == "unittest"
+           for n in ast.walk(tree)):
+        return "unittest"
+    return "other"
+
+
+def test_new_suites_use_the_shared_harness():
+    suites = sorted(n for n in os.listdir(HERE) if n.startswith("test_") and n.endswith(".py"))
+    models = {n: suite_model(os.path.join(HERE, n)) for n in suites}
+    new_other = [n for n in suites if models[n] == "other"]
+    check("every top-level suite imports tests/_harness.py or hands itself to a "
+          "framework (a __main__ that calls pytest.main or unittest.main); give a new suite "
+          "`from _harness import Harness`",
+          not new_other, ", ".join(new_other))
+
+
+if __name__ == "__main__":
+    sys.exit(harness.run_groups(globals()))

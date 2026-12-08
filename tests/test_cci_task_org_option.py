@@ -32,11 +32,11 @@ ORG_USE = re.compile(
     r"self\.org_config\b|getattr\(\s*self\s*,\s*[\"']org_config[\"']|self\.(?:sf|tooling|bulk)\b"
 )
 
-RESULTS = []
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(name, ok, detail=""):
-    RESULTS.append((name, bool(ok), detail))
+harness = Harness("cci task org option")
+check = harness.check
 
 
 def reads_org(cls):
@@ -76,10 +76,11 @@ def main():
         from cumulusci.cli.runtime import CliRuntime
         from cumulusci.core.tasks import BaseTask
         from cumulusci.core.config import TaskConfig
+        from cumulusci.core.exceptions import TaskOptionsError
         from cumulusci.core.utils import import_global
     except ImportError as exc:
-        print(f"FAIL  CumulusCI is required: {exc}")
-        return 1
+        check("CumulusCI is importable", False, str(exc))
+        return harness.finish()
     import yaml
 
     os.chdir(ROOT)
@@ -112,27 +113,33 @@ def main():
     # A dry run (deploy: false) needs no org, so the instance drops the requirement.
     from tasks.rlm_ux_assembly import AssembleAndDeployUX
 
-    for deploy, expected in (("false", False), ("true", True)):
+    # todo 488: blank or whitespace is the default (deploy), which was a raw TypeError; padded is read.
+    for deploy, expected in (("false", False), ("true", True), ("", True), ("  ", True), (None, True),
+                             (" false ", False), ("off", False), (0, False), (False, False)):
         task = AssembleAndDeployUX(project, TaskConfig({"options": {"deploy": deploy}}))
-        check(f"assemble_and_deploy_ux deploy={deploy}", task.salesforce_task is expected,
+        check(f"assemble_and_deploy_ux deploy={deploy!r}", task.salesforce_task is expected,
               f"salesforce_task={task.salesforce_task}")
+    for deploy, needle in ((["false"], "deploy must be a single value"), ("maybe", "deploy must be true or false")):
+        try:
+            AssembleAndDeployUX(project, TaskConfig({"options": {"deploy": deploy}}))
+            check(f"assemble_and_deploy_ux deploy={deploy!r} is refused, naming the option", False, "accepted")
+        except TaskOptionsError as exc:
+            check(f"assemble_and_deploy_ux deploy={deploy!r} is refused, naming the option", needle in str(exc), str(exc))
 
     # Without an org, the best-effort repair warns and exits 0 instead of failing in __call__.
     from tasks.rlm_fix_scratch_identity import FixScratchOrgIdentity
 
-    for raise_on_failure, expected in ((False, False), (True, True)):
+    # todo 488: `-o raise_on_failure False` is the string "False", which read as truthy.
+    for raise_on_failure, expected in ((False, False), (True, True), ("False", False), ("", False),
+                                       (" true ", True)):
         task = FixScratchOrgIdentity(
             project, TaskConfig({"options": {"raise_on_failure": raise_on_failure}})
         )
-        check(f"fix_scratch_org_identity no org, raise_on_failure={raise_on_failure}",
+        check(f"fix_scratch_org_identity no org, raise_on_failure={raise_on_failure!r}",
               task.salesforce_task is expected, f"salesforce_task={task.salesforce_task}")
 
-    failed = [r for r in RESULTS if not r[1]]
-    for name, ok, detail in RESULTS:
-        if not ok or name.startswith(("org-reading", "assemble", "fix_scratch")):
-            print(f"  {'PASS' if ok else 'FAIL'}  {name}  {detail}")
-    print(f"{len(classes)} tasks and unregistered classes checked; {len(failed)} failure(s)")
-    return 1 if failed else 0
+    print(f"({len(classes)} tasks and unregistered classes checked)")
+    return harness.finish()
 
 
 if __name__ == "__main__":

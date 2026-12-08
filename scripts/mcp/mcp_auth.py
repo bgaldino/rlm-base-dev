@@ -363,7 +363,7 @@ def _client_credentials(inst, cid, csec):
       - isClientCredentialsFlowEnabled=true in ExtlClntAppOauthConfigurablePolicies, AND
       - clientCredentialsFlowUser = the run-as username (needs API Only permission).
 
-    Verified live on laulima26 2026-08-11: returns scopes `sfap_api mcp_api api` as a
+    Verified live on a Revenue Cloud org 2026-08-11: returns scopes `sfap_api mcp_api api` as a
     named-user JWT whose `aud` includes api.salesforce.com, and the prod hosted-MCP
     gateway accepts it (initialize -> HTTP 200). Contrary to widely repeated advice that
     hosted MCP requires interactive PKCE, this works — so it is the portable path.

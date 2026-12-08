@@ -27,15 +27,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tasks.rlm_cml import ValidateCML  # noqa: E402
 
-FAILURES = []
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+harness = Harness("rlm cml validate")
+check = harness.check
 
 
 class _Log:
@@ -96,6 +92,19 @@ with tempfile.TemporaryDirectory() as root:
           [t[2] for t in targets] == [[a], [b]], repr(targets))
     check("targets are the .ffxblob files import_cml uploads",
           all(t[0].endswith(".ffxblob") for t in targets), repr(targets))
+
+    # todo 488: data_dirs is a task option, read through requested_names. A YAML list was
+    # stringified ("['a', 'b']") and split into paths that do not exist.
+    for label, value in (("a list", [a, b]), ("a padded list with a trailing comma", [f" {a} ", f"{b},"]),
+                         ("a padded comma string", f" {a} ,, {b} ")):
+        targets = _task(data_dirs=value)._collect_targets()
+        check(f"data_dirs as {label} gives both models",
+              [t[2] for t in targets] == [[a], [b]], repr(targets))
+    for value, needle in ((5, "data_dirs must be a comma-separated string"),
+                          ([a, None], "data_dirs items must be names"),
+                          ([" ", ""], "data_dirs contains no names")):
+        check(f"data_dirs {value!r} is refused, naming the option",
+              _raises(lambda v=value: _task(data_dirs=v)._collect_targets(), needle))
 
     print("The model name comes from ApiName, which keys the ESC rows")
     check("ApiName wins over a differing display Name",
@@ -228,8 +237,4 @@ for name, rx in (("EXTERN_RE", EXTERN_RE), ("FIELD_RE", FIELD_RE),
     check(f"{name} rejects 28 stacked annotations in under a second",
           elapsed < 1.0, f"{elapsed:.2f}s")
 
-print()
-if FAILURES:
-    print(f"{len(FAILURES)} FAILING CHECK(S): " + "; ".join(FAILURES))
-    sys.exit(1)
-print("All checks passed.")
+sys.exit(harness.finish())

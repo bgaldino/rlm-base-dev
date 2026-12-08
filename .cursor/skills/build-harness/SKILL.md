@@ -1,6 +1,10 @@
 ---
 name: build-harness
 description: Run, resume, report, test, or update the local build harness for prepare_rlm_org profiling and the CCI Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, or build-harness tests.
+metadata:
+  area: builds
+  title: "Build Harness"
+  router: "Run build harness profiles/resume/report"
 ---
 
 # Build Harness
@@ -16,6 +20,7 @@ Use this skill when working with the local build harness for:
 
 Use this skill when the request includes any of the following:
 
+- **any full org build**: `prepare_rlm_org`, or another flow that builds an org from scratch, including a build that only verifies a change. These always run through the harness, never a bare `cci flow run` (`AGENTS.md` DO NOT 10)
 - run, resume, or report a build harness run
 - profile `prepare_rlm_org` behavior across `dev`/`ent` scenarios
 - investigate harness artifacts in `.harness/runs/<run_id>/`
@@ -27,13 +32,15 @@ Use this skill when the request includes any of the following:
 
 Do **not** use this skill when:
 
-- running normal one-off CCI tasks/flows without harness orchestration
+- running a single CCI task, or a flow that changes an org already built, rather than a full org build
 - editing SFDMU plans, Robot tests, or metadata not related to harness usage
 - deploying metadata or managing scratch orgs outside the harness/TUI path
 
 ## Quick Rules
 
-1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report`.
+**Every full org build goes through the harness, never a bare `cci flow run prepare_rlm_org`:** only the harness records where a build is and can resume it. Check an org's state with `sf org display`, never `cci org info`, which creates a scratch org for a config that has none.
+
+1. Use stable harness commands from repo root: `python scripts/build_harness/harness.py run|resume|report`. Run builds from the main checkout or a regular `git clone`, never a git worktree (see **Where to run a build**).
 2. Prefer scenario-based runs from `scripts/build_harness/scenarios.json`.
 3. For resume, keep scenario id and flags consistent with checkpoint.
 4. Use JSON mode (`--format json`) when another agent or script needs structured output.
@@ -49,6 +56,8 @@ Do **not** use this skill when:
 - **DO NOT** attempt resume when scenario flags changed from checkpoint; re-run instead.
 - **DO NOT** bypass the TUI/CLI materialized `cci_project` path when validating runtime flag overrides.
 - **DO NOT** edit generated per-scenario `.harness/**/cci_project/cumulusci.yml` as source of truth; edit repo-root `cumulusci.yml` or scenario config instead.
+- **DO NOT** start a harness or TUI build from a git worktree. CCI resolves past it to the enclosing checkout, or finds no project at all (see **Where to run a build**).
+- **DO NOT** kill a run while an SFDMU load is in progress; it can leave the org's access token in a tracked `export.json` (see **Stopping a run**).
 
 ---
 
@@ -79,6 +88,18 @@ Key modules:
 
 ## Command Recipes
 
+### Where to run a build
+
+Start harness and TUI builds from the main checkout or from a regular `git clone`. Do not start them from a git worktree.
+
+- The workspace links `.git` into `cci_project/`, and CumulusCI takes as its project root the first folder, from the working directory upward, whose `.git` is a **directory** (`BaseProjectConfig.repo_root`, `cumulusci/core/config/project_config.py`). In a git worktree `.git` is a file.
+- From a worktree nested under a checkout (for example `<checkout>/.claude/worktrees/<name>`), the root resolves to that enclosing checkout. The build loads its `cumulusci.yml` instead of the scenario's generated one, imports its `tasks/`, runs its Robot suites, and writes into its `robot/rlm-base/results/` and `datasets/`. The run's own `robot_results/` stays empty, and the worktree's code is never exercised. Measured 2026-11-11: a worktree build's Robot step wrote the enclosing checkout's `robot/rlm-base/results/output.xml` at the same moment as a harness build there that predated per-run Robot output, and both failed with exit 252.
+- From a worktree outside any checkout, no parent has a `.git` directory, so CCI finds no project.
+- `cci project info` run from a worktree's root looks normal and does not reveal this. Check the folder you start from instead: `test -d .git` must succeed there.
+- CCI's root override (`CUMULUSCI_AUTO_DETECT=1` with `CUMULUSCI_REPO_ROOT`, which `tests/test_doc_build_steps.py` uses to read flows from a worktree) is not a fix for builds. The root must be each run's own `cci_project/`; pointing it at the worktree skips the scenario's generated `cumulusci.yml` and the per-run Robot output.
+- The harness now checks this before any org is created or resumed, with two checks (`execution.py::verify_project_flags`). First, the workspace's `.git` must be a directory (the workspace links the checkout's `.git`, so this is false exactly in a git worktree); this alone catches a worktree whose overrides happen to equal the enclosing checkout's defaults, where the flag comparison would pass while CumulusCI still used that checkout's `tasks/`. Second, it runs `cci project info` in the workspace (read-only, no org, about 0.6 seconds) and compares the boolean flags (the only values `when:` reads; the `rlm_*_api_names`, `ps_*` and `dt_*` lists are skipped) with what CumulusCI loaded, exactly (`True`/`False`). A mismatch, a boolean flag absent from the output, a missing `custom:` block (or one with no flags under it), or no boolean flag to check stops the scenario with target `project_root_flags`, phase `preflight` (`status: failed` on `run`, `resume_blocked` on `resume`; the failure is also recorded as a `preflight` row in `step_results.jsonl`; the TUI's `run_build` emits `run_failed` and returns 20, a value the TUI app does not use), and a message naming each flag and the value CumulusCI loaded. Only a `cci` timeout is `transient`. A `cci` that cannot run (missing or not executable), any non-zero exit (its text is not pattern-matched: `cci project info` reads local files with no org call, so a number or name that happens to contain `503` or `timeout` must not read as a passing condition), and a wrong or unreadable setup are `deterministic`; the message carries the chosen line of stderr, or of stdout when stderr is empty. No preflight failure is left `unknown`. On `resume`, only a `transient` failure keeps `can_resume` true (the checkpoint and org are untouched); any other class sets it false, because an `unknown` class would make the policy recommend `resume` on every attempt and an agent following it would loop on exit 30. Even a transient failure is retried only twice: the consecutive transient `project_root_flags` rows at the end of `step_results.jsonl` are counted into `retry_count`. Any later row ends the run, including a step row, another preflight row, or the `success` `project_root_flags` row written when a later attempt passes after an earlier failure; unparsable lines and bytes that are not UTF-8 are skipped. After the second retry the result's `failure_class` is `deterministic`, its signature says the `cci` command timed out on repeated attempts, `can_resume` is false and the policy is `manual_fix_required` (the log row keeps `transient`). The budget is per run directory (its `step_results.jsonl`): `resume` reuses the directory and sees it, while every `run` allocates a new run directory (an existing run id is refused) and starts over, where a single timeout stays `rerun_full`. The parser reads `key: value` and `key:` lines directly under `custom:`. CumulusCI prints a multi-line string value's continuation lines as they are, at column 0 or indented, so lines not shaped like `key: value` or `key:` are ignored, and a column-0 line ends the block only when it is shaped like a top-level key. Limit: a continuation that is itself shaped like `key: value` is read as a flag. If it repeats a real flag with a different value the name is reported as ambiguous and the preflight fails for that flag instead of guessing; a continuation line that is the only occurrence of a name is not detected. A column-0 continuation shaped like a top-level key ends the block early, so flags after it are reported absent (it fails safe). `tests/build_harness/fixtures/cci_project_info.txt` is a trimmed capture of real `cci project info` output, parsed in a test. Every `when:` in the flow, nested tasks included, reads that same `project.custom`, so a matching check means the nested checks see the overrides. Measured 2026-11-24 from a regular clone: with `inapp` and `mcp` overridden on, CumulusCI's flow steps for `deploy_post_inapp`, `load_inapp_dataset` and `deploy_post_mcp` all saw them true from the workspace, and a plain checkout of the same files reported both false.
+- Harness unit tests (`tests/build_harness/`) mock their subprocesses and run fine from a worktree. Only builds are affected.
+
 ### Run all scenarios
 
 ```bash
@@ -108,8 +129,25 @@ An org's lifetime is the `--days` passed to `cci org scratch <shape> <alias> --d
 
 - `run` and `resume` have no `--days` option. For a longer-lived harness org, give the scenario a larger `days` in a copy of the manifest and pass `--scenarios-file <copy>`; pass the same file to `resume`, which reloads the scenario from it. Editing `scripts/build_harness/scenarios.json` changes the shared matrix.
 - `--keep-orgs` only skips the `cci org scratch_delete` that follows a successful `run` or `resume`; it does not lengthen the org's life. Pass it on `resume` too, or a successful resume deletes the org.
-- A failed run keeps its org for `resume`, but resume works only while the org exists: `execution.py::org_exists` runs `cci org info <alias>` with a 30-second timeout, and resume reports `resume_blocked` with target `org_missing` when that command exits non-zero or times out. Do not check an expired org by hand with `cci org info`: CumulusCI's `check_org_expired` (`cumulusci/cli/runtime.py`) recreates an expired scratch org under the same alias, with the same `days`, so you get a new, unbuilt org instead of an error. The harness probe can start that recreation too before its timeout kills it.
+- A failed run keeps its org for `resume`. Before resuming, `execution.py::probe_org` runs `sf org display --target-org <project>__<alias> --json` (45-second timeout; measured 1-3 seconds on a present org, against 9-27 seconds for `cci org info` on the same org on 2026-11-23/24). When display finds a usable org it also runs one query as the org (`SELECT Id FROM Organization`, same timeout), because display reads the local authorization: after the CLI's OAuth grant on a scratch org was revoked, display still exited 0 and the query failed with "expired access/refresh token" [Measured: 2026-11-30, 264, Developer scratch org]. The query took about 4 seconds on a healthy org. A failed query gives `org_probe_failed` with a hint to log in to the org again; a timed-out one gives `org_probe_timeout`. The probe at the end of a failed run skips the query (`authenticate=False`), because there only `missing` matters and the query never gives it. It makes no CumulusCI call, so it cannot start CumulusCI's expired-org recreation. It reports one of four states, and resume blocks (`resume_blocked`, exit 30) on any but the first: `present`; `missing` (no authorization, or `sf` reports status Expired or Deleted or `isExpired`; `expirationDate` is never compared with the date, because it has no time zone and a live org must not be declared gone on its last day) gives target `org_missing`; a timeout gives `org_probe_timeout` and any other failure (no `sf`, unreadable output, a non-not-found error) gives `org_probe_failed`. The last two do not mean the org is gone: `can_resume` stays true and the policy recommends `resume`; re-run it, and if it repeats check `sf org list --all`. After a failed run, `can_resume` is false only when the probe says `missing`. Do not check an expired org by hand with `cci org info`: CumulusCI's `check_org_expired` (`cumulusci/cli/runtime.py`) recreates an expired scratch org under the same alias, with the same `days`, so you get a new, unbuilt org instead of an error. Use `sf org display --target-org rlm-base__<alias> --json` instead. When `sf org display` fails for another reason, the probe reads `sf org list --all --skip-connection-status --json`, matching the alias, any `aliases` entry or the username. That list is **not** network-free: `--skip-connection-status` skips only the per-org connection check of non-scratch orgs, while plugin-org's `processScratchOrgs` still queries `ScratchOrgInfo` on the dev hub for every scratch org (read from plugin-org 7.0.13, `lib/shared/orgListUtil.js`), which is where `status`, `isExpired` and `expirationDate` come from. If the hub cannot be queried, scratch orgs are dropped from the list. So only a record whose status is Expired or Deleted, or whose `isExpired` is true, gives `missing`; an alias absent from the list, or an unreadable list, stays `org_probe_failed`. Worst case is two 45-second waits per probe, at resume and again at the end of a failed run (**inferred** from the two timeouts; not measured). Measured 2026-11-24: `sf org display` on a deleted scratch org exits 2 with `DomainNotFoundError` (not `NamedOrgNotFoundError`), and the list marks it `status: Deleted`, `isExpired: true`.
 - The TUI rejects days outside 1–30 (`tui/app.py::_validate_alias_and_days`); the harness CLI applies no range check to a scenario's `days`.
+
+### Run several builds at once
+
+Concurrent harness runs are supported for Robot output only. Give each `run` its own `--run-id` (`run` refuses an existing run directory). The org alias is the scenario's `org_alias_prefix` (default `harness-<scenario_id>`) plus the **last 12 characters** of the run id after every `run-` is removed and the rest lowercased (`config.py::alias_for_scenario`). Two runs of the same scenario therefore need ids whose tails differ ignoring case, or both build the same scratch org. Starting two runs without `--run-id` in the same second can pick the same generated id.
+
+Each workspace copies `robot/` and links `robot/rlm-base/results` to that run's own `robot_results/` folder, so Robot-backed steps no longer share `output.xml`. Before this, overlapping runs corrupted it and passing steps failed with exit 252 (`ParseError: not well-formed`), seen on `enable_document_builder_toggle` and `reorder_app_launcher`. Measured 2026-11-11 from a regular clone: two concurrent `ent-sb0` builds both completed all `prepare_rlm_org` steps while their Robot steps overlapped. The same failure now means two writers still shared a checkout's `robot/rlm-base/results/`: builds started from git worktrees under it (see **Where to run a build**), a plain `cci` run in it, or a harness build on code from before this isolation.
+
+To build several orgs at once, put every scenario in one copy of the scenarios file, each with its own `org_alias_prefix` (or none, so the default `harness-<scenario_id>` applies), and start one `run` per scenario with a run id derived from its scenario id:
+
+```bash
+python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <scenario_a> --run-id <scenario_a>-r1 --keep-orgs
+python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <scenario_b> --run-id <scenario_b>-r1 --keep-orgs
+```
+
+Distinct prefixes keep the aliases apart even when two run ids share their last 12 characters. Each run gets a predictable alias and run folder, and `resume` takes the same `--scenarios-file`, `--scenario` and `--run-id`, plus `--keep-orgs`. A rebuild after a failed run needs a new id, such as `<scenario_id>-r2`.
+
+Other build steps still write into folders the workspace links to the shared repo, so overlapping runs can still collide there. Not isolated yet: SFDMU loads (`tasks/rlm_sfdmu.py` rewrites the plan's `export.json` with the target org and restores it), the `.forceignore` edit in `tasks/rlm_cleanup_settings.py`, the network and payments site XML patch/revert in `tasks/rlm_community.py`, and UX assembly output in `unpackaged/post_ux/` (`tasks/rlm_ux_assembly.py`).
 
 ### Resume a failed scenario
 
@@ -169,6 +207,7 @@ CLI harness runs:
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/checkpoint.json`
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/build_provenance.json`
 - `.harness/runs/<run_id>/scenarios/<scenario_id>/scenario.log`
+- `.harness/runs/<run_id>/scenarios/<scenario_id>/robot_results/` - Robot `output.xml`, `log.html` and `report.html` of the scenario's last Robot-backed step
 
 TUI runs, when `persistent_logging` is enabled:
 
@@ -176,6 +215,7 @@ TUI runs, when `persistent_logging` is enabled:
 - `.harness/tui-runs/<run_id>/events.jsonl`
 - `.harness/tui-runs/<run_id>/command-output.log`
 - `.harness/tui-runs/<run_id>/run_summary.json`
+- `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/` - Robot output of a failed or cancelled build (kept whatever `persistent_logging` says)
 
 ## Resume and Failure Policy
 
@@ -206,6 +246,17 @@ Failure classes are heuristic:
 - `transient`: timeout, network, or platform availability patterns
 - `deterministic`: configuration, schema, validation, or metadata patterns
 - `unknown`: not clearly classified
+
+### Resumable UI flakes on fresh orgs
+
+These Robot-backed steps have failed on a freshly created `ent-sb0` org and then passed on `resume` with no change. The harness classed each failure `unknown`, so `run_summary.json` recommends `resume`. Resume once before investigating; if the same step fails again, open its Robot log and treat it as a real failure.
+
+| Step | Robot task | Symptom in `scenario.log` | Seen |
+|------|------------|---------------------------|------|
+| 10 `prepare_docgen` | `enable_document_builder_toggle` | `Keyword '_EnsureToggleByLabel' failed after retrying`, the locator for the `Document Builder` switch not found; the suite's other tests pass | twice |
+| 27 `prepare_pricing_discovery` | `configure_product_discovery_settings` | `Default Catalog "<catalog>" could not be set within 90s`, last error `page_not_ready` (combobox or its shadow elements not yet rendered) | once |
+
+Exit 252 with `ParseError: not well-formed` after the tests passed is not a flake: two builds wrote the same `output.xml`. See **Run several builds at once**.
 
 ---
 
@@ -284,6 +335,20 @@ Always share the generated alias with the user before creation.
 - Use `--keep-orgs` when you need to retain successful orgs for debugging. It prevents the delete only; the org still expires after its `days`, and a later `cci org info <alias>` recreates a new, unbuilt org under the alias (see **Keep an org for a multi-day build**).
 - Resume is blocked when checkpoint prerequisites are missing or flags changed; perform a full re-run after fixing blockers.
 
+### Stopping a run
+
+An SFDMU load (`tasks/rlm_sfdmu.py`) writes the target org's access token into the plan's tracked `export.json` and restores the file when the load finishes. A process killed mid-load never restores it. Measured 2026-11-11: stopping a build during step 8 left the org's token in a tracked `datasets/sfdmu/**/export.json`.
+
+- Don't stop a run while an SFDMU load is in progress. Let the step finish, or stop before it starts.
+- After any interrupted run, check the checkout the build ran from, before committing anything:
+
+  ```bash
+  git grep -l accessToken -- datasets/sfdmu
+  git diff --stat -- datasets/sfdmu
+  ```
+
+  Tracked plans hold no `accessToken`, so the first command prints nothing on a clean tree. For each file listed that you did not edit yourself, run `git restore -- <file>`. If you did edit it, `git restore` would discard your edits: set `"orgs": []` by hand instead, then review the whole diff, because the load also rewrote the file's formatting (trailing newline, non-ASCII escapes).
+
 ## Implementation Notes
 
 ### `when:` evaluation
@@ -297,6 +362,8 @@ Always share the generated alias with the user before creation.
 
 Unsupported expressions fail open (`True`) to avoid silently skipping steps, matching CCI's defensive behavior.
 
+The harness evaluates only the top-level `prepare_rlm_org` step `when:` itself, with the scenario's effective flags (`scenario_runner.py`, `tui/runner.py`). Everything inside a flow step is evaluated by CumulusCI from the workspace's generated `cumulusci.yml`; `verify_project_flags` confirms CumulusCI loaded those flags (see **Where to run a build**).
+
 ### `tui-cci` wrapper behavior
 
 `./tui-cci` creates a cache-backed venv at
@@ -307,18 +374,21 @@ for interactive TTY launches when `TERM` is missing or `dumb`, and always
 Before launch it loads gitignored `.env.local` (dotenv: `KEY="value"`, `$VAR`
 expansion, no command substitution) for any variable the shell has not already
 set, so Chrome for Testing overrides apply even when the direnv hook never
-exported them.
+exported them. `harness.py` applies the same rules itself at startup
+(`tui/dotenv_local.py::apply_to_environ`), so a bare `harness.py run` also picks
+up `CHROME_BINARY` and `CHROMEDRIVER_PATH` from `.env.local`; values already
+exported win, and one invalid line rejects the whole file with a warning.
 
 ### Scenario workspaces
 
-`prepare_scenario_project_root` creates a temporary `cci_project/` under a run-scoped directory (CLI scenario run dirs, or TUI workspace dirs under `.harness/tui-runs/`). It symlinks most repo entries, copies `scripts/`, and writes a generated `cumulusci.yml` with scenario/effective flags. The cleanup guard refuses to delete paths not named `cci_project`.
+`prepare_scenario_project_root` creates a temporary `cci_project/` under a run-scoped directory (CLI scenario run dirs, or TUI workspace dirs under `.harness/tui-runs/`). It symlinks most repo entries, copies `scripts/` and `robot/`, and writes a generated `cumulusci.yml` with scenario/effective flags. The `robot/` copy leaves out the repo's `robot/rlm-base/results/` and links that path to `robot_results/` beside `cci_project/`, so Robot logs are private to the run and outlive `cci_project/` cleanup and the clean rebuild on resume. The CLI keeps `robot_results/` in the scenario run dir. The TUI (`tui/runner.py::_remove_workspace_dir`) discards it after a successful build; after a failed or cancelled build that wrote Robot output it keeps `.harness/tui-runs/tui-workspace-<UTC stamp>-<alias>-<suffix>/robot_results/`. Nothing prunes those folders. A Robot wrapper's error names `.../cci_project/robot/rlm-base/results/log.html`; the TUI deletes `cci_project/`, so open the sibling `robot_results/log.html` instead. The cleanup guard refuses to delete paths not named `cci_project`.
 
 ### Tests to extend
 
 - `tests/build_harness/test_io.py` - JSON/JSONL/time/directory helpers
 - `tests/build_harness/test_failure.py` - failure signature classification
 - `tests/build_harness/test_config.py` - flags, aliases, safe `when:`, project materialization, cleanup guard
-- `tests/build_harness/test_execution.py` - subprocess streaming, cancellation, and org existence checks
+- `tests/build_harness/test_execution.py` - subprocess streaming, cancellation, org existence checks, and the project-flag check
 - `tests/build_harness/test_provenance.py` - stamp parsing and provenance extraction
 - `tests/build_harness/test_reporting.py` - report composition and analysis artifact generation
 - `tests/build_harness/test_scenario_runner.py` - policy recommendations and scenario orchestration behavior
@@ -341,3 +411,4 @@ Use tests first for parser, evaluator, cleanup, and resume-safety changes. Mock 
 - `docs/guides/build-harness.md`
 - `scripts/build_harness/tui/README.md`
 - `.cursor/skills/cci-orchestration/SKILL.md`
+- `.cursor/skills/toolchain/sandboxed-agents.md` - verifying on a harness-built org from a sandboxed agent: the `sf` recipe, metadata deploys and `DeployRequest` readback, browser checks (`scripts/ui_check/ui_check.py`)

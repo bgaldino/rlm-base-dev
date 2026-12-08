@@ -767,7 +767,140 @@ def _cli_check(manifest: dict[str, Any]) -> int:
                     )
                     print(f"          skills on disk: {n} (measured, not hand-kept)")
 
-    return 0 if _audit_foundations(manifest) and overall_ok else 1
+    audited = _audit_foundations(manifest)
+    generated = _audit_generated(manifest)
+    fields = _audit_fields(manifest)
+    return 0 if audited and generated and fields and overall_ok else 1
+
+
+#: Who may read a skill entry. Only `public` belongs in this tracked manifest; `internal`
+#: and `artifacts` entries belong in a private overlay.
+VISIBILITIES = ("public", "internal", "artifacts")
+
+
+def _audit_fields(manifest: dict[str, Any]) -> bool:
+    """Check the hand-kept fields consumers read: each skill entry's `visibility`, `home`
+    and `ssot_domain`, and `foundations.condensations`.
+
+    `visibility` defaults to public and must be public here: this manifest is public, so
+    any other value is a leak. `home` names a repo section (default: the section the entry
+    sits in). An `ssot_domain` is claimed by one entry at most. Each condensation names
+    two existing files, and no condensed `path` is listed twice.
+    """
+    problems: list[str] = []
+    claims: dict[str, list[str]] = {}
+    for key in REPO_KEYS:
+        section = manifest.get(key)
+        if not isinstance(section, dict):
+            continue
+        for entry in section.get("skills") or []:
+            if not isinstance(entry, dict):
+                continue
+            where = f"{key} skill {entry.get('id')}"
+            visibility = entry.get("visibility", "public")
+            if visibility not in VISIBILITIES:
+                problems.append(f"{where}: visibility {visibility!r} is not one of "
+                                f"{', '.join(VISIBILITIES)}")
+            elif visibility != "public":
+                problems.append(f"{where}: visibility {visibility!r} in this public manifest; "
+                                f"{visibility} entries belong only in a private overlay")
+            if "home" in entry and entry["home"] not in REPO_KEYS:
+                problems.append(f"{where}: home {entry['home']!r} is not one of "
+                                f"{', '.join(REPO_KEYS)}")
+            if "ssot_domain" in entry:
+                domains = entry["ssot_domain"]
+                if not isinstance(domains, list) or not all(
+                        isinstance(d, str) and d.strip() for d in domains):
+                    problems.append(f"{where}: ssot_domain must be a list of non-empty strings")
+                else:
+                    for domain in sorted(set(domains)):
+                        claims.setdefault(domain, []).append(where)
+    for domain, owners in sorted(claims.items()):
+        if len(owners) > 1:
+            problems.append(f"ssot_domain {domain!r} is claimed by {' and '.join(owners)}; "
+                            f"one source of truth per domain")
+
+    foundations = manifest.get("foundations") or {}
+    resolved = foundations.get("_resolved") if isinstance(foundations, dict) else None
+    root = Path(resolved.path) if resolved is not None and resolved.path else None
+    items = foundations.get("condensations") if isinstance(foundations, dict) else None
+    if items is not None and not isinstance(items, list):
+        problems.append("foundations.condensations must be a list of {path, canonical}")
+        items = []
+    seen: set[str] = set()
+    for index, item in enumerate(items or []):
+        where = f"foundations.condensations[{index}]"
+        if (not isinstance(item, dict) or set(item) != {"path", "canonical"}
+                or not all(isinstance(item[k], str) and item[k] for k in item)):
+            problems.append(f"{where}: must be {{path: <file>, canonical: <file>}}")
+            continue
+        if item["path"] in seen:
+            problems.append(f"{where}: path {item['path']} is listed more than once")
+        seen.add(item["path"])
+        for k in ("path", "canonical"):
+            if root is not None and not (root / item[k]).is_file():
+                problems.append(f"{where}: {k} {item[k]} is not a file in this checkout")
+
+    for problem in problems:
+        print(f"  [ERROR] {problem}")
+    if not problems:
+        print("  [OK    ] skill visibility, home, ssot_domain and condensations are valid")
+    return not problems
+
+
+def _audit_generated(manifest: dict[str, Any]) -> bool:
+    """Fail when the skill list is not what generate_skill_manifest.py would write.
+
+    The path audit proves every declared path exists; it cannot see what is missing from
+    a list. Sixteen skills had sub-files their entry never named, and that passed the
+    audit for months. The generator derives ids, paths, versions, sub_skills and related_skills
+    from the skill tree, so comparing against its output catches an undeclared sub-file
+    or skill the moment it lands. It also generates the AGENTS.md skill list and the router from each
+    SKILL.md's metadata, so a skill missing from either, or stale in it, fails here too.
+    """
+    section = manifest.get("foundations", {})
+    resolved: RepoLocation | None = section.get("_resolved")
+    if resolved is None or resolved.path is None:
+        return True  # the clone check already reported it
+    root = Path(resolved.path)
+    generator_path = Path(__file__).resolve().with_name("generate_skill_manifest.py")
+    if not (root / ".cursor" / "skills").is_dir() or not generator_path.is_file():
+        print("  [INFO]  skill list not compared with the generator: no skill tree or "
+              "no generate_skill_manifest.py beside this script")
+        return True
+    spec = importlib.util.spec_from_file_location("generate_skill_manifest", generator_path)
+    generator = importlib.util.module_from_spec(spec)
+    # dataclasses resolves the module's string annotations through sys.modules.
+    sys.modules.setdefault(spec.name, generator)
+    spec.loader.exec_module(sys.modules[spec.name])
+    generator = sys.modules[spec.name]
+    text = Path(manifest["_manifest_path"]).read_text(encoding="utf-8")
+    try:
+        result = generator.render(text, root)
+    except SystemExit as exc:
+        print(f"  [ERROR] skill list cannot be generated: {exc}")
+        return False
+    for problem in result.problems:
+        print(f"  [ERROR] skill list: {problem}")
+    ok = not result.problems
+    if result.text != text:
+        print(f"  [ERROR] skill list is out of date (changed: "
+              f"{', '.join(result.changed_ids) or 'none'}; added: "
+              f"{', '.join(result.added_ids) or 'none'}). "
+              f"Run: python scripts/ai/generate_skill_manifest.py")
+        ok = False
+    # The AGENTS.md list and the router are generated from each SKILL.md's metadata.
+    indexes = generator.render_indexes(root)
+    for problem in indexes.problems:
+        print(f"  [ERROR] skill index: {problem}")
+    stale = [rel for rel, (old, new) in indexes.files.items() if old != new]
+    for rel in stale:
+        print(f"  [ERROR] skill index in {rel} is out of date. "
+              f"Run: python scripts/ai/generate_skill_manifest.py")
+    ok = ok and not indexes.problems and not stale
+    if ok:
+        print("  [OK    ] skill list and skill indexes match generate_skill_manifest.py")
+    return ok
 
 
 #: Where a repo-relative path can start. Anything outside this is prose, not a path.
@@ -786,16 +919,15 @@ def _path_like_values(node: Any, where: str):
     repo path. Recursive on purpose — see the caller."""
     if isinstance(node, dict):
         # ⚠ An entry that declares itself absent used to skip its WHOLE subtree, which
-        # also skipped the paths it still actively claims. The prior-GA entry is exactly
-        # that shape: status not_captured, and `partial:
-        # docs/salesforce/260/feature-index.md` — a file that does exist and is offered
-        # to consumers. Deleting or misspelling it passed --check while the audit printed
-        # "all paths resolve".
+        # also skipped the paths it still actively claims. The former prior-GA entry
+        # (help_corpus_prior_ga, removed with the 260 corpus) had that shape: status
+        # not_captured, and a `partial:` path to a file that did exist and was offered
+        # to consumers. Deleting or misspelling it passed --check while the audit
+        # printed "all paths resolve".
         #
         # The skip bought nothing anyway: an entry declaring itself absent has its
-        # path/manifest keys REMOVED from the YAML (the prior-GA comment says to restore
-        # them once captured), so there was never an absent path here to protect. Keep
-        # walking — what a not_captured entry still names, it still has to have.
+        # path/manifest keys REMOVED from the YAML, so there was never an absent
+        # path here to protect. Keep walking — what a not_captured entry still names, it still has to have.
         for key, value in node.items():
             yield from _path_like_values(value, f"{where}.{key}")
     elif isinstance(node, list):

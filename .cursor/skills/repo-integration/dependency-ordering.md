@@ -9,7 +9,7 @@ control order):
 
 | Dir | Deploys | Why First |
 |-----|---------|-----------|
-| `1_settings/`, `2_settings/` | Org settings (`2_settings/` is also the `enable_settings_path` some tasks redeploy) | Features must be enabled before metadata that uses them |
+| `1_settings/`, `2_settings/` | Org settings (`ensure_pricing_schedules` redeploys only `2_settings/IndustriesPricing.settings-meta.xml`) | Features must be enabled before metadata that uses them |
 | `3_permissionsetgroups/` | PSGs, plus repo-owned permission sets they include | PSG metadata deploys here; references PSLs from `force-app/`. A permission set a PSG includes (e.g. `RLM_BillingAccountFieldAccess`) lives in this folder so it deploys in the same bundle |
 | `4_tax/` | Tax adapter Apex | Must exist before the tax metadata and data that reference it |
 | `5_decisiontables/` | Decision table definitions | Must exist before expression sets or flows reference them |
@@ -35,9 +35,9 @@ paths are forceignored.
 | Depends On | Must Deploy First | Reason |
 |-----------|-------------------|--------|
 | Custom fields | `unpackaged/pre/` or `force-app` | Referenced by flows, LWC, Apex |
-| Expression sets | `force-app/expressionSetDefinition/` | Referenced by pricing/rating procedures |
+| Expression sets | `force-app/main/default/expressionSetDefinition/` | Referenced by pricing/rating procedures |
 | Decision tables | `unpackaged/pre/5_decisiontables/` | Referenced by pricing/rating flows |
-| Permission sets | `force-app/permissionsets/` | Must exist before assignment |
+| Permission sets | `force-app/main/default/permissionsets/` | Must exist before assignment |
 | Context definitions | Extended at runtime | Created by `extend_context_*` tasks |
 | Flexipages/compact layouts | `templates/` → `unpackaged/post_ux/` | Referenced by actionOverrides |
 
@@ -52,9 +52,9 @@ paths are forceignored.
 | 2b | qb-price-revision | None (no lookups); loads right after qb-pricing (`prepare_pricing_data` step 3); refresh `Index_Rate_Decision_Table` after |
 | 3 | qb-dro | qb-pcm |
 | 4 | qb-tax | qb-pcm |
-| 5 | qb-billing | qb-pcm (LegalEntity shared with qb-tax) |
+| 5 | qb-billing | qb-pcm + qb-tax (LegalEntity, Readonly; qb-tax creates it) |
 | 6 | qb-clm | qb-pcm |
-| 7 | qb-rating | qb-pcm + qb-billing (UsageResourceBillingPolicy) |
+| 7 | qb-rating | qb-pcm (loads its own UsageResourceBillingPolicy and UsageResource; qb-billing loads neither) |
 | 7b | qb-rating-entitlements | qb-rating (PURs must exist; their Ids are resolved on the target org at load time) |
 | 8 | qb-rates | qb-pcm + qb-rating (PURs must exist) + qb-pricing (PriceBook2) |
 | 9 | qb-approvals | post_approvals metadata + email templates |
@@ -63,11 +63,14 @@ paths are forceignored.
 ## Deletion Order
 
 Reverse dependency order (children before parents):
-1. Delete rates data (FK to PURs)
+1. Delete rates data (the usual order; `delete_qb_rating_data` does not need it first)
 2. Delete rating data (PUG → PURP → PUR)
-3. Delete billing data
-4. Delete pricing data
-5. Delete PCM data (products last)
+3. Delete billing data (Draft records only; Active billing treatments cannot be deleted)
+4. Delete tax data (TaxTreatment → TaxPolicy → TaxEngine → LegalEntity; after billing, whose records look up LegalEntity)
+5. Delete pricing data
+6. Delete PCM data (products last)
+
+A build activates qb-billing's treatments, and Active billing treatments can never be deleted. An Active LegalEntity cannot be deleted either, and it cannot be set Inactive while it has an accounting period (qb-billing loads them) or is the org-wide default (measured on a 264 scratch org, 2026-11-30). So steps 3 and 4 cannot be fully undone on a built org, and a full teardown means a fresh org. Nothing in the repo deletes qb-tax records, and `delete_draft_billing_records` removes only Draft billing records. See [the plan dependency graph](../sfdmu-data-plans/plan-dependency-graph.md#deletion-order).
 
 ---
 
@@ -134,7 +137,6 @@ Reverse dependency order (children before parents):
 | 28 | prepare_large_stx | Large Transaction setting first (`post_large_stx_settings`), then large-deal sales-transaction metadata (when `large_stx`) |
 | 29 | prepare_personas | Persona profiles + PSGs + Sales Rep scratch user (when `personas`) |
 | 30 | prepare_ux | UX assembly + deploy (when `ux`) |
-| 31 | prepare_inapp | In-App Learning framework + PSet + content dataset (when `inapp`) |
 | 32 | prepare_scratch | Scratch-only data (Account, Contact, BillingAccount) |
 | 33 | refresh_all_decision_tables | DT cache refresh |
 | 34 | rebuild_search_index | PCM catalog search index build (async) |

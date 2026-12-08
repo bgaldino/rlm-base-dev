@@ -1,6 +1,9 @@
 import { LightningElement, api, wire } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { CloseActionScreenEvent } from 'lightning/actions';
+import { refreshApex } from '@salesforce/apex';
+import USER_TIME_ZONE from '@salesforce/i18n/timeZone';
+import { parseYmd, termEndDate, todayInTimeZone } from './billingDates';
 
 import getAccountBillingInfo from '@salesforce/apex/RLM_BillingScheduleGroupService.getAccountBillingInfo';
 import getLegalEntities from '@salesforce/apex/RLM_BillingScheduleGroupService.getLegalEntities';
@@ -15,6 +18,10 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
     billingAccountId;
     billingAccountName;
     billingCity;
+    billingLinkUnreadable = false; // a billing account may exist but the user cannot read it
+    billToContactMissing = false; // the billing account has no bill-to contact, which the create action requires
+    accountInfoRefreshed = false; // the cacheable account info has been asked of the server once this opening
+    accountNoticeShown; // the account warning or error last toasted, so a refresh with the same answer is quiet
 
     isLoading = true; // Start as loading while we fetch account data
     legalEntityOptions = [];
@@ -22,8 +29,7 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
     productOptions = [];
 
     billingTermUnitPicklist; // BillingScheduleGroup.BillingTermUnitPicklist
-    billingTerm; // BillingScheduleGroup.BillingTerm (numeric; required for Month/Year)
-    billingTypePicklistTiming;
+    billingTypePicklistTiming; // Advance or Arrears; the service maps it to the legal entity's billing treatment
     legalEntityId;
 
     quantity = 1; // BillingSchedule.Quantity - defaults to 1
@@ -33,9 +39,9 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
     totalPrice = 0; // TotalPrice__std - defaults to 0
     productId; // Product2 Id
     productName; // ProductName__std
-    startDate; // StartDate__std (defaults to today)
-    billingDayOfMonth; // BillingDayOfMonth__std (defaults to today's day)
-    billingStartMonth; // BillingStartMonth__std (defaults to current month)
+    startDate; // StartDate__std, 'YYYY-MM-DD' (defaults to today in the user's Salesforce time zone)
+    billingDayOfMonth; // BillingDayOfMonth__std (the start date's day)
+    billingStartMonth; // BillingStartMonth__std (the start date's month)
     chargeType; // "One Time" or "Recurring"
     termSetting = 'Evergreen'; // "Evergreen" or "Termed" - defaults to Evergreen
     termDuration = 1; // Number of periods for termed contracts - defaults to 1
@@ -78,7 +84,8 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
         { label: 'GBP - British Pound', value: 'GBP' },
         { label: 'CAD - Canadian Dollar', value: 'CAD' },
         { label: 'AUD - Australian Dollar', value: 'AUD' },
-        { label: 'JPY - Japanese Yen', value: 'JPY' }
+        { label: 'JPY - Japanese Yen', value: 'JPY' },
+        { label: 'CHF - Swiss Franc', value: 'CHF' }
     ];
 
     get currencyFormatter() {
@@ -88,7 +95,8 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
             GBP: { currency: 'GBP', symbol: '\u00A3', decimals: 2 },
             CAD: { currency: 'CAD', symbol: 'C$', decimals: 2 },
             AUD: { currency: 'AUD', symbol: 'A$', decimals: 2 },
-            JPY: { currency: 'JPY', symbol: '\u00A5', decimals: 0 }
+            JPY: { currency: 'JPY', symbol: '\u00A5', decimals: 0 },
+            CHF: { currency: 'CHF', symbol: 'CHF', decimals: 2 }
         };
         return formatters[this.currencyIsoCode] || formatters.USD;
     }
@@ -123,43 +131,88 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
     }
 
     connectedCallback() {
-        // Set default values for date fields
-        const today = new Date();
-        this.startDate = today.toISOString().split('T')[0]; // YYYY-MM-DD format
-        this.billingDayOfMonth = today.getDate();
-        this.billingStartMonth = today.getMonth() + 1; // JavaScript months are 0-indexed
-        // Calculate initial end date with defaults
+        // Today in the user's Salesforce time zone, not the browser's and not UTC: the date the user
+        // sees is the date that is sent, and the billing day and month are taken from that same date.
+        this.startDate = todayInTimeZone(USER_TIME_ZONE);
+        this.setBillingAnchor(this.startDate);
         this.calculateEndDate();
     }
 
+    // Billing day of month and start month from a 'YYYY-MM-DD' start date, read from the string
+    // itself so no time zone can move them. An empty or invalid date leaves them as they were.
+    setBillingAnchor(startDate) {
+        const start = parseYmd(startDate);
+        if (start) {
+            this.billingDayOfMonth = start.day;
+            this.billingStartMonth = start.month;
+        }
+    }
+
     @wire(getAccountBillingInfo, { accountId: '$recordId' })
-    wiredAccountInfo({ error, data }) {
+    wiredAccountInfo(result) {
+        const { error, data } = result;
+        // getAccountBillingInfo is cacheable, so the first value can be a cached one from before an
+        // edit made since (a bill-to contact or Billing City added to clear a blocker). The wire does not
+        // say whether a value came from the cache, so it is shown at once and the server is asked once per
+        // opening (one extra call when it was fresh); a different answer re-provisions this wire. A
+        // warning or error is toasted once per distinct answer (showAccountNotice), so a refresh that
+        // returns the same answer does not repeat it.
+        if (!this.accountInfoRefreshed && (data || error)) {
+            this.accountInfoRefreshed = true;
+            // refreshApex can throw at once or return no promise (an errored wire value): either way the value
+            // shown stays, and the service refuses a create the records no longer allow.
+            try {
+                Promise.resolve(refreshApex(result)).catch(() => {});
+            } catch {
+                // As above: the value shown stays.
+            }
+        }
         if (data) {
             this.accountName = data.accountName;
             this.billingAccountId = data.billingAccountId;
             this.billingAccountName = data.billingAccountName;
             this.billingCity = data.billingCity;
+            this.billingLinkUnreadable = data.billingLinkUnreadable === true;
+            this.billToContactMissing = data.billToContactMissing === true;
 
-            if (!this.billingAccountId) {
-                this.dispatchEvent(
-                    new ShowToastEvent({
-                        title: 'No Billing Account',
-                        message: 'This Account does not have an associated Billing Account.',
-                        variant: 'warning'
-                    })
+            if (this.billingLinkUnreadable) {
+                this.showAccountNotice(
+                    'Billing Account Unavailable',
+                    'The billing account for this Account could not be read. Ask your administrator for access.',
+                    'warning'
                 );
+            } else if (!this.billingAccountId) {
+                this.showAccountNotice(
+                    'No Billing Account',
+                    'This Account does not have an associated Billing Account.',
+                    'warning'
+                );
+            } else {
+                this.accountNoticeShown = undefined;
             }
             this.isLoading = false;
         } else if (error) {
-            this.dispatchEvent(
-                new ShowToastEvent({
-                    title: 'Error loading Account',
-                    message: this.reduceError(error),
-                    variant: 'error'
-                })
-            );
+            // A refresh can follow a good result with an error: drop what the earlier result set, so
+            // the header and the Create button do not keep a billing account that is no longer known.
+            this.accountName = undefined;
+            this.billingAccountId = undefined;
+            this.billingAccountName = undefined;
+            this.billingCity = undefined;
+            this.billingLinkUnreadable = false;
+            this.billToContactMissing = false;
+            this.showAccountNotice('Error loading Account', this.reduceError(error), 'error');
             this.isLoading = false;
         }
+    }
+
+    // Toasts an account warning or error unless the same one was the last shown.
+    showAccountNotice(title, message, variant) {
+        const key = `${variant}|${title}|${message}`;
+        if (this.accountNoticeShown === key) {
+            return;
+        }
+        this.accountNoticeShown = key;
+        this.dispatchEvent(new ShowToastEvent({ title, message, variant }));
     }
 
     @wire(getLegalEntities)
@@ -181,13 +234,20 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
         }
     }
 
-    @wire(getTaxTreatments)
+    @wire(getTaxTreatments, { legalEntityId: '$legalEntityId' })
     wiredTaxTreatments({ error, data }) {
         if (data) {
             this.taxTreatmentOptions = data.map((tt) => ({
                 label: tt.name,
                 value: tt.id
             }));
+            // A treatment chosen for another legal entity is no longer offered.
+            if (
+                this.taxTreatmentId &&
+                !this.taxTreatmentOptions.some((o) => o.value === this.taxTreatmentId)
+            ) {
+                this.taxTreatmentId = undefined;
+            }
         } else if (error) {
             this.taxTreatmentOptions = [];
             this.dispatchEvent(
@@ -236,8 +296,33 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
             !this.productId ||
             !this.startDate ||
             !this.billingDayOfMonth ||
-            !this.billingStartMonth
+            !this.billingStartMonth ||
+            this.submitBlocker !== ''
         );
+    }
+
+    // Values the API needs that the form can leave empty. TotalPrice__std is required for every
+    // new-sale selling model, and a termed charge needs an end date, which is derived from the
+    // start date and term duration: clearing either input leaves it null. A blank Billing City is
+    // rejected by the service, so it is caught here too. Returns the message
+    // for the first missing value, or '' when the form can be submitted.
+    get submitBlocker() {
+        // The service rejects a blank Billing City; the city comes from the Account.
+        if (this.billingAccountId && !this.billingCity) {
+            return 'The Account has no Billing City. Add one to the Account before creating a billing schedule group.';
+        }
+        // The create action takes the bill-to contact from the billing account and fails without one;
+        // the service refuses it with this same sentence.
+        if (this.billingAccountId && this.billToContactMissing) {
+            return 'The billing account has no Bill To Contact. Add one to the billing account before creating a billing schedule group.';
+        }
+        if (!Number.isFinite(this.totalPrice)) {
+            return 'Total Price is required.';
+        }
+        if (this.isTermed && !this.endDate) {
+            return 'A Start Date and a whole-number Term Duration of at least 1 are required to calculate the End Date of a termed charge.';
+        }
+        return '';
     }
 
     get isRecurring() {
@@ -279,8 +364,21 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
         this.chargeType = event.detail.value;
         if (this.chargeType === 'OneTime') {
             this.billingTermUnitPicklist = 'OneTime';
+            // A one-time charge offers no timing: drop one chosen earlier so it is not sent.
+            this.billingTypePicklistTiming = undefined;
         } else {
             this.billingTermUnitPicklist = undefined;
+        }
+        this.syncDerivedValues();
+    }
+
+    // End date and total price are derived from the charge type, term setting and pricing inputs.
+    // Run after any change to the charge type or term setting so a hidden Total Price input never
+    // keeps a stale or cleared value, and a non-termed charge never keeps a stale end date.
+    syncDerivedValues() {
+        this.calculateEndDate();
+        if (!this.isTermed && this.hasPricingInputs) {
+            this.totalPrice = this.quantity * this.unitPrice;
         }
     }
 
@@ -292,8 +390,9 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
 
     handleTermSettingChange(event) {
         this.termSetting = event.detail.value;
-        // Recalculate end date when term setting changes
-        this.calculateEndDate();
+        // The Total Price input is shown only for a termed charge, so leaving Termed must not keep
+        // a cleared total behind a hidden field.
+        this.syncDerivedValues();
     }
 
     handleTermDurationChange(event) {
@@ -308,14 +407,19 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
         this.calculateEndDate();
     }
 
+    // A term duration is a whole number of periods, 1 or more, as the Term Duration input and the
+    // submit blocker say: 0.5 Year or 1.5 Year has no end date and blocks Create.
+    get hasValidTermDuration() {
+        return Number.isInteger(this.termDuration) && this.termDuration >= 1;
+    }
+
     calculateEndDate() {
-        if (!this.startDate || !this.termDuration || !this.termDurationUnit || !this.isTermed) {
+        if (!this.startDate || !this.hasValidTermDuration || !this.termDurationUnit || !this.isTermed) {
             this.endDate = null;
             this.numberOfBillingPeriods = 0;
             return;
         }
 
-        const start = new Date(this.startDate + 'T00:00:00');
         let monthsToAdd = 0;
 
         switch (this.termDurationUnit) {
@@ -335,12 +439,13 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
                 monthsToAdd = 0;
         }
 
-        const end = new Date(start);
-        end.setMonth(end.getMonth() + monthsToAdd);
-        // Subtract one day to get the last day of the term
-        end.setDate(end.getDate() - 1);
-
-        this.endDate = end.toISOString().split('T')[0];
+        // Calendar math on the 'YYYY-MM-DD' value (the day before the start date monthsToAdd months
+        // later). termEndDate also refuses a month count that is not a positive whole number.
+        this.endDate = termEndDate(this.startDate, monthsToAdd);
+        if (!this.endDate) {
+            this.numberOfBillingPeriods = 0;
+            return;
+        }
 
         // Calculate number of billing periods
         this.calculateNumberOfBillingPeriods(monthsToAdd);
@@ -367,9 +472,19 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
     }
 
     recalculatePrices() {
-        if (this.isTermed && this.numberOfBillingPeriods > 0 && this.quantity && this.unitPrice !== undefined) {
+        if (this.isTermed && this.numberOfBillingPeriods > 0 && this.hasPricingInputs) {
             this.totalPrice = this.quantity * this.unitPrice * this.numberOfBillingPeriods;
         }
+    }
+
+    // Quantity 0 and unit price 0 are valid inputs, so test for a missing value, not for falsiness.
+    get hasPricingInputs() {
+        return (
+            this.quantity !== undefined &&
+            this.quantity !== null &&
+            this.unitPrice !== undefined &&
+            this.unitPrice !== null
+        );
     }
 
     handleQuantityChange(event) {
@@ -377,7 +492,7 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
         const parsed = raw === '' || raw === null || raw === undefined ? undefined : Number(raw);
         this.quantity = Number.isFinite(parsed) ? parsed : undefined;
         // Recalculate total price when quantity changes
-        if (this.quantity && this.unitPrice !== undefined) {
+        if (this.hasPricingInputs) {
             if (this.isTermed && this.numberOfBillingPeriods > 0) {
                 this.totalPrice = this.quantity * this.unitPrice * this.numberOfBillingPeriods;
             } else {
@@ -391,7 +506,7 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
         const parsed = raw === '' || raw === null || raw === undefined ? undefined : Number(raw);
         this.unitPrice = Number.isFinite(parsed) ? parsed : undefined;
         // Recalculate total price when unit price changes
-        if (this.quantity && this.unitPrice !== undefined) {
+        if (this.hasPricingInputs) {
             if (this.isTermed && this.numberOfBillingPeriods > 0) {
                 this.totalPrice = this.quantity * this.unitPrice * this.numberOfBillingPeriods;
             } else {
@@ -419,7 +534,13 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
     }
 
     handleLegalEntityChange(event) {
+        const previous = this.legalEntityId;
         this.legalEntityId = event.detail.value;
+        if (previous && previous !== this.legalEntityId) {
+            // The options belong to the previous entity until the wire re-provisions.
+            this.taxTreatmentId = undefined;
+            this.taxTreatmentOptions = [];
+        }
     }
 
     handleTaxTreatmentChange(event) {
@@ -447,12 +568,7 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
 
     handleStartDateChange(event) {
         this.startDate = event.detail.value;
-        // Update billing day and month based on start date
-        if (this.startDate) {
-            const selectedDate = new Date(this.startDate + 'T00:00:00');
-            this.billingDayOfMonth = selectedDate.getDate();
-            this.billingStartMonth = selectedDate.getMonth() + 1; // JavaScript months are 0-indexed
-        }
+        this.setBillingAnchor(this.startDate);
         // Recalculate end date when start date changes
         this.calculateEndDate();
     }
@@ -462,13 +578,26 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
     }
 
     async handleCreate() {
+        // Backstop for the disabled button: never send an undefined total or a missing end date.
+        const blocker = this.submitBlocker;
+        if (blocker) {
+            this.dispatchEvent(
+                new ShowToastEvent({
+                    title: 'Cannot create Billing Schedule Group',
+                    message: blocker,
+                    variant: 'error'
+                })
+            );
+            return;
+        }
         this.isLoading = true;
         try {
             // Invoke the standard Create Standalone Billing Schedules action natively (async).
             const result = await createBillingScheduleGroupAndScheduleViaAPI({
                 billingAccountId: this.billingAccountId,
                 billingTermUnitPicklist: this.billingTermUnitPicklist,
-                billingTerm: this.billingTerm,
+                // The modal has no billing term input; the service accepts one, but this modal does not use it.
+                billingTerm: null,
                 billingTypePicklistTiming: this.billingTypePicklistTiming,
                 quantity: this.quantity,
                 legalEntityId: this.legalEntityId,
@@ -483,7 +612,10 @@ export default class RlmBillingScheduleGroupModal extends LightningElement {
                 billingDayOfMonth: this.billingDayOfMonth,
                 billingStartMonth: this.billingStartMonth,
                 termSetting: this.termSetting,
-                endDate: this.endDate
+                endDate: this.endDate,
+                // The account page this modal opened on: the service sends it as the account when it is
+                // linked to the billing account, instead of the billing account's oldest link.
+                pageAccountId: this.recordId
             });
 
             const reference = result && result.requestId ? ` (request ${result.requestId})` : '';

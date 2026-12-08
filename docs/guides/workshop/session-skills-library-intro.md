@@ -1,0 +1,116 @@
+# Intro: the skills library (Amsterdam 60 min, Paris 30 min)
+
+[Workshop index](README.md) · [Prep page](../partner-workshop-prep.md) · [Outcome guide](../outcome-guide.md) · [Skill catalog](../../../.cursor/skills/README.md)
+
+**Goal:** by the end of this session you can say what the skills library is, what it is
+for and what it is not, who it is written for, which way of using it suits you, and
+how to read a skill well enough to judge an answer built on one. The labs assume this.
+
+| Amsterdam | Paris | Block |
+|---|---|---|
+| 0–5 | 0–3 | Why a library: an agent without Revenue Cloud context |
+| 5–12 | 3–7 | What it is: the parts and where they live |
+| 12–17 | 7–10 | What it does and does not do |
+| 17–22 | 10–12 | Who it is for |
+| 22–25 | 12–15 | Four ways to use it, and what each can do |
+| 25–45 | 15–27 | Demo A (facilitator): one question, skill to org |
+| 45–60 | 27–30 | Questions and lab preview |
+
+Demo B (catalog to configurator) runs as Lab 2.4 in both cities.
+
+## 1. Why a library
+
+A general-purpose AI assistant knows Salesforce in outline. On Revenue Cloud it guesses:
+object names that do not exist, a pricing procedure by its default name instead of
+the one the org runs, a refresh that "should" have happened. The answer reads well and
+is wrong in ways you only find in the org.
+
+A skill is a plain-markdown guide that gives the assistant the missing context: which
+objects, APIs and rules apply, in what order, what to check afterwards, and what not to
+touch. The org stays the evidence. The skill makes the assistant's first answer closer
+to right and tells you how to prove it.
+
+## 2. What it is
+
+| Part | Where | What it is for |
+|---|---|---|
+| Skills (52 at this release) | `.cursor/skills/<name>/SKILL.md` and linked sub-files | One task area each: pricing setup, decision tables, ramped quotes, DRO plans, implementation planning, and so on |
+| Skill catalog (router) | `.cursor/skills/README.md` | "I need to…" → skill. The agent's index |
+| Outcome guide | `docs/guides/outcome-guide.md` | The people's index: start from the result you want |
+| Example prompts | `docs/guides/example-prompts.md` | Starters with the four-part shape (outcome, skill, scope, proof) |
+| Project rules | `AGENTS.md` | Safety rules every agent reads first |
+| What the skills point at | `datasets/`, `force-app/`, `scripts/`, `docs/` | The data plans, metadata, scripts and Help snapshots the skills cite. This is why a full clone answers better than a pasted file |
+
+The `.cursor` folder name is historical. The skills are plain Markdown and work with
+any assistant that can read text. `.claude/skills/` and `.agents/skills/` are links to
+the same files, so coding agents find them natively.
+
+### Anatomy of a skill (show `decision-tables/SKILL.md`)
+
+1. **Front matter `description`.** How an agent decides the skill applies. Read it first.
+2. **Quick Rules.** The few rules that prevent most mistakes ("refresh after any
+   catalog, pricing, rate or contract change; the refresh returns before the tables are
+   fresh").
+3. **DO NOT.** Actions the skill forbids. An assistant that proposes one has ignored the
+   skill.
+4. **Entry conditions.** What must be true before you start.
+5. **Body and sub-files.** Procedures, platform facts, worked examples.
+6. **Validation checks.** How to prove it worked: a query, a UI check, a script.
+
+**Claim tags.** Skills that describe product behaviour mark where each statement comes
+from: `[Help: …]`, `[Repo: …]`, `[Measured: …]`, `[Platform behaviour, traced]`,
+`[inferred]`. Ask your assistant to keep the tags. `[inferred]` is a hypothesis until
+the org confirms it.
+
+## 3. What it does and does not do
+
+| It does | It does not |
+|---|---|
+| Name the decisions, their options and their consequences | Make the commercial decision for you |
+| Give the order to do things in and what each step depends on | Replace a live check. A pre-GA release can differ from its Help text, and the org wins |
+| Say how to verify each step | Prove behaviour it has not measured. It says "not measured" instead |
+| Point at where the repository already ships the pattern (data plans, flows, templates) | Carry your project's values. Examples use QuantumBit sample data |
+| Cover one release per branch (see the README's branch information) | Apply unchanged to another release. Check the release before you trust a detail |
+| Keep an agent inside safety rules (`AGENTS.md`, each skill's DO NOT) | Make an agent safe on its own. You still read every command before it runs, and you ask for read-only first |
+| Work as plain text in any assistant | Give a full answer from one pasted file. Skills link to sub-files and data; paste what the assistant asks for, or use a clone |
+
+It is also not a replacement for Salesforce Help, Trailhead or product training, and it
+holds no customer data. Your facilitator will say how the library is supported and
+where to report a gap.
+
+## 4. Who it is for
+
+| You are | Typical use | Start with |
+|---|---|---|
+| Solution architect or functional consultant | Learn a feature, plan from a customer's source, check a design against the platform | Outcome guide, implementation-planning, product-catalog-modeling, pricing-setup |
+| Developer or technical architect | Build with a coding agent: data plans, procedures, Apex, LWC, APIs | rlm-business-apis, sfdmu-data-plans, expression-sets, apex-authoring |
+| Admin or support (day 2) | Keep a built org healthy: stale lookups, index, approvals, billing runs | decision-tables, troubleshooting, billing-operations, headless-org-operations |
+| Presales or SE | Prepare and run demos on a QuantumBit org | qb-demo-script, txn-data-harness, ramped-quotes |
+| Trainer or enablement lead | Re-run these labs with your teams | This workshop, example prompts, outcome guide |
+| Contributor | Fix a gap you found | skill-authoring, CONTRIBUTING.md |
+
+## 5. Four ways to use it
+
+| Way | You need | Good for | Limits |
+|---|---|---|---|
+| **A. Browser and a chat assistant** | A browser, GitHub access, an assistant your employer allows | Every lab: paste the skill, ask, verify in the org UI | Partial context: paste linked files when asked. The assistant cannot see your org |
+| **B. Coding agent with a clone** | Git and a coding agent (Claude Code, Cursor, Codex, Copilot). On Windows, clone inside WSL: a native Windows clone or the GitHub ZIP turns the skill links into plain text files | Full-context answers and plans; reading data plans and scripts; Planning I and II | No org access unless you add the Salesforce CLI |
+| **C. Docker image** | Docker Desktop (on Windows, with WSL2) and the published image, pulled before the workshop (about 1 GB, 5+ minutes) | The Salesforce CLI, CumulusCI and the skills, without installing them: connect your training org, run the labs' queries and read-only checks such as decision-table freshness | Name your org on every `sf` command (`-o <alias>`). The bundled agent needs your own Anthropic API key. On Windows, run plain `docker` commands in PowerShell (the `rlm` launcher is a bash script). Browser login from the container is not yet verified on Windows |
+| **D. Full local toolchain** | The toolchain in the `toolchain` skill and a Dev Hub | Building orgs from scratch, contributing | Not needed at this workshop |
+
+Every lab works with way A. Ways B and C add depth; the facilitator demonstrates the
+connected-agent path from the front.
+
+## 6. Demo A
+
+Your facilitator runs this demo.
+While you watch, look for: the skill chosen, the claim tags on the answer, the one
+claim that is `[inferred]`, and how the org settles it.
+
+## Check yourself
+
+1. Name two things a skill gives you that the org cannot, and one thing only the org
+   can give you.
+2. Your assistant answers without any claim tags. What do you ask next?
+3. You paste `pricing-setup/SKILL.md` and the answer cites a file you did not paste.
+   What does that tell you?

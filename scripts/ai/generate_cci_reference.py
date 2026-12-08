@@ -95,6 +95,9 @@ def generate_tasks_reference(data: dict) -> str:
         "",
         f"**{len(tasks)} tasks** across **{len(by_group)} groups**.",
         "",
+        "**Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, "
+        "and which are required: `cci task info <task>`.",
+        "",
         "---",
         "",
     ]
@@ -125,18 +128,22 @@ def generate_tasks_reference(data: dict) -> str:
             if options:
                 lines.append("**Options:**")
                 lines.append("")
+                # Every entry is a default value; option specs live in the class's task_options
+                # (tests/test_cci_task_option_values.py keeps specs out of cumulusci.yml).
                 for opt_name, opt_val in options.items():
-                    # An option DEFINITION has description/required keys; a dict-valued option
-                    # VALUE (e.g. ignore_row_errors_for: {Object: "substring"}) renders like a list.
-                    if isinstance(opt_val, dict) and ({"description", "required"} & set(opt_val)):
-                        desc_text = opt_val.get("description", "")
-                        req = opt_val.get("required", False)
-                        lines.append(f"- `{opt_name}`: {desc_text} {'*(required)*' if req else ''}")
-                    else:
-                        val_str = str(opt_val)
-                        if len(val_str) > 120:
-                            val_str = val_str[:117] + "..."
-                        lines.append(f"- `{opt_name}`: `{val_str}`")
+                    if opt_name == "steps" and isinstance(opt_val, list) and all(
+                        isinstance(entry, dict) and entry.get("task") for entry in opt_val
+                    ):
+                        # A {task, when} list: one line per task, so no gate is cut off.
+                        lines.append(f"- `{opt_name}`:")
+                        for entry in opt_val:
+                            when = f"  `when: {entry['when']}`" if entry.get("when") else ""
+                            lines.append(f"  - `{entry['task']}`{when}")
+                        continue
+                    val_str = str(opt_val)
+                    if len(val_str) > 120:
+                        val_str = val_str[:117] + "..."
+                    lines.append(f"- `{opt_name}`: `{val_str}`")
                 lines.append("")
 
             lines.append("---")
@@ -237,10 +244,30 @@ def generate_flows_reference(data: dict) -> str:
 # ---------------------------------------------------------------------------
 
 def _scan_when_clauses(data: dict) -> dict[str, list[str]]:
-    """Scan all when: clauses in flows and build a flag → [usage context] map."""
+    """Scan all when: clauses in flows and build a flag → [usage context] map.
+
+    A flow step whose task gates its own sub-tasks (a `steps` option of `{task, when}`
+    entries, like `extend_context_definitions_concurrent`) contributes each entry's
+    when: as `flow` step N → `task` → `sub-task`.
+    """
     usage: dict[str, list[str]] = defaultdict(list)
     flows = data.get("flows") or {}
+    tasks = data.get("tasks") or {}
     custom_keys = set((data.get("project") or {}).get("custom", {}).keys())
+
+    def record(when, where):
+        when_str = str(when)
+        referenced_flags = set(
+            re.findall(
+                r"project_config\.project__custom__([A-Za-z_][A-Za-z0-9_]*)",
+                when_str,
+            )
+        )
+        for flag in custom_keys:
+            if flag in referenced_flags:
+                usage[flag].append(where)
+        if "org_config.scratch" in when_str:
+            usage["(org_config.scratch)"].append(where)
 
     for flow_name, flow_cfg in flows.items():
         if not flow_cfg or "steps" not in flow_cfg:
@@ -248,27 +275,15 @@ def _scan_when_clauses(data: dict) -> dict[str, list[str]]:
         for step_num, step_cfg in flow_cfg.get("steps", {}).items():
             if not isinstance(step_cfg, dict):
                 continue
-            when = step_cfg.get("when", "")
-            if not when:
-                continue
-
             ref = step_cfg.get("task") or step_cfg.get("flow") or "???"
-            when_str = str(when)
+            when = step_cfg.get("when", "")
+            if when:
+                record(when, f"`{flow_name}` step {step_num} → `{ref}`")
 
-            referenced_flags = set(
-                re.findall(
-                    r"project_config\.project__custom__([A-Za-z_][A-Za-z0-9_]*)",
-                    when_str,
-                )
-            )
-            for flag in custom_keys:
-                if flag in referenced_flags:
-                    usage[flag].append(f"`{flow_name}` step {step_num} → `{ref}`")
-
-            if "org_config.scratch" in when_str:
-                usage["(org_config.scratch)"].append(
-                    f"`{flow_name}` step {step_num} → `{ref}`"
-                )
+            sub_steps = ((tasks.get(step_cfg.get("task")) or {}).get("options") or {}).get("steps")
+            for entry in sub_steps if isinstance(sub_steps, list) else []:
+                if isinstance(entry, dict) and entry.get("task") and entry.get("when"):
+                    record(entry["when"], f"`{flow_name}` step {step_num} → `{ref}` → `{entry['task']}`")
 
     return dict(usage)
 

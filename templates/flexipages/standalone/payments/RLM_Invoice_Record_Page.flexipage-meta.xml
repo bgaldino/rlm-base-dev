@@ -10,9 +10,6 @@
                             <value>InvoiceDraftToPosted</value>
                         </valueListItems>
                         <valueListItems>
-                            <value>Invoice.Apply_Payment</value>
-                        </valueListItems>
-                        <valueListItems>
                             <value>Global.NewEvent</value>
                         </valueListItems>
                         <valueListItems>

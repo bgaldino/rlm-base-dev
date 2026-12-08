@@ -13,15 +13,11 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tasks"))
 import rlm_validate_keys as vk  # noqa: E402
 
-_failures = []
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(label, got, want):
-    if got == want:
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}: got {got!r}, want {want!r}")
-        _failures.append(label)
+harness = Harness("validate keys targets")
+check = harness.equal
 
 
 def _obj(name, external_id):
@@ -180,8 +176,4 @@ _comp_issues = _comp_task._validate_object("RateCard", ["Name", "Type"], populat
 check(f"composite key with a trailing-component null still reports an issue in populate mode ({_comp_issues})",
       _comp_issues >= 1, True)
 
-print("=" * 60)
-if _failures:
-    print(f"FAILED ({len(_failures)}): {_failures}")
-    sys.exit(1)
-print("All checks passed")
+sys.exit(harness.finish())

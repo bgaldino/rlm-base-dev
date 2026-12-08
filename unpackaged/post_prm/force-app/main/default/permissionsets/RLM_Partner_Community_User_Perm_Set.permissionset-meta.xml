@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <classAccesses>
-        <apexClass>RLM_AssetInfoUtility</apexClass>
-        <enabled>true</enabled>
-    </classAccesses>
-    <classAccesses>
         <apexClass>RLM_OrderItemContractingUtility</apexClass>
         <enabled>true</enabled>
     </classAccesses>
@@ -1899,7 +1895,7 @@
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
-        <editable>true</editable>
+        <editable>false</editable>
         <field>Quote.RLM_Approval_Status__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -3061,7 +3057,7 @@
         <name>AmendAssets</name>
     </userPermissions>
     <userPermissions>
-        <enabled>true</enabled>
+        <enabled>false</enabled>
         <name>ApiEnabled</name>
     </userPermissions>
     <userPermissions>

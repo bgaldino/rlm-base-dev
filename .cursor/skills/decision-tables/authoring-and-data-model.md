@@ -60,20 +60,60 @@ SObject — they are loaded from an uploaded CSV and read back through Connect
 sub-resources. `sourceObject` is the literal string `"CSV"` (there is no backing
 object), but it is still **required** on create like every other source type.
 
+> **Rows must be loaded into a version, or the lookup never sees them.** This is the one full account; other files
+> point here.
+>
+> - **The cause.** A CSV table's rows belong to a file-import version, and the lookup reads the Active version. The
+>   Connect `/file` POST takes the version as a `versionNumber` query parameter. Without it the POST is still
+>   accepted, the upload reaches Completed and the unscoped `/data` GET lists the rows, but `/data?versionNumber=N`
+>   returns none, the version's `UploadStatus` stays empty, and after activation and refresh the lookup answers No
+>   Match. Setup's version page (Upload CSV → Done → Add Data) sends the version number: its Add Data posts the file
+>   with `versionNumber` and `deleteAllRows`/`replaceAllRows` false (read from the page's network calls).
+> - **The measurement.** Four tables, all created with `create_decision_table.py` (Filter Result By First Match)
+>   and activated with `activate_decision_table.py`, one row each. Rows posted with `?versionNumber=1` (by the API, or by Setup's Upload
+>   CSV and Add Data) answered Single Match; the row posted without it answered No Match. The uploader, which now
+>   sends the version, loaded a row that answered Single Match after `activate_decision_table.py`. A row posted with
+>   `?versionNumber=1` onto an already Active version answered No Match until `refresh_decision_table.py
+>   --version-number 1`, then Single Match. [Measured: 264 scratch org, 2026-11-30]
+> - **What this rules out.** The table definition and the toolkit's create and activate. The earlier differences
+>   between Setup-built and toolkit-built tables (`filterResultBy`, `fieldPath`, the table's `LastSyncDate`) do not
+>   matter for the lookup (First Match tables matched here, and an Output Order table built in Setup matched on
+>   2026-11-29); only the version's `UploadStatus` differed because of the cause above.
+> - **History.** Before the uploader sent the version, its rows answered No Match on 264 (lookup API, and a Price
+>   Adjustment Matrix step that returned no adjustments with no error), while a table built and filled in Setup
+>   matched and its Price Adjustment Matrix priced a bundle child on a saved quote [Measured: 2026-11-29, 264, fresh
+>   scratch, one org]. A Price Adjustment Matrix over rows loaded by the fixed uploader was not re-run; the lookup
+>   API was. [Open: price a quote line over a table filled by the fixed uploader]
+>
+> The Setup wizard: Basic Details (Application Usage Pricing; Decision Table Type Advanced, stored as `type`
+> `MediumVolume`, while Standard is `LowVolume`; "Create Decision Table"). Then Condition & Results (source CSV;
+> each condition column with a name, a data type and an operator, each result column with a name and a data type),
+> Behaviours (Filter Result By defaults to Output Order) and Preview & Save (Finish). Finish saves the table with
+> one Draft version. Upload CSV on the version page takes a file whose first row is the column names. Activate
+> starts the refresh [Measured: 2026-11-29, 264, fresh scratch, one org].
+
 **Write — the two-phase upload** (`upload_decision_table_data.py`):
 
 1. Insert a `ContentVersion` holding the CSV as base64 — its first row must be
    the column headers, matching the table's INPUT/OUTPUT `fieldName`s. Body
    `{"Title", "PathOnClient", "VersionData"}` → returns a `068…` id.
-2. POST that id to the table's Connect `/file` sub-resource:
-   `POST connect/business-rules/decision-table/{0lD…}/file`
-   with a bare `{"fileId":"068…"}`. Response:
-   *"We are uploading and processing the CSV file."*
+2. POST that id to the table's Connect `/file` sub-resource, scoped to a version:
+   `POST connect/business-rules/decision-table/{0lD…}/file?versionNumber=N`
+   with `{"fileId":"068…"}`. Response:
+   *"We are uploading and processing the CSV file."* A `versionNumber` key in the
+   body is rejected (`JSON_PARSER_ERROR`); it is a query parameter. Omitting it
+   loads rows that no lookup reads (see the callout above).
 
-The upload **appends** to the current version and completes asynchronously. The
-loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
-`CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Use
-`dump_decision_table_data.py` when row-level inspection is needed.
+The loader uses the table's only version, or the one `--version-number` names when
+there are several. The upload **appends** to that version and completes
+asynchronously. The loader waits for `uploadStatus` (`UploadInProgress` → `Completed` /
+`CompletedWithErrors` / `Failed`) and succeeds only on `Completed`. Then refresh an
+Active version (`refresh_decision_table.py --version-number N`), or activate a Draft one
+(`activate_decision_table.py` when it is the table's only version; that command only
+activates a sole version, and does nothing on a table that is already Active, so with
+several versions activate in Setup on the version page), before the lookup
+returns the rows. The loader prints the step that fits. Use `dump_decision_table_data.py` when row-level
+inspection is needed.
 
 > ⚠ **Do not use `deleteAllRows:true`.** It can finish with `uploadStatus=Failed`
 > while leaving existing rows intact. Observed on Release 262 / API v67.0 and
@@ -103,14 +143,16 @@ coercion drops that **row** silently (see below). Confirmed encodings:
 An upload with a mix of valid + invalid rows loads **only the valid rows** and
 finishes `uploadStatus = CompletedWithErrors`. The dropped rows surface **no
 per-row error** — neither the `/data` GET nor the `Metadata` reports which rows
-failed, only the aggregate status. Dump the rows back after the load and compare
-the count against the CSV to detect silent drops.
+failed, only the aggregate status. Dump the version's rows back after the load
+(`--version-number N`) and compare the count against the CSV to detect silent drops;
+the unscoped read also counts rows that belong to no version.
 
 **Read — the data GET** (`dump_decision_table_data.py`):
-`GET connect/business-rules/decision-table/{id}/data[?filter=Field:Value][&limit=N]`
+`GET connect/business-rules/decision-table/{id}/data[?versionNumber=N][&filter=Field:Value][&limit=N]`
 → `{"rows":[{"id":"1FI…","rowData":{…}}], "totalRows":N}`. Row ids are
 `1FI`-prefixed; `rowData` values are typed. The dump CLI exposes `--filter` for
-CSV-backed tables.
+CSV-backed tables, and `--version-number N` (`?versionNumber=N`) to read one version:
+without it the GET also lists rows that belong to no version, which the lookup never sees.
 
 - **`filter=Field:Value`** is an **exact, case-sensitive equality** on the stored
   value: `Region:North` ≠ `Region:north`, and there is **no substring /
@@ -127,9 +169,10 @@ CSV-backed tables.
 > grand total, and `offset` is unreliable — do **not** build an offset pager.
 > Use `filter` to narrow and `limit` to cap; read once.
 
-**Versions.** Creating a CSV table creates its initial file-import version;
-re-uploading appends to that version rather than creating another one. The
-toolkit therefore does not expose an upload-version selector.
+**Versions.** Creating a CSV table mints file-import version 1. The uploader
+posts with `?versionNumber=N`: the table's only version by default, or the one
+`--version-number` names when there are several. Re-uploading appends to that
+version rather than creating another one.
 
 **Row-level edit is not supported.** Load rows through `/file`; the toolkit does
 not use `/data` POST.
@@ -293,7 +336,7 @@ values warn for forward compatibility; invalid structural values such as column
 API v67 adds `decisionTableFileImportVersions[]` and `isVersioned`. When a spec
 omits `isVersioned`, the toolkit defaults it to `False` — except for `CsvUpload`
 tables, which are versioned by nature and default to `True` unless the spec
-explicitly sets `isVersioned: false`.
+explicitly sets `isVersioned: false`. On 264 a toolkit CSV create with `isVersioned` false was stored as versioned anyway, so the override is not honored (see `examples-and-platform-facts.md`, CSV-upload row) [Measured: 2026-11-29, 264, fresh scratch, one org].
 
 These Metadata/Tooling enum sets are the source of truth for canonical specs and
 `validate_spec()`, which the offline tests exercise with no org.

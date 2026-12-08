@@ -7,6 +7,7 @@ Robot Framework tests that configure Salesforce Setup page options that cannot b
 | Suite | CCI Task | Description |
 |-------|----------|-------------|
 | `enable_document_builder.robot` | `enable_document_builder_toggle` | Enable Document Builder on Revenue Settings, then Design Document Templates in Salesforce and Document Templates Export on General Settings (Design must run before Export — it is a prerequisite) |
+| `enable_clm_context_service.robot` | `enable_clm_context_service` | Turn on Context Service for Salesforce Contracts on Contract Lifecycle Management > General Settings (`input[name="CLMContextServiceOrgPref"]`), then reload the page and wait for it to read on |
 | `enable_constraints_settings.robot` | `enable_constraints_settings` | Set Default Transaction Type, Asset Context picklist, and enable Constraints Engine toggle |
 | `configure_revenue_settings.robot` | `configure_revenue_settings` | Set Pricing Procedure, Usage Rating Procedure, enable Instant Pricing toggle, and configure Revenue Settings flow API names |
 | `configure_core_pricing_setup.robot` | `configure_core_pricing_setup` | Set default Pricing Procedure on Salesforce Pricing Setup page (CorePricingSetup) |
@@ -33,6 +34,7 @@ Run from the repo root. CCI uses its own org aliases; direct Robot commands use 
 ```bash
 # Each wrapper takes the CCI org alias in --org (the default org when omitted)
 cci task run enable_document_builder_toggle --org my-scratch
+cci task run enable_clm_context_service --org my-scratch
 cci task run enable_constraints_settings --org my-scratch
 cci task run configure_revenue_settings --org my-scratch
 cci task run configure_core_pricing_setup --org my-scratch
@@ -64,7 +66,11 @@ robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_core_pricing_
 robot -v ORG_ALIAS:my-scratch robot/rlm-base/tests/setup/configure_product_discovery_settings.robot
 ```
 
-If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page.
+If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, log in within the configured wait (default 90s); the test will then reload the target Setup page. With `ORG_ALIAS`, a login page gets one fresh session instead. Either way, a page that is still a login page fails the suite.
+
+## Session URLs are never logged
+
+With `ORG_ALIAS`, the suites log in through `sf org open --url-only`, whose frontdoor URL carries a live session. `resources/SessionUrlGuard.py` keeps that URL out of Robot entirely (no variable, argument, return value or failure text), so `output.xml`/`log.html` hold only the org alias and the setup path. After a live run, confirm with `python scripts/ai/check_robot_session_urls.py <results dir>` (default: `robot/rlm-base/results` and the build-harness `robot_results/` folders). `REVENUE_SETTINGS_URL` and other explicit URL variables are logged as given, so they must be plain page URLs.
 
 ## Variables
 
@@ -72,8 +78,8 @@ If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, l
 
 | Variable | Description |
 |----------|-------------|
-| `ORG_ALIAS` | **Recommended.** Org username or alias for authenticated browser session via `sf org open --url-only`. |
-| `REVENUE_SETTINGS_URL` | Full URL to Revenue Settings when not using ORG_ALIAS. |
+| `ORG_ALIAS` | **Recommended.** Org username or alias for authenticated browser session via `sf org open --url-only` (the URL is never logged). |
+| `REVENUE_SETTINGS_URL` | Full plain URL to Revenue Settings when not using ORG_ALIAS (empty by default; no committed org host). |
 | `MANUAL_LOGIN_WAIT` | Wait time for manual login if no org alias (default: `90s`). |
 
 ### enable_document_builder.robot
@@ -96,7 +102,7 @@ If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, l
 
 | Variable | Description |
 |----------|-------------|
-| `PRICING_PROCEDURE` | Default pricing procedure name (default: "RLM Revenue Management Default Pricing Procedure"). |
+| `PRICING_PROCEDURE` | Default pricing procedure name (default: "RLM Revenue Management Default Pricing Procedure"). Must be a SalesTransactionContext-based procedure: the platform refuses any other, so the `configure_revenue_settings` task checks its context definition first and fails before the pill is cleared. |
 | `USAGE_RATING_PROCEDURE` | Default usage rating procedure name (default: "RLM Default Rating Discovery Procedure"). |
 | `CREATE_ORDERS_FLOW` | API name of the Create Orders from Quotes flow (default: "RLM_CreateOrdersFromQuote"). |
 | `CREATE_CONTRACTS_FLOW` | API name of the Create Contracts from Quotes flow. Empty by default; `prepare_revenue_settings` sets it to `RLM_CreateContractFromQuote` for QuantumBit/TSO orgs. |
@@ -113,17 +119,23 @@ If you don't set `ORG_ALIAS` and the browser opens on a Salesforce login page, l
 | Variable | Description |
 |----------|-------------|
 | `DEFAULT_CATALOG` | Catalog name to set as the Default Catalog on Product Discovery Settings (default: "QuantumBit Software"). |
+| `INDEX_AND_SEARCH` | `true` turns on Index and Search (Product Discovery Settings), and Partial Search with it. The task option is `index_and_search`; `prepare_rlm_org` passes the `index_and_search` flag (off by default). |
+| `PARTIAL_SEARCH`, `PRICE_BOOK_FILTERING`, `PCM_CACHE`, `LIST_PRICE_FROM_CACHE` | `true` turns on Partial Search (PCM Index and Search Configuration > Index Settings), Price Book Filtering, the Product Catalog Management Cache or List Price from Cache (Product Discovery Settings). The task options are `partial_search`, `price_book_filtering`, `pcm_cache` and `list_price_from_cache`. |
+
+The four optional toggles are available but off by default: no Settings metadata type exposes them, and builds leave them off. Partial Search applies only after a full index rebuild and only to Product Code and Product SKU when they are searchable, which the default index configuration doesn't set. Price Book Filtering hides catalog products with no entry in the transaction's price book. The cache needs Data Translation off. List Price from Cache needs the cache on and reads list prices from the cache instead of the pricing procedure. The suite never turns a toggle off.
+
+Index and Search is off by default too. With the `index_and_search` flag on, `prepare_pricing_discovery` also makes Product Code and SKU searchable (`datasets/search_index/productsearch.json`) before the step 34 index rebuild. Product Discovery then reads the index, so products loaded or edited after step 34 don't appear until the index is rebuilt. See `datasets/search_index/README.md`.
 
 ## Implementation Notes
 
 ### Shadow DOM Toggles
 
-Many LWC toggles on Setup pages (Constraints Engine, Instant Pricing, Document Templates Export, Design Document Templates, etc.) are inside Lightning Web Component Shadow DOM boundaries, making them inaccessible to standard Selenium XPath locators. The `SetupToggles.robot` resource library handles this in two ways:
+Many LWC toggles on Setup pages (Constraints Engine, Instant Pricing, Document Templates Export, Design Document Templates, etc.) are inside Lightning Web Component Shadow DOM boundaries, making them inaccessible to standard Selenium XPath locators. Constraints Engine and Instant Pricing use a suite-local `findInShadows` search on the input `name` (`enable_constraints_settings.robot`, `configure_revenue_settings.robot`); Document Templates Export uses `findEl` on `data-name="MetadataPreference"` (`enable_document_builder.robot`). `Enable Toggle By Label` in `SetupToggles.robot` is used for Document Builder (dedicated keyword, below) and Design Document Templates in Salesforce; labels other than Document Builder work like this:
 
-1. **`_EnsureShadowDOMToggle`** — Uses pure JavaScript to find the label heading via a text-node tree walker, walks up to the nearest ancestor containing a `lightning-input` toggle, pierces its shadow root, reads the `checked` state, and clicks only if needed. This avoids the cross-section interference caused by XPath `following::*[@role='switch']` which cannot see into shadow roots and may match the wrong toggle.
-2. **`_VerifyToggleViaShadowDOM`** — Uses the same JS approach to verify the toggle's actual `checked` state after clicking, replacing the previous section-text ("Enabled"/"Disabled") heuristic which was unreliable when the section XPath itself couldn't scope correctly.
+1. **`_LabelToggleJS`** — Pure JavaScript finds the label heading with a text-node tree walker, walks up to the nearest ancestor containing a toggle (at each level a `lightning-input` toggle first; plain checkboxes or switches only at levels with no `lightning-input`), pierces its shadow root and reads `checked`. In `on`/`off` mode it clicks once, only if needed. If a `lightning-input` at that level has not rendered before a toggle is found it reports `toggle_not_ready` rather than widening the search to a neighbouring card.
+2. **`_EnsureToggleByLabel` / `_VerifyToggleViaShadowDOM`** — Both use `_LabelToggleJS`, so the element that is clicked is the element that is verified. An unresolved label or toggle fails the attempt and retries; there is no XPath fallback. The earlier `contains()` XPath fallbacks resolved "Design Document Templates in Salesforce" to the Word add-in card's checkbox on 264 General Settings, read it as on and skipped the click.
 
-For Document Builder specifically, a dedicated `_EnsureDocumentBuilderToggle` keyword uses `findInShadows` to locate the `input[name=documentBuilderEnabled]` element.
+For Document Builder specifically (verification only warns when it is expected ON), a dedicated `_EnsureDocumentBuilderToggle` keyword uses `findEl` to locate the `input[name=documentBuilderEnabled]` element, waits for it, lets the saved value load, then reads it and clicks only if needed.
 
 ### Combobox-Recipe Fields (Pricing, Usage Rating, Asset Context)
 
@@ -131,7 +143,11 @@ The Pricing Procedure, Usage Rating Procedure, and Asset Context fields all use 
 
 **Field behavior:**
 - **When not set:** The step content area is initially empty (lazy-rendered). Clicking the step title expands it and renders a combobox dropdown with available options.
-- **When set:** The dropdown is replaced by a pill (`span.slds-pill`) showing the selected value, with an X button (visible on hover) to clear it.
+- **When set:** The dropdown is replaced by a pill (`span.slds-pill`) showing the selected value, with an X button to clear it. Removing the pill **saves the empty value at once**; the dropdown that replaces it lists every procedure in the org.
+
+**Changing a set value (`configure_revenue_settings`):** the suite sets the window to 1920x1080 before opening the page, because `Maximize Browser Window` in headless Chrome shrinks it to the 800x600 default screen, where the pill's X button straddles the viewport's right edge and a Selenium click on it fails with `ElementClickInterceptedException`. The X is clicked with JavaScript, the suite waits for the pill to go, and after selecting from the combobox it reads the pill back. Pill and option names are compared **exactly**: a substring match would take `<name> Clone` for `<name>` and skip the change. After the pill is removed, which triggers a spinner, every click and selection waits for Lightning spinners to clear, and the combobox, option and fallback step-title clicks make up to 5 attempts; a spinner over the combobox once left the org with no default procedure. If the suite cannot set a value, it fails, because the org is left with no procedure for that step.
+
+**No silent skips (`configure_revenue_settings`, `enable_constraints_settings`):** a section, input, option or Save button the suite cannot find is an error, not a warning. In `configure_revenue_settings`, a section that hasn't rendered within 30s gets one reopen of the page first, since the Setup content frame can stay blank after a reload. A run that reached a Salesforce login page instead of Revenue Settings once skipped every step and passed. That org had no default pricing procedure, so quotes could not be priced and Browse Catalogs saved no line.
 
 **`<li>`-scoped XPath approach:** All element searches (pills, select dropdowns, comboboxes, clear buttons) are scoped to the parent `<li>` element using XPath like `//li[.//span[contains(text(), 'Set Up Salesforce Pricing')]]//select`. This prevents cross-section interference — the `following::` XPath axis previously caused the Pricing/Usage Rating automation to accidentally find and clear the Asset Context field further down the page.
 
@@ -145,7 +161,7 @@ The Default Transaction Type field is a `<lightning-combobox>` component (distin
 
 All tests detect current state before making changes:
 - **Toggles:** Read `checked` property via JavaScript; skip click if already enabled
-- **Combobox-recipe fields (Pricing, Usage Rating, Asset Context):** Check if correct value is shown in pill within the scoped `<li>`; skip if matched. If wrong value, clear pill, wait for dropdown, select correct value.
+- **Combobox-recipe fields (Pricing, Usage Rating, Asset Context):** Check if correct value is shown in pill within the scoped `<li>`; skip if matched. If wrong value, clear pill, wait for dropdown, select correct value. Pricing and Usage Rating compare the pill exactly; Asset Context (`enable_constraints_settings`) still matches by substring.
 - **Lightning combobox (Transaction Type):** Check `Get Selected List Label`; skip if already correct
 - **Text inputs (Create Orders, Create Contracts, Manage Assets flows):** Compare current value; skip if already correct
 
@@ -154,10 +170,11 @@ All tests detect current state before making changes:
 | Task | Flow | Step |
 |------|------|------|
 | `enable_document_builder_toggle` | `prepare_docgen` | Step 2 |
+| `enable_clm_context_service` | `extend_context_definitions` (`prepare_core` step 13) | Step 1 (when `clm` is true), before the context creates |
 | `enable_constraints_settings` | `prepare_constraints` | Step 5 (when `constraints_data` is true) |
 | `configure_revenue_settings` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`) |
 | `configure_core_pricing_setup` | `prepare_rlm_org` | Step 26 (via `prepare_revenue_settings`, step 3) |
-| `configure_product_discovery_settings` | `prepare_rlm_org` | Via `prepare_pricing_discovery`, step 2 (gated by `project__custom__qb`) |
+| `configure_product_discovery_settings` | `prepare_rlm_org` | Via `prepare_pricing_discovery`, step 2 (gated by `project__custom__qb`; `index_and_search` from `project__custom__index_and_search`) |
 
 ## Generated Output
 

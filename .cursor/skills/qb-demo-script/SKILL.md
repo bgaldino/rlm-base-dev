@@ -5,6 +5,10 @@ description: >-
   and partners. Use when preparing demo-script Markdown for a Slack canvas, grounding
   click paths and talk tracks in scenario references, or updating release-specific setup
   steps.
+metadata:
+  area: enablement
+  title: "QB Demo Script Generator"
+  router: "Generate the QuantumBit demo-script canvas (per-release)"
 ---
 
 # QuantumBit Demo Script Generator

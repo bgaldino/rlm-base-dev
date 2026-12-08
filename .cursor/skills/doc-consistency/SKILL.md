@@ -4,6 +4,10 @@ description: >-
   Check that repository documentation matches code and configuration changes before a PR
   is ready. Use when task names, flow steps, feature flags, SFDMU plans, generated
   references, or skill indexes change and related docs need updating.
+metadata:
+  area: maintenance
+  title: "Doc Consistency"
+  router: "Review docs before merge"
 ---
 
 # Documentation Consistency — Pre-Merge Doc Review
@@ -21,7 +25,7 @@ review-loop fixes ("fix stale description", "update README task name",
 4. **If you changed feature flags** (added, removed, renamed, changed default) — verify the generated `feature-flags.md` was regenerated (rule 1), and update affected setup or operations guidance in `docs/guides/`.
 5. **If you changed a Python task class** (`tasks/*.py`) — check the task's `description` in `cumulusci.yml`, the generated CCI task reference, and any `docs/` guide that names it.
 6. **If you changed Robot test suites or resources** — check `robot-testing/SKILL.md` tables (Setup tasks / E2E tasks) and `docs/guides/org-operations.md` troubleshooting.
-7. **If you created a new skill or sub-file** — follow `.cursor/skills/skill-authoring/SKILL.md`: add top-level skills to `AGENTS.md`, `.cursor/skills/README.md`, and `.claude/skill-manifest.yml` when cross-repo discoverability applies; register sub-files in the parent `SKILL.md`, which is their only registry — `AGENTS.md` carries no second-level index.
+7. **If you created a new skill or sub-file** — follow `.cursor/skills/skill-authoring/SKILL.md`: add top-level skills to `AGENTS.md` and `.cursor/skills/README.md`, and run `python scripts/ai/generate_skill_manifest.py`, which adds the skill and any new sub-file to `.claude/skill-manifest.yml`; register sub-files in the parent `SKILL.md`, their only hand-kept registry (the manifest's `sub_skills` lists are generated) — `AGENTS.md` carries no second-level index.
 8. **Quick verification** — run `python scripts/ai/generate_cci_reference.py` and then `git diff` to confirm only intended changes appear. Run `python scripts/validate_sfdmu_v5_datasets.py` — expect **0 Critical, 0 High** on a clean tree (the `mfg/en-US/mfg-multicurrency` plan that used to fail this check was removed, pack 110) and treat any Critical or High as new.
 
 ## DO NOT
@@ -45,11 +49,12 @@ The core lookup: **when X changes, verify Y**.
 | Feature flag add/rename/default change | Generated `feature-flags.md`, `AGENTS.md` edition flags, affected `docs/guides/` guidance |
 | `robot/**` (new suite, renamed keyword) | `robot-testing/SKILL.md` task tables, `patterns.md`, `docs/guides/org-operations.md` troubleshooting |
 | `templates/` or UX assembly logic | `ux-assembly-retrieve.md`, `docs/features/dynamic-ux-assembly.md` |
-| New `.cursor/skills/` file | Parent `SKILL.md` sub-file list (the only registry), and `.cursor/skills/README.md` Skill Router for a new *top-level* skill |
+| New `.cursor/skills/` file | Parent `SKILL.md` sub-file list (the only registry); for a new *top-level* skill, its `metadata` frontmatter, then `python scripts/ai/generate_skill_manifest.py` (writes the manifest and both skill indexes) |
 | `orgs/*.json` (scratch org definitions) | `docs/guides/org-operations.md` Quick Start if it names specific configs |
 | `scripts/apex/*.apex` | `troubleshooting/SKILL.md` if it references the script |
 | `.forceignore` | No doc update, but verify retrieve/deploy intent is consistent |
 | `scripts/ai/*.py` | The skill that owns the script (see `AGENTS.md` **Script Reference** for the owner). Only a brand-new script *directory* earns an `AGENTS.md` row |
+| **New** `scripts/<dir>/` with a `README.md` | An `AGENTS.md` **Script Reference** row naming its owning skill, or an entry with its reason in `SCRIPT_REFERENCE_EXEMPT` (`scripts/ai/analyze_agent_tooling.py`). `analyze_agent_tooling.py check` fails on a missing row |
 | **New** `scripts/*.py` (top level) | `AGENTS.md` Repository Layout — top-level utilities are easy to add and never document |
 | **New** `scripts/apex/*.apex` | `troubleshooting/SKILL.md` (if it diagnoses a failure) and `.cursor/rules/apex-scripts.mdc` (if it establishes a pattern) |
 | **New** `docs/guides/*.md` | Guide tables in `docs/index.md` (linked from `README.md`) — an unindexed guide is invisible |
@@ -66,6 +71,12 @@ covers **two different reasons**, and conflating them is a live trap in both dir
 `EXCLUDED_PREFIXES` in `scripts/ai/bump_api_version.py` refuses both by path prefix;
 only the first group is genuinely frozen.
 
+A single provenance line in code (a capture recorded at a past release) is protected by its own
+words, never by line number: keep a phrase such as "verified on" or "observed at" on the same line as
+the version and `PROVENANCE_LINE_RE` spares it wherever it moves. `tests/test_bump_api_version.py`
+(a `pr_gate.py` check) fails if that protection regresses; the always-run `api_version_pins`
+check (`bump_api_version.py --check`) fails on an off-target pin or a rule that has gone blind.
+
 **Frozen — never bump, in the sweep or by hand.** Their whole value is recording a
 *past* release; relabelling a 262 snapshot as v68.0 destroys the baseline the next
 release is diffed against.
@@ -74,7 +85,7 @@ release is diffed against.
 |---|---|
 | `docs/salesforce/**` | per-release Help/dev-guide snapshot corpora |
 | `docs/enablement/260/`, `docs/enablement/262/` | released per-release enablement extracts |
-| `postman/` | version-branded end to end; regenerate, do not `sed` |
+| `postman/` | version-branded end to end; re-export from Postman, do not `sed` |
 
 **`.agents/context/**` — excluded, and nothing in it needs retargeting.** The agent
 context files don't restate the active or prior-GA release or API version:
@@ -145,9 +156,9 @@ the same idea in `PROVENANCE_LINE_RE`, and applies it to every file it rewrites
 pass is manual. That guard now matches the **same grammar** as the sweep above, and
 `validate_rules()` fails the build if a form drops out of it; the two were written
 independently and had already drifted, so treat them as one thing kept in two places
-and update both together. The vulnerable style is a **document-scoped** header —
-"Verified on Release 262, API v67.0. All patterns below are live-tested" — whose
-version governs paths hundreds of lines away that state no version of their own.
+and update both together. The vulnerable style is a **document-scoped** header whose
+version governs paths hundreds of lines away that state no version of their own, such as
+"Verified on Release 262, API v67.0. All patterns below are live-tested". <!-- staleness: allow -->
 That is the shape that broke, in both places it occurred.
 
 So when triaging a sweep hit, the question is not "does this file mix versions" but
@@ -304,6 +315,8 @@ git add .cursor/skills/cci-orchestration/tasks-reference.md \
 - **SFDMU Data Plans** — `.cursor/skills/sfdmu-data-plans/SKILL.md`
 - **Repository Integration** — `.cursor/skills/repo-integration/SKILL.md`
 - **Robot Testing** — `.cursor/skills/robot-testing/SKILL.md`
+- **Apex Authoring** — `.cursor/skills/apex-authoring/SKILL.md`
+- **LWC Authoring** — `.cursor/skills/lwc-authoring/SKILL.md`
 - **Release Enablement** — `.cursor/skills/release-enablement/SKILL.md`
 - **Revenue Cloud Docs** — `.cursor/skills/revenue-cloud-docs/SKILL.md`
 - **Revenue Cloud Data Model** — `.cursor/skills/revenue-cloud-data-model/SKILL.md`

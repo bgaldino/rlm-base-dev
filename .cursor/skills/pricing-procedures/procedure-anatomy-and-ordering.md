@@ -21,6 +21,9 @@ own local placement notes and links back here.
 - **Each element is one step.** Elements read and write **context tags** (for example
   `ListPrice`, `NetUnitPrice`, `ItemNetTotalPrice`). Variables are mapped to tags, and
   the tags carry values from one element to the next [Help].
+  Changes a procedure makes to the `ProductSellingModel` and `PricebookEntry` tags apply only
+  to that pricing run; they are not saved to the quote line, which keeps its original price
+  book entry [Help: ind.pricing_configure_pricing_procedure].
 - **Scope comes from placement and tags.** An element at the top level runs for every line
   unless a List Group filter narrows it; whether a result is per line or per header depends on
   the context node of the tags it reads and writes, not on placement [Core]. An element inside a **List Group** runs only on the lines that the
@@ -31,7 +34,11 @@ own local placement notes and links back here.
 - **Branching uses mutually exclusive lanes.** Contract pricing, derived pricing,
   last-transaction pricing and the plain path are separate List Groups whose filters
   exclude each other (for example "without derived or last-transaction pricing"). A
-  line that matches two lanes is priced twice [Repo, inferred].
+  line that matches two lanes is priced twice [Repo, inferred]. Moving a line between lanes
+  means changing both lanes' filters together; the measured example routes positive amendment
+  adds from the last-transaction lane to the new-sale lane, in
+  [`elements/volume-and-tier-discount.md`](elements/volume-and-tier-discount.md) → Re-banding
+  positive amendment adds.
 - **Versions and rank.** At run time the engine ignores disabled versions, keeps the
   enabled versions whose start/end dates cover the execution date, and uses the one with
   the **greatest rank** (strictly greater, so on a tie the version listed first stays; a
@@ -114,8 +121,8 @@ relative to DDS: every step ordered **after** the DDS step must be
 other) step after DDS is rejected. The check only runs when the procedure has a DDS
 [Core]; the shipped PRM and Recalc procedures have none and end with an Assignment
 after their aggregates [Repo]. Everything below assumes a procedure with DDS, like the
-default. The error message is **misleading**: it names DDS, not your formula step
-[Live, repo owner]:
+default. The error message is **misleading**: it names DDS, not your formula
+step [Live, repo owner]:
 
 ```
 INVALID_INPUT: You can add the Discount Distribution Service element only

@@ -4,10 +4,22 @@ Generate realistic, high-volume Revenue Cloud demo data by driving the **real
 transaction lifecycle** against a target org. Three scenario kinds:
 
 ```text
-kind: sales_txn_quote (default) — (Opportunity) → Quote → Order (createOrderFromQuote) → Activate → Draft Invoice → Posted Invoice
-kind: sales_txn_order           — (Opportunity) → Order (PST direct-place) → Activate → Draft Invoice → Posted Invoice
-kind: invoice_ingestion         — POST /commerce/invoicing/.../actions/ingest → Draft (or Posted) Invoice (CreationMode=External)
+kind: sales_txn_quote (default) — (Opportunity) → Quote → Order (createOrderFromQuote) → Activate → Draft Invoice → Posted Invoice → (Credit) → (Payment)
+kind: sales_txn_order           — Order (PST direct-place) → Activate → Draft Invoice → Posted Invoice → (Credit) → (Payment)
+kind: invoice_ingestion         — POST /commerce/invoicing/.../actions/ingest → Draft (or Posted) Invoice (CreationMode=External) → (Credit) → (Payment)
 ```
+
+Every kind can continue past the Posted invoice into two **settlement**
+stages: `credit_applied` (a credit memo applied to the invoice) and
+`payment_applied` (a processed payment created after the invoice posts and
+applied to it), driven by a scenario `settlement:` block. The org's Credit,
+Payment and Refund Application Level is read once by the payment stage and
+decides whether the payment is applied to invoice lines (Line Level) or the
+invoice (Header Level); the credit stage needs no level.
+Both levels are live-verified on 264. Contract:
+[`docs/contracts-billing-settlement.md`](docs/contracts-billing-settlement.md);
+examples: [`scenarios/sales_txn_quote/17-settlement.yaml`](scenarios/sales_txn_quote/17-settlement.yaml),
+[`scenarios/invoice_ingestion/17-settlement.yaml`](scenarios/invoice_ingestion/17-settlement.yaml).
 
 The two PST kinds share the same post-Order tail (Activate → Invoice → Post);
 only the head differs. `sales_txn_order` places an Order via PST directly (no
@@ -85,7 +97,7 @@ python -m scripts.txn_data_harness.generate --org <your-sf-alias> --config scrip
 
 The `generate` module is the single-command entry point. The subcommand CLI in
 `cli.py` exposes the same run behavior plus `plan`, `inspect`, `step`, `report`,
-and `prune` commands for humans and AI agents that need smaller composable
+`verify`, `quote-to-cash`, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund`, `invoice-run`, `payment-schedule` and `prune` commands for humans and AI agents that need smaller composable
 actions:
 
 ```bash
@@ -93,8 +105,20 @@ python -m scripts.txn_data_harness.cli inspect --latest
 python -m scripts.txn_data_harness.cli step --org <your-sf-alias> \
   --manifest <run-id-or-path> --account "<account-name>" --to-stage invoice_draft
 python -m scripts.txn_data_harness.cli report <base-run-id>           # batch summary from disk
+python -m scripts.txn_data_harness.cli verify --org <your-sf-alias> --latest   # read-only billing checks, newest manifest only
+python -m scripts.txn_data_harness.cli quote-to-cash --org <your-sf-alias>  # one quote to an applied payment, then verify (writes records)
+python -m scripts.txn_data_harness.cli unapply --org <your-sf-alias> --manifest <run-id>  # reverse a run's payment and credit applications
+python -m scripts.txn_data_harness.cli apply-rules --org <your-sf-alias> --account "<account-name>"  # apply the account's open balances by the Billing Settings rules (writes records)
+python -m scripts.txn_data_harness.cli credit-memo --org <your-sf-alias> --invoice <invoice-id> --amount 25  # standalone credit memo: generate Draft, post, apply to the invoice, verify (writes records)
+python -m scripts.txn_data_harness.cli write-off --org <your-sf-alias> --invoice <invoice-id>  # write off a Posted invoice's open balance, then verify (writes records)
+python -m scripts.txn_data_harness.cli refund --org <your-sf-alias> --payment <payment-id>  # refund a payment's open balance without a gateway, then verify (writes records; --credit-memo for a memo)
+python -m scripts.txn_data_harness.cli invoice-run --org <your-sf-alias> --account "<account-name>"  # run an invoice scheduler now for one account, then verify (writes records; --post for Posted)
+python -m scripts.txn_data_harness.cli payment-schedule --org <your-sf-alias> --invoice <invoice-id>  # give a Posted invoice a payment schedule (or check its own), then verify (writes records)
 python -m scripts.txn_data_harness.cli prune --older-than 7d          # dry run; --yes to delete
 ```
+
+Stage-by-stage procedure and the `verify_quote_to_cash` CCI task:
+[`docs/guides/quote-to-cash-runbook.md`](../../docs/guides/quote-to-cash-runbook.md).
 
 ## ⚠ `--org` takes an *sf CLI* alias, not a CCI alias
 
@@ -114,7 +138,7 @@ python -m scripts.txn_data_harness.generate --org <cci-alias> ...      # fails i
 | `--org` | *(required)* | Target org: sf alias or username (NOT a CCI alias). |
 | `--config` | — | YAML/JSON config file (all fields optional). |
 | `--count` | 1 | Transactions to generate. Overrides `defaults.count` in a config, but **per-scenario `count:` wins** (precedence: builtins < config `defaults` < CLI < per-scenario). To shrink a multi-scenario config for a smoke run, edit the per-scenario `count:` rather than passing `--count`. |
-| `--target-stage` | `invoice_posted` | How far to run: `opportunity_created`\|`quote_placed`\|`order_draft`\|`order_activated`\|`usage_upload`\|`invoice_draft`\|`invoice_posted`. |
+| `--target-stage` | `invoice_posted` | How far to run: `opportunity_created`\|`quote_placed`\|`order_draft`\|`order_activated`\|`usage_upload`\|`invoice_draft`\|`invoice_posted`\|`credit_applied`\|`payment_applied`. The settlement stages need a scenario `settlement:` block, so set them in a config. |
 | `--account` | auto | Pin the account by **Name**. |
 | `--product` | auto (QB-preferred) | Pin the product by **SKU**. |
 | `--with-opportunity` | off | Prepend an Opportunity the quote links to. |
@@ -180,6 +204,7 @@ ingestion path (`kind: invoice_ingestion`) runs a single `ingest_invoice` step
 that creates an `Invoice` directly — Draft or Posted, depending on
 `target_stage` — and an optional `promote_to_posted` step for the
 Draft→Posted resume case; it has no Quote/Order/Activate/BillingSchedule.
+All three kinds share the two settlement stages after `invoice_posted`.
 
 `target_stage` is hierarchical — each stage runs everything before it.
 
@@ -192,6 +217,8 @@ Draft→Posted resume case; it has no Quote/Order/Activate/BillingSchedule.
 | `usage_upload` | TransactionJournal consumption rows for opted-in usage lines | **yes** |
 | `invoice_draft` | Draft Invoice (+ lines), tagged | **yes** |
 | `invoice_posted` | Posted Invoice (InvoiceNumber assigned) | **yes** |
+| `credit_applied` | Credit memo applied to the Posted invoice (`settlement.credit`; no-op without it) | **yes** (PST kinds) |
+| `payment_applied` | Processed payment created and applied (`settlement.payment`; required: refuses without it) | **yes** (PST kinds) |
 
 An account **without** a BillingAccount still goes `quote → order` (useful
 pipeline + order demo data), but **activation** generates BillingSchedules and
@@ -257,6 +284,28 @@ count.
   cannot influence attribute or selling-model choices from YAML; bundles that
   require user input on mandatory slots will fail to place. See **Bundles caveat**
   below for the known invoice-poller workaround.
+- **Settlement is opt-in** — a `settlement:` block with `credit:` (`amount` or
+  `percent`, optional `lines`, `tax_strategy`) and/or `payment:` (`amount:
+  exact` by default, a number, or `percent`; optional `lines`) runs
+  `credit_applied` / `payment_applied` after the Posted invoice. The manifest
+  records `application_level`, `credit_memo_ids`, `payment_ids`, the
+  application record ids, the amounts applied and a `settlement_baseline` of
+  anything the platform applied at post. Settlement batches with more than one
+  transaction on an account need `--concurrency 1` (`cli run` refuses
+  otherwise). `cli step --application-level line|header` sets the level
+  until the payment is planned; at most one credit and one payment are
+  created per run. A refused write can be rerun (it is normally refused
+  again; new options need a new run) and a retryable 4xx (429, 420, a lock)
+  retries; these need a new run: a write whose outcome stayed unknown and
+  whose record never appeared, a memo in `Error` / `Canceled` / `Voided`, two
+  records under one tag, a reversed application, a memo not applied in full
+  (its `TotalAmountWithTax`) to this invoice, a recorded credit memo that can
+  no longer be read (deleted, or no access), a payment applied beyond its
+  planned target, and a `NetCreditsApplied` mismatch. The settlement block is
+  fixed once a settlement step records it on the manifest; `cli step
+  --config` supplies it only to a manifest without one. Amounts round to the
+  invoice currency's `CurrencyType.DecimalPlaces`. See `scenarios/README.md` →
+  *Settlement*.
 - **Usage / consumption is opt-in** — add a per-product `usage:` block to write
   `TransactionJournal` rows after activation. `target_stage: usage_upload` stops
   after journals so you can run `cli rate --org <sf-alias>` once for the batch;
@@ -273,15 +322,21 @@ count.
 - **`requests` (default)** — native `requests.Session` with connection pooling and
   bounded retry/backoff. Sessions aren't thread-safe, so each worker gets its own
   (thread-local); all workers share the read-only token + instance URL.
-- **`cli` fallback** (`--transport cli`) — shells out to `sf api request rest`, so
-  our process never sees a token. Maximally stable if the CLI ever stops surfacing
-  tokens, at the cost of a process spawn per call. JWT/connected-app auth is
-  outside the current command surface.
+- **`cli` fallback** (`--transport cli`) — shells out to `sf api request rest
+  --include`, so our process sends no token (BillingSettings is read with `sf
+  project retrieve start`, bounded by `--wait 1` and a 90 s timeout). The status line it prints gives the real HTTP
+  status, so a 4xx refusal and a 5xx are told apart as on `requests`. Retries
+  are the CLI's own (its HTTP library's defaults: GET/PUT/DELETE/HEAD retried
+  up to twice on 5xx/429/network errors; POST and PATCH never), not the
+  harness's backoff. Maximally stable if the CLI ever stops surfacing tokens,
+  at the cost of a process spawn per call. JWT/connected-app auth is outside
+  the current command surface.
 
 ## Manifests & cleanup
 
 Every scenario writes `scripts/txn_data_harness/out/<run_id>.json` listing all ids it
-created (quote, order, billing schedules, assets, invoice). This directory is
+created (quote, order, billing schedules, assets, invoice, and for settlement
+runs the credit memo, payment and application records). This directory is
 **git-ignored** — it's runtime output, not source. The manifest is the source of
 truth for verification and cleanup.
 
@@ -317,6 +372,12 @@ Deletability to assume:
   isn't directly writable to Canceled). A `--target-stage invoice_draft` Draft invoice is.
 - **BillingSchedules** — **not** deletable (system-managed: "insufficient access
   rights on object id").
+- **Payments, credit memos and their application records** (settlement
+  stages) — no delete, void or cancel path is probed; `cli unapply` reverses a
+  run's applications, which leaves the payment and memo with open
+  balances.
+  An over-payment's unapplied rest stays on the payment and the account's next
+  invoice posted through the post action may absorb it.
 
 See [`docs/guides/txn-data-harness.md`](../../docs/guides/txn-data-harness.md)
 → *Cleanup* for copy-paste recipes. There is no dedup/idempotency — re-running adds
@@ -324,12 +385,17 @@ a fresh batch with a new run id (by design).
 
 ## Known limitations
 
-- **Bundles — default configuration only.** The harness submits one flat input
+- **Bundles from a scenario: default configuration only.** The harness submits one flat input
   line per `products:` entry; PST expands a bundle's default component graph
   server-side, so default-configured bundle SKUs (example: `QB-COMPLETE`) place,
   activate, and post cleanly in the bundled QB dataset. You cannot drive
   attribute values or selling-model choices for child slots — only
-  default-configured bundles succeed.
+  default-configured bundles succeed from a scenario. To choose non-default
+  children in place of the defaults, call
+  `lifecycle.place_sales_transaction(..., bundle_links=lifecycle.resolve_bundle_links(client, lines))`
+  from Python; it still sets no attribute values. Contract:
+  [`docs/contracts-sales-txn-quote.md`](docs/contracts-sales-txn-quote.md) →
+  *Bundles with a saved composition*.
 - **`--no-probe` / `--keep-probes` are no-ops.** The discovery PST probe (place a
   throwaway quote to prove a product before fanning out volume) was scoped but not
   implemented; the flags are reserved for it. Discovery currently surfaces
@@ -344,6 +410,42 @@ a fresh batch with a new run id (by design).
   org **admin** — that is the assumed invoker. The minimal PSL/PS for a
   non-admin/integration user is out of scope and intentionally not specified
   here.
+- **Standalone credit memo: measured on a one-line invoice at Line Level.**
+  `cli credit-memo` applies the memo to the invoice by its id; how the platform
+  spreads it over several lines, and Header Level, were not measured (verify
+  checks whatever it wrote). A memo left open by a failed step is not retried
+  or recorded in a manifest: the output names it. A memo still in Draft must be
+  posted first; a Posted memo can be placed with `cli apply-rules` or by hand.
+  Posting another invoice on the account while it is open may absorb it.
+- **Negative invoice lines: conversion is the platform's.** Posting converts
+  them when Billing Settings has the conversion on (as this repo's billing
+  build does); the harness does not wrap the convert action, and `cli verify`
+  checks only a negative line converted whole with no tax part.
+- **Write-off: measured at Line Level; needs a reason code value.** `cli
+  write-off` needs a value of the Credit Memo Reason Code picklist (default
+  "Bad Debt"). A build with `collections` on (the default) ships "Bad Debt" in
+  the `CreditMemoReasonCode` standard value set; an org built earlier, or
+  without collections, has the picklist empty: add the value in Setup or deploy
+  that value set. It writes off the whole open
+  balance (the platform offers no partial amount). A payment unapplied after a
+  write-off reopens the invoice, and a second write-off then succeeds;
+  `cli verify` skips an invoice with two write-off memos. Header Level was not
+  measured: there the write-off check skips, so `cli write-off` exits 1.
+- **Refunds: no gateway, measured at Line Level.** `cli refund` records an
+  External refund and applies it; it never calls a payment gateway, so no money
+  moves (gateway refunds, including the repo's Refund button, need a
+  `PaymentGateway`). A credit memo refund runs at Line Level only (Header Level
+  was not measured). A refund left open by a failed apply is named in the
+  output, not retried; with nothing applied it can be set to Canceled.
+  `cli verify` checks a refund row unapplied by its measured Unapplied pair,
+  but the harness does not unapply refunds.
+- **Invoice runs and payment schedules: no payment run.** `cli invoice-run`
+  creates a billing batch scheduler per call, which can't be deleted; it creates
+  none when the account has nothing to invoice. `cli payment-schedule` leaves the
+  item Draft and no payment batch is run: an item needs a saved payment method,
+  and so a payment gateway, before a run will process it (pack 255). It does not
+  cancel an invoice's automatic schedule to make another. Measured at Line Level
+  only.
 - **Composite batching intentionally skipped.** The lifecycle is async-poll-bound,
   not request-bound, so Composite would save negligible wall-clock;
   scenario-level concurrency is the real win. See `CONTRACTS.md` for the
@@ -353,7 +455,7 @@ a fresh batch with a new run id (by design).
 
 ```text
 scripts/txn_data_harness/
-  cli.py               # subcommands: plan/run/step/inspect/report/prune
+  cli.py               # subcommands: plan/run/inspect/rate/step/report/verify/quote-to-cash/unapply/apply-rules/credit-memo/write-off/refund/invoice-run/payment-schedule/prune
   generate.py          # CLI entry: argparse, spec resolution, concurrency loop
   auth.py              # SfRestClient: transport-agnostic REST (requests | cli)
   discovery.py         # org introspection: accounts, products, pricebook, legal entity

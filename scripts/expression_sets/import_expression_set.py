@@ -13,6 +13,13 @@ via ``_lifecycle.LifecycleEngine``:
   reactivated after — unless the PATCH fails, in which case the version is left
   DEACTIVATED (a failed PATCH is not atomic; re-enabling a half-mutated procedure
   is worse than leaving it offline).
+
+  On a set with **several versions** the replace proceeds only when the payload
+  carries exactly one version, it is the version the import targets, and no other
+  version shares its label; anything else is **refused before any write**
+  (``_guards.import_target_refusal``, the shape measured to succeed on 264,
+  2026-11-24; todo pack 172). To change one step's formula on such a set use
+  ``set_step_formula.py``.
 * **create** (the set is new) → Connect **POST**. The version-level ``id`` is
   STRIPPED (a source-org id makes the server reject/mis-bind the new version);
   the created version is then activated/deactivated per ``--no-activate``.
@@ -55,6 +62,7 @@ from scripts.expression_sets._client import (  # noqa: E402
 from scripts.expression_sets._lifecycle import LifecycleEngine, LifecycleError  # noqa: E402
 from scripts.expression_sets._payload import (  # noqa: E402
     normalize_html_entities,
+    payload_labels,
     rewrite_version_id,
     strip_readonly_fields,
 )
@@ -64,6 +72,11 @@ from scripts.expression_sets._resolve import (  # noqa: E402
     resolve_expression_set_id,
     resolve_version_by_es_id,
     list_versions,
+)
+from scripts.expression_sets._guards import (  # noqa: E402
+    NO_ACTIVATION_CLI,
+    import_target_refusal,
+    null_rank_reactivation_refusal,
 )
 from scripts.expression_sets._schema import validate_definition  # noqa: E402
 from scripts.expression_sets._tooling import (  # noqa: E402
@@ -100,8 +113,13 @@ def main(argv=None) -> int:
                         help="Do NOT auto-restore step labels after a REPLACE. By "
                              "default the readable labels the Connect PATCH clobbers "
                              "are captured beforehand and re-applied afterwards via a "
-                             "second deactivate→Tooling PATCH→reactivate cycle. (No "
-                             "effect on create — a new set starts label-less.)")
+                             "second deactivate→Tooling PATCH→reactivate cycle. (A "
+                             "'labels' block in the input is applied after a "
+                             "create or replace unless this is set.)")
+    parser.add_argument("--no-wait", action="store_true",
+                        help="Submit and return without waiting for reactivation (exit 0); "
+                             "the output names the activate_expression_set.py --wait "
+                             "command that finishes it. Step labels are not restored.")
     parser.add_argument("--confirm", action="store_true",
                         help="Actually perform the import. Without it, only PREVIEWS.")
     parser.add_argument("--api-version", default=DEFAULT_API_VERSION,
@@ -139,6 +157,7 @@ def main(argv=None) -> int:
     activate_after = not args.no_activate
     cascade = not args.no_cascade
     preserve_labels = not args.no_preserve_labels
+    file_labels = payload_labels(payload)
     # Default = nothing to restore (preview, create, --no-preserve-labels,
     # --no-activate, or an empty restore map all leave this untouched → ok). A
     # performed REPLACE restore overwrites it; its `ok` gates the exit code below.
@@ -170,10 +189,19 @@ def main(argv=None) -> int:
             es_id = resolve_expression_set_id(
                 api_name, target_org=args.target_org, api_version=args.api_version
             )
+            versions = list_versions(es_id, target_org=args.target_org,
+                                     api_version=args.api_version)
             esv = resolve_version_by_es_id(
                 es_id, target_org=args.target_org, api_version=args.api_version,
                 logger=eprint,
             )
+            # On a multi-version set, refuse a PATCH that would rebind the
+            # payload's version onto another one, before ANY write (the
+            # ResourceInitializationType alignment below is a write too).
+            refusal = import_target_refusal(api_name, versions, esv, payload)
+            if refusal:
+                eprint(f"\nREFUSED: {refusal}")
+                return 1
             # Guardrail: warn if user intended CREATE but only changed version apiName
             version_api_name_live = esv.get("ApiName")
             version_api_name_incoming = payload.get("versions", [{}])[0].get("apiName")
@@ -198,11 +226,14 @@ def main(argv=None) -> int:
             # definition JSON is Connect-shaped and carries NO labels, so the
             # target-org snapshot is the only source; create/POST starts
             # label-less, so nothing to do.)
-            versions = list_versions(es_id, target_org=args.target_org,
-                                     api_version=args.api_version) or [esv]
+            versions = versions or [esv]
+            # A top-level "labels" block in the input (export_expression_set.py
+            # --with-labels writes one) layers onto the version the PATCH targets.
             restore_maps = capture_version_labels(
                 transport, versions if preserve_labels else [], eprint,
                 es_def_id=es_def_id,
+                extra_labels=file_labels if preserve_labels else None,
+                extra_version=esv if preserve_labels else None,
             )
             if restore_maps:
                 eprint(f"Will restore step labels on {len(restore_maps)} version(s) "
@@ -211,7 +242,16 @@ def main(argv=None) -> int:
                        f"--no-preserve-labels to skip.")
             elif not preserve_labels:
                 eprint("--no-preserve-labels: clobbered step labels will NOT be "
-                       "restored (run relabel_expression_set.py to fix).")
+                       "restored. Set them afterwards with relabel_expression_set.py "
+                       "(--auto derives best-effort labels from the step names; add "
+                       "--no-activate for an inactive version).")
+            # Before any write: a null-Rank active version could not be reactivated.
+            refusal = null_rank_reactivation_refusal(esv, activate_after, NO_ACTIVATION_CLI,
+                                                     target_org=args.target_org,
+                                                     es_api_name=api_name)
+            if refusal:
+                eprint(f"\nREFUSED: {refusal}")
+                return 1
             engine.ensure_resource_initialization_type(
                 es_id, payload.get("resourceInitializationType")
             )
@@ -226,6 +266,7 @@ def main(argv=None) -> int:
             engine.run_mutation(
                 es_def_id=es_def_id, esv=esv, mutate=mutate,
                 activate_after=activate_after, cascade=cascade, verb="Import",
+                wait_reactivation=not args.no_wait,
             )
             # Restore clobbered labels (a relabel cycle per version). Inactive
             # versions are relabelled in place; the toggled version is skipped
@@ -235,12 +276,14 @@ def main(argv=None) -> int:
             restore_result = restore_version_labels(
                 engine, restore_maps, es_id=es_id, es_def_id=es_def_id,
                 cascade=cascade,
-                skip_version_id=None if activate_after else esv.get("Id"),
+                skip_version_id=(None if activate_after and not engine.pending_wait
+                                 else esv.get("Id")),
+                deferred_wait=bool(engine.pending_wait),
             )
-            if restore_result.pop("skipped"):
-                eprint("Note: --no-activate set — leaving labels un-restored "
-                       "(relabel needs to reactivate). Run relabel_expression_set.py "
-                       "when ready.")
+            if restore_result.pop("skipped") and not preview:
+                eprint(f"Note: {'--no-wait' if engine.pending_wait else '--no-activate'} set — "
+                       "the toggled version's labels were left un-restored; the relabel "
+                       "command printed above restores them.")
             result["expressionSetId"] = es_id
             result["versionId"] = esv["Id"]
         else:  # create
@@ -264,9 +307,27 @@ def main(argv=None) -> int:
                 desired = activate_after
                 if bool(esv.get("IsActive")) is not desired:
                     engine.set_version_active(esv["Id"], desired)
-                    engine.wait_for_version_state(esv["Id"], desired)
+                    engine.confirm_or_defer(None, esv, active=desired,
+                                            defer=args.no_wait, name=api_name)
                 result["expressionSetId"] = es_id
                 result["versionId"] = esv["Id"]
+                # A clone starts label-less (POST has no label field): apply the
+                # input's "labels" block through Tooling, in place (no cycle needed
+                # while inactive; the shared relabel core toggles an active version).
+                if file_labels and preserve_labels:
+                    new_def_id = resolve_definition_id(
+                        api_name, target_org=args.target_org,
+                        api_version=args.api_version)
+                    restore_result = restore_version_labels(
+                        engine, [(esv.get("ApiName"), esv["Id"], file_labels)],
+                        es_id=es_id, es_def_id=new_def_id, cascade=cascade,
+                        skip_version_id=esv["Id"] if engine.pending_wait else None,
+                        deferred_wait=bool(engine.pending_wait),
+                    )
+                    restore_result.pop("skipped", None)
+            if preview and file_labels and preserve_labels:
+                engine.log(f"[preview] Would apply {len(file_labels)} step label(s) "
+                           "from the input's 'labels' block after the create.")
 
     except (ExpressionSetClientError, ResolveError, LifecycleError) as exc:
         eprint(f"\nFAILED: {exc}")
@@ -281,8 +342,10 @@ def main(argv=None) -> int:
     else:
         eprint(f"\nImport applied for '{api_name}', but step-label RESTORE FAILED "
                f"({restore_result.get('error')}). Check version and procedure-plan "
-               f"activation states, then re-run relabel_expression_set.py "
-               f"--expression-set {api_name} if needed.")
+               f"activation states, then run the relabel command printed above for "
+               f"each version whose restore failed.")
+    if engine.pending_wait:
+        result["pendingWait"] = engine.pending_wait
     if args.json:
         print(json.dumps(result, indent=2))
     return 0 if restore_ok else 1

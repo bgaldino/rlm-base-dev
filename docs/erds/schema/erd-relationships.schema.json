@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "erd-relationships.schema.json",
+  "title": "ERD relationship edges",
+  "type": "object",
+  "required": [
+    "relationships"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "field",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "lookup",
+              "master-detail",
+              "parent-child"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

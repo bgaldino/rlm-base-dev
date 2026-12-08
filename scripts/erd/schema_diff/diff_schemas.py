@@ -31,6 +31,11 @@ from typing import Any, Dict, List, Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
+AUTO_GENERATED_BANNER = (
+    "> **Auto-generated** by `scripts/erd/schema_diff/diff_schemas.py`. "
+    "Do not edit manually — re-run the script (see the `schema-validation` skill)."
+)
+
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import sfdmu_export  # noqa: E402
 import repo_paths  # noqa: E402
@@ -117,11 +122,12 @@ def bounded_sides(baseline: dict, target: dict) -> dict:
     """Map org alias -> selection mode, for each side built from a fixed object list.
 
     A snapshot enumerated from `erd-data.json` or `--objects FILE` has its key set
-    decided before the org is queried, so `objects_added` can only ever be 0 — true by
-    construction, not measured. A snapshot with no `object_selection` is *unknown* and
-    counted as bounded on purpose: assuming an unlabelled snapshot was exhaustive is
-    the fail-open direction, and every snapshot committed before that field existed
-    would silently regain a bare, authoritative-looking 0.
+    decided before the org is queried, so `objects_added` and `objects_removed` count only
+    differences between the two lists — not measured against either org. A snapshot
+    with no `object_selection` is *unknown* and counted as bounded on purpose: assuming
+    an unlabelled snapshot was exhaustive is the fail-open direction, and every snapshot
+    committed before that field existed would silently regain a bare,
+    authoritative-looking 0.
     """
     out = {}
     for meta in (baseline.get("metadata", baseline), target.get("metadata", target)):
@@ -139,6 +145,27 @@ def objects_measured(baseline: dict, target: dict) -> bool:
     return not bounded_sides(baseline, target)
 
 
+def referenced_objects(snapshot: dict) -> set:
+    """Every object name that any field in the snapshot points at via `referenceTo`.
+
+    Polymorphic lookups (`ApprovalSubmission.RelatedRecordId` alone names hundreds) make
+    this a much wider universe than the snapshot's own key set, and it needs no org.
+    """
+    return {ref for obj in snapshot["objects"].values()
+            for f in obj["fields"].values() for ref in (f.get("referenceTo") or [])}
+
+
+def discovered_objects(baseline: dict, target: dict) -> dict:
+    """Objects the target release added or dropped, derived from reference targets only.
+
+    A lower bound, not a census: an object nothing else points at stays invisible, so
+    this complements an org-wide `sf sobject list` rather than replacing it. It is pure
+    file arithmetic over two committed snapshots, so it can be gated without an org.
+    """
+    b, t = referenced_objects(baseline), referenced_objects(target)
+    return {"added": sorted(t - b), "removed": sorted(b - t)}
+
+
 def diff_schemas(baseline: dict, target: dict) -> dict:
     """Produce a full diff between two schema snapshots."""
     b_objects = set(baseline["objects"].keys())
@@ -146,6 +173,8 @@ def diff_schemas(baseline: dict, target: dict) -> dict:
 
     objects_added = sorted(t_objects - b_objects)
     objects_removed = sorted(b_objects - t_objects)
+
+    discovered = discovered_objects(baseline, target)
 
     object_diffs = {}
     for obj_name in sorted(b_objects & t_objects):
@@ -168,6 +197,8 @@ def diff_schemas(baseline: dict, target: dict) -> dict:
             # selection modes are exhaustive, and the safe reading of a bare
             # `objects_added: 0` is not obvious enough to leave implicit.
             "objects_measured": objects_measured(baseline, target),
+            "objects_discovered_added": len(discovered["added"]),
+            "objects_discovered_removed": len(discovered["removed"]),
             "objects_added": len(objects_added),
             "objects_removed": len(objects_removed),
             "objects_changed": len(object_diffs),
@@ -201,6 +232,8 @@ def diff_schemas(baseline: dict, target: dict) -> dict:
         },
         "objects_added": objects_added,
         "objects_removed": objects_removed,
+        "objects_discovered_added": discovered["added"],
+        "objects_discovered_removed": discovered["removed"],
         "object_diffs": object_diffs,
     }
 
@@ -353,6 +386,8 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
 
     lines.append("# Schema Diff Report")
     lines.append("")
+    lines.append(AUTO_GENERATED_BANNER)
+    lines.append("")
     lines.append(f"**Baseline:** {b_meta.get('org_alias', 'unknown')} "
                  f"(extracted {b_meta.get('extracted_at', 'unknown')})")
     lines.append(f"**Target:** {t_meta.get('org_alias', 'unknown')} "
@@ -360,16 +395,18 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
     lines.append("")
     lines.append("## Summary")
     lines.append("")
-    # Marked, not printed bare: a fixed object list makes `objects_added: 0` true by
-    # construction. Shares bounded_sides() with the JSON's `objects_measured` flag so the
+    # Marked, not printed bare: with a fixed object list the object rows compare two
+    # lists, not two orgs. Shares bounded_sides() with the JSON's `objects_measured` flag so the
     # two renderings of the same fact cannot drift apart.
     bounded = bounded_sides({"metadata": b_meta}, {"metadata": t_meta})
-    obj_note = " *(not measured)*" if bounded else ""
+    obj_note = " *(fixed list: see discovered rows)*" if bounded else ""
 
     lines.append(f"| Metric | Count |")
     lines.append(f"|--------|-------|")
     lines.append(f"| Objects added | {summary['objects_added']}{obj_note} |")
     lines.append(f"| Objects removed | {summary['objects_removed']}{obj_note} |")
+    lines.append(f"| Objects discovered added (lower bound) | {summary.get('objects_discovered_added', 0)} |")
+    lines.append(f"| Objects discovered removed (lower bound) | {summary.get('objects_discovered_removed', 0)} |")
     lines.append(f"| Objects with field changes | {summary['objects_changed']} |")
     lines.append(f"| Objects unchanged | {summary['objects_unchanged']} |")
     lines.append(f"| Total fields added | {summary['total_fields_added']} |")
@@ -386,8 +423,10 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
             f"> **Object additions and removals are not measured by this report.** "
             f"These snapshots were enumerated from a fixed object list ({which}), so "
             f"their key sets were decided before either org was queried and the object "
-            f"rows above can only ever be 0. To find objects the target release added, "
-            f"enumerate them independently — "
+            f"rows above count only differences between the two lists, not schema "
+            f"changes. The discovered rows come from `referenceTo` "
+            f"targets and are a lower bound: an added object that nothing points at stays "
+            f"invisible. For a census, enumerate independently — "
             f"`sf sobject list --sobject all --target-org <alias> --json`, which unlike "
             f"`--all-objects` has no ID limit and returns canonical API names — then "
             f"re-extract and re-diff. Field-level rows below are unaffected: they are "
@@ -395,9 +434,22 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
         )
         lines.append("")
 
+    for key, title in (("objects_discovered_added", "Objects Discovered Added (referenced in target only)"),
+                       ("objects_discovered_removed", "Objects Discovered Removed (referenced in baseline only)")):
+        if diff.get(key):
+            lines.append(f"## {title}")
+            lines.append("")
+            lines.append("Derived from `referenceTo` targets of the two snapshots; a lower bound, "
+                         "and a referenced object may be adjacent-cloud rather than in ERD scope.")
+            lines.append("")
+            for obj in diff[key]:
+                lines.append(f"- `{obj}`")
+            lines.append("")
+
     # Objects added
     if diff["objects_added"]:
-        lines.append("## Objects Added (new in target)")
+        lines.append("## Objects Added (in the target's object list only)" if bounded
+                     else "## Objects Added (new in target)")
         lines.append("")
         for obj in diff["objects_added"]:
             lines.append(f"- `{obj}`")
@@ -405,10 +457,11 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
 
     # Objects removed
     if diff["objects_removed"]:
-        lines.append("## Objects Removed (missing from target)")
+        lines.append("## Objects Removed (in the baseline's object list only)" if bounded
+                     else "## Objects Removed (missing from target)")
         lines.append("")
         for obj in diff["objects_removed"]:
-            lines.append(f"- `{obj}` **ACTION REQUIRED**")
+            lines.append(f"- `{obj}`" if bounded else f"- `{obj}` **ACTION REQUIRED**")
         lines.append("")
 
     # Per-object field changes
@@ -466,13 +519,15 @@ def generate_markdown_report(diff: dict, impacts: Optional[dict] = None) -> str:
             plans_str = ", ".join(f"`{p}`" for p in impact["plans"])
             change = impact["change"]
             if change == "removed":
-                action = "Remove from plans"
+                action = ("Object only in the baseline's list: verify before acting" if bounded
+                          else "Remove from plans")
             elif change == "added":
                 # An added-object hit means a maintained plan already
                 # references a name that didn't exist in the baseline. That's
                 # almost always a typo or a forward-looking plan worth
                 # double-checking.
-                action = "Verify plan references this new object intentionally"
+                action = ("Object only in the target's list: verify before acting" if bounded
+                          else "Verify plan references this new object intentionally")
             elif impact.get("fields_removed"):
                 action = f"Update CSV headers: remove {', '.join(impact['fields_removed'])}"
             elif impact.get("type_changed"):
@@ -544,7 +599,7 @@ def main():
 
     if args.report:
         Path(args.report).parent.mkdir(parents=True, exist_ok=True)
-        with open(args.report, "w") as f:
+        with open(args.report, "w", encoding="utf-8") as f:
             f.write(report)
         print(f"\nReport written to {args.report}")
     else:
@@ -556,7 +611,7 @@ def main():
         if impacts:
             output["impacts"] = impacts
         Path(args.json_output).parent.mkdir(parents=True, exist_ok=True)
-        with open(args.json_output, "w") as f:
+        with open(args.json_output, "w", encoding="utf-8") as f:
             json.dump(output, f, indent=2)
         print(f"JSON diff written to {args.json_output}")
 

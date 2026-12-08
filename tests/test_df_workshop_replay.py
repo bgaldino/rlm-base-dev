@@ -31,12 +31,11 @@ def _load(mod_name, filename):
 ins = _load("df_insert", "insert_workshop_quotes.py")
 ext = _load("df_extract", "extract_workshop_quotes.py")
 
-_failures = []
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(label, got, want):
-    if got != want:
-        _failures.append(f"{label}: got {got!r}, want {want!r}")
+harness = Harness("df workshop replay")
+check = harness.equal
 
 
 def expect_raises(label, exc, fn):
@@ -45,9 +44,9 @@ def expect_raises(label, exc, fn):
     except exc:
         return
     except Exception as e:  # noqa: BLE001 - wrong exception type is a failure
-        _failures.append(f"{label}: raised {type(e).__name__}, want {exc.__name__}")
+        harness.check(f"{label}: raised {type(e).__name__}, want {exc.__name__}", False)
         return
-    _failures.append(f"{label}: did not raise {exc.__name__}")
+    harness.check(f"{label}: did not raise {exc.__name__}", False)
 
 
 def _line(sku, rid=None, primary=False, start=None, qty=1, seg=None):
@@ -237,9 +236,4 @@ check("single seed opp: opp captured", len(res["opportunities"]), 1)
 check("single seed opp: its account pulled in", len(res["accounts"]), 1)
 
 
-if _failures:
-    print("FAIL — df workshop replay:")
-    for f in _failures:
-        print("  -", f)
-    sys.exit(1)
-print("OK — df workshop replay: all cases passed")
+sys.exit(harness.finish())

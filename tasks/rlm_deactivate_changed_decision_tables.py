@@ -38,6 +38,9 @@ import tempfile
 from pathlib import Path
 from typing import Iterable, List, Set
 
+# Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import project_api_version, soql_quote
+
 try:
     from cumulusci.tasks.salesforce import Deploy
     from cumulusci.salesforce_api.exceptions import MetadataApiError
@@ -185,10 +188,10 @@ class DeactivateChangedDecisionTables(Deploy):
 
     def _active_tables(self, names: List[str]) -> dict:
         """DeveloperName -> Id for the given tables that are Active in the org."""
-        escaped = "', '".join(name.replace("'", "\\'") for name in names)
+        escaped = ", ".join(soql_quote(name) for name in names)
         soql = (
             "SELECT Id, DeveloperName FROM DecisionTable "
-            f"WHERE DeveloperName IN ('{escaped}') AND Status = 'Active'"
+            f"WHERE DeveloperName IN ({escaped}) AND Status = 'Active'"
         )
         try:
             records = self._sf.query(soql).get("records", [])
@@ -306,7 +309,7 @@ class DeactivateChangedDecisionTables(Deploy):
         drifts the moment an org is upgraded ahead of the project.
         """
         if getattr(self, "_sf_client", None) is None:
-            api_version = self.project_config.project__package__api_version
+            api_version = project_api_version(self.project_config, default="")
             if not api_version or Salesforce is None:
                 self.logger.warning(
                     "No project api_version pin available; decision-table calls use the org's latest API version."

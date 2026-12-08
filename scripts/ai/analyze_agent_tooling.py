@@ -58,12 +58,6 @@ REQUIRED_FILES = [
     "scripts/ai/README.md",
 ]
 
-GENERATED_CCI_REFERENCE_FILES = [
-    ".cursor/skills/cci-orchestration/tasks-reference.md",
-    ".cursor/skills/cci-orchestration/flows-reference.md",
-    ".cursor/skills/cci-orchestration/feature-flags.md",
-]
-
 # Files whose presence the baseline gate asserts, beyond REQUIRED_FILES.
 BASELINE_EXTRA_FILES = [
     "scripts/ai/query_erd.py",
@@ -181,6 +175,10 @@ def looks_like_concrete_path(token: str) -> bool:
     return True
 
 
+#: load_yaml_optional's label when PyYAML imports but can't parse the file.
+YAML_PARSE_FAILED = "line-oriented fallback (PyYAML can't parse it)"
+
+
 def load_yaml_optional(path: Path) -> tuple[dict[str, Any] | None, str]:
     """Load YAML with PyYAML when importable; otherwise return ``(None, label)``.
 
@@ -192,12 +190,15 @@ def load_yaml_optional(path: Path) -> tuple[dict[str, Any] | None, str]:
         if importlib.util.find_spec("yaml") is None:
             return None, "line-oriented fallback"
         yaml = importlib.import_module("yaml")
+    except Exception:
+        return None, "line-oriented fallback"
+    try:
         data = yaml.safe_load(read_text(path)) or {}
     except Exception:
-        # Any import-time OR parse failure (incl. malformed YAML) degrades to
-        # the line fallback, which produces the same environment-independent
-        # summary, so report/coverage still write their artifacts.
-        return None, "line-oriented fallback"
+        # A parse failure (malformed YAML) also degrades to the line fallback, so
+        # report/coverage still write their artifacts; the label tells the checks, which
+        # must not trust a partial read of a file PyYAML rejects.
+        return None, YAML_PARSE_FAILED
     if not isinstance(data, dict):
         return {}, "PyYAML"
     return data, "PyYAML"
@@ -268,10 +269,14 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     ids are limited to the ``foundations:`` section so PMOS skill ids do not
     inflate this repo's local count.
     """
-    summary: dict[str, Any] = {"skills": [], "skill_paths": [], "auto_generated_subfiles": []}
+    summary: dict[str, Any] = {"skills": [], "skill_paths": [], "auto_generated_subfiles": [],
+                               "generated_unreadable": []}
 
     foundations_text = text
-    foundations_match = re.search(r"(?ms)^foundations:\n(?P<body>.*?)(?=^\S|\Z)", text)
+    # A header may carry a trailing comment, and a comment line does not end a section: both
+    # are valid YAML, and missing either made the fallback see no skills at all.
+    foundations_match = re.search(
+        r"(?ms)^foundations:[ \t]*(?:#[^\n]*)?\n(?P<body>.*?)(?=^[^\s#]|\Z)", text)
     if foundations_match:
         foundations_text = foundations_match.group("body")
 
@@ -279,7 +284,8 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
     # ending at the next sibling key, so ``- id:`` lines under cci_tasks,
     # sfdmu_shapes, grounding, etc. are not miscounted as skills.
     skills_text = ""
-    skills_match = re.search(r"(?ms)^  skills:\n(?P<body>.*?)(?=^  \S|\Z)", foundations_text)
+    skills_match = re.search(
+        r"(?ms)^  skills:[ \t]*(?:#[^\n]*)?\n(?P<body>.*?)(?=^  [^\s#]|\Z)", foundations_text)
     if skills_match:
         skills_text = skills_match.group("body")
 
@@ -294,15 +300,133 @@ def parse_manifest_fallback(text: str) -> dict[str, Any]:
             if line.startswith(prefix):
                 summary[key] = line[len(prefix):].strip().strip('"').strip("'")
 
+    # Items count as generated only under an `auto_generated_subfiles:` key. Matching on the
+    # path prefix instead took every cci-orchestration file in any list, sub_skills included,
+    # so the fallback disagreed with PyYAML as soon as that skill listed an ordinary sub-file.
+    # It reads the key in one shape only, the one the manifest writes: a skill's own key
+    # (6 spaces in) with a one-line flow list, or with block items 8 spaces in, one scalar
+    # per line. Anything else is recorded in `generated_unreadable` rather than read in part,
+    # so the checks fail on it instead of guarding only the files they happened to see. That
+    # includes every other line naming the key anywhere in the file (a quoted key, a key
+    # first in its item, a flow mapping, a list a misread section boundary hid): listing the
+    # forms it can't read never ended, so it lists the one it can.
+    in_generated = False
+    unreadable = summary["generated_unreadable"]
+    read_keys: list[str] = []
     for line in skills_text.splitlines():
         stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if in_generated:
+            if indent == 8 and stripped.startswith("- "):
+                item = _fallback_item(stripped[2:])
+                if item is None:
+                    unreadable.append(stripped)
+                else:
+                    summary["auto_generated_subfiles"].append(item)
+                continue
+            if (indent > 6 or line[indent:indent + 1] == "\t"
+                    or indent == 6 and stripped.startswith("-")):
+                # A continued item, an empty `-`, or an item at another indent (YAML reads
+                # `- x` at the key's own indent as an item too)
+                unreadable.append(stripped)
+                continue
+            in_generated = False
         if stripped.startswith("- id:"):
-            summary["skills"].append(stripped.split(":", 1)[1].strip())
-        elif stripped.startswith("path: .cursor/skills/"):
-            summary["skill_paths"].append(stripped.split(":", 1)[1].strip())
-        elif stripped.startswith("- .cursor/skills/cci-orchestration/"):
-            summary["auto_generated_subfiles"].append(stripped[2:].strip())
+            in_generated = False
+            summary["skills"].append(_fallback_scalar(stripped.split(":", 1)[1]))
+        elif not stripped.startswith("- "):
+            key, _, rest = stripped.partition(":")
+            if key == "auto_generated_subfiles" and indent == 6:
+                read_keys.append(stripped)
+                inline = rest.strip()
+                if inline.startswith("["):
+                    # A flow list (`[a.md, "b.md"]`) is valid YAML too; skipping it would let a
+                    # missing generated file pass every check without PyYAML.
+                    items = _fallback_flow_list(inline)
+                    if items is None:
+                        unreadable.append(stripped)
+                    else:
+                        summary["auto_generated_subfiles"].extend(items)
+                elif not inline or inline.startswith("#"):
+                    in_generated = True
+                else:
+                    unreadable.append(stripped)
+            if stripped.startswith("path:"):
+                value = _fallback_scalar(stripped.split(":", 1)[1])
+                if value.startswith(".cursor/skills/"):
+                    summary["skill_paths"].append(value)
+    # Only an escape spells a key without its own text (`"auto\x5Fgenerated…"`, a quoted key
+    # continued after a `\`); an alias or merge key repeats a key already written out. The
+    # manifest has no backslash, so without PyYAML one on any line fails the checks.
+    unreadable.extend(line.strip() for line in text.splitlines()
+                      if "\\" in line and not line.strip().startswith("#"))
+    for line in text.splitlines():
+        stripped = line.strip()
+        if "auto_generated_subfiles" in stripped and not stripped.startswith("#"):
+            if stripped in read_keys:
+                read_keys.remove(stripped)
+            else:
+                unreadable.append(stripped)
     return summary
+
+
+#: A generated item the no-PyYAML reader accepts: a plain path, bare or wholly quoted, so it
+#: reads the same in both parsers. Anything else (escapes, an embedded quote or `#`, a
+#: space, a value YAML reads as a list, mapping or alias) is refused rather than decoded.
+_PLAIN_PATH_ITEM = re.compile(r"""(["']?)([A-Za-z0-9._/][A-Za-z0-9._/-]*)\1""")
+
+
+def _fallback_item(raw: str) -> str | None:
+    """A block list item's path, or None when it isn't one plain path (with an optional
+    trailing ` # comment`)."""
+    value = re.sub(r"\s+#.*\Z", "", raw.strip())
+    match = _PLAIN_PATH_ITEM.fullmatch(value)
+    return match.group(2) if match else None
+
+
+def _fallback_flow_list(raw: str) -> list[str] | None:
+    """The paths of a one-line flow list such as `["a.md", b.md]  # note`, or None unless
+    it closes on its line and every item is a plain path (so a ` #` inside the brackets,
+    which starts a comment the list may go on past, is refused too)."""
+    match = re.fullmatch(r"\[([^\[\]{}]*)\](?:\s+#.*)?\s*", raw)
+    if not match:
+        return None
+    parts = [part.strip() for part in match.group(1).split(",")]
+    if parts[-1] == "":  # `[]` and a trailing comma (`[a, ]`) are valid YAML
+        parts.pop()
+    items = [_PLAIN_PATH_ITEM.fullmatch(part) for part in parts]
+    if not all(items):
+        return None
+    return [item.group(2) for item in items]
+
+
+def _fallback_scalar(raw: str) -> str:
+    """A one-line YAML scalar as PyYAML reads it, for the values the fallback collects.
+
+    Quotes are removed (a quoted path is the same path) and a trailing comment dropped, so
+    `- ".cursor/x.md"  # note` and `- .cursor/x.md` both give `.cursor/x.md`. Escapes inside
+    double quotes are undone for the backslash and the double quote, all a path can need.
+    """
+    value = raw.strip()
+    if value and value[0] in "\"'":
+        quote, out, i = value[0], [], 1
+        while i < len(value):
+            char = value[i]
+            if quote == "'" and char == "'" and value[i + 1:i + 2] == "'":
+                out.append("'")
+                i += 2
+                continue
+            if char == quote:
+                break
+            if quote == '"' and char == "\\" and i + 1 < len(value):
+                i += 1
+                char = value[i]
+            out.append(char)
+            i += 1
+        return "".join(out)
+    return re.split(r"\s#", value, maxsplit=1)[0].strip()
 
 
 def _version_str(value: Any) -> Any:
@@ -379,8 +503,60 @@ class CheckResult:
     skipped: bool = False
 
 
+#: The banner a generated file carries: "Auto-generated by scripts/...py", with the
+#: markdown the CCI references use (`> **Auto-generated** by `scripts/ai/x.py``) allowed.
+#: The path must end at `.py`: a name that runs on (`.pyc`, `.py.bak`, `.py-old`) is not
+#: read as the script it starts with. A sentence-ending period is allowed.
+_GENERATOR_MARKER = re.compile(
+    r"Auto-generated\**\s+by\s+`?(scripts/[\w./-]+?\.py)(?![\w/-]|\.[\w/-])`?")
+
+
+def generated_reference_files(root: Path) -> list[str]:
+    """The generated files the manifest declares, under each skill's `auto_generated_subfiles`.
+
+    This used to be a hardcoded list of the three CCI references. A generator that moved
+    or renamed its outputs would then have made these checks false-fail, or, with the list
+    edited to match, stop guarding whatever was not listed. The manifest already declares
+    the files, so it is the one list to keep.
+    """
+    return list(summarize_manifest(root).get("auto_generated_subfiles") or [])
+
+
+def generated_unreadable(root: Path) -> list[str]:
+    """Why the manifest's `auto_generated_subfiles` lists can't be read whole: with PyYAML,
+    a skill whose value isn't a list of paths, or the manifest itself when PyYAML rejects it;
+    without, each line the line reader can't read."""
+    manifest = root / MANIFEST_PATH
+    if not manifest.is_file():
+        return []
+    data, label = load_yaml_optional(manifest)
+    if data is not None:
+        foundations = data.get("foundations")
+        skills = foundations.get("skills") if isinstance(foundations, dict) else None
+        for skill in skills if isinstance(skills, list) else []:
+            listed = skill.get("auto_generated_subfiles") if isinstance(skill, dict) else None
+            if listed is not None and not (isinstance(listed, list)
+                                           and all(isinstance(x, str) for x in listed)):
+                return [f"skill {skill.get('id')!r} declares {listed!r}, not a list of paths"]
+        return []
+    if label == YAML_PARSE_FAILED:
+        return ["PyYAML can't parse the manifest; fix its syntax"]
+    return [f"without PyYAML, the line reader can't read {line!r} whole (it reads "
+            "auto_generated_subfiles only as a skill's own key with a one-line list or one plain "
+            "path per line, and refuses a backslash anywhere in the manifest); write it that way, "
+            "or install PyYAML"
+            for line in parse_manifest_fallback(read_text(manifest))["generated_unreadable"]]
+
+
+def _unreadable_detail(lines: list[str]) -> str:
+    return f"{MANIFEST_PATH}: auto_generated_subfiles can't be read whole: {lines[0]}"
+
+
 def check_required_files(root: Path) -> CheckResult:
-    targets = REQUIRED_FILES + BASELINE_EXTRA_FILES + GENERATED_CCI_REFERENCE_FILES
+    unreadable = generated_unreadable(root)
+    if unreadable:
+        return CheckResult("required files", False, _unreadable_detail(unreadable))
+    targets = REQUIRED_FILES + BASELINE_EXTRA_FILES + generated_reference_files(root)
     missing = [t for t in targets if not (root / t).is_file()]
     if missing:
         return CheckResult("required files", False, "missing: " + ", ".join(sorted(missing)))
@@ -466,15 +642,27 @@ def check_manifest_high_level_keys(root: Path) -> CheckResult:
 
 
 def check_generated_reference_presence(root: Path) -> CheckResult:
+    unreadable = generated_unreadable(root)
+    if unreadable:
+        return CheckResult("generated reference markers", False, _unreadable_detail(unreadable))
+    files = generated_reference_files(root)
+    if not files:
+        # An empty list would pass every loop below; the manifest has always declared some.
+        return CheckResult("generated reference markers", False,
+                           f"{MANIFEST_PATH} declares no auto_generated_subfiles")
     absent: list[str] = []
     unmarked: list[str] = []
-    for rel_path in GENERATED_CCI_REFERENCE_FILES:
+    for rel_path in files:
         path = root / rel_path
         if not path.is_file():
             absent.append(rel_path)
             continue
         text = read_text(path)
-        if "Auto-generated" not in text or "scripts/ai/generate_cci_reference.py" not in text:
+        # The generator is the script the "Auto-generated ... by" line names, not any script
+        # the file mentions: a reference lists commands, so a body example must not stand in
+        # for a broken banner.
+        declared = _GENERATOR_MARKER.search(text)
+        if not declared or not (root / declared.group(1)).is_file():
             unmarked.append(rel_path)
     if absent or unmarked:
         parts = []
@@ -483,7 +671,8 @@ def check_generated_reference_presence(root: Path) -> CheckResult:
         if unmarked:
             parts.append("missing generator marker: " + ", ".join(unmarked))
         return CheckResult("generated reference markers", False, "; ".join(parts))
-    return CheckResult("generated reference markers", True, "CCI reference files identify their generator")
+    return CheckResult("generated reference markers", True,
+                       f"{len(files)} generated files the manifest declares name their generator")
 
 
 def check_readme_explains_check_modes(root: Path) -> CheckResult:
@@ -883,6 +1072,21 @@ SKILL_ROUTER_PATH = f"{SKILLS_ROOT}/README.md"
 LIST_ITEM_RE = re.compile(r"[ \t]*[-*+][ \t]")
 
 
+def markdown_section(text: str, heading_re: re.Pattern) -> str | None:
+    """The body under the heading heading_re matches, up to the next heading of any level.
+
+    Fenced code is stripped first, so a heading or listing inside a fence never counts.
+    None when the heading is missing.
+    """
+    text = strip_fenced_code(text)
+    heading = heading_re.search(text)
+    if heading is None:
+        return None
+    body = text[heading.end():]
+    next_heading = re.search(r"^#{1,6}\s", body, re.MULTILINE)
+    return body[:next_heading.start()] if next_heading else body
+
+
 def agents_index_tokens(agents_text: str) -> list[str] | None:
     """Code spans in the AGENTS.md index list, or None when the section is missing.
 
@@ -892,13 +1096,9 @@ def agents_index_tokens(agents_text: str) -> list[str] | None:
     before the next heading of any level are read, so a name that appears only in prose
     or in a following subsection (the Script Reference owner column, say) is not listed.
     """
-    text = strip_fenced_code(agents_text)
-    heading = AGENTS_INDEX_HEADING_RE.search(text)
-    if heading is None:
+    section = markdown_section(agents_text, AGENTS_INDEX_HEADING_RE)
+    if section is None:
         return None
-    body = text[heading.end():]
-    next_heading = re.search(r"^#{1,6}\s", body, re.MULTILINE)
-    section = body[:next_heading.start()] if next_heading else body
     items, in_item = [], False
     for line in section.splitlines():
         if LIST_ITEM_RE.match(line):
@@ -966,6 +1166,67 @@ def check_skill_index_parity(root: Path) -> CheckResult:
                        "; ".join(failures) if failures
                        else f"{len(expected)} skills listed in the AGENTS.md index and linked from the router"
                        if expected else "no skills found")
+
+
+SCRIPT_REFERENCE_HEADING_RE = re.compile(r"^### Script Reference[ \t]*$", re.MULTILINE)
+# scripts/<dir>/ folders with a tracked README.md that need no Script Reference row, each with
+# the reason. Empty today; add an entry here rather than weakening the check.
+SCRIPT_REFERENCE_EXEMPT: dict[str, str] = {}
+
+
+def script_reference_tokens(agents_text: str) -> list[str] | None:
+    """Code spans in the AGENTS.md Script Reference table rows, or None when the section is missing.
+
+    Only table rows (lines starting with `|`) before the next heading of any level count, so
+    a folder named in prose or in a later section is not listed.
+    """
+    section = markdown_section(agents_text, SCRIPT_REFERENCE_HEADING_RE)
+    if section is None:
+        return None
+    rows = [line for line in section.splitlines() if line.lstrip().startswith("|")]
+    return [token.strip() for token in re.findall(r"`([^`\n]+)`", "\n".join(rows))]
+
+
+def check_script_reference_parity(root: Path) -> CheckResult:
+    """Every scripts/<dir>/ with a tracked README.md has an AGENTS.md Script Reference row.
+
+    The Script Reference routes an agent from a script folder to the skill that documents its
+    flags; a folder missing from it sends the agent to guess. A row naming a path under
+    scripts/ that Git does not track is stale, even if it exists in the working tree.
+    """
+    name = "script reference parity"
+    try:
+        result = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "scripts"],
+                                capture_output=True, text=True, check=True)
+        tokens = script_reference_tokens((root / AGENTS_PATH).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, subprocess.CalledProcessError) as exc:
+        return CheckResult(name, False, f"cannot read the Script Reference or the Git index: {exc}")
+    folders, tracked = set(), set()
+    for path in result.stdout.split("\0"):
+        parts = path.split("/")
+        if len(parts) >= 2:
+            tracked.add(parts[1])  # a tracked file or folder directly under scripts/
+        if len(parts) == 3 and parts[2] == "README.md":
+            folders.add(parts[1])
+    if tokens is None:
+        return CheckResult(name, False, f"{AGENTS_PATH}: no '### Script Reference' section")
+    # `scripts/ux/*` and `scripts/ai/query_erd.py` name a folder, `scripts/validate_x.py` a file.
+    named = {token.split("/")[1].rstrip("*") for token in tokens if token.startswith("scripts/")} - {""}
+    failures = []
+    missing = sorted(folders - named - set(SCRIPT_REFERENCE_EXEMPT))
+    if missing:
+        failures.append(f"{AGENTS_PATH} Script Reference is missing "
+                        f"{[f'scripts/{m}/' for m in missing]} (add a row, or an exemption with its reason)")
+    stale = sorted(named - tracked)
+    if stale:
+        failures.append(f"{AGENTS_PATH} Script Reference names untracked paths {[f'scripts/{s}' for s in stale]}")
+    exempt_listed = sorted(set(SCRIPT_REFERENCE_EXEMPT) & named)
+    if exempt_listed:
+        failures.append(f"exempt but also listed: {exempt_listed}; drop the exemption")
+    return CheckResult(name, bool(folders) and not failures,
+                       "; ".join(failures) if failures
+                       else f"{len(folders)} script folders with a README are in the Script Reference"
+                       if folders else "no scripts/<dir>/README.md found")
 
 
 def check_native_skill_links(root: Path) -> CheckResult:
@@ -1146,12 +1407,154 @@ def _inline_link_matches(text: str, destination: re.Pattern):
         index += 1
 
 
+def _markdown_anchors(text: str) -> set[str]:
+    """Fragments a Markdown file offers: GitHub heading slugs and explicit name/id anchors.
+
+    Slugs are lowercase and matched case-sensitively. That is a repo convention: links
+    must use the generated slug, so a miscased fragment is reported even though
+    GitHub may lowercase fragments on navigation. Known limits: headings inside
+    blockquotes or list items, setext headings, ``<hN id>`` ids and fences indented
+    four or more spaces inside lists are not recognized, so links to them are
+    reported as unresolved (use an explicit ``<a name>`` anchor instead).
+    """
+    anchors: set[str] = set()
+    seen: dict[str, int] = {}
+    fence = None
+    for line in text.splitlines():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            if fence is None:
+                fence = marker[1]
+            elif marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+                fence = None
+            continue
+        if fence:
+            continue
+        anchors.update(re.findall(r"""<a\s[^>]*?(?:name|id)=["']([^"']+)["']""", line))
+        heading = re.match(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line)
+        if heading:
+            label = re.sub(r"<[^>]+>", "", re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading[1]))
+            slug = re.sub(r"[^\w\- ]", "", re.sub(r"[`*]", "", label).lower()).replace(" ", "-")
+            count = seen.get(slug, 0)
+            seen[slug] = count + 1
+            anchors.add(slug if not count else f"{slug}-{count}")
+    return anchors
+
+
+def _has_unmatched_code_span(text: str) -> bool:
+    """True when a backtick run has no closing run of the same length (CommonMark).
+
+    Backslash escapes and HTML comments apply only outside code spans; inside a span
+    the text is literal. Whichever of a span or a comment starts first wins.
+    """
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and index + 1 < len(text) and text[index + 1] in "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~":
+            index += 2
+        elif text.startswith("<!--", index) and "-->" in text[index + 4:]:
+            index += 4 + text[index + 4:].index("-->") + 3
+        elif char == "`":
+            length = len(re.match(r"`+", text[index:])[0])
+            closer = next((m for m in re.finditer(r"`+", text[index + length:]) if len(m[0]) == length), None)
+            if closer is None:
+                return True
+            index += length + closer.end()
+        else:
+            index += 1
+    return False
+
+
+def _unbalanced_list_code_spans(text: str) -> list[int]:
+    """Line numbers of list items whose paragraph has an unmatched code-span backtick.
+
+    An unclosed code span in a list item swallows or splits what follows (a heading
+    meant as part of an inline-code label becomes live). The paragraph is the item line
+    plus following non-blank lines until a blank line, fence, heading, blockquote or
+    next list item. Backtick runs are matched by length and backslash escapes apply
+    only outside spans (CommonMark), so a span such as a lone backslash is balanced.
+    HTML comments outside spans are skipped; fenced blocks (also inside list items) are
+    skipped. Limits: a comment that spans a blank line or is unterminated is not
+    skipped, and nested list indentation is not modeled.
+    """
+    item = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+    stop = re.compile(r"^ {0,3}(?:#{1,6}[ \t]|>|(?:[-*+]|\d+[.)])\s)")
+    found: list[int] = []
+    fence = None
+    start = None
+    lines: list[str] = []
+    in_paragraph = False  # a non-item paragraph is open (only a bullet or "1." interrupts it)
+
+    def close() -> None:
+        nonlocal start
+        if start is not None and _has_unmatched_code_span("\n".join(lines)):
+            found.append(start)
+        start = None
+
+    for number, line in enumerate(text.splitlines(), 1):
+        marker = re.match(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})", line)
+        if marker:
+            close()
+            in_paragraph = False
+            if fence is None:
+                fence = marker[1]
+            elif marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+                fence = None
+            continue
+        if fence:
+            continue
+        if not line.strip():
+            close()
+            in_paragraph = False
+            continue
+        if start is not None and stop.match(line):
+            close()
+        if start is None and item.match(line) and (not in_paragraph or re.match(r"^\s*(?:[-*+]|1[.)])\s", line)):
+            start, lines = number, []
+            in_paragraph = False
+        elif start is None:
+            in_paragraph = True
+        if start is not None:
+            lines.append(line)
+    close()
+    return found
+
+
+# Angle-bracket paths may contain spaces; bare paths allow balanced parentheses
+# one level deep. Optional titles are separate from the destination.
+_LINK_DESTINATION = r"(<(?:\\[^\n]|[^<>\\\n])*?>|(?!<)(?:[^\s()\\]|\\.|\([^()\n]*\))+)"
+_LINK_SPACING = r"[ \t]*(?:\n[ \t]*)?"
+_LINK_SEPARATOR = r"(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)"
+# Escaped delimiters and nonblank line endings are valid within all titles.
+_LINK_TITLE = r'''(?:"(?:\\(?:[^\n]|(?=\n))|[^"\\\n]|\n(?![ \t]*\n))*"|'(?:\\(?:[^\n]|(?=\n))|[^'\\\n]|\n(?![ \t]*\n))*'|\((?:\\(?:[^\n]|(?=\n))|[^()\\\n]|\n(?![ \t]*\n))*\))'''
+_INLINE_LINK = re.compile(r"\(" + _LINK_SPACING + _LINK_DESTINATION + r"(?:" + _LINK_SEPARATOR + _LINK_TITLE + r")?" + _LINK_SPACING + r"\)")
+_REFERENCE_LINK = re.compile(r"^ {0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?" + _LINK_DESTINATION, re.M)
+
+
+def markdown_link_targets(text: str) -> list[str]:
+    """Targets of the inline links and reference definitions in Markdown prose.
+
+    Comments, fenced and indented code, and code spans are masked first
+    (``_markdown_prose``); angle brackets and backslash escapes are undone. Targets are
+    returned as written otherwise: URLs, fragments and %-escapes included.
+    """
+    prose = _markdown_prose(text)
+    targets = []
+    for match in [*_inline_link_matches(prose, _INLINE_LINK), *_REFERENCE_LINK.finditer(prose)]:
+        raw_target = match[1][1:-1] if match[1].startswith("<") else match[1]
+        targets.append(re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", raw_target))
+    return targets
+
+
 def check_skill_navigation_links(root: Path) -> CheckResult:
     """Check local file targets in inline links and reference definitions.
 
     Scope is the public entry points plus canonical skill Markdown, not the whole
-    reference corpus. Fragments, external URLs and private artifact targets are
-    explicitly excluded; this is not a general Markdown renderer/link crawler.
+    reference corpus. A fragment on a Markdown target must match one of its headings
+    (GitHub slug rules, duplicates numbered) or an explicit name/id anchor. External
+    URLs and private artifact targets are excluded; this is not a general Markdown
+    renderer/link crawler. The same pass flags list items with an unbalanced
+    code-span backtick (see ``_unbalanced_list_code_spans``).
     """
     from urllib.parse import unquote, urlsplit
 
@@ -1159,30 +1562,22 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
     sources.update((root / SKILLS_ROOT).rglob("*.md"))
     failures = []
     checked = private = 0
-    # Angle-bracket paths may contain spaces; bare paths allow balanced parentheses
-    # one level deep. Optional titles are separate from the destination.
-    destination = r"(<(?:\\[^\n]|[^<>\\\n])*?>|(?!<)(?:[^\s()\\]|\\.|\([^()\n]*\))+)"
-    spacing = r"[ \t]*(?:\n[ \t]*)?"
-    separator = r"(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)"
-    # Escaped delimiters and nonblank line endings are valid within all titles.
-    title = r'''(?:"(?:\\(?:[^\n]|(?=\n))|[^"\\\n]|\n(?![ \t]*\n))*"|'(?:\\(?:[^\n]|(?=\n))|[^'\\\n]|\n(?![ \t]*\n))*'|\((?:\\(?:[^\n]|(?=\n))|[^()\\\n]|\n(?![ \t]*\n))*\))'''
-    inline = re.compile(r"\(" + spacing + destination + r"(?:" + separator + title + r")?" + spacing + r"\)")
-    reference = re.compile(r"^ {0,3}\[(?:\\.|[^\]\\\n])+\]:[ \t]*(?:\n[ \t]*)?" + destination, re.M)
+    anchor_cache: dict[Path, set[str]] = {}
     for path in sorted(sources):
         try:
-            text = _markdown_prose(path.read_text(encoding="utf-8"))
+            raw = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
             failures.append(f"{rel(path, root)}: unreadable ({exc})")
             continue
-        for match in [*_inline_link_matches(text, inline), *reference.finditer(text)]:
-            raw_target = match[1][1:-1] if match[1].startswith("<") else match[1]
-            target = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", raw_target)
+        failures.extend(f"{rel(path, root)}:{n}: unbalanced backtick in a list item (unclosed code span)"
+                        for n in _unbalanced_list_code_spans(raw))
+        for target in markdown_link_targets(raw):
             try:
                 parts = urlsplit(target)
-                if parts.scheme or parts.netloc or not parts.path:
+                if parts.scheme or parts.netloc or not (parts.path or parts.fragment):
                     continue
                 local = unquote(parts.path)
-                resolved = (root / local.lstrip("/") if local.startswith("/") else path.parent / local).resolve()
+                resolved = (root / local.lstrip("/") if local.startswith("/") else path.parent / local).resolve() if local else path.resolve()
             except (OSError, RuntimeError, ValueError) as exc:
                 failures.append(f"{rel(path, root)}: invalid link {target}: {exc}")
                 continue
@@ -1195,8 +1590,20 @@ def check_skill_navigation_links(root: Path) -> CheckResult:
             checked += 1
             if not resolved.exists():
                 failures.append(f"{rel(path, root)}: missing local link target {target}")
+            elif parts.fragment and resolved.suffix == ".md" and resolved.is_file():
+                if resolved not in anchor_cache:
+                    try:
+                        anchor_cache[resolved] = _markdown_anchors(resolved.read_text(encoding="utf-8"))
+                    except (OSError, UnicodeError):
+                        anchor_cache[resolved] = set()
+                fragment = unquote(parts.fragment)
+                if fragment not in anchor_cache[resolved]:
+                    if fragment.lower() in anchor_cache[resolved]:
+                        failures.append(f"{rel(path, root)}: fragment '{fragment}' does not match the generated slug in {target} (repo requires lowercase)")
+                    else:
+                        failures.append(f"{rel(path, root)}: no heading or anchor '#{fragment}' exists in {target}")
     return CheckResult("skill navigation links", not failures,
-                       "; ".join(failures) if failures else f"{checked} local file targets resolve; {private} private artifact links excluded; fragments/external URLs not checked")
+                       "; ".join(failures) if failures else f"{checked} local link targets and their fragments resolve and no list item has an unbalanced code-span backtick; {private} private artifact links excluded; external URLs not checked")
 
 
 def run_baseline_checks(root: Path) -> list[CheckResult]:
@@ -1214,6 +1621,7 @@ def run_baseline_checks(root: Path) -> list[CheckResult]:
         check_skill_discovery_metadata(root),
         check_native_skill_links(root),
         check_skill_index_parity(root),
+        check_script_reference_parity(root),
         check_instruction_budget(root),
         check_skill_navigation_links(root),
     ]
@@ -1482,7 +1890,7 @@ def analyze(root: Path) -> Analysis:
         file_specific_rules_region(read_text(root / SKILLS_README)), analysis.rules, root
     )
 
-    for rel_path in GENERATED_CCI_REFERENCE_FILES:
+    for rel_path in generated_reference_files(root):
         exists = (root / rel_path).is_file()
         analysis.cci_reference_files.append(
             FileCheck(rel_path, exists, f"Found {rel_path}" if exists else f"Missing generated CCI reference file: {rel_path}")

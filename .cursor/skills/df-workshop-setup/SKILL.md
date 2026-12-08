@@ -4,6 +4,10 @@ description: >-
   Prepare Revenue Cloud clone orgs for Dreamforce hands-on workshops by capturing,
   replaying, and verifying seeded quotes and configuration changes. Use when making a
   clone workshop-ready before TrialForce or OrgFarm templating.
+metadata:
+  area: enablement
+  title: "DF Workshop Setup"
+  router: "Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating)"
 ---
 
 # DF Hands-On Workshop Setup — capture, replay & template org drift
@@ -31,7 +35,9 @@ exercise guide for any other release (see **Discovery**).
 2. **Quotes are replayed, never DML'd.** Re-create each quote through Place Sales
    Transaction (`POST /connect/rev/sales-transaction/actions/place`) so the
    platform generates and prices line items, attributes, and ramp segments.
-   Direct `QuoteLineItem` DML is rejected/inconsistent for TermDefined products.
+   Direct `QuoteLineItem` DML gives un-priced, inconsistent lines; a TermDefined line whose
+   billing frequency differs from the pricing term needs a treatment on either route
+   ([billing-setup](../billing-setup/SKILL.md) item 3).
 3. **Build ramps the platform way.** Place the primary (Year-1) segment, then
    **Create Ramp Deal**
    (`POST /connect/revenue-management/sales-transaction-contexts/{lineId}/actions/ramp-deal-create`,
@@ -159,7 +165,7 @@ sf data query --target-org <clone> -q "SELECT Name, LineItemCount, CalculationSt
 # ramp segments per ramp quote
 sf data query --target-org <clone> -q "SELECT SegmentName, IsPrimarySegment, Quantity, Discount, TotalPrice, RampIdentifier FROM QuoteLineItem WHERE Quote.Name='<ramp quote>' ORDER BY StartDate"
 # configured attributes on the attribute-bearing quote
-sf data query --target-org <clone> -q "SELECT COUNT() FROM QuoteLineItemAttribute WHERE QuoteLineItem.Quote.Name='<quote>'"
+sf data query --target-org <clone> -q "SELECT COUNT() FROM QuoteLineItemAttribute WHERE QuoteLineItemId IN (SELECT Id FROM QuoteLineItem WHERE Quote.Name='<quote>')"
 # anchors (include Pricebook2 — opps must carry their pricebook lookup for quoting/Coworker context)
 sf data query --target-org <clone> -q "SELECT Name, Account.Name, Amount, StageName, Pricebook2.Name FROM Opportunity WHERE Name IN (...)"
 # bucket B: perm-set assignment + no active DefaultPricing procedure that breaks orders

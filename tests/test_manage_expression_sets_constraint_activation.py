@@ -22,15 +22,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-FAILURES = []
 
 
-def check(label, condition, detail=""):
-    if condition:
-        print(f"  PASS  {label}")
-    else:
-        print(f"  FAIL  {label}{(' -- ' + detail) if detail else ''}")
-        FAILURES.append(label)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("manage expression sets constraint activation")
+check = harness.check
 
 
 class FakeResponse:
@@ -88,12 +85,12 @@ WARNINGS = []
 def run(record, status, patch_response=None):
     """Call _update_version_status against the stub; return (stub, result_or_exception)."""
     fake = FakeRequests(record, patch_response or FakeResponse(204))
+    saved = sys.modules.get("requests")
     sys.modules["requests"] = fake
     WARNINGS.clear()
     task = ManageExpressionSets.__new__(ManageExpressionSets)
-    task.org_config = types.SimpleNamespace(
-        access_token="t", instance_url="https://example.my.salesforce.com", api_version="68.0")
-    task.project_config = None
+    task.org_config = types.SimpleNamespace(access_token="t", instance_url="https://example.my.salesforce.com")
+    task.project_config = types.SimpleNamespace(project__package__api_version="68.0")
     task.options = {}
     task.logger = types.SimpleNamespace(
         info=lambda *a, **k: None, error=lambda *a, **k: None,
@@ -102,6 +99,11 @@ def run(record, status, patch_response=None):
         return fake, task._update_version_status(record and "Model_V1" or "Missing_V1", status)
     except Exception as exc:  # TaskOptionsError, or Exception when CumulusCI is absent
         return fake, exc
+    finally:
+        if saved is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = saved
 
 
 def constraint_record(active):
@@ -184,8 +186,4 @@ fake, result = run(None, "Active")
 check("raises with the skip text", isinstance(result, Exception) and "not found by ApiName" in str(result),
       repr(result))
 
-print()
-if FAILURES:
-    print(f"{len(FAILURES)} check(s) failed")
-    sys.exit(1)
-print("all checks passed")
+sys.exit(harness.finish())

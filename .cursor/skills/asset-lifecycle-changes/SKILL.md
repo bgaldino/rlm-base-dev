@@ -10,106 +10,107 @@ description: >-
   order, activation and the asset. Use before promising lifecycle numbers in a
   demo or plan. Backdated changes and billing: rlm-business-apis →
   backdated-asset-lifecycle.md. Renewal test data: renewal-asset-creation.
+metadata:
+  area: transactions
+  title: "Asset Lifecycle Changes"
+  router: "Model and verify **amend, swap, cancel and renew** on sold assets: change policies, where prices and attributes land, credits, end-to-end tests"
 ---
 
 # Asset Lifecycle Changes — Amend, Swap, Cancel, Renew
 
-Use this skill when a model has to survive after the sale: a customer adds sites,
+Use this skill when a model has to survive after the sale: a customer adds locations,
 moves to a cheaper plan, cancels an add-on or renews at a new price. The domain
 skills cover the individual APIs. This one covers the modeling decisions and the
 behaviour you have to verify, because Help describes how to set lifecycle changes up but
 not the numbers they produce. Claims are tagged `[Help: <article>]`, `[Dev guide: <article>]`,
-`[Repo: <path>]` and `[Measured: <date>, 264]`. The measured runs were on QuantumBit builds
-in November 2026.
+`[Repo: <path>]` and `[Measured: <date>, 264]`. `[Platform behaviour, traced]` is a rule
+read from the platform's own behaviour, not measured here; where it explains a measured
+claim, both tags appear. `[Platform behaviour, traced in part]` is the same, but only the
+mechanism was read; its scope, path or consequence isn't established. The 2026-11-05 runs were on QuantumBit
+builds. The 2026-11-11 runs were on fresh 264 `ent-sb0` scratch orgs, on a bundle sized by
+CML root answers, priced by a procedure cloned from the shipped default with overlays,
+with configuration rules on ([verification.md](verification.md) → Measured
+results, 2026-11-11). The 2026-11-17 runs replayed a dated sequence of amendments and a
+renewal on one bundle contract, on a fresh 264 `ent-sb0` scratch org with the repo's
+node-status rule and trigger ([verification.md](verification.md) → Measured results,
+2026-11-17).
 
 ## Quick Rules
 
 1. **Decide each change type's numbers before you build, then test them past the first
    placement.** Follow the change from quote → reprice → order → reprice → activation →
-   asset state periods → asset actions. A value that is right on the quote can still
-   drift later ([verification.md](verification.md)).
-2. **Read attributes as well as prices.** A quantity change on an amendment line, placed
-   with configuration rules on (the UI's inline quantity edit does this), resets the
-   line's attributes to the product defaults. Activation keeps them on the asset, and the
-   next amendment inherits them. The price stays right [Measured: 2026-11-05, 264]. Add
-   quantity with `initiateAmendment` and `quantityChange`, which kept them.
-3. **Amend, renew and cancel act on top-level assets.** Help's amend, renew and cancel
-   procedures each say to select a bundle's parent asset, not the child [Help:
-   `ind.qocal_amend_assets`, `ind.qocal_renew_assets`, `ind.qocal_cancel_assets`].
-   Cancelling or renewing a bundle component alone is refused: "the asset is a bundle
-   component. Provide the top-level asset" [Measured: 2026-11-05, 264]. If a component must
-   be cancellable on its own (a support plan, a warranty), sell it as its own line, not as a
-   bundle component.
-    - `quantityChange` is the quantity to add to or reduce from the asset's existing
-      quantity, and the amend inputs take no attribute values [Dev guide:
-      `actions_obj_amend_assets`, `connect_requests_amend_input`]. On a bundle sized by a
-      root attribute (sites, users), "add 5 sites" is therefore not `quantityChange: 5`,
-      which changes the root's own quantity and leaves the sizing attribute as it was.
-    - Help's future-dated examples describe an attribute amendment as a new value set on
-      the line, processed as a cancel and reprice [Help:
-      `ind.qocal_fdo_examples_of_amendment_types_and_results`]. Whether changing the root's
-      sizing attribute on an amendment re-derives the children through CML is **Open**
-      ([verification.md](verification.md) → Open).
-    - An amendment that changes a component's plan or price is an amendment of the
-      top-level asset too. Help describes two that fit: the attribute amendment
-      above, and a price amendment, which changes price without changing
-      quantity, attributes or bundle configuration and works on bundles [Help:
-      `ind.qocal_field_and_pricing_amendments`,
-      `ind.qocal_field_and_price_amend_important_considerations`]. Neither says whether the
-      change can sit on a component's line. A swap is a separate route, and no snapshot
-      article says whether it takes a component asset. All three are **Open**
-      ([change-policy-mapping.md](change-policy-mapping.md)).
-4. **Know where the price lands.**
-    - On a renewal, a cancellation or a negative amendment, the unit price moves to
-      `QuoteLineDetail` / `OrderItemDetail` rows, and the parent line's `UnitPrice` is null
-      [Repo: `rlm-business-apis/SKILL.md`].
-    - A positive API amendment keeps the price on the parent.
-    - A positive amendment edited in the UI also moved its price to detail rows (+2 and −1
-      at the unit price) [Measured: 2026-11-05, 264].
-    - Read detail rows, or coalesce them, in anything that reports line prices.
-5. **One-time lines have no term to renew.** Renewing a one-time product sets its
-   quantity to zero [Help: `ind.qocal_asset_lifecycle_considerations`]. Renewing a one-time
-   product with an evergreen component gave a $0 quote with quantity 0 on every line
-   [Measured: 2026-11-05, 264]; a standalone evergreen renewal wasn't measured. Model a
-   renewable commitment with a Term Defined selling model.
-6. **Credits follow the selling model, not the effective date, on the quote.** At every
-   date tested (+1, +30, +180, +300 and +400 days):
-    - cancelling a one-time product credited its full price;
-    - an evergreen annual or monthly component credited exactly one period.
-    - Both held on the Standard price book [Measured: 2026-11-05, 264]. Term Defined
-      credits and the invoice-level values are separate measurements
-      ([verification.md](verification.md) → Open).
-    - The only credit measured on an evergreen line is the cancellation's above. Help says
-      an evergreen reduction takes units last in, first out from the current quantity, and
-      a swap acts as an add plus a negative amendment [Help:
-      `ind.qocal_fdo_examples_of_amendment_types_and_results`], but not what either credits.
-      Evergreen reduction and swap credits are **Open** ([verification.md](verification.md)
-      → Open).
-    - A source's term-total value for an evergreen line (a total credit over the remaining
-      term) doesn't compare with the quote directly: the quote counts the line for its
-      pricing term count, not the term ([change-policy-mapping.md](change-policy-mapping.md)
-      → Questions to settle in the plan).
-7. **Constraints apply to amendments too.** A rule such as "Shield only with Premier"
-   decides the order in which changes can run. Test each change sequence with
-   configuration rules on. Help warns that an amendment of a future-dated order with
-   CML products "doesn't conform to all the rules" [Help:
-   `ind.qocal_future_dated_order_amendments_important_considerations`], so a passing
-   future-dated amendment doesn't prove the rules held.
-8. **Ramped bundles have their own limits:** amending an API-built group-ramped bundle
-   with a one-time or evergreen child failed in the measured shapes
-   [Repo: `ramped-quotes/bundle-children-lifecycle.md` → Amend and cancel limitation].
+   asset state periods → asset actions. A value that is right on the quote can still drift later
+   ([verification.md](verification.md)).
+    - **Never reprice a renewal or cancellation quote after its order is activated; treat other amendment shapes and
+      ramped quotes the same until measured.** Pricing of a renewal, amendment
+      or cancellation line reads the source asset's current state and activation changes it [Platform behaviour,
+      traced in part]. A full reprice (`Force`, configuration `Skip`) after activation set a renewal's lines and total
+      to 0 [Measured: 2026-11-12, 264, scratch, one org] and an activated cancellation's line and total to 0
+      [Measured: 2026-11-26, 264, ent-sb0 harness build] (see [cancel-swap-and-linking.md](cancel-swap-and-linking.md)); an
+      amend-add and an Evergreen-reduce amendment quote did not change [Measured: 2026-11-26, 264, ent-sb0 harness
+      build]. Other amendment shapes, and any ramped quote, are not measured: keep the caution there. Why the reprice
+      returned 0 is not traced. Read quote values before activation. A renewal quote that wasn't repriced still read its total after its order
+      activated [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org].
+2. **Read attributes as well as prices.** A quantity change on an amendment line placed with rules on can reset the
+   line's attributes and, when a root answer changes, every answer the request didn't change goes back to its CML
+   default. The cause appears to be a **missing configurator node status** on the source asset's action-source rows
+   [Open: inferred from a blank-and-repeat test, not core-traced]; the repo's context rule and trigger fill it, and with both, answers held through repeated amendments and a renewal
+   [Measured: 2026-11-11 and 2026-11-17, 264, fresh `ent-sb0` scratch orgs]. The 2026-11-05 reset did **not**
+   reproduce on a current build with node status present [Measured: 2026-11-26, 264, ent-sb0 harness build]. After every
+   activation in a multi-step replay, read the root's latest asset action source rows. Add quantity with
+   `initiateAmendment` and `quantityChange`. Detail: [amendments-and-attributes.md](amendments-and-attributes.md#rule-2-read-attributes-as-well-as-prices).
+3. **Amend, renew and cancel act on top-level assets.** Help says to select a bundle's parent asset
+   [Help: `ind.qocal_amend_assets`, `ind.qocal_renew_assets`, `ind.qocal_cancel_assets`]; cancelling or renewing a
+   component alone, and swapping a component asset, are refused [Measured: 2026-11-05 and 2026-11-26, 264]. To remove a
+   Term Defined component, amend the root with `quantityChange` 0 and set the component line to -n (Place, rules on).
+   `quantityChange` adds to the asset's own quantity, so "add 5 locations" on a root-attribute-sized bundle is a
+   Place answer change that re-derives the children. A component price change prices only with configuration `Force`.
+   Detail: [amendments-and-attributes.md](amendments-and-attributes.md#rule-3-amend-renew-and-cancel-act-on-top-level-assets).
+4. **Know where the price lands.** On a renewal, cancellation or negative amendment the unit price moves to
+   `QuoteLineDetail` / `OrderItemDetail` rows and the parent `UnitPrice` is null; a positive API amendment keeps it on
+   the parent, a positive UI amendment moves it. A reduction draws from earlier lots last in, first out; a renewal
+   prices each lot on its own row. Read detail rows (or `GrandTotal`), not a line-level roll-up. An amendment
+   quote keeps the asset's price book [Help: ind.qocal_asset_lifecycle_considerations]. On the one asset measured, a price book entry change moved the amendment
+   line's list price but not its unit or net price [Measured: 2026-11-26, 264 scratch org]; the asset's
+   `PricingSource` decides which price a line takes ([change-policy-mapping.md](change-policy-mapping.md)). Detail:
+   [prices-renewals-credits.md](prices-renewals-credits.md).
+5. **One-time lines have no term to renew; Term Defined bundles renew in place** (same assets extended, "Change /
+   Renewals"); evergreen components come back as No Change at quantity 0, and uplift them with a price amendment dated
+   on the renewal start. Detail: [prices-renewals-credits.md](prices-renewals-credits.md#rule-5-one-time-lines-have-no-term-to-renew-term-defined-bundles-renew-in-place).
+6. **On the quote, credits follow the selling model.** One-time: the full price. Evergreen: one period on the quote,
+   but the **invoice** credits by day (a 2,000 per month line reduced by one unit: -1,000 invoiced against a -2,000 quote credit). Term Defined: quantity x net unit price
+   x remaining periods **counted from the asset start** (a Term Defined cancel measured -10,510.03, not the
+   calendar-year -10,518.95). State the quote and invoice values separately
+   [Measured: 2026-11-26, 264, ent-sb0 harness build] (see [cancel-swap-and-linking.md](cancel-swap-and-linking.md)).
+7. **Constraints apply to amendments too.** Test each change sequence with rules on and assert each refusal's
+   message. A rule can remove a line silently (a requirement the solver satisfies with count 0), a swap can add a
+   required line dated today, and a Force edit can flip untouched lines to Amend: read every line's delta, date and
+   `QuoteAction.Type`. Detail: [amendments-and-attributes.md](amendments-and-attributes.md#rule-7-constraints-apply-to-amendments-too).
+8. **Ramped bundles have their own limits:** amending an API-built group-ramped bundle with a one-time or evergreen
+   child failed in the measured shapes [Repo: `ramped-quotes/bundle-children-lifecycle.md` → Amend and cancel limitation].
+9. **Amending or cancelling assets whose order is still fulfilling may be limited by in-flight fulfillment.** A plain
+   amendment was accepted with the Point of No Return flag copied to the step [Measured: 2026-11-13, 264, scratch,
+   one org]; whether the state was in effect, and so enforcement, was not tested. A "no change after step X" rule needs its own validation `[inferred]`; see
+   [dro-plans → updates-and-runtime.md](../dro-plans/updates-and-runtime.md).
 
 ## DO NOT
 
-- **DO NOT** demo an inline quantity edit on an amendment of a configured product until
-  the attribute reset is fixed. Change quantity with `initiateAmendment` and
-  `quantityChange` (Quick Rule 2).
+- **DO NOT** demo an inline quantity edit on an amendment of a configured product without first checking the build:
+  the 2026-11-05 runs reset the attributes [Measured: 2026-11-05, 264, QuantumBit build], and a current build with node
+  status present kept them [Measured: 2026-11-26, 264, ent-sb0 harness build]. Change quantity with `initiateAmendment`
+  and `quantityChange` (Quick Rule 2).
+- **DO NOT** order an amendment that changed a CML answer before reading every line's delta:
+  the answers it didn't change can reset to their defaults (Quick Rule 2).
 - **DO NOT** promise a source's cancellation-credit or re-banding rule from the docs alone.
   Measure it on the selling models the model uses (Quick Rule 6, [verification.md](verification.md)).
 - **DO NOT** trust `UnitPrice` or `NetUnitPrice` on renewal, cancellation or negative
   amendment lines, or on a positive amendment edited in the UI (Quick Rule 4).
 - **DO NOT** roll back a backdated change; it is refused once the amendment period has
   started [Repo: `rlm-business-apis/backdated-asset-lifecycle.md`].
+- **DO NOT** reprice a renewal or cancellation after its order is activated; treat other amendment shapes and ramped
+  quotes the same until measured (Quick Rule 1).
+- **DO NOT** quote an evergreen credit from the quote alone: the invoice credits by day (Quick Rule 6).
+- **DO NOT** state a Term Defined cancel credit from calendar years: it counts from the asset start (Quick Rule 6).
 
 ## Entry Conditions
 
@@ -117,12 +118,14 @@ in November 2026.
 |---|---|
 | Map a source's change policy (co-term, re-band, credits, renewal uplift) onto Revenue Cloud | This skill → [change-policy-mapping.md](change-policy-mapping.md) |
 | Prove a change's numbers and attributes end to end | This skill → [verification.md](verification.md) |
+| Cancellation, evergreen credit, swap, linking a renewal to an Opportunity or open quote | This skill → [cancel-swap-and-linking.md](cancel-swap-and-linking.md) |
 | Backdated changes, invoices and credit memos | `rlm-business-apis` → `backdated-asset-lifecycle.md` |
 | API request shapes (amend, renew, cancel, transfer, swap, upgrade, downgrade, rollback) | `rlm-business-apis`, `docs/api/transaction-management-apis-reference.md` |
 | Build many renewal-ready assets or lifecycle history for a demo | `renewal-asset-creation` |
 | Ramped (group ramp) quotes and their bundles | `ramped-quotes` → `bundle-children-lifecycle.md` |
 | Renewal price uplift (price revision policy, CPI) | `pricing-setup` → `price-revision-policies.md`; `pricing-procedures` → `elements/price-revision-compound-uplift.md` |
 | What the line editor shows on amendment, renewal and cancellation lines | `transaction-line-editor` |
+
 
 ## Sub-files
 
@@ -131,32 +134,62 @@ in November 2026.
   maps to a platform action and what to check.
 - [verification.md](verification.md): read when testing a change. It has the end-to-end
   test, the queries, the measured results, and what's still open.
+- [amendments-and-attributes.md](amendments-and-attributes.md): read before an amendment of a configured bundle: attribute and answer resets, bundle components, Force and Skip, constraint behaviour, linking a child's `AssetActionSource` row to its parent's (Quick Rules 2, 3, 7).
+- [prices-renewals-credits.md](prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model (Quick Rules 4, 5, 6); also the amend request's start date and price book, and why the price book can't change once the amendment quote has lines.
+- [cancel-swap-and-linking.md](cancel-swap-and-linking.md): read for Term Defined cancellation, evergreen quote vs invoice credit, swaps and their refusals, and linking renewals and amendments to Opportunities, open quotes and contracts; and Managed Asset Viewer filters.
 
 ## Examples
 
-**"Add 5 sites in month 7, co-termed."** If the suite's quantity counts sites, amend the
+**"Add 5 locations mid-term, co-termed."** If the suite's quantity counts locations, amend the
 top-level suite asset with `initiateAmendment`, using `quantityChange: 5` and
-`amendStartDate` set to month 7. If sites are a root attribute that sizes the children, a
-quantity change doesn't move it (Quick Rule 3); settle that path in the plan first. Then
-reprice, create the order and activate. Check:
-- the prorated value against the source's (months remaining ÷ 12 × annual for term lines);
+`amendStartDate` set to the mid-term date. If locations are a root attribute that sizes the children,
+amend with `quantityChange` 0 and set the locations answer with a Place request, rules on; the
+children re-derive as delta lines (Quick Rule 3). Then reprice, create the order and
+activate. Check:
+- the prorated value against the source's; Term Defined lines count the partial period by
+  days, so months remaining ÷ 12 matches only on an anniversary (Quick Rule 6);
 - the asset's new state period;
-- that the attributes are unchanged.
+- that every other answer and attribute is unchanged (Quick Rule 2).
 
 [change-policy-mapping.md](change-policy-mapping.md) has the volume-band question this
 raises.
 
+Modeling patterns that depend on these behaviours (tier as attribute or products, a temporary price
+with a booked revert, an early-termination fee): [commercial-patterns.md](../product-catalog-modeling/commercial-patterns.md).
+
 **"Cancel the support add-on but keep the device."** If the add-on is a bundle component,
-cancelling it alone is refused (Quick Rule 3), and removing it through an amendment of the
-bundle is unmeasured. Either sell it as its own line, or measure the amendment path first.
-Decide this in the plan, not on stage.
+cancelling it alone is refused, but an amendment of the bundle that sets the add-on's line
+to −n removes it. That was measured on a Term Defined add-on, with a 0 state period and a
+credit (Quick Rule 3); an evergreen add-on's removal to 0 is **Open**, and a one-lot partial
+reduction is measured (Quick Rule 6). Decide in the plan
+whether that is enough or the add-on must be its own line.
 
 **"Move some units of a component to another plan."** If support is a bundle component, an
-amendment has to act on the top-level asset (Quick Rule 3), and whether a swap takes the
-component asset is undocumented. None of the paths (an attribute amendment, separate
-component products, a swap of the component) is measured on a component.
-[change-policy-mapping.md](change-policy-mapping.md) lists them with what to check; pick one
-in the plan and measure it.
+amendment has to act on the top-level asset (Quick Rule 3). A plan held as a root answer
+moves all of the component's units, not some, and a split was refused where the component
+group allows one plan. A swap of the component asset is refused ("the asset is a bundle child") [Measured: 2026-11-26, 264, ent-sb0 harness build]; swap the top-level asset.
+[change-policy-mapping.md](change-policy-mapping.md) lists the paths with what to check;
+pick one in the plan and measure it.
+
+**"The customer will renew fewer seats than they have; quote the amendment on the deal we already opened."**
+A renewal proposes the asset's own quantity, and the standard Amend creates its own quote
+with no choice of opportunity. The repo's opt-in `asset_lifecycle_actions` flag ships both as actions
+([unpackaged/post_asset_lifecycle_actions/README.md](../../../unpackaged/post_asset_lifecycle_actions/README.md)):
+a Renewal Quantity on the asset that is applied to the renewal quote's Renew lines once it is priced
+(it stays on the asset until cleared, so it applies again at the next renewal),
+Amend Assets on an opportunity (Initiate Amendment with `amendOpportunityId`), and Add Filtered Assets on
+a quote (Initiate Amendment with `amendRecordId`, listing only assets that can still be amended)
+[Measured: 2026-11-30, 264, ent-sb0 scratch build]. On a build without the flag, use the same actions
+the flows call.
+
+**"Renew at each lot's current price plus N%, and raise support by N% too."** Put the price
+revision policy and `UnitPriceUplift` on the new-sale Term Defined lines; lots added by
+amendment inherit them. Renew the root with an end date, so each lot renews at its own price
+plus the uplift (Quick Rule 4). Evergreen support isn't uplifted by the renewal: after it
+activates, amend the root dated on the renewal start and set the support lines' new
+`UnitPrice` with configuration `Force` (Quick Rules 3 and 5). Report the renewal total from
+`GrandTotal`, and a combined total by adding the support change yourself: no single record
+holds both.
 
 ## Validation Checks
 
@@ -164,3 +197,4 @@ in the plan and measure it.
   price, quote total, order total, asset state period, asset action amount and category,
   and attributes.
 - `python scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
+

@@ -17,21 +17,22 @@ To contribute, create your own copy:
 2. Click the **Fork** button in the top-right corner.
 3. Select your GitHub account as the destination.
 4. GitHub will create your personal fork at
-   `https://github.com/<your-username>/rlm-base-dev`.
+   `https://github.com/<your-username>/<repository-name>`.
 
 ## 2. Clone Your Fork
 
 Clone your personal fork:
 
 ```sh
-git clone https://github.com/<your-username>/rlm-base-dev.git
-cd rlm-base-dev
+git clone https://github.com/<your-username>/<repository-name>.git
+cd <repository-name>
 ```
 
-Add the original repository as the upstream remote:
+Add the repository you forked as the upstream remote (the owner and name shown at the
+top of your fork, under "forked from"):
 
 ```sh
-git remote add upstream https://github.com/bgaldino/rlm-base-dev.git
+git remote add upstream https://github.com/<upstream-owner>/<repository-name>.git
 ```
 
 ## 3. Set Up Your Environment
@@ -40,8 +41,8 @@ Two supported paths — pick one:
 
 - **Containerized (no local toolchain):** `./docker/rlm setup` — see
   [`docker/README.md`](docker/README.md).
-- **Local (Homebrew + pyenv + nvm):** follow the *macOS Environment Setup*
-  section of the [README](README.md), then
+- **Local (Homebrew + pyenv + nvm):** follow the
+  [local installation guide](docs/guides/local-installation.md#macos-environment-setup-homebrew--pyenv--nvm), then
   [`docs/guides/dev-environment-setup.md`](docs/guides/dev-environment-setup.md)
   for the canonical layered view.
 
@@ -55,7 +56,10 @@ cci task run validate_setup
 
 `main`, `preview/*` and `release/*` accept only **signed, verified** commits. GitHub checks the
 commits on your PR branch when it tests the merge, so unsigned commits there can block it, even a
-squash merge. Set this up once, before your first commit.
+squash merge. The required `Mechanical checks` job also fails a pull request that contains any
+commit GitHub doesn't mark **Verified**, and lists each one with its author and reason. You can
+still push unsigned commits to your branch while you work; re-sign them (below) before the PR can
+pass. Set this up once, before your first commit.
 
 A commit shows as **Verified** only when its committer email (normally your `user.email`) is a
 verified email on your GitHub account, and the signing key is registered on that same account as
@@ -165,7 +169,13 @@ python -m pytest tests/build_harness tests/txn_data_harness # harness suites —
 
 `pyproject.toml` explains the split: top-level `tests/*.py` use a self-contained
 `check()` aggregator and would false-pass under pytest, so they are run directly;
-the harness suites are the pytest-collected ones. The build-harness suite needs
+the harness suites are the pytest-collected ones. A new top-level suite imports the shared
+aggregator, `from _harness import Harness` (see `tests/_harness.py`), rather than writing its own:
+it reports a raising group, an aborted run, an empty run and a check after the summary as
+failures, which hand-rolled copies have each reported as passes. This is enforced:
+`tests/test_harness.py` fails on any top-level suite that neither imports `_harness` nor hands
+itself to a test framework (`pytest.main`, or `unittest.main` for a unittest TestCase suite).
+A suite of plain `assert` tests ends with `sys.exit(harness.run_tests(globals()))`. The build-harness suite needs
 `pip install -r scripts/build_harness/tui/requirements.txt`, and txn-data-harness
 additionally needs `requests` and `PyYAML`.
 
@@ -176,6 +186,8 @@ npx eslint <changed-lwc-files>
 npx prettier --check <changed-files>
 npm test                                                   # Jest suites (`lwc/<component>/__tests__/`)
 ```
+
+See [lwc-authoring](.cursor/skills/lwc-authoring/SKILL.md) for component conventions.
 
 Jest suites live in `__tests__/` beside the component and mock its Apex imports. Neither
 deploy path ships them: `.forceignore` excludes `**/__tests__/**` from `sf` deploys, and
@@ -190,7 +202,8 @@ reports MISSING-DEP, which fails the gate. A skipped or todo test fails it too.
 
 `prettier --check` formats Apex but never compiles or runs it. **Apex changes
 need an org**: deploy, then run the tests, then confirm the permission set is
-actually sufficient at runtime.
+actually sufficient at runtime. See
+[apex-authoring](.cursor/skills/apex-authoring/SKILL.md) for class and test conventions.
 
 ```sh
 sf project deploy start --target-org <alias>

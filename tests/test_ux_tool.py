@@ -96,6 +96,67 @@ def test_parse_flag_overrides_rejects_bad_input(bad):
         parse_flag_overrides([bad])
 
 
+@pytest.mark.parametrize("value, expected", [
+    (True, True), (False, False), (1, True), (0, False), (None, False), ("", False), ("   ", False),
+    ("true", True), ("TRUE", True), (" true ", True), ("on", True), ("y", True), ("yes", True), ("1", True),
+    ("false", False), ("off", False), ("n", False), ("no", False), ("0", False),
+])
+def test_to_bool_uses_cumulusci_vocabulary(value, expected):
+    # todo 488: "on" and "y" are CumulusCI's too; blank and padded follow tasks.soql_utils.option_flag.
+    from scripts.ux._flags import to_bool
+    assert to_bool(value, "billing") is expected
+
+
+@pytest.mark.parametrize("value", ["maybe", "treu", "2", ["true"], {"a": 1}])
+def test_to_bool_refuses_what_cumulusci_refuses_naming_the_flag(value):
+    # It read "maybe" (and a list) as False, which silently assembled the flag-off pages.
+    from scripts.ux._flags import to_bool
+    with pytest.raises(UxOptionError, match="UX feature flag billing must be true or false"):
+        to_bool(value, "billing")
+
+
+def test_to_bool_agrees_with_installed_cumulusci():
+    process_bool_arg = pytest.importorskip("cumulusci.core.utils").process_bool_arg
+    from scripts.ux._flags import _FALSE_VALUES, _TRUE_VALUES, to_bool
+
+    def outcome(fn, value):
+        try:
+            return fn(value)
+        except (TypeError, UxOptionError):
+            return "refused"
+    values = list(_TRUE_VALUES + _FALSE_VALUES) + [v.upper() for v in _TRUE_VALUES + _FALSE_VALUES] + [
+        "maybe", "2", "t", "f", True, False, 0, 1, 2]
+    assert [(v, outcome(process_bool_arg, v), outcome(to_bool, v)) for v in values
+            if outcome(process_bool_arg, v) != outcome(to_bool, v)] == []
+
+
+def test_features_from_custom_refuses_a_bad_flag_by_name():
+    from scripts.ux._flags import features_from_custom
+    assert features_from_custom({"billing": " on ", "tax": "off"})["billing"] is True
+    with pytest.raises(UxOptionError, match="UX feature flag tax must be true or false"):
+        features_from_custom({"tax": "maybe"})
+
+
+@pytest.mark.parametrize("value", ["maybe", ["true"]])
+def test_assemble_task_refuses_a_project_flag_outside_the_vocabulary(monkeypatch, tmp_path, value):
+    # todo 488: AssembleAndDeployUX turns to_bool's UxOptionError into a TaskOptionsError naming
+    # the flag, before anything is assembled or deployed.
+    import tasks.rlm_ux_assembly as task_mod
+
+    ran = []
+    monkeypatch.setattr(task_mod, "UxAssembler", lambda ctx: ran.append("assemble"))
+    monkeypatch.setattr(task_mod, "deploy", lambda *a, **k: ran.append("deploy"))
+    task = task_mod.AssembleAndDeployUX.__new__(task_mod.AssembleAndDeployUX)
+    task.project_config = types.SimpleNamespace(
+        repo_root=str(tmp_path), project__custom={"billing": value}, project__package__api_version="68.0")
+    task.org_config = types.SimpleNamespace(username="me@example.com")
+    task.logger = logging.getLogger("test")
+    task.options = {}
+    with pytest.raises(task_mod.TaskOptionsError, match="UX feature flag billing must be true or false"):
+        task._run_task()
+    assert ran == []
+
+
 def test_resolve_features_precedence(tmp_path):
     name = UX_KNOWN_FLAGS[0]
     defaults, _ = resolve_features(REPO_ROOT)
@@ -989,6 +1050,68 @@ def test_add_facet_field_reverse_fails_when_a_duplicate_survives():
     assert reverse_patch(org, patch, ET.fromstring(f'<FlexiPage xmlns="{NS}"/>'), None) == FAILED
 
 
+def _dynamic_forms_section_page():
+    """A Dynamic Forms section as Salesforce writes it: the fieldSection's
+    ``columns`` facet holds flexipage:column components, and each column's
+    ``body`` facet holds the field instances."""
+    def field(name):
+        return f"<itemInstances><fieldInstance><fieldItem>Record.{name}</fieldItem></fieldInstance></itemInstances>"
+
+    def component(name, props):
+        return (
+            "<itemInstances><componentInstance>"
+            + "".join(
+                f"<componentInstanceProperties><name>{k}</name><value>{v}</value></componentInstanceProperties>"
+                for k, v in props.items()
+            )
+            + f"<componentName>{name}</componentName></componentInstance></itemInstances>"
+        )
+
+    def facet(name, items):
+        return f"<flexiPageRegions>{items}<name>{name}</name><type>Facet</type></flexiPageRegions>"
+
+    return ET.fromstring(
+        f'<FlexiPage xmlns="{NS}">'
+        + facet("Facet-body1", field("Name") + field("Description"))
+        + facet("Facet-body2", field("Status"))
+        + facet("Facet-cols", component("flexipage:column", {"body": "Facet-body1"})
+                + component("flexipage:column", {"body": "Facet-body2"}))
+        + facet("Facet-sections", component("flexipage:fieldSection",
+                                            {"columns": "Facet-cols", "label": "Quote Information"}))
+        + "</FlexiPage>"
+    )
+
+
+def _facet_fields(root, facet_name):
+    from scripts.ux._patch_ops import _facet_regions, _field_item
+
+    region = next(r for r in _facet_regions(root) if r.findtext(f"{{{NS}}}name") == facet_name)
+    return [_field_item(i) for i in region.findall(f"{{{NS}}}itemInstances")]
+
+
+def test_add_facet_field_with_after_lands_in_the_column_body():
+    from scripts.ux._patch_ops import apply_patch
+
+    root = _dynamic_forms_section_page()
+    patch = {"type": "add_facet_field", "facet": "Quote Information", "after": "Name", "fields": ["New__c"]}
+    apply_patch(root, patch, logging.getLogger("test_ux"))
+    assert _facet_fields(root, "Facet-body1") == ["Record.Name", "Record.New__c", "Record.Description"]
+    assert _facet_fields(root, "Facet-cols") == [None, None]  # only the two columns
+
+
+def test_add_facet_field_without_after_is_refused():
+    """The columns facet holds flexipage:column components, not fields: a field
+    item put there fails to deploy ("field isn't allowed in the Facet region")."""
+    from scripts.ux._patch_ops import apply_patch
+
+    root = _dynamic_forms_section_page()
+    before = ET.tostring(root)
+    patch = {"type": "add_facet_field", "facet": "Quote Information", "fields": ["New__c"]}
+    with pytest.raises(UxError, match="'after'"):
+        apply_patch(root, patch, logging.getLogger("test_ux"))
+    assert ET.tostring(root) == before
+
+
 def test_add_component_refresh_carries_org_properties():
     from scripts.ux._patch_ops import PagePair, refresh_patch
 
@@ -1295,6 +1418,7 @@ def _deploy_gate(flow, task):
 @pytest.mark.parametrize("gate_name, flow, task", [
     ("APPROVALS_GATE", "prepare_approvals", "deploy_post_approvals"),
     ("PRM_PRICING_GATE", "deploy_post_prm_pricing", "deploy_post_prm_pricing_objects"),
+    ("ASSET_LIFECYCLE_ACTIONS_GATE", "prepare_quantumbit", "deploy_post_asset_lifecycle_actions"),
 ])
 def test_tier_gates_mirror_their_deploy_steps(gate_name, flow, task):
     from scripts.ux import _flags
@@ -1305,6 +1429,7 @@ def test_tier_gates_mirror_their_deploy_steps(gate_name, flow, task):
 
 
 def test_tables_use_the_compound_gates():
+    from scripts.ux import _flags
     from scripts.ux._flags import (
         APP_PATCH_ORDER, APPROVALS_GATE, FLEXIPAGE_PATCH_ORDER, PRM_PRICING_GATE, _STANDALONE_ORDER,
     )
@@ -1314,6 +1439,7 @@ def test_tables_use_the_compound_gates():
     patches = {d: g for g, d in FLEXIPAGE_PATCH_ORDER}
     assert patches["approvals"] == APPROVALS_GATE
     assert patches["prm_pricing"] == PRM_PRICING_GATE
+    assert patches["asset_lifecycle_actions"] == _flags.ASSET_LIFECYCLE_ACTIONS_GATE
     assert {d: g for g, d in APP_PATCH_ORDER}["prm_pricing"] == PRM_PRICING_GATE
 
 
@@ -1702,3 +1828,122 @@ def test_the_bare_name_hint_follows_the_requested_type():
     with pytest.raises(UxOptionError) as err:  # "all" spans seven suffixes: no single guess
         validate_selection("all", "Thing")
     assert "Use the full file name" not in str(err.value)
+
+
+# ── conditional app navigation patches (todo 435) ──────────────────────────
+
+COLLECTION_CONSOLE = "standard__CollectionConsole.app-meta.xml"
+DASHBOARD_TAB = "RLM_Collections_Dashboard"
+SPECIALIST_CONSOLE_TAB = "standard-CollectionsConsoleDashboard"  # the platform's tab (todo 259)
+
+
+def _app_tabs_and_mappings(path):
+    root = ET.parse(path).getroot()
+    tabs = [t.text for t in root.findall(f"{{{NS}}}tabs")]
+    mappings = [m.findtext(f"{{{NS}}}tab") for m in root.findall(f"{{{NS}}}workspaceConfig/{{{NS}}}mappings")]
+    return tabs, mappings
+
+
+def test_default_assembly_puts_the_dashboard_tab_in_the_collections_console(assembled):
+    tabs, mappings = _app_tabs_and_mappings(assembled / "applications" / COLLECTION_CONSOLE)
+    assert tabs.count(DASHBOARD_TAB) == 1
+    assert mappings.count(DASHBOARD_TAB) == 1
+    # The template's own entries are kept, and the mapping sits in the platform's order.
+    assert "standard-CollectionPlan" in tabs
+    assert mappings == sorted(mappings)
+
+
+def test_dashboard_tab_needs_billing_ui(tmp_path):
+    """The tab ships in post_billing_ui: a collections build without billing_ui must not name it."""
+    out = _assemble_with(tmp_path, "billing_ui=false")
+    tabs, mappings = _app_tabs_and_mappings(out / "applications" / COLLECTION_CONSOLE)
+    assert DASHBOARD_TAB not in tabs + mappings
+    # The standard Collections Specialist Console tab (todo 259) is the template's own, not billing_ui's.
+    assert tabs.count(SPECIALIST_CONSOLE_TAB) == 1
+    assert mappings.count(SPECIALIST_CONSOLE_TAB) == 1
+
+
+def test_default_assembly_keeps_the_specialist_console_tab(assembled):
+    tabs, mappings = _app_tabs_and_mappings(assembled / "applications" / COLLECTION_CONSOLE)
+    assert tabs.count(SPECIALIST_CONSOLE_TAB) == 1
+    assert mappings.count(SPECIALIST_CONSOLE_TAB) == 1
+
+
+def test_dashboard_tab_patch_is_not_applied_without_the_collections_console(tmp_path):
+    out = _assemble_with(tmp_path, "collections=false")
+    assert not (out / "applications" / COLLECTION_CONSOLE).exists()
+    for app in (out / "applications").iterdir():
+        assert DASHBOARD_TAB not in app.read_text(encoding="utf-8")
+
+
+def _nav_patch(tmp_path, body):
+    patch = tmp_path / "App.patch.xml"
+    patch.write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<!-- a - comment -->\n{body}\n', encoding="utf-8")
+    return patch
+
+
+def _console_app(tmp_path):
+    app = tmp_path / "App.app-meta.xml"
+    app.write_text(
+        f'<?xml version="1.0" encoding="UTF-8"?>\n<CustomApplication xmlns="{NS}">'
+        "<label>App</label><tabs>standard-Account</tabs><tabs>standard-home</tabs><uiType>Lightning</uiType>"
+        "<workspaceConfig><mappings><tab>standard-Account</tab></mappings>"
+        "<mappings><tab>standard-home</tab></mappings></workspaceConfig></CustomApplication>",
+        encoding="utf-8",
+    )
+    return app
+
+
+def test_nav_patch_adds_once_in_order_and_is_idempotent(tmp_path):
+    from scripts.ux._assemble import UxAssembler
+
+    app = _console_app(tmp_path)
+    patch = _nav_patch(tmp_path, "<tabs>RLM_X</tabs><mappings><tab>RLM_X</tab></mappings>"
+                                 "<mappings><tab>standard-Case</tab></mappings>")
+    assembler = UxAssembler(_ctx())
+    assert assembler._apply_app_nav_patch(app, patch) == ["RLM_X"]
+    first = app.read_text(encoding="utf-8")
+    assert assembler._apply_app_nav_patch(app, patch) == []
+    assert app.read_text(encoding="utf-8") == first
+
+    tabs, mappings = _app_tabs_and_mappings(app)
+    assert tabs == ["standard-Account", "standard-home", "RLM_X"]
+    # Case-sensitive tab-name order, as the platform retrieves it.
+    assert mappings == ["RLM_X", "standard-Account", "standard-Case", "standard-home"]
+    root = ET.parse(app).getroot()
+    assert [child.tag.rsplit("}", 1)[-1] for child in root][:5] == ["label", "tabs", "tabs", "tabs", "uiType"]
+
+
+@pytest.mark.parametrize("body", [
+    "<actionOverrides><actionName>View</actionName></actionOverrides>",
+    "<label>Other</label>",
+])
+def test_nav_patch_refuses_other_elements(tmp_path, body):
+    from scripts.ux._assemble import UxAssembler
+
+    app = _console_app(tmp_path)
+    before = app.read_text(encoding="utf-8")
+    with pytest.raises(UxError):
+        UxAssembler(_ctx())._apply_app_nav_patch(app, _nav_patch(tmp_path, body))
+    assert app.read_text(encoding="utf-8") == before
+
+
+def test_nav_patch_mapping_needs_a_console_app(tmp_path):
+    from scripts.ux._assemble import UxAssembler
+
+    app = tmp_path / "Std.app-meta.xml"
+    app.write_text(f'<CustomApplication xmlns="{NS}"><tabs>standard-Account</tabs></CustomApplication>', encoding="utf-8")
+    with pytest.raises(UxError):
+        UxAssembler(_ctx())._apply_app_nav_patch(app, _nav_patch(tmp_path, "<mappings><tab>RLM_X</tab></mappings>"))
+
+
+def test_no_flexipage_ships_from_both_a_bundle_and_templates():
+    """A page deployed by a feature bundle (the Collections Dashboard in post_billing_ui, with its
+    tab) must not also be assembled into post_ux: two sources would fight over one page."""
+    bundled = {
+        p.name for p in (REPO_ROOT / "unpackaged").rglob("*.flexipage-meta.xml")
+        if "post_ux" not in p.parts
+    }
+    templated = {p.name for p in (REPO_ROOT / "templates" / "flexipages").rglob("*.flexipage-meta.xml")}
+    assert "RLM_Collections_Dashboard.flexipage-meta.xml" in bundled
+    assert not bundled & templated

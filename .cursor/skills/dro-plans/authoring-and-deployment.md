@@ -29,6 +29,31 @@ selected sales/asset context and node bindings, optional in-flight amendments,
 future-dated steps, fallout and SLA. Do not enable optional features unrelated
 to the request. Read the corresponding Help article before changing a setting.
 
+Settings checklist (copy, mark each on, off or n/a for the target):
+
+- [ ] Dynamic Revenue Orchestrator on [Help: ind.dro_turn_on_dynamic_revenue_orchestrator]
+- [ ] Fulfillment user set; holds DRO Admin User or Submit Transactions and Fulfillment User, plus Assetize Order when assetization is automatic (the submitting user needs it too) [Help: ind.dro_add_a_fulfillment_user]
+- [ ] In-Flight Amendments, only if amend or cancel of active plans is in scope [Help: ind.dro_enable_in_flight_amendments]
+- [ ] Future-Dated Steps, only if a step has an execution schedule [Help: ind.dro_turn_on_future_dated_steps]
+- [ ] Fallout and SLA features, only if fallout, retries or jeopardy are in scope [Help: ind.dro_turn_on_features_to_manage_fallout_and_service_level_agreements].
+  This repo's settings metadata turns both on but creates neither decision table
+  [Measured: 2026-11-16, 264, scratch, one org; repeated 2026-11-17 on a second org]. The Setup
+  page creates them because, after setting the preference, it PUTs `/connect/revenue/dro/configurations`
+  with `DfoEnableFalloutSettings` / `DfoEnableJeopardySettings` = `true`; that handler deploys the bundled table
+  definition and activates it, replacing a table that already exists [Core: DRO configuration resource handler, 264]. The build makes that call: `prepare_dro` runs `enable_dro_fallout_jeopardy`
+  (skips a table that exists, so a rerun keeps it) then `refresh_dt_dro`. On a manual org, run the task, or switch
+  each feature off and on in Setup > Dynamic Revenue Orchestrator > Fallout and SLA Settings, then check that both
+  tables exist and are Active (step 5 below) [Measured: 2026-11-28, 264, scratch (full build): both tables absent before the task, Active after it, and
+  a rerun skipped both]. Without the tables a failing auto step went Fatally Failed with no retry and manual steps had a null
+  jeopardy threshold [Measured: 2026-11-16, 264, scratch, one org]. Whether the step's own error shows once the tables exist is
+  [Open: run an order that reaches a Callout step on a build with the tables]
+- [ ] Time-awareness, only after the migration it names and for backdated or future-dated changes [Help: ind.dro_time_aware_fulfillment_enable]
+- [ ] Rule library named `DRORuleLibrary` for the default usage type [Help: ind.dro_orchestrate_a_business_process]
+- [ ] Selected sales transaction context and node bindings: Setup > Dynamic Revenue Orchestrator > Context Definition Settings, Setup-only fields with no metadata route [Dev guide: deployment-dynamic-revenue-orchestrator-metadata; Help: ind.dro_associate_custom_context_definition_with_sales_transaction_attribute].
+  A fresh build of this repo leaves the standard `SalesTransactionContext__stdctx` selected
+  [Measured: 2026-11-16, 264, scratch, one org]. Switch it only when DRO must read a tag of the
+  extended context, such as a Custom Date step; the procedure is in section 3
+
 Discover product/classification matches, technical-product activation, attributes,
 active flows/providers, credential access, users/queues, scenarios and workspace
 membership. Query existing requests/plans when updating configuration. An empty
@@ -45,14 +70,22 @@ fulfillment dataset. Do not invent decomposition when direct fulfillment is suff
 
 Use the [object graph](objects-and-relationships.md) to select records. Check:
 
-- **Decomposition:** source versus destination, classification/product overlaps,
-  priorities, technical bundles and scopes. Lower priority numbers win when rules
-  write to the same destination; modification time breaks ties per Help. Avoid
-  unintended ties and decomposition-rule names containing `>`; reject cyclic paths.
+- **Decomposition:** source versus destination, classification/product overlaps, priorities, technical bundles
+  and scopes. Rules take a commercial or classification source
+  [Help: ind.dro_define_how_a_product_decomposes]; a technical source is an Open. Until it is settled, flatten
+  each commercial product to its leaf technical products [inferred], as
+  [fulfillment-operations.md](fulfillment-operations.md#decomposition-rules-what-can-be-a-source) recommends.
+  Lower priority numbers win when rules write to the same destination; modification time breaks ties per Help.
+  Avoid unintended ties and decomposition-rule names containing `>`; reject cyclic paths.
+- **Retrying a failed step:** see [fulfillment-operations.md](fulfillment-operations.md) → Auto Task errors
+  and retry.
 - **Steps:** type-specific fields. `AutoTask` needs its active Flow;
   `Callout` needs its integration provider; successful execution also needs usable
   credentials and a working endpoint/response contract;
-  `ManualTask` needs suitable assignment and no callout provider. `Milestone`,
+  `ManualTask` needs suitable assignment and no callout provider. A manual step assigned to
+  a queue with no `TaskAllocationType` was refused with "Step Assignment Method is invalid";
+  `RoundRobin` was accepted and handed each step to a queue member, so the build gave every
+  queue a member [Measured: 2026-11-17, 264, scratch, one org]. `Milestone`,
   `Pause`, and `StagedAssetize` need their own documented execution behavior.
   An explicitly requested callout-failure demonstration can omit its credential;
   document the expected failure and verify its actual state before claiming it works.
@@ -63,7 +96,8 @@ Use the [object graph](objects-and-relationships.md) to select records. Check:
   and conditions. Verify product-specific versus classification precedence and
   overlapping scenarios against expected composition. For order-wide behavior,
   follow Help's Plan-scope guidance; do not invent a scenario field from a UI label.
-- **Optional features:** delays/custom dates, branch skipping, cross-plan
+- **Optional features:** delays/custom dates
+  ([updates-and-runtime.md](updates-and-runtime.md)), branch skipping, cross-plan
   prerequisites, amend/cancel groups, Point of No Return and reverse compensation.
 
 Custom scope tags must resolve to String attributes in the selected context, with
@@ -97,7 +131,10 @@ lines to fill an empty UI panel.
    useful service example: one technical item of quantity one per source line,
    even if the commercial line's quantity is ten. `Aggregate` serves a different
    quantity requirement. Product decomposition scope controls technical-item
-   grouping; step `Scope` controls step multiplicity.
+   grouping; step `Scope` controls step multiplicity. Don't give a bundle child a scope
+   broader than its parent's; from broad to narrow the scopes run Account, Order, Bundle,
+   Order Line Item [Help: ind.dro_decomposition_scope]. Whether that warning reaches
+   technical outputs decomposed from a bundle's components is unmeasured.
 3. Create `ProductFulfillmentDecompRule` records using verified source and
    destination SKUs, unique names, and priorities. One source can have two rules
    for two distinct technical outcomes. Check inherited classification rules,
@@ -107,6 +144,20 @@ lines to fill an empty UI panel.
    scenario, update its discovered ID and preserve its identity. Review other
    source/classification/destination scenarios so the same project work is not
    selected twice. Separate commercial-level work can remain when intentional.
+   A step definition belongs to one group: `StepDefinitionGroupId` is a required single
+   lookup [Measured: 2026-11-13, 264, scratch, one org; describe]. A scenario binds one
+   group to a product, so every step in that group is composed for the item unless a step
+   condition skips it [inferred from the schema]. Give each technical item its own group of
+   steps; a step that several items need with different predecessors needs one definition
+   in each item's group. The same holds for one item fed by several source products whose
+   work waits on different predecessors: a separate technical item, or one definition per
+   case with a condition on the source product [inferred]. A shared step definition's
+   dependency applies to every line the item carries, so it can't make one product's steps
+   wait on a step only another product has [inferred]. A build moved that product to its
+   own technical item [Measured: 2026-11-18, 264, scratch, one org], so its steps can wait
+   on that other product's step [inferred]; a per-product definition with its own
+   condition and dependency is untested.
+   Count groups and step definitions before step instances.
 5. If two outputs have separate groups, design dependencies between their actual
    instances. Do not copy a per-line dependency and assume it pairs different
    technical outputs. Discover source linkage and apply the documented scope
@@ -118,6 +169,11 @@ request's decomposition status. A broad Order/Account scope can consolidate
 outputs; do not assume an expected per-line count under that scope. Read back
 destination settings after loading. Help's **None** choice means default behavior,
 not a literal `None` API picklist value.
+
+Before activating a test order, fill its bill-to contact and shipping address: activation
+was refused without them, and creating the order from a quote filled the billing address
+but not the contact [Measured: 2026-11-13, 264, scratch, one org]. The
+[recheck](examples-and-grounding.md#recheck) lists what else that run showed.
 
 On an authorized fresh test order, verify generated product IDs, quantities,
 source relationships, steps, and edges—not just counts. `FulfillmentOrderLineItem.OrderItemId`
@@ -150,6 +206,52 @@ version lifecycle: clone the **latest** version, preserve rule sets, deactivate
 the older version, then activate the replacement. Use the existing configured
 library rather than creating another because a sample uses a different name.
 
+Switching DRO's selected context, as measured [Measured: 2026-11-16, 264, scratch, one org;
+repeated 2026-11-17 on a second org]:
+
+1. Setup > Dynamic Revenue Orchestrator > Context Definition Settings > Sales Transaction
+   Context Definition: pick the new context, then the header node. That unlocks the child
+   nodes, each reset to unselected; set each again (on the repo's extended context, to its
+   namesake). Save.
+2. The optional Orchestration Group Key wasn't offered on the extended context and was left
+   blank. It groups orders for cross-plan dependencies [Help: ind.dro_cross_plan_dependencies].
+3. Clone the library's latest version onto the new context, deactivate the old version, then
+   activate the new one. Check with
+   `SELECT Name, Status, ContextDefinitionName FROM RuleLibraryVersion`.
+4. The library record's own context name kept the old value; only the versions carry the new one.
+5. Rerun one existing order and check its composition. Configuration with no condition JSON
+   kept composing after the switch (one order); conditions bound to the old version weren't tested.
+
+Condition JSON, as a UI-made rule saved it and as API writes in the same shape evaluated
+[Measured: 2026-11-17, 264, scratch, one org]:
+
+```json
+{"Rules":[{"SequenceNumber":"1","Filter":"All","Criteria":[{"criteriaName":"Criteria_1",
+ "Conditions":[{"variableName":"STITags_SalesTransactionActionType","operator":"Equals",
+ "valueDataType":"string","value":"Add","valueType":"Literal","sequenceNumber":"1"}],
+ "ConditionLogic":"1","SequenceNumber":"1"}],
+ "Variables":[{"collection":true,"name":"STITags_SalesTransactionActionType","dataType":"string",
+ "type":"Tag","fieldType":"INPUT,OUTPUT","contextTag":"SalesTransactionActionType","category":"STITags"}]}]}
+```
+
+- In the UI, a decomposition-rule condition is on the source product's Decomposition tab: the
+  connector to the technical product > Execution Rules, Based On Sales Transaction Items.
+- A step condition is on the workspace's step > Configure Execution Rules. Skip Branch is a
+  toggle on the rule list after saving, and writes `IsSkipBranch`.
+- By API, a REST PATCH of `ConditionData` (decomposition rule) or `ExecuteOnConditionData`
+  (step definition) set `ExecuteOnRuleId` to a new generated RuleSet, as the UI did. A null
+  `ExecuteOnRuleId` after a write means the condition didn't save.
+- Use the context tag name, not the attribute name: `LineItemQuantity`, `ItemStartQuantity`,
+  `ItemEndQuantity`, `SalesTransactionActionType`, `ItemSalesTransactionAction`.
+  `Quantity` was refused: "a valid value in ContextTag field should be provided".
+- Numbers take `dataType` and `valueDataType` `number`; `double` and `decimal` were refused
+  with "No enum constant …RuleRefVariableDataType".
+- Other validator messages seen: "Specify a value for Rules" and "The JSON structure is invalid".
+- These tags evaluated correctly in decomposition-rule conditions, but False in step
+  conditions on a new sale; see **Lifecycle orders** in
+  [updates-and-runtime.md](updates-and-runtime.md). The standard context's rule library was
+  enough for these tags.
+
 ## 4. Deploy in Dependency Order
 
 Use [CSV/SFDMU](csv-and-sfdmu.md) for normal configuration records. Deploy setup and
@@ -176,7 +278,16 @@ metadata dependencies through their supported surfaces before their data referen
    precede fallout, jeopardy and assignment rules.
 5. Refresh decision tables used by fallout/jeopardy after their source rules change.
    Discover tables by source object and inspect related sources/criteria using
-   [decision-tables](../decision-tables/SKILL.md). For each relevant table:
+   [decision-tables](../decision-tables/SKILL.md). The two DRO tables exist only after the
+   Setup toggle or the `enable_dro_fallout_jeopardy` call in the settings checklist (the build runs it); expect `FulfillmentFalloutRules` and
+   `Fulfillment_Step_Jeopardy_Rule_Decision_Table`, both Active [Measured: 2026-11-16, 264,
+   scratch, one org]:
+
+   ```bash
+   sf data query --target-org "$SF_ORG" --query "SELECT DeveloperName, Status, LastSyncDate FROM DecisionTable WHERE SourceObject IN ('FulfillmentFalloutRule','FulfillmentStepJeopardyRule')"
+   ```
+
+   For each relevant table, refresh, then confirm `LastSyncDate` moved:
 
    ```bash
    python scripts/decision_tables/refresh_decision_table.py \

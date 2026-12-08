@@ -6,6 +6,10 @@ description: >-
   steps, dependencies, scenarios, workspaces, CSV/SFDMU datasets, targeted updates,
   and supported handling of affected in-flight plans. Excludes generic business-process
   orchestration.
+metadata:
+  area: transactions
+  title: "DRO Plans"
+  router: "Design/create/load CSV/SFDMU DRO plans and maintain existing fulfillment configuration"
 ---
 
 # DRO Plans — Author, Load, and Maintain Order Fulfillment
@@ -43,6 +47,19 @@ configured tasks; Salesforce CLI (`sf`) inspects and operates on the target org.
    rule references and evaluation after creating, changing, or clearing conditions.
 8. Read back every intended record and relationship. Report configuration,
    runtime composition, and end-to-end fulfillment verification separately.
+9. Treat the repository's runtime facts (milestone auto-completion, activation
+   completing while the plan stays open, null `OrderItemId` on technical lines) as one
+   undated smoke plus one dated recheck, each on one org, not a rule. See
+   [examples-and-grounding.md](examples-and-grounding.md#live-quantumbit-bundle-smoke),
+   including its open contradiction with Help and the recheck's measured limits.
+10. Settings metadata doesn't finish DRO setup. Selecting a context for Custom Date tags and
+    creating the fallout and jeopardy decision tables need a Setup-page action or its Connect call
+    (`enable_dro_fallout_jeopardy`, run by `prepare_dro`). Without the context
+    switch a Custom Date tag of the extended context is refused at insert; without the tables a
+    failing step falls out with no retry. Put Custom Date steps on the commercial line (on a
+    technical item the date is ignored and the step runs at once),
+    and filter lifecycle work with decomposition-rule conditions, not step conditions. See
+    [updates-and-runtime.md](updates-and-runtime.md#measured-runtime-behaviour).
 
 ## DO NOT
 
@@ -88,7 +105,8 @@ Read supporting files when their task applies:
 | [objects-and-relationships.md](objects-and-relationships.md) | Selecting objects, lookup fields, natural keys, or runtime evidence |
 | [authoring-and-deployment.md](authoring-and-deployment.md) | Designing a new configuration or verifying target prerequisites |
 | [csv-and-sfdmu.md](csv-and-sfdmu.md) | Creating/exporting datasets, loading, simulation, or repeat-load checks |
-| [updates-and-runtime.md](updates-and-runtime.md) | Updating used configuration, clearing/removing fields, or handling in-flight work |
+| [updates-and-runtime.md](updates-and-runtime.md) | Updating used configuration, clearing/removing fields, handling in-flight work, or verifying a DRO step on a fresh build (incl. the tenant callout step) |
+| [fulfillment-operations.md](fulfillment-operations.md) | Running fulfillment after the build: what each screen shows, manual tasks, Auto Task retry, expiry and non-renewal, decomposition sources |
 | [examples-and-grounding.md](examples-and-grounding.md) | Following the repository example, checking documentation, or recording evidence |
 
 Produce a concrete change description: target identity/release, configuration

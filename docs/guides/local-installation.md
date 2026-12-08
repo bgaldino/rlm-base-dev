@@ -71,7 +71,7 @@ gh auth login
 
 > **Why nvm over `brew install node`?** Homebrew installs a single Node version system-wide. nvm lets you pin projects to specific Node versions and keeps global npm packages (like `@salesforce/cli`) tied to the version they were installed with.
 >
-> **Node.js 24, the line pinned in `.nvmrc`:** the repo's `.envrc` puts its newest installed patch, the one a bare `nvm use` would pick, first on PATH (with Homebrew's nvm, or one from nvm's own installer in `$NVM_DIR` or `$XDG_CONFIG_HOME/nvm`), `package.json` declares `engines.node: >=24`, and the Docker image and the build workflow use Node 24 too. The line moves only by a deliberate change to `.nvmrc` (see [Bumping a major line](dev-environment-setup.md#bumping-a-major-line)).
+> **Node.js 26, the line pinned in `.nvmrc`:** the repo's `.envrc` puts its newest installed patch, the one a bare `nvm use` would pick, first on PATH (with Homebrew's nvm, or one from nvm's own installer in `$NVM_DIR` or `$XDG_CONFIG_HOME/nvm`), `package.json` declares `engines.node: >=26`, and the Docker image and the build workflow use Node 26 too. The line moves only by a deliberate change to `.nvmrc` (see [Bumping a major line](dev-environment-setup.md#bumping-a-major-line)).
 
 ```bash
 # Install nvm via Homebrew, and create the directory nvm keeps Node versions in
@@ -122,14 +122,14 @@ step 3.
 # Load the new ~/.zshenv into this shell
 source ~/.zshenv
 
-# Install the repo's Node line (the major in .nvmrc) — the newest 24.x
-nvm install 24
+# Install the repo's Node line (the major in .nvmrc) — the newest 26.x
+nvm install 26
 
 # Make it the default for all new shells
-nvm alias default 24
+nvm alias default 26
 
 # Verify
-# Should show v24.x
+# Should show v26.x
 node --version
 npm --version
 ```
@@ -146,7 +146,7 @@ brew uninstall node
 
 [pyenv](https://github.com/pyenv/pyenv) lets you install and switch between Python versions without touching the system Python.
 
-**Python 3.12 or 3.13 is recommended for CumulusCI** — both are stable and tested with CCI 4.x. Python 3.14 is very new (released October 2025) and has known dependency compatibility issues. Avoid it for CCI.
+**Python 3.13 is the line this repository pins** (CI, the Docker image and `update-toolchain.sh` use it; 3.12 also works with CCI 4.x). CumulusCI 4.11.0 requires `<3.14`, so avoid Python 3.14 for CCI.
 
 ```bash
 # Install pyenv, plus OpenSSL 3 for the Python 3.13 build (see the note below)
@@ -209,7 +209,7 @@ git clone <repository-url>
 cd <repository-directory>
 ```
 
-> Replace `<repository-url>` with the actual repo URL from GitHub (use `gh repo clone <org>/<repo>` if you used `gh auth login` above).
+> Replace `<repository-url>` with the **Code → Clone** URL of the repository page you are reading this from (or use `gh repo clone <org>/<repo>` if you used `gh auth login` above). To contribute changes back, fork it first, as [CONTRIBUTING.md](../../CONTRIBUTING.md) describes.
 
 ### Step 6 — Create and activate a virtual environment (venv)
 
@@ -222,8 +222,12 @@ This `.venv` is also the **gate interpreter**: the Python that runs the pre-merg
 # (or a .python-version) selects another version; `python` alone would use that one.
 "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3" -m venv .venv
 
-# Install everything pr_gate.py needs to run all of its checks (including cumulusci)
-.venv/bin/python -m pip install $(.venv/bin/python scripts/ai/pr_gate.py --requirements --all)
+# Install everything pr_gate.py needs to run all of its checks (including cumulusci), one
+# stage at a time: CumulusCI first, then the Robot packages, which CumulusCI 4.11.0's declared
+# caps on seleniumlibrary and selenium contradict. pip's closing conflict warning is expected
+# (prepare-rlm-org.yml and the Docker image install the same way). On an existing venv, stage 1
+# downgrades the Robot packages and stage 2 restores them; if stage 2 fails, rerun it.
+for n in 1 2; do .venv/bin/python -m pip install $(.venv/bin/python scripts/ai/pr_gate.py --requirements --all --stage $n); done
 
 # Activate the venv
 source .venv/bin/activate
@@ -237,7 +241,7 @@ pip --version
 python scripts/ai/gate_python.py
 ```
 
-You don't need to activate it to run the gate. `.envrc` selects the pyenv Python and doesn't activate `.venv`, so `python scripts/ai/pr_gate.py --base origin/main` starts under the pyenv Python (until direnv is set up, per [dev-environment-setup.md §5](dev-environment-setup.md#5-replicating-on-a-new-workstation), `pyenv exec python scripts/ai/pr_gate.py --base origin/main` does the same). When that interpreter lacks a selected check's dependency, the gate re-runs itself under this `.venv` (also from a git worktree) and prints a `note:` line saying so. If the venv is missing or incomplete, the note names the problem and the affected checks report `MISSING-DEP`.
+Building orgs does not need this venv; it matters if you contribute changes, because it is the interpreter for the pre-merge gate. You don't need to activate it to run the gate. `.envrc` selects the pyenv Python and doesn't activate `.venv`, so `python scripts/ai/pr_gate.py --base origin/main` starts under the pyenv Python (until direnv is set up, per [dev-environment-setup.md §5](dev-environment-setup.md#5-replicating-on-a-new-workstation), `pyenv exec python scripts/ai/pr_gate.py --base origin/main` does the same). When that interpreter lacks a selected check's dependency, the gate re-runs itself under this `.venv` (also from a git worktree) and prints a `note:` line saying so. If the venv is missing or incomplete, the note names the problem and the affected checks report `MISSING-DEP`.
 
 > **Install the gate requirements even if you install CumulusCI via pipx (recommended, Step 7).** pipx keeps CCI in its own isolated environment, so the CCI you run day to day doesn't come from this venv. The gate does: without `cumulusci` and the other requirements here, `pr_gate.py` reports `MISSING-DEP` for a check whose dependency is absent, and a change to any `.md` file fails the gate for a setup reason. When `DEPS` in `scripts/ai/pr_gate.py` changes, rerun the install command above (`scripts/bash/update-toolchain.sh` does this for you).
 
@@ -288,7 +292,7 @@ Install `@salesforce/cli` via npm using the nvm-managed Node from Step 3. This i
 npm install -g @salesforce/cli
 
 # Verify (must be 2.x or later)
-# Check CLI >=2 and Node 24 (the line pinned in .nvmrc); platform/architecture and patch versions vary
+# Check CLI >=2 and Node 26 (the line pinned in .nvmrc); platform/architecture and patch versions vary
 sf --version
 ```
 
@@ -388,13 +392,13 @@ If any command returns "not found", check that `~/.zshenv` contains the blocks f
 ### Ongoing toolchain maintenance
 
 Once the bootstrap above is complete, ongoing updates (new Python patches,
-Node LTS refreshes, sf/CCI/SFDMU upgrades) are handled by a single script:
+Node 26 refreshes, sf/CCI/SFDMU upgrades) are handled by a single script:
 
 ```bash
 scripts/bash/update-toolchain.sh
 ```
 
-It walks `brew update` → keep `openssl@3` installed on request → `brew upgrade --formula` (casks are yours to upgrade) → latest patch in your pinned Python line (stopping if it can't import `ssl`) → the newest patch of the Node line in `.nvmrc` → the `sf` that runs, via `npm install -g` for an npm install or `sf update` for an installer-based one (other copies on PATH are named, not updated) → CCI reinstall/upgrade → Robot pins re-injected → `sf plugins update` → gate interpreter `.venv` refresh (if it exists) → `cci task run validate_setup`. Major-line pins: Python's (3.13) is at the top of the script, Node's (24) is `.nvmrc`.
+It walks `brew update` → keep `openssl@3` installed on request → `brew upgrade --formula` (casks are yours to upgrade) → latest patch in your pinned Python line (stopping if it can't import `ssl`) → the newest patch of the Node line in `.nvmrc` → the `sf` that runs, via `npm install -g` for an npm install or `sf update` for an installer-based one (other copies on PATH are named, not updated) → CCI reinstall/upgrade → Robot pins re-injected → `sf plugins update` → gate interpreter `.venv` refresh (if it exists) → `cci task run validate_setup`. Major-line pins: Python's (3.13) is at the top of the script, Node's (26) is `.nvmrc`.
 
 For the full architecture — shell config responsibilities, the per-project `.envrc` pattern via [direnv](https://direnv.net/), troubleshooting, and instructions for replicating on a new workstation — see [`docs/guides/dev-environment-setup.md`](dev-environment-setup.md).
 
@@ -424,7 +428,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
    - Configured automatically after installation
 
 4. **Salesforce CLI** (`sf` CLI)
-   - Version 2.x or later; use Node.js 24, the line pinned in `.nvmrc`, to meet this repository's npm engine requirement (`engines.node: >=24`)
+   - Version 2.x or later; use Node.js 26, the line pinned in `.nvmrc`, to meet this repository's npm engine requirement (`engines.node: >=26`)
    - Installation (macOS): `npm install -g @salesforce/cli` — see https://developer.salesforce.com/tools/salesforcecli
    - Verify: `sf --version`
 
@@ -442,12 +446,12 @@ For the full architecture — shell config responsibilities, the per-project `.e
    - Documentation: https://help.sfdmu.com/
 
 7. **Node.js** — required by the `sf` CLI and SFDMU plugin
-   - Use **Node 24**, the line pinned in `.nvmrc` (`package.json` declares `engines.node: >=24`; the Docker image and the build workflow use 24)
-   - Installation (macOS): `brew install nvm` then `nvm install 24` (recommended) — see Step 3 in the macOS setup guide
+   - Use **Node 26**, the line pinned in `.nvmrc` (`package.json` declares `engines.node: >=26`; the Docker image and the build workflow use 26)
+   - Installation (macOS): `brew install nvm` then `nvm install 26` (recommended) — see Step 3 in the macOS setup guide
    - Verify: `node --version`
 
 8. **Python** (for custom tasks and the repo's AI/schema-diff scripts)
-   - Python 3.11 to 3.13 (CumulusCI 4.10.1 requires `>=3.11,<3.14`); **3.12 recommended** for CumulusCI (3.13 is what the CI workflow uses and is the dev-environment-setup default; 3.14 has known dependency compatibility issues). (The standalone schema-diff and skill-manifest scripts need only 3.10.)
+   - Python 3.11 to 3.13 (CumulusCI 4.11.0 requires `>=3.11,<3.14`); **3.13 recommended** (what the CI workflow, the Docker image, `update-toolchain.sh` and the dev-environment-setup guide use; 3.12 also works; 3.14 is outside CumulusCI's supported range). (The standalone schema-diff and skill-manifest scripts need only 3.10.)
    - macOS: use [pyenv](https://github.com/pyenv/pyenv) — `brew install pyenv` — to manage versions
    - Required packages are included with CumulusCI; use a venv for local script development
    - The repo's `.venv` is also the gate interpreter for `scripts/ai/pr_gate.py`: create it with Python 3.13 and install the gate requirements into it (see [Step 6](#step-6--create-and-activate-a-virtual-environment-venv))
@@ -474,7 +478,7 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Setup for headless robot runs
 
-   Required if you use Robot-backed setup tasks such as `prepare_docgen`, `enable_document_builder_toggle`, `enable_constraints_settings`, `configure_revenue_settings`, `configure_core_pricing_setup`, `configure_product_discovery_settings`, `enable_timeline`, or `reorder_app_launcher`:
+   Required if you use Robot-backed setup tasks such as `prepare_docgen`, `enable_document_builder_toggle`, `enable_clm_context_service`, `enable_constraints_settings`, `configure_revenue_settings`, `configure_core_pricing_setup`, `configure_product_discovery_settings`, `enable_timeline`, or `reorder_app_launcher`:
 
    1. **Python packages** — Robot Framework, selenium (4.10+), SeleniumLibrary, webdriver-manager, urllib3. Keep them in the **same environment as CumulusCI** so CCI tasks can run the `robot` command. A full dependency set is in **`robot/requirements.txt`**. If you use **pipx** for CumulusCI (recommended):
      ```bash
@@ -498,23 +502,27 @@ For the full architecture — shell config responsibilities, the per-project `.e
 
    #### Chrome for Testing (managed workstations)
 
-   Optional. Most machines run the Robot tasks on stock Chrome. On some managed workstations, stock headless Chrome crashes on Salesforce Setup pages (the root cause is not confirmed; it has only been seen on managed machines): the Robot step (e.g. `enable_document_builder_toggle` in `prepare_docgen`) fails with `Unable to receive message from renderer`, even though Chrome loads other sites. [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) is a separate Chrome build that does not touch your regular install, and it loads those pages. Install a browser and a driver of the **same version** (`npx` ships with Node.js):
+   Needed only on some managed workstations, where stock headless Chrome crashes on Salesforce Setup pages (the root cause is not confirmed; it has only been seen on managed machines): the Robot step (e.g. `enable_document_builder_toggle` in `prepare_docgen`) fails with `Unable to receive message from renderer`, even though Chrome loads other sites. [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) is a separate Chrome build that does not touch your regular install, and it loads those pages. Install a browser and a driver of the **same version** (`npx` ships with Node.js):
 
    ```bash
-   # any Chrome for Testing version; keep browser and driver identical
-   CFT_VERSION=154.0.8037.92
+   # keep browser and driver identical (157.0.8103.78 is the version measured on managed workstations)
+   CFT_VERSION=157.0.8103.78
    npx -y @puppeteer/browsers install "chrome@$CFT_VERSION" --path ~/.cache/cft
    npx -y @puppeteer/browsers install "chromedriver@$CFT_VERSION" --path ~/.cache/cft
    ```
 
-   Each command prints the installed executable's path. Export both before running CCI (macOS Apple silicon paths for 154.0.8037.92 shown; substitute your version, since `CFT_VERSION` is not kept once the shell exits), then rerun `validate_setup`:
+   Each command prints the installed executable's path. Export both before running CCI (macOS Apple silicon paths for 157.0.8103.78 shown; substitute your version, since `CFT_VERSION` is not kept once the shell exits), then rerun `validate_setup`:
 
    ```bash
-   export CHROME_BINARY="$HOME/.cache/cft/chrome/mac_arm-154.0.8037.92/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-   export CHROMEDRIVER_PATH="$HOME/.cache/cft/chromedriver/mac_arm-154.0.8037.92/chromedriver-mac-arm64/chromedriver"
+   export CHROME_BINARY="$HOME/.cache/cft/chrome/mac_arm-157.0.8103.78/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+   export CHROMEDRIVER_PATH="$HOME/.cache/cft/chromedriver/mac_arm-157.0.8103.78/chromedriver-mac-arm64/chromedriver"
    ```
 
-   Both variables are unset by default, and nothing changes when they are unset. On machines that need them, put them in `.env.local` at the repo root as `KEY="value"` lines without `export` (`$HOME` expands; quote the value, since the Chrome path has spaces and one unparsable line stops the file from loading). It's gitignored. The tracked `.envrc` loads it as dotenv, and `./tui-cci` loads the same file for any variable the shell has not already set. Don't add them to `.envrc` itself: it's tracked, so git overwrites local edits to it.
+   **ChromeDriver 158+ and Lightning pages (2026-11).** ChromeDriver 158 (verified through 159) treats every element inside an LWC synthetic shadow tree as detached: it checks reachability against its own copy of `window.ShadowRoot`, saved before Lightning replaces it, so a WebDriver XPath lookup that matches such an element (text XPaths, `//button` on Setup pages) raises `StaleElementReferenceException`. The browser version does not matter (Chrome 158 with chromedriver 157 passes), and no 158 or 159 driver fixes it (158.0.8127.88, the exact CfT pair, and 159.0.8154.33 were measured). The Robot resources handle it: right after `Create Webdriver` they call `Allow Synthetic Shadow Element References` (`robot/rlm-base/resources/ChromeOptionsHelper.py`), which makes ChromeDriver read the page's own `window.ShadowRoot` again. Stock Chrome with its own driver needs no pin. If you added the Chrome for Testing 157 lines to `.env.local` only for this, you can delete them.
+
+   Build-harness runs started from a direnv-loaded shell or `./tui-cci` pick up `.env.local`; `harness.py` also loads it. `validate_setup` shows `(from CHROME_BINARY)` when an override is active.
+
+   Both variables are unset by default, and nothing changes when they are unset. On machines that need them, put them in `.env.local` at the repo root as `KEY="value"` lines without `export` (`$HOME` expands; quote the value, since the Chrome path has spaces and one unparsable line stops the file from loading). On other platforms use the paths `npx` prints. It's gitignored. The tracked `.envrc` loads it as dotenv, and `./tui-cci` loads the same file for any variable the shell has not already set. Don't add them to `.envrc` itself: it's tracked, so git overwrites local edits to it.
 
 3. **Install SFDMU (v5.6.4+):**
    ```bash

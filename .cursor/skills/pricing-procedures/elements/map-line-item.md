@@ -18,6 +18,12 @@ priced and persisted. Used for Advanced Detail Line Pricing.
 - Mapping variables at line level and sub-line (detail) level in pricing and discovery procedures. [Help]
 - Do not use for general-purpose calculation or just to persist values: it degrades pricing performance. [Help limits]
 - Do not combine with delta pricing in the same use case. [Help limits]
+- Help's rule above conflicts with this repo's default: Foundations-built orgs turn delta pricing on
+  [Repo: unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml], so a procedure using this
+  element runs with it on unless the setting is turned off. What the element does under delta
+  pricing was not established (not measured); turn the setting off for that use case, or compare
+  against a Force reprice before relying on it. Conditions: [runtime and
+  observability](../runtime-and-observability.md#delta-pricing).
 
 ## Configuration
 
@@ -87,7 +93,7 @@ and raise `sectionCount`. [Help]
 - Price Propagation and Map Line Item cannot coexist in one procedure; core rejects the save. [Core]
 - Mapping count limits: 70 by default, 100 max (`ind.pricing_limits.htm`; table in
   [`../runtime-and-observability.md`](../runtime-and-observability.md) → *Pricing limits*). [Help] Core enforces the org limit at save: (count of `section-N-input1` + `section-N-output` parameters) / 2 must not exceed it, else `The limit of {0} mappings that can be added to the Map Line Item element was reached in the org. Delete some mappings and try again.` [Core]. The org value matches Help: default 70, min 1, max 100, API 256+ [Core].
-- Author `sectionJsonStringN` **unescaped** in Connect payloads. Documented UI path is paste of the JSON. Overlay mechanics: [`expression-sets/SKILL.md`](../../expression-sets/SKILL.md) → *Map Line Item — special case*; unescape provenance: [`expression-set-connect-api-reference.md`](../../../../docs/references/expression-set-connect-api-reference.md) → *Map Line Item to Detail Item*.
+- Author `sectionJsonStringN` **unescaped** in Connect payloads. Documented UI path is paste of the JSON. Overlay mechanics: [`toolkit-quick-start-and-examples.md`](../../expression-sets/toolkit-quick-start-and-examples.md) → *Map Line Item — special case*; unescape provenance: [`expression-set-connect-api-reference.md`](../../../../docs/references/expression-set-connect-api-reference.md) → *Map Line Item to Detail Item*.
 
 ## Metadata shape
 
@@ -116,6 +122,7 @@ In XML the JSON string is entity-escaped; the Connect API needs it unescaped.
 | Procedure | Step | What it does |
 |---|---|---|
 | RLM_DefaultPricingProcedure | `MapLineItemtoDetailItem` | 18 sections, line to detail; also shipped as overlay `map_line_item.json` (`afterStep` Pricing Setting) |
+| Negotiable_Rating_Procedure (rating, not pricing) | `MapLineItem` (seq 5, top level) | 4 sections from `UsageRatableSummary` to `UsageRatableSummaryCommitmentAssetRate__std` (commitment asset, summary id, commit rate, rating decision date); the standard 18-section set and Advanced Detail Line Pricing do not apply to it |
 
 PRM DISTI, Recalc and Price Distribution procedures do not ship it. Discover with
 `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name> --params`

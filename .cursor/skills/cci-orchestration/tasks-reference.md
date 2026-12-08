@@ -3,7 +3,9 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**277 tasks** across **9 groups**.
+**283 tasks** across **9 groups**.
+
+**Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
 ---
 
@@ -457,20 +459,7 @@
 
 ## Data Management - Idempotency
 
-*24 task(s)*
-
-### `test_inapp_idempotency`
-
-**Description:** Idempotency test for inapp (In-App Learning navigation content). Every object is Upsert since todo 334.
-
-**Class:** `tasks.rlm_sfdmu.TestSFDMUIdempotency`
-
-**Options:**
-
-- `pathtoexportjson`: `datasets/sfdmu/inapp`
-- `use_extraction_roundtrip`: `False`
-
----
+*23 task(s)*
 
 ### `test_q3_billing_idempotency`
 
@@ -784,7 +773,7 @@
 
 ### `robot_e2e`
 
-**Description:** Run the full Quote-to-Order UI test (headless Chrome). Validates the complete sales workflow: Reset Account → Create Opportunity → Create Quote → Browse Catalogs → Add Products → Configure Bundle Line → Create Order → Activate Order → Verify Assets → Verify Renewal Opportunity Includes Product. A second test runs the flow contract-first (tag contract) and checks the renewal Opportunity's ContractId. Requires a provisioned org with qb=true (run prepare_rlm_org first).
+**Description:** Run the full Quote-to-Order UI test (headless Chrome). Validates the complete sales workflow: Reset Account → Create Opportunity → Create Quote → Browse Catalogs → Add Products → Configure Bundle Line → Create Order → Activate Order → Verify Assets → Verify Renewal Opportunity Includes Product. A second test runs Generate Renewal Quote on that renewal Opportunity (tag renewal) and checks the quote renews the product; a third runs the flow contract-first (tag contract) and checks the renewal Opportunity's ContractId. Requires a provisioned org with qb=true (run prepare_rlm_org first).
 
 **Class:** `tasks.rlm_robot_e2e.RunE2ETests`
 
@@ -873,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*181 task(s)*
+*193 task(s)*
 
 ### `activate_agents`
 
@@ -885,13 +874,14 @@
 
 ### `activate_and_deploy_expression_sets`
 
-**Description:** Activate and Deploy Expression Sets
+**Description:** Activate and Deploy Expression Sets, then read back each deployed version: fail (version_check: fail, the default) or warn (version_check: warn) when it is missing, under a different VersionNumber than deployed, inactive, or not the version that executes (highest Rank among active versions in their date window; earliest created among null Ranks)
 
-**Class:** `cumulusci.tasks.salesforce.Deploy`
+**Class:** `tasks.rlm_deploy_expression_sets.DeployExpressionSets`
 
 **Options:**
 
 - `path`: `force-app/main/default/expressionSetDefinition`
+- `version_check`: `fail`
 - `transforms`: `[{'transform': 'find_replace', 'options': {'patterns': [{'xpath': '//ExpressionSetDefinition/versions/status[text()="...`
 
 ---
@@ -1161,6 +1151,23 @@
 
 ---
 
+### `apply_context_promotions`
+
+**Description:** ON DEMAND (run by the prepare_promotions flow only). Adds the CartLine selling model attribute with the productSellingModel tag to ExtendedCartEligiblePromotion, the extended promotions context definition, so the promotions rule library can map productSellingModel. The Global Promotions Management template GetRewardsBasedOnSellingModel needs that mapping to compile a promotion rule.
+
+**Class:** `tasks.rlm_context_service.ManageContextDefinition`
+
+**Options:**
+
+- `developer_name`: `ExtendedCartEligiblePromotion`
+- `plan_file`: `datasets/context_plans/Promotions/manifest.json`
+- `translate_plan`: `True`
+- `deactivate_before`: `False`
+- `activate`: `True`
+- `verify`: `True`
+
+---
+
 ### `apply_expression_set_overlay`
 
 **Description:** Apply a declarative overlay (add/remove/update/reorder steps and variables) to an expression set via BRE Connect API with deactivate/modify/reactivate lifecycle.
@@ -1203,11 +1210,6 @@
 
 **Class:** `tasks.rlm_assign_permission_set_groups.AssignPermissionSetGroupsTolerant`
 
-**Options:**
-
-- `api_names`: API Developer Names of desired Permission Set Groups *(required)*
-- `user_alias`: Alias of target user (if not the current running user) 
-
 ---
 
 ### `assign_personas_sales_rep_psg`
@@ -1237,7 +1239,7 @@
 
 ### `check_search_index_readiness`
 
-**Description:** Report whether the Product Catalog (PCM) search index was built in this org and completed. Reads the active snapshot's build logs from the Connect API: Ready only when a build completed after Organization.CreatedDate, so a spun org showing the template's build reads "Not built in this org". Judged by the logs, not the index's lastBuildStatus, which can still say IN_PROGRESS after a build completed. Changes nothing. Pass -o strict true to fail unless Ready.
+**Description:** Report whether the Product Catalog (PCM) search index was built in this org and completed. Reads the index build logs from the Connect API: Ready only when a build completed after Organization.CreatedDate, so a spun org showing the template's build reads "Not built in this org". Judged by the logs, not the index's lastBuildStatus, which can still say IN_PROGRESS after a build completed. Changes nothing. Pass -o strict true to fail unless Ready.
 
 **Class:** `tasks.rlm_rebuild_search_index.CheckSearchIndexReadiness`
 
@@ -1288,7 +1290,7 @@
 
 ### `configure_mcp_servers`
 
-**Description:** Activate the hosted Salesforce MCP servers (McpServerAccess) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API, because only McpServerDefinition is a deployable metadata type. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object). The custom server follows the mcp_custom_server flag unless -o custom_server is passed.
+**Description:** Activate the hosted Salesforce MCP servers (McpServerAccess) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API, because only McpServerDefinition is a deployable metadata type. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object). The custom server follows the mcp_custom_server flag unless -o custom_server is passed. A hosted server the org is not offered is reported as NOT OFFERED and skipped; the others still configure.
 
 **Class:** `tasks.rlm_mcp.ConfigureMcpServers`
 
@@ -1316,7 +1318,7 @@
 
 ### `configure_product_discovery_settings`
 
-**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test). Must run after QB product catalog data is loaded. Only relevant when qb=true.
+**Description:** Set the Default Catalog in Product Discovery Settings to 'QuantumBit Software' (Robot test), and turn on any optional toggle whose option is true (all off by default). Must run after QB product catalog data is loaded. Only relevant when qb=true.
 
 **Class:** `tasks.rlm_configure_product_discovery_settings.ConfigureProductDiscoverySettings`
 
@@ -1330,7 +1332,7 @@
 
 ### `configure_revenue_settings`
 
-**Description:** Configure Revenue Settings page defaults: Pricing Procedure, Usage Rating, Instant Pricing toggle, Create Orders from Quote flow, and optionally Create Contracts from Quote and Manage Assets flows (Robot test). Must run after all data/metadata is deployed and before decision table refresh.
+**Description:** Configure Revenue Settings page defaults: Pricing Procedure, Usage Rating, Instant Pricing toggle, Create Orders from Quote flow, and optionally Create Contracts from Quote and Manage Assets flows (Robot test). Must run after all data/metadata is deployed and before decision table refresh. The pricing_procedure option must name a SalesTransactionContext-based procedure; the task refuses any other before changing the setting.
 
 **Class:** `tasks.rlm_configure_revenue_settings.ConfigureRevenueSettings`
 
@@ -1376,6 +1378,18 @@
 
 ---
 
+### `create_billing_portal_sample_user`
+
+**Description:** Create one sample Self-Service Billing Portal user: a Customer Community Plus user (alias billport) for the bill-to contact of Sample Standalone Policyholder's default billing account, which seed_billing_arrangement_sample creates. Stops without changing anything when the bill-to contact is not on that account or another user owns it; otherwise gives the running user (the owner) the CEO role when it has none (a Customer Community Plus user needs the owner to have one). Idempotent: skips when the contact already has a user. prepare_billing_portal then assigns the BillingAdvancedExpCloudUserPsl license and the BillingExperienceCloudUser permission set to it.
+
+**Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/createBillingPortalSampleUser.apex`
+
+---
+
 ### `create_default_invoice_email_template`
 
 **Description:** Create the "Default Invoice Email Template" (Lightning HTML template on Invoice, org public folder) that Billing Settings creates only from the Setup UI toggle, never from a Metadata API deploy. Same name, labels and merge fields as Core's; skips when an Invoice template with that name or developer name exists (it uses the developer name RLM_Default_Invoice_Email_Template if a non-Invoice template holds the usual one, matches either, and stops with an error if non-Invoice templates hold both). deploy_billing_email_template_settings then selects it.
@@ -1390,7 +1404,7 @@
 
 ### `create_docgen_library`
 
-**Description:** Create DocGen Library
+**Description:** Create the Docgen Document Template Library and give runtime users read-only access to its template files: a read-only library permission (RLM DocGen Template Viewer) and a public group (RLM_DocGen_Template_Users, seeded with All Internal Users while it has no members) added as a library member. Without the membership only the build admin can read the templates, and every other user's document generation fails (todo 435). Idempotent; rerun it on an org built before todo 435. Members also need the Access Libraries user permission (ContentWorkspaces) to read the files (measured for DefaultInvoiceTemplate; other files inferred), which this task does not grant: Standard User and the RLM persona profiles have it, Minimum Access does not (todo 292).
 
 **Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
 
@@ -1409,6 +1423,14 @@
 **Options:**
 
 - `path`: `scripts/apex/createDRORuleLibrary.apex`
+
+---
+
+### `create_invoice_schedulers`
+
+**Description:** Create inactive sample invoice schedulers (catch-up, target day of month, billing period count, Generate Invoice Documents) via the Connect API from qb-billing InvoiceSchedulers.json; skips names that exist (standard DML cannot create these objects)
+
+**Class:** `tasks.rlm_billing.CreateInvoiceSchedulers`
 
 ---
 
@@ -1451,6 +1473,14 @@
 
 ---
 
+### `create_promotions_rule_library`
+
+**Description:** ON DEMAND, in no default flow: create the promotions rule library (UsageType GlobalPromotionsForRLM, name GlobalPromotionsManagement, on ExtendedCartEligiblePromotion) with its tag mappings and an Active version, or reuse an existing library of that usage type that already has an Active version with the required mappings. Never edits or deletes an Active library; finishes only a Draft one it left behind. Fails loudly and verifies by query that a complete library exists afterwards. Python, not Apex: tag mappings exist only on the Connect API.
+
+**Class:** `tasks.rlm_promotions.CreatePromotionsRuleLibrary`
+
+---
+
 ### `create_rule_library`
 
 **Description:** Create Rule Library
@@ -1485,7 +1515,7 @@
 
 ### `deactivate_agents`
 
-**Description:** Deactivate the active BotVersion for each agent under unpackaged/post_agents/aiAuthoringBundles via `sf agent deactivate`. Unlike publish_agents/activate_agents, this discovers EXCLUDED_BUNDLES too (include_excluded=True, tasks/rlm_agents_common.py), so a version left active by a 262→264-upgraded org still gets deactivated. Supports idempotent re-runs — the platform rejects updates to an active agent version. Agents that are already inactive, or not yet deployed, are tolerated (no-op).
+**Description:** Deactivate the active BotVersion for each agent under unpackaged/post_agents/aiAuthoringBundles via `sf agent deactivate`. Like publish_agents/activate_agents, it skips EXCLUDED_BUNDLES (tasks/rlm_agents_common.py), so an excluded agent that an earlier build published stays active (todo 538). Supports idempotent re-runs — the platform rejects updates to an active agent version. Agents that are already inactive, or not yet deployed, are tolerated (no-op).
 
 **Class:** `tasks.rlm_deactivate_agents.DeactivateAgents`
 
@@ -1705,18 +1735,6 @@
 
 ---
 
-### `deploy_decision_tables`
-
-**Description:** Deploy Decision Tables
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `force-app/main/default/decisionTables`
-
----
-
 ### `deploy_expression_sets`
 
 **Description:** Deploy Expression Sets
@@ -1755,15 +1773,15 @@
 
 ---
 
-### `deploy_permissions`
+### `deploy_post_asset_lifecycle_actions`
 
-**Description:** Deploy Permission Set Groups
+**Description:** Deploy the asset lifecycle quick actions (flag asset_lifecycle_actions): Amend Assets on Opportunity (Initiate Amendment with the opportunity), Add Filtered Assets on Quote (root lifecycle assets with quantity, not already on the quote, added with Initiate Amendment), and Asset.RLM_Renewal_Quantity__c, which an async after-save Quote flow applies to a renewal quote's lines once it is priced. Needs post_utils (Amend Assets uses its quote redirect component).
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
 **Options:**
 
-- `path`: `force-app/main/default/permissionsetgroups`
+- `path`: `unpackaged/post_asset_lifecycle_actions`
 
 ---
 
@@ -1781,7 +1799,7 @@
 
 ### `deploy_post_billing_ui`
 
-**Description:** Deploy Billing UI metadata from unpackaged/post_billing_ui: 17 LWC components (rlmBillingCaseMetrics, rlmBillingScheduleGroupHierarchy, rlmBillingStatus, rlmBsgConsolidatedTimeline, rlmBsgSchedulesTimeline, rlmCollectionRuleBuilder, rlmCollectionsDashboard, rlmDisputeDetails, rlmInvoiceAging, rlmInvoiceAgingChart, rlmInvoiceHealth, rlmInvoiceProductSummary, rlmInvoiceTaxSummary, rlmInvoiceTransactionJournals, rlmPaymentsData, rlmSplitInvoicesCards, rlmSplitInvoicesView), 17 Apex controllers, 1 flow (RLM_Generate_Statement_of_Account), 2 Order custom fields (RLM_Billing_Arrangement__c, RLM_Billing_Profile__c), 2 InvoiceLine custom fields (RLM_Charge_Type__c formula, RLM_Attributes__c rich text), 2 quick actions (Account.RLM_Generate_Account_Statement, Invoice.RLM_Payment_Link), the RLM_InvoiceCardLogo static resource, and the RLM_BillingUI permission set (field access, read on the objects the Billing UI controllers query, Apex class access, RunFlow). Flexipages for billing_ui are deployed via assemble_and_deploy_ux (billing_ui feature flag).
+**Description:** Deploy Billing UI metadata from unpackaged/post_billing_ui: the rlm* LWC components for the billing console (billing schedule group, invoice, collections, dispute and payments views), their Apex controllers, helper classes and tests, 1 flow (RLM_Generate_Statement_of_Account), 2 Order custom fields (RLM_Billing_Arrangement__c, RLM_Billing_Profile__c), 2 InvoiceLine custom fields (RLM_Charge_Type__c formula, RLM_Attributes__c rich text), 3 quick actions (Account.RLM_Create_Billing_Schedule_Group, Account.RLM_Generate_Account_Statement, Invoice.RLM_Payment_Link), the RLM_InvoiceCardLogo static resource, the RLM_BillingUI permission set (field access, read on the objects the Billing UI controllers query, Apex class access, RunFlow), the RLM_BillingUIAssetAttributes permission set (CoreCPQUser, for the asset attribute query), and the Collections Dashboard: its app page (RLM_Collections_Dashboard), its tab and the RLM_CollectionsDashboard permission set (the tab, the dashboard controller and the reads it needs beyond the Collections and Recovery Specialist set, for collections users). The other flexipages and the Billing Console app for billing_ui are not in this bundle; assemble_and_deploy_ux (prepare_ux flow) deploys them from templates/ (billing_ui feature flag), and adds the dashboard tab to the Billing - Collections console when collections is on too.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -1793,7 +1811,7 @@
 
 ### `deploy_post_collections`
 
-**Description:** Deploy Collections metadata from unpackaged/post_collections (flows, objects, omniUiCard, permissionsets, queues, quickActions, tabs, timelineObjectDefinitions). Flexipages and applications for collections are deployed via assemble_and_deploy_ux (prepare_ux flow) — they are excluded here via .forceignore. The RLM_Create_Case_for_Collection flow is NOT here — it lives in unpackaged/post_collections_case_flow and is deployed by deploy_collections_case_flow AFTER seed_collections_case_matrix activates the decision matrix it invokes.
+**Description:** Deploy Collections metadata from unpackaged/post_collections (classes, decisionMatrixDefinition, flows, omniUiCard, permissionsets, queues, quickActions, standardValueSets, timelineObjectDefinitions). Flexipages, applications and list views for collections are not in this bundle; assemble_and_deploy_ux (prepare_ux flow) deploys them from templates/ (collections feature flag). The RLM_Create_Case_for_Collection flow is NOT here — it lives in unpackaged/post_collections_case_flow and is deployed by deploy_collections_case_flow AFTER seed_collections_case_matrix activates the decision matrix it invokes.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -1812,18 +1830,6 @@
 **Options:**
 
 - `path`: `unpackaged/post_guidedselling`
-
----
-
-### `deploy_post_inapp`
-
-**Description:** Deploy the In-App Learning navigation framework (objects, LWC, Apex, flexipages, Learning Home app)
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_inapp`
 
 ---
 
@@ -1901,7 +1907,7 @@
 
 ### `deploy_post_personas`
 
-**Description:** Deploy persona metadata (profiles, permission set groups, permission sets) from unpackaged/post_personas.
+**Description:** Deploy persona metadata (profiles, permission set groups, permission sets) and an Apex test class (RLM_BillingInvoiceDocumentsAccessTest) from unpackaged/post_personas. Before todo 292 the bundle had no Apex; a deploy that runs local tests (production) runs every local test in the org, this class included.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -1996,6 +2002,30 @@
 
 ---
 
+### `deploy_promotions_settings`
+
+**Description:** ON DEMAND, in no default flow: turn on the Unified Promotions Revenue Settings (Unified Promotions, Global Promotions for Revenue Cloud, evaluation, Product Catalog Management) so PromotionProduct is available and the promotion create API can run. Idempotent. Step 1 of the prepare_promotions flow.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_promotions_settings`
+
+---
+
+### `deploy_quantumbit`
+
+**Description:** Deploy QuantumBit Metadata. The SalesforceContractsExtCredentials AwsAccountId is a placeholder in the repo: the deploy sets it from the aws_account_id option or the RLM_AWS_ACCOUNT_ID environment variable (12 digits), and leaves the parameter out when neither is set. Repo files are never modified (the value goes into the deploy zip).
+
+**Class:** `tasks.rlm_external_credentials.DeployWithAwsAccountId`
+
+**Options:**
+
+- `path`: `unpackaged/post_quantumbit`
+
+---
+
 ### `deploy_quote_est_tax_settings`
 
 **Description:** Set estimated tax on quotes and orders (IncludeEstTaxInQuoteCPQ) to off, or on with quote_est_tax and tax; on creates the Quote and QuoteLineItem tax fields
@@ -2016,6 +2046,19 @@
 **Description:** Select Quote and Order for Change Data Capture (264 STLE and Transaction Summary auto-refresh), adding only what's missing and warning instead of failing if the CDC allocation is used up
 
 **Class:** `tasks.rlm_enable_change_data_capture.EnableChangeDataCapture`
+
+---
+
+### `enable_clm_context_service`
+
+**Description:** Turn on Context Service for Salesforce Contracts at Setup → Contract Lifecycle Management → General Settings (Robot/Selenium; no Metadata API field). Needs Salesforce Contracts and Context Definitions on (unpackaged/pre). Required before extend_context_contracts, whose base ContractsContextDefinition__stdctx is hidden while it is off. Once on, contracts created from opportunities, quotes and orders use Context Service instead of field mapping.
+
+**Class:** `tasks.rlm_enable_clm_context_service.EnableClmContextService`
+
+**Options:**
+
+- `suite`: `robot/rlm-base/tests/setup/enable_clm_context_service.robot`
+- `outputdir`: `robot/rlm-base/results`
 
 ---
 
@@ -2047,9 +2090,17 @@
 
 ---
 
+### `enable_dro_fallout_jeopardy`
+
+**Description:** Create the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table) when missing, by the same Connect call the Fallout and SLA Settings page makes. The settings metadata turns the preferences on but does not create the tables; without them a failing auto step goes Fatally Failed at once with "Fallout Rule is misconfigured: Specify valid name for Data set Link" and no retry, and manual steps get no jeopardy threshold. Waits until each table it created is Active, since the refresh skips a table that is not. Skips a table that exists (the platform call replaces an existing one), warning when that table is not Active, so a rerun changes nothing. Needs the DRO settings deployed first (deploy_pre).
+
+**Class:** `tasks.rlm_enable_dro_fallout_jeopardy.EnableDroFalloutJeopardy`
+
+---
+
 ### `enable_timeline`
 
-**Description:** Enable the Timeline feature toggle at Setup → Feature Settings → Timeline (Robot/Selenium). Required before billing_ui flexipages that reference industries_common:timeline can be deployed. Once enabled, this toggle cannot be disabled. Skipped on TSO builds (tso=true), where Timeline is enabled via metadata (Industries.settings enableTimelinePref) instead of the UI toggle.
+**Description:** Enable the Timeline feature toggle at Setup → Feature Settings → Timeline (Robot/Selenium). Required before billing_ui flexipages that reference industries_common:timeline can be deployed. Once enabled, this toggle cannot be disabled. Skipped on TSO builds (tso=true), which expect the baseline template to have Timeline on via metadata (Industries.settings enableTimelinePref) instead of the UI toggle.
 
 **Class:** `tasks.rlm_enable_timeline.EnableTimeline`
 
@@ -2208,6 +2259,29 @@
 
 ---
 
+### `extend_context_definitions_concurrent`
+
+**Description:** Runs the extend_context_* tasks at the same time, each gated by its when: as a flow step would be; the org runs the creates in parallel. Every task finishes before the failures are raised together, and a skip for an unavailable base context is not a failure. Each task can still run alone.
+
+**Class:** `tasks.rlm_extend_stdctx.ExtendContextDefinitionsConcurrent`
+
+**Options:**
+
+- `steps`:
+  - `extend_context_sales_transaction`
+  - `extend_context_product_discovery`
+  - `extend_context_cart`  `when: project_config.project__custom__commerce`
+  - `extend_context_billing`  `when: project_config.project__custom__billing`
+  - `extend_context_collection_plan_segment`  `when: project_config.project__custom__billing`
+  - `extend_context_fulfillment_asset`  `when: project_config.project__custom__dro`
+  - `extend_context_contracts`  `when: project_config.project__custom__clm`
+  - `extend_context_contracts_extraction`  `when: project_config.project__custom__clm`
+  - `extend_context_rate_management`  `when: project_config.project__custom__rating`
+  - `extend_context_rating_discovery`  `when: project_config.project__custom__rating`
+  - `extend_context_asset`
+
+---
+
 ### `extend_context_fulfillment_asset`
 
 **Description:** Extend Standard Fulfillment Asset Context Definition
@@ -2243,6 +2317,25 @@
 - `startDate`: `2020-01-01T00:00:00.000Z`
 - `contextTtl`: `30`
 - `defaultMapping`: `ProductDiscoveryMapping`
+- `activate`: `True`
+
+---
+
+### `extend_context_promotions`
+
+**Description:** ON DEMAND, in no default flow: extend the standard CartDetailGetEligiblePromotion context definition as ExtendedCartEligiblePromotion (the name the Setup home step uses) and activate it. The promotions rule library is built on it. Reuses an existing one, so a rerun adds nothing. Step 2 of prepare_promotions.
+
+**Class:** `tasks.rlm_extend_stdctx.ExtendStandardContext`
+
+**Options:**
+
+- `name`: `ExtendedCartEligiblePromotion`
+- `description`: `Extension of the standard cart eligible promotion context definition`
+- `developerName`: `ExtendedCartEligiblePromotion`
+- `baseReference`: `CartDetailGetEligiblePromotion__stdctx`
+- `startDate`: `2020-01-01T00:00:00.000Z`
+- `contextTtl`: `30`
+- `defaultMapping`: `MapCartValueLoyaltyObjectField`
 - `activate`: `True`
 
 ---
@@ -2382,6 +2475,14 @@
 
 ---
 
+### `insert_clm_clause_sets`
+
+**Description:** Insert the qb-clm DocumentClauseSet rows. Category is a restricted picklist of the org's ClauseCatgConfiguration record Ids, so the plan cannot carry it in a CSV; this task resolves it per org. Run after insert_clm_data. Rows already on the org are skipped.
+
+**Class:** `tasks.rlm_clm_clause_sets.LoadClmClauseSets`
+
+---
+
 ### `insert_clm_data`
 
 **Description:** Insert CLM Data
@@ -2396,7 +2497,7 @@
 
 ### `insert_clm_data_prod`
 
-**Description:** Insert CLM Data to Production
+**Description:** Insert CLM Data to Production. Loads the qb-clm plan only, not the DocumentClauseSet rows (their Category is a per-org picklist, see insert_clm_clause_sets). For a complete prod load run the load_clm_data_prod flow, which adds insert_clm_clause_sets.
 
 **Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
 
@@ -2548,30 +2649,6 @@
 **Options:**
 
 - `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-approvals`
-
----
-
-### `insert_qb_constraints_component_data`
-
-**Description:** Insert QuantumBit Constraints Product Related Component Data
-
-**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
-
-**Options:**
-
-- `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-constraints-component`
-
----
-
-### `insert_qb_constraints_product_data`
-
-**Description:** Insert QuantumBit Constraints Product Data
-
-**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
-
-**Options:**
-
-- `pathtoexportjson`: `datasets/sfdmu/qb/en-US/qb-constraints-product`
 
 ---
 
@@ -2733,18 +2810,6 @@
 
 ---
 
-### `load_inapp_dataset`
-
-**Description:** Load In-App Learning navigation content (Pages/Sections/Blocks/DynamicLinks) via SFDMU
-
-**Class:** `tasks.rlm_sfdmu.LoadSFDMUData`
-
-**Options:**
-
-- `pathtoexportjson`: `datasets/sfdmu/inapp`
-
----
-
 ### `load_sfdmu_data`
 
 **Description:** Load SFDMU Data
@@ -2787,7 +2852,7 @@
 
 ### `manage_expression_sets`
 
-**Description:** Comprehensive Expression Set management (list, query, manage versions)
+**Description:** Manage Expression Sets - list or query sets (filter by status, interface_source_type, process_type), list versions, activate or deactivate versions
 
 **Class:** `tasks.rlm_manage_expression_sets.ManageExpressionSets`
 
@@ -2807,7 +2872,7 @@
 
 ### `manage_flows`
 
-**Description:** Comprehensive Flow management (list, query, activate, deactivate)
+**Description:** Manage Flows by DeveloperName - list or query flow versions, activate (the newest Draft above the Active version, else skip; with none Active, the newest Draft or Obsolete) or deactivate
 
 **Class:** `tasks.rlm_manage_flows.ManageFlows`
 
@@ -2839,6 +2904,18 @@
 
 ---
 
+### `manage_promotions`
+
+**Description:** MANUAL, post-spin, in no default flow (only the on-demand prepare_promotions flow runs it): apply, revert or report one Unified Promotion from a definition file (scripts/promotions/promotion.example.json). Apply creates the promotion through the Global Promotions Management create API (which compiles its rule into the promotions rule library), activates it, optionally deactivates named incumbents, and with quote_id refreshes quote recommendations and verifies an Applied recommendation names it. Reuses a promotion of the same name, so a rerun makes no duplicate. Apply records the incumbents it deactivated in <definition>.<org id>.state.json (one file per org), with whether it activated the promotion; revert deactivates the promotion only if apply activated it and reactivates only the recorded incumbents, and a second revert reports already reverted (with quote_id it still refreshes the quote). Without that file, -o reactivate "<names>" (or none) reactivates the named incumbents only and is refused when the file exists; -o deactivate_promotion true also switches the promotion off. A state file for another promotion name is refused. dry_run lists the changes without writing. Fails with a plain message when Promotion, RuleLibrary or QuoteLineItemRecommendation is absent on the org. Promotion rows and populated rule libraries are post-spin data, so never add this to a build flow. Needs the promotions rule library: run create_promotions_rule_library first. Run with -o operation apply|revert|status -o definition <file> [-o quote_id <id>] [-o dry_run true].
+
+**Class:** `tasks.rlm_promotions.ManagePromotions`
+
+**Options:**
+
+- `operation`: `apply`
+
+---
+
 ### `manage_transaction_processing_types`
 
 **Description:** Manage TransactionProcessingType entries via Tooling API
@@ -2852,6 +2929,14 @@
 - `key_field`: `DeveloperName`
 - `api_version`: `None`
 - `dry_run`: `False`
+
+---
+
+### `patch_liable_summary_dpe`
+
+**Description:** Patch the org's Create_Liable_Summary_v4 DPE so an asset with no commitment bills its rated usage overage. The platform's IF(ISNULL({CmtNetUnitRate}), ...) expression bills that overage as 0; the task swaps in IF({CmtNetUnitRate} != null, ...). It retrieves the org's copy, deactivates it, deploys the patch as Active and reads it back. Active is always the end state, so a rerun repairs a definition an earlier failed run left Inactive. Changes nothing when the definition is missing, already patched and Active, or no longer carries the stock expression (it warns in that last case). -o dry_run true reports without deploying.
+
+**Class:** `tasks.rlm_patch_liable_summary_dpe.PatchLiableSummaryDpe`
 
 ---
 
@@ -2877,7 +2962,7 @@
 
 ### `publish_agents`
 
-**Description:** Compile each AiAuthoringBundle under unpackaged/post_agents/aiAuthoringBundles (except any in EXCLUDED_BUNDLES, tasks/rlm_agents_common.py — currently none) into a runnable BotVersion via `sf agent publish authoring-bundle`. Deploying the bundle metadata alone does not produce a BotVersion; this step does.
+**Description:** Compile each AiAuthoringBundle under unpackaged/post_agents/aiAuthoringBundles (except any in EXCLUDED_BUNDLES, tasks/rlm_agents_common.py — currently RLM_Quoting_Assistant and RLM_Revenue_Quote_Management, todo 538) into a runnable BotVersion via `sf agent publish authoring-bundle`. Deploying the bundle metadata alone does not produce a BotVersion; this step does.
 
 **Class:** `tasks.rlm_publish_agents.PublishAgents`
 
@@ -2897,7 +2982,7 @@
 
 ### `rebuild_search_index`
 
-**Description:** Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build and logs the snapshot id. Warns and continues on API failure unless raise_on_failure is set.
+**Description:** Rebuild the Product Catalog (PCM) search index via Connect API (FULL, IMMEDIATE). Asynchronous - initiates the build, logs the snapshot id and saves the request time in the CCI org config for wait_for_org_readiness. Fails if the request fails, since wait_for_org_readiness (prepare_rlm_org's last step, when quantumbit or tso is on) waits for this build; set raise_on_failure false to warn and continue.
 
 **Class:** `tasks.rlm_rebuild_search_index.RebuildSearchIndex`
 
@@ -2927,7 +3012,6 @@
 
 **Options:**
 
-- `api_names`: API Developer Names of Permission Set Groups to recalculate *(required)*
 - `timeout_seconds`: `300`
 - `poll_seconds`: `10`
 - `trigger_recalc`: `True`
@@ -2948,6 +3032,7 @@
 **Options:**
 
 - `api_names`: `['RLM_Sales_Representative']`
+- `post_trigger_delay_seconds`: `10`
 
 ---
 
@@ -3000,6 +3085,18 @@
 **Options:**
 
 - `developerNames`: `['Attribute_Based_Adjustment_Decision_Table', 'Bundle_Based_Adjustment_Decision_Table', 'Contract_Pricing_Adjustment_...`
+
+---
+
+### `refresh_dt_dro`
+
+**Description:** Refresh the DRO fallout and jeopardy decision tables (FulfillmentFalloutRules, Fulfillment_Step_Jeopardy_Rule_Decision_Table). Run after the DRO rules load or change; prepare_dro does.
+
+**Class:** `tasks.rlm_refresh_decision_table.RefreshDecisionTable`
+
+**Options:**
+
+- `developerNames`: `['FulfillmentFalloutRules', 'Fulfillment_Step_Jeopardy_Rule_Decision_Table']`
 
 ---
 
@@ -3056,6 +3153,18 @@
 **Description:** Restore the placeholder siteAdmin and siteGuestRecordDefaultOwner in Payments_Webhook.site-meta.xml after deploy_post_payments_site so the repo never stores the target org's real username. Run AFTER deploy_post_payments_site.
 
 **Class:** `tasks.rlm_community.RevertPaymentsSiteAfterDeploy`
+
+---
+
+### `seed_billing_arrangement_sample`
+
+**Description:** Seed the split billing and invoice grouping samples: four sample accounts with contacts and billing accounts, an Active billing arrangement billed 40/30/30 (attached to nothing), and three standalone billing schedules (Create Standalone Billing Schedules action) with custom invoice group keys POLICY_1001 and POLICY_1002. Creates no invoice. Idempotent. See scripts/apex/seedBillingArrangementSample.apex and the qb-billing README.
+
+**Class:** `cumulusci.tasks.apex.anon.AnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/seedBillingArrangementSample.apex`
 
 ---
 
@@ -3129,7 +3238,7 @@
 
 ### `test_agents`
 
-**Description:** Run Agentforce CLI Testing Center specs against published+activated agents. Use the agent option to run one suite (billing or quoting-assistant) or all suites in one explicit invocation; use test_files to run a comma-separated subset of YAML specs. Deploys each selected spec as an AiEvaluationDefinition (`sf agent test create`) and runs it (`sf agent test run`), failing if any topic/action assertion — or any output validation on a case that set an expectedOutcome — does not pass. Requires the target agent to be published and activated first (see prepare_agents). Not part of prepare_agents; run only on demand or in CI after activation.
+**Description:** Run Agentforce CLI Testing Center specs against published+activated agents. Use the agent option to run one suite (billing or quoting-assistant) or all suites in one explicit invocation; use test_files to run a comma-separated subset of YAML specs. Deploys each selected spec as an AiEvaluationDefinition (`sf agent test create`) and runs it (`sf agent test run`), failing if any topic/action assertion — or any output validation on a case that set an expectedOutcome — does not pass. Requires the target agent to be published and activated first (see prepare_agents); the quoting assistant is not published for now (todo 538), so use agent billing. Not part of prepare_agents; run only on demand or in CI after activation.
 
 **Class:** `tasks.rlm_test_agents.TestAgents`
 
@@ -3141,7 +3250,7 @@
 
 ### `test_quoting_assistant`
 
-**Description:** Convenience alias for `test_agents -o agent quoting-assistant`. Runs the Quoting Assistant (RLM_Quoting_Assistant) Agentforce CLI Testing Center specs on demand against a published and activated agent.
+**Description:** Convenience alias for `test_agents -o agent quoting-assistant`. Runs the Quoting Assistant (RLM_Quoting_Assistant) Agentforce CLI Testing Center specs on demand against a published and activated agent. Cannot run for now, because fresh builds do not publish RLM_Quoting_Assistant (todo 538).
 
 **Class:** `tasks.rlm_test_agents.TestAgents`
 
@@ -3236,6 +3345,22 @@
 
 ---
 
+### `verify_quote_to_cash`
+
+**Description:** Opt-in check that a built org can carry a transaction from quote to cash. Runs the Transaction Data Harness `cli quote-to-cash` command: one quote on a billing-ready account through order, activation, a Posted invoice, a credit memo and a payment, both applied, then the read-only balance checks of `cli verify`. Fails when a scenario stops short of payment_applied, creates no credit memo or payment of its own, a check fails, or no balance was checked. Writes records, and Posted invoices cannot be deleted, so it is in no flow. Runbook: docs/guides/quote-to-cash-runbook.md.
+
+**Class:** `tasks.rlm_quote_to_cash.VerifyQuoteToCash`
+
+---
+
+### `wait_for_org_readiness`
+
+**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on exactly the tables refresh_all_decision_tables refreshes for the current flags (read from the flow and its when: conditions); a table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys only under those flags.
+
+**Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+---
+
 ## UX Personalization
 
 *2 task(s)*
@@ -3263,7 +3388,7 @@
 
 ## Uncategorized
 
-*26 task(s)*
+*21 task(s)*
 
 ### `create_partner_central`
 
@@ -3335,7 +3460,7 @@
 
 ### `deploy_post_approvals`
 
-**Description:** Deploy Advanced Approvals metadata: Quote/QuoteLineItem/OrderItem fields, RLM_Payment_Terms GVS, PathAssistant, quickAction, flows (RLM_Quote_Smart_Approval, RLM_Quote_Approval_Data, and RLM_AA_Reset_Quote_Status, which resets the quote status on recall or cancel), Apex class, and permission set. EmailTemplatePage FlexiPages (including RLM_Quote_Record_Page) are excluded via .forceignore — EmailTemplatePage type cannot be deployed via Metadata API (platform restriction); Lightning Email Templates are created separately by create_approval_email_templates.
+**Description:** Deploy Advanced Approvals metadata: Quote/QuoteLineItem/OrderItem fields, RLM_Payment_Terms GVS, PathAssistant, quickAction, flows (RLM_Quote_Smart_Approval, RLM_Quote_Approval_Data, and RLM_AA_Reset_Quote_Status, which resets the quote status on recall or cancel), Apex class, and permission set. The two EmailTemplatePage FlexiPages (RLM_Quote_Discount_Approval_Template, RLM_Quote_Payment_Terms_Approval_Template) are excluded via .forceignore — EmailTemplatePage type cannot be deployed via Metadata API (platform restriction); Lightning Email Templates are created separately by create_approval_email_templates.
 
 **Class:** `cumulusci.tasks.salesforce.Deploy`
 
@@ -3393,18 +3518,6 @@
 
 ---
 
-### `deploy_post_payments`
-
-**Description:** Deploy Payments Metadata
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_payments`
-
----
-
 ### `deploy_post_payments_settings`
 
 **Description:** Deploy Payments Settings
@@ -3456,42 +3569,6 @@
 
 ---
 
-### `deploy_post_procedureplans_classes`
-
-**Description:** Deploy Procedure Plans Classes
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_procedureplans/classes`
-
----
-
-### `deploy_post_procedureplans_objects`
-
-**Description:** Deploy Procedure Plans Objects
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_procedureplans/objects`
-
----
-
-### `deploy_post_procedureplans_permissionsets`
-
-**Description:** Deploy Procedure Plans Permissionsets
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_procedureplans/permissionsets`
-
----
-
 ### `deploy_post_tso`
 
 **Description:** Deploy Trialforce Source Org Metadata (App Launcher order is applied separately by reorder_app_launcher in prepare_ux, not here)
@@ -3513,18 +3590,6 @@
 **Options:**
 
 - `path`: `unpackaged/post_utils`
-
----
-
-### `deploy_quantumbit`
-
-**Description:** Deploy QuantumBit Metadata
-
-**Class:** `cumulusci.tasks.salesforce.Deploy`
-
-**Options:**
-
-- `path`: `unpackaged/post_quantumbit`
 
 ---
 
@@ -3550,7 +3615,7 @@
 **Options:**
 
 - `disable_settings_path`: `tasks/resources/pricing_settings_disable`
-- `enable_settings_path`: `unpackaged/pre/2_settings`
+- `enable_settings_path`: `unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml`
 
 ---
 

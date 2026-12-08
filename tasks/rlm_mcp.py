@@ -38,41 +38,47 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
+# Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
+# sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_flag, option_text, project_api_version, soql_quote
+
 try:
     from cumulusci.core.tasks import BaseTask
     from cumulusci.core.exceptions import TaskOptionsError, CommandException
-    from cumulusci.core.utils import process_bool_arg
 except ImportError:  # pragma: no cover - offline import path
     BaseTask = object
     TaskOptionsError = Exception
     CommandException = Exception
 
-    def process_bool_arg(arg):
-        """
-        Offline fallback so this module still imports without CumulusCI.
 
-        Same vocabulary and the same TypeError as
-        ``cumulusci.core.utils.process_bool_arg``.
-        """
-        if isinstance(arg, (int, bool)):
-            return bool(arg)
-        if arg is None:
-            return False
-        if isinstance(arg, str):
-            if arg.lower() in ("yes", "y", "true", "on", "1"):
-                return True
-            if arg.lower() in ("no", "n", "false", "off", "0"):
-                return False
-        raise TypeError(f"Cannot interpret as boolean: `{arg}`")
-
-
-# Hosted servers the Revenue Cloud MCP path needs. DeveloperName is the
-# namespaced platform form; MasterLabel is what Setup shows.
+# Hosted servers the Revenue Cloud MCP path needs. DeveloperName is the registered
+# standard-server name, `<apiDomainName>_<serverName>` with `-` as `_`. revenue-cloud
+# registers under domain "revenue" on 264; the other two stay on "industries". An
+# unregistered name is read as a custom server and fails with "McpServerId is required".
+# [Core: RevCloudServer.java, RevCloudBillingMcpServer.java] The pre-264 domain
+# ("industries" on 262) is inferred, not read from 262 source or measured on a 262 org.
+# [inferred]
+# MasterLabel is what Setup shows.
 CORE_HOSTED: Tuple[Tuple[str, str], ...] = (
-    ("industries_revenue_cloud", "revenue-cloud"),
+    ("revenue_revenue_cloud", "revenue-cloud"),
     ("industries_revenue_cloud_billing", "revenue-cloud-billing"),
     ("industries_revenue_configurator", "revenue-configurator"),
 )
+# The same list with the pre-264 domain: API version 68.0 is 264, so below it revenue-cloud
+# is taken to register as industries_revenue_cloud. [inferred]
+CORE_HOSTED_PRE_264: Tuple[Tuple[str, str], ...] = (
+    ("industries_revenue_cloud", "revenue-cloud"),
+) + CORE_HOSTED[1:]
+
+
+def core_hosted(api_version: Any) -> Tuple[Tuple[str, str], ...]:
+    """The Revenue Cloud hosted servers as registered at `api_version` (68.0 and above is 264)."""
+    try:
+        major = float(str(api_version).strip())
+    except ValueError:
+        raise TaskOptionsError(f"api_version must be a number such as 68.0, got {api_version!r}")
+    return CORE_HOSTED if major >= 68.0 else CORE_HOSTED_PRE_264
+
 
 # Broad platform servers, opt-in via `-o platform_servers True`. Off by default:
 # sobject-all exposes read/write across every object in the org, which is a wider
@@ -80,6 +86,15 @@ CORE_HOSTED: Tuple[Tuple[str, str], ...] = (
 PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
     ("platform_sobject_all", "sobject-all"),
     ("platform_headless_360", "headless-360"),
+)
+
+# Rejections that say a registered hosted server is not offered to this org. A name the
+# platform does not register is NOT here: it reads as a custom server ("McpServerId is
+# required"), which means the core_hosted list is wrong and must fail. [Core: McpServerAccessFunctions,
+# McpServiceImpl] [Measured: 2026-11-28, 264, fresh scratch org]
+HOSTED_UNAVAILABLE_MARKS: Tuple[str, ...] = (
+    "FUNCTIONALITY_NOT_ENABLED",
+    "isn't available to your org",
 )
 
 # From the Tooling API rejection `No "<id>" identifier found for source "CONNECT"`:
@@ -141,7 +156,7 @@ class ConfigureMcpServers(BaseTask):
             "description": (
                 "If true, also activate the broad platform servers "
                 f"({', '.join(label for _, label in PLATFORM_HOSTED)}). "
-                "Defaults to false."
+                "Defaults to false; blank is unset, and a list or an unparseable value is refused."
             ),
             "required": False,
         },
@@ -149,49 +164,60 @@ class ConfigureMcpServers(BaseTask):
             "description": (
                 "If false, skip the custom RLMSalesTransactions server and configure "
                 "only the hosted ones. Defaults to the mcp_custom_server feature flag "
-                "(true when the flag is absent)."
+                "(true when the flag is absent); blank is unset. A list or an unparseable "
+                "value is refused."
             ),
             "required": False,
         },
         "api_version": {
-            "description": "Salesforce API version override.",
+            "description": (
+                "Salesforce API version override. Below 68.0 (pre-264) the revenue-cloud server is "
+                "registered as industries_revenue_cloud instead of revenue_revenue_cloud."
+            ),
             "required": False,
         },
         "dry_run": {
-            "description": "If true, log intended changes without writing to the org.",
+            "description": (
+                "If true, log intended changes without writing to the org. Defaults to false; "
+                "blank is unset, and a list or an unparseable value is refused."
+            ),
             "required": False,
         },
     }
 
     def _run_task(self):
-        operation = (self.options.get("operation") or "ensure").strip().lower()
+        # Every option is read before the first request, so a refused one leaves the org untouched.
+        # None, blank or whitespace is unset; a list, or a boolean that isn't one, is refused by name.
+        operation = (option_text(self.options.get("operation"), "operation", TaskOptionsError) or "ensure").lower()
         if operation not in {"ensure", "list"}:
             raise TaskOptionsError("operation must be 'ensure' or 'list'")
 
-        self.dry_run = process_bool_arg(self.options.get("dry_run") or False)
+        self.dry_run = option_flag(self.options.get("dry_run"), "dry_run", TaskOptionsError)
         self.access_token = self.org_config.access_token
         self.instance_url = self.org_config.instance_url
-        self.api_version = (
-            self.options.get("api_version")
-            or getattr(self.org_config, "api_version", None)
-            or getattr(self.project_config, "project__package__api_version", "68.0")
+        self.api_version = project_api_version(
+            self.project_config, TaskOptionsError, "68.0",
+            option_text(self.options.get("api_version"), "api_version", TaskOptionsError),
         )
 
         self.created: List[str] = []
         self.skipped: List[str] = []
         self.failed: List[str] = []
+        self.unavailable: List[str] = []
         self.warnings: List[str] = []
 
-        wanted_hosted = list(CORE_HOSTED)
-        if process_bool_arg(self.options.get("platform_servers") or False):
+        wanted_hosted = list(core_hosted(self.api_version))
+        if option_flag(self.options.get("platform_servers"), "platform_servers", TaskOptionsError):
             wanted_hosted.extend(PLATFORM_HOSTED)
 
         # Absent flag counts as on, the historical default. prepare_mcp's `when:` reads an
         # absent flag as off, so the flow relies on mcp_custom_server being declared.
-        want_custom = self.options.get("custom_server")
-        if want_custom is None:
-            want_custom = getattr(self.project_config, "project__custom__mcp_custom_server", None)
-        want_custom = process_bool_arg(True if want_custom is None else want_custom)
+        # A blank custom_server is unset, so it falls back to the flag too.
+        if option_text(self.options.get("custom_server"), "custom_server", TaskOptionsError) is None:
+            flag = getattr(self.project_config, "project__custom__mcp_custom_server", None)
+            want_custom = option_flag(flag, "mcp_custom_server", TaskOptionsError, default=True)
+        else:
+            want_custom = option_flag(self.options.get("custom_server"), "custom_server", TaskOptionsError)
 
         self._preflight()
 
@@ -254,6 +280,7 @@ class ConfigureMcpServers(BaseTask):
                     "Active": True,
                 },
                 label,
+                soft_error=HOSTED_UNAVAILABLE_MARKS,
             )
 
     def _ensure_access(
@@ -261,6 +288,7 @@ class ConfigureMcpServers(BaseTask):
         current: Optional[Dict[str, Any]],
         body: Dict[str, Any],
         label: str,
+        soft_error: Optional[Any] = None,
     ):
         """
         Create the access record, or reactivate it if it exists but is disabled.
@@ -274,7 +302,9 @@ class ConfigureMcpServers(BaseTask):
         fails rather than counting as done; a changed label only warns.
         """
         if current is None:
-            self._tooling_create("McpServerAccess", body, label)
+            self._tooling_create("McpServerAccess", body, label, soft_error=soft_error)
+            if self._last_soft_error:
+                self.unavailable.append(label)
             return
         expected_server = body.get("McpServerId") or None
         if (current.get("McpServerId") or None) != expected_server:
@@ -295,9 +325,19 @@ class ConfigureMcpServers(BaseTask):
             self.skipped.append(label)
             self.logger.info(f"  already   {label}")
         else:
+            # A refusal carrying the same not-offered marks as a create is NOT OFFERED here
+            # too; any other rejection still fails. That the platform refuses a reactivation
+            # with those marks is not measured: no disabled access record to a refused server
+            # has been seen. [inferred]
             self._tooling_update(
-                "McpServerAccess", current["Id"], {"Active": True}, f"reactivate {label}"
+                "McpServerAccess",
+                current["Id"],
+                {"Active": True},
+                f"reactivate {label}",
+                soft_error=soft_error,
             )
+            if self._last_soft_error:
+                self.unavailable.append(label)
 
     # ─── Custom server ──────────────────────────────────────────────────────
 
@@ -340,7 +380,7 @@ class ConfigureMcpServers(BaseTask):
             record["ToolName"]: record["Id"]
             for record in self._tooling_query(
                 "SELECT Id, ToolName FROM McpServerToolDefinition "
-                f"WHERE McpServerId = '{server_id}'"
+                f"WHERE McpServerId = {soql_quote(server_id)}"
             )
         }
         existing_bindings = self._bindings_by_tool(list(existing_tools.values()))
@@ -528,6 +568,10 @@ class ConfigureMcpServers(BaseTask):
                     note = "opt-in — pass platform_servers True to manage it"
                 elif developer_name == CUSTOM_SERVER_DEVELOPER_NAME:
                     note = "custom server (custom_server off; not removed)"
+                elif developer_name in {n for n, _ in CORE_HOSTED_PRE_264} - {
+                    n for n, _ in CORE_HOSTED
+                } and core_hosted(self.api_version) is CORE_HOSTED:
+                    note = "pre-264 name; superseded by revenue_revenue_cloud"
                 else:
                     note = "UNMANAGED — activated by hand; will not survive a rebuild"
                 self.logger.info(
@@ -535,9 +579,20 @@ class ConfigureMcpServers(BaseTask):
                 )
 
         missing = expected - {record["DeveloperName"] for record in records}
-        if missing:
+        hosted_missing = sorted(missing & {name for name, _ in wanted})
+        other_missing = sorted(missing - set(hosted_missing))
+        if hosted_missing:
+            # list does not write, so it cannot tell a server the org refuses from one
+            # not yet created; ensure tries the create and reports a refusal as NOT OFFERED.
             self.logger.warning(
-                f"Missing {len(missing)} expected server(s): {', '.join(sorted(missing))}"
+                f"Missing {len(hosted_missing)} expected hosted server(s): "
+                f"{', '.join(hosted_missing)} — a hosted server may not be offered to "
+                "this org. Run this task without -o operation list to create them; a "
+                "server the org refuses is reported NOT OFFERED and skipped."
+            )
+        if other_missing:
+            self.logger.warning(
+                f"Missing {len(other_missing)} expected server(s): {', '.join(other_missing)}"
                 " — run this task without -o operation list to create them."
             )
 
@@ -551,7 +606,7 @@ class ConfigureMcpServers(BaseTask):
         self.logger.info(f"Custom server {CUSTOM_SERVER_DEVELOPER_NAME}  {server_id}")
         tools = self._tooling_query(
             "SELECT Id, ToolName FROM McpServerToolDefinition "
-            f"WHERE McpServerId = '{server_id}'"
+            f"WHERE McpServerId = {soql_quote(server_id)}"
         )
         bindings: Dict[str, List[str]] = {}
         for tool_id, records in self._bindings_by_tool(
@@ -575,6 +630,11 @@ class ConfigureMcpServers(BaseTask):
         )
         for warning in self.warnings:
             self.logger.warning(f"  WARNING {warning}")
+        if self.unavailable:
+            self.logger.warning(
+                "  NOT OFFERED on this org (the platform rejected the access record; the other "
+                "servers were configured): " + ", ".join(self.unavailable)
+            )
         for failure in self.failed:
             self.logger.error(f"  FAILED  {failure}")
         if self.failed:
@@ -605,7 +665,7 @@ class ConfigureMcpServers(BaseTask):
         grouped: Dict[str, List[Dict[str, Any]]] = {}
         if not tool_ids:
             return grouped
-        id_list = ", ".join(f"'{tool_id}'" for tool_id in tool_ids)
+        id_list = ", ".join(soql_quote(tool_id) for tool_id in tool_ids)
         for record in self._tooling_query(
             "SELECT Id, ToolId, ApiSource, ApiIdentifier, Operation "
             f"FROM McpServerToolApiDefinition WHERE ToolId IN ({id_list})"
@@ -635,8 +695,15 @@ class ConfigureMcpServers(BaseTask):
         self.logger.info(f"  would create  {label}")
 
     def _tooling_update(
-        self, sobject: str, record_id: str, body: Dict[str, Any], label: str
+        self,
+        sobject: str,
+        record_id: str,
+        body: Dict[str, Any],
+        label: str,
+        soft_error: Optional[Any] = None,
     ) -> bool:
+        """Update a record; ``soft_error`` behaves as in ``_tooling_create``."""
+        self._last_soft_error = False
         if self.dry_run:
             self.skipped.append(f"{label} (would update)")
             self.logger.info(f"  would update  {label}")
@@ -649,6 +716,10 @@ class ConfigureMcpServers(BaseTask):
         response = requests.patch(url, headers=self._headers, json=body)
         if response.status_code >= 400:
             message = response.text[:200].replace("\n", " ")
+            if self._is_soft_error(response.text, soft_error):
+                self._last_soft_error = True
+                self._warn(f"{label}: {message}")
+                return False
             self.failed.append(f"{label}: {message}")
             self.logger.error(f"  FAILED    {label}: {message}")
             return False
@@ -678,6 +749,12 @@ class ConfigureMcpServers(BaseTask):
         self.logger.warning(f"  deleted   {label}  {record_id}")
         return True
 
+    @staticmethod
+    def _is_soft_error(text: str, soft_error: Optional[Any]) -> bool:
+        """True when ``text`` contains ``soft_error`` (a string or a tuple of strings)."""
+        markers = (soft_error,) if isinstance(soft_error, str) else tuple(soft_error or ())
+        return any(marker in text for marker in markers)
+
     def _warn(self, message: str):
         self.warnings.append(message)
         self.logger.warning(f"  WARNING   {message}")
@@ -687,10 +764,11 @@ class ConfigureMcpServers(BaseTask):
         sobject: str,
         body: Dict[str, Any],
         label: str,
-        soft_error: Optional[str] = None,
+        soft_error: Optional[Any] = None,
     ) -> Optional[str]:
-        """Create a record. A rejection containing ``soft_error`` is a warning,
-        not a failure; ``_last_soft_error`` says which one happened."""
+        """Create a record. A rejection containing ``soft_error`` (a string or a
+        tuple of strings) is a warning, not a failure; ``_last_soft_error`` says
+        which one happened."""
         self._last_soft_error = False
         if self.dry_run:
             self._note_would_create(label)
@@ -703,7 +781,7 @@ class ConfigureMcpServers(BaseTask):
         response = requests.post(url, headers=self._headers, json=body)
         if response.status_code >= 400:
             message = response.text[:200].replace("\n", " ")
-            if soft_error and soft_error in response.text:
+            if self._is_soft_error(response.text, soft_error):
                 self._last_soft_error = True
                 self._warn(f"{label}: {message}")
                 return None

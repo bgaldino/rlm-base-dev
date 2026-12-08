@@ -7,6 +7,10 @@
 | Goal | Guide |
 |---|---|
 | Use a coding agent with this repository | [Skills quick start](../README.md#start-with-a-skill) |
+| Copy a starter prompt for your agent | [Example prompts](guides/example-prompts.md) |
+| Prepare for a partner enablement workshop | [Partner workshop prep](guides/partner-workshop-prep.md) |
+| See what changed since the last release tag | [What's new](guides/whats-new.md) |
+| Find the skill for an outcome, and the order to chain them | [Outcome guide](guides/outcome-guide.md) |
 | Enable native skill discovery or use the catalog fallback | [Agent skill discovery](guides/agent-skill-discovery.md) |
 | Install tools and connect an org | [Local installation](guides/local-installation.md) |
 | Use the container or a devcontainer | [Docker environment](../docker/README.md) |
@@ -42,11 +46,13 @@ flow ordering and feature-flag conditions.
 | [Context Service PATCH Shapes](references/context-service-patch-shapes.md) | Reference for the Context Service Connect/SObject PATCH request shapes (node mapping, attribute, transient, default-mapping) used by the standalone toolkit |
 | [DocGen Setup](guides/docgen-setup.md) | Document Generation architecture, deployment flow, Metadata API binary bug, seller token implementation |
 | [Transaction Data Harness](guides/txn-data-harness.md) | Standalone tool that mints high-volume demo data (Quotes → Orders → Posted Invoices) by driving the real transaction lifecycle; usage, verification, cleanup |
+| [Quote-to-Cash Runbook](guides/quote-to-cash-runbook.md) | One transaction from quote to an applied payment: `cli quote-to-cash`, the opt-in `verify_quote_to_cash` CCI task for a built org, and a stage-by-stage procedure with the verifier after each stage |
 | [Usage & Consumption Runbook](guides/usage-consumption-runbook.md) | Step-by-step: build a backdated asset, record usage, orchestrate, verify, reset — plus a symptom→cause table for when a consumption demo misbehaves |
 | [Contract Pricing](guides/contract-pricing.md) | How contract prices and discounts reach quote lines through `RLM_DefaultPricingProcedure`, amendment behavior, changing the contract on a priced quote, setup checklist and known limits |
 | [QB Consumption Demo Scenarios](guides/qb-consumption-demo-scenarios.md) | Nine usage/consumption demo scenarios (1–8 historically verified on Release 262; scenario 6 requires re-verification with current grant sizes; 9 platform-blocked), with worked arithmetic and execution-order guidance |
 | [Post-Billing Portal](guides/post-billing-portal.md) | Billing portal module setup and deployment |
 | [Mock Billing Payment Gateway](guides/mock-billing-payment-gateway.md) | Opt-in synchronous test gateway, scenario saved methods, and setup tasks |
+| [Known limitations for Release 264](guides/known-limitations-264.md) | Features the build does not provision (approvals add-ons, tax engine extension, payment gateways, Data 360 billing features) |
 | [Prepare RLM Org Build Guide](guides/prepare-rlm-org-build-guide.md) | Walkthrough of the `prepare_rlm_org` flow steps |
 | [CCI / SF CLI Token Workaround](guides/cci-sf-cli-token-workaround.md) | `INVALID_AUTH_HEADER` on a healthy scratch org — fixed in CumulusCI 4.10.1; history and personal cleanup |
 | [Build Harness](guides/build-harness.md) | Build harness profiles, resume, and reporting |
@@ -74,7 +80,6 @@ Each SFDMU data plan has its own detailed README documenting objects, fields, lo
 - [qb-rates README](../datasets/sfdmu/qb/en-US/qb-rates/README.md) -- Rates
 - [qb-prm README](../datasets/sfdmu/qb/en-US/qb-prm/README.md) -- Partner Relationship Management
 - [qb-prm-pricing README](../datasets/sfdmu/qb/en-US/qb-prm-pricing/README.md) -- PRM Pricing Overlay
-- [qb-accounting README](../datasets/sfdmu/qb/en-US/qb-accounting/README.md) -- General ledger and billing accounting reference data (not wired into CCI)
 - [qb-approvals README](../datasets/sfdmu/qb/en-US/qb-approvals/README.md) -- Advanced Approvals notification records
 - [qb-clm README](../datasets/sfdmu/qb/en-US/qb-clm/README.md) -- Contract clauses and lifecycle state definitions
 - [qb-guidedselling-products README](../datasets/sfdmu/qb/en-US/qb-guidedselling-products/README.md) -- Guided-selling attributes for existing products
@@ -89,7 +94,7 @@ Each SFDMU data plan has its own detailed README documenting objects, fields, lo
 | [Dynamic UX Assembly](features/dynamic-ux-assembly.md) | UX templates, feature patches, and metadata assembly |
 | [E2E Test Framework](features/e2e-test-framework.md) | End-to-end UI tests, shadow DOM handling, and debugging |
 | [Git Commit Stamping](features/git-commit-stamping.md) | Build provenance recorded in Salesforce orgs |
-| [Headless Configurator Context Plan](features/headless-configurator-context-plan.md) | Context-mapping setup plan and its recorded validation status |
+| [Headless Configurator Context Plan](features/headless-configurator-context-plan.md) | Historical design record (2026-03) for headless configurator context mapping; nothing in it ships here |
 
 ## Robot Framework
 
@@ -106,7 +111,7 @@ Each SFDMU data plan has its own detailed README documenting objects, fields, lo
 
 Which release each branch carries is recorded in one place: [README → Branch Information](../README.md#branch-information). The references below are for Release 264 (Winter '27, API v68.0).
 
-Use the checked-in Winter '27 references below for Release 264. Verify behavior against a live 264 org where documentation and implementation disagree; an upgraded 262 org can retain settings and schema that a fresh 264 org lacks. Because the dev hub is on API 68.0, every scratch org it creates is a 264 org regardless of branch.
+Use the checked-in Winter '27 references below for Release 264. Verify behavior against a live 264 org where documentation and implementation disagree; an upgraded 262 org can retain settings and schema that a fresh 264 org lacks. A scratch org takes the release of the Dev Hub that creates it, so a 264 org needs a Dev Hub on 264 (API v68.0), regardless of branch.
 
 ## Release 264 Salesforce references
 
@@ -120,6 +125,6 @@ These are checked-in snapshots, not continuously updated documentation. Each ind
 - [CumulusCI Documentation](https://cumulusci.readthedocs.io/)
 - [Salesforce CLI Documentation](https://developer.salesforce.com/docs/atlas.en-us.sfdx_cli_reference.meta/sfdx_cli_reference/)
 - [SFDMU Documentation](https://help.sfdmu.com/)
-- [Revenue Cloud Developer Guide](https://developer.salesforce.com/docs/atlas.en-us.revenue_lifecycle_management_dev_guide.meta/revenue_lifecycle_management_dev_guide/rlm_get_started.htm) (latest online version; not pinned to 264)
+- [Revenue Management Developer Guide](https://developer.salesforce.com/docs/atlas.en-us.revenue_lifecycle_management_dev_guide.meta/revenue_lifecycle_management_dev_guide/rlm_get_started.htm) (latest online version; not pinned to 264)
 - [Revenue Cloud Developer Guide (Release 260)](https://developer.salesforce.com/docs/atlas.en-us.260.0.revenue_lifecycle_management_dev_guide.meta/revenue_lifecycle_management_dev_guide/rlm_get_started.htm) (historical reference)
 - [Revenue Cloud Help Documentation](https://help.salesforce.com/s/articleView?id=ind.revenue_lifecycle_management_get_started.htm&type=5)

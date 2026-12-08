@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(REPO, "scripts", "ai"))
 
 import pr_gate  # noqa: E402
 import check_plan_readme_consistency  # noqa: E402
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 # Run as if outside any git hook. A hook exports GIT_DIR and friends, which would aim every fixture
 # and every script under test at this repository instead of a throwaway one; one fixture once wrote
@@ -39,8 +40,6 @@ for _var in [v for v in os.environ
              or v.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))]:
     os.environ.pop(_var)
 
-PASSED = 0
-FAILED = []
 # The shell vocabulary, module-scoped because it had five copies with three different contents, and
 # the copies disagreed: `[[ … ]]` and `while true` were accepted by some rules and refused by others,
 # so two correct respellings failed. Anything comparing shell words uses these (the function-scoped
@@ -87,7 +86,7 @@ SHELL_NO_OPS = (":", "true", "false")
 SHELL_OPENERS = ("if", "elif", "while", "until", "for", "case")
 # EXPECTED is a bare literal on purpose. Deriving it from the workflow's shape self-cancelled: a
 # silenced loop decremented the expectation by exactly what it stopped checking, so the invariant
-# read PASSED == EXPECTED with checks missing. A literal has to be raised by hand, which is the point.
+# read the count as complete with checks missing. A literal has to be raised by hand, which is the point.
 
 
 @contextmanager
@@ -124,14 +123,9 @@ def check_named(name):
     return next((c for c in pr_gate.CHECKS if c["name"] == name), None)
 
 
-def check(label, condition, detail=""):
-    global PASSED
-    if condition:
-        PASSED += 1
-        print(f"  [PASS] {label}")
-    else:
-        FAILED.append(label)
-        print(f"  [FAIL] {label}" + (f"\n         {detail}" if detail else ""))
+# EXPECTED (the exact number of checks a complete run makes) is set at the bottom of this file.
+harness = Harness("PR gate")
+check = harness.check
 
 
 def upgrade_flag(word):
@@ -162,9 +156,9 @@ def body_of(src, marker, label):
 
     Three rules scope themselves to one function by splitting on its `def` line and taking `[1]`. That
     index is a crash whenever the function is renamed — a legitimate refactor, since nothing pins those
-    names — and a crash here is worse than a failure: the suite's own count is an invariant ("N checks
-    ran and N were expected"), so an exception partway through discards every remaining assertion *and*
-    the invariant that would have reported their absence. A consistent rename of
+    names — and a crash here is worse than a failure: it discards every remaining assertion, and the
+    run then reports only that it aborted, not which rules never ran. Before the shared harness it
+    discarded the count check that would have reported their absence too. A consistent rename of
     `run_cci_reference_drift` aborted the run at 456 of 503 with no `[FAIL]` printed at all. Two earlier
     rounds each shipped one of these; collecting the pattern in one place is the only way the next
     caller inherits the guard instead of repeating the bug.
@@ -276,19 +270,32 @@ check("a cumulusci.yml change selects the CCI reference drift check",
       "cci_reference_drift" in sel, sel)
 sel = selected_names(["docs/erds/erd-data.json"])
 check("an ERD data change selects the ERD count check", "erd_doc_counts" in sel, sel)
+# tests/test_external_credentials.py (yaml_offline_suites) scans every file under force-app/,
+# templates/ and unpackaged/ for a committed 12-digit parameterValue (todo 481). Each probe sits
+# outside the narrower subtrees the check also lists, so trimming one of those three roots fails here.
+for _probe in ("force-app/main/default/namedCredentials/X.namedCredential-meta.xml",
+               "templates/objects/X/X.object-meta.xml",
+               "unpackaged/post_tso/externalCredentials/X.externalCredential-meta.xml"):
+    check(f"a change to {_probe} selects yaml_offline_suites (the committed AWS account id scan)",
+          "yaml_offline_suites" in selected_names([_probe]), selected_names([_probe]))
 # Local Markdown links can target any repository file, a numbered branch or a private-tree
 # citation can appear in any tracked text file, and a file force-added anywhere .dockerignore
-# excludes drops out of a local image. The four cheap whole-repo checks (navigation baseline,
-# release_refs, dockerignore, private_refs) therefore run for every non-empty change, while
-# unrelated expensive checks stay skipped.
-sel = selected_names(["docker/compose.yaml"])
-check("an otherwise unrelated path selects only the four whole-repo baselines",
-      sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs"}, sel)
+# excludes drops out of a local image, and an AGENTS.md DO NOT item (an access token as a target
+# org) can be broken in any .py or .sh file. The six cheap whole-repo checks (navigation baseline,
+# release_refs, dockerignore, private_refs, api_version_pins, do_not_rules) therefore run for every
+# non-empty change, while unrelated expensive checks stay skipped.
+# docker/compose.yaml used to be that path; it forwards RLM_AWS_ACCOUNT_ID now, which
+# yaml_offline_suites asserts (todo 481), so a file nothing reads stands in for it.
+sel = selected_names(["docker/motd.sh"])
+check("an otherwise unrelated path selects only the six whole-repo baselines",
+      sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs",
+              "api_version_pins", "do_not_rules"}, sel)
 # docker/Dockerfile used to be that unrelated path; it names the Node major line now, so it selects
 # the one cheap check that compares it with .nvmrc — and still nothing expensive.
 sel = selected_names(["docker/Dockerfile"])
 check("a Dockerfile change selects the Node-line check and nothing expensive",
-      sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs", "node_line"}, sel)
+      sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs",
+              "api_version_pins", "do_not_rules", "node_line"}, sel)
 # A trigger list mirroring .dockerignore once let a force-added file under an excluded path skip
 # the suite that checks every tracked file still reaches the image (PR review, todo 357).
 for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
@@ -305,6 +312,14 @@ check("a data plan README selects the build-step check",
           ["datasets/sfdmu/qb/en-US/qb-billing/README.md"]))
 check("a non-markdown file does not select it via the suffix",
       "doc_build_steps" not in selected_names(["robot/x.robot"]))
+check("the footer gate runs `check --active` and selects on the snapshot tree, the tool and the manifest",
+      [x for x in pr_gate.CHECKS if x["name"] == "doc_snapshot_footers"][0]["cmd"]
+      == ["python", "scripts/doc_snapshot/check.py", "--active"]
+      and all("doc_snapshot_footers" in selected_names([f]) for f in (
+          "docs/salesforce/264/dev-guide/articles/x.md", "scripts/doc_snapshot/check.py",
+          ".claude/skill-manifest.yml"))
+      and "doc_snapshot_footers" not in selected_names(["robot/x.robot"]),
+      selected_names(["scripts/doc_snapshot/check.py"]))
 check("only the whole-repo checks carry a suffix selector",
       [c["name"] for c in pr_gate.CHECKS if c.get("suffixes")]
       == ["permission_set_dependencies", "doc_build_steps"],
@@ -314,6 +329,12 @@ check("a permission set selects the Account/Contact dependency check via the suf
           ["unpackaged/post_billing_ui/permissionsets/RLM_BillingUI.permissionset-meta.xml"]))
 check("a harness change selects the harness suites",
       "harness_suites" in selected_names(["scripts/txn_data_harness/cli.py"]))
+# scripts/sf_errors.py is imported by the docgen scripts, the harness probe and the tasks, so an
+# edit to it must run every suite that exercises one of its callers.
+check("the shared sf error helper selects every suite whose code imports it",
+      {"docgen_suite", "harness_suites", "requests_offline_suites", "stdlib_offline_suites"}
+      <= selected_names(["scripts/sf_errors.py"]),
+      selected_names(["scripts/sf_errors.py"]))
 check("an empty change set selects nothing", selected_names([]) == set())
 # Triggers are path prefixes, not substrings: a vendored or nested lookalike must not
 # select a check that has no authority over it.
@@ -386,7 +407,8 @@ check("a suite is never run twice — no dedicated check's suite is also in a bu
 CMD_WORDS = {"python", "-m", "pytest", "-q", "check", "--check"}
 # Words admitted only for the one check that declares them, not for CHECKS at large — the
 # scoping the global CMD_WORDS set cannot express.
-PER_CHECK_EXTRA_WORDS = {"plan_readme_consistency": {"--strict"}, "data_plan_audit": {"audit"}}
+PER_CHECK_EXTRA_WORDS = {"plan_readme_consistency": {"--strict"}, "data_plan_audit": {"audit"},
+                         "doc_snapshot_footers": {"--active"}, "post_ux_generated": {"--post-ux"}}
 bad_words = sorted({w for c in pr_gate.CHECKS for w in (c["cmd"] or ())
                     if w not in CMD_WORDS
                     and w not in PER_CHECK_EXTRA_WORDS.get(c["name"], set())
@@ -476,25 +498,55 @@ def first_party_imports(suite):
 
     Read from the AST rather than by regex, so a commented-out or string-mentioned import is not
     counted and an aliased one still is.
+
+    Dynamic loads count too (todo 488): `importlib.import_module("tasks.x")`, a suite's own
+    `load("x")` helper (tests/test_soql_option_hardening.py loads `tasks/x.py` that way), and
+    `spec_from_file_location(name, REPO / "tasks" / "x.py")`. Without them a suite that loads its
+    task modules dynamically had triggers no rule protected.
     """
     try:
         tree = ast.parse(pathlib.Path(os.path.join(REPO, suite)).read_text())
     except (OSError, SyntaxError):
         return set()
-    named = set()
+    named, paths = set(), set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module and not node.level:
             named.add(node.module)
         elif isinstance(node, ast.Import):
             named |= {a.name for a in node.names}
-    return {m.replace(".", "/") + ".py" for m in named
-            if os.path.exists(os.path.join(REPO, m.replace(".", "/") + ".py"))}
+        elif isinstance(node, ast.Call):
+            func = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
+            first = node.args[0] if node.args else None
+            text = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else None
+            if func == "import_module" and text:
+                named.add(text)
+            elif func == "load" and text:
+                named.add(f"tasks.{text}")
+            elif func == "spec_from_file_location" and len(node.args) > 1:
+                # In source order: ast.walk is breadth-first, which puts `"x.py"` before `"tasks"`.
+                consts = [n for n in ast.walk(node.args[1])
+                          if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+                parts = [n.value for n in sorted(consts, key=lambda n: (n.lineno, n.col_offset))]
+                if parts and parts[-1].endswith(".py"):
+                    paths.add("/".join(parts))
+    found = {m.replace(".", "/") + ".py" for m in named}
+    # A plain import can also resolve beside the suite: `python tests/<name>.py` puts tests/ on
+    # sys.path, so `from _harness import Harness` is tests/_harness.py (todo 568). Missing it let a
+    # harness change skip every check that runs a migrated suite outside the `tests/` triggers.
+    here = os.path.dirname(suite)
+    found |= {os.path.join(here, m.replace(".", "/") + ".py") for m in named}
+    return {p for p in found | paths if os.path.exists(os.path.join(REPO, p))}
 
 
-uncovered = sorted({f"{c['name']} runs {s}, which imports {m}, but triggers on neither"
-                    for c in pr_gate.CHECKS for s in suites_of(c)
-                    for m in first_party_imports(s)
-                    if not any(selects(t, m) for t in c["triggers"])})
+def uncovered_imports(checks):
+    # An `always` check runs on every change, so no change can leave it out.
+    return sorted({f"{c['name']} runs {s}, which imports {m}, but triggers on neither"
+                   for c in checks if not c.get("always") for s in suites_of(c)
+                   for m in first_party_imports(s)
+                   if not any(selects(t, m) for t in c["triggers"])})
+
+
+uncovered = uncovered_imports(pr_gate.CHECKS)
 check("a check triggers on the modules its own suites import, so a change to the code cannot select "
       "a set of checks that excludes the suite testing it",
       uncovered == [], uncovered)
@@ -502,6 +554,43 @@ check("that rule can see an uncovered import, rather than passing because the tr
       "to be complete today",
       first_party_imports("tests/test_expression_set_schema.py")
       >= {"tasks/expression_set_schema.py"})
+check("that rule also sees a module beside the suite (`from _harness import Harness` is "
+      "tests/_harness.py), so a harness change selects every check that runs a suite importing it",
+      "tests/_harness.py" in first_party_imports("tests/test_manage_flows.py"),
+      sorted(first_party_imports("tests/test_manage_flows.py")))
+check("that rule sees a module a suite loads dynamically: load(\"x\"), import_module and a spec loader",
+      first_party_imports("tests/test_soql_option_hardening.py")
+      >= {"tasks/rlm_currency.py", "tasks/rlm_test_agents.py", "tasks/rlm_validate_setup.py"}
+      and "tasks/rlm_deploy_with_fragments.py" in first_party_imports("tests/test_deploy_with_fragments.py"))
+# Each dynamic-load branch, on a synthetic suite outside the repo (first_party_imports joins an
+# absolute path to REPO as itself), so a branch cannot pass on the strength of another one.
+with tempfile.TemporaryDirectory() as _synth_dir:
+    for _label, _src, _want in (
+        ("importlib.import_module(\"tasks.x\")", "import importlib\nimportlib.import_module('tasks.soql_utils')\n",
+         "tasks/soql_utils.py"),
+        ("load(\"x\")", "load('rlm_currency')\n", "tasks/rlm_currency.py"),
+        ("spec_from_file_location", "import importlib.util\n"
+         "importlib.util.spec_from_file_location('m', REPO / 'tasks' / 'rlm_validate_setup.py')\n",
+         "tasks/rlm_validate_setup.py"),
+    ):
+        _synth = os.path.join(_synth_dir, "test_synthetic.py")
+        pathlib.Path(_synth).write_text(_src)
+        check(f"the import-coverage guard sees a synthetic suite's {_label}", _want in first_party_imports(_synth),
+              sorted(first_party_imports(_synth)))
+    pathlib.Path(_synth).write_text("importlib.import_module('tasks.no_such_module')\n")
+    check("and does not invent a module that is not in the repo", first_party_imports(_synth) == set(),
+          sorted(first_party_imports(_synth)))
+_by_name = {c["name"]: c for c in pr_gate.CHECKS}
+_missing_soql = [n for n in ("extend_stdctx_recovery", "sfdmu_id_lookup_wiring", "ux_tool_suite")
+                 if "tasks/soql_utils.py" not in _by_name[n]["triggers"]]
+check("extend_stdctx_recovery, sfdmu_id_lookup_wiring and ux_tool_suite trigger on tasks/soql_utils.py, "
+      "which the tasks they test read options through (todo 488)", _missing_soql == [], _missing_soql)
+_dropped = [dict(c, triggers=[t for t in c["triggers"] if t != "tasks/rlm_currency.py"])
+            if c["name"] == "requests_offline_suites" else c for c in pr_gate.CHECKS]
+check("dropping a dynamically loaded module's trigger (tasks/rlm_currency.py from "
+      "requests_offline_suites) fails the rule",
+      any("tasks/rlm_currency.py" in line and line.startswith("requests_offline_suites")
+          for line in uncovered_imports(_dropped)), uncovered_imports(_dropped))
 # The shared SFDMU parser module (pack 191) is executed transitively — the validator delegates its
 # primitives to it, and the two live-tree/synthetic README suites reach it through the validator —
 # but the import-coverage guard above cannot see that: the module lives under scripts/ (which
@@ -552,7 +641,7 @@ with tempfile.TemporaryDirectory() as fake_repo:
         # set until the claim became derived; now the trailing slash is produced by `os.path.isdir`,
         # so if the harness directories move while a `cmd` still names the old paths, there is no
         # directory entry to index. Four rules above had already reported that correctly — and then
-        # the traceback threw away the remaining ~445, including the `REACHED < EXPECTED` invariant
+        # the traceback threw away the remaining ~445, including the EXPECTED count
         # whose one job is announcing that a rule stopped running. Iterating a 1-slice keeps the
         # diagnosis with the rules that make it.
         for claimed_dir in sorted(c for c in pr_gate.CLAIMED_SUITES if c.endswith("/"))[:1]:
@@ -695,6 +784,139 @@ if os.path.exists(prepare):
           f"prepare-rlm-org={pinned}, pr_gate={gate_pin}")
 else:
     check("prepare-rlm-org.yml exists to compare pins against", False, "file missing")
+
+robot_requirements = os.path.join(REPO, "robot", "requirements.txt")
+if os.path.exists(robot_requirements):
+    with open(robot_requirements) as fh:
+        declared = {line.split(">")[0].split("=")[0].strip(): line.strip() for line in fh
+                    if line.strip() and not line.startswith("#")}
+    for package in ("robotframework", "robotframework-seleniumlibrary"):
+        check(f"the gate pins {package} exactly as robot/requirements.txt declares it",
+              pr_gate.PINS.get(package) == declared.get(package),
+              f"pr_gate={pr_gate.PINS.get(package)}, robot/requirements.txt={declared.get(package)}")
+else:
+    check("robot/requirements.txt exists to compare pins against", False, "file missing")
+
+# Install stages. CumulusCI 4.11.0 declares seleniumlibrary<6 and selenium<4, which the Robot suites
+# contradict, so one `pip install` of both is unresolvable; prepare-rlm-org.yml and the Dockerfile
+# install CumulusCI first and the Robot stack after, and the gate's CI step must do the same.
+def _gate_reqs(*extra):
+    out = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "ai", "pr_gate.py"),
+                          "--requirements", "--all", *extra],
+                         capture_output=True, text=True, cwd=REPO)
+    return out.stdout.split()
+
+_all = _gate_reqs()
+_s1, _s2 = _gate_reqs("--stage", "1"), _gate_reqs("--stage", "2")
+check("--requirements --all lists cumulusci before the Robot packages",
+      (pr_gate.PINS["cumulusci"] in _all
+                  and pr_gate.PINS["robotframework-seleniumlibrary"] in _all
+                  and _all.index(pr_gate.PINS["cumulusci"])
+                  < _all.index(pr_gate.PINS["robotframework-seleniumlibrary"])), _all)
+check("stage 1 carries CumulusCI and its setuptools floor, and no Robot package",
+      pr_gate.PINS["cumulusci"] in _s1 and "setuptools>=75.4" in _s1
+      and not any(x.startswith("robotframework") for x in _s1), _s1)
+check("stage 2 carries both Robot packages and no CumulusCI",
+      pr_gate.PINS["robotframework"] in _s2 and pr_gate.PINS["robotframework-seleniumlibrary"] in _s2
+      and pr_gate.PINS["cumulusci"] not in _s2, _s2)
+check("the stages together are exactly the unstaged list",
+      sorted(_s1 + _s2) == sorted(_all), (_s1, _s2, _all))
+_known = sorted(set(pr_gate.PINS.values()) | {x for v in pr_gate.CO_REQUIRES.values() for x in v})
+_per_stage = [_gate_reqs("--stage", str(n)) for n in range(1, pr_gate.STAGE_COUNT + 1)]
+check("every PINS and CO_REQUIRES spec appears in exactly one stage's output",
+      all(sum(spec in st for st in _per_stage) == 1 for spec in _known),
+      {spec: [i + 1 for i, st in enumerate(_per_stage) if spec in st] for spec in _known})
+check("stages are contiguous from 1 and each is non-empty under --all",
+      sorted(set(pr_gate.STAGE.values()) | {1}) == list(range(1, pr_gate.STAGE_COUNT + 1))
+      and all(_per_stage), (pr_gate.STAGE, _per_stage))
+with open(os.path.join(REPO, ".github", "workflows", "pr-checks.yml")) as _fh:
+    _wf_text = _fh.read()
+_n = pr_gate.STAGE_COUNT
+_seq = re.findall(r'^\s*(reqs="\$\(python scripts/ai/pr_gate\.py --requirements[^\n]*\)"'
+                  r'|python -m pip install --upgrade pip|python -m pip install \$\{reqs\})\s*$',
+                  _wf_text, re.M)
+_expect = (['reqs="$(python scripts/ai/pr_gate.py --requirements ${SEL})"',
+            "python -m pip install --upgrade pip"]
+           + sum(([f'reqs="$(python scripts/ai/pr_gate.py --requirements --stage {k} ${{SEL}})"',
+                   "python -m pip install ${reqs}"] for k in range(1, _n + 1)), []))
+check("the workflow upgrades pip once behind the unstaged check, then pairs each stage's assignment "
+      "with its own install, in order",
+      _seq == _expect, _seq)
+_blocks = re.findall(r'(if \[ -n "\$\{reqs\}" \]; then\n\s*python -m pip install[^\n]*\n\s*fi)',
+                     _wf_text)
+check("pip upgrade and every install sit inside a non-empty-reqs guard",
+      len(_blocks) == _n + 1, _blocks)
+
+# `--stage` selects among the lines `--requirements` prints, so on its own it must be refused rather
+# than silently ignored (a caller that dropped `--requirements` would otherwise run the whole gate).
+_bad = subprocess.run([sys.executable, os.path.join(REPO, "scripts", "ai", "pr_gate.py"),
+                       "--stage", "1", "--all"], capture_output=True, text=True, cwd=REPO)
+check("--stage without --requirements is a usage error, not silently ignored",
+      _bad.returncode == 2 and "--stage only applies with --requirements" in _bad.stderr,
+      (_bad.returncode, _bad.stderr[-200:]))
+
+# Every statement that mentions `pr_gate.py ... --requirements` must run it one stage at a time: one
+# combined install of cumulusci and the Robot pins is ResolutionImpossible. No classification of what
+# a statement does with the output (a pip call, a redirect to a file, a `$(...)`) is attempted, because
+# every such classifier has a form that escapes it. Instead the rule is strict: in every tracked file
+# but a short allowlist of files that only DESCRIBE the flag, each logical statement (backslash
+# continuations joined) naming both must carry `--stage "$var"` inside an enclosing
+# `for var in 1..STAGE_COUNT; do` loop, i.e. no `done` between the loop header and the call. A lone
+# literal `--stage 1`, an unstaged call, or a call after the loop's `done` fails. A new installer
+# that mentions the flag in any other file fails here until it is staged or deliberately allowlisted.
+_stage_list = " ".join(str(n) for n in range(1, pr_gate.STAGE_COUNT + 1))
+_DESCRIBE_ONLY = {
+    "tests/test_pr_gate.py": "this suite",
+    "scripts/ai/pr_gate.py": "the flag's own definition and help",
+    "scripts/ai/README.md": "the option table and prose describing the flag",
+    ".github/workflows/pr-checks.yml": "pinned literal stage form, asserted by the workflow tests",
+}
+_tracked = [x for x in subprocess.run(["git", "ls-files", "-z"], capture_output=True,
+                                      cwd=REPO).stdout.decode("utf-8", "surrogateescape").split("\0") if x]
+_mentions, _unstaged, _unreadable = {}, [], []
+for _rel in _tracked:
+    if _rel in _DESCRIBE_ONLY:
+        continue
+    _path = os.path.join(REPO, _rel)
+    if not os.path.isfile(_path):  # a symlink to a directory, or a submodule
+        continue
+    try:
+        with open(_path, "rb") as _fh:
+            _raw = _fh.read()
+    except OSError as _exc:
+        _unreadable.append((_rel, str(_exc)))
+        continue
+    if b"--requirements" not in _raw or b"pr_gate.py" not in _raw:
+        continue
+    try:
+        _text = _raw.decode("utf-8")
+    except UnicodeDecodeError:
+        _unreadable.append((_rel, "mentions the flag but is not UTF-8"))
+        continue
+    _joined = re.sub(r"\\\n\s*", " ", _text)
+    for _m in re.finditer(r"^.*$", _joined, re.M):
+        _st = _m.group(0)
+        if "pr_gate.py" not in _st or "--requirements" not in _st:
+            continue
+        _mentions.setdefault(_rel, []).append(_st.strip())
+        _var = re.search(r'--stage\s+"?\$\{?(\w+)\}?"?', _st)
+        _ok = False
+        if _var:
+            _hdr = list(re.finditer(r"\bfor\s+" + _var.group(1) + r"\s+in\s+" + _stage_list
+                                    + r"\s*;?\s*do\b", _joined[:_m.end()]))
+            # the nearest header before the call, and no `done` between it and the call
+            _ok = bool(_hdr) and not re.search(r"\bdone\b", _joined[_hdr[-1].end():_m.start()
+                                                                    + _st.find("pr_gate.py")])
+        if not _ok:
+            _unstaged.append((_rel, _st.strip()[:160]))
+check("every tracked file that reads `--requirements` is readable (a file that cannot be read fails, "
+      "it is not skipped)", not _unreadable, _unreadable)
+check("every statement naming `pr_gate.py --requirements` outside the describe-only files sits in a "
+      f"`for var in {_stage_list}` loop and passes that variable as --stage", not _unstaged, _unstaged)
+check("the sweep found the installers it is about (so it is not passing on an empty set)",
+      {"docs/guides/local-installation.md", "docs/guides/dev-environment-setup.md",
+       "scripts/ai/gate_python.py", "scripts/bash/update-toolchain.sh"} <= set(_mentions),
+      sorted(_mentions))
 
 # The repo-wide pin rule (every `uses` in every workflow is a full SHA) lives in
 # tests/test_workflow_policy.py, which reads the parsed YAML; it runs in yaml_offline_suites.
@@ -1305,7 +1527,8 @@ if os.path.exists(workflow):
                  "Resolve the base ref": {"name", "id", "env", "run"},
                  "Install only what the selection needs": {"name", "env", "run"},
                  "Run the gate": {"name", "run"},
-                 "Branch scope": {"name", "if", "env", "run"}}
+                 "Branch scope": {"name", "if", "env", "run"},
+                 "Commit signatures": {"name", "if", "env", "run"}}
     for step in gate_job.get("steps") or []:
         name = step.get("name")
         if name not in STEP_KEYS:
@@ -1347,8 +1570,8 @@ if os.path.exists(workflow):
           "timeout-minutes" not in gate_job
           or (str(gate_job["timeout-minutes"]).isdigit()
               and int(gate_job["timeout-minutes"]) >= 10), gate_job.get("timeout-minutes"))
-    # Two loops below run once per step, so adding a step moves the total count and the invariant at
-    # the bottom of this file fails with "raise EXPECTED". That is deliberate and not a derivation:
+    # Two loops below run once per step, so adding a step moves the total count and the run fails
+    # with a CHECK COUNT line until EXPECTED, at the bottom of this file, is raised. That is deliberate and not a derivation:
     # deriving the terms from the workflow made them self-cancel, which is how a silenced loop kept
     # the count intact. Raising the literal by hand is the review step the failure exists to force.
 
@@ -1762,7 +1985,8 @@ if os.path.exists(workflow):
     # not a command in itself.
     ALLOWED_ASSIGN = ("attempt=1", "code=$?", "attempt=$((attempt + 1))",
                       'SEL="--all"', 'SEL="--base ${BASE}"')
-    SCRIPTS = ("scripts/ai/pr_gate.py", "scripts/ai/check_branch_scope.py")
+    SCRIPTS = ("scripts/ai/pr_gate.py", "scripts/ai/check_branch_scope.py",
+               "scripts/ai/check_commit_signatures.py")
     # `set` was in HARMLESS, which is the same mistake this round already fixed for `git` and
     # `python`: a builtin whose *arguments* decide what runs is not harmless. `set --` builds the
     # checker's argv, so appending `set -- --base HEAD --head HEAD --no-fetch` before the retry loop
@@ -2015,7 +2239,7 @@ if os.path.exists(workflow):
     # (−1 check) and joins this one (+1 check), so the total-count invariant sees no change while
     # `JOB_CONTROL` silently stops applying to the step that carries the retry loop. Two commits get
     # you there and the first is the one the rename failure message prescribes.
-    NAMED_SHELL_STEPS = ("Run the gate", "Branch scope")
+    NAMED_SHELL_STEPS = ("Run the gate", "Branch scope", "Commit signatures")
     others = [s for s in (gate_job.get("steps") or [])
               if "run" in s and s.get("name") not in NAMED_SHELL_STEPS]
     for step in others:
@@ -2330,6 +2554,40 @@ if os.path.exists(workflow):
               not foreign_commands(scope_step), foreign_commands(scope_step))
         check("the branch-scope step neither redirects nor substitutes",
               not rewrites(scope_step), rewrites(scope_step))
+    # Commit signatures (todo 264) has branch scope's exposure — an `if:`, an env block and a retry
+    # loop that reads `$?` — so the same properties are pinned here, minus the fork branch it does
+    # not have. Its control flow is pinned in JOB_CONTROL and its keys in STEP_KEYS.
+    SIGS_SCRIPT = "scripts/ai/check_commit_signatures.py"
+    SIGS_CMD = 'python scripts/ai/check_commit_signatures.py --pr "${PR}"'
+    found_sigs = steps_named(gate_job, SIGS_SCRIPT)
+    check("exactly one step checks commit signatures", len(found_sigs) == 1, len(found_sigs))
+    if len(found_sigs) == 1:
+        sig_step = found_sigs[0]
+        check("the signature step runs on pull requests, the only event with a PR number",
+              sig_step.get("if") == "github.event_name == 'pull_request'", sig_step.get("if"))
+        SIGS_ENV = {"PR": "${{ github.event.pull_request.number }}",
+                    "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"}
+        check("its PR number is the event's, per key (SIGS_ENV)",
+              (sig_step.get("env") or {}) == SIGS_ENV, sig_step.get("env"))
+        seq = shell_of(sig_step)
+        called = [i for i, ln in enumerate(seq) if foreground(ln, SIGS_SCRIPT)]
+        check("the signature checker is invoked as a bare command with the event's PR (SIGS_CMD)",
+              called and all(argv_in(invoking_segment(seq[i], SIGS_SCRIPT), (SIGS_CMD,))
+                             for i in called),
+              [invoking_segment(seq[i], SIGS_SCRIPT) for i in called] or seq)
+        captures = [j for j, ln in enumerate(seq) if ln == "code=$?"]
+        check("its real exit code is what the retry loop reads, captured once, right after it",
+              bool(called) and captures == [i + 1 for i in called],
+              f"captures at {captures}, invocations at {called}")
+        check("nothing in the signature step ends the shell before the checker runs",
+              not escapes_early(sig_step, after=SIGS_SCRIPT),
+              escapes_early(sig_step, after=SIGS_SCRIPT))
+        check("every segment of the signature step runs a command the step is meant to run",
+              not foreign_commands(sig_step), foreign_commands(sig_step))
+        check("the signature step neither redirects nor substitutes",
+              not rewrites(sig_step), rewrites(sig_step))
+    check("that pin rejects a hardcoded PR number",
+          not argv_in("python scripts/ai/check_commit_signatures.py --pr 1", (SIGS_CMD,)))
     # Where the flag appears, not merely that it appears in an executed line. Searching the whole
     # shell passed the mutation that removes --pr, because the fork branch *echoes* the words
     # "needs --pr" while explaining its absence. Third instance in this round of the same shape:
@@ -2850,8 +3108,8 @@ if os.path.exists(workflow):
     # Unconditional, which it was not: guarding this with `if "while" in shell` made the rule
     # conditional on the very token it protects, so replacing the loop with a one-shot
     # `set +e; …; code=$?` that never exits with `$code` skipped *both* checks. That mutation was
-    # caught only by the total-count invariant — and its failure message says "update EXPECTED
-    # deliberately", so the natural response to it merges the defect. A guard that disappears with
+    # caught only by the total-count invariant — and its failure message then said "update EXPECTED
+    # deliberately", so the natural response to it merged the defect. A guard that disappears with
     # the thing it guards is worse than no guard, because the suite still reports success.
     check("the checker's exit code is what the step exits with, whatever the retry shape",
           re.search(r'if \[ "\$code" -ne 2 \]; then exit "\$code"; fi', shell), shell)
@@ -3022,7 +3280,8 @@ if os.path.exists(workflow):
     # job is whitelisted whole: which steps exist, which actions they may use, and what their shell may
     # say. Four of these five shapes survived the round-8 suite.
     JOB_STEPS = ["Checkout repository", "Set up Python", "Set up Node", "Resolve the base ref",
-                 "Install only what the selection needs", "Run the gate", "Branch scope"]
+                 "Install only what the selection needs", "Run the gate", "Branch scope",
+                 "Commit signatures"]
     # setup-node installs a runtime on the runner and touches no file in the checkout; its one input
     # is pinned below to `.nvmrc`, so it cannot be pointed at another Node line.
     JOB_USES = {"Checkout repository": "actions/checkout", "Set up Python": "actions/setup-python",
@@ -3054,6 +3313,8 @@ if os.path.exists(workflow):
     PIP_PAYLOAD = "${reqs}"
     JOB_ASSIGN = ALLOWED_ASSIGN + (
         'reqs="$(python scripts/ai/pr_gate.py --requirements ${SEL})"',
+        'reqs="$(python scripts/ai/pr_gate.py --requirements --stage 1 ${SEL})"',
+        'reqs="$(python scripts/ai/pr_gate.py --requirements --stage 2 ${SEL})"',
         'node="$(python scripts/ai/pr_gate.py --needs-node ${SEL})"',)
     # A redirection is how a step writes to the checkout, so its *target* is the rule. The four
     # GitHub-provided files are how steps legitimately pass values on; /dev/null is how `git rev-parse
@@ -3429,7 +3690,8 @@ if os.path.exists(workflow):
            if "env" in s and s.get("name") in JOB_ENV} == JOB_ENV,
           {s.get("name"): s.get("env") for s in job_steps if "env" in s})
     check("with no other step carrying an env block this rule would not read",
-          {s.get("name") for s in job_steps if "env" in s} == set(JOB_ENV) | {"Branch scope"},
+          {s.get("name") for s in job_steps if "env" in s}
+          == set(JOB_ENV) | {"Branch scope", "Commit signatures"},
           # `or "<unnamed>"` for the same reason as the other four sites: an unnamed step carrying an
           # `env:` block puts None in this set, and `sorted()` cannot order it against str — so the
           # rule that exists to notice an unpinned env would crash instead of reporting it.
@@ -3690,6 +3952,9 @@ if os.path.exists(workflow):
         "Branch scope": ['if [ "${CROSS}" = "true" ]; then', "else", "fi", "while :; do",
                          'if [ "$code" -ne N ]; then exit "$code"; fi',
                          'if [ "$attempt" -ge N ]; then', "fi", "done"],
+        # The same retry loop without the fork branch: the API serves a fork PR's commits directly.
+        "Commit signatures": ["while :; do", 'if [ "$code" -ne N ]; then exit "$code"; fi',
+                              'if [ "$attempt" -ge N ]; then', "fi", "done"],
     }
 
     def control_flow(step):
@@ -4067,6 +4332,10 @@ NOT_INPUTS = {
     "tests/test_repo_paths.py": {
         ".gitignore": "a file written inside a throwaway synthetic repo, not read from this one",
     },
+    "tests/test_rlm_stamp_commit.py": {
+        "sfdx-project.json": "the file the task writes into its own temp deploy dir; the suite "
+                             "reads it from there, never this repo's",
+    },
 }
 
 
@@ -4195,6 +4464,21 @@ def check_sources(spec):
     return sources
 
 
+def exists_exact(rel):
+    """os.path.exists with case-exact names. On a case-insensitive filesystem (macOS by
+    default) `.GIT/config`, a fixture in test_claude_hooks.py, resolves to the real
+    `.git/config`; CI's filesystem says it does not exist, so must this check."""
+    here = REPO
+    for part in os.path.normpath(rel).split(os.sep):
+        try:
+            if part not in os.listdir(here):
+                return False
+        except (NotADirectoryError, FileNotFoundError):
+            return False
+        here = os.path.join(here, part)
+    return True
+
+
 def as_change(rel):
     """A directory named as an input stands for a change underneath it."""
     return rel + "/probe" if os.path.isdir(os.path.join(REPO, rel)) else rel
@@ -4213,7 +4497,7 @@ for spec in pr_gate.CHECKS:
         # a read written any other way.
         for rel in sorted(named_paths(os.path.join(REPO, src), joins_only=(src == SELF))):
             inspected += 1
-            if rel in declared or not os.path.exists(os.path.join(REPO, rel)):
+            if rel in declared or not exists_exact(rel):
                 continue
             if not pr_gate.selects(spec, [as_change(rel)]):
                 unselected_reads.append(f"{spec['name']} reads {rel} ({src}) but is not "
@@ -4282,16 +4566,29 @@ check("this suite reads repo files only through os.path.join(REPO, …)",
 tooling_src = pathlib.Path(
     os.path.join(REPO, "scripts", "ai", "analyze_agent_tooling.py")).read_text()
 required = []
-for const in ("REQUIRED_FILES", "GENERATED_CCI_REFERENCE_FILES", "BASELINE_EXTRA_FILES"):
+for const in ("REQUIRED_FILES", "BASELINE_EXTRA_FILES"):
     block = re.search(rf"^{const} = \[(.*?)\]", tooling_src, re.S | re.M)
     check(f"analyze_agent_tooling.py still declares {const}", block is not None)
     required += re.findall(r'"([^"]+)"', block.group(1) if block else "")
+# The generated files it asserts come from the manifest's auto_generated_subfiles lists, read
+# with the analyzer's own manifest reader so this suite asks the same question the check does
+# (a regex over the YAML failed on a harmless comment in the list).
+_spec = importlib.util.spec_from_file_location(
+    "analyze_agent_tooling", os.path.join(REPO, "scripts", "ai", "analyze_agent_tooling.py"))
+_analyzer = importlib.util.module_from_spec(_spec)
+sys.modules.setdefault(_spec.name, _analyzer)  # dataclasses resolves annotations through it
+_spec.loader.exec_module(sys.modules[_spec.name])
+_unreadable = sys.modules[_spec.name].generated_unreadable(pathlib.Path(REPO))
+check("the manifest's generated lists read whole", not _unreadable, _unreadable)
+_generated = sys.modules[_spec.name].generated_reference_files(pathlib.Path(REPO))
+check("the manifest still declares generated files", bool(_generated), _generated)
+required += _generated
 tooling_check = check_named("agent_tooling")
 check("the agent_tooling check still exists under that name", tooling_check is not None)
 check("the required-file list is non-trivial", len(required) > 8, len(required))
 # `check_named` returns None rather than raising, but the line after each call used to dereference it
-# anyway — `selects(None, …)` subscripts None and aborts the suite one check *after* reporting the
-# finding, which discards every later check including the count invariant. A missing check now reads as
+# anyway — `selects(None, …)` subscripted None and aborted the suite one check *after* reporting the
+# finding, which discarded every later check including the count invariant. A missing check now reads as
 # "nothing selects it", so the finding is reported twice and the run continues.
 missed_required = ([r for r in required if not pr_gate.selects(tooling_check, [r])]
                    if tooling_check else list(required))
@@ -5016,7 +5313,9 @@ VERDICT_REGIONS = {
     # loop and every return are untouched; CI installs the selection's deps, so it never re-runs.
     # Repinned when the loop began clearing, and main() printing, run()'s non-failing config notes.
     # The bookings and every return are untouched.
-    "the booking loop and main()'s return": ("1223a68cd50e", "which verdicts reach the exit code"),
+    # Repinned for todo 264: one unconditional print after the summary, naming the two per-PR checks
+    # that run only in CI. Display only; the bookings and every return are untouched.
+    "the booking loop and main()'s return": ("a5c6e19360ac", "which verdicts reach the exit code"),
 }
 observed = {
     "run()": fingerprint(body_of(gate_src, "def run(", "the command runner")),
@@ -5954,34 +6253,167 @@ check("an empty change set is a clean pass, not an error", code == 0, out[-300:]
 code, out = run_gate("--changed-files-from", "/no/such/file")
 check("an unreadable change list is a tool error (exit 2)", code == 2, code)
 
+print("\nAGENTS.md DO NOT items (check_do_not_rules.py, todo 532)")
+# Each item gets a seeded violation, which must fail with the item's AGENTS.md text and the file
+# (and line), and the legitimate shape of the same file, which must pass. Throwaway trees only.
+import json as _json  # noqa: E402
+import check_do_not_rules as dnr  # noqa: E402
+
+
+def write_tree(root, files):
+    for rel, text in files.items():
+        path = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+
+def dnr_findings(files):
+    """Items 2-7 over a throwaway tree holding `files` ({path: text})."""
+    with tempfile.TemporaryDirectory() as root:
+        write_tree(root, files)
+        return dnr.tree_findings(root, list(files))
+
+
+def fails_with(item, where, out):
+    """Exactly one finding, at `where`, quoting item `item`'s AGENTS.md text."""
+    return (len(out) == 1 and out[0].startswith(where + ":")
+            and f"AGENTS.md DO NOT item {item}: {dnr.RULES[item]}" in out[0])
+
+
+_PROFILE = "force-app/main/default/profiles/Admin.profile-meta.xml"
+for _tag in ("layoutAssignments", "applicationVisibilities"):
+    _xml = f"<Profile>\n  <classAccesses/>\n  <{_tag}>\n  </{_tag}>\n</Profile>\n"
+    check(f"item 2: <{_tag}> in a force-app profile fails, with the item's text and line",
+          fails_with(2, f"{_PROFILE}:3", dnr_findings({_PROFILE: _xml})), dnr_findings({_PROFILE: _xml}))
+    check(f"item 2: the same <{_tag}> in templates/profiles/ passes",
+          dnr_findings({"templates/profiles/base/Admin.profile-meta.xml": _xml}) == [])
+check("item 2: a force-app profile with only classAccesses passes",
+      dnr_findings({_PROFILE: "<Profile>\n  <classAccesses/>\n</Profile>\n"}) == [])
+
+_OBJECT = "force-app/main/default/objects/Quote/Quote.object-meta.xml"
+_overrides = "<CustomObject>\n  <actionOverrides>\n  </actionOverrides>\n</CustomObject>\n"
+check("item 3: actionOverrides in a force-app object file fails",
+      fails_with(3, f"{_OBJECT}:2", dnr_findings({_OBJECT: _overrides})), dnr_findings({_OBJECT: _overrides}))
+check("item 3: the same object file under templates/objects/ passes",
+      dnr_findings({"templates/objects/Quote/Quote.object-meta.xml": _overrides}) == [])
+
+
+def export_json(operation, delete_old):
+    obj = {"query": "SELECT Id, Name FROM Product2", "operation": operation,
+           "externalId": "Name"}
+    if delete_old is not None:
+        obj["deleteOldData"] = delete_old
+    return _json.dumps({"objectSets": [{"objects": [obj]}]})
+
+
+_PLAN = "datasets/sfdmu/qb/en-US/qb-x/export.json"
+check("item 4: an object with Insert and deleteOldData: true fails, naming the plan and object",
+      fails_with(4, f"{_PLAN} (Product2)", dnr_findings({_PLAN: export_json("Insert", True)})),
+      dnr_findings({_PLAN: export_json("Insert", True)}))
+check("item 4: and the failure says how to record an explicit approval",
+      "APPROVED_INSERT_DELETE" in "".join(dnr_findings({_PLAN: export_json("Insert", True)})))
+check("item 4: Upsert with deleteOldData, Insert without it, and Upsert alone all pass",
+      dnr_findings({_PLAN: export_json("Upsert", True)}) == []
+      and dnr_findings({_PLAN: export_json("Insert", None)}) == []
+      and dnr_findings({_PLAN: export_json("Upsert", None)}) == [])
+_approved_plan, _approved_object = sorted(dnr.APPROVED_INSERT_DELETE)[0]
+check("item 4: an approved (plan, object) pair passes",
+      dnr_findings({_approved_plan: export_json("Insert", True).replace("Product2", _approved_object)})
+      == [])
+
+_TASK = "tasks/rlm_x.py"
+_token_line = 'cmd = ["sf", "data", "query", "--target-org", self.org_config.access_token]\n'
+check("item 5: a target org given an access token fails, with the line",
+      fails_with(5, f"{_TASK}:2", dnr_findings({_TASK: "import os\n" + _token_line})),
+      dnr_findings({_TASK: "import os\n" + _token_line}))
+check("item 5: the shell spelling fails too",
+      fails_with(5, "scripts/x.sh:1", dnr_findings({"scripts/x.sh": 'sf org display --target-org "$SF_ACCESS_TOKEN"\n'})))
+check("item 5: the username as the target org, a comment naming both, and tests/ all pass",
+      dnr_findings({_TASK: 'cmd = ["sf", "--target-org", self.org_config.username]\n'
+                           "    # never pass the access_token as --target-org\n",
+                    "tests/test_x.py": _token_line}) == [])
+
+_PAGE = "templates/flexipages/standalone/approvals/RLM_Template.flexipage-meta.xml"
+check("item 6: an EmailTemplatePage flexipage under templates/flexipages/ fails",
+      fails_with(6, f"{_PAGE}:2", dnr_findings({_PAGE: "<FlexiPage>\n  <type>EmailTemplatePage</type>\n</FlexiPage>\n"})))
+check("item 6: a record page there, and an EmailTemplatePage outside templates/, pass",
+      dnr_findings({_PAGE: "<FlexiPage>\n  <type>RecordPage</type>\n</FlexiPage>\n",
+                    "unpackaged/post_approvals/flexipages/RLM_Template.flexipage-meta.xml":
+                        "<FlexiPage>\n  <type>EmailTemplatePage</type>\n</FlexiPage>\n"}) == [])
+
+_NETWORK = "unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml"
+check("item 7: a real email in rlm.network-meta.xml fails, naming the address",
+      fails_with(7, f"{_NETWORK}:2", dnr_findings(
+          {_NETWORK: "<Network>\n  <emailSenderAddress>jane.doe@company.io</emailSenderAddress>\n</Network>\n"}))
+      and "jane.doe@company.io" in "".join(dnr_findings(
+          {_NETWORK: "<Network>\n  <emailSenderAddress>jane.doe@company.io</emailSenderAddress>\n</Network>\n"})))
+check("item 7: the placeholder passes",
+      dnr_findings({_NETWORK: f"<Network>\n  <emailSenderAddress>{dnr.NETWORK_PLACEHOLDER}"
+                              "</emailSenderAddress>\n</Network>\n"}) == [])
+
+
+def post_ux(committed, fresh):
+    """Item 1 for a committed post_ux tree and a fresh assembly ({path under post_ux: text})."""
+    with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as out:
+        write_tree(root, {f"{dnr.POST_UX}/{k}": v for k, v in committed.items()})
+        write_tree(out, fresh)
+        return dnr.post_ux_findings(root, [f"{dnr.POST_UX}/{k}" for k in committed], out)
+
+
+_page = "flexipages/RLM_Account_Record_Page.flexipage-meta.xml"
+_assembled = {_page: "<FlexiPage/>\n",
+              "assembly_manifest.json": '{"assembled_at": "2026-11-29T00:00:00Z", "assembled": []}'}
+_committed = dict(_assembled, **{"assembly_manifest.json":
+                                 '{"assembled_at": "2026-11-01T00:00:00Z", "assembled": []}',
+                                 "drift_report.json": "{}"})
+check("item 1: post_ux equal to a fresh assembly passes; the manifest timestamp and the "
+      "gitignored drift files do not count", post_ux(_committed, _assembled) == [],
+      post_ux(_committed, _assembled))
+check("item 1: a hand edit to a post_ux file fails, naming it and the item's text",
+      fails_with(1, f"{dnr.POST_UX}/{_page}", post_ux(dict(_committed, **{_page: "<FlexiPage>x</FlexiPage>\n"}),
+                                                     _assembled)))
+check("item 1: a post_ux file the assembler does not produce fails",
+      fails_with(1, f"{dnr.POST_UX}/layouts/X.layout-meta.xml",
+                 post_ux(dict(_committed, **{"layouts/X.layout-meta.xml": "<Layout/>\n"}), _assembled)))
+check("item 1: a file the assembler produces but post_ux lacks fails",
+      fails_with(1, f"{dnr.POST_UX}/{_page}",
+                 post_ux({k: v for k, v in _committed.items() if k != _page}, _assembled)))
+check("item 1: a manifest that differs in more than its timestamp fails",
+      fails_with(1, f"{dnr.POST_UX}/assembly_manifest.json",
+                 post_ux(dict(_committed, **{"assembly_manifest.json":
+                                             '{"assembled_at": "x", "assembled": [1]}'}), _assembled)))
+_usage = io.StringIO()
+with redirect_stdout(_usage):
+    _usage_code = dnr.main(["--bogus"])
+check("check_do_not_rules.py refuses an unknown argument as a tool error (exit 2), so the "
+      "--post-ux word PER_CHECK_EXTRA_WORDS admits cannot be misspelled into the other mode",
+      _usage_code == 2, _usage_code)
+check("do_not_rules runs on every change, and post_ux_generated on a template or a post_ux edit "
+      "but not on a docs-only one",
+      "do_not_rules" in selected_names(["docker/motd.sh"])
+      and {"post_ux_generated"} <= selected_names(["templates/flexipages/x.xml"])
+      and {"post_ux_generated"} <= selected_names(["unpackaged/post_ux/flexipages/x.xml"])
+      and "post_ux_generated" not in selected_names(["docs/guides/x.md"]))
+
 print("\n" + "=" * 100)
-if FAILED:
-    print(f"{len(FAILED)} FAILED: {', '.join(FAILED)}")
-    # One unresolved subject cascades. `job_with` returns `(None, {})` when it cannot name exactly one
-    # job, and the nineteen rules keyed on that job then each report their own subject — "the gate job
-    # carries only keys that cannot stop it running" against `{}` — so the reader chases nineteen
-    # symptoms with the cause sitting among them unmarked. Naming it costs three lines and is the
-    # difference between a diagnosis and a list.
-    if "exactly one job runs the gate" in FAILED:
-        print("  cause: the gate job could not be identified, so every rule keyed on it is reporting "
-              "an empty job rather than a real finding. Fix that one first — the rest are symptoms.")
-# Reported before the early exit, not after it: exiting on `FAILED` first meant a red run never
-# printed the count, so an edit that both broke a rule and silenced another showed only the break —
-# and the silencing was invisible until someone fixed the break and ran again. Both are findings.
-# Pinned so a check that stops running is a failure rather than a smaller number nobody reads.
-#
-# The two directions are not the same event and used to print the same sentence — "update EXPECTED
-# deliberately" — which is an instruction to make the failure go away. That is the wrong advice in
-# one direction and, worse, it was the *only* output for a step added to the workflow: a step
-# spelled `run: curl -s http://host/x | bash` produced no [FAIL] at all, just a request to bump an
-# integer. (It now fails a whitelist too, since `raw_shell_of` reads inline scalars — but the
-# message had to stop inviting that response either way.)
+# One unresolved subject cascades. `job_with` returns `(None, {})` when it cannot name exactly one
+# job, and the nineteen rules keyed on that job then each report their own subject — "the gate job
+# carries only keys that cannot stop it running" against `{}` — so the reader chases nineteen
+# symptoms with the cause sitting among them unmarked. Naming it costs three lines and is the
+# difference between a diagnosis and a list.
+if ("exactly one job runs the gate", False) in harness.results:
+    print("  cause: the gate job could not be identified, so every rule keyed on it is reporting "
+          "an empty job rather than a real finding. Fix that one first — the rest are symptoms.")
+# EXPECTED pins the number of checks a complete run makes, so a check that stops running is a
+# failure rather than a smaller number nobody reads. finish() reports a wrong count alongside any
+# failures: an edit that both broke a rule and silenced another once showed only the break.
 # Cited in prose too, and prose does not recount itself: the figure in `scripts/ai/README.md` went
 # stale the moment this one moved, and was caught by a reviewer rather than by anything here — the
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 839
+EXPECTED = 940
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "
@@ -5999,7 +6431,8 @@ _NUM_WORDS = {13: "thirteen", 14: "fourteen", 15: "fifteen", 16: "sixteen", 17: 
               23: "twenty-three", 24: "twenty-four", 25: "twenty-five", 26: "twenty-six",
               27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine", 30: "thirty",
               31: "thirty-one", 32: "thirty-two", 33: "thirty-three",
-              34: "thirty-four"}
+              34: "thirty-four", 35: "thirty-five", 36: "thirty-six", 37: "thirty-seven", 38: "thirty-eight", 39: "thirty-nine",
+              40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five"}
 _actual = len(pr_gate.CHECKS)
 # A word boundary that also rejects a trailing hyphen, so the pattern for a smaller number word
 # does not match inside a hyphenated compound of a larger one: "two of the twenty" must NOT
@@ -6012,16 +6445,9 @@ _stale = [w for n, w in _NUM_WORDS.items() if n != _actual
 check(f"no sentence in scripts/ai/README.md describes the CHECKS matrix with a size other than "
       f"{_actual} ({_NUM_WORDS.get(_actual, _actual)})",
       not _stale, _stale)
-REACHED = PASSED + len(FAILED)
-if REACHED < EXPECTED:
-    print(f"only {REACHED} of {EXPECTED} checks reached a verdict — a rule stopped running, which is "
-          "the failure this count exists to catch. Diff the [PASS]/[FAIL] labels against a known-good "
-          "run to find which; lowering this number is how a silenced rule ships.")
-    sys.exit(1)
-if REACHED > EXPECTED:
-    print(f"{REACHED} checks ran and {EXPECTED} were expected — if you added checks, raise EXPECTED "
-          "at the bottom of this file.")
-    sys.exit(1)
-if FAILED:
-    sys.exit(1)
-print(f"{PASSED}/{EXPECTED} checks passed")
+# Fewer checks than EXPECTED means a rule stopped running: diff the [PASS]/[FAIL] labels against a
+# known-good run to find which, because lowering this number is how a silenced rule ships. More
+# means checks were added: raise EXPECTED above. Never raise it just to clear the failure: a step
+# added to the workflow must also pass the whitelists, not only the count.
+harness.expected = EXPECTED
+sys.exit(harness.finish())

@@ -10,7 +10,9 @@ Consumes ``datasets/df_workshop/workshop_quotes.json`` (produced by
   3. Re-create each quote through Place Sales Transaction
      (``POST /connect/rev/sales-transaction/actions/place``) so the platform
      generates + prices the line items, attributes and ramp segments. Direct
-     QuoteLineItem DML is not viable (see extract_workshop_quotes.py).
+     QuoteLineItem DML is not used: it leaves un-priced lines. A TermDefined line with
+     a differing frequency needs a treatment on either route (see
+     extract_workshop_quotes.py).
   4. (--apply-config) Apply the bucket-B setup toggles: assign the Agentforce
      Coworker Admin perm set to the running user, and flag an active DISTI pricing
      procedure. Fails loudly if a toggle cannot be established (perm set absent, or
@@ -34,6 +36,19 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sf_errors import sf_error_or_shape  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+
+def sf_error_text(out, err, rc, *, limit=400):
+    """Cause of a failed or wrong-shape `sf --json` call (message first; redacted and capped)."""
+    return sf_error_or_shape(SimpleNamespace(stdout=out, stderr=err, returncode=rc), limit=limit)
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+from scripts.soql_literal import soql_quote  # noqa: E402
 
 API = "v68.0"
 DEFAULT_SPEC = "datasets/df_workshop/workshop_quotes.json"
@@ -55,7 +70,7 @@ def _run(args, timeout=300):
 
 
 def soql_str(value):
-    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return soql_quote(value)
 
 
 def _is_real_id(value):
@@ -74,9 +89,9 @@ def sf_query(org, soql):
     try:
         d = json.loads(out)
     except json.JSONDecodeError:
-        raise InsertError(f"query failed: {(err or out)[:400]}")
+        raise InsertError(f"query failed: {sf_error_text(out, err, rc, limit=400)}")
     if "result" not in d:
-        raise InsertError(f"query failed: {d.get('message', out)[:400]}")
+        raise InsertError(f"query failed: {sf_error_text(out, err, rc, limit=400)}")
     return d["result"]["records"]
 
 
@@ -114,13 +129,13 @@ def sf_dml_insert(org, sobject, fields):
     try:
         d = json.loads(out)
     except json.JSONDecodeError:
-        raise InsertError(f"insert {sobject} failed: {(err or out)[:400]}")
+        raise InsertError(f"insert {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
     if rc != 0 or d.get("status", 0) != 0:
-        raise InsertError(f"insert {sobject} failed: {d.get('message', (err or out))[:400]}")
+        raise InsertError(f"insert {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
     try:
         return d["result"]["id"]
     except KeyError:
-        raise InsertError(f"insert {sobject} failed: {(err or out)[:400]}")
+        raise InsertError(f"insert {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
 
 
 def _cli_val(v):
@@ -139,9 +154,9 @@ def sf_dml_update(org, sobject, record_id, fields):
     try:
         d = json.loads(out)
     except json.JSONDecodeError:
-        raise InsertError(f"update {sobject} failed: {(err or out)[:400]}")
+        raise InsertError(f"update {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
     if rc != 0 or d.get("status", 0) != 0:
-        raise InsertError(f"update {sobject} failed: {d.get('message', (err or out))[:400]}")
+        raise InsertError(f"update {sobject} failed: {sf_error_text(out, err, rc, limit=400)}")
 
 
 # ----------------------------------------------------------------------
@@ -778,7 +793,7 @@ def replay_quote(org, quote_spec, acct_ids, opp_ids, contact_ids, dry_run, repla
                 ok = False
             if not ok:
                 raise InsertError(f"failed to delete existing quote {name!r} for --replace: "
-                                  f"{(err or out)[:300]}")
+                                  f"{sf_error_text(out, err, rc, limit=300)}")
             print(f"    deleted existing quote {name}")
         elif dry_run:
             print(f"    quote exists, skipping (use --replace): {name}")

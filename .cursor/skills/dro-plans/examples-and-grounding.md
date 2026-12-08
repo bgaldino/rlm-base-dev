@@ -66,26 +66,68 @@ follow the evidence report below for each target.
 
 ### Live QuantumBit Bundle Smoke
 
-A separate API 68.0 smoke test verified this decomposition pattern against a
-target org. An isolated Add scenario on the commercial service bundle was composed
+[Measured: undated smoke, API 68.0, one org] The run date, release and org type were not
+recorded; this file was first committed on 2026-10-15. A separate smoke test
+verified this decomposition pattern against a target org. An isolated Add scenario on the commercial service bundle was composed
 alongside the existing scenarios on its two technical destinations. The transaction
 harness expanded the configurable bundle into commercial `OrderItem` components;
 after activation, DRO generated two technical `FulfillmentOrderLineItem` records.
 Their `OrderItemId` values were null, while `FulfillmentLineSourceRel` linked each
-back to the source bundle line. This confirms why commercial bundle expansion and
-DRO technical decomposition must be inspected separately.
+back to the source bundle line. Inspect commercial bundle expansion and DRO technical
+decomposition separately, because only the commercial lines carried an order item.
 
 The composed plan contained eight steps, including the two new bundle-level
 milestones and the existing project and finance work. Runtime dependency records
 linked each configured dependent step to its intended predecessor. DRO reported
 decomposition and composition complete, and the harness completed its activation,
-billing-schedule, and asset checkpoints. The plan remained InProgress because
-the two added milestones auto-completed but existing manual and billing steps
-remained open. This verifies configuration, composition, and order activation in
+billing-schedule, and asset checkpoints while the plan stayed InProgress. The two
+added milestones auto-completed, and existing manual and billing steps remained
+open. This verifies configuration, composition, and order activation in
 that target; it does not verify end-to-end fulfillment, repeat-load idempotency,
 or portability to another org. The temporary dataset was loaded directly through
 SFDMU after simulation because no CCI alias was available; CCI-only preprocessing
 such as dynamic assignee replacement was not exercised.
+
+Open contradiction: the captured Help article for the order orchestration template
+says users complete manual tasks and milestones in the plan, whereas two measurements,
+each on one org (the smoke and the recheck below), saw milestones complete without a user;
+do not model a human acceptance as a Milestone on this evidence. Confirm on a live
+target, and treat a person's sign-off as a manual task unless a run shows otherwise
+[inferred]. In the recheck, activation created the assets and billing schedules before any
+step ran, and the smoke's activation, billing and asset checks passed while its plan stayed
+open, so plan the installed base and billing from activation, not from a step
+[inferred]. A source step that "starts billing" therefore starts nothing; make it a
+marking step if the source ties event milestones to it; otherwise drop it, or keep it as a
+no-op step to match the source's step count, and record which as a decision. Marking was
+measured as an AutoTask whose flow calls an Apex action: on a current-dated order it marked
+the next event item of each of the step's lines (chosen by item name; name items in event order) [Measured: 2026-11-17, 264, scratch, two
+orgs]. The platform refuses the mark before the billing schedule starts [Measured: 2026-11-16 and
+2026-11-17, 264, scratch, two orgs], and on a future-dated order the action deferred and
+nothing was marked [Measured: 2026-11-18, 264, scratch, one org]; a later run is needed
+[inferred]. See
+[billing-setup](../billing-setup/milestone-billing.md) → *Marking an event milestone done*.
+
+#### Recheck
+
+[Measured: 2026-11-13, 264, scratch, one org] A repeat on one scratch org carrying the
+shipped DRO configuration plus additive test step definitions, a test product and a
+scenario, run through order creation and activation by API:
+
+- Assets and billing schedules were created at activation, before any step ran. A
+  Milestone step with no unmet dependency completed within about a second with nobody
+  acting; a Milestone behind an incomplete predecessor stayed Pending. When that
+  predecessor, a manual step, was then set to Completed through a REST update of the step
+  record (an undocumented route; Help has users complete manual steps in the plan), the
+  blocked Milestone completed about a second later, the next Milestone after it completed in
+  turn, and the chain stopped at the next manual step. Manual steps
+  waited for a user and the plan stayed InProgress. That matches the smoke and still
+  contradicts Help's wording.
+- Technical fulfillment lines had a null `OrderItemId`, each linked to its source line
+  by `FulfillmentLineSourceRel`.
+- A Callout step whose named credential was missing went FatallyFailed and blocked every
+  dependent step; the plan stayed InProgress (advice: check credentials before a smoke).
+- Activating the order failed until it had a bill-to contact and a shipping address;
+  order creation from a quote filled the billing address but not the contact.
 
 ## Checks When Using the Examples
 
@@ -109,23 +151,34 @@ the active release from `.claude/skill-manifest.yml` (`salesforce_release_active
 
 | Topic | Local source |
 | --- | --- |
-| Deployment object sequence and lookups | [DRO objects](../../../docs/salesforce/264/dev-guide/articles/deployment_dynamic_revenue_orchestrator_objects.htm.md) |
-| Settings, context nodes and permissions | [DRO metadata](../../../docs/salesforce/264/dev-guide/articles/deployment_dynamic_revenue_orchestrator_metadata.htm.md) |
-| Condition lifecycle, library versioning, migration, DT refresh | [Additional deployment information](../../../docs/salesforce/264/dev-guide/articles/deployment_dynamic_revenue_orchestrator_additional_info.htm.md) |
-| Step types, scope, execution user | [Define a step](../../../docs/salesforce/264/help/articles/ind.dro_define_a_fulfillment_step.htm.md), [step object fields](../../../docs/salesforce/264/dev-guide/articles/sforce_api_objects_fulfillmentstepdefinition.htm.md) |
-| Dependency direction/scope and propagation | [Dependencies](../../../docs/salesforce/264/help/articles/ind.dro_set_dependencies_between_fulfillment_steps.htm.md), [dependency object](../../../docs/salesforce/264/dev-guide/articles/sforce_api_objects_fulfillmentstepdependencydef.htm.md) |
+| Deployment object sequence and lookups | [DRO objects](../../../docs/salesforce/264/dev-guide/articles/deployment-dynamic-revenue-orchestrator-objects.md) |
+| Settings, context nodes and permissions | [DRO metadata](../../../docs/salesforce/264/dev-guide/articles/deployment-dynamic-revenue-orchestrator-metadata.md) |
+| Condition lifecycle, library versioning, migration, DT refresh | [Additional deployment information](../../../docs/salesforce/264/dev-guide/articles/deployment-dynamic-revenue-orchestrator-additional-info.md) |
+| Step types, scope, execution user | [Define a step](../../../docs/salesforce/264/help/articles/ind.dro_define_a_fulfillment_step.htm.md), [step object fields](../../../docs/salesforce/264/dev-guide/articles/sforce-api-objects-fulfillmentstepdefinition.md) |
+| Dependency direction/scope and propagation | [Dependencies](../../../docs/salesforce/264/help/articles/ind.dro_set_dependencies_between_fulfillment_steps.htm.md), [dependency object](../../../docs/salesforce/264/dev-guide/articles/sforce-api-objects-fulfillmentstepdependencydef.md) |
 | Product/classification/order scenarios | [Configure scenarios](../../../docs/salesforce/264/help/articles/ind.dro_configure_scenarios_for_a_fulfillment_step_definition_group.htm.md) |
 | Decomposition priorities and naming | [Product decomposition](../../../docs/salesforce/264/help/articles/ind.dro_define_how_a_product_decomposes.htm.md) |
 | Technical catalog, activation, assetizability and quantity | [Model technical products](../../../docs/salesforce/264/help/articles/ind.dro_technical_product_in_dro.htm.md), [create a technical product](../../../docs/salesforce/264/help/articles/ind.dro_creating_a_technical_product.htm.md) |
 | Grouping generated fulfillment lines | [Decomposition scope](../../../docs/salesforce/264/help/articles/ind.dro_decomposition_scope.htm.md) |
-| Linking generated lines to their source | [Fulfillment line source relationship](../../../docs/salesforce/264/dev-guide/articles/sforce_api_objects_fulfillmentlinesourcerel.htm.md) |
-| Enrichment fields and calculation dependencies | [Enrichment object](../../../docs/salesforce/264/dev-guide/articles/sforce_api_objects_productdecompenrichmentrule.htm.md) |
+| Fulfillment line actions (Add, Amend, No Change, Cancel) | [Fulfillment order line item actions](../../../docs/salesforce/264/help/articles/ind.dro_fulfillment_order_line_item_actions.htm.md) |
+| Linking generated lines to their source | [Fulfillment line source relationship](../../../docs/salesforce/264/dev-guide/articles/sforce-api-objects-fulfillmentlinesourcerel.md) |
+| Enrichment fields and calculation dependencies | [Enrichment object](../../../docs/salesforce/264/dev-guide/articles/sforce-api-objects-productdecompenrichmentrule.md) |
 | Custom scope tags, mappings, datatype and fallback | [Custom scopes](../../../docs/salesforce/264/help/articles/ind.dro_create_custom_scope_config.htm.md) |
 | Condition evaluation/branch skip | [Step conditions](../../../docs/salesforce/264/help/articles/ind.dro_define_conditions_for_a_fulfillment_step_to_run.htm.md) |
-| Submission | [Submit Sales Transaction action](../../../docs/salesforce/264/dev-guide/articles/actions_obj_submit_sales_transaction.htm.md) |
-| Freeze/unfreeze | [Freeze action](../../../docs/salesforce/264/dev-guide/articles/actions_obj_freeze_sales_transaction.htm.md), [unfreeze action](../../../docs/salesforce/264/dev-guide/articles/actions_obj_unfreeze_sales_transaction.htm.md) |
+| Submission | [Submit Sales Transaction action](../../../docs/salesforce/264/dev-guide/articles/actions-obj-submit-sales-transaction.md) |
+| Freeze/unfreeze | [Freeze action](../../../docs/salesforce/264/dev-guide/articles/actions-obj-freeze-sales-transaction.md), [unfreeze action](../../../docs/salesforce/264/dev-guide/articles/actions-obj-unfreeze-sales-transaction.md) |
 | Compensation, PONR and Frozen requirements | [In-flight considerations](../../../docs/salesforce/264/help/articles/ind.dro_considerations_for_changing_in_flight_orders.htm.md), [step settings](../../../docs/salesforce/264/help/articles/ind.dro_configure_inflight_plan_settings.htm.md) |
 | Runtime monitoring, completion and retry | [Plan actions](../../../docs/salesforce/264/help/articles/ind.dro_fulfillment_plan_actions_and_information.htm.md) |
+| Future-dated step execution | [Steps for future execution](../../../docs/salesforce/264/help/articles/ind.dro_configure_steps_for_future_execution.htm.md), [turn on future-dated steps](../../../docs/salesforce/264/help/articles/ind.dro_turn_on_future_dated_steps.htm.md) |
+| Point-of-no-return state propagation | [PONR state propagation](../../../docs/salesforce/264/help/articles/ind.dro_point_of_no_return_state_propagation.htm.md) |
+| Jeopardy and SLA | [Jeopardy rules](../../../docs/salesforce/264/help/articles/ind.dro_configure_fulfillment_step_jeopardy_rules.htm.md), [SLA jeopardy administration](../../../docs/salesforce/264/help/articles/ind.dro_sla_jeopardy_administration.htm.md) |
+| Retries and fallout | [Step retries](../../../docs/salesforce/264/help/articles/ind.dro_configure_fulfillment_step_retries.htm.md), [fallout rules](../../../docs/salesforce/264/help/articles/ind.dro_configure_fallout_rules.htm.md), [fallout design](../../../docs/salesforce/264/help/articles/ind.dro_fallout_design_and_management.htm.md) |
+| Scenario actions and in-flight order changes | [Configure scenarios](../../../docs/salesforce/264/help/articles/ind.dro_configure_scenarios_for_a_fulfillment_step_definition_group.htm.md), [how in-flight changes decompose](../../../docs/salesforce/264/help/articles/ind.dro_how_in_flight_order_changes_decompose.htm.md) |
+| Time-awareness | [Turn on time-awareness](../../../docs/salesforce/264/help/articles/ind.dro_time_aware_fulfillment_enable.htm.md) |
+| Backdated changes | [Backdated changes](../../../docs/salesforce/264/help/articles/ind.dro_considerations_for_backdated_changes_in_dynamic_revenue_orchestrator.htm.md) |
+| Limits | [DRO limits](../../../docs/salesforce/264/help/articles/ind.dro_dynamic_revenue_orchestrator_limits.htm.md) |
+| Orchestration template | [Order orchestration template](../../../docs/salesforce/264/help/articles/ind.dro_hi_tech_order_orchestration_template.htm.md) (says users complete milestones; see the open contradiction above) |
+| Fulfillment step types | Capture gap: the snapshot only links the step-types article (from [Define a step](../../../docs/salesforce/264/help/articles/ind.dro_define_a_fulfillment_step.htm.md)); use the target's picklist |
 
 ## Evidence Report
 

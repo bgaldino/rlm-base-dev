@@ -17,12 +17,16 @@ python scripts/build_quote_to_asset.py --org <sf-alias> \
 
 Exits 0 when every account reaches an asset with usage buckets, 1 otherwise.
 
+Every product is keyed on `Product2.StockKeepingUnit`, so set it on any product you use.
+`--sku` and `--with-sku` resolve the product by SKU and fail with "No product with SKU …";
+`--anchor-sku` and `--link-commitment` match the account's existing asset by its product's SKU.
+
 ## The chain, and why each step uses what it does
 
 | Step | Mechanism | Why not something else |
 |------|-----------|------------------------|
 | Opportunity | Direct insert mirroring `RLM_QuickQuote` field-for-field | That flow is a **screen** flow, so Apex cannot invoke it — but every automation it relies on is record-triggered, so the same insert fires the same behaviour (including account-currency defaulting) |
-| Quote + line | `POST /connect/rev/sales-transaction/actions/place` (Place Sales Transaction) with an object graph | Direct `QuoteLineItem` DML is **not viable** for a TermDefined product: the platform requires `BillingFrequency` and simultaneously refuses to let you set it unless the line's BillingTreatment has `CanChangeBillingFrequency = true` |
+| Quote + line | `POST /connect/rev/sales-transaction/actions/place` (Place Sales Transaction) with an object graph | Direct `QuoteLineItem` DML for a TermDefined product must set `BillingFrequency` itself (the platform requires it), and a frequency that differs from the term unit is refused unless the line's BillingTreatment is Active with `CanChangeBillingFrequency = true` ([billing-setup](../billing-setup/SKILL.md) item 3); Place creates and prices the line and its derived children in one call, and the same treatment rule applies on either route. DML with a matching frequency was not tested here |
 | Order | `createOrdersFromQuote` invocable | Same call the Create Order quick action runs via `RLM_CreateOrdersFromQuote` |
 | Activation | Draft → Activated status transition | v67.0 exposes **no** Connect resource for order activation |
 
@@ -42,10 +46,12 @@ Older Postman collections still list these; they return `NOT_FOUND`:
 | `Evergreen` | **required** | **rejected** |
 | `OneTime` | must be null / `MilestonePlan` | **rejected** |
 
-A single product may expose several — `QB-DAT-THPT` has Evergreen, Term Monthly, and
-Term Annual — so `--selling-model` picks which `PricebookEntry` to use. Choosing the
-wrong one produces a validation error that names the *field*, not the model, which
-sends you looking in the wrong place.
+A single product may expose several selling models — `QB-DAT-THPT` has Evergreen, Term
+Monthly, and Term Annual — so `--selling-model` picks which `PricebookEntry` to use.
+Choosing the wrong one produces a validation error that names the *field*, not the model,
+which sends you looking in the wrong place.
+
+Frequency rules and measured rows: [billing-setup](../billing-setup/SKILL.md).
 
 ⚠ **Type is not unique.** `Term Monthly` and `Term Annual` are both `TermDefined`, so
 pass the model **name** to disambiguate. A type matching more than one entry is
@@ -125,6 +131,12 @@ python scripts/build_quote_to_asset.py --org <alias> --accounts "<acct>" \
   run on the July window FAILS ("Linked commitment not applied"). Demo a drawdown in the
   first period only; for a second period, check for its monthly bucket rather than
   assuming it.
+  Why: only the first period's bucket is created with the asset, in the source read. Later buckets come from the
+  entitlement refresh (the invocable action, the refresh flow, or the scheduled refresh batch
+  job); the platform's scheduled refresh flow template is Draft, and this repo ships no refresh flow, so schedule or run the refresh yourself.
+  One run creates every missing past period, up to the entitlement end. The scheduled batch skips
+  a Pending entitlement; a grant that doesn't allow renewal is skipped; without a bucket for a period, all usage in it is overage
+  [Platform behaviour, traced]. Which of these applied in the observed org is not established.
 
 ## Key options
 

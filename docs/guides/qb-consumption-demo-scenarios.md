@@ -3,8 +3,9 @@
 Every consumption permutation QuantumBit can demonstrate, what to sell, what to
 record, and the exact number that must come out. **Scenarios 1–8 were verified
 live** on a 262 scratch org — the arithmetic is what the platform actually
-produced, not what the design intends. **Scenario 9 is a blocked path**: it
-documents a platform issue and has no valid arithmetic to demo.
+produced, not what the design intends. **Scenario 9 is not supported**: the
+platform doesn't process quantity or spend commitments, so there is no arithmetic
+to demo.
 
 ⚠ Scenario 6's drawdown figure predates the current pack grant sizes and is flagged
 inline for re-verification. Everything else reflects the shipped data.
@@ -100,7 +101,7 @@ blow through the commitment.
 
 ## The nine scenarios
 
-1–8 verified live (see the caveat on 6); 9 is a blocked path. Currencies differ per
+1–8 verified live (see the caveat on 6); 9 is not supported by the platform. Currencies differ per
 scenario deliberately — it costs nothing and proves multicurrency at the same time.
 
 ### 1 — Direct-currency tiered rating (the baseline)
@@ -211,25 +212,28 @@ exactly the 10% the customer forfeits.
 > every deal on that product that later re-rates, and nothing records which policy
 > produced a given result.
 
-### 9 — Quantity and spend commitments ⛔ BLOCKED
+### 9 — Quantity and spend commitments ⛔ NOT SUPPORTED
 
-**Sell** `QB-DB` + `QB-QTY-CMT` (CAD) or `QB-MTY-CMT` (EUR), linked.
+**Do not demo consumption on `QB-QTY-CMT` or `QB-MTY-CMT`.** This is platform scope,
+not a bug to wait out. Salesforce Help's [Usage Management Limits](../salesforce/264/help/articles/ind.um_usage_management_limits.htm.md) says
+Consumption Management "doesn't support processing of data from monetary and quantity
+commitment products" (264; 262 lists them the same way).
 
-**Do not demo these yet.** Both assetize and link cleanly, but their
-`TransactionUsageEntitlement` rows never leave `PENDING`: no commitment
-`UsageEntitlementAccount`, no buckets, and they rate at **exactly the undiscounted
-anchor tier** — indistinguishable from scenario 1. An identically-built token
-`Commit` processes fine, so the differentiator is `Product2.UsageModelType`.
+What you would see: both products sell, assetize and link to a `QB-DB` anchor cleanly,
+but their `TransactionUsageEntitlement` rows stay `PENDING`. There is no commitment
+`UsageEntitlementAccount` and no buckets, and usage rates at **exactly the undiscounted
+anchor tier**, the same as scenario 1. Nothing errors, and neither
+`retriggerEntlCreaProc` nor `refreshUsageEntitlementBucket` changes anything.
+Re-measured on a fresh 264 org on 2026-12-07: the anchor reached `PROCESSED` within
+minutes, and the `CommitmentQuantity` rows were still `PENDING` with 0 buckets 11
+minutes later. `CommitmentSpend` was last measured on 264 on 2026-08-14, with the same
+result.
 
-Neither documented remediation (`retriggerEntlCreaProc`,
-`refreshUsageEntitlementBucket`) changes anything, and nothing errors. Tracked as a
-platform issue.
-
-**Re-checked on 264 — still blocked.** On a freshly built 264 org both model types
-were sold and linked against a `QB-DB` anchor, and every entitlement stayed at
-`PENDING` (`CommitmentQuantity` 2 rows, `CommitmentSpend` 3) with zero buckets, while
-the anchor's own entitlements on that same org reached `PROCESSED`. Do not plan a 264
-demo around this scenario.
+A token `Commit` product can't stand in for a quantity commitment either. The platform
+requires a `Commit` product to carry a Token resource, to back each Usage resource with
+that token, and to put its Commit grant on the Token resource. A Commit grant on a Usage
+resource is accepted only under the two unsupported types. **For a commitment demo, use
+a token commitment** (`QB-CMT-TKN-*`, scenarios 3–5, 7 and 8).
 
 ---
 
@@ -298,7 +302,7 @@ than `Self`* has a scenario — scenario 6 (Pack top-up) **is** this, built and 
 
 | Permutation | Where the setup already is |
 |---|---|
-| **Multicurrency commitments** | All 6 commit SKUs (`QB-CMT-TKN-FLAT/EACH/TIER/BND`, `QB-QTY-CMT`, `QB-MTY-CMT`) carry `PricebookEntry` rows in **7/7** currencies. Build is complete; only USD/GBP/AUD have been exercised at runtime |
+| **Multicurrency commitments** | All 6 commit SKUs (`QB-CMT-TKN-FLAT/EACH/TIER/BND`, `QB-QTY-CMT`, `QB-MTY-CMT`) carry `PricebookEntry` rows in **7/7** currencies. Build is complete; only USD/GBP/AUD have been exercised at runtime. Only the 4 token SKUs can demo consumption: `QB-QTY-CMT` and `QB-MTY-CMT` sell but never rate (scenario 9) |
 
 ### Built and silently active — never isolated or asserted
 
@@ -322,8 +326,8 @@ than `Self`* has a scenario — scenario 6 (Pack top-up) **is** this, built and 
 | Amend / renew / cancel | Lifecycle against a live commitment |
 | Commitment expiry mid-term | Distinct from exhaustion; policy-driven |
 
-### Blocked
+### Not supported
 
 | Permutation | Note |
 |---|---|
-| Monetary minimum-spend billing | Bill the committed minimum when usage falls short — needs scenario 9 unblocked (`CommitmentQuantity`/`CommitmentSpend` entitlements never leave `PENDING`) |
+| Monetary minimum-spend billing | Bill the committed minimum when usage falls short. Not possible: Consumption Management doesn't process `CommitmentQuantity` / `CommitmentSpend` products (scenario 9) |

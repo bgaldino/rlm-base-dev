@@ -20,12 +20,11 @@ spec = importlib.util.spec_from_file_location("renewal_bucket_planner", _SRC)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
-_failures = []
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(label, got, want):
-    if got != want:
-        _failures.append(f"{label}: got {got!r}, want {want!r}")
+harness = Harness("renewal bucket planner")
+check = harness.equal
 
 
 # ── minus_months: month-end + leap-year clamping ───────────────────────────
@@ -105,9 +104,4 @@ fixed = m.build_plan(TODAY, per_bucket=2, far_days=180, term_months=12,
                      skus=["QB-DB"], accounts=["A", "B"])
 check("far=180 term=12 no future starts", m.future_start_rows(fixed, TODAY), [])
 
-if _failures:
-    print("FAIL — renewal bucket planner:")
-    for f in _failures:
-        print("  -", f)
-    sys.exit(1)
-print("OK — renewal bucket planner: all cases passed")
+sys.exit(harness.finish())

@@ -10,6 +10,8 @@ public with sharing class RLM_SplitInvoicesController {
     private static final String BILLING_PROFILE_LOOKUP = 'BillingProfileId';
     private static final String BILLING_PROFILE_REL = 'BillingProfile';
     private static final String BILLING_ARRANGEMENT_VERSION_FIELD = 'BillingArrangementVerNumber';
+    // Shown for a name that is missing or unreadable, never the record Id.
+    private static final String NO_NAME = '—';
 
     /**
      * Returns Billing Arrangement name and version number for the main invoice (used above the split-invoice cards).
@@ -49,7 +51,7 @@ public with sharing class RLM_SplitInvoicesController {
         List<InvoiceRow> rows = new List<InvoiceRow>();
         String soql = 'SELECT Id, DocumentNumber, InvoiceDate, Balance, Status, '
             + CORRELATION_FIELD + ', '
-            + 'BillingAccountId, BillingAccount.Name, '
+            + 'BillingAccountId, '
             + BILLING_ARRANGEMENT_LOOKUP + ', ' + BILLING_ARRANGEMENT_REL + '.Name, '
             + BILLING_PROFILE_LOOKUP + ', ' + BILLING_PROFILE_REL + '.Name, '
             + BILLING_ARRANGEMENT_VERSION_FIELD + ' '
@@ -61,16 +63,35 @@ public with sharing class RLM_SplitInvoicesController {
             for (SObject inv : invoices) {
                 rows.add(new InvoiceRow(inv));
             }
+            applyAccountNames(rows);
         } catch (QueryException e) {
             System.debug(LoggingLevel.ERROR, 'RLM_SplitInvoicesController SOQL failed: '
                 + e.getTypeName() + ': ' + e.getMessage()
                 + ' | SOQL: ' + soql.replace(':correlationId', '\'' + correlationId + '\''));
-            throw new AuraHandledException('Unable to load split invoices. Contact your administrator.');
+            throw RLM_AuraErrors.handled('Unable to load split invoices. Contact your administrator.');
         } catch (Exception e) {
             System.debug(LoggingLevel.ERROR, 'RLM_SplitInvoicesController error: ' + e.getTypeName() + ': ' + e.getMessage());
-            throw new AuraHandledException('Unable to load split invoices. Contact your administrator.');
+            throw RLM_AuraErrors.handled('Unable to load split invoices. Contact your administrator.');
         }
         return rows;
+    }
+
+    // Account names are read apart from the invoices: a BillingAccount.Name relationship in the
+    // invoice query would fail it, and list no split invoices, for a user who cannot read Account.
+    // A refused read leaves the rows with a dash.
+    @TestVisible
+    private static void applyAccountNames(List<InvoiceRow> rows) {
+        Set<Id> accountIds = new Set<Id>();
+        for (InvoiceRow row : rows) {
+            if (String.isNotBlank(row.billingAccountId)) accountIds.add((Id) row.billingAccountId);
+        }
+        RLM_AccountNames.Result names = RLM_AccountNames.read(accountIds);
+        for (InvoiceRow row : rows) {
+            Id accountId = String.isNotBlank(row.billingAccountId) ? (Id) row.billingAccountId : null;
+            row.billingAccountName = accountId != null && names.names.containsKey(accountId) ? names.names.get(accountId) : NO_NAME;
+            // The account's name could not be read (refused, failed, or hidden by sharing): not "no account".
+            row.accountNameUnavailable = names.unavailable(accountId);
+        }
     }
 
     /**
@@ -103,7 +124,8 @@ public with sharing class RLM_SplitInvoicesController {
                 idToName.put(String.valueOf(row.get('Id')), (String) row.get('Name'));
             }
         } catch (Exception e) {
-            // Return empty map so other object types can still resolve (e.g. Account)
+            // A refused or failed read for one object type (including Account) returns what was
+            // resolved so far, so the other types still fill in; the caller shows dashes.
             return idToName;
         }
         return idToName;
@@ -124,6 +146,7 @@ public with sharing class RLM_SplitInvoicesController {
         @AuraEnabled public String Status;
         @AuraEnabled public String billingAccountId;
         @AuraEnabled public String billingAccountName;
+        @AuraEnabled public Boolean accountNameUnavailable;
         @AuraEnabled public String billingArrangementId;
         @AuraEnabled public String billingArrangementName;
         @AuraEnabled public String billingProfileId;
@@ -138,16 +161,14 @@ public with sharing class RLM_SplitInvoicesController {
             this.Status = (String) inv.get('Status');
             Object baId = inv.get('BillingAccountId');
             this.billingAccountId = baId != null ? String.valueOf(baId) : null;
-            SObject ba = inv.getSObject('BillingAccount');
-            this.billingAccountName = ba != null ? (String) ba.get('Name') : null;
             Object arrId = inv.get(BILLING_ARRANGEMENT_LOOKUP);
             this.billingArrangementId = arrId != null ? String.valueOf(arrId) : null;
             SObject arr = inv.getSObject(BILLING_ARRANGEMENT_REL);
-            this.billingArrangementName = arr != null ? (String) arr.get('Name') : null;
+            this.billingArrangementName = arr != null && arr.get('Name') != null ? (String) arr.get('Name') : NO_NAME;
             Object profId = inv.get(BILLING_PROFILE_LOOKUP);
             this.billingProfileId = profId != null ? String.valueOf(profId) : null;
             SObject prof = inv.getSObject(BILLING_PROFILE_REL);
-            this.billingProfileName = prof != null ? (String) prof.get('Name') : null;
+            this.billingProfileName = prof != null && prof.get('Name') != null ? (String) prof.get('Name') : NO_NAME;
             Object ver = inv.get(BILLING_ARRANGEMENT_VERSION_FIELD);
             this.billingArrangementVerNumber = ver != null ? String.valueOf(ver) : null;
         }

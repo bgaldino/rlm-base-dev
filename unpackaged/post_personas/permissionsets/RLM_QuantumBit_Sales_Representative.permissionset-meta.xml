@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <!-- Owner decision (todo 433, B5, 2026-11-25): this set deliberately does NOT carry DocGenRuntimeUser. That
+         user permission needs the DocGenDesignerPsl licence, so a rep cannot hold it through any set without
+         the licence. A rep who generates documents needs a separately licensed DocGen set (DocGenUser). -->
     <fieldPermissions>
         <editable>true</editable>
         <field>Account.BillingAddress</field>
@@ -28,6 +31,29 @@
     <fieldPermissions>
         <editable>true</editable>
         <field>Contact.Phone</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <!-- Contract fields RLM_CreateContractFromQuote (a user-context screen flow) writes or reads after
+         createContract (todo 518). EndDate is read-only:
+         the platform calculates it from StartDate and ContractTerm. -->
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Contract.BillingAddress</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Contract.ContractTerm</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Contract.EndDate</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Contract.ShippingAddress</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -305,6 +331,11 @@
         <field>Quote.ExpirationDate</field>
         <readable>true</readable>
     </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Quote.GrandTotal</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <!--
         Quote.IsLargeDeal is a STANDARD field that is read-only (not editable,
         so editable FLS can't be granted) unless
@@ -477,6 +508,11 @@
         <field>QuoteLineItem.RLM_Contract_Applied_Unit_Price__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>QuoteLineItem.RLM_ProductName__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>
     <label>RLM QuantumBit Sales Representative</label>
     <objectPermissions>
@@ -547,6 +583,16 @@
         <allowRead>true</allowRead>
         <modifyAllRecords>false</modifyAllRecords>
         <object>Opportunity</object>
+        <viewAllFields>false</viewAllFields>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
+    <objectPermissions>
+        <allowCreate>false</allowCreate>
+        <allowDelete>false</allowDelete>
+        <allowEdit>false</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>Quote</object>
         <viewAllFields>false</viewAllFields>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>

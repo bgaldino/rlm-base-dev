@@ -7,6 +7,12 @@
  *  - Upload single usage records as TransactionJournal entries
  *  - Bulk upload usage from parsed CSV data
  *  - Validate usage entries before committing
+ *
+ * Every failure the caller sees is a fixed sentence or the caller's own input; platform text goes
+ * to the debug log, with two exceptions. A validation rule's or addError message on a refused
+ * save is shown as written (see rowErrorText). An argument the platform cannot convert to the
+ * declared type (a malformed id or date, a wrong-shaped entry) is refused before the method runs,
+ * so its platform message, which echoes only the caller's own value, reaches the caller.
  */
 public with sharing class RLM_UsageUploaderController {
 
@@ -14,6 +20,36 @@ public with sharing class RLM_UsageUploaderController {
 
     private static final String USAGE_TYPE_MANAGEMENT = 'UsageManagement';
     private static final String STATUS_PENDING = 'Pending';
+
+    // Fixed sentences for failures whose own text can name objects, fields or record ids (a
+    // user-mode query the caller lacks access for, a refused save). The detail goes to the debug
+    // log. The sales representative persona holds RLM_UsageUploader, so these reach end users.
+    @TestVisible
+    private static final String ASSETS_LOAD_FAILED_MESSAGE =
+        'The assets for this account could not be loaded. Refresh the page, or contact your administrator.';
+    @TestVisible
+    private static final String ASSET_NOT_FOUND_MESSAGE = 'This asset was not found, or you do not have access to it.';
+    @TestVisible
+    private static final String RESOURCE_NOT_FOUND_MESSAGE =
+        'This usage resource was not found, or you do not have access to it.';
+    @TestVisible
+    private static final String RESOURCES_LOAD_FAILED_MESSAGE =
+        'The usage resources for this asset could not be loaded. Refresh the page, or contact your administrator.';
+    @TestVisible
+    private static final String VALIDATE_FAILED_MESSAGE =
+        'The usage entries could not be checked. Try again, or contact your administrator.';
+    @TestVisible
+    private static final String UPLOAD_FAILED_MESSAGE =
+        'The usage record could not be uploaded. Try again, or contact your administrator.';
+    @TestVisible
+    private static final String BULK_UPLOAD_FAILED_MESSAGE =
+        'The usage records could not be uploaded. Try again, or contact your administrator.';
+    @TestVisible
+    private static final String RATES_LOAD_FAILED_MESSAGE =
+        'The rates for this asset could not be loaded. Refresh the page, or contact your administrator.';
+    @TestVisible
+    private static final String GRANTS_LOAD_FAILED_MESSAGE =
+        'The grants for this asset could not be loaded. Refresh the page, or contact your administrator.';
 
     // ─── Inner Classes (Wrappers) ───────────────────────────────────────
 
@@ -88,8 +124,12 @@ public with sharing class RLM_UsageUploaderController {
         @AuraEnabled public String chargeForOverage;
         @AuraEnabled public Datetime startDate;
         @AuraEnabled public Datetime endDate;
+        // From the bucket covering now (pickCurrentBuckets). Null when none covers now; then
+        // hasCurrentBucket is false and the grant has no per-period figures to show.
+        @AuraEnabled public Boolean hasCurrentBucket;
         @AuraEnabled public Decimal bucketBalance;
         @AuraEnabled public Decimal consumedEntitlement;
+        // Term-cumulative on a term-length bucket, so not a per-period figure (todo 301).
         @AuraEnabled public Decimal totalConsumedEntitlement;
     }
 
@@ -107,6 +147,16 @@ public with sharing class RLM_UsageUploaderController {
      */
     @AuraEnabled(cacheable=true)
     public static List<AssetOption> getAssetsForAccount(Id accountId) {
+        try {
+            return loadAssetsForAccount(accountId);
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw RLM_UtilsAuraErrors.failed(ASSETS_LOAD_FAILED_MESSAGE, 'RLM_UsageUploaderController.getAssetsForAccount', e);
+        }
+    }
+
+    private static List<AssetOption> loadAssetsForAccount(Id accountId) {
         List<AssetOption> options = new List<AssetOption>();
 
         List<Asset> assets = [
@@ -137,16 +187,38 @@ public with sharing class RLM_UsageUploaderController {
      */
     @AuraEnabled(cacheable=true)
     public static List<UsageResourceWrapper> getUsageResourcesForAsset(Id assetId) {
-        Asset ast = [
-            SELECT Id, Product2Id
+        try {
+            return loadUsageResourcesForAsset(assetId);
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw RLM_UtilsAuraErrors.failed(RESOURCES_LOAD_FAILED_MESSAGE, 'RLM_UsageUploaderController.getUsageResourcesForAsset', e);
+        }
+    }
+
+    // The asset, read in user mode. No row (a wrong id, or one the caller cannot see) is a fixed
+    // sentence, not the platform's "List has no rows" text.
+    private static Asset readAsset(Id assetId) {
+        List<Asset> assets = [
+            SELECT Id, Product2Id, AccountId
             FROM Asset
             WHERE Id = :assetId
             WITH USER_MODE
             LIMIT 1
         ];
+        if (assets.isEmpty()) {
+            throw RLM_UtilsAuraErrors.handled(ASSET_NOT_FOUND_MESSAGE);
+        }
+        return assets[0];
+    }
 
+    private static List<UsageResourceWrapper> loadUsageResourcesForAsset(Id assetId) {
+        return loadUsageResourcesForAsset(readAsset(assetId));
+    }
+
+    private static List<UsageResourceWrapper> loadUsageResourcesForAsset(Asset ast) {
         if (ast.Product2Id == null) {
-            throw new AuraHandledException('This asset is not associated with a product.');
+            throw RLM_UtilsAuraErrors.handled('This asset is not associated with a product.');
         }
 
         List<ProductUsageResource> purList = [
@@ -222,25 +294,48 @@ public with sharing class RLM_UsageUploaderController {
         Date transactionDate,
         Id unitOfMeasureId
     ) {
+        try {
+            return saveUsage(assetId, usageResourceId, quantity, transactionDate, unitOfMeasureId);
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (DmlException e) {
+            // A refused save: a validation rule's or addError message is shown, anything else
+            // becomes the fixed sentence (see saveErrorText).
+            List<StatusCode> codes = new List<StatusCode>();
+            List<String> messages = new List<String>();
+            List<String> details = new List<String>();
+            for (Integer i = 0; i < e.getNumDml(); i++) {
+                codes.add(e.getDmlType(i));
+                messages.add(e.getDmlMessage(i));
+                details.add(e.getDmlType(i) + ' ' + e.getDmlFieldNames(i) + ': ' + e.getDmlMessage(i));
+            }
+            throw RLM_UtilsAuraErrors.handled(saveErrorText(codes, messages, details, 'uploadUsage'));
+        } catch (Exception e) {
+            // Not a refused save: a user-mode read the caller lacks access for, or the access check.
+            throw RLM_UtilsAuraErrors.failed(UPLOAD_FAILED_MESSAGE, 'RLM_UsageUploaderController.uploadUsage', e);
+        }
+    }
+
+    private static Id saveUsage(
+        Id assetId,
+        Id usageResourceId,
+        Decimal quantity,
+        Date transactionDate,
+        Id unitOfMeasureId
+    ) {
         if (!Schema.sObjectType.TransactionJournal.isCreateable()) {
-            throw new AuraHandledException('You do not have permission to create usage records.');
+            throw RLM_UtilsAuraErrors.handled('You do not have permission to create usage records.');
         }
 
         if (quantity == null || quantity <= 0) {
-            throw new AuraHandledException('Quantity must be greater than 0');
+            throw RLM_UtilsAuraErrors.handled('Quantity must be greater than 0');
         }
         if (transactionDate == null) {
-            throw new AuraHandledException('Transaction date is required');
+            throw RLM_UtilsAuraErrors.handled('Transaction date is required');
         }
 
         // Resolve the AccountId from the Asset
-        Asset ast = [
-            SELECT Id, Product2Id, AccountId
-            FROM Asset
-            WHERE Id = :assetId
-            WITH USER_MODE
-            LIMIT 1
-        ];
+        Asset ast = readAsset(assetId);
 
         List<ProductUsageResource> purMatches = [
             SELECT Id
@@ -252,16 +347,20 @@ public with sharing class RLM_UsageUploaderController {
             LIMIT 1
         ];
         if (purMatches.isEmpty()) {
-            throw new AuraHandledException('This usage resource is not available for the asset\'s product.');
+            throw RLM_UtilsAuraErrors.handled('This usage resource is not available for the asset\'s product.');
         }
 
-        UsageResource ur = [
+        List<UsageResource> resources = [
             SELECT Id, DefaultUnitOfMeasureId, UnitOfMeasureClassId
             FROM UsageResource
             WHERE Id = :usageResourceId
             WITH USER_MODE
             LIMIT 1
         ];
+        if (resources.isEmpty()) {
+            throw RLM_UtilsAuraErrors.handled(RESOURCE_NOT_FOUND_MESSAGE);
+        }
+        UsageResource ur = resources[0];
 
         // Determine which UoM to use and validate any client-provided UoM.
         Id resolvedUomId;
@@ -277,7 +376,7 @@ public with sharing class RLM_UsageUploaderController {
                 LIMIT 1
             ];
             if (candidates.isEmpty() || candidates[0].Status != 'Active') {
-                throw new AuraHandledException('The selected unit of measure is not valid for this usage resource.');
+                throw RLM_UtilsAuraErrors.handled('The selected unit of measure is not valid for this usage resource.');
             }
             resolvedUomId = candidates[0].Id;
         }
@@ -331,8 +430,25 @@ public with sharing class RLM_UsageUploaderController {
      */
     @AuraEnabled
     public static List<ValidationResult> validateUsageEntries(Id assetId, List<UsageEntry> entries) {
+        try {
+            return checkUsageEntries(assetId, entries);
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw RLM_UtilsAuraErrors.failed(VALIDATE_FAILED_MESSAGE, 'RLM_UsageUploaderController.validateUsageEntries', e);
+        }
+    }
+
+    private static List<ValidationResult> checkUsageEntries(Id assetId, List<UsageEntry> entries) {
+        return checkUsageEntries(readAsset(assetId), entries);
+    }
+
+    private static List<ValidationResult> checkUsageEntries(Asset ast, List<UsageEntry> entries) {
+        if (entries == null) {
+            entries = new List<UsageEntry>();
+        }
         // Build a map of resource name → resource info for this asset
-        List<UsageResourceWrapper> resources = getUsageResourcesForAsset(assetId);
+        List<UsageResourceWrapper> resources = loadUsageResourcesForAsset(ast);
         Map<String, UsageResourceWrapper> resourceByName = new Map<String, UsageResourceWrapper>();
         Map<Id, UsageResourceWrapper> resourceById = new Map<Id, UsageResourceWrapper>();
 
@@ -395,23 +511,30 @@ public with sharing class RLM_UsageUploaderController {
      */
     @AuraEnabled
     public static BulkUploadResult bulkUploadUsage(Id assetId, List<UsageEntry> entries) {
+        try {
+            return saveUsageEntries(assetId, entries);
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw RLM_UtilsAuraErrors.failed(BULK_UPLOAD_FAILED_MESSAGE, 'RLM_UsageUploaderController.bulkUploadUsage', e);
+        }
+    }
+
+    private static BulkUploadResult saveUsageEntries(Id assetId, List<UsageEntry> entries) {
         BulkUploadResult result = new BulkUploadResult();
         result.journalIds = new List<Id>();
         result.errors = new List<String>();
         result.successCount = 0;
         result.errorCount = 0;
 
+        if (entries == null) {
+            entries = new List<UsageEntry>();
+        }
         // Resolve AccountId from the Asset
-        Asset ast = [
-            SELECT Id, AccountId
-            FROM Asset
-            WHERE Id = :assetId
-            WITH USER_MODE
-            LIMIT 1
-        ];
+        Asset ast = readAsset(assetId);
 
         // Defensive validation (client validates before calling, but server re-validates for security)
-        List<ValidationResult> validations = validateUsageEntries(assetId, entries);
+        List<ValidationResult> validations = checkUsageEntries(ast, entries);
 
         List<TransactionJournal> toInsert = new List<TransactionJournal>();
         List<Integer> validIndices = new List<Integer>();
@@ -440,7 +563,7 @@ public with sharing class RLM_UsageUploaderController {
 
         if (!toInsert.isEmpty()) {
             if (!Schema.sObjectType.TransactionJournal.isCreateable()) {
-                throw new AuraHandledException('You do not have permission to create usage records.');
+                throw RLM_UtilsAuraErrors.handled('You do not have permission to create usage records.');
             }
 
             SObjectAccessDecision accessDecision = Security.stripInaccessible(
@@ -455,16 +578,70 @@ public with sharing class RLM_UsageUploaderController {
                     result.journalIds.add(saveResults[i].getId());
                 } else {
                     result.errorCount++;
-                    String errorMsg = '';
-                    for (Database.Error err : saveResults[i].getErrors()) {
-                        errorMsg += err.getMessage() + ' ';
-                    }
-                    result.errors.add('Row ' + (validIndices[i] + 1) + ': ' + errorMsg.trim());
+                    result.errors.add('Row ' + (validIndices[i] + 1) + ': '
+                        + rowErrorText(saveResults[i].getErrors(), validIndices[i] + 1));
                 }
             }
         }
 
         return result;
+    }
+
+    @TestVisible
+    private static final String ROW_SAVE_FAILED_MESSAGE =
+        'This usage record could not be saved. Check the values and try again, or contact your administrator.';
+
+    // Owner decision (todo 433, 2026-11-25): row errors already follow the user-facing standard below, with
+    // one deliberate pass-through: a validation rule's or trigger addError's own text is shown as written.
+    // The sales representative persona holds the uploader, so this reaches end users on purpose: that text was
+    // written by the org's own administrators or developers for the person saving the record. Nothing else
+    // from a save reaches them raw (the header names the argument-conversion text).
+    //
+    // The text for a usage record that failed to save. bulkUploadUsage returns it in
+    // BulkUploadResult.errors and uploadUsage throws it to the caller. For a bulk upload the shipped
+    // component toasts the counts (including when no row was saved) and writes the row errors to
+    // the browser console; it toasts the single-upload message. But the method returns the text to
+    // any caller, including a custom component, so it is held to the user-facing standard.
+    //
+    // FIELD_CUSTOM_VALIDATION_EXCEPTION is the status the platform gives both a validation rule's
+    // message and the text a trigger passes to addError (both measured on a 264 org), so both are
+    // shown as written: an administrator or developer wrote that text for the person
+    // saving the record. A trigger that passes internal detail to addError would show it too; that
+    // is the trigger author's choice, and it cannot be told apart here. Every other save error
+    // becomes a fixed sentence, with the detail in the debug log. Measured for TransactionJournal on
+    // a 264 org, those carry field labels, a refused picklist value and a record id ("Reference
+    // Record ID: id value of incorrect type: <id>"); an unhandled trigger exception arrives as
+    // CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY with the trigger's name and line, and is hidden too.
+    @TestVisible
+    private static String rowErrorText(List<Database.Error> errors, Integer rowNumber) {
+        List<StatusCode> codes = new List<StatusCode>();
+        List<String> messages = new List<String>();
+        List<String> details = new List<String>();
+        for (Database.Error err : errors) {
+            codes.add(err.getStatusCode());
+            messages.add(err.getMessage());
+            details.add(err.getStatusCode() + ' ' + err.getFields() + ': ' + err.getMessage());
+        }
+        return saveErrorText(codes, messages, details, 'row ' + rowNumber);
+    }
+
+    private static String saveErrorText(
+        List<StatusCode> codes, List<String> messages, List<String> details, String context
+    ) {
+        List<String> shown = new List<String>();
+        Boolean hidden = false;
+        for (Integer i = 0; i < codes.size(); i++) {
+            if (codes[i] == StatusCode.FIELD_CUSTOM_VALIDATION_EXCEPTION && String.isNotBlank(messages[i])) {
+                shown.add(messages[i]);
+            } else {
+                hidden = true;
+                System.debug(LoggingLevel.ERROR, 'RLM_UsageUploaderController ' + context + ' save failed: ' + details[i]);
+            }
+        }
+        if (hidden || shown.isEmpty()) {
+            shown.add(ROW_SAVE_FAILED_MESSAGE);
+        }
+        return String.join(shown, ' ');
     }
 
     // ─── Rate & Grant Methods ─────────────────────────────────────────
@@ -478,6 +655,16 @@ public with sharing class RLM_UsageUploaderController {
      */
     @AuraEnabled(cacheable=true)
     public static List<RateInfoWrapper> getRatesForAsset(Id assetId) {
+        try {
+            return loadRatesForAsset(assetId);
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw RLM_UtilsAuraErrors.failed(RATES_LOAD_FAILED_MESSAGE, 'RLM_UsageUploaderController.getRatesForAsset', e);
+        }
+    }
+
+    private static List<RateInfoWrapper> loadRatesForAsset(Id assetId) {
         List<AssetRateCardEntry> arces = [
             SELECT Id,
                    AssetId,
@@ -591,6 +778,16 @@ public with sharing class RLM_UsageUploaderController {
      */
     @AuraEnabled(cacheable=true)
     public static List<GrantInfoWrapper> getGrantsForAsset(Id assetId) {
+        try {
+            return loadGrantsForAsset(assetId);
+        } catch (AuraHandledException e) {
+            throw e;
+        } catch (Exception e) {
+            throw RLM_UtilsAuraErrors.failed(GRANTS_LOAD_FAILED_MESSAGE, 'RLM_UsageUploaderController.getGrantsForAsset', e);
+        }
+    }
+
+    private static List<GrantInfoWrapper> loadGrantsForAsset(Id assetId) {
         List<TransactionUsageEntitlement> tues = [
             SELECT Id,
                    Name,
@@ -638,24 +835,15 @@ public with sharing class RLM_UsageUploaderController {
         // and why the resource, not just the product-resource pair, has to be consulted.
         OverageLookup overage = loadOverageLookup(usageResourceIds);
 
-        // Query the current-period entitlement buckets (child buckets with a parent)
-        // These contain the actual balance and consumption for the current period
-        Map<Id, UsageEntitlementBucket> currentBucketByTue = new Map<Id, UsageEntitlementBucket>();
-        for (UsageEntitlementBucket ueb : [
-            SELECT Id, TransactionUsageEntitlementId, BucketBalance,
+        // The bucket covering now, per entitlement. See pickCurrentBuckets for the rule.
+        Map<Id, UsageEntitlementBucket> currentBucketByTue = pickCurrentBuckets([
+            SELECT Id, ParentId, TransactionUsageEntitlementId, BucketBalance,
                    ConsumedEntitlement, TotalConsumedEntitlement,
                    EffectiveStartDateTime, EffectiveEndDateTime
             FROM UsageEntitlementBucket
             WHERE TransactionUsageEntitlementId IN :tueIds
-              AND ParentId != null
             WITH USER_MODE
-            ORDER BY EffectiveStartDateTime DESC
-        ]) {
-            // Keep only the most recent period bucket per TUE
-            if (!currentBucketByTue.containsKey(ueb.TransactionUsageEntitlementId)) {
-                currentBucketByTue.put(ueb.TransactionUsageEntitlementId, ueb);
-            }
-        }
+        ], Datetime.now());
 
         // Build wrapper list
         List<GrantInfoWrapper> wrappers = new List<GrantInfoWrapper>();
@@ -668,12 +856,13 @@ public with sharing class RLM_UsageUploaderController {
             w.entitlementQuantity = tue.EntitlementQuantity;
             w.usageModelType = tue.UsageModelType;
             w.grantType = tue.GrantType;
-            w.chargeForOverage = overage.resolve(tue.ProductId, tue.UsageResourceId);
+            w.chargeForOverage = overage.resolve(tue.ProductId, tue.UsageResourceId, tue.EffectiveStartDateTime);
             w.startDate = tue.EffectiveStartDateTime;
             w.endDate = tue.EffectiveEndDateTime;
 
-            // Add bucket info if available
+            // Per-period figures only from the bucket covering now; none is an explicit state.
             UsageEntitlementBucket bucket = currentBucketByTue.get(tue.Id);
+            w.hasCurrentBucket = bucket != null;
             if (bucket != null) {
                 w.bucketBalance = bucket.BucketBalance;
                 w.consumedEntitlement = bucket.ConsumedEntitlement != null ? bucket.ConsumedEntitlement : 0;
@@ -684,6 +873,47 @@ public with sharing class RLM_UsageUploaderController {
         }
 
         return wrappers;
+    }
+
+    /**
+     * Picks, per entitlement, the period bucket whose effective window covers asOf, shortest
+     * window first. An entitlement with none is absent from the result, which the caller
+     * reports as hasCurrentBucket = false rather than as a zero bucket.
+     *
+     * Each entitlement carries a term-length wallet (consumption null, balance 0) and one child
+     * under it: a monthly bucket holding the period's consumption and balance, or an open-ended
+     * bucket (null end) carrying zeros (todo 051, measured on 264). All share the asset start,
+     * so "latest start" cannot tell them apart. Only a child with an end qualifies. The wallet
+     * also covers today, so it must be excluded by shape, not by window: a backdated asset gets
+     * a monthly bucket for its first period only, and after that period only the wallet covers
+     * today. NO bucket has a null ParentId (the wallet's parent is a grant-binding target), so a
+     * child is told by set membership: its ParentId is another bucket in the list.
+     */
+    @TestVisible
+    private static Map<Id, UsageEntitlementBucket> pickCurrentBuckets(
+            List<UsageEntitlementBucket> buckets, Datetime asOf) {
+        Set<Id> bucketIds = new Set<Id>();
+        for (UsageEntitlementBucket b : buckets) {
+            bucketIds.add(b.Id);
+        }
+        Map<Id, UsageEntitlementBucket> picked = new Map<Id, UsageEntitlementBucket>();
+        for (UsageEntitlementBucket b : buckets) {
+            Datetime startAt = b.EffectiveStartDateTime;
+            Datetime endAt = b.EffectiveEndDateTime;
+            if (!bucketIds.contains(b.ParentId) || startAt == null || endAt == null
+                    || startAt > asOf || endAt < asOf) {
+                continue;
+            }
+            UsageEntitlementBucket current = picked.get(b.TransactionUsageEntitlementId);
+            if (current == null || windowMillis(b) < windowMillis(current)) {
+                picked.put(b.TransactionUsageEntitlementId, b);
+            }
+        }
+        return picked;
+    }
+
+    private static Long windowMillis(UsageEntitlementBucket b) {
+        return b.EffectiveEndDateTime.getTime() - b.EffectiveStartDateTime.getTime();
     }
 
     /**
@@ -699,6 +929,11 @@ public with sharing class RLM_UsageUploaderController {
      * would not merely be stale — a disagreeing value trips the ambiguity guard and blanks the
      * Active answer. ProductUsageResourcePolicy has no status of its own, so the parent is the
      * only gate available.
+     *
+     * Active still does not mean one row per pair: activateRatingRecords keeps several Active
+     * associations for one product and resource when their effective periods do not overlap (a
+     * policy that changes over time). So each row's period is read too, and OverageLookup
+     * matches it against the entitlement's own start.
      */
     @TestVisible
     private static OverageLookup loadOverageLookup(Set<Id> usageResourceIds) {
@@ -710,6 +945,8 @@ public with sharing class RLM_UsageUploaderController {
             for (ProductUsageResourcePolicy purp : [
                 SELECT ProductUsageResource.ProductId,
                        ProductUsageResource.UsageResourceId,
+                       ProductUsageResource.EffectiveStartDate,
+                       ProductUsageResource.EffectiveEndDate,
                        UsageOveragePolicy.OverageChargeable
                 FROM ProductUsageResourcePolicy
                 WHERE ProductUsageResource.UsageResourceId IN :usageResourceIds
@@ -720,6 +957,8 @@ public with sharing class RLM_UsageUploaderController {
                 lookup.add(
                     purp.ProductUsageResource.ProductId,
                     purp.ProductUsageResource.UsageResourceId,
+                    purp.ProductUsageResource.EffectiveStartDate,
+                    purp.ProductUsageResource.EffectiveEndDate,
                     purp.UsageOveragePolicy.OverageChargeable
                 );
             }
@@ -741,62 +980,98 @@ public with sharing class RLM_UsageUploaderController {
      * *resource*, and a Pack or Commit entitlement has no policy row under its own product.
      * Resolution order follows from that:
      *
-     *   1. the entitlement's own product+resource row, when it has one (the Anchor case);
-     *   2. otherwise the resource's row, when exactly one overage value governs the resource;
+     *   1. the entitlement's own product+resource rows, when it has any (the Anchor case);
+     *   2. otherwise the resource's rows;
      *   3. otherwise null.
      *
      * Step 2 is what keeps a Pack or Commit grant showing the Yes/No the customer is actually
-     * subject to; without it every non-Anchor entitlement renders blank. Step 3 covers the two
-     * ways the answer is genuinely unknown — two Anchors disagreeing about one resource, or two
-     * selling-model rows disagreeing about one product+resource pair. Both are schema-legal, and
-     * a plausible-looking guess on a screen an end user trusts is worse than a blank.
+     * subject to; without it every non-Anchor entitlement renders blank.
+     *
+     * Within a step, rows are matched by period first: only the rows whose effective period
+     * contains the entitlement's start count. A policy that changes over time is several Active
+     * rows with non-overlapping periods (activateRatingRecords keeps them), and an entitlement
+     * belongs to one of them. The answer is the value the counted rows agree on, and null when
+     * they disagree: two Anchors, or two selling-model rows, giving different values for the
+     * same period. Both are schema-legal, and a plausible-looking guess on a screen an end user
+     * trusts is worse than a blank.
+     *
+     * When no row's period contains the start, or the entitlement has none, every row of the
+     * step counts, which is the period-blind rule this replaced. So an entitlement that resolved
+     * before period matching resolves to the same value now.
      */
     @TestVisible
     private class OverageLookup {
-        private Map<String, String> byProductResource = new Map<String, String>();
-        private Set<String> conflictingPairs = new Set<String>();
-        private Map<Id, String> byResource = new Map<Id, String>();
-        private Set<Id> conflictingResources = new Set<Id>();
+        private Map<String, List<OveragePeriod>> byProductResource = new Map<String, List<OveragePeriod>>();
+        private Map<Id, List<OveragePeriod>> byResource = new Map<Id, List<OveragePeriod>>();
 
         @TestVisible
-        private void add(Id productId, Id usageResourceId, String overageChargeable) {
+        private void add(Id productId, Id usageResourceId, Datetime startAt, Datetime endAt, String overageChargeable) {
             if (usageResourceId == null) {
                 return;
             }
-
-            String pair = productId == null ? null : productId + '|' + usageResourceId;
-            if (pair != null && !conflictingPairs.contains(pair)) {
+            OveragePeriod row = new OveragePeriod(startAt, endAt, overageChargeable);
+            if (productId != null) {
+                String pair = productId + '|' + usageResourceId;
                 if (!byProductResource.containsKey(pair)) {
-                    byProductResource.put(pair, overageChargeable);
-                } else if (byProductResource.get(pair) != overageChargeable) {
-                    conflictingPairs.add(pair);
-                    byProductResource.remove(pair);
+                    byProductResource.put(pair, new List<OveragePeriod>());
                 }
-            }
-
-            if (conflictingResources.contains(usageResourceId)) {
-                return;
+                byProductResource.get(pair).add(row);
             }
             if (!byResource.containsKey(usageResourceId)) {
-                byResource.put(usageResourceId, overageChargeable);
-            } else if (byResource.get(usageResourceId) != overageChargeable) {
-                conflictingResources.add(usageResourceId);
-                byResource.remove(usageResourceId);
+                byResource.put(usageResourceId, new List<OveragePeriod>());
             }
+            byResource.get(usageResourceId).add(row);
         }
 
         @TestVisible
-        private String resolve(Id productId, Id usageResourceId) {
+        private String resolve(Id productId, Id usageResourceId, Datetime asOf) {
             if (productId != null) {
-                String pair = productId + '|' + usageResourceId;
-                if (conflictingPairs.contains(pair)) {
-                    return null;
-                }
-                if (byProductResource.containsKey(pair)) {
-                    return byProductResource.get(pair);
+                List<OveragePeriod> pairRows = byProductResource.get(productId + '|' + usageResourceId);
+                if (pairRows != null) {
+                    return agreedValue(pairRows, asOf);
                 }
             }
-            return byResource.get(usageResourceId);
+            List<OveragePeriod> resourceRows = byResource.get(usageResourceId);
+            return resourceRows == null ? null : agreedValue(resourceRows, asOf);
+        }
+
+        private String agreedValue(List<OveragePeriod> rows, Datetime asOf) {
+            List<OveragePeriod> counted = new List<OveragePeriod>();
+            for (OveragePeriod row : rows) {
+                if (row.covers(asOf)) {
+                    counted.add(row);
+                }
+            }
+            if (counted.isEmpty()) {
+                counted = rows;
+            }
+            String value = counted[0].value;
+            for (OveragePeriod row : counted) {
+                if (row.value != value) {
+                    return null;
+                }
+            }
+            return value;
+        }
+    }
+
+    /** One policy row's value, with the effective period of the association that carries it. */
+    private class OveragePeriod {
+        private Datetime startAt;
+        private Datetime endAt;
+        private String value;
+
+        private OveragePeriod(Datetime startAt, Datetime endAt, String value) {
+            this.startAt = startAt;
+            this.endAt = endAt;
+            this.value = value;
+        }
+
+        // A null bound is open; both bounds are inclusive, as in activateRatingRecords.
+        private Boolean covers(Datetime asOf) {
+            return asOf != null
+                && (startAt == null || startAt <= asOf)
+                && (endAt == null || endAt >= asOf);
         }
     }
 }

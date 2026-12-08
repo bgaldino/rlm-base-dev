@@ -2,10 +2,11 @@
 #
 # Revenue Cloud Base Foundations — self-contained build environment.
 #
-# Bakes the full local toolchain (Python 3.13 + CumulusCI, Node LTS + Salesforce
-# CLI + SFDMU v5, Robot Framework + headless Chromium) plus a snapshot of the
-# repo and the friendly `rlm` wrapper CLI and a bundled Claude Code agent, so a
-# user who knows nothing about git / cci / sf can connect orgs and build them.
+# Bakes the full local toolchain (Python 3.13 + CumulusCI, Node on the .nvmrc
+# major line + Salesforce CLI + SFDMU v5, Robot Framework + headless Chromium)
+# plus a snapshot of the repo and the friendly `rlm` wrapper CLI and a bundled
+# Claude Code agent, so a user who knows nothing about git / cci / sf can
+# connect orgs and build them.
 #
 # Build (from repo root):   docker build -f docker/Dockerfile -t rlm-base:latest .
 # Run:                      docker/rlm            (host launcher — see docker/README.md)
@@ -16,7 +17,7 @@
 FROM python:3.13-slim-bookworm
 
 # The major line pinned in the repo's .nvmrc (tests/test_node_line.py checks they agree).
-ARG NODE_MAJOR=24
+ARG NODE_MAJOR=26
 ARG DEBIAN_FRONTEND=noninteractive
 
 # ---------------------------------------------------------------------------
@@ -55,7 +56,7 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
-# Node.js LTS → Salesforce CLI (sf) + Claude Code, installed globally.
+# Node → Salesforce CLI (sf) + Claude Code, installed globally.
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -; \
@@ -71,11 +72,12 @@ RUN set -eux; \
 # so CCI can drive `robot`. PyYAML goes in the system interpreter for the build
 # harness (scripts/build_harness, which runs under the ambient `python3`).
 # robot/requirements.txt is copied first so this layer caches independently of
-# repo source churn.
+# repo source churn. pipx is pinned: an unpinned install pulled a newer pipx
+# that broke this build; raise the pin deliberately after a clean image build.
 # ---------------------------------------------------------------------------
 COPY robot/requirements.txt /tmp/robot-requirements.txt
 RUN set -eux; \
-    pip install pipx PyYAML; \
+    pip install pipx==1.19.2 PyYAML; \
     pipx install "cumulusci>=4.10.1"; \
     pipx inject cumulusci "setuptools>=75.4"; \
     pipx inject cumulusci --force -r /tmp/robot-requirements.txt; \

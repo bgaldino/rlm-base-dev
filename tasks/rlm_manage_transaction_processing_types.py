@@ -8,6 +8,10 @@ from typing import Dict, Any, List
 import json
 import os
 
+# Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
+# sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_flag, project_api_version, soql_quote
+
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
     from cumulusci.core.exceptions import TaskOptionsError
@@ -31,16 +35,17 @@ class ManageTransactionProcessingTypes(BaseSalesforceTask):
             "required": False,
         },
         "api_version": {
-            "description": "Salesforce API version override (default from org/project).",
+            "description": "Salesforce API version override (default: the project API version).",
             "required": False,
         },
         "dry_run": {
-            "description": "If true, only logs intended changes.",
+            "description": "If true, only logs intended changes. Blank is the default; a list or an unparseable value is refused.",
             "required": False,
         },
     }
 
     def _run_task(self):
+        option_flag(self.options.get("dry_run"), "dry_run", TaskOptionsError)  # refuse before any file or request
         operation = self.options.get("operation", "").lower().strip()
         if operation == "list":
             self._list_records()
@@ -54,9 +59,7 @@ class ManageTransactionProcessingTypes(BaseSalesforceTask):
             raise TaskOptionsError("No org_config available")
         access_token = self.org_config.access_token
         instance_url = self.org_config.instance_url
-        api_version = self.options.get("api_version") or getattr(
-            self.org_config, "api_version", None
-        ) or getattr(self.project_config, "project__package__api_version", "68.0")
+        api_version = project_api_version(self.project_config, TaskOptionsError, option=self.options.get("api_version"))
         return access_token, instance_url, api_version
 
     def _tooling_headers(self, access_token: str) -> Dict[str, str]:
@@ -115,7 +118,8 @@ class ManageTransactionProcessingTypes(BaseSalesforceTask):
             raise TaskOptionsError("input_file must contain a JSON array of records")
 
         key_field = self.options.get("key_field") or "DeveloperName"
-        dry_run = str(self.options.get("dry_run", "")).lower() in {"1", "true", "yes"}
+        # option_flag: blank is false, padded text is read, a list or "maybe" is refused by name.
+        dry_run = option_flag(self.options.get("dry_run"), "dry_run", TaskOptionsError)
 
         access_token, instance_url, api_version = self._get_api_context()
         describe = self._describe(access_token, instance_url, api_version)
@@ -137,7 +141,7 @@ class ManageTransactionProcessingTypes(BaseSalesforceTask):
                 access_token,
                 instance_url,
                 api_version,
-                f"SELECT Id FROM TransactionProcessingType WHERE {key_field} = '{key_value}'",
+                f"SELECT Id FROM TransactionProcessingType WHERE {key_field} = {soql_quote(key_value)}",
             )
             if existing:
                 record_id = existing[0]["Id"]

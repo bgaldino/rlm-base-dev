@@ -8,6 +8,10 @@ description: >-
   scenario reference) without forking or duplicating it. Documents the temporal
   split (PMOS = future state, Foundations = current state), the resolver, and
   when each side is canonical.
+metadata:
+  area: integrations
+  title: "PMOS Integration"
+  router: "Cross-repo skill manifest (PMOS ↔ Foundations)"
 ---
 
 # PMOS ↔ Foundations Integration
@@ -60,7 +64,13 @@ contributions. The [skill catalog](../README.md) provides standalone starting po
 `.claude/skill-manifest.yml` (repo-relative; resolve via `$FOUNDATIONS_REPO_ROOT` env var or the sibling-directory fallback documented in `scripts/ai/skill_manifest.py`).
 
 Declares:
-- Foundations skills available to PMOS consumers (id, path, brief)
+- Foundations skills available to PMOS consumers (id, path, brief). A skill PMOS
+  consumes (non-empty `consumed_by_pmos`) carries a generated `version`, copied
+  from its SKILL.md metadata; optional `visibility` (only `public` here),
+  `home` and `ssot_domain` are hand-kept. The manifest header defines them.
+- `foundations.condensations`: files that condense a canonical source (the
+  SFDMU v5 rules in `AGENTS.md` and two Cursor rules condense the
+  `sfdmu-data-plans` skill)
 - Foundations grounding artifacts (ERD, Help mirror, qb-scenario, API reference)
 - Local-path hints for the consumer (env vars + fallback paths)
 
@@ -119,6 +129,7 @@ Foundations' `qb-demo-script` skill (shipped in Release 262) auto-generates the 
 ### Shipped (Foundations side)
 - ✅ `.claude/skill-manifest.yml` — Foundations declarations
 - ✅ `scripts/ai/skill_manifest.py` — resolver
+- ✅ `scripts/ai/generate_skill_manifest.py` — writes each Foundations skill entry's id, path, version, sub_skills and related_skills from the skill tree
 - ✅ `qb-demo-script` skill — first proof-of-pattern consumer
 
 ### In progress

@@ -4,6 +4,10 @@ description: >-
   Harden Apex entry points with USER_MODE CRUD/FLS enforcement and self-sufficient
   permission sets. Use when reviewing SOQL or DML security, deriving least-privilege
   grants from code, or verifying deployed permission-set access.
+metadata:
+  area: builds
+  title: "Apex Security Hardening"
+  router: "Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency"
 ---
 
 # Apex Security Hardening — USER_MODE / CRUD-FLS + Permission-Set Self-Sufficiency
@@ -35,7 +39,8 @@ description: >-
 6. System-mode SOQL is not a shortcut — an auditor flags any system-mode query in a
    user-facing controller. Convert it, or document a concrete reason it must stay system-mode.
 7. Tests run as admin and do **not** exercise FLS — a green suite does not prove the
-   perm set is sufficient. Confirm with `System.runAs` or a non-admin persona walk.
+   perm set is sufficient. Confirm with `System.runAs` or a non-admin persona walk;
+   `scripts/run_as_probe.py` runs a one-off `runAs` check against the org (below).
 
 ## DO NOT
 
@@ -52,12 +57,72 @@ description: >-
   controlled by the master and the platform **silently drops** the child object perms on
   deploy (deploy "succeeds" but the perms never persist). Grant the master instead
   (e.g. `Quote R/E` covers `QuoteLineItem`/`QuoteLineGroup` create/edit/delete; `OrderItem`
-  follows `Order`).
+  follows `Order`, but on 264 a user also needs Read on `Product2` and `Pricebook2` before
+  `OrderItem` is readable; its fields still need their own field grants).
 - **DO NOT** trust `Schema.SObjectType.X.fields.getMap()` keys to preserve casing — they
   are **lowercase**. Compare with `apiName.toLowerCase()`.
 - **DO NOT** leave a perm-set object/field grant that no user-mode code path needs — an
   audit's least-privilege lens flags over-grants too. (A field touched only in a
   *system-mode* query does not need FLS.)
+
+## `without sharing` at API 68 needs an explicit system-mode read
+
+At API 68 a plain query in a `without sharing` class returned none of a record that sharing hides from
+the running user; the same query at API 66, or `WITH SYSTEM_MODE` (or `AccessLevel.SYSTEM_MODE` on
+`Database.query`/`countQuery`) at API 68, returned it [Measured: 2026-11-24, 264, scratch org; BillingAccount,
+default sharing Private]. So the class keyword alone no longer states the intent.
+
+- Any `without sharing` class that exists to see records the user cannot must name the access level on every
+  query: `WITH SYSTEM_MODE` on static SOQL, `AccessLevel.SYSTEM_MODE` on dynamic SOQL. Keep `USER_MODE` where the
+  query is meant to enforce the caller (rule 1); do not convert those.
+- Return only what the caller needs (a boolean, a count, ids for a delete), as the billing modal's existence check does.
+- Repo state: the non-test `without sharing` classes (two test classes, `RLM_AccountUtilitiesTest` and
+  `RLM_AccountUtilitiesCommitmentTest`, also declare it) are `RLM_DFOTenantProvisioningCallout` and
+  `RLM_BillingScheduleGroupService.HiddenBillingAccounts` (already explicit), `RLM_ARC_AssetValidator`
+  (five validation reads `WITH SYSTEM_MODE`; the one display query is `WITH USER_MODE`, and blockers the user
+  cannot see are returned only as `hiddenBlockedAssetCount`; the id lists still carry hidden ids, names and dates do not; a user without Asset read gets every blocker counted hidden) and `RLM_AccountUtilities` (every query explicit;
+  the two `UserPermissionAccess` reads stay plain because they describe the running user) [Repo: force-app/main/default/classes/RLM_DFOTenantProvisioningCallout.cls, unpackaged/post_billing_ui/classes/RLM_BillingScheduleGroupService.cls, unpackaged/post_utils/classes]. Sweep with `rg -n "without sharing" force-app unpackaged`; it also matches comments, five flow descriptions and one README row, which are not declarations.
+- Test seam: a `runAs` test can only reproduce this on an object whose org-wide default is Private, which is
+  an org setting a test cannot set, so the repo's unit tests do not pin it. Reproduced in a throwaway test:
+  a Standard User holding the billing permission set license and permission set, one BillingAccount owned by
+  another user. In a `without sharing` class at API 68 the plain count was 0, `WITH SYSTEM_MODE` was 1,
+  `Database.countQuery(..., AccessLevel.SYSTEM_MODE)` was 1, and a `with sharing` plain count was 0
+  [Measured: 2026-11-28, 264, scratch org]. The user needs the billing permission set license, or the query
+  fails with "Access to entity denied" before sharing is reached.
+
+## Admin and back-office raw diagnostics (owner decision, 2026-11-25)
+
+Raw text is kept where the audience is admin or back-office: ExpressionSetManager errors (its banner shows
+every failure's text) and `RLM_DFOTenantProvisioningCallout` failures (the DRO step's error: exception text, record
+ids, and up to 255 characters of the tenant response body). This is acceptable **only while the permission set or
+step stays admin or back-office** (never assigned to sales reps). Widen the audience and the raw text must become
+a fixed sentence plus `System.debug` of the detail. UsageUploader is different: sales reps hold it, and a row
+error is a fixed sentence except a validation rule's or `addError` text, which is passed through on purpose
+because the org's own admins or developers wrote it for the person saving the record. `RLM_RebuildSearchIndex` already returns a fixed
+sentence with the response body in the debug log (tested).
+
+## User-facing error text: what may be echoed (owner decisions, 2026-11-25)
+
+- **Echoing the user's own input is fine.** Sentences about, or repeating, what the user typed or chose
+  ("Quote Id is required.", "Invalid quote Id: <the id they gave>") leak nothing; keep them.
+- **Echoing admin-authored configuration is fine.** `RLM_UsageDataController` repeats App Builder config text
+  (property values an admin typed); keep it.
+- **Never echo** platform exception text, record data, or another user's data to a user who is not an admin.
+  `RLM_AI_UpdateRecordFieldsService` shows the pattern for an invocable: its own sentences about the input are set
+  on the output or thrown in a private `UserFacingException` and shown as written, any other exception becomes a
+  fixed sentence, and a save error is shown only when its status is `FIELD_CUSTOM_VALIDATION_EXCEPTION`, with the
+  detail in the debug log.
+- **Add-line refusals stay a fixed sentence** (`RLM_AI_AddProductToQuoteService.refusalMessage`). The managed
+  add-line action's `errorMessage` carries validation-rule text and platform text in one field with no marker to tell
+  them apart, so a rule's wording cannot be passed through as provably user-authored.
+- **Platform text from argument conversion** of an `Id`-typed (or other non-String) invocable input (a malformed id)
+  is accepted: it is raised before the method body runs, so the method cannot catch or replace it. A `String` input
+  parsed in the body is not covered; catch it there (the add-line service's `quoteId` and `productId` are Strings
+  handled in the body).
+- **No `outcomeUnknown` output** on the add-line action: the planner is told an add may not have happened through
+  the Quoting Assistant's topic instructions (`RLM_Quoting_Assistant.agent`, Add_Product_To_Quote guidance) and
+  `ADD_UNCERTAIN_MESSAGE`. Revisit only if live tests show the planner mishandling an
+  uncertain add.
 
 ## Entry Conditions
 
@@ -120,9 +185,47 @@ sf data query --target-org $ORG -q "SELECT Field, PermissionsRead, PermissionsEd
 
 **7. Persona/runAs verification (the real proof).** Tests run as admin and bypass FLS.
 Assign *only* the perm set (+ a minimal profile that carries the feature's Permission
-Set License) to a user and walk the flows, or write a `System.runAs` test. Note: the
+Set License) to a user and walk the flows, or write a `System.runAs` test (for a one-off
+check against org data, use the run-as probe below). Note: the
 PSL/feature-license dimension is orthogonal to the perm set — a Minimum-Access user may
 lack the license entirely, producing false negatives.
+
+## Run-as probe: what one user can see or write (`scripts/run_as_probe.py`)
+
+Anonymous Apex rejects `System.runAs`, so checking another user's access (sharing,
+Restriction Rules, CRUD, FLS) against real org data needs a test class. The script
+creates a throwaway `@isTest(SeeAllData=true)` class named `TmpRunAsProbe_<UTC timestamp>`
+through the Tooling API, runs it with `sf apex run test --synchronous`, prints the result
+as JSON and deletes the class (`--keep-class` leaves it).
+
+```bash
+python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+    --query "SELECT Id FROM Contract"                       # rows visible to the user
+python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+    --query "SELECT Id FROM Contract WHERE Status = 'Draft'" --dml update   # or --dml delete
+python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
+    --insert Contract --set AccountId=<id> --set Status=Draft --set StartDate=2026-12-01
+```
+
+- Output: `userModeRows` (the query through `Database.query(..., AccessLevel.USER_MODE)`
+  inside `runAs`), `systemModeRows` (the same query in system mode, for comparison),
+  `crud` (the object describe as the user), and `dml` / `insert` results with the first
+  errors. A query the user cannot run is reported as `queryError`.
+- **Test DML always rolls back** when the test ends: `--dml` and `--insert` change nothing
+  in the org [Measured: 2026-11-30, 264 scratch org; a delete of two contracts succeeded
+  in the probe and both were still there afterwards].
+- The test ends on a deliberate failed assertion that carries the JSON, so the org's test
+  history shows it as failed; that is expected. A probe that fails before reporting
+  (unknown or inactive username, bad SOQL) prints its own error and exits 1.
+- `--target-org` is an `sf` alias or username (never a CCI alias); no token is read or
+  printed. Needs an org that accepts Apex classes through the Tooling API (scratch,
+  sandbox, developer edition), not production.
+- Measured on a fresh 264 scratch build with an active Contract Restriction Rule matching
+  the test user's department: the test user saw 1 of 2 contracts it owned (`userModeRows`
+  1, `systemModeRows` 2) and a System Administrator saw 2; before the rule existed the
+  test user saw 2 [Measured: 2026-11-30, 264 scratch org]. Rule detail:
+  `salesforce-contracts/sharing-and-access.md`.
+- Offline test: `python tests/test_run_as_probe.py` (generated Apex and the `sf` commands).
 
 ## The gotchas table (hard-won)
 
@@ -130,6 +233,7 @@ lack the license entirely, producing false negatives.
 |---|---|---|
 | `Invalid field permission field name … Account.ShippingCountry` | Standard compound-address component; not perm-set-FLS-settable | Drop the FLS row; object read covers it |
 | Deploy "succeeds" but object perm not in org read-back | Master-detail child (CRUD parent-controlled) | Grant the master object; omit the child |
+| An audit finds no grant for `OrderAction`, `OrderItem`, `OrderAction.Type` or `ProductSellingModel.SellingModelType` and predicts a user-mode failure | `OrderAction` and `OrderItem` have no object permissions of their own (no permission set in the org, admin included, has a row for either); access follows `Order`. `OrderAction.Type`, `OrderAction.OrderId` and `SellingModelType` are not permissionable | Grant `Order`, Read on `ProductSellingModel`, `Product2` and `Pricebook2` (the last two are needed before `OrderItem` is readable; see **DO NOT** above), and FLS on the permissionable `OrderItem` fields the queries read (for this class `ServiceDate`, `EndDate` and `ProductSellingModelId`); no `OrderAction` or `OrderItem` object row. As a partner community user with no `OrderAction` grant, `RLM_OrderItemContractingUtility` returned what the sales rep got: one Add action, one subscription line, a 12-month term, no error (todo 424) [Measured: 2026-11-30, 264, TSO scratch build with the PRM bundle] |
 | `Permission Read X depends on permission(s): Read Y` | Object-perm dependency chain | Add the dependency (read/edit) |
 | `Delete X depends on Edit X` | Delete requires Edit | Set `allowEdit=true` on X |
 | Field-presence check always false for mixed-case API name | `getMap()` keys are lowercase | Compare `apiName.toLowerCase()` |
@@ -152,4 +256,4 @@ lack the license entirely, producing false negatives.
 - `sf project deploy start` the perm set → clean (dependencies resolved).
 - Read-back query → org object/field perms == the perm-set file (no silent drops).
 - `sf apex run test` → green (necessary, not sufficient — admin context).
-- Persona walk or `System.runAs` → the perm set is actually sufficient at runtime.
+- Persona walk, `System.runAs` or `scripts/run_as_probe.py` → the perm set is actually sufficient at runtime.

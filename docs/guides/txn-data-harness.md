@@ -1,8 +1,9 @@
 # Guide: Transaction Data Harness
 
 How to populate a Revenue Cloud org with realistic, high-volume demo data —
-Opportunities, Quotes, Orders, activated Assets, Billing Schedules, and **Posted
-Invoices** — by driving the real transaction lifecycle.
+Opportunities, Quotes, Orders, activated Assets, Billing Schedules, **Posted
+Invoices**, and optionally credits and payments applied to them — by driving the
+real transaction lifecycle.
 
 The tool lives at [`scripts/txn_data_harness/`](../../scripts/txn_data_harness/); its
 [`README.md`](../../scripts/txn_data_harness/README.md) is the CLI/flag/config reference.
@@ -19,6 +20,7 @@ demo invoices is to run the actual chain:
 (Opportunity) → Quote (Place Sales Transaction) → Order (createOrderFromQuote)
    → Activate Order → [BillingSchedule + Asset auto-generated]
    → Generate Invoice (Draft) → Post Invoice
+   → (Credit memo applied) → (Payment created and applied)
 ```
 
 Every endpoint, body, response shape, and async-polling rule the tool relies on is
@@ -84,6 +86,24 @@ python -m scripts.txn_data_harness.generate --org <sf-alias> --target-stage orde
 python -m scripts.txn_data_harness.generate --org <sf-alias> --target-stage invoice_draft     # leaves a Draft invoice
 ```
 
+Settlement past the Posted invoice needs a `settlement:` block, so it runs from
+a config (all three kinds):
+
+```bash
+python -m scripts.txn_data_harness.cli plan --org <sf-alias> \
+  --config scripts/txn_data_harness/scenarios/sales_txn_quote/17-settlement.yaml
+python -m scripts.txn_data_harness.cli run --org <sf-alias> \
+  --config scripts/txn_data_harness/scenarios/sales_txn_quote/17-settlement.yaml --concurrency 1
+```
+
+`--concurrency 1` is required when a settlement target shares its account with
+another transaction in the batch: posting an invoice applies the account's open
+payment balance to it. The manifest's `settlement` block (via `cli inspect`) gives the application
+level read from the org, the credit memo and payment ids, the application
+records, the amounts applied, and anything the platform applied at post.
+Contract: `scripts/txn_data_harness/docs/contracts-billing-settlement.md`
+(Line Level and Header Level live-verified on 264).
+
 ### 4. Volume + concurrency
 
 ```bash
@@ -91,7 +111,7 @@ python -m scripts.txn_data_harness.generate --org <sf-alias> --count 25 --concur
 ```
 
 Re-run to confirm batches **accumulate** — each run gets a distinct
-`DEMO-<UTC>` base id. Start concurrency low (verified at 3) and raise gradually;
+`DEMO-<UTC>` base id. The default is 4 but only 3 has been verified, so start low and raise gradually;
 high values are untested against API limits and billing-engine async contention.
 
 ### 5. Mixed config run
@@ -223,6 +243,38 @@ python -m scripts.txn_data_harness.cli prune --older-than 7d --yes     # delete
 
 `prune` only ever touches the harness's own `out/` directory.
 
+### Verifying billing balances
+
+`verify` is read-only. It checks, by id, that each invoice, invoice line,
+payment and credit memo balance agrees with its payment and credit applications, that the
+applications are all at one level (line or header), that a written-off
+invoice matches its write-off memo
+([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)), and that
+refunds agree with the payments and memos they were applied to
+([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)).
+With `--payment-schedule-ids` it also checks those payment schedules' totals
+against their items
+([Payment schedule for an invoice](quote-to-cash-runbook.md#payment-schedule-for-an-invoice)). Ids may be 15 or 18
+characters. It exits 1 if any check fails, and 2 if the input or a
+Salesforce request is bad. Balance checks run only on what was measured (a
+Line Level and Header Level allow-list); anything outside it is skipped with a reason, and a
+run where every balance check skipped still exits 0, so read the counts on the
+last line (`RESULT: pass (N checked, M skipped)`) or `checked` and `skipped`
+under `--json`. `--latest` reads only the newest manifest; after a
+batch of several scenarios, repeat `--manifest` or pass the ids:
+
+```bash
+python -m scripts.txn_data_harness.cli verify --org <sf-alias> --latest --json
+python -m scripts.txn_data_harness.cli verify --org <sf-alias> \
+  --invoice-ids <invoiceId>,<invoiceId> --payment-ids <paymentId>
+```
+
+Checks and formulas: `.cursor/skills/billing-operations/verification.md`.
+
+To carry one quote to an applied payment and verify it in one command
+(`cli quote-to-cash`, or the `verify_quote_to_cash` CCI task), or to walk it
+through stage by stage, see the [Quote-to-Cash Runbook](quote-to-cash-runbook.md).
+
 ### Transient-failure retries
 
 Both `generate`/`cli run` retry **transient** scenario failures (network timeouts,
@@ -235,7 +287,9 @@ Checkpointing uses completed stage barriers. For example, `activate` is not
 recorded as reached until BillingSchedule polling and asset polling finish. Draft
 invoice ingestion retries only if a transient failure happens before any invoice
 id is observed; once the org returns an invoice id, the manifest keeps that id and
-the run stops rather than replaying the ingest graph.
+the run stops rather than replaying the ingest graph, unless the invoice is
+already Posted: the settlement stages after it are retried, since they find
+their own payment and credit memo again and apply only what is still missing.
 
 ## Verifying in the org
 
@@ -304,6 +358,21 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
   Canceled," and `Invoice.Status` is not directly writable to `Canceled`. A *Draft*
   invoice (a `--target-stage invoice_draft` run) **is** deletable.
 - **BillingSchedules** — "insufficient access rights on object id"; system-managed.
+- **Settlement records** — payments, credit memos and their application records
+  from `credit_applied` / `payment_applied`. `cli unapply` reverses a run's
+  applications (see the
+  [Quote-to-Cash Runbook](quote-to-cash-runbook.md#undo-the-settlement)); no
+  delete, void or cancel path was probed. An unapplied or over-paid amount stays
+  on the payment or memo and may be applied to the account's next posted invoice,
+  or by `cli apply-rules` ([Apply by the rules](quote-to-cash-runbook.md#apply-by-the-rules)).
+  The same holds for memos from `cli credit-memo` and from negative-line
+  conversion ([Credit with a standalone credit memo](quote-to-cash-runbook.md#credit-with-a-standalone-credit-memo)).
+  A write-off from `cli write-off` is final for its credit: its rows cannot be
+  unapplied ([Write off an invoice](quote-to-cash-runbook.md#write-off-an-invoice)).
+  A refund from `cli refund` stays once applied; the harness does not unapply it
+  ([Refund without a payment gateway](quote-to-cash-runbook.md#refund-without-a-payment-gateway)).
+  Each `cli invoice-run` leaves an invoice scheduler, which cannot be deleted
+  ([Run an invoice scheduler for one account](quote-to-cash-runbook.md#run-an-invoice-scheduler-for-one-account)).
 
 ## Troubleshooting
 
@@ -312,7 +381,7 @@ disposable scratch/sandbox, not something you scrub clean repeatedly):
 | `ERROR: could not authenticate` (exit 2) | `sf` can't resolve `--org`. Confirm the **sf** alias (not CCI) with `sf org display --target-org <alias>`. |
 | `discovery failed` / `could not resolve … account/product` (exit 3) | No billing-ready account, or the pinned `--account`/`--product` name/SKU doesn't exist. Run `--dry-run` to see what discovery found. |
 | `bad config` (exit 4) | Malformed YAML or an invalid `target_stage`/`count`. The message names the offending scenario index. |
-| Scenario capped to `order` unexpectedly | The account has no `BillingAccount` — it can't be activated/invoiced. Pin a billing-ready account or accept the cap (quotes + orders still land). |
+| Scenario capped to `order_draft` unexpectedly | The account has no `BillingAccount` — it can't be activated/invoiced. Pin a billing-ready account or accept the cap (quotes + orders still land). |
 | Product won't place (PST fails) | A clean `PricebookEntry` isn't sufficient for every product. Default-configured bundles can place because PST expands the component graph server-side. Bundles whose mandatory slots need user choice will fail; pin a known-good simple SKU for your dataset. |
 | Invoice step times out | Billing async lag exceeded `--poll-timeout`. Raise it (default 180s) or check `RevenueTransactionErrorLog` in the org. |
 | `INVALID_AUTH_HEADER` from CCI (not this tool) | Unrelated CLI token-redaction bug — see [cci-sf-cli-token-workaround.md](cci-sf-cli-token-workaround.md). This tool uses `sf` directly and is unaffected. |

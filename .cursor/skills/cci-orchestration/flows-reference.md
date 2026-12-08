@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**47 flows** across **5 groups**.
+**48 flows** across **5 groups**.
 
 ---
 
@@ -59,18 +59,19 @@ Run all QB data idempotency tests (load twice, assert no new records). Use --org
 
 1. **task** `test_qb_pcm_idempotency`
 2. **task** `test_qb_pricing_idempotency`
-3. **task** `test_qb_dro_idempotency`
-4. **task** `test_qb_clm_idempotency`
-5. **task** `test_qb_rating_idempotency`
-6. **task** `test_qb_rating_entitlements_idempotency`
-7. **task** `test_qb_rates_idempotency`
-8. **task** `test_qb_transactionprocessingtypes_idempotency`
-9. **task** `test_qb_guidedselling_products_idempotency`
-10. **task** `test_qb_tax_idempotency`  `when: project_config.project__custom__tax and project_config.project__custom__qb`
-11. **task** `test_qb_billing_idempotency`  `when: project_config.project__custom__billing and project_config.project__custom__qb`
-12. **task** `test_qb_prm_idempotency`  `when: project_config.project__custom__prm and project_config.project__custom__qb`
-13. **task** `test_qb_approvals_idempotency`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
-14. **task** `test_qb_prm_pricing_idempotency`  `when: project_config.project__custom__prm and project_config.project__custom__prm_pricing and project_config.project__custom__qb`
+3. **task** `test_qb_price_revision_idempotency`
+4. **task** `test_qb_dro_idempotency`
+5. **task** `test_qb_clm_idempotency`
+6. **task** `test_qb_rating_idempotency`
+7. **task** `test_qb_rating_entitlements_idempotency`
+8. **task** `test_qb_rates_idempotency`
+9. **task** `test_qb_transactionprocessingtypes_idempotency`
+10. **task** `test_qb_guidedselling_products_idempotency`
+11. **task** `test_qb_tax_idempotency`  `when: project_config.project__custom__tax and project_config.project__custom__qb`
+12. **task** `test_qb_billing_idempotency`  `when: project_config.project__custom__billing and project_config.project__custom__qb`
+13. **task** `test_qb_prm_idempotency`  `when: project_config.project__custom__prm and project_config.project__custom__qb`
+14. **task** `test_qb_approvals_idempotency`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
+15. **task** `test_qb_prm_pricing_idempotency`  `when: project_config.project__custom__prm and project_config.project__custom__prm_pricing and project_config.project__custom__qb`
 
 ---
 
@@ -121,7 +122,7 @@ Assign feature-gated permission set licenses after pre-deploy metadata is in pla
 
 ### `check_org_readiness`
 
-Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here) and whether the search index was built in this org. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here) until a full one runs. Both steps report; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true.
+Post-spin readiness, read-only: every decision table's freshness verdict (a table whose last full sync predates the org reads Stale: never built here) and whether the search index was built in this org. Run it on a Trialforce-spun org after refresh_all_decision_tables and rebuild_search_index, allowing a few minutes for the index build. In Release 264 a refresh within a day of the template's full sync can run incremental and leave a table Stale (never built here); the refresh tasks send a non-incremental request and cannot force a full one; the platform chooses the type unless an admin turns on Auto Select Refresh for Decision Tables (Setup, Decision Tables, Settings), which hands the choice back to the request (not measured on a spun org). Rerun more than a day after the template's last full sync. Both steps report; to fail on a not-ready result pass each step's strict option, e.g. -o check_decision_table_freshness__param1 strict -o check_search_index_readiness__strict true.
 
 **Steps:**
 
@@ -151,18 +152,9 @@ Deploy and configure the PRM pricing bundle in dependency order so context resou
 
 **Steps:**
 
-1. **task** `extend_context_sales_transaction`
-2. **task** `extend_context_product_discovery`
-3. **task** `extend_context_cart`  `when: project_config.project__custom__commerce`
-4. **task** `extend_context_billing`  `when: project_config.project__custom__billing`
-5. **task** `extend_context_collection_plan_segment`  `when: project_config.project__custom__billing`
-6. **task** `extend_context_fulfillment_asset`  `when: project_config.project__custom__dro`
-7. **task** `extend_context_contracts`  `when: project_config.project__custom__clm`
-8. **task** `extend_context_contracts_extraction`  `when: project_config.project__custom__clm`
-9. **task** `extend_context_rate_management`  `when: project_config.project__custom__rating`
-10. **task** `extend_context_rating_discovery`  `when: project_config.project__custom__rating`
-11. **task** `extend_context_asset`
-12. **task** `apply_context_contract_pricing`
+1. **task** `enable_clm_context_service`  `when: project_config.project__custom__clm`
+2. **task** `extend_context_definitions_concurrent`
+3. **task** `apply_context_contract_pricing`
 
 ---
 
@@ -175,6 +167,17 @@ Extract rating and rates data from an org into CSV files
 1. **task** `extract_qb_rating_data`
 2. **task** `extract_qb_rating_entitlements_data`
 3. **task** `extract_qb_rates_data`
+
+---
+
+### `load_clm_data_prod`
+
+Complete CLM data load for a non-scratch (production-style) org: the qb-clm plan, then the DocumentClauseSet rows. Not part of any build flow, and unlike prepare_clm it ignores the clm and clm_data flags. insert_clm_clause_sets uses the REST API and resolves categories per org, so it needs no prod variant.
+
+**Steps:**
+
+1. **task** `insert_clm_data_prod`
+2. **task** `insert_clm_clause_sets`
 
 ---
 
@@ -245,16 +248,18 @@ Extract rating and rates data from an org into CSV files
 12. **task** `deploy_billing_email_template_settings`  `when: project_config.project__custom__billing`
 13. **task** `deploy_post_billing_ui`  `when: project_config.project__custom__billing_ui`
 14. **task** `assign_permission_sets`  `when: project_config.project__custom__billing_ui`
-   - `api_names`: `['RLM_BillingUI']`
+   - `api_names`: `['RLM_BillingUI', 'RLM_BillingUIAssetAttributes', 'RLM_CollectionsDashboard']`
 15. **task** `apply_context_billing_order`  `when: project_config.project__custom__billing and project_config.project__custom__billing_ui`
-16. **flow** `prepare_billing_portal`
 17. **task** `recalculate_billing_psg_after_settings`  `when: project_config.project__custom__billing`
+18. **task** `create_invoice_schedulers`  `when: project_config.project__custom__billing and not project_config.project__custom__refresh`
+19. **task** `seed_billing_arrangement_sample`  `when: project_config.project__custom__billing and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+20. **flow** `prepare_billing_portal`
 
 ---
 
 ### `prepare_billing_portal`
 
-Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, patches the network email placeholder, deploys unpackaged/post_billing_portal, and reverts the placeholder before publishing.
+Create Self-Service Billing Portal community and optionally deploy site content. Every step is gated on both billing and billing_portal, so with billing false this flow is a no-op. When billing and billing_portal are both true, creates the community; when billing_portal_deploy is also true, patches the network email placeholder, deploys unpackaged/post_billing_portal, and reverts the placeholder before publishing. When billing_portal_deploy is true and the sample data its account needs is loaded (qb, tax, sample_data, not refresh), it then creates a sample portal user and assigns it the Billing Experience Cloud User license and permission set.
 
 **Steps:**
 
@@ -269,6 +274,13 @@ Create Self-Service Billing Portal community and optionally deploy site content.
    - `placeholder_email`: `billing-portal-sender@example.com`
 5. **task** `publish_community`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal`
    - `name`: `Billing Portal`
+6. **task** `create_billing_portal_sample_user`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+7. **task** `assign_permission_set_licenses`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+   - `api_names`: `['BillingAdvancedExpCloudUserPsl']`
+   - `user_alias`: `billport`
+8. **task** `assign_permission_sets`  `when: project_config.project__custom__billing and project_config.project__custom__billing_portal and project_config.project__custom__billing_portal_deploy and project_config.project__custom__qb and project_config.project__custom__tax and project_config.project__custom__sample_data and not project_config.project__custom__refresh`
+   - `api_names`: `['BillingExperienceCloudUser']`
+   - `user_alias`: `billport`
 
 ---
 
@@ -277,6 +289,7 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 **Steps:**
 
 1. **task** `insert_clm_data`  `when: project_config.project__custom__clm and project_config.project__custom__clm_data`
+2. **task** `insert_clm_clause_sets`  `when: project_config.project__custom__clm and project_config.project__custom__clm_data`
 
 ---
 
@@ -288,6 +301,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 2. **task** `deploy_post_collections`  `when: project_config.project__custom__collections`
 3. **task** `seed_collections_case_matrix`  `when: project_config.project__custom__collections`
 4. **task** `deploy_collections_case_flow`  `when: project_config.project__custom__collections`
+5. **task** `assign_permission_sets`  `when: project_config.project__custom__collections`
+   - `api_names`: `['RLM_CollectionsUI']`
 
 ---
 
@@ -387,6 +402,8 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 3. **task** `insert_q3_dro_data_scratch`  `when: org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb`
 4. **task** `insert_q3_dro_data_prod`  `when: not org_config.scratch and project_config.project__custom__dro and project_config.project__custom__q3 and not project_config.project__custom__qb`
 5. **task** `update_product_fulfillment_decomp_rules`  `when: project_config.project__custom__dro`
+6. **task** `enable_dro_fallout_jeopardy`  `when: project_config.project__custom__dro`
+7. **task** `refresh_dt_dro`  `when: project_config.project__custom__dro`
 
 ---
 
@@ -413,19 +430,6 @@ Create Self-Service Billing Portal community and optionally deploy site content.
 4. **task** `insert_qb_guidedselling_products_data`  `when: project_config.project__custom__guidedselling and project_config.project__custom__qb`
 5. **task** `configure_search_index`  `when: project_config.project__custom__guidedselling`
    - `path`: `datasets/search_index/guidedselling.json`
-
----
-
-### `prepare_inapp`
-
-Deploy the In-App Learning framework, assign its permission set, and load the navigation content
-
-**Steps:**
-
-1. **task** `deploy_post_inapp`  `when: project_config.project__custom__inapp`
-2. **task** `assign_permission_sets`  `when: project_config.project__custom__inapp`
-   - `api_names`: `['RLM_Learning']`
-3. **task** `load_inapp_dataset`  `when: project_config.project__custom__inapp`
 
 ---
 
@@ -478,7 +482,7 @@ Stand up the org-side MCP surface: deploy the ECA, then (with the mcp_custom_ser
 
 ### `prepare_personas`
 
-Deploy persona metadata (profiles, permission set groups, permission sets) from unpackaged/post_personas and create the Sales Rep persona user (scratch and non-scratch orgs). Gated by the personas feature flag. Runs as step 29 of prepare_rlm_org, before prepare_ux (step 30), so that persona profile templates are assembled and deployed by the UX assembler in the same pass.
+Deploy persona metadata (profiles, permission set groups, permission sets) and an Apex test class (RLM_BillingInvoiceDocumentsAccessTest; a deploy that runs local tests runs every local test in the org, this class included) from unpackaged/post_personas and create the Sales Rep persona user (scratch and non-scratch orgs). Gated by the personas feature flag. Runs as step 29 of prepare_rlm_org, before prepare_ux (step 30), so that persona profile templates are assembled and deployed by the UX assembler in the same pass.
 
 **Steps:**
 
@@ -492,9 +496,6 @@ Deploy persona metadata (profiles, permission set groups, permission sets) from 
    - `user_alias`: `salesrep`
 7. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and project_config.project__custom__large_stx`
    - `api_names`: `['RLM_LargeSalesTransaction']`
-   - `user_alias`: `salesrep`
-8. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)`
-   - `api_names`: `['RLM_UtilitiesPermset']`
    - `user_alias`: `salesrep`
 9. **task** `assign_permission_sets`  `when: project_config.project__custom__personas and (project_config.project__custom__quantumbit or project_config.project__custom__tso)`
    - `api_names`: `['RLM_DecisionTableManager']`
@@ -542,6 +543,9 @@ Deploy persona metadata (profiles, permission set groups, permission sets) from 
 
 1. **task** `reconfigure_pricing_discovery`
 2. **task** `configure_product_discovery_settings`  `when: project_config.project__custom__qb`
+   - `index_and_search`: `$project_config.project__custom__index_and_search`
+3. **task** `configure_search_index`  `when: project_config.project__custom__qb and project_config.project__custom__index_and_search`
+   - `path`: `datasets/search_index/productsearch.json`
 
 ---
 
@@ -605,6 +609,20 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 
 ---
 
+### `prepare_promotions`
+
+ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated by no default-on flag, so a default build never sets up a promotion. Turns on the Unified Promotions settings, extends the promotions context definition, adds its selling model tag, creates the promotions rule library when the org has no complete one, then runs manage_promotions (create, activate, and with a quote refresh and verify). Pass the promotion file and any options by task name: cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file> [-o manage_promotions__quote_id <QuoteId>] [-o manage_promotions__operation revert]. A revert leaves the rule library in place. Needs a promotion-capable product and selling model on the org.
+
+**Steps:**
+
+1. **task** `deploy_promotions_settings`
+2. **task** `extend_context_promotions`
+3. **task** `apply_context_promotions`
+4. **task** `create_promotions_rule_library`
+5. **task** `manage_promotions`
+
+---
+
 ### `prepare_quantumbit`
 
 **Steps:**
@@ -633,6 +651,11 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 13. **task** `deploy_post_setup_guide`  `when: project_config.project__custom__quantumbit`
 14. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit`
    - `api_names`: `['RLM_RenewalQuotes']`
+15. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__dro`
+   - `api_names`: `['DRO_Integrations']`
+16. **task** `deploy_post_asset_lifecycle_actions`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
+17. **task** `assign_permission_sets`  `when: project_config.project__custom__quantumbit and project_config.project__custom__asset_lifecycle_actions`
+   - `api_names`: `['RLM_AssetLifecycleActions']`
 
 ---
 
@@ -648,6 +671,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 6. **task** `insert_q3_rates_data`  `when: project_config.project__custom__rating and project_config.project__custom__rates and not project_config.project__custom__refresh and project_config.project__custom__q3 and not project_config.project__custom__qb`
 7. **task** `activate_rating_records`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
 8. **task** `activate_rates`  `when: project_config.project__custom__rating and project_config.project__custom__rates`
+9. **task** `patch_liable_summary_dpe`  `when: project_config.project__custom__rating`
 
 ---
 
@@ -697,13 +721,13 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 28. **flow** `prepare_large_stx`
 29. **flow** `prepare_personas`
 30. **flow** `prepare_ux`
-31. **flow** `prepare_inapp`
 32. **flow** `prepare_scratch`
 33. **flow** `refresh_all_decision_tables`
 34. **task** `rebuild_search_index`
 35. **task** `empty_recycle_bin`  `when: org_config.scratch`
 36. **flow** `prepare_mcp`
 37. **flow** `stamp_git_commit`
+38. **task** `wait_for_org_readiness`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
 
 ---
 
@@ -753,6 +777,7 @@ Deploy PRM pricing metadata and data (prm_pricing flag). Deactivates PRM express
 6. **task** `refresh_dt_default_pricing`
 7. **task** `refresh_dt_commerce`  `when: project_config.project__custom__commerce or project_config.project__custom__tso`
 8. **task** `refresh_dt_prm_pricing`  `when: project_config.project__custom__prm and project_config.project__custom__prm_pricing`
+9. **task** `refresh_dt_dro`  `when: project_config.project__custom__dro`
 
 ---
 

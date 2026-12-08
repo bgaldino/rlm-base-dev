@@ -8,38 +8,69 @@
  * RLM_Account_Utilities screen flow (quick action Account.RLM_Reset_Account),
  * which shows the Result returned here.
  *
+ * Two scopes (todo 048). `full`, the default: everything above. `transactional`: the
+ * same, but it keeps the account's opportunities and quotes, except quotes built on its
+ * assets (renewals and amendments), renewal opportunities, and an opportunity whose quotes
+ * are all deleted, so a kept quote can be ordered again without rebuilding the sales
+ * cycle. Neither scope keeps an asset, and there is no usage-only or rating-only scope
+ * (measured live 264): deleting an asset's entitlement entries leaves its buckets'
+ * consumed balance as it was, so clearing usage would not give a kept asset its allowance
+ * back, and a rated or liable summary cannot be deleted while its usage summary exists.
+ *
+ * Admins only (owner decision, todo 397, 2026-11-26: "only let admins do account
+ * resets. It's just for demos, POCs and testing"). A user without BOTH Modify All Data
+ * and View All Data is refused (ADMIN_ONLY) before anything else is read or changed;
+ * nothing about the account is read for them. An admin sees and can delete every
+ * record, and the reset converges on an account with heavy usage over several runs.
+ *
  * The reset runs in two phases:
- *  1. The usage graph: binding policies, usage summaries, entitlements and their
- *     buckets, rated journals and asset rate card entries. Runs BEFORE the
- *     savepoint, so its progress survives a later failure.
+ *  1. The usage graph: the account's own binding policies and rate card entries,
+ *     usage summaries, entitlements and their buckets, and rated journals. Runs
+ *     BEFORE the savepoint, so its progress survives a later failure.
  *  2. Everything else, inside a savepoint: collections, billing, fulfillment,
- *     contracts, orders, assets, quotes and opportunities. If any of it fails,
- *     all of it rolls back and the Result says why.
+ *     contracts (with their binding policies, commitment links and rate card entries),
+ *     orders, assets (with theirs), quotes and opportunities (in the transactional
+ *     scope, only those built on the assets). If any of it fails, all of
+ *     it rolls back, so a contract or asset that stays keeps its binding policies,
+ *     commitment links and rate card entries, and the Result says why.
  *
  * Neither phase may exceed a governor limit: that throws a LimitException, which
  * cannot be caught and rolls back BOTH phases. So every delete is clamped to the
  * DML budget left (deleteRows), and the usage loop starts a round only while the
- * queries phase 2 needs are still available (QUERY_RESERVE). Running short ends
- * the run with a Result that asks for another run, which continues from there.
+ * queries phase 2 needs are still available (QUERY_RESERVE). Running short in
+ * phase 1 ends the run with a Result that asks for another run, which continues from
+ * there. Running short in phase 2 rolls phase 2 back, so the next run gets further
+ * only when phase 1 deleted something; the Result says which (PHASE_TWO_STOPPED_*).
  *
  * ⚠ Sharing: `without sharing`, declared deliberately rather than left implicit.
+ * At API 68 `without sharing` alone no longer lets a plain query see records that sharing hides
+ * from the running user, so every query in this class names WITH SYSTEM_MODE (static SOQL) or
+ * AccessLevel.SYSTEM_MODE (Database.query). The two UserPermissionAccess reads stay as they
+ * are: they describe the running user on purpose. The explicit mode is behaviour-neutral
+ * today, because the ADMIN_ONLY gate (Modify All Data and View All Data) already lets only
+ * users who see every record reach these queries. It is stated anyway so the intent
+ * survives if that gate is ever widened.
  * The invocable's job is to clear an account's ENTIRE related graph so a demo
  * account can be rebuilt, and that graph routinely contains records owned by
  * other users — the integration user, an admin, another persona. Under
  * `with sharing` a non-admin assignee would delete only the records they can
  * see and silently leave the rest, producing a half-reset account that looks
- * successful: worse than refusing. The repo's Apex rules permit `without
+ * successful: worse than refusing. A non-admin never reaches the deletes: the
+ * reset refuses them first. The repo's Apex rules permit `without
  * sharing` for exactly this case provided the reason is documented, which is
- * what this note is. Access is instead controlled at the grant: the class is
- * reachable only through RLM_UtilitiesPermset, which is assigned deliberately
- * and kept separate from the component permission sets for this reason.
+ * what this note is. Access is controlled in the class: the reset refuses, before
+ * it reads anything, a user without both Modify All Data and View All Data
+ * (ADMIN_ONLY), whatever route reached it. Class access comes from the System
+ * Administrator profile or RLM_UtilitiesPermset, which the build assigns only to
+ * the running admin; neither is the gate.
  *
  * Previously this class declared NO sharing keyword, so it inherited whichever
  * context called it. An omitted keyword is NOT equivalent to `without sharing` in
  * general — from a `with sharing` caller it would have run WITH sharing. It is
  * equivalent for this class's actual callers, which is why pinning it changes
  * nothing today: every production entry is the Flow invocable, and the only Apex
- * caller is RLM_AccountUtilitiesTest, itself `without sharing`. Adding a caller
+ * callers are RLM_AccountUtilitiesTest and RLM_AccountUtilitiesCommitmentTest, both
+ * `without sharing`. Adding a caller
  * that runs with sharing would previously have silently changed the reset's
  * behaviour; now it cannot.
  *
@@ -53,34 +84,133 @@ public without sharing class RLM_AccountUtilities {
     // (a ratable summary can be held by a usage summary and vice versa), so the
     // teardown alternates objects and converges. Six rounds has been ample on an
     // org with 831 summaries; the cap only exists so a pathological graph cannot
-    // spin. In practice QUERY_RESERVE ends a run first, after five rounds, and the
-    // next run carries on.
+    // spin. In practice QUERY_RESERVE ends a run first, after five rounds (before the loop,
+    // the admins-only permission check takes 1 of the 100 queries and phase 1's lookups 3,
+    // and a round needs 64 left to start), and the next run carries on. The
+    // permission check needs that query: no other read tells whether the user has Modify
+    // All Data and View All Data (measured live 264: FeatureManagement.checkPermission
+    // reads only custom permissions).
     //
     // TEARDOWN_BATCH is a per-QUERY ceiling only -- it does NOT bound the
     // transaction. The 10,000-row DML limit is per transaction and this loop
-    // issues nine deletes per round, so the real guard is the remaining-budget
+    // issues eight deletes per round, so the real guard is the remaining-budget
     // clamp inside deleteRows(), which stops the run with a Result instead of
     // a LimitException.
     private static final Integer MAX_TEARDOWN_ROUNDS = 6;
     private static final Integer TEARDOWN_BATCH = 2000;
 
-    // The queries one teardown round issues, and the queries phase 2 needs once
-    // the usage graph is gone (about 45 with every option on). A round starts only
-    // while both are left; otherwise a large usage graph would spend phase 2's
-    // queries and end in a LimitException.
-    private static final Integer QUERIES_PER_ROUND = 9;
-    private static final Integer QUERY_RESERVE = 50;
+    // The queries one teardown round issues, and what is kept back for phase 2. Counted from
+    // the code with every option on and data in every branch, phase 2's fixed queries
+    // total 46 on the drained path: 30 before the asset step (order data 10,
+    // collections 5, schedule groups 1, billing 8, fulfillment 2, contracts 4), the asset
+    // step 11 (entitlements bound to the assets 1, other asset references 2, resource
+    // policies 2, rate card entries 3, commitment links 1, assets 2), quotes and
+    // opportunities 5; in the transactional scope 6 instead, so 47 in all: what was built on
+    // the assets 2 (renewal opportunities, quotes acting on an asset), read before the usage
+    // retries, and at the end those opportunities with their quotes 1 and the quotes'
+    // documents 3. Not counted: the bucket walks and the entitlement deletes after them,
+    // which grow with the tree and are each guarded (below). PHASE_TWO_FIXED_MAX adds the
+    // journal and its record alerts, the last of the usage retries, for 49; QUERY_RESERVE
+    // keeps seven spare, 56. A teardown round starts only while its 8 and the 56 are left;
+    // otherwise a large usage graph would spend phase 2's queries and end in a
+    // LimitException. 32 is what an account with one asset and no other such data measures
+    // in either scope, and a test holds that exactly and the reserve against the 49.
+    //
+    // The undrained path runs more, every one behind a guard (requireWalkQueries or
+    // requireQueries) that stops the run with QUERY_LIMIT and its advice instead of a
+    // LimitException: the usage retries' 9 fixed queries (entitlement, entitlement
+    // account and journal lookups and deletes, the record alerts) and the asset step's
+    // 5 lookups of what the teardown left, besides the bucket walks, which grow with the
+    // tree. That is 60 before any walk (61 in the transactional scope), more than the
+    // reserve, so on that path the guards decide: a run on an account with assets that
+    // reaches phase 2 after five teardown rounds, the fifth removing nothing (56 queries
+    // left), typically stops at the asset step's first guard, and the next run, with less
+    // usage left, gets further.
+    private static final Integer QUERIES_PER_ROUND = 8;
+    @TestVisible
+    private static final Integer QUERY_RESERVE = 56;
+    @TestVisible
+    private static final Integer PHASE_TWO_FIXED_MAX = 49;
+    // The bucket walks (usage retries, the asset step's usage block) issue a number of
+    // queries that grows with the tree. Each walk query first requires the queries that
+    // can follow it before the next guard or the end of phase 2, counted from the code:
+    //  - RETRY_TAIL, for the usage retries: at most 29 follow the journal guard (journal 1,
+    //    its record alerts 1, collections 5, schedule groups 1, billing 8, fulfillment 2,
+    //    contracts 4, the asset step with no assets 2, quotes and opportunities 5). 32 keeps
+    //    three spare.
+    //  - ASSET_TAIL, for the asset step: at most 15 follow its last guard (other asset
+    //    references 2, resource policies 2, rate card entries 3, commitment links 1,
+    //    assets 2, quotes and opportunities 5). 18 keeps three spare.
+    // No walk can end in a LimitException. Sizing the guards by position stops a run with a
+    // "run again" reason a little less often than one flat figure would; either way a stopped
+    // run converges, because phase 1's progress persists. These figures must grow with any
+    // query added after a guard; the tests cannot catch growth in the data-dependent branches.
+    @TestVisible
+    private static final Integer RETRY_TAIL = 32;
+    @TestVisible
+    private static final Integer ASSET_TAIL = 18;
+    private static final Integer UNSEEN_QUERIES = 4;
 
     private static final String RUN_AGAIN = 'Run the reset again; it continues from where this run stopped.';
+    @TestVisible
+    private static final String ADMIN_ONLY = 'Account reset is for administrators: it needs the Modify All Data and '
+        + 'View All Data permissions. Nothing was changed.';
+    // Phase 2 keeps nothing when it stops. Phase 1 deleted something this run, so a rerun
+    // may get further, but not always: phase 2's own work can need more than one run has.
+    @TestVisible
+    private static final String PHASE_TWO_STOPPED_AFTER_USAGE = 'Run the reset again: the usage records this run '
+        + 'deleted stay deleted, so the next run may get further. If it stops at the same point, the account has '
+        + 'more records than one run can clear; delete some of its usage records first.';
+    @TestVisible
+    private static final String PHASE_TWO_STOPPED_NO_PROGRESS = 'Running the reset again stops at the same point, '
+        + 'because nothing this run deleted was kept. Delete some of the records in the largest groups first, then '
+        + 'run it again.';
+    // For a stop on queries: phase 2's fixed queries are kept back, so what runs out is the
+    // walk of the usage bucket tree, a query a level and a retry.
+    @TestVisible
+    private static final String PHASE_TWO_QUERIES_NO_PROGRESS = 'Running the reset again stops at the same point, '
+        + 'because nothing this run deleted was kept. The queries ran out walking the account\'s usage bucket '
+        + 'tree, which takes one a level; delete some of its usage buckets or entitlements first, then run it again.';
+    // For a stop on statements: every delete or update is one, and the bucket walks take one
+    // a level of the tree.
+    @TestVisible
+    private static final String PHASE_TWO_STATEMENTS_NO_PROGRESS = 'Running the reset again stops at the same point, '
+        + 'because nothing this run deleted was kept. Every delete or update is one of the statements a run may '
+        + 'use, and the walk of the account\'s usage bucket tree takes one a level; delete some of its usage buckets '
+        + 'or entitlements first, then run it again.';
+    // How many of the largest groups a phase 2 stop names.
+    private static final Integer GROUPS_NAMED = 3;
+    // Reached only when the round cap binds before the query budget does: a caller with
+    // more than the synchronous 100 queries (asynchronous gets 200). Tests lower the cap
+    // through maxTeardownRoundsForTest.
     private static final String USAGE_TOO_LARGE = 'The account has more usage records than one run can remove.';
+    private static final String ROLLED_BACK_FOREIGN_BUCKET =
+        'not deleted: the run was rolled back; the bucket holds, or is above, another account\'s entitlement';
+    private static final String FOREIGN_BUCKET = 'kept: holds, or is above, another account\'s entitlement';
+    private static final String INCOMPLETE_BUCKETS = 'Usage Entitlement Buckets: the list of buckets the rollback restored may be '
+        + 'incomplete, because the query limit was reached while listing them';
+    @TestVisible
     private static final String DML_LIMIT = 'The reset reached the Salesforce limit on record changes in one run.';
+    @TestVisible
     private static final String QUERY_LIMIT = 'The reset reached the Salesforce limit on queries in one run.';
+    @TestVisible
+    private static final String STATEMENT_LIMIT = 'The reset reached the Salesforce limit on delete and update '
+        + 'statements in one run.';
     private static final String INVOICE_NEEDS_PERMISSION = 'not Draft or Canceled, and deleting them needs the '
         + 'Delete Invoice and Invoice Lines permission (permission set RLM_DeleteInvoices)';
     private static final String INVOICE_IN_PROGRESS = 'still processing; run the reset again once they finish';
     private static final String PAYMENTS_KEPT = 'payments are not deleted: Salesforce does not allow deleting processed payments';
     private static final String MEMO_ON_KEPT_INVOICE = 'applied to an invoice that was kept';
+    @TestVisible
+    private static final String LEFT_IN_DRAFT = 'left in Draft: set back to Draft to be deleted, then the delete was '
+        + 'refused: ';
     private static final String DEBIT_MEMOS_KEPT = 'posted or void; Salesforce does not allow deleting them, or canceling a posted one';
+
+    // The scopes (InputVariables.Scope). A blank scope is SCOPE_FULL.
+    @TestVisible
+    private static final String SCOPE_FULL = 'full';
+    @TestVisible
+    private static final String SCOPE_TRANSACTIONAL = 'transactional';
 
     /**
      * Input variables for the account cleanup process.
@@ -90,8 +220,9 @@ public without sharing class RLM_AccountUtilities {
         @InvocableVariable(required=true)
         public String accountId;
 
-        @InvocableVariable(required=true)
-        public Boolean DeleteAssets;
+        // Optional: blank means full, so callers that don't pass it keep today's reset.
+        @InvocableVariable(required=false label='Scope' description='full (the default) deletes everything the options cover, opportunities and quotes included. transactional deletes the same but keeps the account\'s opportunities and quotes, except quotes built on its assets (renewals and amendments), renewal opportunities, and an opportunity whose quotes are all deleted, so a kept quote can be ordered again.')
+        public String Scope;
 
         @InvocableVariable(required=true)
         public Boolean DeleteFulfillment;
@@ -113,13 +244,13 @@ public without sharing class RLM_AccountUtilities {
     /**
      * What the reset did. When `completed` is false the run stopped early or
      * failed, everything phase 2 deleted was rolled back, and `reason` says why.
-     * `cleared` is true only when the run completed and kept nothing.
+     * `cleared` is true only when the run completed and kept nothing its scope covers.
      */
     public class Result {
         @InvocableVariable(label='Completed' description='True when every reset step ran.')
         public Boolean completed;
 
-        @InvocableVariable(label='Cleared' description='True when the reset completed and kept nothing.')
+        @InvocableVariable(label='Cleared' description='True when the reset completed and kept nothing its scope covers.')
         public Boolean cleared;
 
         @InvocableVariable(label='Reason' description='Why the reset stopped, when it did not complete.')
@@ -146,6 +277,12 @@ public without sharing class RLM_AccountUtilities {
         // Rows a delete refused, with the error. A later attempt that removes the
         // row (the usage loop retries every round) takes it back out.
         public Map<Id, String> refused = new Map<Id, String>();
+        // Buckets the usage retries left alone because they hold another account's
+        // entitlement, or sit above one that does. A Set, so a bucket the retries meet
+        // again is counted once.
+        public Set<Id> foreignBuckets = new Set<Id>();
+        // True when the bucket list after a rollback ran out of queries part way.
+        public Boolean incompleteBuckets = false;
 
         public ResetReport copy() {
             ResetReport c = new ResetReport();
@@ -153,6 +290,8 @@ public without sharing class RLM_AccountUtilities {
             c.removed = removed.clone();
             c.kept = kept.clone();
             c.refused = refused.clone();
+            c.foreignBuckets = foreignBuckets.clone();
+            c.incompleteBuckets = incompleteBuckets;
             return c;
         }
     }
@@ -172,10 +311,9 @@ public without sharing class RLM_AccountUtilities {
 
     private static ResetReport report = new ResetReport();
 
-    // The account's assets and contracts, read at the start of the run by several
-    // steps in both phases. The reset never creates either.
+    // The account's assets, read at the start of the run by several steps in both phases.
+    // The reset never creates one.
     private static Set<Id> accountAssetIds = new Set<Id>();
-    private static Set<Id> accountContractIds = new Set<Id>();
 
     // True when the last teardown round found no usage rows at all. Phase 2 then
     // skips the passes that only retry rows the teardown could not delete.
@@ -188,9 +326,41 @@ public without sharing class RLM_AccountUtilities {
     @TestVisible
     private static Exception phaseTwoFailureForTest;
 
+    // Lets a test shrink the teardown round cap. In a synchronous run the query budget
+    // always ends the loop first (a round needs 64 queries left, and 100 allow five, after the
+    // 4 queries spent before the loop: the admins-only check's 1, and phase 1's 3), so
+    // USAGE_TOO_LARGE is the cap for callers with more queries (asynchronous, 200); a
+    // test reaches it by lowering the cap.
+    @TestVisible
+    private static Integer maxTeardownRoundsForTest;
+
+    // Lets a test cap the queries the rollback's bucket listing may spend (the two
+    // lookups included), which a real run reaches only after phase 2 has spent nearly
+    // all of them: under 4 stops it before any lookup; 4 lets the two lookups and two
+    // levels of a deep tree through and stops the walk part way.
+    @TestVisible
+    private static Integer unseenQueriesForTest;
+    // Queries the last rollback listing spent, so a test can tell which way it stopped.
+    @TestVisible
+    private static Integer unseenListQueriesSpentForTest;
+
+    // Queries phase 2 spent in the last run, for a test to hold against PHASE_TWO_FIXED_MAX.
+    @TestVisible
+    private static Integer phaseTwoQueriesForTest;
+    private static Integer phaseTwoQueriesAtStart;
+
     // Lets a test shrink the DML row budget, to prove a run that runs out stops cleanly.
     @TestVisible
     private static Integer dmlRowLimitForTest;
+
+    // Rows phase 2 tried to delete, by object, each once, so a stop can name the largest
+    // groups; null outside phase 2.
+    @TestVisible
+    private static Map<String, Set<Id>> phaseTwoRows;
+
+    // Orders the last run set back to Draft.
+    @TestVisible
+    private static Integer ordersSetToDraftForTest;
 
     /**
      * The account's orders, invoices and fulfillment records, queried once at the
@@ -214,12 +384,13 @@ public without sharing class RLM_AccountUtilities {
         public List<FulfillmentLineSourceRel> fulfillmentLineSourceRels = new List<FulfillmentLineSourceRel>();
 
         public OrderData(Id accountId, Boolean withFulfillment) {
-            this.orders = [SELECT Id FROM Order WHERE AccountId = :accountId];
+            this.orders = [SELECT Id, Status FROM Order WHERE AccountId = :accountId WITH SYSTEM_MODE];
             this.orderIds = new Map<Id, Order>(this.orders).keySet();
             this.orderItemIds = new Map<Id, OrderItem>(
-                [SELECT Id FROM OrderItem WHERE Order.AccountId = :accountId]).keySet();
+                [SELECT Id FROM OrderItem WHERE Order.AccountId = :accountId WITH SYSTEM_MODE]).keySet();
             this.invoices = [
                 SELECT Id, Status, PaymentScheduleId FROM Invoice WHERE BillingAccountId = :accountId
+                WITH SYSTEM_MODE
             ];
             if (withFulfillment) {
                 loadFulfillment(accountId);
@@ -242,7 +413,7 @@ public without sharing class RLM_AccountUtilities {
             }
             Set<Id> invoiceIds = new Map<Id, Invoice>(this.invoices).keySet();
             Set<Id> summaryIds = new Map<Id, OrderSummary>(
-                [SELECT Id FROM OrderSummary WHERE AccountId = :accountId]).keySet();
+                [SELECT Id FROM OrderSummary WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
 
             this.fulfillmentOrders = [
                 SELECT Id
@@ -251,21 +422,24 @@ public without sharing class RLM_AccountUtilities {
                 OR OrderId IN :this.orderIds
                 OR InvoiceId IN :invoiceIds
                 OR OrderSummaryId IN :summaryIds
+                WITH SYSTEM_MODE
             ];
             this.fulfillmentPlans = [
                 SELECT Id
                 FROM FulfillmentPlan
                 WHERE SourceIdentifier IN :sourceIdentifiers
                 AND (SourceType = 'StandardOrder' OR SourceType = 'OrderItem')
+                WITH SYSTEM_MODE
             ];
             Set<Id> planIds = new Map<Id, FulfillmentPlan>(this.fulfillmentPlans).keySet();
             this.fulfillmentStepIds = new Map<Id, FulfillmentStep>(
-                [SELECT Id FROM FulfillmentStep WHERE FulfillmentPlanId IN :planIds]).keySet();
-            this.fulfillmentAssets = [SELECT Id FROM FulfillmentAsset WHERE AccountId = :accountId];
+                [SELECT Id FROM FulfillmentStep WHERE FulfillmentPlanId IN :planIds WITH SYSTEM_MODE]).keySet();
+            this.fulfillmentAssets = [SELECT Id FROM FulfillmentAsset WHERE AccountId = :accountId WITH SYSTEM_MODE];
             this.fulfillmentAssetIds = new Map<Id, FulfillmentAsset>(this.fulfillmentAssets).keySet();
             Set<Id> fulfillmentOrderIds = new Map<Id, FulfillmentOrder>(this.fulfillmentOrders).keySet();
             this.fulfillmentOrderLineItems = [
                 SELECT Id FROM FulfillmentOrderLineItem WHERE FulfillmentOrderId IN :fulfillmentOrderIds
+                WITH SYSTEM_MODE
             ];
             Set<Id> lineItemIds = new Map<Id, FulfillmentOrderLineItem>(this.fulfillmentOrderLineItems).keySet();
             this.fulfillmentLineSourceRels = [
@@ -273,6 +447,7 @@ public without sharing class RLM_AccountUtilities {
                 FROM FulfillmentLineSourceRel
                 WHERE SourceLineItemId IN :this.orderItemIds
                 OR FulfilmentOrderLineId IN :lineItemIds
+                WITH SYSTEM_MODE
             ];
         }
     }
@@ -297,11 +472,22 @@ public without sharing class RLM_AccountUtilities {
 
     private static Result resetAccount(InputVariables input) {
         startRun();
+        // Admins only, decided before anything else is read: a user without both
+        // permissions learns nothing about the account, and nothing is changed.
+        if (!seesAndDeletesEverything()) {
+            return finish(false, ADMIN_ONLY);
+        }
         Id accountId = toAccountId(input.accountId);
         if (accountId == null) {
             return finish(false, 'Not an Account Id: ' + input.accountId);
         }
-        Boolean deleteAssets = input.DeleteAssets == true;
+        String scope = String.isBlank(input.Scope) ? SCOPE_FULL : input.Scope.trim();
+        if (scope != SCOPE_FULL && scope != SCOPE_TRANSACTIONAL) {
+            return finish(false, 'Unknown scope "' + input.Scope + '": use ' + SCOPE_FULL + ' or '
+                + SCOPE_TRANSACTIONAL + '. Nothing was changed.');
+        }
+        // Apex compares strings without regard to case.
+        Boolean keepSalesCycle = scope == SCOPE_TRANSACTIONAL;
         Boolean deleteFulfillment = input.DeleteFulfillment == true;
         Boolean deleteBilling = input.DeleteBilling == true;
         // '== true' collapses both null (flag omitted) and false to false, so the
@@ -328,11 +514,11 @@ public without sharing class RLM_AccountUtilities {
         // thrown exception fails the flow, which rolls back the whole
         // transaction, this progress included.
         try {
-            accountAssetIds = new Map<Id, Asset>([SELECT Id FROM Asset WHERE AccountId = :accountId]).keySet();
-            accountContractIds = new Map<Id, Contract>(
-                [SELECT Id FROM Contract WHERE AccountId = :accountId]).keySet();
+            accountAssetIds = new Map<Id, Asset>([SELECT Id FROM Asset WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
 
-            deleteUsageResourcePolicies(accountId);
+            // The account's own policies and rate card entries. Those of a contract or
+            // asset go in phase 2 with it, so a rollback keeps them with what stays.
+            deleteUsageResourcePolicies(accountId, new Set<Id>());
             deleteBindingObjRateCardEntries(accountId);
 
             // The summary graph must go FIRST. A UsageEntitlementEntry holds its
@@ -340,14 +526,6 @@ public without sharing class RLM_AccountUtilities {
             // still reference it -- so tearing down buckets before the summaries
             // (the previous order) fails on any account whose usage was ever rated.
             deleteUsageSummaryGraph(accountId);
-
-            // Gated on deleteAssets, like the asset deletion itself further down.
-            // AssetRateCardEntry rows are generated when the asset is created and are
-            // NOT recreated for an existing asset, so removing them while KEEPING the
-            // asset leaves a usage asset that can never rate again.
-            if (deleteAssets) {
-                deleteAssetRateCardEntries();
-            }
         } catch (ResetStoppedException e) {
             return finish(false, e.getMessage()
                 + ' The usage records removed so far stay deleted; nothing else was touched. ' + RUN_AGAIN);
@@ -359,9 +537,13 @@ public without sharing class RLM_AccountUtilities {
         // ------------------------------------------------------------------
         // Phase 2: inside the savepoint. All of it is kept, or none of it.
         Savepoint sp = Database.setSavepoint();
+        phaseTwoQueriesAtStart = Limits.getQueries();
+        phaseTwoRows = new Map<String, Set<Id>>();
         ResetReport afterPhaseOne = report.copy();
         try {
             OrderData orderData = new OrderData(accountId, deleteFulfillment);
+            // Read now, while their lines still name the assets the asset step deletes.
+            BuiltOnAssets builtOnAssets = keepSalesCycle ? readBuiltOnAssets(accountId) : null;
 
             if (!usageDrained) {
                 // The teardown loop left rows it could not delete. Retry them along
@@ -405,52 +587,173 @@ public without sharing class RLM_AccountUtilities {
                 deleteFulfillmentAsset(orderData);
             }
 
-            // Handle assets if needed
-            if (deleteAssets) {
-                // Before deleting assets, clean up ALL records that might reference them
-                deleteAllRecordsReferencingAssets(accountId);
+            // The assets, with everything that refers to them. Every scope deletes them (see
+            // the class header).
+            deleteAllRecordsReferencingAssets(accountId);
 
-                // Second pass over the binding policies. They are cleared at the top
-                // of this method, but the entitlement teardown in between leaves more
-                // behind, and an asset cannot be deleted while any remain:
-                //   "could not be completed because it is associated with the
-                //    following binding object usage resource policies.: BOURP-..."
-                // Clearing them once up front is not enough. A policy that still
-                // refuses is reported as retained, and the asset delete below then
-                // fails with the platform's reason.
-                deleteUsageResourcePolicies(accountId);
-                deleteBindingObjRateCardEntries(accountId);
-
-                deleteAssets();
+            // The assets' binding policies, here with the assets so a rollback keeps
+            // them together, and the account's again: the entitlement teardown since
+            // phase 1 can leave more. An asset cannot be deleted while any remain:
+            //   "could not be completed because it is associated with the
+            //    following binding object usage resource policies.: BOURP-..."
+            // A policy that still refuses is reported as retained, and the asset
+            // delete below then fails with the platform's reason.
+            deleteUsageResourcePolicies(accountId, accountAssetIds);
+            deleteBindingObjRateCardEntries(accountId);
+            // Here, with the assets, not in phase 1: AssetRateCardEntry rows are
+            // generated when the asset is created and are NOT recreated for an existing
+            // asset, so a rollback must restore them with their assets, or the kept
+            // asset could never rate again.
+            deleteAssetRateCardEntries();
+            // A binding rate card entry sourced from an asset blocks the asset's delete,
+            // whatever it is bound to (measured live 264: "associated with the following
+            // binding object rate card entries"), a contract the run keeps included.
+            if (!accountAssetIds.isEmpty()) {
+                deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE SourceAssetId IN :accountAssetIds WITH SYSTEM_MODE]);
+                // The commitment links (UsageCmtAssetRelatedObj) anchored on the assets.
+                // Here, with the assets, not in phase 1: an anchor cannot be deleted while
+                // one survives ("associated with the following usage commitment asset
+                // related objects"), and nothing in phase 1 needs them gone (measured live
+                // 264: every usage row deletes with them in place). So an asset a rollback
+                // restores keeps its commitment link. A link whose commitment asset
+                // (AssetId) is deleted goes with it (measured live 264), wherever it is
+                // anchored; one anchored on a contract the run deletes goes with the
+                // contract; one anchored on the account or a custom object blocks nothing
+                // the reset deletes, so it stays until its commitment asset goes.
+                deleteQuietly([
+                    SELECT Id FROM UsageCmtAssetRelatedObj
+                    WHERE AssetId IN :accountAssetIds OR RelatedObjectId IN :accountAssetIds
+                    WITH SYSTEM_MODE
+                ]);
             }
 
-            // Finally handle remaining objects. QuoteAccountId is the quote's own
+            deleteAssets();
+
+            // Finally the quotes and opportunities: all of them, or in the transactional
+            // scope only those built on the assets. QuoteAccountId is the quote's own
             // account and AccountId its opportunity's; a quote can have either alone.
-            List<Quote> accountQuotes = [
-                SELECT Id FROM Quote WHERE QuoteAccountId = :accountId OR AccountId = :accountId
-            ];
-            // Delete quote-linked ContentDocuments before quotes are removed
-            deleteQuoteDocuments(accountQuotes);
-            deleteAll(accountQuotes);
-            deleteAll([SELECT Id FROM Opportunity WHERE AccountId = :accountId]);
+            if (!keepSalesCycle) {
+                deleteQuotesAndOpportunities(
+                    [
+                        SELECT Id FROM Quote WHERE QuoteAccountId = :accountId OR AccountId = :accountId
+                        WITH SYSTEM_MODE
+                    ],
+                    [SELECT Id FROM Opportunity WHERE AccountId = :accountId WITH SYSTEM_MODE]
+                );
+            } else {
+                deleteBuiltOnAssets(builtOnAssets);
+            }
 
             if (phaseTwoFailureForTest != null) {
                 throw phaseTwoFailureForTest;
             }
         } catch (Exception e) {
             Database.rollback(sp);
+            phaseTwoQueriesForTest = Limits.getQueries() - phaseTwoQueriesAtStart;
             report = afterPhaseOne;
-            String cause = e instanceof ResetStoppedException ? e.getMessage() + ' ' + RUN_AGAIN : e.getMessage();
-            return finish(false, 'Only usage records were deleted; everything else was rolled back. ' + cause);
+            reportUnseenBuckets(accountId);
+            // Phase 2 kept nothing; only phase 1's deletes make a rerun get further.
+            String cause = e.getMessage();
+            if (e instanceof ResetStoppedException) {
+                cause += ' ' + phaseTwoStopAdvice(e.getMessage(), !report.removedLabels.isEmpty());
+            }
+            phaseTwoRows = null;
+            String kept = report.removedLabels.isEmpty()
+                ? 'Nothing was deleted; the run was rolled back. '
+                : 'Only what the usage cleanup deleted stays deleted (see Removed); everything else was rolled back. ';
+            return finish(false, kept + cause);
         }
+        phaseTwoQueriesForTest = Limits.getQueries() - phaseTwoQueriesAtStart;
+        phaseTwoRows = null;
         return finish(true, null);
+    }
+
+    /**
+     * The advice for a phase 2 stop, by its cause. After phase 1 deleted something, a rerun
+     * may get further whatever ran out. Otherwise: for rows, the largest groups to thin out;
+     * for queries or statements, the usage bucket tree, whose walk spends them.
+     */
+    @TestVisible
+    private static String phaseTwoStopAdvice(String cause, Boolean phaseOneDeleted) {
+        if (cause == DML_LIMIT) {
+            return (phaseOneDeleted ? PHASE_TWO_STOPPED_AFTER_USAGE : PHASE_TWO_STOPPED_NO_PROGRESS) + largestGroups();
+        }
+        if (phaseOneDeleted) {
+            return PHASE_TWO_STOPPED_AFTER_USAGE;
+        }
+        return cause == STATEMENT_LIMIT ? PHASE_TWO_STATEMENTS_NO_PROGRESS : PHASE_TWO_QUERIES_NO_PROGRESS;
+    }
+
+    /**
+     * " The largest groups it reached: Asset Rate Card Entries: 9500; Opportunities: 300."
+     * The groups phase 2 tried to delete before it stopped, largest first, so the advice to
+     * delete some records first says which.
+     */
+    @TestVisible
+    private static String largestGroups() {
+        if (phaseTwoRows == null || phaseTwoRows.isEmpty()) {
+            return '';
+        }
+        List<String> labels = new List<String>(phaseTwoRows.keySet());
+        List<String> named = new List<String>();
+        while (named.size() < GROUPS_NAMED && !labels.isEmpty()) {
+            Integer largest = 0;
+            for (Integer i = 1; i < labels.size(); i++) {
+                if (phaseTwoRows.get(labels[i]).size() > phaseTwoRows.get(labels[largest]).size()) {
+                    largest = i;
+                }
+            }
+            named.add(labels[largest] + ': ' + phaseTwoRows.get(labels[largest]).size());
+            labels.remove(largest);
+        }
+        return ' The largest groups it reached: ' + String.join(named, '; ') + '.';
+    }
+
+    /**
+     * Notes the rows phase 2 tries to delete or update, by object, each once: the usage
+     * retries and the bucket walks try the same rows again, which would inflate the counts.
+     */
+    @TestVisible
+    private static void notePhaseTwoRows(List<SObject> records) {
+        if (phaseTwoRows == null || records == null || records.isEmpty()) {
+            return;
+        }
+        String label = labelOf(records[0].getSObjectType());
+        if (!phaseTwoRows.containsKey(label)) {
+            phaseTwoRows.put(label, new Set<Id>());
+        }
+        for (SObject record : records) {
+            phaseTwoRows.get(label).add(record.Id);
+        }
     }
 
     private static void startRun() {
         report = new ResetReport();
         accountAssetIds = new Set<Id>();
-        accountContractIds = new Set<Id>();
         usageDrained = false;
+        unseenListQueriesSpentForTest = null;
+        ordersSetToDraftForTest = null;
+        phaseTwoRows = null;
+    }
+
+    /**
+     * True when the running user has both Modify All Data and View All Data, which the
+     * reset requires. UserPermissionAccess holds the user's effective permissions, from the
+     * profile, permission sets and groups, and any user may read their own. It is one query
+     * before phase 1, and the budgets count it.
+     */
+    @TestVisible
+    private static Boolean seesAndDeletesEverything() {
+        UserPermissionAccess access = [
+            SELECT PermissionsModifyAllData, PermissionsViewAllData FROM UserPermissionAccess LIMIT 1
+        ];
+        return isAdmin(access.PermissionsModifyAllData, access.PermissionsViewAllData);
+    }
+
+    /** The gate's decision: an admin has both permissions. Null counts as without. */
+    @TestVisible
+    private static Boolean isAdmin(Boolean modifyAllData, Boolean viewAllData) {
+        return modifyAllData == true && viewAllData == true;
     }
 
     /** The Id when `value` is an Account Id, else null. */
@@ -484,6 +787,8 @@ public without sharing class RLM_AccountUtilities {
             recordRetained(type, refusedCount.get(type), 'could not be deleted: ' + firstError.get(type));
         }
 
+        recordRetained(UsageEntitlementBucket.SObjectType, report.foreignBuckets.size(), FOREIGN_BUCKET);
+
         List<String> removed = new List<String>();
         for (String label : report.removedLabels) {
             removed.add(label + ': ' + report.removed.get(label));
@@ -491,6 +796,10 @@ public without sharing class RLM_AccountUtilities {
         List<String> kept = new List<String>();
         for (Kept k : report.kept) {
             kept.add(k.label + ': ' + k.count + ' (' + k.why + ')');
+        }
+
+        if (report.incompleteBuckets) {
+            kept.add(INCOMPLETE_BUCKETS);
         }
 
         Result result = new Result();
@@ -533,10 +842,26 @@ public without sharing class RLM_AccountUtilities {
         report.kept.add(new Kept(label, why, count));
     }
 
+    // DML statements no delete may use, in either phase (one dmlRowsLeft serves both):
+    // phase 2's savepoint and its rollback each count as one (measured live 264). Phase 1
+    // needs both left for phase 2; phase 2 needs only the rollback's, and keeps one spare.
+    @TestVisible
+    private static final Integer STATEMENTS_KEPT = 2;
+
+    /**
+     * Why the next delete or update would not fit: out of statements, or out of rows.
+     * Read BEFORE the statement runs: a trimmed delete that runs out of rows spends a
+     * statement itself, which could otherwise make a rows stop read as a statements one.
+     */
+    @TestVisible
+    private static String dmlStopCause() {
+        return Limits.getDmlStatements() >= Limits.getLimitDmlStatements() - STATEMENTS_KEPT ? STATEMENT_LIMIT : DML_LIMIT;
+    }
+
     // Rows the next DML statement may touch: what is left of the transaction's row
-    // budget, or none once its statement budget is spent.
+    // budget, or none once all but STATEMENTS_KEPT of its statements are spent.
     private static Integer dmlRowsLeft() {
-        if (Limits.getDmlStatements() >= Limits.getLimitDmlStatements()) {
+        if (Limits.getDmlStatements() >= Limits.getLimitDmlStatements() - STATEMENTS_KEPT) {
             return 0;
         }
         Integer rowLimit = dmlRowLimitForTest != null ? dmlRowLimitForTest : Limits.getLimitDmlRows();
@@ -549,7 +874,7 @@ public without sharing class RLM_AccountUtilities {
      * allOrNone, a refusal throws instead, which rolls back phase 2.
      *
      * The 10,000-row DML limit is per TRANSACTION, not per statement, and the
-     * teardown loop alone issues nine deletes per round. So the list is clamped to
+     * teardown loop alone issues eight deletes per round. So the list is clamped to
      * the remaining budget here -- one clamp covers every call site. Running out
      * deletes what fits and then stops the run with a ResetStoppedException,
      * rather than a LimitException that rolls back all the progress made.
@@ -561,11 +886,13 @@ public without sharing class RLM_AccountUtilities {
         if (records == null || records.isEmpty()) {
             return gone;
         }
+        notePhaseTwoRows(records);
         Integer room = dmlRowsLeft();
+        String stopCause = dmlStopCause();
         Boolean trimmed = records.size() > room;
         if (trimmed) {
             if (allOrNone || room <= 0) {
-                throw new ResetStoppedException(DML_LIMIT);
+                throw new ResetStoppedException(stopCause);
             }
             List<SObject> fits = new List<SObject>();
             for (Integer i = 0; i < room; i++) {
@@ -581,14 +908,17 @@ public without sharing class RLM_AccountUtilities {
                 removed++;
             } else if (results[i].getErrors()[0].getStatusCode() != StatusCode.ENTITY_IS_DELETED) {
                 report.refused.put(rowId, results[i].getErrors()[0].getMessage());
+                // Refused is the reason now; a bucket is never reported under both.
+                report.foreignBuckets.remove(rowId);
                 continue;
             }
             gone.add(rowId);
             report.refused.remove(rowId);
+            report.foreignBuckets.remove(rowId);
         }
         recordRemoved(records[0].getSObjectType(), removed);
         if (trimmed) {
-            throw new ResetStoppedException(DML_LIMIT);
+            throw new ResetStoppedException(stopCause);
         }
         return gone;
     }
@@ -619,8 +949,10 @@ public without sharing class RLM_AccountUtilities {
         if (records.isEmpty()) {
             return updated;
         }
+        // In the stop message's tally too: an update that does not fit names its group.
+        notePhaseTwoRows(records);
         if (records.size() > dmlRowsLeft()) {
-            throw new ResetStoppedException(DML_LIMIT);
+            throw new ResetStoppedException(dmlStopCause());
         }
         Database.SaveResult[] results = Database.update(records, false);
         for (Integer i = 0; i < results.size(); i++) {
@@ -642,6 +974,49 @@ public without sharing class RLM_AccountUtilities {
     }
 
     /**
+     * The usage retries and the asset step's usage block issue a number of queries
+     * that grows with the bucket tree. Each one first requires the queries that can
+     * follow it (`tail`: RETRY_TAIL or ASSET_TAIL), so a deep tree ends the run with a
+     * reported reason instead of starving the later steps into an uncatchable
+     * LimitException.
+     */
+    private static void requireWalkQueries(Integer tail) {
+        requireQueries(1 + tail);
+    }
+
+    /**
+     * Removes from `buckets` every bucket that holds an entitlement outside
+     * `ownTueIds`, and every ancestor of one, and records them as kept: a reset never
+     * touches another account's data, and a bucket cannot go while a child remains.
+     * One exception, made by the asset step and not here: another account's entitlement
+     * bound to one of this account's assets is deleted with the asset, and so is its bucket.
+     * A bucket kept here and then deleted that way leaves the foreign set (deleteRows).
+     * The ids come out of `report.refused` too, so a bucket is reported once.
+     */
+    private static void keepForeignBuckets(Map<Id, UsageEntitlementBucket> buckets, Set<Id> ownTueIds) {
+        Set<Id> keep = foreignBucketIds(buckets, ownTueIds);
+        buckets.keySet().removeAll(keep);
+        report.foreignBuckets.addAll(keep);
+        report.refused.keySet().removeAll(keep);
+    }
+
+    /** The buckets that hold an entitlement outside `ownTueIds`, and every ancestor of one. */
+    private static Set<Id> foreignBucketIds(Map<Id, UsageEntitlementBucket> buckets, Set<Id> ownTueIds) {
+        Set<Id> keep = new Set<Id>();
+        for (UsageEntitlementBucket bucket : buckets.values()) {
+            if (bucket.TransactionUsageEntitlementId == null
+                || ownTueIds.contains(bucket.TransactionUsageEntitlementId)) {
+                continue;
+            }
+            UsageEntitlementBucket up = bucket;
+            while (up != null && keep.add(up.Id)) {
+                up = buckets.get(up.ParentId);
+            }
+        }
+        return keep;
+    }
+
+    /**
      * Delete Collection Plans: the account's collection plans with their items,
      * promise-to-pay payment schedules and cases, then its disputes, including
      * those raised against its invoices, with their items and cases. Only the
@@ -660,18 +1035,18 @@ public without sharing class RLM_AccountUtilities {
         Map<String, Schema.SObjectType> types = Schema.getGlobalDescribe();
         Set<Id> caseIds = new Set<Id>();
         if (types.containsKey('CollectionPlan')) {
-            List<SObject> plans = Database.query('SELECT Id FROM CollectionPlan WHERE AccountId = :accountId');
+            List<SObject> plans = Database.query('SELECT Id FROM CollectionPlan WHERE AccountId = :accountId', AccessLevel.SYSTEM_MODE);
             Set<Id> planIds = new Map<Id, SObject>(plans).keySet();
             if (!planIds.isEmpty()) {
                 // Bound, not a semi-join: SOQL does not allow a semi-join inside OR.
                 Set<Id> itemIds = new Map<Id, SObject>(Database.query(
-                    'SELECT Id FROM CollectionPlanItem WHERE CollectionPlanId IN :planIds')).keySet();
+                    'SELECT Id FROM CollectionPlanItem WHERE CollectionPlanId IN :planIds', AccessLevel.SYSTEM_MODE)).keySet();
                 deleteQuietly(Database.query('SELECT Id FROM PaymentSchedule WHERE ReferenceEntityId IN :planIds '
-                    + 'OR CollectionPlanItemId IN :itemIds'));
+                    + 'OR CollectionPlanItemId IN :itemIds', AccessLevel.SYSTEM_MODE));
                 Map<Id, Set<Id>> casesByPlan = new Map<Id, Set<Id>>();
                 for (SObject planCase : Database.query(
                     'SELECT Id, SourceId FROM Case WHERE SourceId IN :planIds AND AccountId = :accountId'
-                )) {
+                , AccessLevel.SYSTEM_MODE)) {
                     Id planId = (Id) planCase.get('SourceId');
                     if (!casesByPlan.containsKey(planId)) {
                         casesByPlan.put(planId, new Set<Id>());
@@ -688,7 +1063,7 @@ public without sharing class RLM_AccountUtilities {
         if (types.containsKey('Dispute')) {
             Set<Id> invoiceIds = new Map<Id, Invoice>(invoices).keySet();
             List<SObject> disputes = Database.query('SELECT Id, CaseId, Case.AccountId FROM Dispute '
-                + 'WHERE AccountId = :accountId OR InvoiceId IN :invoiceIds');
+                + 'WHERE AccountId = :accountId OR InvoiceId IN :invoiceIds', AccessLevel.SYSTEM_MODE);
             Set<Id> gone = deleteRows(disputes, false);
             for (SObject dispute : disputes) {
                 SObject disputeCase = dispute.getSObject('Case');
@@ -789,7 +1164,7 @@ public without sharing class RLM_AccountUtilities {
         deleteFiles(orphanedFiles);
 
         deleteCreditMemos(accountId, keptInvoiceIds);
-        recordRetained(Payment.SObjectType, [SELECT COUNT() FROM Payment WHERE AccountId = :accountId], PAYMENTS_KEPT);
+        recordRetained(Payment.SObjectType, [SELECT COUNT() FROM Payment WHERE AccountId = :accountId WITH SYSTEM_MODE], PAYMENTS_KEPT);
     }
 
     /**
@@ -821,6 +1196,7 @@ public without sharing class RLM_AccountUtilities {
         if (!keptInvoiceIds.isEmpty()) {
             for (CreditMemoInvApplication application : [
                 SELECT CreditMemoId FROM CreditMemoInvApplication WHERE InvoiceId IN :keptInvoiceIds
+                WITH SYSTEM_MODE
             ]) {
                 onKeptInvoices.add(application.CreditMemoId);
             }
@@ -829,7 +1205,7 @@ public without sharing class RLM_AccountUtilities {
         List<CreditMemo> posted = new List<CreditMemo>();
         Map<String, Integer> keptByStatus = new Map<String, Integer>();
         Integer applied = 0;
-        for (CreditMemo memo : [SELECT Id, Status FROM CreditMemo WHERE BillingAccountId = :accountId]) {
+        for (CreditMemo memo : [SELECT Id, Status FROM CreditMemo WHERE BillingAccountId = :accountId WITH SYSTEM_MODE]) {
             if (onKeptInvoices.contains(memo.Id)) {
                 applied++;
             } else if (memo.Status == 'Draft' || memo.Status == 'Canceled') {
@@ -867,7 +1243,7 @@ public without sharing class RLM_AccountUtilities {
         }
         List<SObject> deletable = new List<SObject>();
         Integer locked = 0;
-        for (SObject memo : Database.query('SELECT Id, Status FROM DebitMemo WHERE AccountId = :accountId')) {
+        for (SObject memo : Database.query('SELECT Id, Status FROM DebitMemo WHERE AccountId = :accountId', AccessLevel.SYSTEM_MODE)) {
             String status = (String) memo.get('Status');
             if (status == 'Posted' || status == 'Void') {
                 locked++;
@@ -897,6 +1273,7 @@ public without sharing class RLM_AccountUtilities {
         // account could exceed it and end in a LimitException.
         for (ContentDocumentLink cdl : [
             SELECT ContentDocumentId, LinkedEntityId FROM ContentDocumentLink WHERE LinkedEntityId IN :parentIds
+            WITH SYSTEM_MODE
         ]) {
             if (!parentsByFile.containsKey(cdl.ContentDocumentId)) {
                 parentsByFile.put(cdl.ContentDocumentId, new Set<Id>());
@@ -911,6 +1288,7 @@ public without sharing class RLM_AccountUtilities {
         for (ContentDocumentLink cdl : [
             SELECT ContentDocumentId, LinkedEntityId, ShareType FROM ContentDocumentLink
             WHERE ContentDocumentId IN :fileIds
+            WITH SYSTEM_MODE
         ]) {
             // Skip: linked to one of our records (expected), or a personal-library
             // link (ShareType='I') auto-created by the platform for the file owner --
@@ -944,7 +1322,89 @@ public without sharing class RLM_AccountUtilities {
         if (recordIds.isEmpty()) {
             return;
         }
-        deleteQuietly([SELECT Id FROM DocumentGenerationProcess WHERE ReferenceObject IN :recordIds]);
+        deleteQuietly([SELECT Id FROM DocumentGenerationProcess WHERE ReferenceObject IN :recordIds WITH SYSTEM_MODE]);
+    }
+
+    /**
+     * What the transactional scope deletes besides the assets: what was built on them. Read
+     * before the asset step, while the lines still name the assets.
+     */
+    private class BuiltOnAssets {
+        // The renewal opportunities that order activation creates: a line names an asset.
+        Set<Id> opportunityIds = new Set<Id>();
+        // The quotes with a line acting on an asset (QuoteAction.SourceAssetId): renewal and
+        // amendment quotes. Sync drops OpportunityLineItem.AssetId on a renewal opportunity
+        // (measured 264), so its quote is found here, not through the opportunity.
+        Set<Id> quoteIds = new Set<Id>();
+        // Those quotes' opportunities, deleted when they keep no other quote.
+        Set<Id> quoteOpportunityIds = new Set<Id>();
+    }
+
+    /** Two queries, and none when the account has no asset. */
+    private static BuiltOnAssets readBuiltOnAssets(Id accountId) {
+        BuiltOnAssets built = new BuiltOnAssets();
+        if (accountAssetIds.isEmpty()) {
+            return built;
+        }
+        for (OpportunityLineItem line : [
+            SELECT OpportunityId FROM OpportunityLineItem
+            WHERE AssetId IN :accountAssetIds AND Opportunity.AccountId = :accountId
+            WITH SYSTEM_MODE
+        ]) {
+            built.opportunityIds.add(line.OpportunityId);
+        }
+        for (QuoteAction action : [
+            SELECT QuoteId, Quote.OpportunityId FROM QuoteAction
+            WHERE SourceAssetId IN :accountAssetIds
+            AND (Quote.QuoteAccountId = :accountId OR Quote.AccountId = :accountId)
+            WITH SYSTEM_MODE
+        ]) {
+            built.quoteIds.add(action.QuoteId);
+            if (action.Quote.OpportunityId != null) {
+                built.quoteOpportunityIds.add(action.Quote.OpportunityId);
+            }
+        }
+        return built;
+    }
+
+    /**
+     * Deletes the quotes built on the assets, the renewal opportunities with all their quotes,
+     * and the opportunities of those quotes that keep no other quote. One query for the
+     * opportunities and their quotes, besides the quotes' documents.
+     */
+    private static void deleteBuiltOnAssets(BuiltOnAssets built) {
+        Set<Id> quoteIds = new Set<Id>(built.quoteIds);
+        List<Opportunity> opportunities = new List<Opportunity>();
+        Set<Id> candidates = new Set<Id>(built.opportunityIds);
+        candidates.addAll(built.quoteOpportunityIds);
+        if (!candidates.isEmpty()) {
+            List<Opportunity> withQuotes = [
+                SELECT Id, (SELECT Id FROM Quotes) FROM Opportunity WHERE Id IN :candidates WITH SYSTEM_MODE
+            ];
+            for (Opportunity o : withQuotes) {
+                if (built.opportunityIds.contains(o.Id)) {
+                    quoteIds.addAll(new Map<Id, Quote>(o.Quotes).keySet());
+                }
+            }
+            for (Opportunity o : withQuotes) {
+                if (quoteIds.containsAll(new Map<Id, Quote>(o.Quotes).keySet())) {
+                    opportunities.add(new Opportunity(Id = o.Id));
+                }
+            }
+        }
+        List<Quote> quotes = new List<Quote>();
+        for (Id quoteId : quoteIds) {
+            quotes.add(new Quote(Id = quoteId));
+        }
+        deleteQuotesAndOpportunities(quotes, opportunities);
+    }
+
+    /** Deletes the quotes, with their files and generated documents, then the opportunities. */
+    private static void deleteQuotesAndOpportunities(List<Quote> quotes, List<Opportunity> opportunities) {
+        // Before the quotes: deleting a quote takes its file links, the only way to find its files.
+        deleteQuoteDocuments(quotes);
+        deleteAll(quotes);
+        deleteAll(opportunities);
     }
 
     /**
@@ -965,8 +1425,8 @@ public without sharing class RLM_AccountUtilities {
     }
 
     /**
-     * Deletes the account's orders, after setting them back to Draft: an
-     * activated order cannot be deleted.
+     * Deletes the account's orders, after setting those not in Draft back to Draft: an
+     * activated order cannot be deleted. An order already in Draft is not updated.
      *
      * @param orderData The OrderData object containing pre-queried information
      */
@@ -974,11 +1434,113 @@ public without sharing class RLM_AccountUtilities {
         if (orderData.orders.isEmpty()) {
             return;
         }
+        List<Order> toDraft = new List<Order>();
         for (Order o : orderData.orders) {
-            o.Status = 'Draft';
+            if (o.Status != 'Draft') {
+                toDraft.add(new Order(Id = o.Id, Status = 'Draft'));
+            }
         }
-        updateRows(orderData.orders, null);
+        ordersSetToDraftForTest = toDraft.size();
+        Set<Id> setToDraft = updateRows(toDraft, null);
         deleteQuietly(orderData.orders);
+        // An order set back to Draft whose delete is then refused (for example, live 264, a
+        // usage entitlement that refers to one of its lines) stays, in Draft: say so, rather
+        // than leave it de-activated without a word.
+        Integer leftInDraft = 0;
+        String firstError;
+        for (Id orderId : setToDraft) {
+            if (report.refused.containsKey(orderId)) {
+                leftInDraft++;
+                if (firstError == null) {
+                    firstError = report.refused.get(orderId);
+                }
+                report.refused.remove(orderId);
+            }
+        }
+        recordRetained(Order.SObjectType, leftInDraft, LEFT_IN_DRAFT + firstError);
+    }
+
+    /**
+     * The buckets whose parent is one of `parentIds` or which hold one of
+     * `heldByTueIds`, and every descendant of those, one level per query. Each query
+     * first requires `reserve` more, for what the run still has to do.
+     */
+    private static Map<Id, UsageEntitlementBucket> loadBucketTree(
+        Set<Id> parentIds, Set<Id> heldByTueIds, Integer reserve
+    ) {
+        requireQueries(1 + reserve);
+        Map<Id, UsageEntitlementBucket> buckets = new Map<Id, UsageEntitlementBucket>([
+            SELECT Id, TransactionUsageEntitlementId, ParentId
+            FROM UsageEntitlementBucket
+            WHERE ParentId IN :parentIds
+            OR TransactionUsageEntitlementId IN :heldByTueIds
+            WITH SYSTEM_MODE
+        ]);
+        Set<Id> frontier = new Set<Id>(buckets.keySet());
+        while (!frontier.isEmpty()) {
+            requireQueries(1 + reserve);
+            Set<Id> known = new Set<Id>(buckets.keySet());
+            List<UsageEntitlementBucket> children = [
+                SELECT Id, TransactionUsageEntitlementId, ParentId
+                FROM UsageEntitlementBucket
+                WHERE ParentId IN :frontier
+                AND Id NOT IN :known
+                WITH SYSTEM_MODE
+            ];
+            frontier = new Set<Id>();
+            for (UsageEntitlementBucket child : children) {
+                buckets.put(child.Id, child);
+                frontier.add(child.Id);
+            }
+        }
+        return buckets;
+    }
+
+    /**
+     * After a phase 2 rollback: the account's buckets that are still there and that
+     * the teardown loop never saw (a bucket holding no entitlement is not reachable
+     * through an entitlement's account) are reported kept. Skipped when the loop
+     * drained the usage graph. When too few queries are left to look, or the walk
+     * runs out of them, the report says the list may be incomplete.
+     */
+    private static void reportUnseenBuckets(Id accountId) {
+        if (usageDrained) {
+            return;
+        }
+        Integer unseen = 0;
+        Integer foreign = 0;
+        Integer queriesAtStart = Limits.getQueries();
+        try {
+            Integer left = Limits.getLimitQueries() - Limits.getQueries();
+            Integer allowance = unseenQueriesForTest != null ? unseenQueriesForTest : left;
+            if (allowance < UNSEEN_QUERIES) {
+                throw new ResetStoppedException(QUERY_LIMIT);
+            }
+            Set<Id> ueaIds = new Map<Id, UsageEntitlementAccount>(
+                [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
+            Set<Id> tueIds = new Map<Id, TransactionUsageEntitlement>(
+                [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
+            // The walk may spend `allowance` queries in all (the two lookups above count).
+            Map<Id, UsageEntitlementBucket> tree = loadBucketTree(ueaIds, tueIds, left - allowance);
+            // A completed run would keep these too, so they are not "rolled back" rows.
+            Set<Id> foreignIds = foreignBucketIds(tree, tueIds);
+            for (Id bucketId : tree.keySet()) {
+                if (foreignIds.contains(bucketId)) {
+                    // One chain gets one reason: a refused bucket above a foreign child
+                    // is reported with the child, not with the platform's error.
+                    report.refused.remove(bucketId);
+                    foreign++;
+                } else if (!report.refused.containsKey(bucketId)) {
+                    unseen++;
+                }
+            }
+        } catch (ResetStoppedException e) {
+            report.incompleteBuckets = true;
+        }
+        unseenListQueriesSpentForTest = Limits.getQueries() - queriesAtStart;
+        recordRetained(UsageEntitlementBucket.SObjectType, foreign, ROLLED_BACK_FOREIGN_BUCKET);
+        recordRetained(UsageEntitlementBucket.SObjectType, unseen,
+            'not deleted: the run was rolled back');
     }
 
     /**
@@ -987,46 +1549,16 @@ public without sharing class RLM_AccountUtilities {
      * buckets, the TUE a leaf bucket holds is deleted just before the bucket.
      *
      * @param entitlementIds Set of entitlement IDs (TUE or UEA)
-     * @param queryType Either 'TransactionUsageEntitlement' or 'UsageEntitlementAccount'
+     * @param forTues True when `entitlementIds` are TUEs, false when UEAs
+     * @param ownTueIds The account's own TUEs: a bucket holding any other stays
      */
-    private static void deleteUsageEntitlementBucketsBottomUp(Set<Id> entitlementIds, String queryType) {
-        Boolean forTues = queryType == 'TransactionUsageEntitlement';
-        List<UsageEntitlementBucket> found;
-        if (forTues) {
-            found = [
-                SELECT Id, TransactionUsageEntitlementId, ParentId
-                FROM UsageEntitlementBucket
-                WHERE TransactionUsageEntitlementId IN :entitlementIds
-                OR ParentId IN :entitlementIds
-            ];
-        } else {
-            found = [
-                SELECT Id, TransactionUsageEntitlementId, ParentId
-                FROM UsageEntitlementBucket
-                WHERE ParentId IN :entitlementIds
-            ];
-        }
-        if (found.isEmpty()) {
+    private static void deleteUsageEntitlementBucketsBottomUp(Set<Id> entitlementIds, Boolean forTues, Set<Id> ownTueIds) {
+        Map<Id, UsageEntitlementBucket> buckets = loadBucketTree(
+            entitlementIds, forTues ? entitlementIds : new Set<Id>(), RETRY_TAIL);
+        // A bucket holding another account's entitlement, and the buckets above it, stay.
+        keepForeignBuckets(buckets, ownTueIds);
+        if (buckets.isEmpty()) {
             return;
-        }
-
-        // Every descendant, one level per query.
-        Map<Id, UsageEntitlementBucket> buckets = new Map<Id, UsageEntitlementBucket>(found);
-        Set<Id> frontier = new Set<Id>(buckets.keySet());
-        while (!frontier.isEmpty()) {
-            requireQueries(1);
-            Set<Id> known = new Set<Id>(buckets.keySet());
-            List<UsageEntitlementBucket> children = [
-                SELECT Id, TransactionUsageEntitlementId, ParentId
-                FROM UsageEntitlementBucket
-                WHERE ParentId IN :frontier
-                AND Id NOT IN :known
-            ];
-            frontier = new Set<Id>();
-            for (UsageEntitlementBucket child : children) {
-                buckets.put(child.Id, child);
-                frontier.add(child.Id);
-            }
         }
 
         // Leaves first, a level per round, until a round removes nothing.
@@ -1042,7 +1574,7 @@ public without sharing class RLM_AccountUtilities {
                 if (!parents.contains(bucketId)) {
                     UsageEntitlementBucket leaf = buckets.get(bucketId);
                     leaves.add(leaf);
-                    if (forTues && leaf.TransactionUsageEntitlementId != null) {
+                    if (forTues && entitlementIds.contains(leaf.TransactionUsageEntitlementId)) {
                         heldTues.add(leaf.TransactionUsageEntitlementId);
                     }
                 }
@@ -1051,8 +1583,8 @@ public without sharing class RLM_AccountUtilities {
                 break;
             }
             if (!heldTues.isEmpty()) {
-                requireQueries(1);
-                deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :heldTues]);
+                requireWalkQueries(RETRY_TAIL);
+                deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :heldTues WITH SYSTEM_MODE]);
             }
             Set<Id> gone = deleteRows(leaves, false);
             if (gone.isEmpty()) {
@@ -1069,15 +1601,16 @@ public without sharing class RLM_AccountUtilities {
      * @param accountId The ID of the account whose TUEs should be deleted
      */
     private static void deleteTransactionUsageEntitlement(Id accountId) {
+        requireWalkQueries(RETRY_TAIL);
         Set<Id> tueIds = new Map<Id, TransactionUsageEntitlement>(
-            [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId]).keySet();
+            [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
         if (tueIds.isEmpty()) {
             return;
         }
         // Buckets first, bottom-up; that also deletes the TUEs the buckets hold.
-        deleteUsageEntitlementBucketsBottomUp(tueIds, 'TransactionUsageEntitlement');
-        requireQueries(1);
-        deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :tueIds]);
+        deleteUsageEntitlementBucketsBottomUp(tueIds, true, tueIds);
+        requireWalkQueries(RETRY_TAIL);
+        deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :tueIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1087,14 +1620,18 @@ public without sharing class RLM_AccountUtilities {
      * @param accountId The ID of the account whose UEAs should be deleted
      */
     private static void deleteUsageEntitlementAccount(Id accountId) {
+        requireWalkQueries(RETRY_TAIL);
         Set<Id> ueaIds = new Map<Id, UsageEntitlementAccount>(
-            [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId]).keySet();
+            [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
         if (ueaIds.isEmpty()) {
             return;
         }
-        deleteUsageEntitlementBucketsBottomUp(ueaIds, 'UsageEntitlementAccount');
-        requireQueries(1);
-        deleteQuietly([SELECT Id FROM UsageEntitlementAccount WHERE Id IN :ueaIds]);
+        requireWalkQueries(RETRY_TAIL);
+        Set<Id> ownTueIds = new Map<Id, TransactionUsageEntitlement>(
+            [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet();
+        deleteUsageEntitlementBucketsBottomUp(ueaIds, false, ownTueIds);
+        requireWalkQueries(RETRY_TAIL);
+        deleteQuietly([SELECT Id FROM UsageEntitlementAccount WHERE Id IN :ueaIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1107,7 +1644,25 @@ public without sharing class RLM_AccountUtilities {
      * @param accountId The ID of the account whose records should be deleted
      */
     private static void deleteTransactionJournal(Id accountId) {
-        deleteQuietly([SELECT Id FROM TransactionJournal WHERE AccountId = :accountId]);
+        requireWalkQueries(RETRY_TAIL);
+        List<TransactionJournal> journals = [SELECT Id FROM TransactionJournal WHERE AccountId = :accountId WITH SYSTEM_MODE];
+        deleteJournalAlerts(new Map<Id, TransactionJournal>(journals).keySet());
+        deleteQuietly(journals);
+    }
+
+    /**
+     * Deletes the record alerts on the journals: an alert blocks its journal's delete
+     * (restricted lookup; measured live 264: "associated with the following record
+     * alerts"), so a journal with one could never go. Phase 1's rounds leave such a journal,
+     * so the run takes the undrained path and this runs before the journal retry; RETRY_TAIL
+     * and PHASE_TWO_FIXED_MAX count its query. WhatId and ParentId are polymorphic, so the
+     * ids are bound rather than semi-joined.
+     */
+    private static void deleteJournalAlerts(Set<Id> journalIds) {
+        if (journalIds.isEmpty() || !Schema.getGlobalDescribe().containsKey('RecordAlert')) {
+            return;
+        }
+        deleteQuietly(Database.query('SELECT Id FROM RecordAlert WHERE WhatId IN :journalIds OR ParentId IN :journalIds', AccessLevel.SYSTEM_MODE));
     }
 
     /**
@@ -1149,11 +1704,13 @@ public without sharing class RLM_AccountUtilities {
         //   UsageEntitlementBucket parent <-> child (3 levels)
         //   TransactionUsageEntitlement <- bucket
         //   UsageEntitlementAccount     <- TUE
-        //   UsageCmtAssetRelatedObj     -> Asset   (the commitment junction)
         // Alternate them and stop when a full round makes no progress. Fixed, small
         // SOQL cost per round rather than one that grows with the org's history.
-        for (Integer round = 1; round <= MAX_TEARDOWN_ROUNDS; round++) {
+        Boolean queryBudgetSpent = false;
+        Integer maxRounds = maxTeardownRoundsForTest != null ? maxTeardownRoundsForTest : MAX_TEARDOWN_ROUNDS;
+        for (Integer round = 1; round <= maxRounds; round++) {
             if (Limits.getLimitQueries() - Limits.getQueries() < QUERIES_PER_ROUND + QUERY_RESERVE) {
+                queryBudgetSpent = true;
                 break;
             }
             roundFound = 0;
@@ -1161,37 +1718,28 @@ public without sharing class RLM_AccountUtilities {
 
             progress += drain([
                 SELECT Id FROM UsageEntitlementEntry
-                WHERE TransactionUsageEntitlement.Account.Id = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE TransactionUsageEntitlement.Account.Id = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageBillingPeriodItem
-                WHERE AccountId = :accountId OR AssetId IN :assetIds LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageSummary
-                WHERE AccountId = :accountId OR AssetId IN :assetIds LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageRatableSummary
-                WHERE AccountId = :accountId OR AssetId IN :assetIds LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM TransactionJournal
-                WHERE AccountId = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageEntitlementBucket
-                WHERE TransactionUsageEntitlement.Account.Id = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE TransactionUsageEntitlement.Account.Id = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM TransactionUsageEntitlement
-                WHERE AccountId = :accountId LIMIT :TEARDOWN_BATCH]);
+                WHERE AccountId = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
             progress += drain([
                 SELECT Id FROM UsageEntitlementAccount
-                WHERE AccountId = :accountId LIMIT :TEARDOWN_BATCH]);
-            // The commitment junction. Linking a commitment to its anchor is a
-            // post-262 selling step this utility predates, and an anchor asset
-            // cannot be deleted while its junction row survives.
-            if (!assetIds.isEmpty()) {
-                progress += drain([
-                    SELECT Id FROM UsageCmtAssetRelatedObj
-                    WHERE AssetId IN :assetIds OR RelatedObjectId IN :assetIds
-                    LIMIT :TEARDOWN_BATCH]);
-            }
+                WHERE AccountId = :accountId WITH SYSTEM_MODE LIMIT :TEARDOWN_BATCH]);
 
             if (progress == 0) {
                 usageDrained = roundFound == 0;
@@ -1200,7 +1748,7 @@ public without sharing class RLM_AccountUtilities {
         }
         // Still removing rows when the rounds or the query budget ran out. Not a
         // failure: the rows deleted so far are real progress, and phase 1 keeps them.
-        throw new ResetStoppedException(USAGE_TOO_LARGE);
+        throw new ResetStoppedException(queryBudgetSpent ? QUERY_LIMIT : USAGE_TOO_LARGE);
     }
 
     private static Integer drain(List<SObject> rows) {
@@ -1220,7 +1768,7 @@ public without sharing class RLM_AccountUtilities {
         if (accountAssetIds.isEmpty()) {
             return;
         }
-        deleteQuietly([SELECT Id FROM AssetRateCardEntry WHERE AssetId IN :accountAssetIds]);
+        deleteQuietly([SELECT Id FROM AssetRateCardEntry WHERE AssetId IN :accountAssetIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1235,7 +1783,7 @@ public without sharing class RLM_AccountUtilities {
      * @param accountId The ID of the account whose records should be deleted
      */
     private static void deleteBillingScheduleGroups(Id accountId) {
-        deleteQuietly([SELECT Id FROM BillingScheduleGroup WHERE BillingAccountId = :accountId]);
+        deleteQuietly([SELECT Id FROM BillingScheduleGroup WHERE BillingAccountId = :accountId WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1249,35 +1797,48 @@ public without sharing class RLM_AccountUtilities {
      * ContractItemPrice (contracted price) child are kept. Because
      * ContractItemPrice.ContractId is a master-detail relationship, a surviving
      * Contract retains its contracted prices automatically — no explicit child
-     * handling is required. The rate card entries bound to a contract go with
-     * it, so a kept contract keeps those as well.
+     * handling is required. The binding policies, rate card entries and commitment links
+     * bound to a contract go with it, so a kept contract keeps them, with two exceptions:
+     * an entry sourced from an asset the run deletes blocks that
+     * asset's delete, so the asset step deletes it; and a commitment link whose
+     * commitment asset is this account's goes with that asset.
      *
      * @param accountId The ID of the account whose records should be deleted
      * @param preserveContractsWithPrices When true, skip contracts that have
      *        ContractItemPrice children; when false, delete all contracts
      */
     private static void deleteContracts(Id accountId, Boolean preserveContractsWithPrices) {
-        List<Contract> contracts;
-        if (preserveContractsWithPrices && Schema.getGlobalDescribe().containsKey('ContractItemPrice')) {
-            // Select only contracts with NO ContractItemPrice children via a
-            // semi-join on the master-detail FK. Dynamic SOQL keeps this class
-            // deployable on editions where Contract Pricing is unavailable.
-            contracts = (List<Contract>) Database.query(
-                'SELECT Id FROM Contract WHERE AccountId = :accountId ' +
-                'AND Id NOT IN (SELECT ContractId FROM ContractItemPrice)');
-        } else {
-            // Without preserve, or without Contract Pricing (where no contract can
-            // have a ContractItemPrice child, so none is priced): every contract.
-            contracts = [SELECT Id FROM Contract WHERE AccountId = :accountId];
-        }
+        List<Contract> contracts = contractsToDelete(accountId, preserveContractsWithPrices);
         if (contracts.isEmpty()) {
             return;
         }
         // BindingObjectId is polymorphic, and a semi-join against it silently
         // matches nothing (see deleteUsageResourcePolicies), so bind the ids.
         Set<Id> contractIds = new Map<Id, Contract>(contracts).keySet();
-        deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE BindingObjectId IN :contractIds]);
+        deleteUsageResourcePolicies(null, contractIds);
+        // A commitment link anchored on a contract blocks its delete (measured live 264:
+        // "associated with the following usage commitment asset related objects").
+        deleteQuietly([SELECT Id FROM UsageCmtAssetRelatedObj WHERE RelatedObjectId IN :contractIds WITH SYSTEM_MODE]);
+        deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE BindingObjectId IN :contractIds WITH SYSTEM_MODE]);
         deleteAll(contracts);
+    }
+
+    /**
+     * The contracts the run deletes: every contract of the account, or, with Preserve
+     * Contracts with Contracted Prices, those with no ContractItemPrice child.
+     */
+    private static List<Contract> contractsToDelete(Id accountId, Boolean preserveContractsWithPrices) {
+        if (preserveContractsWithPrices && Schema.getGlobalDescribe().containsKey('ContractItemPrice')) {
+            // Select only contracts with NO ContractItemPrice children via a
+            // semi-join on the master-detail FK. Dynamic SOQL keeps this class
+            // deployable on editions where Contract Pricing is unavailable.
+            return (List<Contract>) Database.query(
+                'SELECT Id FROM Contract WHERE AccountId = :accountId ' +
+                'AND Id NOT IN (SELECT ContractId FROM ContractItemPrice)', AccessLevel.SYSTEM_MODE);
+        }
+        // Without preserve, or without Contract Pricing (where no contract can
+        // have a ContractItemPrice child, so none is priced): every contract.
+        return [SELECT Id FROM Contract WHERE AccountId = :accountId WITH SYSTEM_MODE];
     }
 
     /**
@@ -1308,18 +1869,25 @@ public without sharing class RLM_AccountUtilities {
         Set<Id> allUeaIds = new Set<Id>();
         if (!usageDrained) {
             // --- 1-3. Summaries the teardown loop could not delete; they block buckets ---
-            deleteQuietly([SELECT Id FROM UsageSummary WHERE AccountId = :accountId OR AssetId IN :assetIds]);
-            deleteQuietly([SELECT Id FROM UsageRatableSummary WHERE AssetId IN :assetIds]);
-            deleteQuietly([SELECT Id FROM UsageBillingPeriodItem WHERE AccountId = :accountId OR AssetId IN :assetIds]);
+            requireWalkQueries(ASSET_TAIL);
+            deleteQuietly([SELECT Id FROM UsageSummary WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE]);
+            requireWalkQueries(ASSET_TAIL);
+            deleteQuietly([SELECT Id FROM UsageRatableSummary WHERE AssetId IN :assetIds WITH SYSTEM_MODE]);
+            requireWalkQueries(ASSET_TAIL);
+            deleteQuietly([SELECT Id FROM UsageBillingPeriodItem WHERE AccountId = :accountId OR AssetId IN :assetIds WITH SYSTEM_MODE]);
+            requireWalkQueries(ASSET_TAIL);
             allTueIds.addAll(new Map<Id, TransactionUsageEntitlement>(
-                [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId]).keySet());
+                [SELECT Id FROM TransactionUsageEntitlement WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet());
+            requireWalkQueries(ASSET_TAIL);
             allUeaIds.addAll(new Map<Id, UsageEntitlementAccount>(
-                [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId]).keySet());
+                [SELECT Id FROM UsageEntitlementAccount WHERE AccountId = :accountId WITH SYSTEM_MODE]).keySet());
         }
         // TUEs bound to the assets themselves; the teardown loop only follows the account.
+        requireWalkQueries(ASSET_TAIL);
         allTueIds.addAll(new Map<Id, TransactionUsageEntitlement>([
             SELECT Id FROM TransactionUsageEntitlement
             WHERE AssetId IN :assetIds OR GrantBindingTargetId IN :assetIds
+            WITH SYSTEM_MODE
         ]).keySet());
 
         // --- 4. Delete UsageEntitlementBuckets (UEB) — blocks TUE and UEA ---
@@ -1327,28 +1895,19 @@ public without sharing class RLM_AccountUtilities {
         bucketSearchIds.addAll(allUeaIds);
         Set<Id> allBucketIds = new Set<Id>();
         if (!bucketSearchIds.isEmpty()) {
-            allBucketIds.addAll(new Map<Id, UsageEntitlementBucket>([
-                SELECT Id FROM UsageEntitlementBucket
-                WHERE TransactionUsageEntitlementId IN :allTueIds
-                OR ParentId IN :bucketSearchIds
-            ]).keySet());
-            // Recursively find child buckets until no new descendants are discovered
-            Set<Id> frontier = new Set<Id>(allBucketIds);
-            while (!frontier.isEmpty()) {
-                requireQueries(1);
-                Set<Id> next = new Map<Id, UsageEntitlementBucket>([
-                    SELECT Id FROM UsageEntitlementBucket WHERE ParentId IN :frontier AND Id NOT IN :allBucketIds
-                ]).keySet();
-                allBucketIds.addAll(next);
-                frontier = next;
-            }
+            // The tree under those entitlements, level by level. A bucket holding an
+            // entitlement outside allTueIds (another account's), and the buckets above
+            // it, stay.
+            Map<Id, UsageEntitlementBucket> tree = loadBucketTree(bucketSearchIds, allTueIds, ASSET_TAIL);
+            keepForeignBuckets(tree, allTueIds);
+            allBucketIds.addAll(tree.keySet());
         }
 
         // Multi-pass bucket deletion (handles nested parent-child hierarchy)
         Integer before = allBucketIds.size();
         while (!allBucketIds.isEmpty()) {
-            requireQueries(1);
-            List<UsageEntitlementBucket> toDelete = [SELECT Id FROM UsageEntitlementBucket WHERE Id IN :allBucketIds];
+            requireWalkQueries(ASSET_TAIL);
+            List<UsageEntitlementBucket> toDelete = [SELECT Id FROM UsageEntitlementBucket WHERE Id IN :allBucketIds WITH SYSTEM_MODE];
             if (toDelete.isEmpty()) {
                 break;
             }
@@ -1362,14 +1921,14 @@ public without sharing class RLM_AccountUtilities {
 
         // --- 5. Delete TUEs ---
         if (!allTueIds.isEmpty()) {
-            requireQueries(1);
-            deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :allTueIds]);
+            requireWalkQueries(ASSET_TAIL);
+            deleteQuietly([SELECT Id FROM TransactionUsageEntitlement WHERE Id IN :allTueIds WITH SYSTEM_MODE]);
         }
 
         // --- 6. Delete UEAs ---
         if (!allUeaIds.isEmpty()) {
-            requireQueries(1);
-            deleteQuietly([SELECT Id FROM UsageEntitlementAccount WHERE Id IN :allUeaIds]);
+            requireWalkQueries(ASSET_TAIL);
+            deleteQuietly([SELECT Id FROM UsageEntitlementAccount WHERE Id IN :allUeaIds WITH SYSTEM_MODE]);
         }
 
         // --- 7. Delete other asset references (WorkOrder, Case) ---
@@ -1392,7 +1951,7 @@ public without sharing class RLM_AccountUtilities {
             requireQueries(1);
             List<SObject> referencing;
             try {
-                referencing = Database.query('SELECT Id FROM ' + objectName + ' WHERE AssetId IN :assetIds');
+                referencing = Database.query('SELECT Id FROM ' + objectName + ' WHERE AssetId IN :assetIds', AccessLevel.SYSTEM_MODE);
             } catch (QueryException e) {
                 if (!e.getMessage().contains('No such column')) {
                     throw e;
@@ -1410,8 +1969,8 @@ public without sharing class RLM_AccountUtilities {
         if (accountAssetIds.isEmpty()) {
             return;
         }
-        deleteAll([SELECT Id FROM AssetRelationship WHERE AssetId IN :accountAssetIds]);
-        deleteAll([SELECT Id FROM Asset WHERE Id IN :accountAssetIds]);
+        deleteAll([SELECT Id FROM AssetRelationship WHERE AssetId IN :accountAssetIds WITH SYSTEM_MODE]);
+        deleteAll([SELECT Id FROM Asset WHERE Id IN :accountAssetIds WITH SYSTEM_MODE]);
     }
 
     /**
@@ -1446,6 +2005,7 @@ public without sharing class RLM_AccountUtilities {
             FROM FulfillmentStepSource
             WHERE StepId IN :orderData.fulfillmentStepIds
             OR SourceLineItemId IN :orderData.orderItemIds
+            WITH SYSTEM_MODE
         ]);
     }
 
@@ -1525,31 +2085,29 @@ public without sharing class RLM_AccountUtilities {
             FROM AssetFulfillmentDecomp
             WHERE FulfillmentSourceAssetId IN :orderData.fulfillmentAssetIds
             OR FulfillmentTargetAssetId IN :orderData.fulfillmentAssetIds
+            WITH SYSTEM_MODE
         ]);
     }
 
     /**
-     * Deletes BindingObjUsageRsrcPlcy records whose polymorphic BindingObjectId
-     * is tied to the given Account via any of these targets:
-     *  - the Account itself
-     *  - an Asset with Asset.AccountId = accountId
-     *  - a Contract with Contract.AccountId = accountId
+     * Deletes the BindingObjUsageRsrcPlcy records bound to the account (when accountId
+     * is not null) and to the given contracts or assets, in one delete. Phase 1 passes
+     * the account alone; phase 2 passes the contracts it deletes (deleteContracts) and
+     * the assets (the asset step, with the account again). A contract the run keeps
+     * keeps its policies, and so does a contract or asset a phase 2 rollback restores.
      */
-    private static void deleteUsageResourcePolicies(Id accountId) {
-        // Collect unique policies across multiple constraint-compliant queries.
-        Map<Id, BindingObjUsageRsrcPlcy> policies = new Map<Id, BindingObjUsageRsrcPlcy>(
-            [SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId = :accountId]);
-
+    private static void deleteUsageResourcePolicies(Id accountId, Set<Id> boundTo) {
+        Map<Id, BindingObjUsageRsrcPlcy> policies = new Map<Id, BindingObjUsageRsrcPlcy>();
+        if (accountId != null) {
+            policies.putAll([SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId = :accountId WITH SYSTEM_MODE]);
+        }
         // BindingObjectId is POLYMORPHIC (Account / Asset / BindingObjectCustomExt /
         // Contract). A semi-join against a polymorphic lookup does not resolve --
         // it silently matches nothing, which is why asset deletion kept failing with
         // "associated with the following binding object usage resource policies"
         // even though this method reported success. Bind the materialised ids.
-        if (!accountAssetIds.isEmpty()) {
-            policies.putAll([SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId IN :accountAssetIds]);
-        }
-        if (!accountContractIds.isEmpty()) {
-            policies.putAll([SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId IN :accountContractIds]);
+        if (!boundTo.isEmpty()) {
+            policies.putAll([SELECT Id FROM BindingObjUsageRsrcPlcy WHERE BindingObjectId IN :boundTo WITH SYSTEM_MODE]);
         }
         deleteQuietly(policies.values());
     }
@@ -1557,9 +2115,11 @@ public without sharing class RLM_AccountUtilities {
     /**
      * Deletes the BindingObjectRateCardEntry records bound to the Account itself.
      * Those bound to a contract are deleted with the contract (deleteContracts),
-     * so contracts the reset keeps keep their rate card entries.
+     * so contracts the reset keeps keep their rate card entries, except one sourced from
+     * an asset the reset deletes: it blocks the asset's delete, so the
+     * asset step deletes it too.
      */
     private static void deleteBindingObjRateCardEntries(Id accountId) {
-        deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE BindingObjectId = :accountId]);
+        deleteQuietly([SELECT Id FROM BindingObjectRateCardEntry WHERE BindingObjectId = :accountId WITH SYSTEM_MODE]);
     }
 }

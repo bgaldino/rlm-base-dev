@@ -14,22 +14,22 @@ network), the ``_resolve`` mapping selection, the hydration skeleton, and the
 ``FakeTransport`` that records every call as ``(method, path, body, dry_run)`` and
 returns canned responses, so no org is touched.
 """
+import argparse
 import os
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 import scripts.context_service._runtime as _runtime  # noqa: E402
 import scripts.context_service._resolve as _resolve  # noqa: E402
 import scripts.context_service.definition.list_context_interfaces as lci  # noqa: E402
 
-RESULTS = []
 
 
-def check(name, condition):
-    RESULTS.append((name, bool(condition)))
-    print(f"  [{'PASS' if condition else 'FAIL'}] {name}")
+harness = Harness("runtime")
+check = harness.check
 
 
 # --------------------------------------------------------------------------- #
@@ -1104,19 +1104,26 @@ def test_lci_count_interface_tags_recurses():
           lci._count_interface_tags({"contextDefinitionInterfaceMetadataList": []}) is None)
 
 
+def test_session_default_scope():
+    from scripts.context_service.instance import context_session as cs
+    A = argparse.Namespace
+    base = dict(context_scope=None, query=False, persist=False, update_attr=None, write_tag=None, keep=False)
+    check("no later step keeps scope unset", cs.effective_scope(A(**base)) is None)
+    check("--query defaults to SESSION", cs.effective_scope(A(**{**base, "query": True})) == "SESSION")
+    check("--persist defaults to SESSION", cs.effective_scope(A(**{**base, "persist": True})) == "SESSION")
+    check("--update-attr defaults to SESSION",
+          cs.effective_scope(A(**{**base, "update_attr": [["-", "a", "b"]]})) == "SESSION")
+    check("--write-tag defaults to SESSION",
+          cs.effective_scope(A(**{**base, "write_tag": [["-", "t", "v"]]})) == "SESSION")
+    check("--keep defaults to SESSION", cs.effective_scope(A(**{**base, "keep": True})) == "SESSION")
+    check("explicit REQUEST is kept",
+          cs.effective_scope(A(**{**base, "query": True, "context_scope": "REQUEST"})) == "REQUEST")
+
+
 # --------------------------------------------------------------------------- #
 
 def main():
-    tests = [v for k, v in sorted(globals().items())
-             if k.startswith("test_") and callable(v)]
-    print(f"Running {len(tests)} runtime test groups...\n")
-    for t in tests:
-        t()
-    print()
-    passed = sum(1 for _, ok in RESULTS if ok)
-    total = len(RESULTS)
-    print(f"{passed}/{total} checks passed.")
-    return 0 if passed == total else 1
+    return harness.run_groups(globals())
 
 
 if __name__ == "__main__":

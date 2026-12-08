@@ -7,6 +7,16 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>false</editable>
+        <field>Account.ShippingAddress</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>BillingAccount.BillToContactId</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
         <field>Case.AccountId</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -101,6 +111,11 @@
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
+        <editable>false</editable>
+        <field>LegalEntity.Status</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
         <editable>true</editable>
         <field>Order.RLM_Billing_Arrangement__c</field>
         <readable>true</readable>
@@ -113,6 +128,21 @@
     <fieldPermissions>
         <editable>false</editable>
         <field>Product2.Family</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Event.WhatId</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Task.ActivityDate</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Task.WhatId</field>
         <readable>true</readable>
     </fieldPermissions>
     <classAccesses>
@@ -290,6 +320,12 @@
         <allowEdit>false</allowEdit>
         <allowRead>true</allowRead>
         <modifyAllRecords>false</modifyAllRecords>
+        <!-- Create Billing Schedule Group reads BillingTreatment and BillingTreatmentItem fields (Status,
+             LegalEntityId, IsMilestoneBilling, ExcludeFromBilling, CurrencyIsoCode, CreatedDate, BillingType,
+             BillingTreatmentId): none is permissionable (measured on a 264 scratch org, 2026-11-26), so
+             object read is the whole grant and no fieldPermissions rows are possible. BillingTreatmentItem is a
+             master-detail child, so its read follows this grant; a grant on it is dropped on deploy
+             (measured, 264). -->
         <object>BillingTreatment</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>

@@ -3,9 +3,50 @@ import { refreshApex } from '@salesforce/apex';
 import { NavigationMixin } from 'lightning/navigation';
 import getBillingScheduleGroupData from '@salesforce/apex/RLM_BSGTimelineController.getBillingScheduleGroupData';
 import getConsolidatedTimeline from '@salesforce/apex/RLM_BSGTimelineController.getConsolidatedTimeline';
+import { parseDateOnly, dateOnlyKey } from 'c/rlmDateOnly';
+
+// Months added to a date keep its day, clamped to the target month's length: a monthly schedule
+// starting January 31 bills in February (on the 28th or 29th), not on March 3.
+function addMonths(date, months) {
+    const d = new Date(date);
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    const monthLength = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, monthLength));
+    return d;
+}
 
 export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
-    @api recordId;
+    _recordId;
+
+    // A new record starts a new load: both reads count as pending again and the previous record's
+    // data and errors are cleared, so nothing is built from one record's group and another's timeline.
+    @api
+    get recordId() { return this._recordId; }
+    set recordId(value) {
+        if (value !== this._recordId) {
+            this._bsgDelivered = false;
+            this._timelineDelivered = false;
+            this.bsgData = undefined;
+            this.rawSegments = [];
+            this.consolidatedSegments = [];
+            this.chartGroups = [];
+            this.ganttSchedules = [];
+            this.selectedSchedule = undefined;
+            this.bsgError = undefined;
+            this.timelineError = undefined;
+            this.isLoading = true;
+        }
+        this._recordId = value;
+    }
+
+    // Each wire is delivered once it answers with data or an error; the views are built only when both
+    // have (todo 509): a timeline that answers first, even with no segments, waits for the group.
+    _bsgDelivered = false;
+    _timelineDelivered = false;
+    bsgError;
+    timelineError;
 
     bsgData;
     rawSegments = [];
@@ -18,7 +59,6 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
     isCrowdedChart = false;
     selectedSchedule;
     isLoading = true;
-    error;
     activeView = 'period';
     milestoneChartItems = [];
     _isMilestoneBilling = false;
@@ -30,15 +70,15 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         this._wiredBSG = result;
         if (result.data) {
             this.bsgData = result.data;
-            this.error = undefined;
-            if (this.rawSegments.length > 0) {
-                this._buildAll();
-            }
+            this.bsgError = undefined;
         } else if (result.error) {
-            this.error = result.error.body?.message || 'An error occurred loading the BSG data';
+            this.bsgError = result.error.body?.message || 'An error occurred loading the BSG data';
             this.bsgData = undefined;
-            this.isLoading = false;
+        } else {
+            return;
         }
+        this._bsgDelivered = true;
+        this._buildWhenBothDelivered();
     }
 
     @wire(getConsolidatedTimeline, { recordId: '$recordId' })
@@ -46,14 +86,26 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         this._wiredTimeline = result;
         if (result.data) {
             this.rawSegments = result.data;
-            this.error = undefined;
-            this._buildAll();
+            this.timelineError = undefined;
         } else if (result.error) {
-            this.error = result.error.body?.message || 'An error occurred loading the consolidated data';
+            this.timelineError = result.error.body?.message || 'An error occurred loading the consolidated data';
+            this.rawSegments = [];
             this.consolidatedSegments = [];
             this.chartGroups = [];
-            this.isLoading = false;
+        } else {
+            return;
         }
+        this._timelineDelivered = true;
+        this._buildWhenBothDelivered();
+    }
+
+    _buildWhenBothDelivered() {
+        if (this._bsgDelivered && this._timelineDelivered) this._buildAll();
+    }
+
+    // One error per wire: a success clears only its own.
+    get error() {
+        return this.bsgError || this.timelineError;
     }
 
     // ─── Getters ─────────────────────────────────────────────────────────────
@@ -162,8 +214,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
     get chartSuspensionOverlayStyle() {
         if (!this.hasSuspension || !this.chartGroups || this.chartGroups.length === 0) return '';
         const groups = this.chartGroups;
-        const suspStart = new Date(this.bsgData.suspensionDate);
-        const suspEnd = this.bsgData.resumptionDate ? new Date(this.bsgData.resumptionDate) : null;
+        const suspStart = parseDateOnly(this.bsgData.suspensionDate);
+        const suspEnd = this.bsgData.resumptionDate ? parseDateOnly(this.bsgData.resumptionDate) : null;
 
         if (this._isMilestoneBilling) {
             // Position based on bar indices relative to milestone sortDates
@@ -194,8 +246,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         }
 
         const termUnit = this._getTermUnit();
-        const firstDate = new Date(groups[0].key);
-        const lastDate = new Date(groups[groups.length - 1].key);
+        const firstDate = parseDateOnly(groups[0].key);
+        const lastDate = parseDateOnly(groups[groups.length - 1].key);
         const lastPeriodEnd = this._periodEnd(lastDate, termUnit);
 
         const totalSpan = lastPeriodEnd.getTime() - firstDate.getTime();
@@ -220,12 +272,12 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
     get bsgEndDateChartStyle() {
         if (this._isMilestoneBilling) return '';
         if (!this.bsgData?.endDate || !this.chartGroups || this.chartGroups.length === 0) return '';
-        const endDate = new Date(this.bsgData.endDate);
+        const endDate = parseDateOnly(this.bsgData.endDate);
         const groups = this.chartGroups;
         const termUnit = this._getTermUnit();
 
-        const firstDate = new Date(groups[0].key);
-        const lastDate = new Date(groups[groups.length - 1].key);
+        const firstDate = parseDateOnly(groups[0].key);
+        const lastDate = parseDateOnly(groups[groups.length - 1].key);
         const lastPeriodEnd = this._periodEnd(lastDate, termUnit);
 
         if (endDate > lastPeriodEnd) return '';
@@ -244,8 +296,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         let minDate = null;
         let maxDate = null;
         schedules.forEach(bs => {
-            const s = new Date(bs.startDate);
-            const e = new Date(bs.endDate);
+            const s = parseDateOnly(bs.startDate);
+            const e = parseDateOnly(bs.endDate);
             if (!minDate || s < minDate) minDate = s;
             if (!maxDate || e > maxDate) maxDate = e;
         });
@@ -254,7 +306,7 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         const totalDays = this.daysBetween(minDate, maxDate);
         if (totalDays === 0) return '';
 
-        const endDate = new Date(this.bsgData.endDate);
+        const endDate = parseDateOnly(this.bsgData.endDate);
         if (endDate > maxDate) return '';
 
         const leftPct = (this.daysBetween(minDate, endDate) / totalDays) * 100;
@@ -273,19 +325,19 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         let minDate = null;
         let maxDate = null;
         schedules.forEach(bs => {
-            const s = bs.startDate ? new Date(bs.startDate) : null;
-            const e = bs.endDate ? new Date(bs.endDate) : null;
+            const s = bs.startDate ? parseDateOnly(bs.startDate) : null;
+            const e = bs.endDate ? parseDateOnly(bs.endDate) : null;
             if (s && (!minDate || s < minDate)) minDate = s;
             if (e && (!maxDate || e > maxDate)) maxDate = e;
         });
 
         // For milestone BSGs with no end date, use resumption date or a reasonable range
         if (minDate && !maxDate) {
-            const suspEnd = this.bsgData.resumptionDate ? new Date(this.bsgData.resumptionDate) : null;
+            const suspEnd = this.bsgData.resumptionDate ? parseDateOnly(this.bsgData.resumptionDate) : null;
             const lastMilestone = this._isMilestoneBilling && this.milestoneChartItems?.length > 0
                 ? this.milestoneChartItems.reduce((latest, m) => {
                     if (!m.completionDate) return latest;
-                    const d = new Date(m.completionDate);
+                    const d = parseDateOnly(m.completionDate);
                     return (!latest || d > latest) ? d : latest;
                 }, null)
                 : null;
@@ -296,8 +348,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         const totalDays = this.daysBetween(minDate, maxDate);
         if (totalDays === 0) return '';
 
-        const suspStart = new Date(this.bsgData.suspensionDate);
-        const suspEnd = this.bsgData.resumptionDate ? new Date(this.bsgData.resumptionDate) : maxDate;
+        const suspStart = parseDateOnly(this.bsgData.suspensionDate);
+        const suspEnd = this.bsgData.resumptionDate ? parseDateOnly(this.bsgData.resumptionDate) : maxDate;
 
         const leftPct = (this.daysBetween(minDate, suspStart) / totalDays) * 100;
         const widthPct = (this.daysBetween(suspStart, suspEnd) / totalDays) * 100;
@@ -407,12 +459,12 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         const withDates = items.filter(i => i.completionDate);
         const noDates = items.filter(i => !i.completionDate);
 
-        withDates.sort((a, b) => new Date(a.completionDate) - new Date(b.completionDate));
+        withDates.sort((a, b) => parseDateOnly(a.completionDate) - parseDateOnly(b.completionDate));
 
         const allItems = [...withDates, ...noDates];
 
         const bs = this.bsgData?.billingSchedules?.[0];
-        const bsLink = bs ? { id: bs.id, scheduleNumber: bs.scheduleNumber } : null;
+        const bsLink = bs ? { id: bs.id, scheduleNumber: bs.scheduleNumber || '—' } : null;
         const bsQuantity = bs?.quantity != null ? bs.quantity : 1;
 
         const buckets = allItems.map((item, idx) => {
@@ -421,7 +473,7 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
 
             let label;
             if (item.completionDate) {
-                const d = new Date(item.completionDate);
+                const d = parseDateOnly(item.completionDate);
                 label = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: '2-digit' }).format(d);
             } else {
                 label = 'Event';
@@ -430,7 +482,7 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
             return {
                 key: item.id || String(idx),
                 label,
-                sortDate: item.completionDate ? new Date(item.completionDate) : new Date('2099-12-31'),
+                sortDate: item.completionDate ? parseDateOnly(item.completionDate) : parseDateOnly('2099-12-31'),
                 netAmount: amt,
                 billedAmount: isInvoiced ? amt : 0,
                 pendingAmount: isInvoiced ? 0 : amt,
@@ -494,17 +546,19 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
 
     // Advance a date by N units of the given term
     _advancePeriodByN(date, termUnit, n) {
-        const d = new Date(date);
         const count = n || 1;
         switch (termUnit) {
-            case 'year':      d.setFullYear(d.getFullYear() + count); break;
-            case 'semiannual':d.setMonth(d.getMonth() + 6 * count);   break;
-            case 'quarterly': d.setMonth(d.getMonth() + 3 * count);   break;
-            case 'onetime':   d.setFullYear(d.getFullYear() + 100);   break;
+            case 'year':       return addMonths(date, 12 * count);
+            case 'semiannual': return addMonths(date, 6 * count);
+            case 'quarterly':  return addMonths(date, 3 * count);
+            case 'onetime': {
+                const d = new Date(date);
+                d.setFullYear(d.getFullYear() + 100);
+                return d;
+            }
             case 'month':
-            default:          d.setMonth(d.getMonth() + count);       break;
+            default:           return addMonths(date, count);
         }
-        return d;
     }
 
     // Last day of the bucket that starts at periodStart
@@ -568,8 +622,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         let maxDate = null;
         schedules.forEach(bs => {
             if (!bs.startDate || !bs.endDate) return;
-            const s = new Date(bs.startDate);
-            const e = new Date(bs.endDate);
+            const s = parseDateOnly(bs.startDate);
+            const e = parseDateOnly(bs.endDate);
             if (!minDate || s < minDate) minDate = s;
             if (!maxDate || e > maxDate) maxDate = e;
         });
@@ -596,8 +650,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         // billingPeriodAmount only in those buckets. A quarterly BS in a
         // monthly X-axis will show a bar every 3rd month.
         const bsContributions = schedules.map(bs => {
-            const bsStart     = new Date(bs.startDate);
-            const bsEnd       = new Date(bs.endDate);
+            const bsStart     = parseDateOnly(bs.startDate);
+            const bsEnd       = parseDateOnly(bs.endDate);
             const periodAmt   = Math.abs(bs.billingPeriodAmount != null ? bs.billingPeriodAmount : 0);
             const isCredit    = (bs.billingPeriodAmount || 0) < 0;
             const billedAmt   = Math.abs(bs.billedAmount  != null ? bs.billedAmount  : 0);
@@ -610,13 +664,17 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
             const billingBucketKeys = new Set();
             if (bsUnit === 'onetime') {
                 const snap = this._snapToPeriodStart(bsStart, termUnit);
-                billingBucketKeys.add(snap.toISOString().slice(0, 10));
+                billingBucketKeys.add(dateOnlyKey(snap));
             } else {
+                // Each billing date counts from the start date, so a day clamped to a short month
+                // (January 31 to February 28) does not carry into the months after it.
+                let step = 0;
                 let bsCursor = new Date(bsStart);
                 while (bsCursor <= bsEnd) {
                     const snap = this._snapToPeriodStart(bsCursor, termUnit);
-                    billingBucketKeys.add(snap.toISOString().slice(0, 10));
-                    bsCursor = this._advancePeriodByN(bsCursor, bsUnit, bsTerm);
+                    billingBucketKeys.add(dateOnlyKey(snap));
+                    step += 1;
+                    bsCursor = this._advancePeriodByN(bsStart, bsUnit, bsTerm * step);
                 }
             }
 
@@ -627,7 +685,7 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
                 const pe = this._periodEnd(ps, termUnit);
                 if (ps > bsEnd || pe < bsStart) return;
 
-                const key = ps.toISOString().slice(0, 10);
+                const key = dateOnlyKey(ps);
 
                 if (!billingBucketKeys.has(key)) return;
 
@@ -651,8 +709,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         });
 
         // ── Step 3: sum contributions per calendar period, handle suspension ──
-        const suspStart = this.bsgData?.suspensionDate ? new Date(this.bsgData.suspensionDate) : null;
-        const suspEnd   = this.bsgData?.resumptionDate ? new Date(this.bsgData.resumptionDate) : null;
+        const suspStart = this.bsgData?.suspensionDate ? parseDateOnly(this.bsgData.suspensionDate) : null;
+        const suspEnd   = this.bsgData?.resumptionDate ? parseDateOnly(this.bsgData.resumptionDate) : null;
 
         let suspendedBilled  = 0;
         let suspendedPending = 0;
@@ -661,13 +719,13 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         // If there's a resumption date, find which bucket it falls in
         if (suspEnd) {
             const snap = this._snapToPeriodStart(suspEnd, termUnit);
-            resumptionBucketKey = snap.toISOString().slice(0, 10);
+            resumptionBucketKey = dateOnlyKey(snap);
         }
 
-        const bsgEndDate = this.bsgData?.endDate ? new Date(this.bsgData.endDate) : null;
+        const bsgEndDate = this.bsgData?.endDate ? parseDateOnly(this.bsgData.endDate) : null;
 
         const rawBuckets = periodStarts.map(ps => {
-            const key = ps.toISOString().slice(0, 10);
+            const key = dateOnlyKey(ps);
             const pe  = this._periodEnd(ps, termUnit);
 
             // Check if this period is fully within the suspension window
@@ -714,8 +772,10 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
                         netPending += pAmt;
                     }
                     const amt = contrib.isCredit ? -(bAmt + pAmt) : (bAmt + pAmt);
+                    // The id keys the row's schedule link; a missing number shows a dash, never the Id.
                     activeBS.push({
-                        scheduleNumber: bs.scheduleNumber || bs.id,
+                        id: bs.id,
+                        scheduleNumber: bs.scheduleNumber || '—',
                         quantity: isProrated ? Math.round((bs.quantity || 0) * prorationFactor * 100) / 100 : (bs.quantity != null ? bs.quantity : 0),
                         amount: Math.round(amt * 100) / 100
                     });
@@ -875,9 +935,10 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         }
 
         this.consolidatedSegments = segments.map((seg) => {
+            // A missing schedule number shows a dash, never the record Id.
             const scheduleLinks = (seg.activeScheduleIds || []).map((id, idx) => ({
                 id,
-                label: seg.activeScheduleNumbers[idx] || id
+                label: (seg.activeScheduleNumbers || [])[idx] || '—'
             }));
 
             let statusClass = 'status-active';
@@ -920,8 +981,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         let maxDate = null;
 
         schedules.forEach(bs => {
-            const start = new Date(bs.startDate);
-            const end = new Date(bs.endDate);
+            const start = parseDateOnly(bs.startDate);
+            const end = parseDateOnly(bs.endDate);
             if (!minDate || start < minDate) minDate = start;
             if (!maxDate || end > maxDate) maxDate = end;
         });
@@ -936,8 +997,8 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
         const totalDays = this.daysBetween(minDate, maxDate);
 
         this.ganttSchedules = schedules.map(bs => {
-            const startDate = new Date(bs.startDate);
-            const endDate = new Date(bs.endDate);
+            const startDate = parseDateOnly(bs.startDate);
+            const endDate = parseDateOnly(bs.endDate);
 
             const startOffset = this.daysBetween(minDate, startDate);
             const duration = this.daysBetween(startDate, endDate);
@@ -1107,7 +1168,7 @@ export default class RlmBsgOverview extends NavigationMixin(LightningElement) {
 
     formatDate(dateString) {
         if (!dateString) return '--';
-        const date = new Date(dateString);
+        const date = parseDateOnly(dateString);
         return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
     }
 

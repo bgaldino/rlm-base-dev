@@ -1,91 +1,180 @@
 *** Settings ***
-Documentation     Keywords for enabling/disabling toggles on Salesforce Lightning Setup pages (e.g. Revenue Settings). These settings cannot be deployed via metadata and require browser automation. Use ORG_ALIAS with sf org open --url-only to get an authenticated URL so the Selenium browser session is logged in.
+Documentation     Keywords for enabling/disabling toggles on Salesforce Lightning Setup pages (e.g. Revenue Settings). These settings cannot be deployed via metadata and require browser automation. Use ORG_ALIAS to log the Selenium browser in through sf org open --url-only; SessionUrlGuard.py keeps that session URL out of every Robot log (never put it in a Robot variable or keyword argument).
 Library           SeleniumLibrary    timeout=15    implicit_wait=5
 Library           Collections
 Library           String
 Library           Process
 Library           ${EXECDIR}/robot/rlm-base/resources/WebDriverManager.py    WITH NAME    WebDriverManager
 Library           ${EXECDIR}/robot/rlm-base/resources/ChromeOptionsHelper.py
+Library           ${EXECDIR}/robot/rlm-base/resources/SessionUrlGuard.py
 
 *** Variables ***
 # Default timeout for waiting for setup page and toggle elements
 ${SETUP_PAGE_LOAD_TIMEOUT}    20s
-${TOGGLE_CLICK_TIMEOUT}       10s
+${SETUP_PAGE_SETTLE_TIMEOUT}  60s
+${TOGGLE_CLICK_TIMEOUT}       30s
 # Password used to complete a forced "Change Your Password" reset if frontdoor
 # login lands there (safety net; the set_scratch_org_password CCI task normally
 # clears the must-reset flag first). Keep in sync with
 # scripts/apex/setScratchOrgPassword.apex.
 ${SCRATCH_NEW_PASSWORD}       Cumulus1234!
 # Shared JS helper — pierces lightning-input → lightning-primitive-input-toggle → input.
-# Prepended to both _EnsureShadowDOMToggle and _VerifyToggleViaShadowDOM JS blocks so
-# the implementation lives in one place.
+# Prepended to the _LabelToggleJS block, which both ensure and verify use.
 ${_JS_GET_INPUT_FROM_TOGGLE}    function getInputFromToggle(li){if(!li.shadowRoot)return null;var inp=li.shadowRoot.querySelector('input[role="switch"],input[type="checkbox"]');if(inp)return inp;var n=li.shadowRoot.querySelector('lightning-primitive-input-toggle');if(n&&n.shadowRoot)return n.shadowRoot.querySelector('input[role="switch"],input[type="checkbox"]');return null;}
 # Canonical depth-limited shadow-DOM search (.cursor/rules/robot-tests.mdc). Use this
 # instead of an unbounded recursive walk so traversal can't run away on complex pages.
 ${_JS_FIND_EL}    function findEl(root, sel, d) { if (d > 6) return null; var el = root.querySelector(sel); if (el) return el; var all = root.querySelectorAll('*'); for (var i=0;i<all.length;i++){if(all[i].shadowRoot){var f=findEl(all[i].shadowRoot,sel,d+1);if(f)return f;}} return null; }
+# How long a suite's first Setup page waits for a Salesforce in-app prompt to appear (see
+# Dismiss In-App Prompt If Present). Later pages in the suite check once, without waiting.
+${IN_APP_PROMPT_WAIT}         8s
+# Finds a visible page mask (one-mask) and, under it, the topmost visible button labelled exactly
+# "Dismiss" (light or shadow DOM, depth-limited), clicks it, and returns the path to it. Returns
+# 'none' when no mask is showing, and 'no_button' when one shows with no Dismiss button on top (a
+# page-load mask, or a prompt not yet rendered).
+${_JS_DISMISS_PROMPT}    return (function(){ function vis(e){ var r=e.getBoundingClientRect(); return r.width>0 && r.height>0 && getComputedStyle(e).visibility!=='hidden'; } var masks=Array.prototype.filter.call(document.querySelectorAll('one-mask'), vis); if(!masks.length) return 'none'; var found=null; function walk(root,d){ if(d>6||found) return; var bs=root.querySelectorAll('button'); for(var i=0;i<bs.length&&!found;i++){ var b=bs[i]; if((b.innerText||'').trim()!=='Dismiss'||!vis(b)) continue; var r=b.getBoundingClientRect(); var t=document.elementFromPoint(r.left+r.width/2, r.top+r.height/2); while(t&&t.shadowRoot){ var n=t.shadowRoot.elementFromPoint(r.left+r.width/2, r.top+r.height/2); if(!n||n===t) break; t=n; } if(t&&(t===b||b.contains(t))) found=b; } var all=root.querySelectorAll('*'); for(var j=0;j<all.length&&!found;j++){ if(all[j].shadowRoot) walk(all[j].shadowRoot,d+1); } } walk(document,0); if(!found) return 'no_button'; var chain=[]; var e=found; for(var k=0;k<8&&e;k++){ chain.push(e.tagName.toLowerCase()+(e.className&&typeof e.className==='string'&&e.className?'.'+e.className.trim().split(' ').slice(0,2).join('.'):'')); e=e.parentElement||(e.getRootNode&&e.getRootNode().host)||null; } found.click(); return 'dismissed: '+chain.join(' < '); })()
 
 *** Keywords ***
-Get Authenticated Setup Page Url
-    [Documentation]    Runs \`sf org open -o <org> --url-only -p <setup_path>\` to get a one-time authenticated URL. Requires Salesforce CLI and an authenticated org alias.
-    [Arguments]    ${org_alias}    ${setup_path}=/lightning/setup/RevenueSettings/home
-    Run Keyword If    """${org_alias}""" == ""    Fail    msg=ORG_ALIAS must be set (e.g. robot -v ORG_ALIAS:my-scratch ...)
-    ${result}=    Run Process    sf    org    open    -o    ${org_alias}    --url-only    -p    ${setup_path}    shell=False
-    Run Keyword If    ${result.rc} != 0    Fail    msg=sf org open failed: ${result.stderr}
-    ${raw}=    Strip String    ${result.stdout}
-    ${raw}=    Evaluate    $raw.replace(chr(10), ' ').replace(chr(13), ' ').strip()
-    # sf org open --url-only prints a message like "Access org ... with the following URL: https://..."
-    ${url}=    Evaluate    $raw.split('with the following URL:')[-1].strip() if 'with the following URL:' in $raw else $raw
-    ${url}=    Strip String    ${url}
-    Run Keyword If    """${url}""" == ""    Fail    msg=sf org open did not return a URL
-    RETURN    ${url}
-
-Get Authenticated Revenue Settings Url
-    [Documentation]    Convenience wrapper for Revenue Settings page.
-    [Arguments]    ${org_alias}
-    ${url}=    Get Authenticated Setup Page Url    ${org_alias}    /lightning/setup/RevenueSettings/home
-    RETURN    ${url}
-
-_Get Revenue Settings Target Url
-    [Documentation]    Returns the URL to use: url argument, or authenticated URL from sf org open when ORG_ALIAS set, or REVENUE_SETTINGS_URL.
-    [Arguments]    ${url}=${EMPTY}
-    Return From Keyword If    """${url}""" != ""    ${url}
-    ${auth}=    Run Keyword If    """${ORG_ALIAS}""" != ""    Get Authenticated Revenue Settings Url    ${ORG_ALIAS}
-    Return From Keyword If    """${ORG_ALIAS}""" != ""    ${auth}
-    Run Keyword If    """${REVENUE_SETTINGS_URL}""" == ""    Fail    msg=Set ORG_ALIAS (e.g. -v ORG_ALIAS:my-scratch) or REVENUE_SETTINGS_URL
-    RETURN    ${REVENUE_SETTINGS_URL}
+_Open Target Page
+    [Documentation]    Navigates to an explicit \`${url}\` when given, otherwise to \`${setup_path}\` in
+    ...    \${ORG_ALIAS} through an authenticated session (see SessionUrlGuard.py). The
+    ...    authenticated URL never enters a Robot variable, so it cannot reach output.xml or log.html.
+    [Arguments]    ${setup_path}    ${url}=${EMPTY}
+    IF    $url != ''
+        Go To    ${url}
+    ELSE IF    """${ORG_ALIAS}""" != ""
+        Go To Authenticated Page    ${ORG_ALIAS}    ${setup_path}
+    ELSE
+        Fail    msg=Set ORG_ALIAS (e.g. -v ORG_ALIAS:my-scratch) or provide a url argument
+    END
 
 Open Setup Page
-    [Documentation]    Opens any Salesforce setup page by path. If \${ORG_ALIAS} is set, uses \`sf org open --url-only\` to get an authenticated URL. Otherwise falls back to the provided url argument.
+    [Documentation]    Opens any Salesforce setup page by path. If \${ORG_ALIAS} is set, logs in with a one-time \`sf org open --url-only\` session. Otherwise uses the provided url argument, which must not itself carry a session (frontdoor/sid/otp); the authenticated URL is never logged (SessionUrlGuard.py).
     [Arguments]    ${setup_path}=/lightning/setup/RevenueSettings/home    ${url}=${EMPTY}    ${wait_for_login}=${True}
-    ${target}=    Set Variable If    """${url}""" != ""    ${url}    ${EMPTY}
-    ${target}=    Run Keyword If    """${target}""" == "" and """${ORG_ALIAS}""" != ""    Get Authenticated Setup Page Url    ${ORG_ALIAS}    ${setup_path}
-    ...    ELSE    Set Variable    ${target}
-    Run Keyword If    """${target}""" == "" or """${target}""" == "None"    Fail    msg=Set ORG_ALIAS (e.g. -v ORG_ALIAS:my-scratch) or provide a url argument
-    Go To    ${target}
+    _Open Target Page    ${setup_path}    ${url}
     Wait Until Page Contains Element    css:body    timeout=${SETUP_PAGE_LOAD_TIMEOUT}
-    Run Keyword If    ${wait_for_login}    _Wait For Login If Needed    ${target}
+    Run Keyword If    ${wait_for_login}    _Wait For Login If Needed    ${setup_path}    ${url}
+    _Wait For Setup Page To Settle    ${setup_path}    ${url}
     Sleep    2s    reason=Allow Lightning to finish rendering
+    Dismiss In-App Prompt If Present
+
+Dismiss In-App Prompt If Present
+    [Documentation]    Dismisses a Salesforce in-app prompt that masks the page, such as
+    ...    "Help Agent Now in Salesforce", which a fresh build shows once per user on the first
+    ...    Setup page after prepare_agents enables agents. Its page mask (one-mask) took the click
+    ...    meant for the Default Transaction Type combobox and failed prepare_constraints
+    ...    (ElementClickInterceptedException, 2026-12-01). The first call in a suite waits up to
+    ...    \${IN_APP_PROMPT_WAIT} for a prompt to appear; later calls check once. Logs a warning
+    ...    with the dismissed button's element path, and fails if the mask is still showing 10s
+    ...    after the click. A mask with no Dismiss button on top is left alone.
+    ${checked}=    Get Variable Value    ${_IN_APP_PROMPT_CHECKED}    ${False}
+    Set Suite Variable    ${_IN_APP_PROMPT_CHECKED}    ${True}
+    ${wait}=    Set Variable If    ${checked}    0s    ${IN_APP_PROMPT_WAIT}
+    ${status}    ${result}=    Run Keyword And Ignore Error
+    ...    Wait Until Keyword Succeeds    ${wait}    1s    _Find And Dismiss In-App Prompt
+    IF    $status == 'FAIL'
+        RETURN
+    END
+    Log    In-app prompt ${result}    WARN
+    Wait Until Keyword Succeeds    10s    1s    _No Page Mask Showing
+
+_Find And Dismiss In-App Prompt
+    [Documentation]    Fails until a prompt's Dismiss button has been clicked, so a caller's retry
+    ...    window waits for a prompt to appear.
+    ${result}=    Execute JavaScript    ${_JS_DISMISS_PROMPT}
+    Should Start With    ${result}    dismissed    msg=No in-app prompt to dismiss (${result}).
+    RETURN    ${result}
+
+_No Page Mask Showing
+    ${shown}=    Execute JavaScript
+    ...    return Array.prototype.some.call(document.querySelectorAll('one-mask'), function(e){ var r=e.getBoundingClientRect(); return r.width>0 && r.height>0 && getComputedStyle(e).visibility!=='hidden'; });
+    Should Not Be True    ${shown}    msg=The page mask (one-mask) is still showing after Dismiss was clicked.
+
+_Wait For Setup Page To Settle
+    [Documentation]    Waits until the opened page is the document the suite will act on: loaded,
+    ...    with the Aura framework ready and, for a \`/lightning/setup/\` path, served from the
+    ...    Setup domain. In a new browser a frontdoor login reaches a Setup page through
+    ...    my.salesforce.com and a complete, Aura-ready lightning.force.com page, then reloads it
+    ...    on the Setup domain about 3.5 s later; anything found or clicked before that reload
+    ...    is discarded, and callers' retry windows ran out on a slow first visit (pack 443).
+    ...    Logs a warning and continues after \${SETUP_PAGE_SETTLE_TIMEOUT} if the page never
+    ...    reaches that state; if it was not on the Setup domain then (an org that does not serve
+    ...    Setup from it), later calls in the suite stop requiring the domain.
+    [Arguments]    ${setup_path}    ${url}=${EMPTY}
+    # The page actually opened: an explicit url wins over setup_path (see _Open Target Page).
+    ${needs_setup_domain}=    Evaluate    '/lightning/setup/' in str($url) if str($url) else str($setup_path).startswith('/lightning/setup/')
+    # An org that never reached the Setup domain earlier in this suite is not asked again.
+    ${unreached}=    Get Variable Value    ${_SETUP_DOMAIN_UNREACHED}    ${False}
+    ${needs_setup_domain}=    Evaluate    $needs_setup_domain and not $unreached
+    ${settled}=    Run Keyword And Return Status    Wait Until Keyword Succeeds
+    ...    ${SETUP_PAGE_SETTLE_TIMEOUT}    1s    _Setup Page Should Be Settled    ${needs_setup_domain}
+    IF    not ${settled}
+        ${page}=    Set Variable If    $url == ''    ${setup_path}    the requested page
+        Log    ${page} did not settle within ${SETUP_PAGE_SETTLE_TIMEOUT} (loaded, Aura ready, Setup domain when needed: ${needs_setup_domain}); continuing.    WARN
+        # Only a loaded, Aura-ready page that is still off the Setup domain says the org does
+        # not use it; a stalled visit or a redirect page (password, verification) must not.
+        IF    ${needs_setup_domain}
+            ${loaded}=    Run Keyword And Return Status    _Setup Page Should Be Settled    ${False}
+            ${read}    ${on_setup}=    Run Keyword And Ignore Error    Current Page Is On Setup Domain
+            IF    $loaded and $read == 'PASS' and not $on_setup
+                Set Suite Variable    ${_SETUP_DOMAIN_UNREACHED}    ${True}
+            END
+        END
+    END
+
+_Setup Page Should Be Settled
+    [Documentation]    Fails until the page is loaded with Aura ready and, when
+    ...    \${needs_setup_domain} is true, on the Setup domain (drives Wait Until Keyword Succeeds).
+    [Arguments]    ${needs_setup_domain}
+    # Domain first, then readiness: the readiness read is then of the final document.
+    IF    ${needs_setup_domain}
+        ${on_setup}=    Current Page Is On Setup Domain
+        Should Be True    ${on_setup}    msg=Setup page not yet reloaded on the Setup domain
+    END
+    ${ready}=    Execute JavaScript
+    ...    return document.readyState === 'complete' && typeof window.$A !== 'undefined' && window.$A !== null && typeof window.$A.getContext === 'function';
+    Should Be True    ${ready}    msg=Page not loaded or Aura not ready yet
 
 Open Revenue Settings Page
-    [Documentation]    Opens the Revenue Settings setup page. If \${ORG_ALIAS} is set, uses \`sf org open --url-only\` to get an authenticated URL (recommended). Otherwise uses \${REVENUE_SETTINGS_URL} or url argument; if the page shows login, waits \${MANUAL_LOGIN_WAIT} for you to log in then reloads.
+    [Documentation]    Opens the Revenue Settings setup page. If \${ORG_ALIAS} is set, logs in with a one-time \`sf org open --url-only\` session (recommended; never logged). Otherwise uses the url argument or \${REVENUE_SETTINGS_URL}; if the page shows login, waits \${MANUAL_LOGIN_WAIT} for you to log in then reloads.
     [Arguments]    ${url}=${EMPTY}    ${wait_for_login}=${True}
-    ${target}=    _Get Revenue Settings Target Url    ${url}
-    Go To    ${target}
-    Wait Until Page Contains Element    css:body    timeout=${SETUP_PAGE_LOAD_TIMEOUT}
-    Run Keyword If    ${wait_for_login}    _Wait For Login If Needed    ${target}
-    Sleep    2s    reason=Allow Lightning to finish rendering
+    IF    $url == '' and $ORG_ALIAS == ''
+        Run Keyword If    $REVENUE_SETTINGS_URL == ''    Fail    msg=Set ORG_ALIAS (e.g. -v ORG_ALIAS:my-scratch) or REVENUE_SETTINGS_URL
+        ${url}=    Set Variable    ${REVENUE_SETTINGS_URL}
+    END
+    Open Setup Page    /lightning/setup/RevenueSettings/home    ${url}    ${wait_for_login}
 
 _Wait For Login If Needed
-    [Arguments]    ${target_url}
+    [Documentation]    When the page is a Salesforce login page, opens it once more and fails if it
+    ...    is still one. With \${ORG_ALIAS} and no explicit url, the reopen is a fresh
+    ...    authenticated session; otherwise the suite first waits \${MANUAL_LOGIN_WAIT} for a
+    ...    manual login. A run that carried on from a login page found nothing to set and passed.
+    [Arguments]    ${setup_path}    ${url}=${EMPTY}
+    ${is_login}=    _Is Login Page
+    IF    ${is_login}
+        IF    $url == '' and $ORG_ALIAS != ''
+            Log    Salesforce login page reached instead of ${setup_path}; opening a fresh session once.    WARN
+        ELSE
+            Log    Login page detected. Please log in to Salesforce in the browser window. Waiting ${MANUAL_LOGIN_WAIT}.    WARN
+            Sleep    ${MANUAL_LOGIN_WAIT}
+        END
+        _Open Target Page    ${setup_path}    ${url}
+        Wait Until Page Contains Element    css:body    timeout=${SETUP_PAGE_LOAD_TIMEOUT}
+        Sleep    2s
+        ${is_login}=    _Is Login Page
+        IF    ${is_login}
+            Capture Page Screenshot
+            Fail    msg=The browser is still on a Salesforce login page after reopening ${setup_path}, so the setup step cannot run. Check that the org is logged in and rerun.
+        END
+    END
+    _Handle Change Password If Needed    ${setup_path}    ${url}
+
+_Is Login Page
+    [Documentation]    True when the page title says "Login" or "Log In" (the logged-out page is
+    ...    "Login | Salesforce"). Title only, so the check never waits on an element lookup.
     ${title}=    Get Title
     ${title_lower}=    Convert To Lower Case    ${title}
-    ${is_login}=    Run Keyword And Return Status    Should Contain    ${title_lower}    log in
-    Run Keyword If    ${is_login}    Run Keywords
-    ...    Log    Login page detected. Please log in to Salesforce in the browser window. Waiting ${MANUAL_LOGIN_WAIT}.
-    ...    AND    Sleep    ${MANUAL_LOGIN_WAIT}
-    ...    AND    Go To    ${target_url}
-    ...    AND    Sleep    2s
-    _Handle Change Password If Needed    ${target_url}
+    ${is_login}=    Evaluate    'login' in $title_lower or 'log in' in $title_lower
+    RETURN    ${is_login}
 
 _Handle Change Password If Needed
     [Documentation]    Safety net for scratch org definitions (e.g. the TSO-derived
@@ -96,7 +185,7 @@ _Handle Change Password If Needed
     ...    (prepare_core step 1) normally clears the flag before any UI step; this
     ...    keyword completes the reset in-browser if the page is still reached, then
     ...    returns to the target Setup URL.
-    [Arguments]    ${target_url}
+    [Arguments]    ${setup_path}    ${url}=${EMPTY}
     ${title}=    Get Title
     ${title_lower}=    Convert To Lower Case    ${title}
     ${is_change_pw}=    Run Keyword And Return Status    Should Contain    ${title_lower}    change your password
@@ -115,7 +204,7 @@ _Handle Change Password If Needed
     ...    xpath=//*[(self::input or self::button) and (contains(translate(@value,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'change password') or contains(translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'change password'))]
     Run Keyword If    not ${clicked}    Click Element    css:input[type="submit"], button[type="submit"]
     Wait Until Keyword Succeeds    20s    2s    _Change Password Page Gone
-    Go To    ${target_url}
+    _Open Target Page    ${setup_path}    ${url}
     Wait Until Page Contains Element    css:body    timeout=${SETUP_PAGE_LOAD_TIMEOUT}
     Sleep    3s    reason=Allow Setup page to load after password change
 
@@ -134,57 +223,31 @@ Enable Toggle By Label
     _VerifyToggleState By Label    ${label}    expected_on=True
 
 Disable Toggle By Label
-    [Documentation]    Finds a toggle by its visible label and turns it OFF.
+    [Documentation]    Finds a toggle by its visible label and turns it OFF. Verifies the toggle is off after click.
     [Arguments]    ${label}
     Wait Until Keyword Succeeds    ${TOGGLE_CLICK_TIMEOUT}    2s    _EnsureToggleByLabel    ${label}    turn_on=False
     Sleep    1s    reason=Allow toggle state to persist
+    _VerifyToggleState By Label    ${label}    expected_on=False
 
 _VerifyToggleState By Label
     [Documentation]    Fails if the toggle for the given label is not in the expected on/off state.
-    ...    For Document Builder, uses section-text verification (lenient warning).
-    ...    For other toggles, tries aria-checked/checked first, then falls back to
-    ...    JavaScript shadow-DOM inspection when attributes are inaccessible.
+    ...    For Document Builder, reads the documentBuilderEnabled input (expected ON only warns).
+    ...    For other toggles, reads the toggle found by the label text-walker, the same
+    ...    element _EnsureToggleByLabel acted on. Reads the client-side checked state; it
+    ...    does not reload the page.
     [Arguments]    ${label}    ${expected_on}=True
-    Run Keyword If    """${label}""" == "Document Builder"    Run Keywords    _VerifyToggleByEnabledText    ${label}    ${expected_on}    AND    Return From Keyword
-    ${toggle_locator}=    _GetToggleLocatorForLabel    ${label}
-    ${aria}=    Get Element Attribute    ${toggle_locator}    aria-checked
-    ${checked}=    Get Element Attribute    ${toggle_locator}    checked
-    ${no_attrs}=    Set Variable If    """${aria}""" == "" or """${aria}""" == "None"    ${True}    ${False}
-    ${no_attrs}=    Set Variable If    ("""${checked}""" == "" or """${checked}""" == "None") and ${no_attrs}    ${True}    ${False}
-    Run Keyword If    ${no_attrs}    _VerifyToggleViaShadowDOM    ${label}    ${expected_on}
-    Return From Keyword If    ${no_attrs}
-    ${is_on}=    Set Variable If    """${aria}""" == "true"    ${True}    ${False}
-    ${ck}=    Convert To Lower Case    ${checked}
-    ${is_on}=    Set Variable If    """${ck}""" == "true"    ${True}    ${is_on}
-    ${expected_state}=    Set Variable If    ${expected_on}    ON    OFF
-    Run Keyword If    ${is_on} != ${expected_on}    Run Keywords
-    ...    Capture Page Screenshot    filename=toggle_verification_failed_${label}.png
-    ...    AND    Fail    msg=Toggle "${label}" was not ${expected_state} (aria-checked=${aria}, checked=${checked}).
+    Run Keyword If    """${label}""" == "Document Builder"    Run Keywords    _VerifyDocumentBuilderToggle    ${label}    ${expected_on}    AND    Return From Keyword
+    _VerifyToggleViaShadowDOM    ${label}    ${expected_on}
 
-_VerifyToggleByEnabledText
-    [Documentation]    When toggle has no aria-checked/checked, look for "Enabled" or "Disabled" text in the section. For Document Builder, wait and retry (UI can update after JS click).
+_VerifyDocumentBuilderToggle
+    [Documentation]    Document Builder verify: reads input[name=documentBuilderEnabled]. Expected ON
+    ...    only warns (deploy_post_docgen reports a real failure); expected OFF fails.
     [Arguments]    ${label}    ${expected_on}
-    ${section}=    Set Variable    xpath=//*[normalize-space(.)='${label}']/ancestor::*[.//*[@role='switch'] or .//input[@type='checkbox']][1]
-    Run Keyword If    """${label}""" == "Document Builder" and ${expected_on}    _VerifyDocumentBuilderEnabled    ${section}    ${label}
-    Run Keyword If    """${label}""" != "Document Builder" or not ${expected_on}    _VerifyToggleByEnabledTextOneCheck    ${label}    ${expected_on}    ${section}
-
-_VerifyToggleByEnabledTextOneCheck
-    [Arguments]    ${label}    ${expected_on}    ${section}
-    ${section_text}=    Get Text    ${section}
-    ${has_enabled}=    Run Keyword And Return Status    Should Contain    ${section_text}    Enabled
-    Run Keyword If    ${expected_on} and ${has_enabled}    Log    Toggle "${label}" verified ON via section text.
-    # Document Builder gets a lenient warning; all other toggles fail strictly
-    Run Keyword If    ${expected_on} and not ${has_enabled} and """${label}""" == "Document Builder"    Run Keywords
-    ...    Capture Page Screenshot    filename=document_builder_toggle_verification_failed.png
-    ...    AND    Log    WARNING: Toggle "${label}" section still shows Disabled after click. If deploy_post_docgen fails, enable Document Builder manually in Setup → Revenue Settings and re-run deploy_post_docgen.    WARN
-    Run Keyword If    ${expected_on} and not ${has_enabled} and """${label}""" != "Document Builder"    Run Keywords
-    ...    Capture Page Screenshot    filename=toggle_verification_failed_${label}.png
-    ...    AND    Fail    msg=Toggle "${label}" section still shows Disabled after click. The toggle was not enabled.
-    ${has_disabled}=    Run Keyword And Return Status    Should Contain    ${section_text}    Disabled
-    Run Keyword If    not ${expected_on} and not ${has_disabled}    Fail    msg=Toggle "${label}" section does not show "Disabled" after turning off.
+    Run Keyword If    ${expected_on}    _VerifyDocumentBuilderEnabled    ${label}
+    Run Keyword If    not ${expected_on}    Wait Until Keyword Succeeds    6s    2s    _Document Builder Toggle Should Be Off
 
 _VerifyDocumentBuilderEnabled
-    [Arguments]    ${section}    ${label}
+    [Arguments]    ${label}
     ${ok}=    Run Keyword And Return Status    Wait Until Keyword Succeeds    6s    2s    _Document Builder Toggle Should Be On
     Run Keyword If    ${ok}    Log    Toggle "${label}" verified ON via shadow DOM JS.
     Run Keyword If    not ${ok}    Run Keywords
@@ -195,6 +258,11 @@ _Document Builder Toggle Should Be On
     ${state}=    _Get Document Builder Toggle State
     Should Be Equal    ${state}    on
     ...    msg=Document Builder toggle is not on (got: ${state})
+
+_Document Builder Toggle Should Be Off
+    ${state}=    _Get Document Builder Toggle State
+    Should Be Equal    ${state}    off
+    ...    msg=Document Builder toggle is not off (got: ${state})
 
 _Get Document Builder Toggle State
     ${state}=    Execute JavaScript
@@ -208,143 +276,59 @@ _Get Document Builder Toggle State
     ...    msg=Document Builder input[name="documentBuilderEnabled"] not yet rendered
     RETURN    ${state}
 
-_SectionShouldContainEnabled
-    [Arguments]    ${section}
-    ${section_text}=    Get Text    ${section}
-    Should Contain    ${section_text}    Enabled
-
 _VerifyToggleViaShadowDOM
-    [Documentation]    Verify toggle state by piercing shadow DOM via JavaScript.
-    ...    Finds the label heading text, walks up to the parent container with a
-    ...    lightning-input toggle, reads the checked state from the shadow root.
+    [Documentation]    Verify toggle state by piercing shadow DOM via JavaScript (_LabelToggleJS
+    ...    in read mode). Retries while the label or toggle is not resolved, then fails
+    ...    rather than falling back to a locator that could read another card's toggle.
     [Arguments]    ${label}    ${expected_on}=True
-    ${state}=    Execute Javascript
-    ...    ${_JS_GET_INPUT_FROM_TOGGLE}
-    ...    return (function(label) {
-    ...        var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    ...        var headingEl = null;
-    ...        while (walker.nextNode()) {
-    ...            if (walker.currentNode.textContent.trim() === label) {
-    ...                headingEl = walker.currentNode.parentElement;
-    ...                break;
-    ...            }
-    ...        }
-    ...        if (!headingEl) return 'label_not_found';
-    ...        var section = headingEl;
-    ...        for (var depth = 0; depth < 10; depth++) {
-    ...            section = section.parentElement;
-    ...            if (!section || section === document.body) return 'section_not_found';
-    ...            var toggles = section.querySelectorAll('lightning-input');
-    ...            if (toggles.length > 0) {
-    ...                for (var j = 0; j < toggles.length; j++) {
-    ...                    var inp = getInputFromToggle(toggles[j]);
-    ...                    if (inp) return inp.checked ? 'on' : 'off';
-    ...                }
-    ...                continue;
-    ...            }
-    ...            var plainInputs = section.querySelectorAll('input[type="checkbox"],input[role="switch"]');
-    ...            if (plainInputs.length > 0) return plainInputs[0].checked ? 'on' : 'off';
-    ...        }
-    ...        return 'not_found';
-    ...    })(arguments[0])
-    ...    ARGUMENTS    ${label}
+    ${state}=    Wait Until Keyword Succeeds    15s    2s    _Read Label Toggle State    ${label}
     Log    Shadow DOM verify for "${label}": state=${state}, expected_on=${expected_on}
     IF    "${state}" == "on" and ${expected_on}
         Log    Toggle "${label}" verified ON via shadow DOM JS.
     ELSE IF    "${state}" == "off" and not ${expected_on}
         Log    Toggle "${label}" verified OFF via shadow DOM JS.
-    ELSE IF    "${state}" == "on" or "${state}" == "off"
+    ELSE
         ${expected_state}=    Set Variable If    ${expected_on}    ON    OFF
         Capture Page Screenshot    filename=toggle_verification_failed_${label}.png
         Fail    msg=Toggle "${label}" is ${state} but expected ${expected_state} (shadow DOM verification).
-    ELSE
-        Log    WARNING: Could not verify toggle "${label}" via shadow DOM (result: ${state}). Falling back to section text.    WARN
-        _VerifyToggleByEnabledText    ${label}    ${expected_on}
     END
 
-_GetToggleLocatorForLabel
-    [Documentation]    Returns a locator for the toggle control (switch or checkbox) in the row/section that contains the label.
+_Read Label Toggle State
     [Arguments]    ${label}
-    # Strategy 0: Revenue Settings uses input name="documentBuilderEnabled" for the Document Builder toggle (lightning-primitive-input-toggle). Target it directly.
-    ${doc_builder_css}=    Set Variable    css:input[name=documentBuilderEnabled]
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${doc_builder_css}
-    Return From Keyword If    ${found} and """${label}""" == "Document Builder"    ${doc_builder_css}
-    # Strategy 1: First switch/input that follows the exact title in document order (same row on Revenue Settings).
-    ${following_switch}=    Set Variable    xpath=(//*[normalize-space(.)='${label}']/following::*[@role='switch'])[1]
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${following_switch}
-    Return From Keyword If    ${found}    ${following_switch}
-    ${following_input}=    Set Variable    xpath=(//*[normalize-space(.)='${label}']/following::input[@type='checkbox'])[1]
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${following_input}
-    Return From Keyword If    ${found}    ${following_input}
-    # Strategy 2: Exact title text; get the actual input (checkbox/switch) in that section.
-    ${exact_title_input}=    Set Variable    xpath=//*[normalize-space(.)='${label}']/ancestor::*[.//input[@type='checkbox']][1]//input[@type='checkbox']
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${exact_title_input}
-    Return From Keyword If    ${found}    ${exact_title_input}
-    ${exact_title_switch}=    Set Variable    xpath=//*[normalize-space(.)='${label}']/ancestor::*[.//*[@role='switch']][1]//*[@role='switch']
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${exact_title_switch}
-    Return From Keyword If    ${found}    ${exact_title_switch}
-    # Strategy 2: Row that contains this label (tr or role=row)
-    ${switch_in_row}=    Set Variable    xpath=//tr[.//*[contains(normalize-space(.), '${label}')]]//*[@role='switch']
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${switch_in_row}
-    Return From Keyword If    ${found}    ${switch_in_row}
-    ${cb_in_row}=    Set Variable    xpath=//tr[.//*[contains(normalize-space(.), '${label}')]]//input[@type='checkbox']
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${cb_in_row}
-    Return From Keyword If    ${found}    ${cb_in_row}
-    # Lightning sometimes uses role=row instead of tr
-    ${switch_row}=    Set Variable    xpath=//*[@role='row'][.//*[contains(normalize-space(.), '${label}')]]//*[@role='switch']
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${switch_row}
-    Return From Keyword If    ${found}    ${switch_row}
-    ${cb_row}=    Set Variable    xpath=//*[@role='row'][.//*[contains(normalize-space(.), '${label}')]]//input[@type='checkbox']
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${cb_row}
-    Return From Keyword If    ${found}    ${cb_row}
-    # Fallback: label's nearest ancestor row (for non-table layouts)
-    ${switch}=    Set Variable    xpath=//*[contains(normalize-space(.), '${label}')]/ancestor::tr[1]//*[@role='switch']
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${switch}
-    Return From Keyword If    ${found}    ${switch}
-    ${cb}=    Set Variable    xpath=//*[contains(normalize-space(.), '${label}')]/ancestor::tr[1]//input[@type='checkbox']
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${cb}
-    Return From Keyword If    ${found}    ${cb}
-    # Fallback: ancestor container that has the label and a switch
-    ${fallback}=    Set Variable    xpath=(//*[contains(normalize-space(.), '${label}')]/ancestor::*[.//*[@role='switch']][1]//*[@role='switch'])[1]
-    ${found}=    Run Keyword And Return Status    Get WebElement    ${fallback}
-    Return From Keyword If    ${found}    ${fallback}
-    ${fallback2}=    Set Variable    xpath=(//*[contains(normalize-space(.), '${label}')]/ancestor::*[.//input[@type='checkbox']][1]//input[@type='checkbox'])[1]
-    RETURN    ${fallback2}
+    ${state}=    _LabelToggleJS    ${label}    read
+    Should Be True    "${state}" in ("on", "off")
+    ...    msg=Toggle "${label}" not resolved by the label text-walker (result: ${state}); retrying...
+    RETURN    ${state}
 
 _EnsureToggleByLabel
-    [Documentation]    Clicks the toggle for the label only if current state does not match desired state (turn_on True/False). For Document Builder the toggle input is in shadow DOM so aria-checked/checked are inaccessible; we use section text ("Enabled"/"Disabled") to detect current state.
+    [Documentation]    Clicks the toggle for the label only if its current state does not match turn_on.
+    ...    Document Builder reads input[name=documentBuilderEnabled] directly. Other labels use
+    ...    _LabelToggleJS, which reads and clicks the same element verify reads. An unresolved
+    ...    label or toggle fails this attempt so the caller's Wait Until Keyword Succeeds retries;
+    ...    there is no xpath fallback, because the old contains() locators resolved to another
+    ...    card's checkbox on 264 General Settings (the Word add-in for "Design Document
+    ...    Templates in Salesforce"), read it as on and skipped the click.
     [Arguments]    ${label}    ${turn_on}=True
-    # For Document Builder, detect state via section text (shadow DOM hides attrs)
     Run Keyword If    """${label}""" == "Document Builder"    _EnsureDocumentBuilderToggle    ${turn_on}
     Run Keyword If    """${label}""" == "Document Builder"    Return From Keyword
-    # For other toggles, use aria-checked / checked attributes
-    ${toggle_locator}=    _GetToggleLocatorForLabel    ${label}
-    Wait Until Keyword Succeeds    15s    2s    Get WebElement    ${toggle_locator}
-    Scroll Element Into View    ${toggle_locator}
-    Wait Until Element Is Visible    ${toggle_locator}    timeout=10s
-    ${aria}=    Get Element Attribute    ${toggle_locator}    aria-checked
-    ${checked}=    Get Element Attribute    ${toggle_locator}    checked
-    # Determine current state: aria-checked first, then section text fallback for LWC shadow-DOM toggles
-    ${attrs_missing}=    Evaluate    """${aria}""" in ("", "None") and """${checked}""" in ("", "None")
-    # LWC shadow-DOM toggles: attrs inaccessible — use section-text based detection and JS-only click
-    Run Keyword If    ${attrs_missing}    _EnsureShadowDOMToggle    ${label}    ${toggle_locator}    ${turn_on}
-    Return From Keyword If    ${attrs_missing}
-    # Standard toggles: use aria-checked / checked to decide
-    ${is_on}=    Set Variable If    """${aria}""" == "true"    ${True}    ${False}
-    ${ck}=    Evaluate    """${checked}""".lower() if """${checked}""" not in ("", "None") else ""
-    ${is_on}=    Set Variable If    """${ck}""" == "true"    ${True}    ${is_on}
-    Run Keyword If    ${turn_on} and not ${is_on}    _ClickToggleElement    ${toggle_locator}
-    Run Keyword If    not ${turn_on} and ${is_on}    _ClickToggleElement    ${toggle_locator}
-    Run Keyword If    ${turn_on} and not ${is_on}    Sleep    2s    reason=Allow toggle to update
-    Run Keyword If    not ${turn_on} and ${is_on}    Sleep    1s    reason=Allow toggle to update
+    # Settle first: a toggle can render unchecked before its saved value loads.
+    Sleep    5s    reason=Allow the saved toggle value to load before reading it
+    ${action}=    Set Variable If    ${turn_on}    on    off
+    ${result}=    _LabelToggleJS    ${label}    ${action}
+    Run Keyword If    "${result}" == "clicked"    Sleep    3s    reason=Allow toggle state to update after JS click
+    Should Be True    "${result}" in ("already_enabled", "already_disabled", "clicked")
+    ...    msg=Toggle "${label}" not resolved by the label text-walker (result: ${result}); retrying...
 
 _EnsureDocumentBuilderToggle
     [Documentation]    For Document Builder: read the shadow-DOM input state, then click ONCE via JS only if needed. Avoids the multiple-click problem that toggles it back off.
     [Arguments]    ${turn_on}=True
-    ${section}=    Set Variable    xpath=//*[normalize-space(.)='Document Builder']/ancestor::*[.//*[@role='switch'] or .//input[@type='checkbox']][1]
-    Wait Until Keyword Succeeds    15s    2s    Get WebElement    ${section}
-    Sleep    1s    reason=Allow section to render
-    ${state}=    Wait Until Keyword Succeeds    15s    2s    _Get Document Builder Toggle State
+    # Wait on the input itself (findEl pierces shadow roots). A light-DOM xpath wait on the
+    # "Document Builder" section can miss it even when the toggle is rendered and already on.
+    # The input can render unchecked before the saved value loads (seen live on 264 with the
+    # setting already on), so let it settle and read the state again before deciding to click.
+    Wait Until Keyword Succeeds    30s    2s    _Get Document Builder Toggle State
+    Sleep    5s    reason=Allow the saved Document Builder value to load into the toggle
+    ${state}=    _Get Document Builder Toggle State
     # Already in desired state -- do nothing
     Run Keyword If    ${turn_on} and "${state}" == "on"    Log    Document Builder is already Enabled. No click needed.
     Return From Keyword If    ${turn_on} and "${state}" == "on"
@@ -355,18 +339,30 @@ _EnsureDocumentBuilderToggle
     Execute JavaScript    (function(){ ${_JS_FIND_EL} var el=findEl(document, 'input[name="documentBuilderEnabled"]', 0); if(el)(el.closest('label')||el).click(); })()
     Sleep    3s    reason=Allow toggle state to update after JS click
 
-_EnsureShadowDOMToggle
-    [Documentation]    For LWC toggles where aria-checked/checked attributes are inaccessible.
-    ...    Uses pure JavaScript to find the label heading via a text walker, then walks up
-    ...    ancestor elements looking for the toggle at the narrowest possible scope.
-    ...    At each depth, lightning-input elements are checked first (piercing nested shadow
-    ...    roots via getInputFromToggle). Plain input[type="checkbox"] (light DOM, e.g.
-    ...    MetadataPreference) are only checked at depths where no lightning-input exists,
-    ...    preventing cross-row interference in cards that contain both toggle types.
-    [Arguments]    ${label}    ${toggle_locator}    ${turn_on}=True
+_LabelToggleJS
+    [Documentation]    Finds the label heading with a light-DOM text walker (exact trimmed text), then
+    ...    walks up its ancestors to the first that contains a toggle. At each depth,
+    ...    lightning-input elements are checked first (piercing nested shadow roots via
+    ...    getInputFromToggle); plain checkbox or switch inputs only at depths with no
+    ...    lightning-input. If a lightning-input at that depth has not rendered before a toggle is
+    ...    found, returns toggle_not_ready instead of widening the search to a neighbouring card;
+    ...    a depth whose lightning-inputs hold no toggle is skipped, plain inputs included. It assumes
+    ...    the label's own toggle is the first one reached on the way up.
+    ...    action: read returns on or off; on/off returns already_enabled, already_disabled or
+    ...    clicked (at most one click, only when the state differs). Failure results:
+    ...    label_not_found, section_not_found, toggle_not_ready, toggle_not_found.
+    [Arguments]    ${label}    ${action}=read
     ${result}=    Execute Javascript
     ...    ${_JS_GET_INPUT_FROM_TOGGLE}
-    ...    return (function(label, shouldEnable) {
+    ...    return (function(label, action) {
+    ...        function act(inp) {
+    ...            if (action === 'read') return inp.checked ? 'on' : 'off';
+    ...            var want = action === 'on';
+    ...            if (want && inp.checked) return 'already_enabled';
+    ...            if (!want && !inp.checked) return 'already_disabled';
+    ...            (inp.closest('label') || inp).click();
+    ...            return 'clicked';
+    ...        }
     ...        var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     ...        var headingEl = null;
     ...        while (walker.nextNode()) {
@@ -382,58 +378,35 @@ _EnsureShadowDOMToggle
     ...            if (!section || section === document.body) return 'section_not_found';
     ...            var toggles = section.querySelectorAll('lightning-input');
     ...            if (toggles.length > 0) {
+    ...                var found = null;
     ...                for (var j = 0; j < toggles.length; j++) {
+    ...                    var sr = toggles[j].shadowRoot;
+    ...                    if (!sr || sr.childElementCount === 0) { if (!found) return 'toggle_not_ready'; continue; }
     ...                    var inp = getInputFromToggle(toggles[j]);
-    ...                    if (!inp) continue;
-    ...                    if (shouldEnable && inp.checked) return 'already_enabled';
-    ...                    if (!shouldEnable && !inp.checked) return 'already_disabled';
-    ...                    (inp.closest('label') || inp).click();
-    ...                    return 'clicked';
+    ...                    if (inp && !found) found = inp;
     ...                }
+    ...                if (found) return act(found);
     ...                continue;
     ...            }
     ...            var plainInputs = section.querySelectorAll('input[type="checkbox"],input[role="switch"]');
-    ...            if (plainInputs.length > 0) {
-    ...                var pi = plainInputs[0];
-    ...                if (shouldEnable && pi.checked) return 'already_enabled';
-    ...                if (!shouldEnable && !pi.checked) return 'already_disabled';
-    ...                (pi.closest('label') || pi).click();
-    ...                return 'clicked';
-    ...            }
+    ...            if (plainInputs.length > 0) return act(plainInputs[0]);
     ...        }
     ...        return 'toggle_not_found';
     ...    })(arguments[0], arguments[1])
-    ...    ARGUMENTS    ${label}    ${turn_on}
-    Log    Shadow DOM toggle JS result for "${label}": ${result}
-    IF    "${result}" == "already_enabled" or "${result}" == "already_disabled"
-        Log    Toggle "${label}" is already in desired state. No click needed.
-    ELSE IF    "${result}" == "clicked"
-        Sleep    3s    reason=Allow toggle state to update after JS click
-    ELSE IF    "${result}" == "label_not_found"
-        Log    WARNING: Label "${label}" not found on page via JS text walker.    WARN
-        Capture Page Screenshot
-        _ClickToggleElement    ${toggle_locator}
-        Sleep    3s
-    ELSE
-        Log    WARNING: Shadow DOM toggle not found for "${label}" (result: ${result}). Falling back to pre-computed locator.    WARN
-        Capture Page Screenshot
-        _ClickToggleElement    ${toggle_locator}
-        Sleep    3s
-    END
-
-_ClickToggleElement
-    [Documentation]    Clicks the toggle element via JavaScript. Native Selenium clicks can be intercepted by LWC shadow-DOM overlays, causing a double-toggle (ON then OFF). JS click avoids this by dispatching a single click directly on the element.
-    [Arguments]    ${toggle_locator}
-    ${element}=    Get WebElement    ${toggle_locator}
-    Execute Javascript    arguments[0].click();    ARGUMENTS    ${element}
-    Sleep    0.5s    reason=Allow click to register
+    ...    ARGUMENTS    ${label}    ${action}
+    Log    Label toggle JS (${action}) for "${label}": ${result}
+    RETURN    ${result}
 
 *** Keywords ***
 Open Browser For Setup
     [Documentation]    Opens a browser (Chrome by default). If webdriver-manager is installed it manages ChromeDriver automatically; otherwise falls back to the system ChromeDriver on PATH. Set BROWSER or \${BROWSER} to override (e.g. firefox).
     [Arguments]    ${browser}=chrome
-    Run Keyword If    """${browser}""" == "chrome"    _Open Chrome With Managed Driver
-    ...    ELSE    Open Browser    about:blank    ${browser}
+    IF    """${browser}""" == "chrome"
+        _Open Chrome With Managed Driver
+    ELSE
+        Open Browser    about:blank    ${browser}
+        Allow Synthetic Shadow Element References
+    END
     Maximize Browser Window
 
 _Open Chrome With Managed Driver
@@ -447,12 +420,14 @@ _Open Chrome With Explicit Path
     ${options}=    Get Headless Chrome Options
     ${service}=    Evaluate    selenium.webdriver.chrome.service.Service(executable_path=$path)    selenium.webdriver.chrome.service
     Create Webdriver    Chrome    service=${service}    options=${options}
+    Allow Synthetic Shadow Element References
     Go To    about:blank
 
 _Open Chrome With Options Fallback
     [Documentation]    Opens Chrome with headless options when no explicit ChromeDriver path is provided.
     ${options}=    Get Headless Chrome Options
     Create Webdriver    Chrome    options=${options}
+    Allow Synthetic Shadow Element References
     Go To    about:blank
 
 Close Browser After Setup

@@ -45,9 +45,9 @@ Builder name is Price Tracking; the stored `actionType` is `MinimumPrice`
 
 | Rule | Source |
 |---|---|
-| Help: every run or simulation saves its result to Product Price History Log, and a larger same-day price "overwrites" the maximum entry. Core: only Save and Save and Get write history (Get only reads the range table), and the overwrite is the net effect of the purge job below, not an inline overwrite. So a Get-only step may record nothing; verify on the org. | [Help][Core] |
+| Help: every run or simulation saves its result to Product Price History Log, and a larger same-day price "overwrites" the maximum entry. Core: only Save and Save and Get write history (Get only reads the range table), and the overwrite is the net effect of the purge job below, not an inline overwrite. So a Get-only step may record nothing: it wrote 0 rows (see Measured). | [Help][Core]; Get wrote no rows [Measured: 2026-11-30, 264, fresh scratch build] |
 | Product Price Range stores the min/max for the configured duration and is the source for Get / Save & Get. | [Help] |
-| The save only inserts a Product Price History Log row (range, day, tracked price, currency) per call; it never overwrites inline, for minimum or maximum tracking. A save with no matching range row creates a new range first. Whether a second same-day insert for the same range is rejected by a uniqueness check is not confirmed. | [Core][inferred] |
+| The save only inserts a Product Price History Log row (range, day, tracked price, currency) per call; it never overwrites inline, for minimum or maximum tracking. A save with no matching range row creates a new range first. Two same-day Save and Get runs seconds apart each inserted a row, so no uniqueness check rejected the second [Measured: 2026-11-30, 264, fresh scratch build]; no purge ran in that window. | [Core]; [Measured: 2026-11-30, 264, fresh scratch build] |
 | A scheduled purge job later reads rows created since its previous run, grouped by range and day. Per group it keeps one row at the minimum price (if minimum tracking is on) and one at the maximum price (if maximum tracking is on); ties keep the lowest record name, and one row survives when both are equal. All other rows for that range and day are deleted. It then recomputes the range's recorded min/max over the configured duration (null when 0). So within a day only the minimum and/or maximum row remain, per enabled tracking. | [Core] |
 | The async save runs only when price tracking is enabled in the org. | [Core] |
 | To rerun Get you must manually refresh the decision table. | [Help] |
@@ -99,7 +99,7 @@ None. Discover live:
 - Function `Save` with `TrackedPrice` on the step skips the lookup and goes straight to the insert list. Save and Get runs the lookup first: one matching range row adds history for that range, none creates a new range, more than one logs a duplicate-lookup error. History is written by an asynchronous job, only when price tracking is enabled, so rows appear after the transaction. Get only reads the lookup (the Product Price Range table).
 - For Save, the other lookup input columns plus `TrackedPrice` and `TransactionDate` are what is stored.
 - Output tags: core sets `SavedRecordedPrice` (min) and `SavedMaxRecordedPrice` (max) only when the tag exists in the step.
-- Multiple-output resolution is supported (candidate priority and resolution strategy). An inactive or unknown strategy logs `RESOLUTION_STRATEGY_NOT_ACTIVE`; an invalid strategy formula logs `RESOLUTION_FORMULA_ERROR`; the winner's min/max are written to the output tags. With resolution on, Help says a line with no matching row stops pricing as a configuration error (no zero, no skip) [Help]; not checked against core.
+- Multiple-output resolution is supported (candidate priority and resolution strategy). An inactive or unknown strategy logs `RESOLUTION_STRATEGY_NOT_ACTIVE`; an invalid strategy formula logs `RESOLUTION_FORMULA_ERROR`; the winner's min/max are written to the output tags. With resolution on, Help says a line with no matching row stops pricing as a configuration error (no zero, no skip) [Help]; not checked against core. The one probe on List Price (not Price Tracking) saw no error in the overall response (line-level not read) [Measured: 2026-11-30, 264, fresh scratch build], see [output resolution](../operations-and-troubleshooting.md#4-procedure-output-resolution).
 
 ## Troubleshooting
 
@@ -116,6 +116,34 @@ None. Discover live:
 - `ind.pricing_set_price_history_tracking.htm`: enablement only; enable min and/or max, duration up to 30 days (default 7); changing it resets the daily jobs and can distort history and prices [Help].
 - `ind.pricing_price_tracking_actions.htm`: defines Get, Save, Save & Get only; reflected above.
 
+## Measured
+- Enabling: deploy an `IndustriesPricing` settings file (type `IndustriesPricingSettings`, mdapi
+  `settings/IndustriesPricing.settings`) with `enableLowestPriceCompliance` true. The repo ships
+  `unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml` with it false, and a rebuild or
+  `ensure_pricing_schedules` redeploys that file, so enable it after the build or in an overlay. [Repo]
+  The deploy succeeded and a describe of `ProductPriceRange` and `ProductPriceHistoryLog` then returned both objects. The
+  earlier precheck on the same org, before the deploy, found neither sObject.
+  [Measured: 2026-11-30, 264, fresh scratch build]
+- Step shape that saved and ran: `MinimumPrice` after List Price, inputs `ProductId`, `PricebookId`,
+  `ProductSellingModelId`, `CurrencyIsoCode`, the Product Price Range Entries V2 table; Save adds
+  `TrackedPrice` and `TransactionDate`. Two saves were refused: an output bound to a name that is
+  not a context tag (`ItemMaxRecordedPrice`) failed with "Select either a context tag or constant";
+  and a variable declared with the name of an existing tag (`ItemRecordedPrice`) failed with
+  "A context variable ... already exists".
+  [Measured: 2026-11-30, 264, fresh scratch build]
+- Get, run twice: 0 range rows and 0 history rows. Save and Get, run twice: 1 range row and 2 history
+  rows (one per run, tracked price 450); both runs were seconds apart on the same day and no purge
+  ran in that window. The asynchronous write is [Core]; no delay was timed. Core holds, Help ("every
+  run writes") does not. The larger-same-day-overwrite claim was not exercised (one price only).
+  [Measured: 2026-11-30, 264, fresh scratch build]
+- Maximum-price tracking was off (only `enableLowestPriceCompliance` was set; it is the
+  minimum-price switch [Dev guide: meta-industriespricingsettings]; `enableHighestPriceCompliance`, the
+  separate maximum switch, stayed off), so the step had no `MaxRecordedPrice` output and the
+  `SavedMaxRecordedPrice` path was not exercised.
+  [Measured: 2026-11-30, 264, fresh scratch build]
+
 ## Open questions
-- Whether a second same-day insert for the same range hits a uniqueness check: not found in the entity definition (the purge behavior itself is settled, see Rules).
-- Relation to Price History settings: confirm in a live Builder.
+- Whether a uniqueness check applies to same-day inserts beyond the two measured seconds apart, and what
+  the purge does to them (it did not run in the measured window). [Open: two same-day saves at different
+  prices, then read history after the purge job runs]
+- Relation to Price History settings: confirm in a live Builder. [Open: compare the step in a live Builder with Price Tracking History settings on and off]

@@ -11,7 +11,7 @@
       "externalId": "Code"
     },
     {
-      "$comment": "Inserts missing classes as Draft (the platform creates a class only in Draft) and skips existing ones, so a reload never sends Status=Draft to a class activate_rating_records has activated; without the skip, a reload reverted all five to Draft (measured on a JPY-corporate 264 org, todo 212). qb-rating's pass 1 uses the same skip; ja has no correcting pass 2. qb/en-US and q3 pcm still revert (todo 342).",
+      "$comment": "Inserts missing classes as Draft (the platform creates a class only in Draft) and skips existing ones, so a reload never sends Status=Draft to a class activate_rating_records has activated; without the skip, a reload reverted all five to Draft (measured on a JPY-corporate 264 org). qb-rating's pass 1 uses the same skip; ja has no correcting pass 2. qb/en-US, q3 and mfg pcm have the same skip.",
       "query": "SELECT BaseUnitOfMeasureId, Code, DefaultUnitOfMeasureId, Description, Id, Name, Status, Type FROM UnitOfMeasureClass ORDER BY Code ASC",
       "operation": "Upsert",
       "externalId": "Code",
@@ -88,7 +88,7 @@
       "externalId": "Code"
     },
     {
-      "query": "SELECT ChildProductClassificationId, ChildProductId, ChildProductRole, ChildSellingModelId, DoesBundlePriceIncludeChild, Id, IsComponentRequired, IsDefaultComponent, IsQuantityEditable, MaxQuantity, MinQuantity, ParentProductId, ParentProductRole, ParentSellingModelId, ProductComponentGroupId, ProductRelationshipTypeId, Quantity, QuantityScaleMethod, QuoteVisibility, Sequence, UnitOfMeasureId, ChildProductClassification.Code, ChildProduct.StockKeepingUnit, ParentProduct.StockKeepingUnit, ProductComponentGroup.Code, ProductRelationshipType.Name FROM ProductRelatedComponent ORDER BY ChildProductClassification.Code ASC, ChildProduct.StockKeepingUnit ASC, ParentProduct.StockKeepingUnit ASC, ProductComponentGroup.Code ASC, ProductRelationshipType.Name ASC",
+      "query": "SELECT ChildProductClassificationId, ChildProductId, ChildSellingModelId, DoesBundlePriceIncludeChild, Id, IsComponentRequired, IsDefaultComponent, IsQuantityEditable, MaxQuantity, MinQuantity, ParentProductId, ParentSellingModelId, ProductComponentGroupId, ProductRelationshipTypeId, Quantity, QuantityScaleMethod, QuoteVisibility, Sequence, ChildProductClassification.Code, ChildProduct.StockKeepingUnit, ParentProduct.StockKeepingUnit, ProductComponentGroup.Code, ProductRelationshipType.Name FROM ProductRelatedComponent ORDER BY ChildProductClassification.Code ASC, ChildProduct.StockKeepingUnit ASC, ParentProduct.StockKeepingUnit ASC, ProductComponentGroup.Code ASC, ProductRelationshipType.Name ASC",
       "operation": "Upsert",
       "externalId": "ChildProductClassification.Code;ChildProduct.StockKeepingUnit;ParentProduct.StockKeepingUnit;ProductComponentGroup.Code;ProductRelationshipType.Name"
     },
@@ -115,7 +115,7 @@
       "externalId": "Code"
     },
     {
-      "query": "SELECT CatalogId, Id, IsPrimaryCategory, ProductCategoryId, ProductId, ProductCategory.Code, Product.StockKeepingUnit FROM ProductCategoryProduct ORDER BY ProductCategory.Code ASC, Product.StockKeepingUnit ASC, Catalog.Code ASC",
+      "query": "SELECT Id, IsPrimaryCategory, ProductCategoryId, ProductId, ProductCategory.Code, Product.StockKeepingUnit FROM ProductCategoryProduct ORDER BY ProductCategory.Code ASC, Product.StockKeepingUnit ASC",
       "operation": "Upsert",
       "externalId": "ProductCategory.Code;Product.StockKeepingUnit"
     },

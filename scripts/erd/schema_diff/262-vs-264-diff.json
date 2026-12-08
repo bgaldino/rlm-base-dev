@@ -8,28 +8,79 @@
     "total_fields": 3851
   },
   "target": {
-    "extracted_at": "2026-08-15T21:24:25Z",
-    "object_count": 254,
+    "extracted_at": "2026-11-29T13:45:27Z",
+    "object_count": 256,
     "object_selection": "erd-data.json",
-    "org_alias": "rlm-base__264merged",
+    "org_alias": "rlm-base__tk551-tk551-r1",
     "source": "sf sobject describe",
-    "total_fields": 3913
+    "total_fields": 3958
   },
   "summary": {
     "objects_measured": false,
-    "objects_added": 0,
+    "objects_discovered_added": 41,
+    "objects_discovered_removed": 1,
+    "objects_added": 2,
     "objects_removed": 0,
-    "objects_changed": 62,
-    "objects_unchanged": 192,
-    "total_fields_added": 70,
-    "total_fields_removed": 8,
+    "objects_changed": 67,
+    "objects_unchanged": 187,
+    "total_fields_added": 83,
+    "total_fields_removed": 14,
     "total_type_changes": 0,
-    "total_relationship_changes": 1,
-    "total_picklist_value_additions": 270,
-    "total_picklist_value_removals": 18
+    "total_relationship_changes": 3,
+    "total_picklist_value_additions": 317,
+    "total_picklist_value_removals": 12
   },
-  "objects_added": [],
+  "objects_added": [
+    "OrderItemRecipient",
+    "QuoteLineItemRecipient"
+  ],
   "objects_removed": [],
+  "objects_discovered_added": [
+    "AuthFormRequestRecord",
+    "BillingForecast",
+    "BusinessMilestone",
+    "CaseParticipant",
+    "ContactPointOttSvc",
+    "CreditMemoLineRefund",
+    "CreditMemoRefund",
+    "DecisionTable",
+    "DevopsEnvDeployment",
+    "DevopsEnvDeploymentMbr",
+    "DocChkItemValidatedTarget",
+    "DocClauseContentTokenTrkg",
+    "DocumentChecklistItem",
+    "DocumentClauseContentToken",
+    "DocumentDecisionRequirement",
+    "InfoAuthRequestForm",
+    "InfoAuthorizationRequest",
+    "LiveAgentSession",
+    "LiveChatTranscript",
+    "LiveChatTranscriptEvent",
+    "MessagingSessionClient",
+    "MultipartyInfoAuthRequest",
+    "OperatingHours",
+    "OperatingHoursHoliday",
+    "OutboundEngagementTemplate",
+    "OutboundEngmtContentRsrc",
+    "PaymentAdviceInvoiceRecile",
+    "PaymentAdviceReconciliation",
+    "PersonLifeEvent",
+    "PromotionPartyUsage",
+    "QuoteClause",
+    "ReceivedDocument",
+    "ReceivedDocumentType",
+    "TimeSlot",
+    "WebCartActivityLog",
+    "WebCartCollaborator",
+    "WorkPlan",
+    "WorkPlanTemplate",
+    "WorkPlanTemplateEntry",
+    "WorkStep",
+    "WorkStepTemplate"
+  ],
+  "objects_discovered_removed": [
+    "QuoteItemTaxItem"
+  ],
   "object_diffs": {
     "ApprovalSubmission": {
       "added": [],
@@ -529,8 +580,6 @@
             "AuthorizationFormConsent",
             "AuthorizationFormDataUse",
             "AuthorizationFormText",
-            "AutomationPipelineExec",
-            "AutomationPipelineExecPart",
             "BatchJob",
             "BatchJobPart",
             "BatchJobPartFailedRecord",
@@ -629,6 +678,8 @@
             "DelegatedAccount",
             "DeliveryEstimationSetup",
             "DevopsActivityLog",
+            "DevopsEnvDeployment",
+            "DevopsEnvDeploymentMbr",
             "DevopsEnvironment",
             "DevopsRequestInfo",
             "DigitalSignature",
@@ -717,6 +768,9 @@
             "Lead",
             "LegalEntyAccountingPeriod",
             "LinkedArticle",
+            "LiveAgentSession",
+            "LiveChatTranscript",
+            "LiveChatTranscriptEvent",
             "Location",
             "LocationGroup",
             "LocationGroupAssignment",
@@ -838,7 +892,6 @@
             "QuotLineItmUseRsrcGrant",
             "Quote",
             "QuoteClause",
-            "QuoteItemTaxItem",
             "QuoteLineDetail",
             "QuoteLineGroup",
             "QuoteLineItem",
@@ -955,11 +1008,33 @@
         }
       ]
     },
+    "AssessmentQuestion": {
+      "added": [],
+      "removed": [],
+      "type_changed": [],
+      "picklist_changed": [
+        {
+          "field": "QuestionCategory",
+          "added": [
+            "Carrier Question"
+          ],
+          "removed": []
+        }
+      ],
+      "relationship_changed": []
+    },
     "Asset": {
       "added": [],
       "removed": [],
       "type_changed": [],
       "picklist_changed": [
+        {
+          "field": "ProductFamily",
+          "added": [],
+          "removed": [
+            "None"
+          ]
+        },
         {
           "field": "RenewalTermUnit",
           "added": [
@@ -1031,6 +1106,41 @@
       ],
       "relationship_changed": []
     },
+    "BillingAccount": {
+      "added": [
+        "BillDayOfMonth",
+        "PaymentTermId",
+        "ShippingAddress",
+        "ShippingCity",
+        "ShippingCountry",
+        "ShippingGeocodeAccuracy",
+        "ShippingLatitude",
+        "ShippingLongitude",
+        "ShippingPostalCode",
+        "ShippingState",
+        "ShippingStreet"
+      ],
+      "removed": [],
+      "type_changed": [],
+      "picklist_changed": [],
+      "relationship_changed": []
+    },
+    "BillingBatchFilterCriteria": {
+      "added": [],
+      "removed": [],
+      "type_changed": [],
+      "picklist_changed": [
+        {
+          "field": "ObjectName",
+          "added": [
+            "CreditMemoLineRefund",
+            "CreditMemoRefund"
+          ],
+          "removed": []
+        }
+      ],
+      "relationship_changed": []
+    },
     "BillingBatchScheduler": {
       "added": [
         "ShouldGenerateInvoiceDocuments"
@@ -1089,13 +1199,6 @@
           "field": "PricingTermUnit",
           "added": [
             "Weekly"
-          ],
-          "removed": []
-        },
-        {
-          "field": "Status",
-          "added": [
-            "Draft"
           ],
           "removed": []
         }
@@ -1167,7 +1270,15 @@
       ],
       "removed": [],
       "type_changed": [],
-      "picklist_changed": [],
+      "picklist_changed": [
+        {
+          "field": "ReasonCode",
+          "added": [
+            "Bad Debt"
+          ],
+          "removed": []
+        }
+      ],
       "relationship_changed": []
     },
     "CreditMemoLineInvoiceLine": {
@@ -1189,6 +1300,15 @@
       "picklist_changed": [],
       "relationship_changed": []
     },
+    "Dispute": {
+      "added": [
+        "Status"
+      ],
+      "removed": [],
+      "type_changed": [],
+      "picklist_changed": [],
+      "relationship_changed": []
+    },
     "EmailTemplate": {
       "added": [],
       "removed": [],
@@ -1197,10 +1317,11 @@
         {
           "field": "RelatedEntityType",
           "added": [
+            "AgentSession",
+            "AiGroundingLibFileDef",
+            "AiSkill",
+            "AiSkillVersion",
             "AuthFormRequestRecord",
-            "AutomationPipelineExec",
-            "AutomationPipelineExecPart",
-            "AutomationPplnDefChangeLog",
             "BillingForecast",
             "BusinessMilestone",
             "CaseParticipant",
@@ -1210,6 +1331,10 @@
             "CreditMemoRefund",
             "DataContentQltyScanRun",
             "DataContentQltyScanRunRslt",
+            "DevopsDeployComponent",
+            "DevopsEnvDeployment",
+            "DevopsEnvDeploymentMbr",
+            "DevopsManifest",
             "DocChkItemValidatedTarget",
             "DocClauseContentTokenTrkg",
             "DocumentChecklistItem",
@@ -1225,10 +1350,15 @@
             "ForecastingQuota",
             "InfoAuthRequestForm",
             "InfoAuthorizationRequest",
+            "LiveAgentSession",
+            "LiveChatTranscript",
+            "LiveChatTranscriptEvent",
+            "LiveChatVisitor",
             "MessagingSessionClient",
             "MultipartyInfoAuthRequest",
             "OperatingHours",
             "OperatingHoursHoliday",
+            "OpportunityScore",
             "OutboundEngagementTemplate",
             "OutboundEngmtContentRsrc",
             "PaymentAdviceInvoiceRecile",
@@ -1239,7 +1369,11 @@
             "ReceivedDocument",
             "ReceivedDocumentType",
             "RecordParticipant",
+            "SecurityDefenseActionEventStore",
             "TimeSlot",
+            "UiPageAuthoringConv",
+            "UiPageAuthoringConvTurn",
+            "UserLibraryAiAsset",
             "WebCartActivityLog",
             "WebCartCollaborator",
             "WorkPlan",
@@ -1249,6 +1383,7 @@
             "WorkStepTemplate"
           ],
           "removed": [
+            "QuoteItemTaxItem",
             "SoftwareProduct"
           ]
         }
@@ -1308,7 +1443,8 @@
           "added": [
             "AgxOverview",
             "AutoApprovalEvalAutolnch",
-            "Cadence"
+            "Cadence",
+            "LifeSciencesDataCaptureScrn"
           ],
           "removed": []
         },
@@ -1519,45 +1655,56 @@
         {
           "field": "ReferenceObject",
           "added": [
+            "AIExternalResource",
             "AIWorksheetTemplate",
             "AIWorksheetTemplateColumn",
             "ActionableEventOrchDef",
             "ActionableEventTypeDef",
             "AgentExchangeInstallRequest",
+            "AgentObsAlert",
+            "AgentObsAlertEvents",
+            "AgentSession",
             "AiAppIntlUserSignalPref",
+            "AiGroundingLibFileDef",
+            "AiGroundingLibVer",
+            "AiSkill",
+            "AiSkillVersion",
             "AiSurfaceInputDef",
             "AnalyticsAppTmplActivation",
             "AnalyticsInteropMigrDef",
+            "AsyncThirdPartyPaymentGatewayEvent",
             "AuthFormRequestRecord",
-            "AutomationPipelineDef",
-            "AutomationPipelineExec",
-            "AutomationPipelineExecPart",
-            "AutomationPipelinePrmptTmpl",
-            "AutomationPplnDefChangeLog",
-            "AutomationPplnExecStsChgEvent",
             "BatchCalcJobActivity",
             "BatchCalcJobStep",
             "BatchCalcJobStepDependency",
             "BatchCalcJobStepProcNode",
             "BillingForecast",
-            "BusinessInsightType",
             "BusinessMilestone",
             "CaseParticipant",
+            "CatalogMetadataVector",
             "ContactPointOttSvc",
             "ContextExtendedElement",
             "CpdpHandlerStatus",
             "CreditMemoLineRefund",
             "CreditMemoRefund",
             "DashboardCompUpdateFilter",
+            "DataAgenticContextAgentDef",
+            "DataAgntcCntxtAgentDefObj",
             "DataContentQltyScanAgntTyp",
             "DataContentQltyScanDef",
             "DataContentQltyScanRun",
             "DataContentQltyScanRunRslt",
             "DataContentQltyScanSrcDef",
             "DeployNotification",
+            "DevopsDeployComponent",
+            "DevopsEnvDeployment",
+            "DevopsEnvDeploymentMbr",
+            "DevopsManifest",
             "DevopsTestProvider",
             "DocChkItemValidatedTarget",
             "DocClauseContentTokenTrkg",
+            "DocProcDefinition",
+            "DocProcDefinitionVer",
             "DocumentCategory",
             "DocumentCategoryDocumentType",
             "DocumentChecklistItem",
@@ -1565,7 +1712,7 @@
             "DocumentDecisionRequirement",
             "DocumentType",
             "DominoAppActivityEvent",
-            "DynamicGroupCriteria",
+            "DynamicGroup",
             "DynamicGroupCriterion",
             "EmailRelayDomainKey",
             "ExperienceTypeChangedEvent",
@@ -1574,7 +1721,10 @@
             "ExtlClntAppAppleAttestKey",
             "ExtlClntAppAttestPolicy",
             "ExtlClntAppAttestSettings",
+            "ExtlClntAppUserOauthCert",
             "FedTokenExchangeProviderRegistration",
+            "FieldMappingConfig",
+            "FieldMappingConfigItem",
             "FlowBatchProperties",
             "FlowOrchestrationWorkItemEvent",
             "FlowResumeRefreshEvent",
@@ -1613,14 +1763,21 @@
             "InteractionDataLookup",
             "InteractionEnd",
             "InteractionExpEngmtSignal",
-            "InteractionLiteTrigger",
+            "InteractionObjectTrigger",
+            "LiveAgentSession",
+            "LiveChatTranscript",
+            "LiveChatTranscriptEvent",
+            "LiveChatVisitor",
             "MarketingSiteDefinition",
             "McpServerResourceDefinition",
             "MessagingSessionClient",
+            "MetadataExtractSnapshot",
+            "MetadataExtractSnapshotCand",
             "MultiAgntTskStsUpdtEvnt",
             "MultipartyInfoAuthRequest",
             "OperatingHours",
             "OperatingHoursHoliday",
+            "OpportunityScore",
             "OutboundEngagementTemplate",
             "OutboundEngagementTmplView",
             "OutboundEngmtContentRsrc",
@@ -1637,6 +1794,7 @@
             "ReceivedDocument",
             "ReceivedDocumentType",
             "RecordParticipant",
+            "SecurityDefenseActionEventStore",
             "SfdcOrgCommRecipient",
             "SlackAppTemplate",
             "SlackChannelRefreshEvent",
@@ -1646,8 +1804,12 @@
             "TimeSlot",
             "UIBundleApplication",
             "UIBundleDeployment",
+            "UiPageAuthoringConv",
+            "UiPageAuthoringConvTurn",
+            "UiPageDefinition",
             "UiWidget",
             "UiWidgetExternalReference",
+            "UserLibraryAiAsset",
             "WebCartActivityLog",
             "WebCartCollaborator",
             "WebCartFailedEvent",
@@ -1659,18 +1821,9 @@
             "WorkStepTemplate"
           ],
           "removed": [
-            "AiTagDefinition",
-            "ExtLearningUsrContentRtng",
             "ExtlClntAppSamplePlcyCnfg",
             "ExtlClntAppSampleSettings",
-            "LearningAward",
-            "LearningContent",
-            "LearningContentItem",
-            "LearningContentItemProgress",
-            "LearningContentProgress",
-            "LearningEarnedAward",
-            "LearningRank",
-            "LearningUserSummary",
+            "QuoteItemTaxItem",
             "RecoveryCopyJob",
             "RecoveryFlashback",
             "SoftwareProduct"
@@ -1737,7 +1890,8 @@
     },
     "Order": {
       "added": [
-        "IsLargeDeal"
+        "IsLargeDeal",
+        "OrderManagementReferenceIdentifier"
       ],
       "removed": [],
       "type_changed": [],
@@ -1820,7 +1974,7 @@
       ],
       "relationship_changed": []
     },
-    "PriceBook2": {
+    "Pricebook2": {
       "added": [
         "GlobalKey"
       ],
@@ -1835,7 +1989,15 @@
       ],
       "removed": [],
       "type_changed": [],
-      "picklist_changed": [],
+      "picklist_changed": [
+        {
+          "field": "Family",
+          "added": [],
+          "removed": [
+            "None"
+          ]
+        }
+      ],
       "relationship_changed": []
     },
     "ProductAttributeDefinition": {
@@ -1917,7 +2079,10 @@
       "added": [
         "IsLargeDeal"
       ],
-      "removed": [],
+      "removed": [
+        "TotalPriceWithTax",
+        "TotalTaxAmount"
+      ],
       "type_changed": [],
       "picklist_changed": [
         {
@@ -1951,7 +2116,11 @@
         "PricingSource",
         "RampUpliftType"
       ],
-      "removed": [],
+      "removed": [
+        "TaxTreatmentId",
+        "TotalPriceWithTax",
+        "TotalTaxAmount"
+      ],
       "type_changed": [],
       "picklist_changed": [
         {
@@ -1998,6 +2167,29 @@
       "picklist_changed": [],
       "relationship_changed": []
     },
+    "RefundLinePayment": {
+      "added": [],
+      "removed": [],
+      "type_changed": [],
+      "picklist_changed": [
+        {
+          "field": "HasBeenUnapplied",
+          "added": [
+            "NA",
+            "Yes"
+          ],
+          "removed": []
+        },
+        {
+          "field": "Type",
+          "added": [
+            "Unapplied"
+          ],
+          "removed": []
+        }
+      ],
+      "relationship_changed": []
+    },
     "RevenueTransactionErrorLog": {
       "added": [],
       "removed": [],
@@ -2017,14 +2209,59 @@
           "removed": []
         }
       ],
-      "relationship_changed": []
+      "relationship_changed": [
+        {
+          "field": "PrimaryRecord2Id",
+          "from_refersTo": [
+            "Account",
+            "CreditMemoInvApplication",
+            "CreditMemoLine",
+            "CreditMemoLineInvoiceLine",
+            "CreditMemoLineTax",
+            "DebitMemo",
+            "DebitMemoLine",
+            "InvoiceLine",
+            "InvoiceLineTax",
+            "LegalEntyAccountingPeriod",
+            "Order",
+            "PaymentLineInvoice",
+            "PaymentLineInvoiceLine",
+            "RefundLinePayment",
+            "WebCart"
+          ],
+          "to_refersTo": [
+            "Account",
+            "BillingSchedule",
+            "CreditMemoInvApplication",
+            "CreditMemoLine",
+            "CreditMemoLineInvoiceLine",
+            "CreditMemoLineRefund",
+            "CreditMemoLineTax",
+            "CreditMemoRefund",
+            "DebitMemo",
+            "DebitMemoLine",
+            "InvoiceLine",
+            "InvoiceLineTax",
+            "LegalEntyAccountingPeriod",
+            "Order",
+            "PaymentLineInvoice",
+            "PaymentLineInvoiceLine",
+            "RefundLinePayment",
+            "WebCart"
+          ],
+          "from_relationship_name": "PrimaryRecord2",
+          "to_relationship_name": "PrimaryRecord2"
+        }
+      ]
     },
     "TaxEngine": {
       "added": [
         "CustomMetadataTypeApiName",
         "DecisionTableId"
       ],
-      "removed": [],
+      "removed": [
+        "ShouldCaptureTaxesAtHeader"
+      ],
       "type_changed": [],
       "picklist_changed": [],
       "relationship_changed": []
@@ -2071,7 +2308,49 @@
           "removed": []
         }
       ],
-      "relationship_changed": []
+      "relationship_changed": [
+        {
+          "field": "ReferenceTransactionRecordId",
+          "from_refersTo": [
+            "CreditMemo",
+            "CreditMemoInvApplication",
+            "CreditMemoLine",
+            "CreditMemoLineInvoiceLine",
+            "CreditMemoLineTax",
+            "DebitMemoLine",
+            "DebitMemoLineTax",
+            "Invoice",
+            "InvoiceLine",
+            "InvoiceLineTax",
+            "Payment",
+            "PaymentLineInvoice",
+            "PaymentLineInvoiceLine",
+            "Refund",
+            "RefundLinePayment"
+          ],
+          "to_refersTo": [
+            "CreditMemo",
+            "CreditMemoInvApplication",
+            "CreditMemoLine",
+            "CreditMemoLineInvoiceLine",
+            "CreditMemoLineRefund",
+            "CreditMemoLineTax",
+            "CreditMemoRefund",
+            "DebitMemoLine",
+            "DebitMemoLineTax",
+            "Invoice",
+            "InvoiceLine",
+            "InvoiceLineTax",
+            "Payment",
+            "PaymentLineInvoice",
+            "PaymentLineInvoiceLine",
+            "Refund",
+            "RefundLinePayment"
+          ],
+          "from_relationship_name": "ReferenceTransactionRecord",
+          "to_relationship_name": "ReferenceTransactionRecord"
+        }
+      ]
     },
     "TransactionUsageEntitlement": {
       "added": [],
@@ -2096,6 +2375,25 @@
     }
   },
   "impacts": {
+    "AssessmentQuestion": {
+      "change": "modified",
+      "plans": [
+        "mfg/en-US/mfg-guidedselling"
+      ],
+      "fields_removed": [],
+      "fields_added": [],
+      "type_changed": [],
+      "picklist_changed": [
+        {
+          "field": "QuestionCategory",
+          "added": [
+            "Carrier Question"
+          ],
+          "removed": []
+        }
+      ],
+      "relationship_changed": []
+    },
     "AttributeBasedAdjustment": {
       "change": "modified",
       "plans": [
@@ -2116,6 +2414,29 @@
           "removed": []
         }
       ],
+      "relationship_changed": []
+    },
+    "BillingAccount": {
+      "change": "modified",
+      "plans": [
+        "scratch_data"
+      ],
+      "fields_removed": [],
+      "fields_added": [
+        "BillDayOfMonth",
+        "PaymentTermId",
+        "ShippingAddress",
+        "ShippingCity",
+        "ShippingCountry",
+        "ShippingGeocodeAccuracy",
+        "ShippingLatitude",
+        "ShippingLongitude",
+        "ShippingPostalCode",
+        "ShippingState",
+        "ShippingStreet"
+      ],
+      "type_changed": [],
+      "picklist_changed": [],
       "relationship_changed": []
     },
     "BundleBasedAdjustment": {
@@ -2152,10 +2473,11 @@
         {
           "field": "RelatedEntityType",
           "added": [
+            "AgentSession",
+            "AiGroundingLibFileDef",
+            "AiSkill",
+            "AiSkillVersion",
             "AuthFormRequestRecord",
-            "AutomationPipelineExec",
-            "AutomationPipelineExecPart",
-            "AutomationPplnDefChangeLog",
             "BillingForecast",
             "BusinessMilestone",
             "CaseParticipant",
@@ -2165,6 +2487,10 @@
             "CreditMemoRefund",
             "DataContentQltyScanRun",
             "DataContentQltyScanRunRslt",
+            "DevopsDeployComponent",
+            "DevopsEnvDeployment",
+            "DevopsEnvDeploymentMbr",
+            "DevopsManifest",
             "DocChkItemValidatedTarget",
             "DocClauseContentTokenTrkg",
             "DocumentChecklistItem",
@@ -2180,10 +2506,15 @@
             "ForecastingQuota",
             "InfoAuthRequestForm",
             "InfoAuthorizationRequest",
+            "LiveAgentSession",
+            "LiveChatTranscript",
+            "LiveChatTranscriptEvent",
+            "LiveChatVisitor",
             "MessagingSessionClient",
             "MultipartyInfoAuthRequest",
             "OperatingHours",
             "OperatingHoursHoliday",
+            "OpportunityScore",
             "OutboundEngagementTemplate",
             "OutboundEngmtContentRsrc",
             "PaymentAdviceInvoiceRecile",
@@ -2194,7 +2525,11 @@
             "ReceivedDocument",
             "ReceivedDocumentType",
             "RecordParticipant",
+            "SecurityDefenseActionEventStore",
             "TimeSlot",
+            "UiPageAuthoringConv",
+            "UiPageAuthoringConvTurn",
+            "UserLibraryAiAsset",
             "WebCartActivityLog",
             "WebCartCollaborator",
             "WorkPlan",
@@ -2204,6 +2539,7 @@
             "WorkStepTemplate"
           ],
           "removed": [
+            "QuoteItemTaxItem",
             "SoftwareProduct"
           ]
         }
@@ -2214,7 +2550,6 @@
       "change": "modified",
       "plans": [
         "mfg/en-US/mfg-dro",
-        "q3/en-US/q3-dro",
         "qb/en-US/qb-dro"
       ],
       "fields_removed": [],
@@ -2237,7 +2572,6 @@
       "change": "modified",
       "plans": [
         "mfg/en-US/mfg-dro",
-        "q3/en-US/q3-dro",
         "qb/en-US/qb-dro"
       ],
       "fields_removed": [],
@@ -2258,7 +2592,6 @@
       "change": "modified",
       "plans": [
         "mfg/en-US/mfg-dro",
-        "q3/en-US/q3-dro",
         "qb/en-US/qb-dro"
       ],
       "fields_removed": [],
@@ -2273,7 +2606,6 @@
       "change": "modified",
       "plans": [
         "mfg/en-US/mfg-dro",
-        "q3/en-US/q3-dro",
         "qb/en-US/qb-dro"
       ],
       "fields_removed": [],
@@ -2294,8 +2626,6 @@
       "change": "modified",
       "plans": [
         "mfg/en-US/mfg-billing",
-        "q3/en-US/q3-billing",
-        "qb/en-US/qb-accounting",
         "qb/en-US/qb-billing"
       ],
       "fields_removed": [],
@@ -2307,6 +2637,25 @@
           "added": [
             "CreditMemoLineRefund",
             "CreditMemoRefund"
+          ],
+          "removed": []
+        }
+      ],
+      "relationship_changed": []
+    },
+    "NamedCredential": {
+      "change": "modified",
+      "plans": [
+        "qb/en-US/qb-tax"
+      ],
+      "fields_removed": [],
+      "fields_added": [],
+      "type_changed": [],
+      "picklist_changed": [
+        {
+          "field": "PrincipalType",
+          "added": [
+            "NamedCustomPrincipal"
           ],
           "removed": []
         }
@@ -2325,45 +2674,56 @@
         {
           "field": "ReferenceObject",
           "added": [
+            "AIExternalResource",
             "AIWorksheetTemplate",
             "AIWorksheetTemplateColumn",
             "ActionableEventOrchDef",
             "ActionableEventTypeDef",
             "AgentExchangeInstallRequest",
+            "AgentObsAlert",
+            "AgentObsAlertEvents",
+            "AgentSession",
             "AiAppIntlUserSignalPref",
+            "AiGroundingLibFileDef",
+            "AiGroundingLibVer",
+            "AiSkill",
+            "AiSkillVersion",
             "AiSurfaceInputDef",
             "AnalyticsAppTmplActivation",
             "AnalyticsInteropMigrDef",
+            "AsyncThirdPartyPaymentGatewayEvent",
             "AuthFormRequestRecord",
-            "AutomationPipelineDef",
-            "AutomationPipelineExec",
-            "AutomationPipelineExecPart",
-            "AutomationPipelinePrmptTmpl",
-            "AutomationPplnDefChangeLog",
-            "AutomationPplnExecStsChgEvent",
             "BatchCalcJobActivity",
             "BatchCalcJobStep",
             "BatchCalcJobStepDependency",
             "BatchCalcJobStepProcNode",
             "BillingForecast",
-            "BusinessInsightType",
             "BusinessMilestone",
             "CaseParticipant",
+            "CatalogMetadataVector",
             "ContactPointOttSvc",
             "ContextExtendedElement",
             "CpdpHandlerStatus",
             "CreditMemoLineRefund",
             "CreditMemoRefund",
             "DashboardCompUpdateFilter",
+            "DataAgenticContextAgentDef",
+            "DataAgntcCntxtAgentDefObj",
             "DataContentQltyScanAgntTyp",
             "DataContentQltyScanDef",
             "DataContentQltyScanRun",
             "DataContentQltyScanRunRslt",
             "DataContentQltyScanSrcDef",
             "DeployNotification",
+            "DevopsDeployComponent",
+            "DevopsEnvDeployment",
+            "DevopsEnvDeploymentMbr",
+            "DevopsManifest",
             "DevopsTestProvider",
             "DocChkItemValidatedTarget",
             "DocClauseContentTokenTrkg",
+            "DocProcDefinition",
+            "DocProcDefinitionVer",
             "DocumentCategory",
             "DocumentCategoryDocumentType",
             "DocumentChecklistItem",
@@ -2371,7 +2731,7 @@
             "DocumentDecisionRequirement",
             "DocumentType",
             "DominoAppActivityEvent",
-            "DynamicGroupCriteria",
+            "DynamicGroup",
             "DynamicGroupCriterion",
             "EmailRelayDomainKey",
             "ExperienceTypeChangedEvent",
@@ -2380,7 +2740,10 @@
             "ExtlClntAppAppleAttestKey",
             "ExtlClntAppAttestPolicy",
             "ExtlClntAppAttestSettings",
+            "ExtlClntAppUserOauthCert",
             "FedTokenExchangeProviderRegistration",
+            "FieldMappingConfig",
+            "FieldMappingConfigItem",
             "FlowBatchProperties",
             "FlowOrchestrationWorkItemEvent",
             "FlowResumeRefreshEvent",
@@ -2419,14 +2782,21 @@
             "InteractionDataLookup",
             "InteractionEnd",
             "InteractionExpEngmtSignal",
-            "InteractionLiteTrigger",
+            "InteractionObjectTrigger",
+            "LiveAgentSession",
+            "LiveChatTranscript",
+            "LiveChatTranscriptEvent",
+            "LiveChatVisitor",
             "MarketingSiteDefinition",
             "McpServerResourceDefinition",
             "MessagingSessionClient",
+            "MetadataExtractSnapshot",
+            "MetadataExtractSnapshotCand",
             "MultiAgntTskStsUpdtEvnt",
             "MultipartyInfoAuthRequest",
             "OperatingHours",
             "OperatingHoursHoliday",
+            "OpportunityScore",
             "OutboundEngagementTemplate",
             "OutboundEngagementTmplView",
             "OutboundEngmtContentRsrc",
@@ -2443,6 +2813,7 @@
             "ReceivedDocument",
             "ReceivedDocumentType",
             "RecordParticipant",
+            "SecurityDefenseActionEventStore",
             "SfdcOrgCommRecipient",
             "SlackAppTemplate",
             "SlackChannelRefreshEvent",
@@ -2452,8 +2823,12 @@
             "TimeSlot",
             "UIBundleApplication",
             "UIBundleDeployment",
+            "UiPageAuthoringConv",
+            "UiPageAuthoringConvTurn",
+            "UiPageDefinition",
             "UiWidget",
             "UiWidgetExternalReference",
+            "UserLibraryAiAsset",
             "WebCartActivityLog",
             "WebCartCollaborator",
             "WebCartFailedEvent",
@@ -2465,18 +2840,9 @@
             "WorkStepTemplate"
           ],
           "removed": [
-            "AiTagDefinition",
-            "ExtLearningUsrContentRtng",
             "ExtlClntAppSamplePlcyCnfg",
             "ExtlClntAppSampleSettings",
-            "LearningAward",
-            "LearningContent",
-            "LearningContentItem",
-            "LearningContentItemProgress",
-            "LearningContentProgress",
-            "LearningEarnedAward",
-            "LearningRank",
-            "LearningUserSummary",
+            "QuoteItemTaxItem",
             "RecoveryCopyJob",
             "RecoveryFlashback",
             "SoftwareProduct"
@@ -2587,6 +2953,22 @@
       ],
       "relationship_changed": []
     },
+    "Pricebook2": {
+      "change": "modified",
+      "plans": [
+        "mfg/en-US/mfg-pricing",
+        "q3/en-US/q3-pricing",
+        "qb/en-US/qb-pricing",
+        "qb/ja/qb-pricing"
+      ],
+      "fields_removed": [],
+      "fields_added": [
+        "GlobalKey"
+      ],
+      "type_changed": [],
+      "picklist_changed": [],
+      "relationship_changed": []
+    },
     "Product2": {
       "change": "modified",
       "plans": [
@@ -2602,15 +2984,16 @@
         "q3/en-US/q3-pricing",
         "q3/en-US/q3-rates",
         "q3/en-US/q3-rating",
+        "q3/en-US/q3-rating-entitlements",
         "q3/en-US/q3-tax",
         "qb/en-US/qb-billing",
         "qb/en-US/qb-dro",
         "qb/en-US/qb-guidedselling-products",
         "qb/en-US/qb-pcm",
         "qb/en-US/qb-pricing",
-        "qb/en-US/qb-product-images",
         "qb/en-US/qb-rates",
         "qb/en-US/qb-rating",
+        "qb/en-US/qb-rating-entitlements",
         "qb/en-US/qb-tax",
         "qb/ja/qb-pcm",
         "qb/ja/qb-pricing"
@@ -2620,7 +3003,15 @@
         "UniversalProductCode"
       ],
       "type_changed": [],
-      "picklist_changed": [],
+      "picklist_changed": [
+        {
+          "field": "Family",
+          "added": [],
+          "removed": [
+            "None"
+          ]
+        }
+      ],
       "relationship_changed": []
     },
     "ProductAttributeDefinition": {
@@ -2658,6 +3049,7 @@
     "ProductConfigurationFlow": {
       "change": "modified",
       "plans": [
+        "configurator-flow",
         "mfg/en-US/mfg-configflow"
       ],
       "fields_removed": [],
@@ -2672,7 +3064,6 @@
       "change": "modified",
       "plans": [
         "mfg/en-US/mfg-dro",
-        "q3/en-US/q3-dro",
         "qb/en-US/qb-dro"
       ],
       "fields_removed": [],
@@ -2734,8 +3125,8 @@
     "ProductUsageGrant": {
       "change": "modified",
       "plans": [
-        "q3/en-US/q3-rating",
-        "qb/en-US/qb-rating"
+        "q3/en-US/q3-rating-entitlements",
+        "qb/en-US/qb-rating-entitlements"
       ],
       "fields_removed": [
         "OverageChargeable"
@@ -2749,7 +3140,9 @@
       "change": "modified",
       "plans": [
         "q3/en-US/q3-rating",
-        "qb/en-US/qb-rating"
+        "q3/en-US/q3-rating-entitlements",
+        "qb/en-US/qb-rating",
+        "qb/en-US/qb-rating-entitlements"
       ],
       "fields_removed": [
         "ProductId",
@@ -2764,10 +3157,11 @@
       "change": "modified",
       "plans": [
         "mfg/en-US/mfg-tax",
-        "q3/en-US/q3-tax",
         "qb/en-US/qb-tax"
       ],
-      "fields_removed": [],
+      "fields_removed": [
+        "ShouldCaptureTaxesAtHeader"
+      ],
       "fields_added": [
         "CustomMetadataTypeApiName",
         "DecisionTableId"

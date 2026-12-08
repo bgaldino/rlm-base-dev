@@ -6,10 +6,11 @@ a live org belong there. This file is the inverse: known gaps, things
 that *look* like they work but haven't been live-verified, anomalies
 spotted in passing, and probes that would generalize a finding.
 
-This is an evidence notebook, not an operator guide. It may include observed org
-aliases, run ids, dates, order numbers, and invoice numbers so a future probe can
-be retraced. Treat those values as evidence only; user-facing docs should use
-placeholders or explicitly labeled QB example data.
+This is an evidence notebook, not an operator guide. Evidence is given as neutral
+`[Measured: date, release, scratch org, Level]` tags; the repo is public, so real
+org aliases, run ids and record ids stay in the private tracker. Order and invoice
+numbers may appear; user-facing docs should use placeholders or explicitly
+labeled QB example data.
 
 ## How to use this file
 
@@ -19,8 +20,8 @@ placeholders or explicitly labeled QB example data.
   what would prove it, and a back-link to whichever contract / README /
   scenarios section the question relates to.
 - **Resolving an item.** When a probe lands a definitive answer:
-  1. Write the finding into the relevant contract doc (with the live-verify
-     date + org alias).
+  1. Write the finding into the relevant contract doc (with a `[Measured: date,
+     release, scratch org, Level]` tag).
   2. Move this entry to the [Resolved](#resolved) section below
      with a one-line summary and the contract anchor.
   3. Update any user-facing doc (`../scenarios/README.md`,
@@ -46,7 +47,7 @@ placeholders or explicitly labeled QB example data.
 - `[verify]` **Every contract in this directory was captured at API v67.0; the
   request examples now read v68.0.** The 264 cutover retargeted the endpoint
   paths to `v68.0` (Release 264). Nothing in these docs has been re-exercised on
-  a 264 org, and the capture org (`rlm-base__jun17_1`, R262) had a **maximum API
+  a 264 org, and the capture org (a Release 262 scratch org) had a **maximum API
   version of 67.0** — so the v68.0 requests shown were not merely untried there,
   they were impossible to issue. The banners in
   `contracts-sales-txn-quote.md`, `contracts-sales-txn-order.md`, and
@@ -79,11 +80,18 @@ placeholders or explicitly labeled QB example data.
     `contracts-invoice-ingestion.md`). Those are evidence, not instructions —
     leave them alone. If 264 returns a `v68.0` `statusURL`, that is a finding to
     record here, not a value to pre-emptively edit.
+  - Partial evidence [Measured: 2026-11-25, 264, scratch org, Line Level]
+    (API v68.0): while verifying the settlement stages, `sales_txn_quote`,
+    `sales_txn_order` and `invoice_ingestion` (Posted, non-taxable) each reached
+    a Posted invoice through the harness at `v68.0` (runs in
+    [`contracts-billing-settlement.md`](contracts-billing-settlement.md#live-runs-2026-11-25-line-level)).
+    Response shapes (for example the post `statusURL` version) were not
+    captured, so this entry stays open.
 
 ### Standalone-billing Posted ingestion
 
 Posted ingestion is live-verified end-to-end against both non-taxable
-and tax-on payloads (2026-06-25, `rlm-base__jun17_1`). Remaining gaps
+and tax-on payloads [Measured: 2026-06-25, 262, scratch org]. Remaining gaps
 below.
 
 - `[probe]` **Composite Batch / multi-invoice per request.** The ingest action
@@ -139,8 +147,9 @@ below.
   row spanning the full deal. We assume periodic rows are an
   invoicing-time artifact (driven by `NextBillingDate` advancing),
   but haven't observed the fan-out actually happening — every harness
-  flow stops at `post`, which creates one Posted invoice per
-  activation. Open:
+  flow ends at the first Posted invoice per activation (the settlement
+  stages after it credit and pay that invoice; they create no further
+  invoices). Open:
   - Do periodic rows ever materialize as separate `BillingSchedule`
     records, or is the single activation-time row the only
     schedule object that ever exists for the deal?
@@ -211,7 +220,7 @@ below.
   exposes `discount:` and we've live-verified it flows through to
   net price + posted invoice — but the `Discount` field readback
   has **not** been re-probed since the original entry. Worth
-  re-confirming on R262 / `rlm-base__jun17_1`.
+  re-confirming on a Release 262 org.
   - `[probe]` Place a single-line QB-API-FLEX with 25% discount
     via the harness, then via the UI on the same org, and diff
     the `QuoteLineItem` rows + captured UI network call. (This is
@@ -291,6 +300,148 @@ design decision.
     describe (cache per-run), or expose as config.
   - Ref: `lifecycle.py:44,323`.
 
+### Billing settlement
+
+Contract: [`contracts-billing-settlement.md`](contracts-billing-settlement.md).
+Line Level and Header Level are live-verified on 264; everything below is not.
+
+- `[probe]` **Header Level beyond the measured runs** (todo 524 measured the
+  settlement stages, `cli unapply` and `cli apply-rules`). Open: the
+  credit action without `invoiceLines`; `ShouldCaptureTaxesAtHeader` on the
+  tax engine (header tax, `TotalTaxesCapturedAtHeader`, which `cli verify`
+  still skips); switching the level over existing invoices.
+- `[anomaly]` **`CopyFromInvoiceLine` copied the whole line tax onto a partial
+  credit** (45 credited on a 450 + 45 tax line → memo 45 + 45 tax). Measured
+  once, on a quote-path invoice whose tax sits on `TaxAmount` while
+  `ChargeTaxAmount` reads 0 and `ChargeAmountWithTax` equals `ChargeAmount`.
+  - `[probe]` Repeat on an ingested tax-on line (explicit `InvoiceLineTax`)
+    and with a full-line credit; if the copy is always whole, keep `auto` as
+    the default and say so in the scenario docs.
+- `[gap]` **`Calculate` on ingested taxable lines.** `auto` sends `Calculate`
+  for any line with `TaxAmount > 0`. Measured only on a quote-path line taxed
+  by the org's engine; ingested tax-on lines (explicit `InvoiceLineTax`, no
+  engine call) were not tried.
+- `[probe]` **Which invoice absorbs an open balance at post, and when.** The
+  post action applied an account's unapplied payment and credit balances to
+  the invoice being posted; ingesting as Posted did not; a payment created
+  after posting stayed unapplied for 60 s. Open: with several open invoices,
+  does the rule set (`{"first":"Payments","rules":["EA","OI","HI"]}` on the
+  verification org; the rule-based apply call reported Match Balance and
+  Prioritize Oldest Invoices, taken to be EA and OI) pick the newly posted one or an
+  older one? Does a
+  scheduled invoice or payment run apply a standalone payment later (Help:
+  standalone processed payments apply "during an invoice run")? Does
+  Draft-ingest-then-post (`promote_to_posted`) trigger it like the PST post?
+- `[gap]` **Over-payment rest and parallel processes.** An `over` payment (or
+  any memo left with a balance) is absorbed by the account's next invoice
+  posted through the post action (measured). Within one batch the runner
+  refuses `--concurrency > 1` for settlement on a shared account; two separate
+  harness processes against one account are not guarded.
+- `[gap]` **Multi-currency and zero-decimal currencies.** The payment copies
+  `Invoice.CurrencyIsoCode` and every computed or sent amount rounds to
+  `CurrencyType.DecimalPlaces` (JPY reads 0 on the verification org; 3-place
+  currencies such as KWD are covered offline). Only USD invoices were settled
+  live.
+  - `[probe]` Ingest a JPY invoice and settle it with percent credit and
+    payment; confirm the credit and apply actions accept whole-yen amounts and
+    the memo carries no fractional tax under `Calculate`.
+- `[gap]` **Recovering a failed credit needs a new run.** At most one
+  credit and one payment per run: a memo in `Error`/`Canceled`/`Voided`, or
+  two records under a tag, fail the stage for good; a refused write is resent
+  by a rerun and normally refused again. The unknown-outcome paths and the
+  `NetCreditsApplied` check are covered offline only.
+- `[gap]` **Reversals in the settlement stages.** Line-level unapply is
+  measured and `cli unapply` does it (todo 490), header-level too (todo
+  524); void is not measured. `cli unapply` takes only a finished settlement, which no `cli step`
+  can advance; the run's own stages never reapply (`cli apply-rules` can, by
+  the account's rules). The stages' read-backs fail on an `Unapplied`
+  row or an unapplied flag among the rows they read.
+- `[gap]` **Rule-based application beyond the measured cases.** `cli
+  apply-rules` (todo 498) rests on raw calls with payments and two `cli
+  apply-rules` runs on a freed payment and credit memo pair (one on an
+  earlier read by source Id, one on the current account-wide read), on responses that reported Match Balance and Prioritize
+  Oldest Invoices, at Line Level
+  ([contract](contracts-billing-settlement.md#rule-based-application)). Not
+  measured: Credits First, Match ID, Prioritize Highest Balance Invoices
+  reached, ties on Match Balance, a credit memo alone, and
+  `areAllInvoicesConsidered` false. The default target date is inferred
+  ("today, UTC") from one evening's calls. Which rule places an unmatched
+  payment is open: every candidate in the probes was posted the same UTC day,
+  and each went to the highest-balance one, while the response reported
+  Prioritize Oldest Invoices.
+  - `[probe]` Call it twice around 00:00 UTC, and once more near midnight
+    in the org's time zone, to pin the default.
+  - `[probe]` With `--target-date` before two open invoices posted on
+    different days, the older one with the lower balance, apply a payment
+    that matches neither: oldest or highest decides it.
+- `[gap]` **Changing settlement options means a new run.** The block is
+  fixed once recorded (whole, so a run that stopped at `credit_applied`
+  continues to `payment_applied` with the payment it was configured with),
+  and refused options cannot be corrected on the same invoice.
+- `[gap]` **Standalone credit memo beyond one line.** `cli credit-memo`
+  (todo 520) was measured on a one-line invoice at Line Level
+  ([contract](contracts-billing-settlement.md#standalone-credit-memo)).
+  - `[probe]` Apply a memo by invoice id to a three-line invoice whose first
+    line's balance is smaller than the amount: which lines take it, in what
+    order (Help: descending).
+  - `[probe]` Post an invoice on the account while a standalone memo is open:
+    does posting absorb it, as it does a freed memo?
+- `[gap]` **Negative lines beyond the measured shape.** Conversion was measured
+  on untaxed −50.00 lines, automatic and by the action
+  ([contract](contracts-billing-settlement.md#negative-invoice-lines)).
+  - `[probe]` A taxed negative line: do `ConvertedNegAmount` and
+    `ChargeConvertedNegAmount` split charge and tax, and does the balance
+    formula still add back `ConvertedNegAmount`?
+  - `[probe]` A negative line larger than the invoice's positive lines: where
+    does the converted memo's rest go?
+- `[gap]` **Write-off beyond the measured shapes.** `cli write-off` (todo 521)
+  was measured at Line Level ([contract](contracts-billing-settlement.md#invoice-write-off)).
+  - `[probe]` Header Level: does the memo apply at the invoice
+    (`CreditMemoInvApplication`), and do the write-off fields read the same?
+  - `[probe]` A payment unapplied after a write-off reopened the invoice and a
+    second write-off overwrote `WriteOffTotalChargeAmount`: is that intended,
+    and what do journals record? `cli verify` skips such an invoice.
+- `[gap]` **Refunds beyond the measured shapes.** `cli refund` (todo 522)
+  records External refunds at Line Level
+  ([contract](contracts-billing-settlement.md#refunds-without-a-gateway)).
+  - `[gap]` Gateway refunds (the Refund button's `ConnectApi.Payments.refund`,
+    and the unreferenced-refunds process action, which needs a
+    `SavedPaymentMethod`) wait for a payment gateway (pack 255).
+  - `[probe]` Header Level: does a `CreditMemoRefund` row move the memo's
+    `NetRefundsApplied` the same way? `cli refund --credit-memo` refuses there and
+    `cli verify` skips a memo with one.
+  - `[probe]` Unapply a `CreditMemoLineRefund` (`RelatedCreditMemoLineRefundId`),
+    as measured for `RefundLinePayment`.
+  - `[probe]` A taxed credit memo line: does a refund reduce charge and tax
+    balances in proportion?
+  - `[gap]` The platform accepts a 0 refund, a 0 apply, and a Referenced refund
+    applied to another payment; `cli refund` avoids them but `cli verify` does
+    not flag them.
+- `[gap]` **Payment runs and invoice runs beyond the measured shapes.** `cli
+  invoice-run` and `cli payment-schedule` (todo 523)
+  ([invoice runs](contracts-billing-settlement.md#invoice-scheduler-runs),
+  [payment schedules](contracts-billing-settlement.md#payment-schedules)).
+  - `[gap]` A payment batch run that processes an item: Ready for Processing needs
+    a `SavedPaymentMethod`, so a payment gateway and merchant account (pack 255).
+    Then measure the payment, its application rows, the item and schedule statuses
+    and rollups, and the Failed and Apply Failed paths; `cli verify` skips a
+    schedule whose items left Draft or Canceled.
+  - `[probe]` `PaymentRunMatchingValue` routing: the picklist had no values; a
+    payment scheduler with matching criteria was not run.
+  - `[probe]` Why did an invoice posted alone get its own payment schedule under
+    Grouping Source Account, with another Draft schedule of the same due date open
+    on the account? Measure two invoices posted in one post call.
+  - `[probe]` A payment schedule for an invoice in another currency: the harness
+    sends the invoice's `CurrencyIsoCode`; only USD was measured.
+  - `[probe]` Invoice runs with billing period count, target day of month, catch-up
+    or Generate Invoice Documents (the todo 379 samples), and Header Level.
+  - `[gap]` `InvoiceBatchRun.TotalInvoicedAmount` and `TotalDraftInvoiceAmount`
+    read 0 for runs that invoiced 1,100 [Measured: 2026-11-28, 264, scratch org,
+    Line Level]; the harness checks counts, not those amounts.
+- `[gap]` **Settlement cleanup.** No delete, payment cancel or credit memo
+  void was probed (unapply is measured: see above); settlement records are
+  treated as leftovers like Posted invoices.
+
 ### Cleanup
 
 - `[gap]` **Activated → Draft revert side effects on
@@ -311,19 +462,32 @@ design decision.
 > Keep the one-line summary + contract anchor so future readers
 > can trace the lineage.
 
+- **The build ships the write-off reason code.** The Credit Memo Reason Code
+  picklist is empty on a fresh org, so a write-off (the repo's
+  `RLM_WriteOffInvoices` flow included) failed until a value was added. With
+  `collections` on, the build now deploys the `CreditMemoReasonCode` standard
+  value set with "Bad Debt" (todo 527; on a fresh 264 build, deploying it let a
+  "Bad Debt" write-off succeed, 2026-11-28).
+  An org built earlier, or without collections, still needs the value added.
+  Contract anchor: `contracts-billing-settlement.md` → *Invoice write-off*.
+
 - **Order activation does not require `BillToContactId` / `Billing*`
-  address fields on the current R262 org.** Live re-probe on
-  `rlm-base__jun17_1` (2026-06-25, run `DEMO-20260625T205734Z`,
-  order `00000246`, invoice `INV-US-06-2026-000096`) reached Posted
+  address fields on the current R262 org.** Live re-probe
+  [Measured: 2026-06-25, 262, scratch org]
+  (order `00000246`, invoice `INV-US-06-2026-000096`) reached Posted
   with `Order.BillToContactId` and every `Order.Billing*` address field
   still null. Contract anchor:
   `contracts-sales-txn-quote.md` → *Activate Order* and
   `contracts-shared.md` → *Mandatory pre-activation ordering*.
+  On 264 a direct-Place order without `AppUsageAssignment`, on an account with addresses
+  and a contact, activated with shipping only
+  [Measured: 2026-11-30, 264, fresh default scratch build];
+  see `contracts-sales-txn-order.md` → Activate Order.
 
 - **`poll_assets` stable-count convergence was hardened and bundle
   re-probed.** The default now requires two stable comparisons (three
-  identical observations total). Live bundle re-probe on `rlm-base__jun17_1`
-  (2026-06-25, run `DEMO-20260625T205948Z`, order `00000247`) returned all
+  identical observations total). Live bundle re-probe
+  [Measured: 2026-06-25, 262, scratch org] (order `00000247`) returned all
   five `QB-COMPLETE` component assets; all five `AssetActionSource` rows had
   the same `CreatedDate` second. Contract anchor:
   `contracts-sales-txn-quote.md` → *Asset attribution*.
@@ -345,7 +509,7 @@ design decision.
   `contracts-sales-txn-quote.md` → *Asset attribution*.
 
 - **Tax-on Posted ingestion via `InvoiceLineTax` graph records.** Live-verified
-  on `rlm-base__jun17_1` (2026-06-25, run `DEMO-20260625T224050Z`): 4 Posted
+  [Measured: 2026-06-25, 262, scratch org]: 4 Posted
   invoices, 7 related `InvoiceLineTax` rows, taxable + exempt + mixed +
   per-line override shapes. Three API-shape surprises uncovered and pinned:
   (1) the dev-guide Table 3 field name `invoiceLine` is wrong on the wire --

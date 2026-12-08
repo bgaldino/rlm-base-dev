@@ -48,7 +48,7 @@ There are no operations for retired models.
 | `quantumbit` | `true` | QuantumBit-specific prerequisites (step 1) |
 | `qb` | `true` | QuantumBit dataset family gate (steps 6-10) |
 
-To load constraint data, set `constraints_data: true` in `project.custom` in `cumulusci.yml`, then run:
+Constraint data loads by default (`constraints_data` is `true` in `project.custom` in `cumulusci.yml`; the CML imports also need `qb`). Set `constraints_data: false` to skip it; `constraints` separately gates the constraint metadata and setup. To run constraint setup on its own (metadata and data, each under its own flag), run:
 
 ```bash
 cci flow run prepare_constraints --org <cci_alias>
@@ -89,6 +89,9 @@ cci task run manage_transaction_processing_types -o operation list
 The `unpackaged/post_constraints` bundle contains metadata that must deploy **after** the constraint fields exist. This includes:
 
 - `RLM_QuoteItemTrigger`, and its test class `RLM_QuoteItemTriggerTest` in `classes/`
+- `RLM_AssetActionSourceTrigger`, and its test class `RLM_AssetActionSourceTriggerTest`: fills a
+  blank `RLM_ConstraintEngineNodeStatus__c` on each new asset action source from its order product
+  (directly, or through the order product detail), so the next amendment keeps the configurator's answers
 - `RLM_ConstraintEngineNodeStatus__c` fields on AssetActionSource, OrderItem, and QuoteLineItem
 - `RLM_Constraints.permissionset-meta.xml`
 - IndustriesConstraints and ProductDiscovery settings

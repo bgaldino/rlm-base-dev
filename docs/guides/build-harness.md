@@ -23,7 +23,7 @@ The harness is designed for both human operators and AI agents.
 - TUI launcher: `./tui-cci`
 - Artifacts root: `.harness/runs/<run_id>/`
 
-`harness.py` is the CLI entrypoint (`run`, `resume`, `report`).
+`harness.py` is the CLI entrypoint (`run`, `resume`, `report`, `prune`).
 Execution, config loading, reporting, and provenance logic live under
 `scripts/build_harness/harness/` for easier maintenance.
 Notable shared modules:
@@ -45,7 +45,31 @@ Each scenario includes:
 `flag_overrides` are merged with `project.custom` defaults in `cumulusci.yml`.
 The harness materializes each scenario into a scenario-scoped CCI project root with
 an overridden `cumulusci.yml`, so CCI `when:` evaluation (including nested
-sub-flows/tasks) uses the scenario's effective flags at execution time.
+sub-flows/tasks) uses the scenario's effective flags at execution time. Before creating or
+resuming an org, the harness (and the TUI) makes two checks in the workspace and stops with
+target `project_root_flags` if either fails:
+
+- The workspace's `.git` must be a directory. It is the checkout's `.git` entry, so it is a
+  file (and the check fails) when the build started from a git worktree. CumulusCI then
+  takes the enclosing checkout as its project root, with that checkout's `tasks/` and
+  robot results, even when the flag values happen to match.
+- `cci project info` must print the scenario's boolean flags exactly. This catches a
+  project root that resolves to another checkout with different flag defaults.
+
+On `resume` the failure is `resume_blocked` (exit 30); only a `cci` timeout keeps
+resume recommended, and only for two retries (the consecutive transient preflight rows at the end of the step log count; any later row resets them, including the success row written when a later attempt passes). After that the result is a deterministic `manual_fix_required` saying `cci` timed out repeatedly. The budget is per run directory (its `step_results.jsonl`): `resume` sees it, while every `run` gets a new run directory and starts over, where a single timeout stays `rerun_full`. A `cci`
+that cannot run, any non-zero exit (its text is not pattern-matched), and a wrong setup do not, so a policy-following agent does not loop
+on exit 30. On `run` it is a failed
+scenario. For the TUI, `run_build` returns 20 and emits `run_failed`; the TUI app does not
+use that return value.
+
+The workspace (`scenarios/<scenario_id>/cci_project/`) links most repo entries
+to the repo and copies `scripts/` and `robot/`. Robot output
+(`robot/rlm-base/results`) is linked to `scenarios/<scenario_id>/robot_results/`,
+so concurrent runs (each with its own `--run-id`) do not share Robot's
+`output.xml`. Other steps that write into linked repo folders (SFDMU
+`export.json`, `.forceignore`, site XML patches, `unpackaged/post_ux/`) are not
+isolated yet.
 
 ## Commands
 
@@ -55,11 +79,22 @@ sub-flows/tasks) uses the scenario's effective flags at execution time.
 python scripts/build_harness/harness.py run
 ```
 
+This creates one scratch org per scenario and, after each successful build, deletes it
+with `cci org scratch_delete`. Pass `--keep-orgs` (to `resume` as well) to keep the orgs of
+successful builds. Each shipped scenario creates a 1-day org, and `--keep-orgs` does not
+lengthen it.
+
+`run --skip-validate` skips the `validate_setup` preflight that otherwise runs first for each scenario (a `resume` never repeats it).
+
 ### Run a subset
 
 ```bash
-python scripts/build_harness/harness.py run --scenario dev-default --scenario ent-default
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
 ```
+
+Pass `--scenario` more than once to run several. To build one org you intend to use, run a
+single scenario with `--keep-orgs`, and give it a larger `days` through a copy of the
+scenario file passed as `--scenarios-file <copy>`.
 
 ### Resume from checkpoint
 
@@ -105,7 +140,11 @@ Fast path from project root:
 ./tui-cci
 ```
 
-Manual path:
+Manual path (after creating the venv as `tui-cci` does):
+
+```bash
+.harness/tui-venv/bin/python -m scripts.build_harness.tui
+```
 
 The wrapper creates and reuses a repo-scoped venv at `.harness/tui-venv`.
 Use `--upgrade` to force a dependency refresh:
@@ -198,6 +237,31 @@ Resume safety guard:
 
 - resume is blocked when current scenario effective flags do not match checkpoint `effective_flags`
 
+Before resuming, the harness probes the kept org with `sf org display` (45-second
+timeout), never with CumulusCI. When display finds a usable org, the probe also runs one
+query as the org (`SELECT Id FROM Organization`, same timeout), because display reads the
+local authorization and still finds an org whose token was revoked. (The probe at the end
+of a failed run skips the query: it only decides whether the org is gone, and a failed
+query never means that.) The probe has four outcomes:
+
+- `present`: resume continues.
+- `missing` (no authorization, or the org is Expired or Deleted): resume is blocked with
+  target `org_missing`, and the run cannot be resumed.
+- `timeout` (`org_probe_timeout`) and `error` (`org_probe_failed`): the org may still
+  exist, so resume is blocked but still recommended. Re-run `resume`; if it repeats,
+  check `sf org list --all`. A failed query also gives `error`: if its message says the
+  token was revoked or expired, log in to the org again under the same alias, then resume.
+
+When `sf org display` fails for a reason other than an unknown alias, the probe also runs
+`sf org list --all --skip-connection-status --json`. That list is not network-free: the
+Salesforce CLI reads each scratch org's status from the dev hub, so the worst case is two
+45-second waits per probe, and the probe runs at resume and again at the end of a failed
+run. An alias missing from that list is not treated as a deleted org.
+
+Do not check an org by hand with `cci org info`: for an expired scratch org CumulusCI
+recreates the org under the same alias, which gives a new, unbuilt org. Use
+`sf org display --target-org rlm-base__<alias> --json` instead.
+
 Phase-1 resume scope is top-level `prepare_rlm_org` steps only. Nested sub-flow task-level resume is intentionally out of scope.
 
 ## Output Artifacts
@@ -216,6 +280,7 @@ Each run writes:
 - `scenarios/<scenario_id>/checkpoint.json`
 - `scenarios/<scenario_id>/build_provenance.json`
 - `scenarios/<scenario_id>/scenario.log`
+- `scenarios/<scenario_id>/robot_results/` - Robot output of the scenario's last Robot-backed step (kept when the workspace is removed)
 
 `build_provenance.json` includes:
 
@@ -237,8 +302,8 @@ Each run writes:
 
 - `0` - success
 - `10` - scenario/build failure
-- `20` - harness configuration/validation error
-- `30` - resume blocked (missing run/checkpoint/org)
+- `20` - harness configuration/validation error (`run_build` returns 20 for a failed flag check; the TUI app ignores the return value)
+- `30` - resume blocked (missing run/checkpoint/org, the org probe could not confirm the org, or the `project_root_flags` check failed)
 
 ## Agent Policy
 

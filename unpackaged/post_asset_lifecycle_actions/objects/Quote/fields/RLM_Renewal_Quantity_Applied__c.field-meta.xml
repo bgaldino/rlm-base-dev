@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RLM_Renewal_Quantity_Applied__c</fullName>
+    <defaultValue>false</defaultValue>
+    <description>Set by RLM_ApplyRenewalQuantity once it has applied the assets' renewal quantities to this renewal quote, so the after-commit flow RLM_Apply_Renewal_Quantity runs once per quote. Clearing it on a priced quote runs the flow again right after that save; only Renew lines still at their asset's current quantity change.</description>
+    <inlineHelpText>Set once the assets' renewal quantities were applied. Clearing it applies them again at once on a priced quote, but only to lines still at the asset's current quantity.</inlineHelpText>
+    <label>Renewal Quantity Applied</label>
+    <type>Checkbox</type>
+</CustomField>

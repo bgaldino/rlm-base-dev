@@ -3,7 +3,7 @@
 > **Status:** resolved in **CumulusCI 4.10.1**. When `sf org display` redacts the token,
 > 4.10.1 falls back to `sf org auth show-access-token`, so `SF_TEMP_SHOW_SECRETS` is no
 > longer needed. The repo no longer sets it for CumulusCI: the shared `.envrc` export, the
-> Docker image `ENV` and the `prepare-rlm-org.yml` steps (now pinned to 4.10.1) all dropped
+> Docker image `ENV` and the `prepare-rlm-org.yml` steps (pinned to 4.10.1 at the time) all dropped
 > it. A few scripts that call `sf` themselves still set it on their own `sf` calls
 > (`scripts/build_quote_to_asset.py`, `scripts/qb_usage.py`, the DF workshop scripts), and
 > `docker/README.md` uses it once for `sf org auth show-sfdx-auth-url`. Those are deliberate
@@ -159,12 +159,12 @@ cci org info CCI_ALIAS                     # -> instance_url, no INVALID_AUTH_HE
 ### Robot E2E suites need no flag
 
 `robot/rlm-base/resources/SalesforceAPI.py` (the REST library every E2E suite under
-`robot/rlm-base/tests/e2e/` uses) also authenticates by parsing `sf org display --json`, and
+`robot/rlm-base/tests/e2e/` uses) used to authenticate by parsing `sf org display --json`, and
 without the flag its suite setup failed with `SOQL query failed: 401 INVALID_AUTH_HEADER`. It now
-checks the token it gets back — a real one starts with the org's `00D` Id prefix — and when it
-doesn't, it fetches one with `sf org auth show-access-token -o <ORG_ALIAS> --json`, which `sf`
-never redacts. The token is never logged. This covers only the library's own REST calls; CCI's
-other tasks still need the fix above. Offline tests: `tests/test_robot_salesforce_api_auth.py`.
+gets the instance URL and token from `scripts/sf_token.py` (below), the same helper the scripts
+use, and reports the helper's errors as Robot failures. The token is never logged. This covers
+only the library's own REST calls; CCI's other tasks still need the fix above. Offline tests:
+`tests/test_robot_salesforce_api_auth.py` (the library's wrapper) and `tests/test_sf_token.py`.
 
 ### Repo scripts need no flag
 

@@ -6,7 +6,9 @@ Documentation     End-to-end Quote-to-Order flow combining setup_quote and order
 ...               Browse Catalogs → Add Products → Configure Bundle Line →
 ...               Create Order → Activate Order → Verify Assets →
 ...               Verify Renewal Opportunity Includes Product.
-...               A second test runs the same flow contract-first (tag ``contract``).
+...               A second test runs Generate Renewal Quote on that renewal Opportunity
+...               (tag ``renewal``; it needs the first test to have passed), and a third runs
+...               the same flow contract-first (tag ``contract``).
 ...
 ...               Requires a fully provisioned org with qb=true (run prepare_rlm_org first).
 ...
@@ -25,6 +27,7 @@ ${OPPORTUNITY_ID}       ${EMPTY}
 ${QUOTE_ID}             ${EMPTY}
 ${ORDER_ID}             ${EMPTY}
 ${CONTRACT_ID}          ${EMPTY}
+${RENEWAL_OPPORTUNITY_ID}    ${EMPTY}
 # The contract-first test's contract-price option (None, Discount or Net Unit Price). Net Unit
 # Price gives every priced line a ContractItemPrice, so the dates check covers them all.
 ${CONTRACT_PRICE_OPTION}    Net Unit Price
@@ -41,6 +44,19 @@ Quote To Order
     [Tags]    e2e    requires_qb
     Skip If    "${QB}" == "false"    Requires qb=true for QuantumBit product catalog
     Run Quote To Order Flow
+
+Generate Renewal Quote
+    [Documentation]    Runs the repo's Generate Renewal Quote action on the renewal
+    ...    Opportunity the Quote To Order test verified, and checks the new quote renews the
+    ...    configured bundle option (a QuoteLineItem whose QuoteAction.Type is Renew). Needs
+    ...    that test to have passed: it uses its renewal Opportunity.
+    [Tags]    e2e    requires_qb    renewal
+    Skip If    "${QB}" == "false"    Requires qb=true for QuantumBit product catalog
+    Should Not Be Empty    ${RENEWAL_OPPORTUNITY_ID}
+    ...    msg=The Quote To Order test didn't reach its renewal Opportunity, so there is nothing to renew.
+    ${quote_id}=    Generate Renewal Quote From Opportunity    ${RENEWAL_OPPORTUNITY_ID}
+    Verify Renewal Quote Renews Product    ${quote_id}    ${TEST_BUNDLE_OPTION_NAME}
+    Capture Step Screenshot    07_renewal_quote_verified
 
 Quote To Order With Contract
     [Documentation]    The same flow, contract-first: the Contract is created from the
@@ -105,6 +121,10 @@ Run Quote To Order Flow
         ${contract_id}=    Create Contract From Quote    ${QUOTE_ID}
         ...    contract_price_option=${CONTRACT_PRICE_OPTION}
         Set Suite Variable    ${CONTRACT_ID}    ${contract_id}
+        # Creating the Contract leaves the quote ValidationResult=TransactionIncomplete, which
+        # blocks Create Order. Reprice, then wait until it is priced and valid.
+        SalesforceAPI.Reprice Quote Via API    ${QUOTE_ID}
+        Wait For Quote Calculation    ${QUOTE_ID}    require_priced=${True}    require_valid=${True}    reprice=${False}
     END
 
     # Create Order
@@ -131,7 +151,9 @@ Run Quote To Order Flow
     # Order status: the renewal flow is PlatformEvent-triggered, so it fails silently and the
     # Order still reaches Activated. This assertion is the only thing here that can fail when
     # a configured bundle component breaks the renewal flow.
-    Verify Renewal Opportunity Includes Product    ${ACCOUNT_ID}    ${TEST_BUNDLE_OPTION_NAME}    ${OPPORTUNITY_ID}    ${ORDER_ID}
+    ${renewal_line_id}=    Verify Renewal Opportunity Includes Product    ${ACCOUNT_ID}    ${TEST_BUNDLE_OPTION_NAME}    ${OPPORTUNITY_ID}    ${ORDER_ID}
+    ${renewal_line}=    SalesforceAPI.Query Record By Id    OpportunityLineItem    ${renewal_line_id}    fields=OpportunityId
+    Set Suite Variable    ${RENEWAL_OPPORTUNITY_ID}    ${renewal_line}[OpportunityId]
     Capture Step Screenshot    06_renewal_opportunity_verified
 
     Pause For Recording If Enabled    Assets verified. Quote-to-Order complete.

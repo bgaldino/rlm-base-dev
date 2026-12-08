@@ -38,15 +38,11 @@ spec = importlib.util.spec_from_file_location("sfdmu_product_view", REPO / "scri
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 
-_failures = []
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(label, got, want):
-    ok = got == want
-    print(f"  {'ok  ' if ok else 'FAIL'} {label}")
-    if not ok:
-        _failures.append(label)
-        print(f"       got:  {got!r}\n       want: {want!r}")
+harness = Harness("sfdmu product view")
+check = harness.equal
 
 
 def attr(code, label, category=None, default=None, values=("A", "B")):
@@ -440,8 +436,4 @@ check("capture exits 3", code, 3)
 check("names the uncovered field", "product.brandNewField" in err.getvalue(), True)
 check("and still writes the capture", json.loads(out.read_text())["uncoveredFields"], ["product.brandNewField"])
 
-print("=" * 60)
-if _failures:
-    print(f"FAIL: {len(_failures)} check(s) failed")
-    sys.exit(1)
-print("All checks passed")
+sys.exit(harness.finish())

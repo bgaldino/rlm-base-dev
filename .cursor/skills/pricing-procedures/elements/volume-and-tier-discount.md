@@ -22,7 +22,7 @@ the whole quantity; Tier prices each quantity band at its own rate.
 
 ### Volume vs tier, worked example (Help)
 Help example: 25 laptops, list price $200. Tiers: 1-9 none, 10-19 10% off,
-20-29 15% off. [Help `ind.pricing_add_tier_discount_element.htm`]
+20-29 15% off. [Help: ind.pricing_add_tier_discount_element.htm]
 
 | Element | Calculation | Total |
 |---|---|---|
@@ -56,7 +56,7 @@ Tier names are from core's element registration, no Tier step ships in this repo
 | Cumulative Tier Quantity (Tier) | `CumulativeTierQuantity` | Parameter | Only when Use Cumulative Pricing is on | Numeric input, mapped to the aggregated-quantity tag. Present only when cumulative pricing is enabled for the step. [Core][Help] |
 | Hide in waterfall | `HideWaterfall` | Literal | Yes | `false` = shown. Not Include in Output (that is the step field `resultIncluded`). [Repo] |
 | Tier Discount: result columns | `TierTypeField`, `TierValueField`, `LowerBoundField`, `UpperBoundField` | Parameter | Optional in core (defaults to column names `LowerBound`/`UpperBound` when the bound constants are absent) | Registered as text parameters; constants naming the lookup's type/value/lower/upper columns (Volume registers only the first two). [Core] |
-| Tier Discount: lookup | `Tiered_Adjustment_Tier_Decision_Table` ("Tiered Adjustment Entries") | | | Recipe lookup over Price Adjustment Tier: inputs `PriceAdjustmentScheduleId`, `Product2Id`, `ProductSellingModelId`, `EffectiveFrom`, `EffectiveTo`, `CurrencyIsoCode` (multi-currency); outputs `TierType`, `TierValue`, `LowerBound`, `UpperBound`. No quantity conditions, so every band returns. Volume's table adds `LowerBound`/`UpperBound` as inputs. [inferred]; only the table name is [Repo: `cumulusci.yml`] |
+| Tier Discount: lookup | `Tiered_Adjustment_Tier_Decision_Table` ("Tiered Adjustment Entries") | | | Recipe lookup over Price Adjustment Tier: inputs `PriceAdjustmentScheduleId`, `Product2Id`, `ProductSellingModelId`, `EffectiveFrom`, `EffectiveTo`, `CurrencyIsoCode` (multi-currency); outputs `TierType`, `TierValue`, `LowerBound`, `UpperBound`. No quantity conditions, so every band returns. Volume's table adds `LowerBound`/`UpperBound` as inputs. [inferred]; only the table name is [Repo: cumulusci.yml] |
 | Tier Discount: fixed inputs | `Quantity`, `InputUnitPrice` | Parameter | Yes | Plus one input per decision-table input column (dynamic, from the lookup). [Core] |
 | Tier Discount actionType | `VolumeTierDiscount` | | | Builder "Tier Discount" element. Tier Discount supports lookup, cumulative pricing, contract pricing, hide-waterfall and profile filter. [Dev guide][Core] |
 | Boilerplate | `sectionCount=0`, `selectedFunction=Get`, `IsRealTime=false` | Literal | Yes | [Repo] |
@@ -74,7 +74,7 @@ Tier names are from core's element registration, no Tier step ships in this repo
 ### Stacking, sequencing and the waterfall (shared by all discount elements)
 - Default behavior is sequential: the first discount is computed from list price and
   each later discount applies to the already-discounted price. [Help
-  `ind.pricing_example_apply_discounts_sequentially_for_a_product.htm`] In shipped
+  ind.pricing_example_apply_discounts_sequentially_for_a_product.htm] In shipped
   XML this is the chain of `InputUnitPrice = NetUnitPrice` mappings. [Repo]
 - Ordering is element order in the procedure; there is no separate priority field
   on these elements. [inferred from Repo]
@@ -83,7 +83,7 @@ Tier names are from core's element registration, no Tier step ships in this repo
   type, value and discounted price). [Repo][Core]
 - Output Resolution is supported only on List Price, Price Tracking and Price Adjustment
   Matrix, and its Stack/Sequence strategies only on the matrix [Help
-  `ind.pricing_procedure_output_resolution.htm`]. It is **not** available on Volume or
+  ind.pricing_procedure_output_resolution.htm]. It is **not** available on Volume or
   Tier Discount (or Attribute-Based Price). When several stacked adjustments must
   combine on one line, use a Price Adjustment Matrix with a Stack or Sequence
   resolution ([`price-adjustment-matrix.md`](price-adjustment-matrix.md)).
@@ -94,7 +94,7 @@ Tier names are from core's element registration, no Tier step ships in this repo
   (`OVERLAPPING_ADJUSTMENT_TIERS`). [Core]
 - "Best price" selection (e.g. `MIN(ListPrice)` on List Price across price books) is
   a List Price resolution strategy, not element order. [Help
-  `ind.pricing_example_calculate_the_lowest_price_of_a_product.htm`]
+  ind.pricing_example_calculate_the_lowest_price_of_a_product.htm]
 
 ## Rules and limits
 - Tier bounds are inclusive and must not overlap; same-effective-date tiers must be
@@ -103,8 +103,11 @@ Tier names are from core's element registration, no Tier step ships in this repo
   effective range. [Help]
 - Tiers must belong to a price adjustment schedule of type Volume; you cannot create
   standalone tiers. Help: deactivate the schedule before adding records, reactivate after. [Help]
-  On 264 any tier write fails while the schedule is active and tiers on an inactive schedule
+  On 264 adding or removing a tier, or changing its bounds, fails while the schedule is active (the guard refuses nothing else it names; an update that leaves the bounds alone is not refused by it, though updates to other tier fields were not traced separately [Platform behaviour, traced in part]) and tiers on an inactive schedule
   still price, so this repo leaves "Standard Price Adjustment Tier" inactive; don't activate it. [Repo, measured]
+  The block is an explicit validation: adding or removing a tier and bound edits are refused while the parent
+  schedule is active [Platform behaviour, traced]. Bundle-Based Adjustment rows have no such check
+  ([`bundle-based-price.md`](./bundle-based-price.md)).
 - Tier type: Percentage, Amount (Help: a flat amount, for example US$100) or Override
   (Help: when the amount falls outside the pricing policy's rule). [Help] Amount subtracts
   from the unit price, per [Core] below. Percentage is entered as a whole number (10 for
@@ -112,17 +115,17 @@ Tier names are from core's element registration, no Tier step ships in this repo
 - Adjustment Method on the schedule: Range (same discount for all) or Slab (different
   discounts by condition, for example 10% for the first 10 items, 15% for 11-20). Schedule
   Type: Volume, Attribute or Bundle. No Effective To means indefinite. Editing price
-  details creates another record. [Help: `ind.pricing_create_price_adjustment_schedules.htm`]
+  details creates another record. [Help: ind.pricing_create_price_adjustment_schedules.htm]
 - Contract tiers (Contract Pricing Volume Tiers table; refresh it): set each new tier's
   Lower Bound equal to the previous tier's Upper Bound; the upper bound quantity is priced
-  exclusively at run time. [Help: `ind.qocal_use_tiered_volume_and_pricing_in_contract_pricing.htm`]
+  exclusively at run time. [Help: ind.qocal_use_tiered_volume_and_pricing_in_contract_pricing.htm]
 - Contract tier sequencing: lines are sorted by quantity by default; a field named in the
   Revenue Settings "Cumulative Quantity Pricing Sort Order Tag Configuration" (a context
   tag) overrides it, reps enter sequence numbers from 1, and partial or no numbers fall
-  back to quantity. [Help: `ind.qocal_manage_sequencing_for_tiered_volume_discounts.htm`]
+  back to quantity. [Help: ind.qocal_manage_sequencing_for_tiered_volume_discounts.htm]
 - Bulk edits: Pricing Adjustment Batch Jobs take up to 200 records per batch, one job at a
   time; schedule records need effective dates; logs exist only for failed or partial jobs.
-  [Help: `ind.pricing_perform_pricing_adjustment_batch_job.htm`]
+  [Help: ind.pricing_perform_pricing_adjustment_batch_job.htm]
 - Cumulative: aggregated quantity comes from `AggregatedQuantity_std` (Volume) or the
   Cumulative Tier Quantity input (Tier); on real orders/assets it needs a pricing
   contract with aggregation strategy Cumulative; Simulate can use it without a
@@ -191,6 +194,66 @@ The `PriceAdjustmentScheduleId` constant resource is a procedure variable whose 
 `__VOLUMEPasID__` placeholder resolved at deploy by `find_replace` (see
 [../../pricing-wiring/SKILL.md](../../pricing-wiring/SKILL.md) section B and
 `cumulusci.yml`). `__LOOKUPID_*__` are likewise deploy-time; Recalc ships literal ids. [Repo]
+
+## Re-banding positive amendment adds (overlay)
+
+As shipped, units added on an amendment do not re-band. Assets carry `PricingSource`
+`LastTransaction`; every non-contract new-sale group in the shipped default filters on
+`ItemPricingSource NotEquals 'LastTransaction'`, and the last-transaction lane prices those lines
+from the asset's last net price. Skipping the volume and discount steps for last-transaction lines is
+by design in the shipped procedure [Platform behaviour, traced]; a line takes that lane when its pricing
+source is last transaction, which the amend hook sets for a cancel, for a quantity of zero or less on an
+amend or no-change line, and when the asset or an ancestor asset carries that source (what sets the
+asset's own source was not traced). The volume step also bands on `LineItemQuantity`
+[Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml], which on an amendment line is the delta, not the new total.
+On a procedure cloned from the shipped default, which has the same lanes, added units took the
+asset's last net price, with no volume step [Measured: 2026-11-11, 264, fresh ent-sb0 scratch
+org]. The amendment flow itself is in
+[`../../asset-lifecycle-changes/SKILL.md`](../../asset-lifecycle-changes/SKILL.md).
+
+A source rule like "added units price at the band for the new total; existing units keep their
+price" needs an overlay. Define a positive add on an existing asset as
+`LineItemQuantity > 0 AND ItemStartQuantity > 0` (`ItemStartQuantity` and `ItemEndQuantity` are
+standard tags from the line's `StartQuantity` and `EndQuantity`), then:
+
+| Steps (shipped default names) | Change to the filter's condition logic |
+|---|---|
+| Every group whose filter has `ItemPricingSource NotEquals 'LastTransaction'` (criterion `k`), except the contract volume group `Applyvolumebaseddiscountstolineswithcontractandwithoutderivedpricing`: input unit price, item net total, both attribute groups, bundle, non-contract volume, manual and amount/percentage discounts, plus any custom group with the same exclusion | `k` → `(k OR (LineItemQuantity > 0 AND ItemStartQuantity > 0))`: positive adds take the new-sale chain |
+| The last-transaction filters `SetNetUnitPriceforLastTransactionPricing` (under `ListContainer`) and `Filterlineswithlasttransactionpricing` (under `Filterlineswithlasttransactionpricingandassignnettotalprice`) | Their `ItemPricingSource Equals 'LastTransaction'` criterion `k` → `(k AND (LineItemQuantity <= 0 OR ItemStartQuantity IsNull OR ItemStartQuantity <= 0))`: positive adds leave the last-price lane |
+| The non-contract volume step `Calculatenetunitpriceandnettotalpriceaftervolumebaseddiscount` | `LowerBound` and `UpperBound` → `ItemEndQuantity`, the quantity after the change (equal to the line quantity on a new sale); `Quantity` stays `LineItemQuantity` |
+
+Leave the other contract-pricing paths and price revision unchanged. One of the two attribute
+groups (`Setattributebasedpricingforlineswithoutderivedpricing`) is itself a contract path, since
+it requires `IsContracted` true; the measured overlay changed it with the rest. Each filter change adds criteria
+and rewrites the logic; filter mechanics are in
+[`list-group-and-list-operation.md`](list-group-and-list-operation.md).
+
+Measured on a procedure cloned from the shipped default that also carried other custom groups (a
+rounding step and a term discount), with this overlay merged last [Measured: 2026-11-11, 264,
+fresh ent-sb0 scratch org]:
+
+- The added units took the new-sale chain and priced at the band for the new total: the waterfall
+  showed the volume step's bounds at the total and its quantity at the delta. The order activated. On the asset the existing units kept their price and the added
+  units carried the new one.
+- A reduction still credited last in, first out, at the prior prices.
+- A renewal stayed on per-lot last prices: renewal lines have `StartQuantity` 0, so the new filters
+  don't admit them.
+- A new sale priced exactly as before the change, and a new sale at a band edge priced at the
+  expected bands.
+
+Know before adopting it:
+
+- With the overlay, a positive add on a component of a bundle also took that component's Bundle-Based
+  Adjustment: the added units priced at the volume band for the new total after the bundle-based percentage
+  [Measured: 2026-11-12, 264, scratch] (one org; Term Defined component added on an amendment of an activated
+  bundle, in a procedure with a bundle-based step before volume).
+- Positive adds also pass the manual-discount groups and any custom new-sale group with the same
+  exclusion (a term discount, for example), like new units on a new sale.
+- The volume step's `customElement` carries the org's own decision-table `LookUpId` and schedule
+  constant, so generate the overlay from each org's export instead of shipping a static one
+  ([`../../expression-sets/authoring-and-overlays.md`](../../expression-sets/authoring-and-overlays.md)).
+- Not measured: an amendment that adds a product the asset didn't have, contract-priced assets,
+  and other currencies.
 
 ## Shipped in this repo (snapshot)
 | Procedure | Step (parent group) | What it does |

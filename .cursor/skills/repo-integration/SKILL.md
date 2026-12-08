@@ -4,6 +4,11 @@ description: >-
   Place and integrate new Revenue Cloud Foundations features, code, metadata, and data
   plans. Use when choosing repository directories, sequencing metadata and data
   dependencies, or capturing and applying UX drift through source templates.
+metadata:
+  area: builds
+  title: "Repository Integration"
+  router: "Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`)"
+  index_note: "UX drift: `repo-integration/ux-assembly-retrieve.md`"
 ---
 
 # Repository Integration Guide
@@ -18,7 +23,7 @@ capabilities to the rlm-base-dev repository.
 3. Never add `layoutAssignment` to `force-app/` profiles — use `templates/profiles/`.
 4. CCI: `--org beta`. SF CLI: `--target-org rlm-base__beta`. Never mix them.
 5. Metadata deploys before data loads. Products (PCM) before everything else.
-6. Delete rates before rating (FK constraint). Deletion = reverse dependency order.
+6. Deletion = reverse dependency order; `delete_qb_rating_data` does not need `delete_qb_rates_data` first.
 7. After `cumulusci.yml` edits: `python scripts/ai/generate_cci_reference.py`
 
 ## DO NOT

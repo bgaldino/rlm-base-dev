@@ -6,6 +6,12 @@ description: >-
   feature flags, choosing CCI versus Salesforce CLI org aliases, or cleaning up CCI
   and sf orgs: expired/deleted scratch orgs, stale aliases/defaults, invalid auth,
   and orphaned .sf/.sfdx state.
+metadata:
+  area: builds
+  title: "CCI Orchestration"
+  router: "Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/custom-task-authoring.md`)"
+  index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
+  version: "1.0.0"
 ---
 
 # CumulusCI Orchestration Skill
@@ -34,7 +40,7 @@ project's specific configuration.
 - **DO NOT** use CCI alias with `sf` CLI (`sf data query --target-org beta` fails)
 - **DO NOT** add steps to `prepare_rlm_org` before their dependencies are deployed
 - **DO NOT** put `when:` on a `flow:` step — CCI silently discards it and the child
-  flow runs unconditionally. `tests/test_decision_table_tasks.py` fails on this
+  flow runs unconditionally. `tests/test_cumulusci_when_guards.py` fails on this
 
 ---
 
@@ -256,7 +262,7 @@ either a built-in CCI class or a custom class in `tasks/`.
 ### 6. Flows (`flows`)
 
 Flows are organized as a hierarchy. The main entry point is `prepare_rlm_org`
-(37 steps), which calls sub-flows:
+(37 steps, numbered 1-38; there is no step 31), which calls sub-flows:
 
 ```
 prepare_rlm_org
@@ -290,13 +296,13 @@ prepare_rlm_org
 ├── 28. prepare_large_stx [child steps gated on large_stx]
 ├── 29. prepare_personas [child steps gated on personas]
 ├── 30. prepare_ux [child steps gated on ux]
-├── 31. prepare_inapp [child steps gated on inapp]
 ├── 32. prepare_scratch (scratch-only Account, Contact, BillingAccount data)
 ├── 33. refresh_all_decision_tables
 ├── 34. rebuild_search_index (PCM catalog search index, async)
 ├── 35. empty_recycle_bin (scratch orgs only)
 ├── 36. prepare_mcp [child steps gated on mcp; custom server on mcp_custom_server]
-└── 37. stamp_git_commit
+├── 37. stamp_git_commit
+└── 38. wait_for_org_readiness [quantumbit or tso] (waits for steps 33-34's async work)
 ```
 
 `[child steps gated on <flag>]` means the flag turns that sub-flow's work off, but
@@ -315,7 +321,7 @@ guard into the `StepSpec` inside its `if "task" in step_config:` branch; the `if
 branch expands the child steps and never reads it. A `when:` on a `flow:` step is
 therefore **discarded**, and the child flow runs unconditionally — silently, with nothing
 logged. To gate a sub-flow, put the guard on each of its child `task:` steps.
-`tests/test_decision_table_tasks.py` rejects any new occurrence.
+`tests/test_cumulusci_when_guards.py` rejects any new occurrence.
 
 CCI evaluates `when:` as a Python expression at runtime. Available variables:
 
@@ -345,8 +351,9 @@ classes. They fall into these categories:
 | Category | Classes | Base Class |
 |----------|---------|------------|
 | SFDMU data ops | `LoadSFDMUData`, `ExtractSFDMUData`, `DeleteSFDMUData`, `TestSFDMUIdempotency` | `SFDXBaseTask` |
-| REST/Connect API | `RefreshDecisionTable`, `ExtendStandardContext`, `ManageContextDefinition`, `ManageDecisionTables`, `ManageExpressionSets`, `ManageFlows`, `ManageTransactionProcessingTypes` | `SFDXBaseTask` / `BaseTask` |
-| Metadata deploy | `AssembleAndDeployUX`, `StampGitCommit`, `CleanupSettingsForDev`, `FixDocumentTemplateBinaries` | `SFDXBaseTask` |
+| REST/Connect API | `RefreshDecisionTable`, `ExtendStandardContext`, `ManageContextDefinition`, `ManageDecisionTables`, `ManageExpressionSets`, `ManageTransactionProcessingTypes` | `SFDXBaseTask`, `BaseTask` or `BaseSalesforceTask` |
+| Tooling API | `ManageFlows` | `BaseSalesforceTask` |
+| Metadata deploy | `AssembleAndDeployUX`, `StampGitCommit`, `CleanupSettingsForDev`, `FixDocumentTemplateBinaries`; `DeployWithFragments`, `DeployWithAwsAccountId` (deploy-zip transforms) | `SFDXBaseTask`; `Deploy` |
 | Robot Framework | `RunE2ETests`, `ReorderAppLauncher`, `EnableAnalyticsReplication`, `ConfigureRevenueSettings`, `EnableDocumentBuilderToggle`, `EnableConstraintsSettings` | `BaseTask` |
 | Local-only (no org) | `ValidateSetup` | `BaseTask` |
 | Community/PRM | `PatchNetworkEmailForDeploy`, `RevertNetworkEmailAfterDeploy`, `PatchPaymentsSiteForDeploy`, `RevertPaymentsSiteAfterDeploy` | varies |
@@ -383,53 +390,9 @@ python scripts/ai/generate_cci_reference.py --dry-run
 
 ## Common Workflows
 
-For requests such as "clean up my CCI and SF orgs" or "purge expired scratch
-orgs and invalid auth", follow [Local Org and Auth Cleanup](org-cleanup.md).
-That procedure audits first, removes only entries a Dev Hub shows are gone,
-and verifies both CLI registries and residual local state.
+<a name="common-workflows"></a>
 
-```bash
-# Full org setup
-cci flow run prepare_rlm_org --org beta
-
-# Run a single data plan
-cci task run insert_quantumbit_pricing_data --org beta
-
-# Manual full teardown (flows reload qb pricing in place)
-cci task run delete_quantumbit_pricing_data --org beta
-
-# Extract data from an org
-cci task run extract_qb_pricing_data --org beta
-
-# Idempotency test
-cci task run test_qb_pricing_idempotency --org beta
-
-# Activate records
-cci task run activate_rating_records --org beta
-
-# Assemble and deploy UX
-cci task run assemble_and_deploy_ux --org beta
-
-# UX dry-run (assemble only, no deploy; local — no org needed)
-cci task run assemble_and_deploy_ux -o deploy false
-
-# UX drift capture/writeback is not a CCI task: it runs from scripts/ux/
-# against an sf CLI alias (see scripts/ux/README.md)
-python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>
-python scripts/ux/ux_tool.py apply-drift
-
-# Stamp git commit
-cci task run stamp_git_commit --org beta
-
-# Validate local setup (no org needed)
-cci task run validate_setup
-
-# Task info
-cci task info insert_quantumbit_pricing_data
-
-# Flow info
-cci flow info prepare_rlm_org
-```
+Moved to [`common-workflows.md`](common-workflows.md#common-workflows): command recipes for the usual CCI tasks and flows.
 
 ---
 
@@ -438,6 +401,7 @@ cci flow info prepare_rlm_org
 - `org-cleanup.md` — read before cleaning CCI/SF org registries, invalid auth,
   aliases/defaults, or residual `.sf`/`.sfdx` files. Drives `scripts/ai/org_cleanup.py`.
 - `custom-task-authoring.md` — read before writing Python CCI tasks.
+- `common-workflows.md` — command recipes for the usual tasks and flows.
 - `tasks-reference.md`, `flows-reference.md`, `feature-flags.md` — generated
   task, flow, and feature-flag references; regenerate after configuration edits.
 
@@ -447,4 +411,4 @@ cci flow info prepare_rlm_org
 - **Build Harness** — `.cursor/skills/build-harness/SKILL.md`
 - **Revenue Cloud Data Model** — `.cursor/skills/revenue-cloud-data-model/SKILL.md`
 - **Repository Integration** — `.cursor/skills/repo-integration/SKILL.md`
-- **Troubleshooting** — `.cursor/skills/troubleshooting/SKILL.md`
+- **Troubleshooting** — `.cursor/skills/troubleshooting/SKILL.md`; `sf` from a sandboxed agent (`cci` cannot run there): `.cursor/skills/toolchain/sandboxed-agents.md`

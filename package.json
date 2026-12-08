@@ -14,17 +14,18 @@
     "lint:fix": "eslint \"force-app/**/lwc/**/*.js\" \"unpackaged/**/lwc/**/*.js\" --fix"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "devDependencies": {
     "@salesforce/eslint-config-lwc": "^4.1.2",
     "@salesforce/sfdx-lwc-jest": "^7.1.2",
     "eslint": "^9.39.4",
     "globals": "^17.14.0",
-    "prettier": "^3.9.10",
-    "prettier-plugin-apex": "^2.3.0"
+    "prettier": "^3.10.1",
+    "prettier-plugin-apex": "^2.4.0"
   },
   "overrides": {
-    "@babel/core": "^7.29.6"
+    "@babel/core": "^7.29.6",
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
   }
 }

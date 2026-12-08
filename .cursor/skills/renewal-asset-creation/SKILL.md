@@ -4,6 +4,11 @@ description: >-
   Create renewal-ready Revenue Cloud assets through Quote to Order to Activation,
   distributed across renewal expiry windows. Use when preparing renewal test data or
   adding multi-year Renewal, Upsell, and Downsell lifecycle event history.
+metadata:
+  area: transactions
+  title: "Renewal Asset Creation"
+  router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
+  version: "1.0.0"
 ---
 
 # Renewal Asset Creation — expiry-bucket spread + lifecycle event history
@@ -20,8 +25,8 @@ The toolkit lives in `scripts/renewal_assets/`; its file-level reference is
 is **reused** from `scripts/build_quote_to_asset.py` — this skill does not
 reimplement it.
 
-Ported from the eng toolkit `git.soma.salesforce.com/tsubramaniam/RevAssetCreation`
-(the `create-revenue-asset-from-quote` skill), adapted to this repo's conventions
+Ported from an internal eng toolkit (the `create-revenue-asset-from-quote`
+skill), adapted to this repo's conventions
 (v68.0, feature-branch + PR, reuse of the existing builder).
 
 ## Quick Rules
@@ -30,8 +35,12 @@ Ported from the eng toolkit `git.soma.salesforce.com/tsubramaniam/RevAssetCreati
    `build_quote_to_asset.py` places the quote via Place Sales Transaction, orders
    via `createOrdersFromQuote`, and activates by the Draft → Activated transition
    — the same path a seller/admin uses, so the platform derives `LifecycleEndDate`
-   and the Initial-Sale action/state period. Direct `Asset`/`QuoteLineItem` DML is
-   not viable for TermDefined products.
+   and the Initial-Sale action/state period. Direct `Asset` DML skips that path, and direct
+   `QuoteLineItem` DML with a billing frequency that differs from the pricing term needs an
+   Active treatment with Change Billing Frequency
+   ([billing-setup](../billing-setup/SKILL.md) item 3), and in any case gives un-priced lines
+   without the derived children; use Place (`scripts/df_workshop/README.md` → *Why replay, not
+   DML*).
 2. **Expiry-bucket spread comes from `build_renewal_buckets.py`.** It computes the
    4 windows from *today*, back-solves `start = end − term + 1 day` (inclusive term),
    and shells out to the
@@ -63,7 +72,16 @@ Ported from the eng toolkit `git.soma.salesforce.com/tsubramaniam/RevAssetCreati
    renewal/amendment history *after* augment (surviving unmarked action/period count
    ≠ 1) is refused entirely, so the restore step can't overlap or clobber genuine
    history.
-6. **Everything ships through a feature branch + PR.** Never commit to `main` /
+6. **An asset's renewal term is not the quote line's `SubscriptionTerm`.** At
+   activation of a new sale the asset takes `RenewalTerm`/`RenewalTermUnit` from the
+   order item's pricing term and unit, only when the order has no contract and both
+   values are present; amend, renew and cancel activation copy the asset's existing
+   value [Platform behaviour, traced]. One measurement saw a line sold for 3 Annual
+   give an asset renewal term of 1 Annual [Measured: 2026-11-11, 264, scratch],
+   consistent with the selling model's pricing term. A longer renewal therefore needs a renewal end date or a selling model whose
+   pricing term matches, not a larger sale term [inferred]. How the line's pricing
+   term is populated was not fully traced.
+7. **Everything ships through a feature branch + PR.** Never commit to `main` /
    `preview/*` / `release/*`. This skill and its scripts are their own branch — adding
    them to an unrelated feature branch trips `check_branch_scope.py`.
 
@@ -101,6 +119,7 @@ Ported from the eng toolkit `git.soma.salesforce.com/tsubramaniam/RevAssetCreati
 | A usage-rating demo (assets with usage wallets/buckets) | No → `build_quote_to_asset.py` directly (it verifies usage buckets by default — `--verify-usage` is a `build_renewal_buckets.py` flag, not one this script takes); see `usage-consumption/SKILL.md` |
 | Seed transaction/invoice demo data (stops before assets) | No → `txn-data-harness/SKILL.md` |
 | Prep a DF Hands-On workshop clone | No → `df-workshop-setup/SKILL.md` |
+| Renew, amend or cancel the assets once they exist (credits, Opportunity linking, stacked renewals) | No → `asset-lifecycle-changes` → `cancel-swap-and-linking.md` |
 
 ## Workflow
 
@@ -137,6 +156,11 @@ Edit the target selector at the top of `augment_asset_lifecycle.apex`
 ```bash
 sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <alias>
 ```
+Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
+was refused ("already renewed") [Measured: 2026-11-26, 264, ent-sb0 harness build], and renewal timing, Opportunity
+linking and credits are in `asset-lifecycle-changes`. [Open: the shipped auto-renew flow templates and what they pass to
+`initiateRenewal` (including a one-month extension through `renewEndDate`) were desk-researched only.]
+
 Re-running? `reset_augment.apex` (scoped to `ASSET_IDS`) first — augment is additive.
 
 ## Examples

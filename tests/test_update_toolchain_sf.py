@@ -80,6 +80,22 @@ class UpdateToolchainSf(unittest.TestCase):
                           f'[ "$1" = --version ] && echo "@salesforce/cli/2.140.0 {name}" && exit 0\n'
                           f'echo "sf $* ({name})" >> "{self.calls}"\n').parent
 
+    def homebrew(self):
+        """A Homebrew-style sf (bin -> Cellar, opt -> Cellar) plus a stub `brew` in tmp/tools that
+        reports its opt prefix. Returns the Homebrew bin dir."""
+        root = self.tmp / "homebrew"
+        cellar = root / "Cellar" / "sf" / "2.145.0"
+        executable(cellar / "bin" / "sf",
+                   '[ "$1" = --version ] && echo "@salesforce/cli/2.145.0 brew" && exit 0\n'
+                   f'echo "sf $* (brew)" >> "{self.calls}"\n')
+        (root / "opt").mkdir(parents=True)
+        (root / "opt" / "sf").symlink_to(cellar)
+        (root / "bin").mkdir()
+        (root / "bin" / "sf").symlink_to(cellar / "bin" / "sf")
+        executable(self.tmp / "tools" / "brew",
+                   f'[ "$1" = --prefix ] && [ "$2" = sf ] && echo "{root}/opt/sf" && exit 0\nexit 1\n')
+        return root / "bin"
+
     def run_step(self, *path_dirs):
         prelude = ('set -euo pipefail\nNEW_NODE=v24.0.0\nSTEP_FAILED=()\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
@@ -114,8 +130,63 @@ class UpdateToolchainSf(unittest.TestCase):
         out, calls = self.run_step(self.npm_tool(prefix), standalone, prefix / "bin")
         self.assertEqual(calls, ["sf update (aisuite)"], "the npm copy must not be updated instead")
         self.assertIn(f"installer-based install at {standalone / 'sf'}", out)
-        self.assertRegex(out, r"WARN sf CLI: other copies on PATH were not updated: "
+        self.assertRegex(out, r"WARN sf CLI: other copies on PATH were not updated by this step: "
                               + re.escape(str(prefix / "bin" / "sf")) + r" —")
+
+    def test_the_warning_says_how_to_update_each_kind_of_copy(self):
+        prefix = self.npm_prefix("node24")
+        standalone = self.standalone("aisuite")
+        out, _ = self.run_step(self.npm_tool(prefix), prefix / "bin", standalone)
+        warn = next(ln for ln in out.splitlines() if ln.startswith("WARN sf CLI: other copies"))
+        self.assertIn("`<its path> update`", warn)
+        self.assertIn("`npm install -g @salesforce/cli` under the Node that owns it", warn)
+        self.assertIn("More than one `sf` install", warn)
+        self.assertNotIn("Homebrew", warn, "no Homebrew copy is listed")
+
+    def test_a_homebrew_copy_behind_npm_is_said_to_be_upgraded_by_brew(self):
+        prefix = self.npm_prefix("node24")
+        hb_bin = self.homebrew()
+        out, calls = self.run_step(self.npm_tool(prefix), prefix / "bin", hb_bin)
+        self.assertEqual(calls, ["npm install -g @salesforce/cli@latest"])
+        warn = next(ln for ln in out.splitlines() if ln.startswith("WARN sf CLI: other copies"))
+        self.assertIn(f"the Homebrew one ({hb_bin / 'sf'}) is upgraded by step 1's brew upgrade "
+                      "when that succeeds (and sf isn't pinned)", warn)
+
+    def test_a_homebrew_sf_first_is_left_to_brew_not_sf_update(self):
+        prefix = self.npm_prefix("node24")
+        hb_bin = self.homebrew()
+        out, calls = self.run_step(self.npm_tool(prefix), hb_bin, prefix / "bin")
+        self.assertEqual(calls, [], "neither `sf update` nor npm reaches a Homebrew sf")
+        self.assertIn(f"Homebrew install at {hb_bin / 'sf'} — upgraded by step 1's brew upgrade when "
+                      "that succeeds (and sf isn't pinned), now @salesforce/cli/2.145.0", out)
+        self.assertNotIn("installer-based", out)
+
+    def test_brew_without_a_homebrew_sf_still_updates_a_standalone(self):
+        # brew prints the opt path of an uninstalled formula: that file doesn't exist, so `-ef`
+        # must keep a standalone out of the Homebrew branch.
+        executable(self.tmp / "tools" / "brew",
+                   f'[ "$1" = --prefix ] && echo "{self.tmp}/no-homebrew/opt/sf" && exit 0\nexit 1\n')
+        standalone = self.standalone("aisuite")
+        out, calls = self.run_step(self.tmp / "tools", standalone)
+        self.assertEqual(calls, ["sf update (aisuite)"])
+        self.assertNotIn("Homebrew", out)
+
+    def test_brew_without_a_homebrew_sf_names_no_homebrew_copy(self):
+        # With brew present HB_SF is set; only `-ef` keeps a standalone copy from being called Homebrew.
+        executable(self.tmp / "tools" / "brew",
+                   f'[ "$1" = --prefix ] && echo "{self.tmp}/no-homebrew/opt/sf" && exit 0\nexit 1\n')
+        prefix = self.npm_prefix("node24")
+        standalone = self.standalone("aisuite")
+        out, _ = self.run_step(self.npm_tool(prefix), prefix / "bin", standalone)
+        warn = next(ln for ln in out.splitlines() if ln.startswith("WARN sf CLI: other copies"))
+        self.assertIn(str(standalone / "sf"), warn)
+        self.assertNotIn("Homebrew", warn)
+
+    def test_a_failing_brew_still_updates_a_standalone(self):
+        executable(self.tmp / "tools" / "brew", "exit 1\n")
+        standalone = self.standalone("aisuite")
+        out, calls = self.run_step(self.tmp / "tools", standalone)
+        self.assertEqual(calls, ["sf update (aisuite)"], "a failing brew must not end the step")
 
     def test_no_sf_installs_through_npm(self):
         prefix = self.npm_prefix("node24", sf=False)
@@ -131,7 +202,7 @@ class UpdateToolchainSf(unittest.TestCase):
         warns = [ln for ln in out.splitlines() if ln.startswith("WARN sf CLI: other copies")]
         self.assertEqual(len(warns), 1, out)
         self.assertEqual(warns[0].count(str(stale / "bin" / "sf")), 1, warns[0])
-        self.assertNotIn(str(current / "bin" / "sf") + " ", warns[0].split("updated:")[1])
+        self.assertNotIn(str(current / "bin" / "sf") + " ", warns[0].split("by this step:")[1])
 
     def test_an_unavailable_npm_still_updates_a_standalone(self):
         # A plain `X="$(failing npm)"` assignment ends the script under `set -e`; the step must
@@ -149,7 +220,7 @@ class UpdateToolchainSf(unittest.TestCase):
         out, _ = self.run_step(self.npm_tool(current), current / "bin", stale / "bin", alias)
         warns = [ln for ln in out.splitlines() if ln.startswith("WARN sf CLI: other copies")]
         self.assertEqual(len(warns), 1, out)
-        listed = warns[0].split("updated: ", 1)[1].split(" — ", 1)[0].split(" ")
+        listed = warns[0].split("by this step: ", 1)[1].split(" — ", 1)[0].split(" ")
         self.assertEqual(listed, [str(stale / "bin" / "sf")], warns[0])
 
     def test_a_failed_install_with_no_sf_is_reported_not_fatal(self):

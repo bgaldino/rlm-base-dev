@@ -1,0 +1,54 @@
+# Common Workflows
+
+Moved from `SKILL.md`; text unchanged. Command recipes for the usual CCI tasks and flows.
+
+## Common Workflows
+
+For requests such as "clean up my CCI and SF orgs" or "purge expired scratch
+orgs and invalid auth", follow [Local Org and Auth Cleanup](org-cleanup.md).
+That procedure audits first, removes only entries a Dev Hub shows are gone,
+and verifies both CLI registries and residual local state.
+
+```bash
+# Full org setup: always through the build harness, never a bare `cci flow run` (AGENTS.md DO NOT 10)
+python scripts/build_harness/harness.py run --scenario ent-default --keep-orgs
+
+# Run a single data plan
+cci task run insert_quantumbit_pricing_data --org beta
+
+# Manual full teardown (flows reload qb pricing in place)
+cci task run delete_quantumbit_pricing_data --org beta
+
+# Extract data from an org
+cci task run extract_qb_pricing_data --org beta
+
+# Idempotency test
+cci task run test_qb_pricing_idempotency --org beta
+
+# Activate records
+cci task run activate_rating_records --org beta
+
+# Assemble and deploy UX
+cci task run assemble_and_deploy_ux --org beta
+
+# UX dry-run (assemble only, no deploy; local — no org needed)
+cci task run assemble_and_deploy_ux -o deploy false
+
+# UX drift capture/writeback is not a CCI task: it runs from scripts/ux/
+# against an sf CLI alias (see scripts/ux/README.md)
+python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias>
+python scripts/ux/ux_tool.py apply-drift
+
+# Stamp git commit
+cci task run stamp_git_commit --org beta
+
+# Validate local setup (no org needed)
+cci task run validate_setup
+
+# Task info
+cci task info insert_quantumbit_pricing_data
+
+# Flow info
+cci flow info prepare_rlm_org
+```
+

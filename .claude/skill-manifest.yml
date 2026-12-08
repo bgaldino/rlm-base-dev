@@ -24,7 +24,26 @@
 #      --resolve <repo>/<kind>/<key>` exposes the same surface for diagnostics
 #
 # When this file changes:
-#   - regenerate via cci task run generate_skill_manifest (TBD — Phase 6.3)
+#   - foundations.skills is partly generated: run
+#     `python scripts/ai/generate_skill_manifest.py` after adding a skill or a
+#     sub-file or changing a link to another skill. It writes each entry's id,
+#     path, version, sub_skills and related_skills (the other skills its Markdown
+#     links to), and adds an entry for a new skill folder; purpose and every other
+#     field stay hand-written. There is no cliTools field: nothing reads one.
+#     `skill_manifest.py --check` fails while the list is out of date.
+#   - version is copied from the SKILL.md `metadata:` map ("MAJOR.MINOR.PATCH").
+#     Every skill with a non-empty consumed_by_pmos must have one. Bump MINOR when
+#     its guidance changes in substance, MAJOR when it removes or renames
+#     something a consumer may rely on, PATCH for fixes (not machine-checked).
+#   - optional hand-kept skill fields, checked by `skill_manifest.py --check`:
+#       visibility: public | internal | artifacts (default public). Only public
+#         entries belong in this file; the others go in a private overlay.
+#       home: the repo section that holds the skill, `foundations` or `pmos`
+#         (default: the section the entry is in), as `held_by` names a repo.
+#       ssot_domain: [domain, ...] the skill is the single source of truth for;
+#         no two entries may claim the same domain.
+#   - foundations.condensations lists files that condense another file
+#     ({path, canonical}); both must exist and no path may repeat.
 #   - ensure both repos commit the same file (CI gate planned for Phase 6.3.5)
 #
 # References:
@@ -41,15 +60,14 @@ generated_at: "2026-05-23T00:00:00Z"
 # never been committed on any branch. `skill_manifest.py --check` did not catch any of
 # that at the time — it resolved repo roots only. It now audits every declared skill
 # and every path-shaped value, so re-stamping this date means running it.
-last_verified: "2026-10-22"
+last_verified: "2026-11-24"
 salesforce_release_active: "264"
 salesforce_release_prior_ga: "262"
 api_version_active: "v68.0"
 api_version_prior_ga: "v67.0"
-# ⚠ "active" here is the BRANCH TARGET, not the verified-corpus release. 264 is
-# pre-GA: the grounding artifacts below (help_corpus_active, erd_data) are still
-# 262/v67.0 captures and are labeled as such. Do not infer that a 264 corpus
-# exists because api_version_active says v68.0.
+# "active" here is the release the branch targets. The help, release-notes, dev-guide
+# and feature-index grounding entries below are 264 captures (2026-11-23); help_corpus_prior
+# keeps the 262 capture. erd_data is still a 262/v67.0 capture and is labeled as such.
 
 # ─── Foundations (this repo) ────────────────────────────────────────────────
 foundations:
@@ -81,21 +99,61 @@ foundations:
         - .cursor/skills/dro-plans/csv-and-sfdmu.md
         - .cursor/skills/dro-plans/updates-and-runtime.md
         - .cursor/skills/dro-plans/examples-and-grounding.md
+        - .cursor/skills/dro-plans/fulfillment-operations.md
+      related_skills:
+        - billing-setup
+        - cci-orchestration
+        - context-service
+        - decision-tables
+        - doc-consistency
+        - expression-sets
+        - revenue-cloud-data-model
+        - revenue-cloud-docs
+        - sfdmu-data-plans
+        - skill-authoring
 
     - id: revenue-cloud-data-model
       path: .cursor/skills/revenue-cloud-data-model/SKILL.md
+      version: "1.0.0"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
       consumed_by_pmos: [spec, technical-review, prd]
+      sub_skills:
+        - .cursor/skills/revenue-cloud-data-model/cross-domain-relationships.md
+        - .cursor/skills/revenue-cloud-data-model/domains/approvals.md
+        - .cursor/skills/revenue-cloud-data-model/domains/billing.md
+        - .cursor/skills/revenue-cloud-data-model/domains/configurator.md
+        - .cursor/skills/revenue-cloud-data-model/domains/dro.md
+        - .cursor/skills/revenue-cloud-data-model/domains/pcm.md
+        - .cursor/skills/revenue-cloud-data-model/domains/pricing.md
+        - .cursor/skills/revenue-cloud-data-model/domains/rates.md
+        - .cursor/skills/revenue-cloud-data-model/domains/transactions.md
+        - .cursor/skills/revenue-cloud-data-model/domains/usage.md
+      related_skills:
+        - advanced-approvals
+        - asset-lifecycle-changes
+        - billing-operations
+        - dro-plans
+        - pricing-procedures
+        - salesforce-contracts
+        - sfdmu-data-plans
       provenance: hand-curated + erd-data.json
       caveats: []  # 213-vs-263 discrepancy resolved (refresh in feat/262-erd-refresh-and-schema-diff-tooling — both report 263); v67.0 baseline aligned
 
     - id: usage-consumption
       path: .cursor/skills/usage-consumption/SKILL.md
+      version: "1.0.0"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
         - .cursor/skills/usage-consumption/building-usage-assets.md
         - .cursor/skills/usage-consumption/verification.md
+        - .cursor/skills/usage-consumption/usage-setup.md
+        - .cursor/skills/usage-consumption/usage-operations.md
+      related_skills:
+        - asset-lifecycle-changes
+        - billing-setup
+        - rate-management
+        - revenue-cloud-data-model
       tooling:
         - scripts/qb_usage.py
         - scripts/build_quote_to_asset.py
@@ -103,52 +161,104 @@ foundations:
         - scripts/apex/validateRatedUsage.apex
         - scripts/apex/clearUsageData.apex
         - tests/test_qb_multicurrency_data.py
-      provenance: live-verified on scratch org 2026-07
+      provenance: live-verified on scratch org 2026-07; usage-setup.md is Help-grounded (264 snapshot) and not live-measured
       caveats:
-        - "Runtime commitment behaviour is documented in neither the dev-guide nor help snapshot; rules here came from live verification"
-        - "CommitmentQuantity/CommitmentSpend entitlements stay PENDING (platform issue); re-verified on fresh 264 2026-08-14, still unfixed. Commit works on both releases"
+        - "Runtime commitment behaviour is documented in neither the dev-guide nor help snapshot beyond the Usage Management Limits article; rules here came from live verification"
+        - "CommitmentQuantity/CommitmentSpend entitlements stay PENDING: Consumption Management does not process them (Help, Usage Management Limits; on 264, CommitmentQuantity re-measured 2026-12-07, CommitmentSpend 2026-08-14). Use token Commit products"
+
+    - id: rate-management
+      path: .cursor/skills/rate-management/SKILL.md
+      version: "1.0.0"
+      purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
+      consumed_by_pmos: [sales-enablement]
+      sub_skills:
+        - .cursor/skills/rate-management/rating-procedures.md
+      related_skills:
+        - decision-tables
+        - expression-sets
+        - revenue-cloud-data-model
+        - rlm-business-apis
+        - usage-consumption
+      provenance: Help-grounded (264 snapshot); the Active-entry and tier lock is live-verified on this repo's 264 loads (qb-rates README); otherwise not live-measured
+      caveats:
+        - "Real-time data vs decision tables on 264 and negotiated-rate capture at quote time are not measured"
 
     - id: renewal-asset-creation
       path: .cursor/skills/renewal-asset-creation/SKILL.md
+      version: "1.0.0"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
+      related_skills:
+        - billing-setup
       tooling:
         - scripts/renewal_assets/build_renewal_buckets.py
         - scripts/renewal_assets/augment_asset_lifecycle.apex
         - scripts/renewal_assets/reset_augment.apex
         - scripts/build_quote_to_asset.py
-      provenance: ported from eng git.soma.salesforce.com/tsubramaniam/RevAssetCreation; offline (py_compile + dry-run) verified, org behavior needs-live-verification
+      provenance: ported from an internal eng toolkit (the `create-revenue-asset-from-quote` skill); offline (py_compile + dry-run) verified, org behavior needs-live-verification
       caveats:
         - "Accounts must pre-exist — build_quote_to_asset.py resolves by name and does not create them"
         - "The two Apex scripts + end-to-end bucket build write to an org and are not covered by the offline checks; run live before relying on results"
 
     - id: rlm-business-apis
       path: .cursor/skills/rlm-business-apis/SKILL.md
+      version: "1.0.0"
       purpose: "155 RC business API endpoints across 9 domains (v68.0 / Release 264), per-domain Markdown under docs/api/"
       consumed_by_pmos: [spec, technical-review, prd]
-      provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshot (docs/salesforce/264/dev-guide/) — 143 grounded, 12 retained/external
+      sub_skills:
+        - .cursor/skills/rlm-business-apis/backdated-asset-lifecycle.md
+      related_skills:
+        - asset-lifecycle-changes
+        - billing-setup
+        - dro-plans
+      provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshots (docs/salesforce/264/dev-guide/ and docs/salesforce/264/dev-guide-industries/) — 148 grounded (143 Revenue Management guide, 5 Context Service from the Industries Common guide), 7 retained/external
       caveats:
-        - "264 is pre-GA — treat a live 264 org as ground truth over the dev-guide-derived references"
-        - "The Postman collection JSON under postman/ is still the v66.0 baseline pending regeneration against a live 264 org; cite docs/api/ Markdown, not collection payloads"
+        - "Treat a live 264 org as ground truth over the dev-guide-derived references"
+        - "The Postman collection JSON under postman/ follows the 264 (v68.0) guide and was run against a live 264 org (todo 573; postman/README.md says what could not be confirmed); cite docs/api/ Markdown, not collection payloads"
         - "The docs/api/index.html viewer (155 endpoints) is hand-maintained; the docs/api/ Markdown wins on any disagreement"
 
     - id: advanced-approvals
       path: .cursor/skills/advanced-approvals/SKILL.md
       purpose: "Advanced Approvals: modeling sign-off matrices (cumulative levels, chains, conditions), submit/review/recall/reject actions, Smart Approvals and Preview limits, and the repo's shipped quote approval"
       consumed_by_pmos: []
-      provenance: 264 Help and dev-guide snapshot, plus a live end-to-end run of the shipped quote approval on a QuantumBit build (2026-11-10)
+      provenance: 264 Help and dev-guide snapshot, a live end-to-end run of the shipped quote approval on a QuantumBit build (2026-11-10), and live measurements of approver types, reviewer access, delegation and rule-based auto-approvals on a 264 build (2026-11-26)
       sub_skills:
         - .cursor/skills/advanced-approvals/matrix-modeling.md
         - .cursor/skills/advanced-approvals/actions-and-objects.md
         - .cursor/skills/advanced-approvals/limitations.md
+        - .cursor/skills/advanced-approvals/rule-based-auto-approvals.md
+        - .cursor/skills/advanced-approvals/approval-operations.md
+      related_skills:
+        - billing-setup
+        - pricing-procedures
+        - quote-negotiation-rounds
 
     - id: transaction-line-editor
       path: .cursor/skills/transaction-line-editor/SKILL.md
+      version: "1.0.0"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
-      provenance: grounded in the 264 Help, dev-guide and release-notes snapshots plus the repo's page templates; demo traps measured on 264 orgs 2026-11
+      sub_skills:
+        - .cursor/skills/transaction-line-editor/import-lines-and-refresh.md
+        - .cursor/skills/transaction-line-editor/page-configuration.md
+        - .cursor/skills/transaction-line-editor/runtime-behavior.md
+        - .cursor/skills/transaction-line-editor/quoting-agent.md
+      related_skills:
+        - asset-lifecycle-changes
+        - constraint-models
+        - context-service
+        - pricing-procedures
+        - pricing-setup
+        - qb-demo-script
+        - ramped-quotes
+        - renewal-asset-creation
+        - repo-integration
+        - revenue-cloud-docs
+        - rlm-business-apis
+        - robot-testing
+      provenance: grounded in the 264 Help, dev-guide and release-notes snapshots plus the repo's page templates; demo traps measured on 264 orgs 2026-11; header actions, group fields and the refresh banner measured on scratch orgs 2026-11-26
       caveats:
-        - "Action-button configuration UI, run-time limit and the Manage Header Adjustment API name disagree across 264 Help articles and the release notes; settle on a live org before writing an action layout into a template"
+        - "Whether the run-time cap of 10 header actions applies needs an org where 11 or more actions apply; settle it before writing a large action layout into a template"
 
     - id: quote-negotiation-rounds
       path: .cursor/skills/quote-negotiation-rounds/SKILL.md
@@ -158,6 +268,8 @@ foundations:
       sub_skills:
         - .cursor/skills/quote-negotiation-rounds/deep-clone.md
         - .cursor/skills/quote-negotiation-rounds/internal-round.md
+      related_skills:
+        - advanced-approvals
 
     - id: asset-lifecycle-changes
       path: .cursor/skills/asset-lifecycle-changes/SKILL.md
@@ -167,6 +279,18 @@ foundations:
       sub_skills:
         - .cursor/skills/asset-lifecycle-changes/change-policy-mapping.md
         - .cursor/skills/asset-lifecycle-changes/verification.md
+        - .cursor/skills/asset-lifecycle-changes/amendments-and-attributes.md
+        - .cursor/skills/asset-lifecycle-changes/cancel-swap-and-linking.md
+        - .cursor/skills/asset-lifecycle-changes/prices-renewals-credits.md
+      related_skills:
+        - billing-setup
+        - constraint-models
+        - dro-plans
+        - pricing-procedures
+        - pricing-setup
+        - product-catalog-modeling
+        - revenue-cloud-data-model
+        - transaction-line-editor
 
     - id: billing-setup
       path: .cursor/skills/billing-setup/SKILL.md
@@ -176,20 +300,124 @@ foundations:
       sub_skills:
         - .cursor/skills/billing-setup/shipped-billing.md
         - .cursor/skills/billing-setup/measured-264.md
+        - .cursor/skills/billing-setup/order-to-billing-flow-entry-conditions.md
+        - .cursor/skills/billing-setup/payment-terms.md
+        - .cursor/skills/billing-setup/milestone-billing.md
+      related_skills:
+        - billing-operations
+        - dro-plans
+
+    - id: implementation-planning
+      path: .cursor/skills/implementation-planning/SKILL.md
+      purpose: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): concept mapping, repo-vs-live knowledge sources, golden tests, build order, acceptance chain, phases, sessions, skill gaps, prediction ledger"
+      consumed_by_pmos: []
+      provenance: routes to this repo's domain skills and the 264 Help snapshot; its measured claims are the owning skills' measurements, cited there; scripts/ledger.py is covered by tests/test_implementation_planning_ledger.py
+      sub_skills:
+        - .cursor/skills/implementation-planning/plan-template.md
+        - .cursor/skills/implementation-planning/concept-map.md
+        - .cursor/skills/implementation-planning/knowledge-sources.md
+        - .cursor/skills/implementation-planning/session-orchestration.md
+        - .cursor/skills/implementation-planning/prediction-checks.md
+        - .cursor/skills/implementation-planning/build-order.md
+        - .cursor/skills/implementation-planning/acceptance-chain.md
+        - .cursor/skills/implementation-planning/golden-tests.md
+      related_skills:
+        - advanced-approvals
+        - asset-lifecycle-changes
+        - billing-operations
+        - billing-setup
+        - constraint-models
+        - context-service
+        - decision-tables
+        - document-generation
+        - dro-plans
+        - expression-sets
+        - overlay-pack
+        - pricing-procedures
+        - pricing-setup
+        - pricing-wiring
+        - product-catalog-modeling
+        - quote-negotiation-rounds
+        - ramped-quotes
+        - rate-management
+        - renewal-asset-creation
+        - repo-integration
+        - rlm-business-apis
+        - salesforce-contracts
+        - sfdmu-data-plans
+        - transaction-line-editor
+        - txn-data-harness
+        - usage-consumption
+
+    - id: billing-operations
+      path: .cursor/skills/billing-operations/SKILL.md
+      purpose: "Billing after setup: invoicing, tax, payments, credits, ledger"
+      consumed_by_pmos: []
+      provenance: 264 Help and dev-guide snapshot, read not measured (2026-11-13)
+      sub_skills:
+        - .cursor/skills/billing-operations/invoicing.md
+        - .cursor/skills/billing-operations/tax.md
+        - .cursor/skills/billing-operations/payments-and-credits.md
+        - .cursor/skills/billing-operations/accounting.md
+        - .cursor/skills/billing-operations/verification.md
+        - .cursor/skills/billing-operations/open-questions.md
+      related_skills:
+        - billing-setup
+        - collections
+        - revenue-cloud-data-model
+        - rlm-business-apis
+
+    - id: collections
+      path: .cursor/skills/collections/SKILL.md
+      purpose: "Billing collections: plans, promises to pay, dunning, late fees, disputes, write-offs, specialist permissions and personas, repo collections tier, safe reads"
+      consumed_by_pmos: []
+      provenance: 264 Help snapshot plus live measurements on 264 scratch builds (2026-11-26 and 2026-11-27); dunning, late-fee flow and write-off completion not measured
+      sub_skills:
+        - .cursor/skills/collections/object-model.md
+        - .cursor/skills/collections/permissions-and-personas.md
+        - .cursor/skills/collections/setup-and-operate.md
+        - .cursor/skills/collections/repo-collections-tier.md
+        - .cursor/skills/collections/building-collections-uis.md
+        - .cursor/skills/collections/verification.md
+        - .cursor/skills/collections/troubleshooting.md
+      related_skills:
+        - billing-operations
 
     - id: ramped-quotes
       path: .cursor/skills/ramped-quotes/SKILL.md
+      version: "1.0.0"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
-      provenance: live-verified on 264/v68.0 org 2026-07 (field legality + build sequence)
+      provenance: live-verified on 264/v68.0 orgs 2026-07 through 2026-11-26 (field legality, build sequence, ramp flow contract)
+      sub_skills:
+        - .cursor/skills/ramped-quotes/build-sequence.md
+        - .cursor/skills/ramped-quotes/bundle-children-lifecycle.md
+        - .cursor/skills/ramped-quotes/compound-uplift.md
+        - .cursor/skills/ramped-quotes/custom-ramp-flow.md
+        - .cursor/skills/ramped-quotes/field-legality.md
+        - .cursor/skills/ramped-quotes/pitfalls.md
+        - .cursor/skills/ramped-quotes/ui-group-ramp.md
+        - .cursor/skills/ramped-quotes/verify-and-discover.md
+      related_skills:
+        - asset-lifecycle-changes
+        - billing-setup
+        - constraint-models
+        - pricing-procedures
+        - product-catalog-modeling
+        - quote-negotiation-rounds
+        - robot-testing
+        - transaction-line-editor
       caveats:
         - "Compound-uplift ENGINE (PriceRevision element) lives in pricing-procedures skill (elements/price-revision-compound-uplift.md); this skill covers the transaction build + prerequisites"
         - "Headless scripts/ramp_deals/ toolkit is on unmerged branch feat/ramp-deals-core; skill documents the raw Connect calls until it lands"
 
     - id: txn-data-harness
       path: .cursor/skills/txn-data-harness/SKILL.md
+      version: "1.0.0"
       purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data via scripts/txn_data_harness"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
+      related_skills:
+        - billing-setup
       tooling:
         - scripts/txn_data_harness/cli.py
         - scripts/txn_data_harness/generate.py
@@ -198,8 +426,15 @@ foundations:
 
     - id: revenue-cloud-docs
       path: .cursor/skills/revenue-cloud-docs/SKILL.md
+      version: "1.0.0"
       purpose: "Help portal mirror access patterns; grep/extract/diff"
       consumed_by_pmos: [sales-enablement, demo-script, presentation, documentation, release-notes]
+      related_skills:
+        - doc-consistency
+        - release-enablement
+        - revenue-cloud-data-model
+        - salesforce-contracts
+        - sfdmu-data-plans
       provenance: Playwright + shadow-DOM walker scrape
       caveats: []
       tooling:
@@ -208,12 +443,17 @@ foundations:
 
     - id: release-enablement
       path: .cursor/skills/release-enablement/SKILL.md
+      version: "1.0.0"
       purpose: "Per-release enablement exercise authoring (technical hands-on)"
       consumed_by_pmos: [demo-script, sales-enablement]
       provenance: hand-authored from Help PDF + Solution Overview + qb-scenario-reference
       sub_skills:
         - .cursor/skills/release-enablement/authoring-patterns.md
         - .cursor/skills/release-enablement/resume-enablement-work.md
+      related_skills:
+        - doc-consistency
+        - revenue-cloud-data-model
+        - sfdmu-data-plans
 
     - id: qb-demo-script
       path: .cursor/skills/qb-demo-script/SKILL.md
@@ -230,8 +470,13 @@ foundations:
 
     - id: cci-orchestration
       path: .cursor/skills/cci-orchestration/SKILL.md
+      version: "1.0.0"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
       consumed_by_pmos: [feature-plan, spec]
+      sub_skills:
+        - .cursor/skills/cci-orchestration/common-workflows.md
+        - .cursor/skills/cci-orchestration/custom-task-authoring.md
+        - .cursor/skills/cci-orchestration/org-cleanup.md
       provenance: hand-authored + auto-generated reference
       auto_generated_subfiles:
         - .cursor/skills/cci-orchestration/tasks-reference.md
@@ -240,16 +485,27 @@ foundations:
 
     - id: expression-sets
       path: .cursor/skills/expression-sets/SKILL.md
+      version: "1.0.0"
       purpose: "Expression Set (pricing procedure, etc.) programmatic CRUD + overlay authoring via Connect/Metadata API; dependency capture; activation lifecycle"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + disposable-clone validation + OAS-grounded schema
       sub_skills:
         - docs/references/expression-set-connect-api-reference.md
+        - .cursor/skills/expression-sets/authoring-and-overlays.md
+        - .cursor/skills/expression-sets/expression-set-types.md
+        - .cursor/skills/expression-sets/metadata-vs-connect.md
+        - .cursor/skills/expression-sets/multi-version-orgs.md
+        - .cursor/skills/expression-sets/toolkit-quick-start-and-examples.md
+      related_skills:
+        - constraint-models
+        - pricing-procedures
+        - ramped-quotes
       caveats:
         - "Endpoints target 264 / v68.0; enums and behavior were live-verified on 262 / v67.0 and are NOT yet re-verified on 264 — re-verify against a 264 org"
 
     - id: pricing-procedures
       path: .cursor/skills/pricing-procedures/SKILL.md
+      version: "1.0.0"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery, and day-2 operations"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + core-source review of element parameters and validation
@@ -258,10 +514,69 @@ foundations:
         - .cursor/skills/pricing-procedures/discovery-procedures.md
         - .cursor/skills/pricing-procedures/operations-and-troubleshooting.md
         - .cursor/skills/pricing-procedures/runtime-and-observability.md
+        - .cursor/skills/pricing-procedures/pricing-preference-and-plan-cache.md
+        - .cursor/skills/pricing-procedures/elements/aggregate-price.md
+        - .cursor/skills/pricing-procedures/elements/assignment.md
+        - .cursor/skills/pricing-procedures/elements/attribute-adjustment-matrix.md
+        - .cursor/skills/pricing-procedures/elements/attribute-based-price.md
+        - .cursor/skills/pricing-procedures/elements/bundle-based-price.md
+        - .cursor/skills/pricing-procedures/elements/commitment-term-discount.md
+        - .cursor/skills/pricing-procedures/elements/decision-table-lookups.md
+        - .cursor/skills/pricing-procedures/elements/derived-price.md
+        - .cursor/skills/pricing-procedures/elements/discount-distribution-service.md
+        - .cursor/skills/pricing-procedures/elements/formula-based-pricing.md
+        - .cursor/skills/pricing-procedures/elements/list-group-and-list-operation.md
+        - .cursor/skills/pricing-procedures/elements/list-price.md
+        - .cursor/skills/pricing-procedures/elements/manual-discount.md
+        - .cursor/skills/pricing-procedures/elements/map-line-item.md
+        - .cursor/skills/pricing-procedures/elements/price-adjustment-matrix.md
+        - .cursor/skills/pricing-procedures/elements/price-propagation.md
         - .cursor/skills/pricing-procedures/elements/price-revision-compound-uplift.md
+        - .cursor/skills/pricing-procedures/elements/price-revision.md
+        - .cursor/skills/pricing-procedures/elements/price-tracking.md
+        - .cursor/skills/pricing-procedures/elements/pricing-setting.md
+        - .cursor/skills/pricing-procedures/elements/promotion-execution.md
+        - .cursor/skills/pricing-procedures/elements/proration-and-subscription.md
+        - .cursor/skills/pricing-procedures/elements/root-answer-child-price.md
+        - .cursor/skills/pricing-procedures/elements/rounding-values.md
+        - .cursor/skills/pricing-procedures/elements/stop-pricing.md
+        - .cursor/skills/pricing-procedures/elements/volume-and-tier-discount.md
+      related_skills:
+        - asset-lifecycle-changes
+        - constraint-models
+        - context-service
+        - decision-tables
+        - expression-sets
+        - pricing-setup
+        - pricing-wiring
+        - product-catalog-modeling
+        - promotions
+        - ramped-quotes
+        - rate-management
+        - rlm-business-apis
+        - salesforce-contracts
+        - transaction-line-editor
+        - usage-consumption
       caveats:
-        - "Element parameter names and rules are pinned to 264; claims are tagged [Help]/[Dev guide]/[Repo]/[Core] — only [Live]-tagged ones were exercised against an org"
+        - "Element parameter names and rules are pinned to 264; claims are tagged [Help]/[Dev guide]/[Repo]/[Core] — only [Live]- and [Measured]-tagged ones were exercised against an org"
         - "Step graph CRUD and activation lifecycle stay in expression-sets; build sequencing stays in pricing-wiring"
+
+    - id: promotions
+      path: .cursor/skills/promotions/SKILL.md
+      purpose: "Create, activate, apply, verify and revert a Revenue Cloud Unified Promotion on an existing org so the quote recommendation engine applies it to a quote line: the create-activate-refresh-verify chain, matching and tie rules, and the manual post-spin runbook (never part of a standard build)"
+      consumed_by_pmos: []
+      provenance: hand-authored from the 264 dev guide create-promotions page, repo measurements tagged with date and org kind, and core code notes
+      sub_skills:
+        - .cursor/skills/promotions/create-apply-verify.md
+        - .cursor/skills/promotions/matching-and-tie-rules.md
+        - .cursor/skills/promotions/post-spin-runbook.md
+      related_skills:
+        - pricing-procedures
+        - pricing-setup
+        - rlm-business-apis
+      caveats:
+        - "Pinned to 264; the mechanism was first measured on a long-lived demo org, not a fresh build; claims carry [Measured: date, release, org kind] tags and open checks are [Open:] items"
+        - "Setup is manual and post-spin: promotion rows and populated rule libraries do not survive a spin, so nothing here belongs in a flow, flag or dataset"
 
     - id: pricing-setup
       path: .cursor/skills/pricing-setup/SKILL.md
@@ -278,25 +593,49 @@ foundations:
         - .cursor/skills/pricing-setup/proration-and-selling-models.md
         - .cursor/skills/pricing-setup/price-revision-policies.md
         - .cursor/skills/pricing-setup/pricing-actions.md
+        - .cursor/skills/pricing-setup/attribute-adjustment-bulk-load.md
+        - .cursor/skills/pricing-setup/multicurrency.md
+        - .cursor/skills/pricing-setup/elevated-data-access.md
+        - .cursor/skills/pricing-setup/contract-pricing.md
         - .cursor/skills/pricing-setup/scenarios/README.md
         - .cursor/skills/pricing-setup/scenarios/simple-pricing-procedure.md
         - .cursor/skills/pricing-setup/scenarios/lowest-price-across-price-books.md
         - .cursor/skills/pricing-setup/scenarios/sequential-discounts.md
         - .cursor/skills/pricing-setup/scenarios/pricing-action-button.md
+        - .cursor/skills/pricing-setup/scenarios/cost-and-margin.md
+        - .cursor/skills/pricing-setup/scenarios/full-term-value.md
+      related_skills:
+        - asset-lifecycle-changes
+        - context-service
+        - decision-tables
+        - expression-sets
+        - pricing-procedures
+        - pricing-wiring
+        - revenue-cloud-data-model
+        - sfdmu-data-plans
+        - transaction-line-editor
       caveats:
-        - "Pinned to 264; claims are tagged [Help]/[Repo]/[Core]; only the [Repo, measured] items (sync scope, schedule activation) come from a live org"
+        - "Pinned to 264; claims are tagged [Help]/[Repo]/[Core]; measurements are tagged [Measured: date, release, org kind] where they appear (including contract pricing on bundles), and everything else is Help, Repo or Core"
         - "Help states cost books are tracking-only; this repo reads them through a decision table and List Price, which is custom wiring"
         - "Element configuration stays in pricing-procedures; this repo's build order and data loads stay in pricing-wiring"
 
     - id: decision-tables
       path: .cursor/skills/decision-tables/SKILL.md
+      version: "1.0.0"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + Salesforce documentation + org validation
       sub_skills:
         - .cursor/skills/decision-tables/authoring-and-data-model.md
         - .cursor/skills/decision-tables/lifecycle-and-refresh.md
+        - .cursor/skills/decision-tables/discovery.md
+        - .cursor/skills/decision-tables/refresh-permissions.md
+        - .cursor/skills/decision-tables/qualification-table-refresh.md
+        - .cursor/skills/decision-tables/examples-and-platform-facts.md
         - docs/references/decision-table-api-reference.md
+      related_skills:
+        - pricing-procedures
+        - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
         - scripts/decision_tables/list_decision_tables.py
@@ -329,14 +668,42 @@ foundations:
         - .cursor/skills/product-catalog-modeling/attributes-and-classifications.md
         - .cursor/skills/product-catalog-modeling/selling-models-and-lifecycle.md
         - .cursor/skills/product-catalog-modeling/catalogs-and-loading.md
-      provenance: grounded in the 264 Help and dev-guide snapshots plus repo skills; load facts measured on live 264 builds 2026-11
+        - .cursor/skills/product-catalog-modeling/verified-behavior.md
+        - .cursor/skills/product-catalog-modeling/commercial-patterns.md
+        - .cursor/skills/product-catalog-modeling/discovery-and-clone.md
+      related_skills:
+        - advanced-approvals
+        - asset-lifecycle-changes
+        - billing-setup
+        - decision-tables
+        - pricing-procedures
+        - pricing-setup
+        - quote-negotiation-rounds
+        - ramped-quotes
+        - sfdmu-data-plans
+        - skill-authoring
+      provenance: grounded in the 264 Help and dev-guide snapshots plus repo skills; load facts measured on live 264 builds 2026-11; sale, order, asset and renewal behavior measured on scratch orgs 2026-11-26; product search 2026-11-27; uncategorized-product findability 2026-11-26, confirmed through the list and search APIs 2026-11-28
       caveats:
-        - "Several runtime behaviours are open and need live verification (IsSoldOnlyWithOtherProds enforcement, ProductCategory.Code uniqueness scope, the Discontinued vs End Of Life sale cut-off, among others); SKILL.md → Open questions lists them all"
+        - "Some runtime behaviours are still open and need live verification (a static kit's child with several selling-model options, invoices of a static kit, the mismatch message blocking save or Place, sort rules with the gate on); SKILL.md → Open questions lists them"
 
     - id: constraint-models
       path: .cursor/skills/constraint-models/SKILL.md
       purpose: "CML constraint models for the Product Configurator: .ffxblob as the shipped plain-text artifact, the four records a bundle member needs, Sequence in the PRC composite key, and why importing into an ACTIVE version does not redeploy"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/constraint-models/cml-examples.md
+        - .cursor/skills/constraint-models/computed-attribute-and-setup.md
+        - .cursor/skills/constraint-models/configurator-behavior.md
+        - .cursor/skills/constraint-models/import-and-deploy.md
+        - .cursor/skills/constraint-models/quantities-from-attributes.md
+        - .cursor/skills/constraint-models/ramp-groups.md
+        - .cursor/skills/constraint-models/size-and-limits.md
+        - .cursor/skills/constraint-models/tooling.md
+      related_skills:
+        - advanced-approvals
+        - product-catalog-modeling
+        - ramped-quotes
+        - troubleshooting
       provenance: hand-authored from tasks/rlm_cml.py + live verification on a scratch org + 262 Help/dev-guide CML articles
       caveats:
         - "Endpoints target 264 / v68.0; behavior was live-verified on 262 / v67.0 and is NOT yet re-verified on 264"
@@ -347,8 +714,19 @@ foundations:
       purpose: "Setup order and layering for pricing that spans recipes, recipe table mappings, pricing procedures (Expression Sets), procedure plans and plan overlays — written generically so a feature pack can reuse the pattern without redesigning the order"
       consumed_by_pmos: []
       provenance: hand-authored from the PRM pricing layering work
+      sub_skills:
+        - .cursor/skills/pricing-wiring/procedure-plans-and-overlays.md
+        - .cursor/skills/pricing-wiring/multicurrency-build.md
+        - .cursor/skills/pricing-wiring/price-revision-cpi.md
+      related_skills:
+        - context-service
+        - decision-tables
+        - expression-sets
+        - pricing-procedures
+        - pricing-setup
+        - rlm-business-apis
       caveats:
-        - "Endpoints target 264 / v68.0; behavior was live-verified on 262 / v67.0 and is NOT yet re-verified on 264"
+        - "Endpoints target 264 / v68.0; plan overlay, order-plan and price revision behavior was measured on 264 (tagged [Measured]); other claims are not re-verified beyond that"
         - "A decision-table-backed lookup must be refreshed when its source CRITERIA become true, not when the triggering row is written — see decision-tables"
 
     - id: build-harness
@@ -370,6 +748,7 @@ foundations:
         - .cursor/skills/toolchain/workstation-audit.md
         - .cursor/skills/toolchain/managed-workstations.md
         - .cursor/skills/toolchain/verification-handoff.md
+        - .cursor/skills/toolchain/sandboxed-agents.md
       tooling:
         - scripts/bash/update-toolchain.sh
         - scripts/ai/gate_python.py
@@ -395,6 +774,11 @@ foundations:
         - .cursor/skills/context-service/data-model-and-api.md
         - .cursor/skills/context-service/authoring-and-lifecycle.md
         - .cursor/skills/context-service/runtime-and-persistence.md
+      related_skills:
+        - expression-sets
+        - pricing-wiring
+        - rlm-business-apis
+        - salesforce-contracts
       tooling:
         # design-time: read-only inspection / validation
         - scripts/context_service/definition/validate_context_plan.py
@@ -428,38 +812,79 @@ foundations:
       path: .cursor/skills/sfdmu-data-plans/SKILL.md
       purpose: "SFDMU v5 plan authoring + composite-key patterns"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/sfdmu-data-plans/csv-locations-and-remedies.md
+        - .cursor/skills/sfdmu-data-plans/object-plan-mapping.md
+        - .cursor/skills/sfdmu-data-plans/plan-dependency-graph.md
+        - .cursor/skills/sfdmu-data-plans/reload-and-status-objects.md
+        - .cursor/skills/sfdmu-data-plans/self-lookup-and-multipass.md
 
-    - id: inapp-framework
-      path: .cursor/skills/inapp-framework/SKILL.md
-      purpose: "Maintain the temporary In-App Learning framework (inapp): SFDMU plan + convert_from_legacy.py, per-release content remaps, RLM_Learning_*/rlmLearning* naming, deploy/reload/verify"
+    - id: overlay-pack
+      path: .cursor/skills/overlay-pack/SKILL.md
+      purpose: "Overlay pack format and loader contract: the pack.yml manifest and its step kinds, staging, resume, the post-deploy component check, rerun idempotency and gate reruns for loading a private build onto a Foundations base build"
       consumed_by_pmos: []
-      tooling:
-        - datasets/sfdmu/inapp/convert_from_legacy.py
+      related_skills:
+        - implementation-planning
+      provenance: written from one private customer build's manifest and loader, proved by a fresh-org load and a second load on 264 (2026-11-17/18); the repo ships no loader code
 
     - id: repo-integration
       path: .cursor/skills/repo-integration/SKILL.md
       purpose: "Adding new features to Foundations"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/repo-integration/dependency-ordering.md
+        - .cursor/skills/repo-integration/new-feature-guide.md
+        - .cursor/skills/repo-integration/ux-assembly-retrieve.md
+      related_skills:
+        - sfdmu-data-plans
 
     - id: robot-testing
       path: .cursor/skills/robot-testing/SKILL.md
       purpose: "Robot Framework setup + E2E patterns"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/robot-testing/live-ui-checks.md
+        - .cursor/skills/robot-testing/patterns.md
+        - .cursor/skills/robot-testing/setup-ui-shadow-dom.md
 
     - id: troubleshooting
       path: .cursor/skills/troubleshooting/SKILL.md
       purpose: "Build/deploy debug patterns; live-org evidence capture; large-deal preprocess/reprice reference"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/troubleshooting/data-and-deploy-errors.md
+        - .cursor/skills/troubleshooting/feature-and-transaction-errors.md
+        - .cursor/skills/troubleshooting/large-deal-preprocess-reference.md
+        - .cursor/skills/troubleshooting/permissions-and-context-errors.md
+        - .cursor/skills/troubleshooting/pricing-and-rating-errors.md
+        - .cursor/skills/troubleshooting/usage-and-billing-errors.md
+      related_skills:
+        - decision-tables
+        - pricing-procedures
+        - toolchain
 
     - id: apex-security-hardening
       path: .cursor/skills/apex-security-hardening/SKILL.md
       purpose: "USER_MODE/CRUD-FLS conversion + permission-set self-sufficiency audit for Apex features"
       consumed_by_pmos: []
 
+    - id: apex-authoring
+      path: .cursor/skills/apex-authoring/SKILL.md
+      purpose: "Apex class and test authoring: sharing, Id validation, bulk-safe SOQL/DML, error handling"
+      consumed_by_pmos: []
+
+    - id: lwc-authoring
+      path: .cursor/skills/lwc-authoring/SKILL.md
+      purpose: "LWC authoring: class bindings, modal/control accessibility, render performance, lint and Jest"
+      consumed_by_pmos: []
+
     - id: audit-review
       path: .cursor/skills/audit-review/SKILL.md
       purpose: "PR review-response + pre-merge audit playbook: audit lens, completeness sweeps by finding class, verify-before-trust"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/audit-review/external-review-briefing.md
+        - .cursor/skills/audit-review/merge-and-review-procedures.md
 
     - id: doc-consistency
       path: .cursor/skills/doc-consistency/SKILL.md
@@ -472,6 +897,8 @@ foundations:
       path: .cursor/skills/skill-authoring/SKILL.md
       purpose: "Skill lifecycle, registration, Cursor rule, and non-Cursor consumption guidance"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/skill-authoring/cursor-rules-and-consumption.md
       governs:
         - AGENTS.md
         - .cursor/skills/README.md
@@ -482,6 +909,10 @@ foundations:
       path: .cursor/skills/schema-validation/SKILL.md
       purpose: "Validate/refresh/certify erd-data.json against live orgs + Core UDD source; covers orphan-field cleanup, schema-diff tooling, dual-org cross-validation"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/schema-validation/release-data-plan-audit.md
+      related_skills:
+        - doc-consistency
       grounding_inputs:
         - foundations.grounding.erd_data
       tooling:
@@ -533,6 +964,17 @@ foundations:
       path: .cursor/skills/document-generation/SKILL.md
       purpose: "Document template (.docx) authoring, token extraction, template lifecycle, and end-to-end generation"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/document-generation/template-lifecycle-and-testing.md
+        - .cursor/skills/document-generation/architecture-and-tokens.md
+        - .cursor/skills/document-generation/item-types-and-template-record.md
+        - .cursor/skills/document-generation/troubleshooting.md
+        - .cursor/skills/document-generation/data-mapper-authoring.md
+        - .cursor/skills/document-generation/extract-engine-reference.md
+        - .cursor/skills/document-generation/dynamic-images.md
+        - .cursor/skills/document-generation/quote-line-attributes-and-rep-access.md
+      related_skills:
+        - salesforce-contracts
       tooling:
         - scripts/docgen/docgen_template_extract_tokens.py
         - scripts/docgen/docgen_template_build.py
@@ -547,14 +989,45 @@ foundations:
         - .cursor/skills/salesforce-contracts/setup-and-diagnostics.md
         - .cursor/skills/salesforce-contracts/content-and-migration.md
         - .cursor/skills/salesforce-contracts/data-model-and-queries.md
+        - .cursor/skills/salesforce-contracts/sharing-and-access.md
+        - .cursor/skills/salesforce-contracts/contract-record-behaviors.md
+      related_skills:
+        - revenue-cloud-data-model
+        - schema-validation
+        - troubleshooting
 
     - id: df-workshop-setup
       path: .cursor/skills/df-workshop-setup/SKILL.md
       purpose: "Capture/replay DF Hands-On workshop org drift (seeded quotes, ramps, anchors, config) into a clone and verify it before TrialForce/OrgFarm templating"
       consumed_by_pmos: []
+      related_skills:
+        - billing-setup
       tooling:
         - scripts/df_workshop/extract_workshop_quotes.py
         - scripts/df_workshop/insert_workshop_quotes.py
+
+    - id: headless-org-operations
+      path: .cursor/skills/headless-org-operations/SKILL.md
+      purpose: "Paste-ready anonymous Apex and sf CLI patterns to operate repo-built orgs from a runner with no repo checkout: discovery, governor safety, decision table refresh, default app, Einstein and Agentforce enablement"
+      consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/headless-org-operations/operations.md
+      related_skills:
+        - apex-security-hardening
+        - cci-orchestration
+        - decision-tables
+        - df-workshop-setup
+        - troubleshooting
+
+  # Files that condense another: each path restates rules whose canonical source is
+  # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.
+  condensations:
+    - path: AGENTS.md
+      canonical: .cursor/skills/sfdmu-data-plans/SKILL.md
+    - path: .cursor/rules/sfdmu-export-json.mdc
+      canonical: .cursor/skills/sfdmu-data-plans/SKILL.md
+    - path: .cursor/rules/sfdmu-csv-data.mdc
+      canonical: .cursor/skills/sfdmu-data-plans/SKILL.md
 
   # CCI tasks that Foundations exposes for cross-repo workflows
   cci_tasks:
@@ -587,43 +1060,63 @@ foundations:
   # Grounding artifacts (referenced by skills above; here for direct lookup)
   grounding:
     help_corpus_active:
-      # ⚠ Still a 262 capture. 264 is pre-GA and its Help articles have not
-      # published, so this remains the newest captured corpus even though
-      # salesforce_release_active is 264. Refresh with the refresh_command
-      # (release 264) once 264 Help publishes, then add a 264 entry.
+      # 264 capture of 2026-11-23 (Winter '27, Help rebranded to "Revenue Cloud").
+      path: docs/salesforce/264/help/articles/
+      manifest: docs/salesforce/264/help/manifest.json
+      index: docs/salesforce/264/help/index.md
+      article_count: 1703  # = len(manifest.json articles) = files on disk, verified 2026-11-24; hand-kept (the generator covers only foundations.skills)
+      release: "264"
+      season: "Winter '27"
+      api_version: v68.0
+      refresh_command: "python -m scripts.doc_snapshot help --release {release} --area all"
+
+    help_corpus_prior:
+      # Previous capture, kept for before/after comparison and for citations that
+      # have not been re-checked against 264. Not the active corpus.
       path: docs/salesforce/262/help/articles/
       manifest: docs/salesforce/262/help/manifest.json
       index: docs/salesforce/262/help/index.md
-      article_count: 935  # = len(manifest.json articles) = files on disk, verified 2026-08-16; becomes generator-computed when generate_skill_manifest lands (todo 132)
+      article_count: 935
       release: "262"
       season: "Summer '26"
       api_version: v67.0
-      refresh_command: "python -m scripts.doc_snapshot help --release {release} --area all"
 
-    help_corpus_prior_ga:
-      # ⚠ NOT CAPTURED. This advertised docs/salesforce/260/help/{articles,manifest.json}
-      # until 2026-07-26; neither path has ever existed, on main or on release/260 or
-      # anywhere in history. A consumer resolving it got a miss, not prior-GA content.
-      # docs/salesforce/260/ holds only feature-index.md and release-notes-pricing.md.
-      # Run `python -m scripts.doc_snapshot help --release 260 --area all` (add 260
-      # presets first) to populate it, then restore the
-      # path/manifest keys.
-      status: not_captured
-      release: "260"
-      partial: docs/salesforce/260/feature-index.md
+    release_notes_active:
+      path: docs/salesforce/264/release-notes/articles/
+      manifest: docs/salesforce/264/release-notes/manifest.json
+      index: docs/salesforce/264/release-notes/index.md
+      article_count: 146
+      release: "264"
+      season: "Winter '27"
+
+    dev_guide_active:
+      # Developer guide (still says "Revenue Management"), industries guide and the
+      # Contracts guide. Counts are captured pages; 56 / 19 pages errored at capture
+      # time (manifest stats.errored) in the first two.
+      path: docs/salesforce/264/dev-guide/articles/
+      manifest: docs/salesforce/264/dev-guide/manifest.json
+      index: docs/salesforce/264/dev-guide/index.md
+      article_count: 1409
+      industries_path: docs/salesforce/264/dev-guide-industries/articles/
+      industries_manifest: docs/salesforce/264/dev-guide-industries/manifest.json
+      industries_article_count: 550
+      contracts_path: docs/salesforce/264/dev-guide-contracts/articles/
+      contracts_manifest: docs/salesforce/264/dev-guide-contracts/manifest.json
+      contracts_article_count: 198
+      release: "264"
+      season: "Winter '27"
+      api_version: v68.0
 
     erd_data:
-      # ⚠ Still a 262 / v67.0 capture — deliberately NOT bumped with the branch.
-      # release/apiVersion here are provenance of the source org, not a version
-      # pin. Regenerate only from a verified 264 org (see docs/erds/README.md).
+      # Counts are gated against docs/erds/erd-data.json by tests/test_erd_doc_counts.py;
+      # change them only by regenerating the ERD (docs/erds/README.md).
       path: docs/erds/erd-data.json
       query_cli: scripts/ai/query_erd.py
-      object_count: 263
-      field_count: 4190
-      relationship_count: 674
-      api_version: v67.0
-      release: "262"
-      refresh_pr: "feat/262-erd-refresh-and-schema-diff-tooling (PR #179)"
+      object_count: 265
+      field_count: 4290
+      relationship_count: 1111
+      api_version: v68.0
+      release: "264"
 
     qb_scenario:
       path: docs/enablement/master/qb-scenario-reference.md
@@ -647,8 +1140,8 @@ foundations:
       consumed_by_pmos: []  # PMOS narrative-polish pass is Phase 6.3+, opt-in
 
     feature_index_active:
-      path: docs/salesforce/262/feature-index.md
-      release: "262"
+      path: docs/salesforce/264/feature-index.md
+      release: "264"
 
     capability_roadmap:
       # Foundations does NOT hold this; declared here so PMOS skills can route correctly
@@ -663,10 +1156,9 @@ foundations:
 
     # Corrected 2026-07-26: the two filenames advertised here never existed in postman/.
     postman_collections:
-      - postman/Agentforce Revenue Management APIs.postman_collection.json
-      - postman/Agentforce Revenue Management APIs (v66.0).postman_collection.json
-    postman_environment: postman/Agentforce Revenue Management v66.0.postman_environment.json
-    postman_v67_status: needs_refresh
+      - postman/Agentforce Revenue Management APIs (v68.0).postman_collection.json
+    postman_environment: postman/Agentforce Revenue Management v68.0.postman_environment.json
+    postman_status: run_live_264_except_five_writes  # todo 573; postman/README.md names the five
 
 # ─── PMOS (sibling repo; owner = the `maintainer` field in the section below) ─
 #

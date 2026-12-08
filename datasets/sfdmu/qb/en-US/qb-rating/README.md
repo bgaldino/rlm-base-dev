@@ -14,11 +14,11 @@ This plan is executed as **step 1** of the `prepare_rating` flow (when `rating=t
 |------|---------------------------------------|----------------------------------------------------|
 | 1    | `insert_qb_rating_data`               | Runs this SFDMU plan (2 passes)                    |
 | 2    | `insert_qb_rating_entitlements_data`  | Runs the `qb-rating-entitlements` plan (PURP + PUG, 2 passes) |
-| 6    | `insert_qb_rates_data`                | Runs the qb-rates plan (2 passes, nothing deleted) |
-| 8    | `activate_rating_records`             | Runs `activateRatingRecords.apex`                  |
-| 9    | `activate_rates`                      | Activates Draft RateCardEntry records via the REST Composite API |
+| 5    | `insert_qb_rates_data`                | Runs the qb-rates plan (2 passes, nothing deleted) |
+| 7    | `activate_rating_records`             | Runs `activateRatingRecords.apex`                  |
+| 8    | `activate_rates`                      | Activates Draft RateCardEntry records via the REST Composite API |
 
-Steps 4–6 and 8 are the q3 equivalents (they run only when `q3` is on and `qb` is off).
+Steps 3, 4 and 6 are the q3 equivalents (they run only when `q3` is on and `qb` is off). Steps 7 and 8 run for either shape.
 
 ### Task Definition
 
@@ -248,9 +248,15 @@ The CommitmentSpend product (`QB-MTY-CMT`) carries Usage-category PURs alongside
 >
 > Guarded by `tests/test_qb_multicurrency_data.py::check_addon_usage_resources_exist_on_anchor`, whose allowlist is now empty: any commitment or pack resource that no anchor consumes fails the suite.
 >
-> ⚠️ Still unverifiable end to end — CommitmentSpend entitlements never leave PENDING (see below), so this repoint is correct by construction but has not been proven live.
+> ⚠️ Unverifiable end to end. Consumption Management doesn't process CommitmentSpend products (see below), so this repoint is correct by construction and can never be proven live.
 
 ### CommitmentQuantity / CommitmentSpend entitlements never leave PENDING
+
+**Platform scope, not a defect.** Salesforce Help's Usage Management Limits says
+"Consumption Management doesn't support processing of data from monetary and quantity
+commitment products" ([264 snapshot](../../../../../docs/salesforce/264/help/articles/ind.um_usage_management_limits.htm.md)).
+The two products still load, sell and assetize for Usage Selling, but they never rate.
+On 264, `CommitmentQuantity` was re-measured on 2026-12-07 and `CommitmentSpend` on 2026-08-14.
 
 Live-verified 2026-07-24 on `pr308`. A `UsageModelType=Commit` (token) commitment
 assetizes cleanly — 3 `TransactionUsageEntitlement` rows all `PROCESSED`, its own
@@ -273,8 +279,10 @@ the **Call Entitlement Refresh Service** flow that the help requires for
 backdated assets). The order items are field-identical across all three; the only
 difference is `Product2.UsageModelType`.
 
-Until this is resolved, only the three token `Commit` products are demonstrable
-end to end.
+Only the token `Commit` products are demonstrable end to end. A token `Commit`
+can't carry a quantity commitment instead: the platform requires a `Commit` product
+to have a Token PUR, Usage resources backed by that token, and its Commit grant on
+the Token PUR.
 
 ### Anchor Products Require Token PUR
 
@@ -555,8 +563,8 @@ The idempotency test (`test_qb_rating_idempotency`) uses **extraction roundtrip*
 To start the test from a known state, clean up first:
 
 ```bash
-cci task run delete_qb_rates_data   # deactivate + delete rates (reference PURs via FK)
-cci task run delete_qb_rating_data  # deactivate + delete PUG → PURP → PUR via Apex
+cci task run delete_qb_rates_data   # deactivate + delete rates (usual order, not required; see Dependencies)
+cci task run delete_qb_rating_data  # deactivate + delete PUG → PURP → PUR and the usage policies via Apex
 ```
 
 **qb-rates note**: `test_qb_rates_idempotency` uses `use_extraction_roundtrip: false` (load-twice without extraction). SFDMU v5 cannot extract 2-hop traversal fields used as components of RABT's composite externalId (`RateCardEntry.RateCard.Name`, `RateUnitOfMeasure.UnitCode`, `UsageResource.Code`) — extraction produces `#N/A` for those components, breaking FK resolution on re-import.
@@ -564,7 +572,7 @@ cci task run delete_qb_rating_data  # deactivate + delete PUG → PURP → PUR v
 **Full reset and idempotency test (org already has qb-pcm and qb-billing loaded; uses CCI default org):**
 
 ```bash
-# 1. Delete rates first (they reference PURs), then rating
+# 1. Delete rates, then rating (usual order; rating does not need rates deleted first, see Dependencies)
 cci task run delete_qb_rates_data
 cci task run delete_qb_rating_data
 
@@ -594,86 +602,50 @@ cci task run delete_qb_rating_data
 cci task run execute_anon -o path scripts/apex/cleanupRatingRecords.apex
 ```
 
-These scripts delete PUG, PURP, PUR, binding policies, frequency policies, overage policies, and commitment policies in reverse dependency order. They do **not** delete UoM, UoMClass, UsageResource, or UsageResourceBillingPolicy (managed by qb-billing/qb-pcm).
+Both scripts delete PUG, PURP, PUR, binding policies, frequency policies, overage policies, and commitment policies in reverse dependency order. `deleteQbRatingData.apex` also deletes the grant renewal and rollover policies and UsageResourceBillingPolicy; `cleanupRatingRecords.apex` leaves those three. Neither deletes UoM, UoMClass or UsageResource, which this plan loads (qb-pcm also loads UoM and UoMClass).
 
 ## Dependencies
 
 This plan depends on the following having been loaded first:
 
-- **qb-pcm** — Product2 records (referenced by SKU), UnitOfMeasure, UnitOfMeasureClass
-- **qb-billing** — UsageResourceBillingPolicy, UsageResource (base records)
+- **qb-pcm** — Product2 records (referenced by SKU). qb-pcm also loads UnitOfMeasure and UnitOfMeasureClass, which this plan upserts as well
+
+UsageResourceBillingPolicy and UsageResource load from this plan, not from qb-billing, which loads neither.
 
 This plan is a prerequisite for:
 
-- **qb-rates** — RateCardEntry references ProductUsageResource, UsageResource, and Product2 records created here
+- **qb-rates** — RateCardEntry and RateAdjustmentByTier look up the UsageResource records created here. No rate object has a ProductUsageResource lookup in the 264 schema
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+**Teardown order:** rates first is the usual order, but `delete_qb_rating_data` does not need it. Measured live on a 264 org (2026-11-24): `delete_qb_rating_data` succeeds with qb-rates data present and leaves every rate record in place. No rates record references anything `deleteQbRatingData.apex` deletes, since UsageResource stays in place.
 
-Schema was queried against a 260 scratch org. Findings below.
+## Schema Notes
 
-### Polymorphic Fields
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-**None found** (excluding standard OwnerId on UsageResource). All reference fields on rating objects are single-target lookups.
-
-### Self-Referencing Fields
-
-| Object         | Field             | Notes                                                    |
-|----------------|-------------------|----------------------------------------------------------|
-| **UsageResource** | `TokenResourceId` | Self-ref to UsageResource — already handled in plan     |
-
-This self-reference is well-understood and documented in the API 260 Known Issues section above. SFDMU handles it correctly because the token UsageResource records (QB-TOKEN) are inserted first (no parent ref), then usage resources that reference QB-TOKEN are inserted. The Apex activation script handles the complex TokenResourceId pre-population and clear+activate sequence.
-
-### New Fields Found in 260 (Not in Current SOQL)
-
-| Object                       | Field                    | Type      | Updateable | Notes                                                |
-|------------------------------|--------------------------|-----------|------------|-------------------------------------------------------|
-| **ProductUsageGrant**        | `ProductSellingModelId`  | REFERENCE | Yes        | Lookup to ProductSellingModel — selling model context for grant |
-| **ProductUsageResourcePolicy** | `ProductSellingModelId`| REFERENCE | Yes        | Lookup to ProductSellingModel — selling model context for policy |
-| **RatingFrequencyPolicy**    | `RatingDelayDurationUnit`| PICKLIST  | Yes        | Unit for rating delay (currently `RatingDelayDuration` is in SOQL without its unit) |
-| **UsageCommitmentPolicy**    | `CommitmentRate`         | PICKLIST  | Yes        | Commitment fulfilled rate — controls overage behavior  |
-
-### Field Coverage Audit
-
-| Object                       | Status | Notes                                                        |
-|------------------------------|--------|--------------------------------------------------------------|
-| UnitOfMeasure                | ✅     | All updateable fields present                                |
-| UnitOfMeasureClass           | ✅     | All updateable fields present                                |
-| UsageResourceBillingPolicy   | ✅     | All fields present (Code, Name, Status, methods, period)     |
-| UsageResource                | ✅     | All fields present including TokenResourceId self-ref        |
-| Product2                     | ✅     | Update only (UsageModelType) — correct                       |
-| UsageGrantRenewalPolicy      | ✅     | All fields present                                           |
-| UsageGrantRolloverPolicy     | ✅     | All fields present                                           |
-| UsageOveragePolicy           | ✅     | All fields present (Name, OverageChargeable)                 |
-| UsageCommitmentPolicy        | ✅     | `CommitmentRate` now in SOQL (`SELECT Name, CommitmentRate`) |
-| ProductUsageResource         | ✅     | All fields present                                           |
-| UsagePrdGrantBindingPolicy   | ✅     | All fields present                                           |
-| RatingFrequencyPolicy        | ⚠️     | Missing `RatingDelayDurationUnit` (unit for delay duration)  |
-| ProductUsageResourcePolicy   | ⚠️     | Missing `ProductSellingModelId` (new lookup)                 |
-| ProductUsageGrant            | ⚠️     | Missing `ProductSellingModelId` (new lookup)                 |
-
-### Impact Assessment
-
-- **`ProductUsageGrant.ProductSellingModelId`** and **`ProductUsageResourcePolicy.ProductSellingModelId`**: These new lookups allow associating grants and policies with specific selling models. **High priority** — enables selling-model-specific usage grant configuration, which is a key 260 rating feature.
-- **`RatingFrequencyPolicy.RatingDelayDurationUnit`**: Complements the existing `RatingDelayDuration` field with its unit (currently only duration value is captured). **Medium priority** — incomplete without the unit.
-- **`UsageCommitmentPolicy.CommitmentRate`**: Controls commitment fulfillment rate behavior. **Resolved** — the SOQL now captures `CommitmentRate` alongside `Name`.
+- **Polymorphic fields:** none other than the standard `OwnerId` (`Group`, `User`), which the plan does not load [Repo: scripts/erd/schema_diff/264-schema.json]. Every other reference field on the plan's objects is a single-target lookup.
+- **Self-referencing field:** `UsageResource.TokenResourceId` (self-reference, in the query) [Repo: datasets/sfdmu/qb/en-US/qb-rating/export.json]. The plan relies on the token `UsageResource` records (QB-TOKEN) being inserted first with no parent reference, then the usage resources that reference QB-TOKEN [inferred] [Open: confirm the pass order in the SFDMU log of a fresh qb-rating load]. The Apex activation script does the `TokenResourceId` pre-population and the clear-then-activate sequence (see the API 260 Known Issues section above).
+- **`UsageCommitmentPolicy.CommitmentRate`** (picklist) is loaded: the query is `SELECT Name, CommitmentRate` [Repo: datasets/sfdmu/qb/en-US/qb-rating/export.json].
+- **Fields that exist in 264 but are not loaded:**
+  - `RatingFrequencyPolicy.RatingDelayDurationUnit` (picklist): the query has `RatingDelayDuration` without its unit [Repo: scripts/erd/schema_diff/264-schema.json].
+  - `ProductSellingModelId` on `ProductUsageGrant` and `ProductUsageResourcePolicy` (lookups to `ProductSellingModel`) [Repo: scripts/erd/schema_diff/264-schema.json]. This plan has no query for either object; they are queried in `qb-rating-entitlements` [Repo: datasets/sfdmu/qb/en-US/qb-rating-entitlements/export.json]. If they are ever loaded there, add a Readonly `ProductSellingModel` entry to that plan for lookup resolution.
 
 ### Cross-Object Dependencies
 
 | Lookup Target              | Source         | Status     |
 |----------------------------|----------------|------------|
-| Product2                   | qb-pcm         | Update only|
+| Product2                   | qb-pcm         | Update only (`UsageModelType`) |
 | UnitOfMeasure              | qb-pcm/this    | Upsert     |
-| UnitOfMeasureClass         | qb-pcm/this    | Upsert     |
-| UsageResourceBillingPolicy | qb-billing/this| Upsert     |
-| UsageResource              | This plan      | Upsert     |
+| UnitOfMeasureClass         | qb-pcm/this    | Upsert, then Update |
+| UsageResourceBillingPolicy | This plan      | Upsert     |
+| UsageResource              | This plan      | Upsert, then Update |
 | UsageGrantRenewalPolicy    | This plan      | Upsert     |
 | UsageGrantRolloverPolicy   | This plan      | Upsert     |
 | UsageOveragePolicy         | This plan      | Upsert     |
 | UsageCommitmentPolicy      | This plan      | Upsert     |
+| UsagePrdGrantBindingPolicy | This plan      | Upsert     |
 | RatingFrequencyPolicy      | This plan      | Upsert     |
-| ProductSellingModel        | qb-pcm         | Not in plan (new ref) |
-
-**Note:** The new `ProductSellingModelId` lookup on ProductUsageGrant and ProductUsageResourcePolicy references ProductSellingModel from qb-pcm. If these fields are populated, a Readonly ProductSellingModel entry may need to be added to this plan for lookup resolution.
+| ProductUsageResource       | This plan      | Upsert, then Update |
+| ProductSellingModel        | qb-pcm         | Not in plan |
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 
@@ -728,12 +700,11 @@ All schema-unique fields are already correctly used as externalIds.
 
 ## Optimization Opportunities
 
-1. **Add `ProductSellingModelId` to PUG and PURP SOQL**: New 260 field for selling-model-specific usage grants and policies. May require adding ProductSellingModel as Readonly in this plan.
+1. **Add `ProductSellingModelId` to PUG and PURP SOQL in `qb-rating-entitlements`**: lookup for selling-model-specific usage grants and policies (see Schema Notes; this plan has no query for these objects). Would require adding ProductSellingModel as Readonly in `qb-rating-entitlements`.
 2. ~~**Add `CommitmentRate` to UsageCommitmentPolicy SOQL**~~: Resolved — `CommitmentRate` is now in the query
 3. **Add `RatingDelayDurationUnit` to RatingFrequencyPolicy SOQL**: Completes the delay duration configuration
 4. **Investigate RatingFrequencyPolicy externalId**: If more policies per period are expected, switch to a composite key
 5. **Fix `excludeIdsFromCSVFiles`**: Currently set to `"false"` — change to `"true"` for portability (same concern as qb-tax)
-6. **Coordinate LegalEntity fields**: If qb-billing or qb-tax add LegalEntity geo/email fields, this plan's upstream dependencies should be kept in sync
 
 ## Known Limitations / Future Work
 

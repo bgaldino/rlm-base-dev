@@ -1,0 +1,17 @@
+{
+  "name": "<Promotion Name>",
+  "displayName": "<Promotion Display Name>",
+  "description": "<What the promotion is for>",
+  "promotionCode": "<COUPON_CODE>",
+  "priorityNumber": 1,
+  "currencyIsoCode": "USD",
+  "ruleName": "<Rule_Name>",
+  "productCode": "<Product2.ProductCode of a promotion-capable product>",
+  "sellingModel": "<ProductSellingModel.Name>",
+  "discountType": "AmountOff",
+  "discountValue": 100,
+  "startDateTime": "2026-01-01T00:00:00.000Z",
+  "endDateTime": "2099-01-01T00:00:00.000Z",
+  "ruleLibraryName": "<optional: RuleLibrary.Name when the org has more than one promotions library>",
+  "deactivateOnApply": ["<optional: Name of an incumbent promotion to switch off; revert reactivates it, only if apply switched it off>"]
+}

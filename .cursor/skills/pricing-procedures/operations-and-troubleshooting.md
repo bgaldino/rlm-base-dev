@@ -27,6 +27,20 @@ Salesforce uses **three separate selections**; they are not the same setting.
 python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> --type PricingProcedure --versions
 ```
 
+- The Revenue Settings default is an org value (`QocalPricingProcedure`) that the Setup page's Aura
+  controller writes (an empty value clears it). [Core: RevLifecycleMgmtController]
+  `RevenueManagementSettings` documents no such field. [Metadata API: `meta-revenuemanagementsettings`]
+  For a build with no browser step, the Robot task `configure_revenue_settings`
+  (`-o pricing_procedure "<name>"`) drives the same page.
+  [Repo: tasks/rlm_configure_revenue_settings.py]
+  A Metadata retrieve does not carry it: after the task switched it, the RevenueManagement settings retrieve
+  was byte-identical, none of 219 Settings types named it, and Tooling has no RevenueManagementSettings
+  object. `PricingRecipe.DefaultPricingProcedureId` is a separate field and did not change. The Setup page
+  showed the change, so the Robot task is the only known headless path.
+  [Measured: 2026-11-30, 264, fresh default scratch build]
+  [Open: whether a Connect, REST or UI API call sets it; control: the Setup pill]
+  If the default is blank after the task (a spinner once intercepted the combobox click after the pill was
+  cleared), rerun it and check the Setup pill. [Measured: 2026-11-30, 264, fresh default scratch build]
 - Salesforce ships a **template, not an executable procedure**. Clone from App Launcher >
   Expression Set Templates > pick template > Save As (new procedure or new version); for quotes
   and orders clone the "Revenue Management Default Pricing Procedure" template. [Help]
@@ -50,14 +64,22 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   deactivate, save, reactivate before the Simulate button appears. [Help]
 - If profile access is set at element level, only those profiles see that element's
   pricing in the waterfall. [Help]
-- Versions [Core, Live]: disabled versions are skipped; a version is kept only if its start/end
-  dates cover the execution date (headless `effectiveDate` must be a full ISO datetime); the
+- Versions [Core] [Measured: 264, live org, date not recorded]: disabled versions are skipped; a
+  version is kept only if its start/end dates cover the execution date (headless `effectiveDate`
+  must be a full ISO datetime); the
   greater rank wins, whatever the version number. None kept: "Ensure that this procedure has at
   least one active version." Enabling needs a rank unused by any other enabled version, even with
   disjoint dates ("N rank is already in use"), and never null ("Enter a valid rank"), so Core's
-  tie and null-rank branches are unreachable [Live, 264]. A named version number or id is returned
+  tie and null-rank branches are unreachable [inferred]. A named version number or id is returned
   if its dates match, regardless of rank [Core]. Help (discovery) [Help]: give the wanted version
-  the larger rank. An enabled version cannot be edited; deactivate, edit, re-enable.
+  the larger rank. [Measured: 2026-11-30, 264, fresh scratch build] A describe of the
+  `runSalesforceHeadlessPricing` invocable action has no separate version input (inputs:
+  `contextDefinitionId`, `contextMappingId`, `pricingProcedureId`, `pricingData`, `isSkipWaterfall`,
+  `useSessionScopedContext`, `persistContext`, `taggedData`, `discoveryProcedure`, `skipDiscovery`,
+  `effectiveDate`, `displayContext`, `isHighVolumeLineItems`), so the named-version rule was not
+  tested through it. [Open: whether `pricingProcedureId` accepts a version id; the Connect core-pricing
+  endpoint was not checked.]
+  An enabled version cannot be edited; deactivate, edit, re-enable.
 - If an active procedure plan version references the expression set, deploys are locked until
   that plan version is deactivated ([`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md)
   troubleshooting). [Repo]
@@ -95,6 +117,14 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   on 2,400: 2,696.64, not 2,544); active with it `true`, a header discount is distributed twice (10% on
   5,240: 4,244.40, not 4,716); inactive, PST runs the Revenue Settings procedure (2,544 / 4,716, full
   waterfall). [Repo, measured]
+- Why a price revision doubles: with a plan active, the plan's procedures run in section order and then the Revenue
+  Settings default procedure also runs, unless "Exclude Default and Sales Transaction Type Pricing
+  Procedures" is on. Two procedures then price the same lines, and a non-idempotent element (price
+  revision) applies twice [Platform behaviour, traced]. Turning the setting on removes the double price
+  revision; it does not remove the header-discount doubling measured above (cause not traced). The
+  other route is to put every element in the plan and leave the default procedure empty of them
+  [Platform behaviour, traced]. The plan's context definition must match the
+  pricing context definition or no plan procedure runs [Platform behaviour, traced].
 
 ## 4. Procedure output resolution
 
@@ -124,7 +154,24 @@ output resolution on the element.
 Map variables to context tags; a Write Back section stores the result in a tag. With resolution
 on a **List Price or Price Tracking** element, every product needs a matching Price Book
 decision-table row: no match is a configuration error that stops pricing that line (no zero
-default). [Help] Price Adjustment Matrix resolves over its own adjustment table instead.
+default). [Help] Price Adjustment Matrix resolves over its own adjustment table instead. [Help]
+[Measured: 2026-11-30, 264, fresh scratch build] One probe on a missing product row: no error in the
+overall response (line-level messages not read). Both arms (resolution on and off) returned the
+same stale totals, so the probe cannot tell a stopped line (Help) from kept values (Core) [inferred].
+[Open: line-level surfaces (waterfall,
+Debug Details); repeat with the other List Price steps removed.]
+Setup: clone of `RLM_DefaultPricingProcedure` changed only in `Getbasepricesfrompricebook`:
+`Product2Id` bound to `CurrencyIsoCode` so no row matches; the cost-book and contract List Price
+steps stayed. Resolution on (`MAX(ListPrice)`, `ResolutionStrategy` and `UseAsList` set) and off ran
+on the quote's only line at quantity 3 through `runSalesforceHeadlessPricing`. Each returned
+`pricingProcessStatus` Completed, `pricingProcessErrors` `[]`, ListPrice 450, TotalAmount 450 and
+Subtotal `[1350, 450]`. The default procedure returned TotalAmount 1350 and Subtotal `[1350, 1350]`.
+The stored line had ListPrice 450, Subtotal 450 and TotalPrice 450 at quantity 3: the setup step
+priced it at quantity 1, then quantity was set to 3 without repricing. The Subtotal entries were not
+decoded; the first matches the default and the second equals the stored 450, so the no-match step
+probably wrote no Subtotal [inferred]. Saving resolution on without `ResolutionStrategy` and
+`UseAsList` fails with `UseAsList is a required variable in the {1} step.` ("{1}" came back
+unfilled) [Measured: 2026-11-30, 264, fresh scratch build].
 [inferred from Repo] Shipped XML carries the flag as
 `IsOutputResolutionEnabled` (Literal `false`) on ListPrice. [Repo]
 
@@ -149,8 +196,8 @@ Prompt Template User) suggests mappings with a confidence score; unsupported on 
 Distribution Service, Formula Based Pricing, Stop Pricing. Context definition authoring and
 tag lifecycle: [`../context-service/SKILL.md`](../context-service/SKILL.md). An
 `Invalid tag attribute name key` error ([Live, repo owner]; string not found in core labels) means a tag name being used isn't defined on the context
-definition. Either the tag was never applied (`../pricing-wiring/SKILL.md` → *`Invalid tag
-attribute name key`*, e.g. a context plan the build didn't run), or an attribute name was used
+definition. Either the tag was never applied (for example a context plan the build didn't run; see
+[`../context-service/SKILL.md`](../context-service/SKILL.md) rule 11), or an attribute name was used
 where the tag name is required
 ([`../context-service/runtime-and-persistence.md`](../context-service/runtime-and-persistence.md)
 → *Tag names are a distinct namespace from attribute names*).
@@ -163,8 +210,11 @@ Pricing reads decision-table snapshots, not the source rows. A stale table price
 plausibly with no error. Refresh paths: Pricing Recipes > Sync (one recipe); Salesforce Pricing
 Setup > Sync Pricing Data; a schedule-triggered Flow calling the **Refresh Decision Table**
 action (one action per table, off-peak, add a fault path, pause during bulk loads, hourly
-refresh limit exists; needs Manage Flow, Salesforce Pricing Design Time, Assetize Order for a
-complete sync). Verify with the Last Refreshed timestamp, or `cci task run
+refresh limit exists; Help gives Manage Flow to create and activate the flow, Salesforce
+Pricing Design Time to enable data sync (measured on one 264 org, the Setup page also needed Customize Application; [pricing-setup](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)) and Assetize Order for a complete sync; the action
+itself is admin-only, with measured exceptions that include the repo's contract- and order-activation flows; the Connect refresh route has a different gate; see
+[decision-tables](../decision-tables/SKILL.md)).
+Verify with the Last Refreshed timestamp, or `cci task run
 check_decision_table_freshness --org <cci_alias>`. Authoring and refresh: [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md).
 
 ## 9. Troubleshooting (cross-element)
@@ -176,24 +226,25 @@ Element-specific errors are in the element files under [`elements/`](./elements/
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Plausible but wrong price, no error | Stale decision table [Help] (section 8); missing `CurrencyIsoCode` input on a lookup (multicurrency) [Repo, via pricing-wiring]; wrong procedure selected [inferred] | Check freshness (section 8); pricing-wiring wrong-currency entry; confirm procedure in Revenue Settings (section 1) |
+| Plausible but wrong price, no error | Stale decision table [Help] (section 8); missing `CurrencyIsoCode` input on a lookup (multicurrency): with several currency rows for the product, resolution off gives a duplicate-value error (an error, not this symptom) and, on a List Price or Price Tracking step with resolution on, a pick by resolution strategy [Help] and candidate priority [Platform behaviour, traced, via pricing-wiring] that can be another currency's row [inferred]; a Price Adjustment Matrix with Stack or Sequence resolution and Tier Discount lookups behave differently (pricing-wiring); a lone row in another currency prices the line [inferred]; wrong procedure selected [inferred] | Check freshness (section 8); pricing-wiring wrong-currency entry; confirm procedure in Revenue Settings (section 1) |
 | Element appears ignored | Not "Include in Output"; condition/list filter excludes the line; output variable overwritten by a later element; another enabled version takes precedence [inferred] (section 2) | Simulate with the waterfall; check ordering ([procedure-anatomy-and-ordering.md](./procedure-anatomy-and-ordering.md)) and the enabled versions (section 2) |
 | Only one line fails | Per-line failure (bad adjustment type, no matching table row) [inferred] | Operations Console > Debug Details tab troubleshoots a failed API call [Help] `ind.pricing_operations_console.htm`; expand the line [inferred] |
 | Error status, empty error log | A line item was not executed for pricing, so the status is Error while the log is empty [Help] `ind.pricing_understand_and_resolve_api_execution_messages.htm` | Check line filters and procedure plan routing [inferred] |
 | Price Waterfall error about Map Line Item | `price_water_fall` unmapped in Map Line Item | Map in Pricing Setting and Map Line Item [Help] `ind.pricing_map_context_tags_in_pricing_procedures.htm` ([`runtime-and-observability.md`](runtime-and-observability.md#observability)) |
 | Pricing slow or timing out | Procedure over its 1 min default (max 2 min), element over its 60 s default (max 80 s) [Help] `ind.pricing_limits.htm`; advanced price logs left on, Apex hook callouts, many Map Line Item mappings [inferred] | Disable advanced logs; trim elements; query lean tags; enable parallel execution (an org-wide setting that affects every active procedure, and not with Map Line Item); limits: [`runtime-and-observability.md`](runtime-and-observability.md#pricing-limits) |
 | Procedure never invoked | Wrong selection in Revenue Settings vs Salesforce Pricing Setup vs Product Discovery Settings [Help] (section 1); version not active or start date earlier than context definition Effective From [Help, cloning rules]; plan routes elsewhere [inferred] | Section 1; list versions with `list_expression_sets.py` |
+| Place Sales Transaction returns "We couldn't find the default pricing procedure"; a quote line never saves after Browse Catalogs and the quote sits at SaveFailedOrIncomplete | Revenue Settings > Set Up Salesforce Pricing has no procedure. A procedure set on the CorePricingSetup page does not cover it [Measured: 2026-11-29, 264, fresh scratch] | Rerun `configure_revenue_settings`; section 1 |
 | Procedure plan skips procedures | Plan inactive (repo default `procedureplans_active: false`) [Repo], orchestration setting off [Help], rule-based section criteria unmet [inferred] | Check plan version status and Revenue Settings; see pricing-wiring section C |
 | Price revision or header discount applied twice | Active plan: the Revenue Settings procedure re-runs, or with `skipOrgSttPricing=true` the plan's distribution procedure re-distributes [Repo, measured] (section 3) | Deactivate the plan version, or keep one pricing procedure per run |
 | Waterfall shows only the last procedure | Multiple procedures chained in one plan | Consolidate into one procedure |
 | Promotions misapplied after editing tag mappings | Parallel execution caches custom tag mappings at activation [Help] `ind.pricing_procedure_plan_limits.htm` | Deactivate and reactivate |
 | Hook change to Start Date/Quantity ignored by validation | ARC validation precedes the pre-pricing hook [inferred] | Set values in the PST payload [inferred] |
 | Output resolution stops a line (List Price or Price Tracking) | No Price Book decision-table row for the product | Add the row, refresh the table. For a Price Adjustment Matrix, check its adjustment table instead |
-| Per-line pricing errors [Core]: `DUPLICATE_VALUE_FOUND_IN_LOOKUP` (a lookup returned more than one row: List Price, Minimum Price, Bundle Discount and the other lookup-based discount elements incl. Price Adjustment Matrix, Base Rate in rating), `UNEXPECTED_ERROR_DURING_LOOKUP` (the lookup returned errors: List Price, Volume/Tier Discount, Bundle Discount, others), `OVERLAPPING_ADJUSTMENT_TIERS` (Volume/Tier Discount, tier range matches more than once), `INVALID_FORMULA` (Formula-Based Pricing, any failure evaluating the formula) | Duplicate rows or overlapping tiers in the decision table or matrix; lookup failure; formula that fails to evaluate | Fix the table data and refresh; fix the formula in the element |
+| Per-line pricing errors [Core]: `DUPLICATE_VALUE_FOUND_IN_LOOKUP` (a lookup returned more than one row: List Price, Minimum Price, Bundle Discount and the other lookup-based discount elements incl. Price Adjustment Matrix, Base Rate in rating), `UNEXPECTED_ERROR_DURING_LOOKUP` (the lookup returned errors: List Price, Volume/Tier Discount, Bundle Discount, others), `OVERLAPPING_ADJUSTMENT_TIERS` (Tier Discount, tier range matches more than once; overlapping Volume rows give the duplicate-value error instead, see [volume-and-tier-discount.md](./elements/volume-and-tier-discount.md)), `INVALID_FORMULA` (Formula-Based Pricing, any failure evaluating the formula) | Duplicate rows or overlapping tiers in the decision table or matrix; lookup failure; formula that fails to evaluate | Fix the table data and refresh; fix the formula in the element |
 | Save error "Add Pricing Setting as the first element…" or "You can only add one Pricing Setting element…" [Core] | Pricing Setting missing or duplicated | Keep exactly one (see save-time table in procedure-anatomy) |
 | Save error `Ensure that the lookup table in the <name> step is valid and try again.` [Core] | Lookup id cannot be resolved from the step; or the element type has no table mapped in the pricing recipe for the procedure's usage subtype (the message then reads "The pricing element type isn’t valid. Use elements that are associated with lookup tables and try again."; Discount Distribution Service is exempt from this check); or the step's table is not among the tables mapped for that type. The recipe check is skipped during package install; Minimum Price has its own table checks | Map the table in the pricing recipe for the procedure's usage subtype (pricing-wiring section A) |
 | Bulk price change not reflected | Decision tables not refreshed | Refresh (section 8) |
-| Amend/cancel/renew with Order output fails with UNKNOWN_EXCEPTION "We couldn't fetch the data for RLM_SalesTransactionContext context definition"; Quote output works | A custom attribute the procedure reads is mapped on `QuoteEntitiesMapping` but not `OrderEntitiesMapping` [Repo] | Map it on both lenses; `validate_context_plan.py` flags it ([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → *Populate an attribute from org data*) |
+| Amend/cancel/renew with Order output, a plain reprice of an existing order, or a new order placed with pricing, fails with UNKNOWN_EXCEPTION "We couldn't fetch the data for RLM_SalesTransactionContext context definition"; Quote output works | A stock tag the procedure declares whose attribute has a Quote-lens row and no Order-lens row: on two orgs this was `ItemSubscriptionTermUnit` (attribute `SubscriptionTermUnit`; `OrderItem` has no such field). On a 2026-11-12 org a plain reprice of an existing order (Place with System or Force) failed while Skip and order creation from the quote (`createOrdersFromQuote`) succeeded, and bisecting the declared tags (an Apex tag query on the Order lens) found this tag [Measured: 2026-11-12, 264, scratch, one org]. A new Order created by Place (Order and OrderItem POST, `pricingPref` System) failed the same way when the procedure had a group whose filter reads `ItemSubscriptionTermUnit`: the Order was left with no items and `PriceCalculationFailed`, while a group on `ItemSubscriptionTerm` instead priced a new Order [Measured: 2026-11-29, 264, fresh scratch, one org; clone set in Revenue Settings; mapping by SOQL on `ContextAttributeMapping`, field by describe]. A custom tag with the same gap is untested. Or a custom attribute the procedure reads mapped on `QuoteEntitiesMapping` but not `OrderEntitiesMapping` [Repo]. [Open: whether a field-less SubscriptionTermUnit Order-lens row lets a new Order created by Place price with an ItemSubscriptionTermUnit filter] | Query the procedure's declared tags on the Order lens, halving the set to find the offender, and add a field-less Order-lens row for it: for `SubscriptionTermUnit` that cleared the tag-query failure; a Force reprice (which had failed) and an Order-output amend (not run without the row) then succeeded (System pricing was not rerun after the fix) [Measured: 2026-11-12, 264, scratch, one org]. The row leaves the tag empty on Orders ([`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → the Order lens), so for a new Order filter an order-capable procedure on `ItemSubscriptionTerm`, not `ItemSubscriptionTermUnit` [inferred from the empty mapping]. Also map custom attributes on both lenses; `validate_context_plan.py` flags those. Details: [`../rlm-business-apis/backdated-asset-lifecycle.md`](../rlm-business-apis/backdated-asset-lifecycle.md); mappings: [`../context-service/authoring-and-lifecycle.md`](../context-service/authoring-and-lifecycle.md) → *Populate an attribute from org data* |
 
 ## Open questions
 

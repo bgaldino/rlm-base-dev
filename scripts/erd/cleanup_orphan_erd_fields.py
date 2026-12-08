@@ -54,35 +54,35 @@ reliably. This utility supports two safety modes:
 
 Usage:
     # Show candidates without modifying anything
-    python scripts/erd/cleanup_orphan_erd_fields.py --org rlm-base__ent-sb0 --dry-run
+    python scripts/erd/cleanup_orphan_erd_fields.py --org <sf_alias> --dry-run
 
     # Show only the safe-to-remove candidates
-    python scripts/erd/cleanup_orphan_erd_fields.py --org rlm-base__ent-sb0 \\
+    python scripts/erd/cleanup_orphan_erd_fields.py --org <sf_alias> \\
         --safe-only --dry-run
 
     # Apply safe-only removal
-    python scripts/erd/cleanup_orphan_erd_fields.py --org rlm-base__ent-sb0 \\
+    python scripts/erd/cleanup_orphan_erd_fields.py --org <sf_alias> \\
         --safe-only --apply
 
     # Cross-validate before aggressive removal. Same release, COMPLEMENTARY shapes.
-    # A cross-release pair (the old ent-r1,rlm-base__ent-sb0 example) makes a field
+    # A cross-release pair (an earlier two-org example) makes a field
     # added in the release you did not build look identical to a removed one; a
     # same-shape pair simply cannot disagree, so it corroborates nothing.
     python scripts/erd/cleanup_orphan_erd_fields.py \\
         --orgs rlm-base__264ent,rlm-base__264pde \\
         --aggressive --dry-run
 
-    # NB: the 264 refresh used 264merged + 264fresh, which are BOTH Enterprise.
+    # NB: the 2026-08-15 264 pass used two orgs, which are BOTH Enterprise.
     # Its orphan verdicts therefore rest on a pair that could not disagree about a
     # shape-gated field. Nothing was deleted on that basis — the 8 retirements came
-    # from the 262->264 release diff and the remaining 58 were kept and classified —
+    # from the 262->264 release diff and the rest were kept and classified —
     # but do not cite that pass as a model for --aggressive --apply.
 
     # Include custom (__c) fields in the comparison — only when intentionally
     # validating an extended ERD snapshot that contains deployed RLM_*__c or
     # managed-package fields. Default behavior (skipping custom) aligns with
     # the canonical-platform-schema contract documented in AGENTS.md.
-    python scripts/erd/cleanup_orphan_erd_fields.py --org rlm-base__ent-sb0 \\
+    python scripts/erd/cleanup_orphan_erd_fields.py --org <sf_alias> \\
         --include-custom --dry-run
 
 Outputs a candidates.md report listing every orphan and its classification.
@@ -91,12 +91,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
+
+import erd_shards  # sibling module: writes erd-data.json and the per-domain shards
+from sf_describe import DEFAULT_CONCURRENCY, DescribeError, check_org, describe_sobject  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ERD_DATA = REPO_ROOT / "docs" / "erds" / "erd-data.json"
@@ -107,22 +109,6 @@ SYSTEM_FIELDS = {
     "LastModifiedById", "SystemModstamp", "LastActivityDate", "LastViewedDate",
     "LastReferencedDate", "OwnerId", "RecordTypeId", "CurrencyIsoCode",
 }
-
-
-def describe_sobject(org_alias: str, object_name: str) -> Optional[dict]:
-    """Call sf sobject describe. Returns None if the object doesn't exist."""
-    try:
-        result = subprocess.run(
-            ["sf", "sobject", "describe", "--sobject", object_name,
-             "--target-org", org_alias, "--json"],
-            capture_output=True, text=True, timeout=30
-        )
-        if result.returncode != 0:
-            return None
-        data = json.loads(result.stdout)
-        return data.get("result", data)
-    except (subprocess.TimeoutExpired, json.JSONDecodeError, FileNotFoundError):
-        return None
 
 
 def get_org_fields(org_alias: str, object_name: str,
@@ -142,7 +128,9 @@ def get_org_fields(org_alias: str, object_name: str,
     custom-fields-excluded contract.
 
     Returns None if the object doesn't exist in the org (don't treat ERD
-    fields as orphans for objects that aren't even in the org).
+    fields as orphans for objects that aren't even in the org). Raises
+    DescribeError when the describe did not answer (sf_describe.py): that
+    org then has no vote on the object, so main() writes nothing.
     """
     describe = describe_sobject(org_alias, object_name)
     if describe is None:
@@ -157,8 +145,8 @@ def get_org_fields(org_alias: str, object_name: str,
 
 
 def collect_org_fields(org_aliases: List[str], object_names: List[str],
-                       concurrency: int = 10, verbose: bool = False,
-                       skip_custom: bool = True
+                       concurrency: int = DEFAULT_CONCURRENCY, verbose: bool = False,
+                       skip_custom: bool = True, errored: Optional[List[str]] = None
                        ) -> Dict[str, Dict[str, Optional[Set[str]]]]:
     """Collect field sets per (org, object) pair.
 
@@ -166,8 +154,11 @@ def collect_org_fields(org_aliases: List[str], object_names: List[str],
     function for the contract. Defaults to True so the orphan workflow stays
     aligned with the canonical-platform-schema rule.
 
-    Returns: { org_alias: { object_name: {field_set} or None } }
+    Returns: { org_alias: { object_name: {field_set} or None } }. A pair whose
+    describe errored is left out of its org's map (it has no vote) and is
+    appended to ``errored`` as ``"alias/object: reason"``.
     """
+    errored = [] if errored is None else errored
     # Plan: parallelize across (org, object) pairs
     result: Dict[str, Dict[str, Optional[Set[str]]]] = {
         alias: {} for alias in org_aliases
@@ -186,11 +177,10 @@ def collect_org_fields(org_aliases: List[str], object_names: List[str],
         for i, future in enumerate(as_completed(futures), 1):
             alias, obj = futures[future]
             try:
-                fields = future.result()
-                result[alias][obj] = fields
-            except Exception as e:
+                result[alias][obj] = future.result()
+            except Exception as e:  # DescribeError or anything else: not evidence of absence
                 print(f"  ERROR {alias}/{obj}: {e}", file=sys.stderr)
-                result[alias][obj] = None
+                errored.append(f"{alias}/{obj}: {e}")
             if verbose or (i % 50 == 0):
                 print(f"  {i}/{len(pairs)} pairs processed...", flush=True)
 
@@ -410,8 +400,9 @@ def main():
                                  "Mutually exclusive with --apply.")
     parser.add_argument("--report", default="docs/erds/orphan-candidates.md",
                         help="Output markdown report path (relative to repo root)")
-    parser.add_argument("--concurrency", type=int, default=10,
-                        help="Parallel describe calls (default: 10)")
+    parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY,
+                        help=f"Parallel describe calls (default: {DEFAULT_CONCURRENCY}; "
+                             "see scripts/erd/sf_describe.py)")
     parser.add_argument(
         "--include-custom",
         action="store_true",
@@ -461,12 +452,41 @@ def main():
     object_names = sorted(erd_data["objects"].keys())
     print(f"ERD has {len(object_names)} objects")
 
-    # Query orgs
+    # Query orgs. A canary describe first: an org that reads even Account as not found (sf
+    # apiVersion above the org's, a user who cannot read objects) would otherwise give no vote on
+    # any object and the run would report zero orphans.
+    for alias in org_aliases:
+        try:
+            check_org(alias)
+        except DescribeError as e:
+            print(f"ERROR: {e}; nothing written", file=sys.stderr)
+            return 1
+    errored: List[str] = []
     org_data = collect_org_fields(
         org_aliases, object_names,
         concurrency=args.concurrency, verbose=args.verbose,
-        skip_custom=not args.include_custom,
+        skip_custom=not args.include_custom, errored=errored,
     )
+
+    not_found = {a: sum(1 for v in org_data[a].values() if v is None) for a in org_aliases}
+    for alias in org_aliases:
+        print(f"  {alias}: {not_found[alias]} of {len(object_names)} objects not found")
+    all_missing = [a for a in org_aliases if object_names and not_found[a] == len(object_names)]
+    if all_missing:
+        print(f"\nERROR: {', '.join(all_missing)} read every object as not found, which means the "
+              f"org could not be read, not that the objects are absent; nothing written "
+              f"(no report, no removals).", file=sys.stderr)
+        return 1
+
+    # A describe that did not answer leaves that org without a vote on the object, so the other
+    # orgs alone would decide its orphans: nothing is removed until every pair has answered.
+    if errored:
+        print(f"\nERROR: {len(errored)} (org, object) describe(s) did not answer; "
+              f"nothing written (no report, no removals):",
+              file=sys.stderr)
+        for line in sorted(errored):
+            print(f"  {line}", file=sys.stderr)
+        return 1
 
     # Find orphans
     orphans = find_orphans(erd_data, org_data)
@@ -504,8 +524,7 @@ def main():
 
         # Apply
         f_removed, r_removed = apply_removals(erd_data, orphans, classes_to_remove)
-        with open(ERD_DATA, "w") as f:
-            json.dump(erd_data, f, indent=2)
+        erd_shards.save(erd_data, ERD_DATA)  # erd-data.json plus the per-domain shards
 
         print(f"\nApplied to {ERD_DATA}:")
         print(f"  Fields removed: {f_removed}")

@@ -23,7 +23,7 @@
  * not move. Watching LastSyncDate makes a working incremental refresh look dead.
  * And in Release 264 a FULL request can run as incremental: unless incremental is
  * requested, the platform picks the type (org preference AutoSelectRefreshDT, read
- * from Core's DecisionTableMediumVolumeBuilderJob), and it does not consult
+ * from the platform's refresh logic), and it does not consult
  * IsIncrementalSyncEnabled. So freshness is judged against the LATER of the two
  * stamps — the rule the Decision Table app page uses (issue #587) — and nothing
  * here gates a request on IsIncrementalSyncEnabled.
@@ -135,10 +135,9 @@ public with sharing class RLM_DecisionTableManagerController {
 
     @TestVisible private static final String BULK_REFRESH_FLOW = 'RLM_Refresh_Decision_Tables_Bulk';
     @TestVisible private static final String REFRESH_ACCESS_MESSAGE =
-        'Refreshing a decision table needs both Modify All Data and Customize Application. '
-        + 'Salesforce requires both for the Refresh Decision Table action, and no narrower '
-        + 'permission grants it. Ask an admin to refresh, or run '
-        + 'cci flow run refresh_all_decision_tables.';
+        'The Refresh Decision Table action this page runs needs both Modify All Data and '
+        + 'Customize Application, and no narrower permission grants it. Ask an admin to '
+        + 'refresh, or run cci flow run refresh_all_decision_tables.';
 
     // Staleness verdicts. Anything that is not a positive, computed comparison is
     // one of the two non-committal values — never FRESH by default.
@@ -250,7 +249,7 @@ public with sharing class RLM_DecisionTableManagerController {
      * turns into a false Fresh — which is why the list is short and cited rather than
      * convenient.
      *
-     * - assetratecardentry.bindingobjectformula (262 / API v67.0):
+     * - assetratecardentry.bindingobjectformula (observed at 262 / API v67.0):
      *   "The formula that returns the ID of the associated binding object, if
      *   specified. If binding object isn't added, the formula returns the asset ID of
      *   the asset related to this asset rate card entry."
@@ -2096,13 +2095,16 @@ public with sharing class RLM_DecisionTableManagerController {
     }
 
     /**
-     * Whether the running user can refresh a decision table at all.
+     * Whether the running user can refresh a decision table through the refreshDecisionTable
+     * action, the route this class and its flows use.
      *
-     * Salesforce gates the refreshDecisionTable action on Modify All Data AND Customize
-     * Application, and nothing narrower satisfies it: no BRE permission,
-     * DecisionTableExecUserAccess or RunFlow (Core InvocableRefreshDecisionTable.hasAccess;
-     * measured on 264, a salesrep with RunFlow is refused). So the component's freshness view
-     * is for everyone with the permission set, and its Refresh is for admins.
+     * Called directly or from a Default-mode autolaunched flow the user starts, the
+     * refreshDecisionTable action queues only for a user with Modify All Data AND Customize
+     * Application: no BRE permission set or RunFlow satisfies it (measured on 264: a salesrep
+     * with RunFlow is refused). So the component's freshness view is for everyone with the
+     * permission set, and its Refresh is for admins. (Measured on 264: a System Context Without
+     * Sharing flow, a Default-mode flow started from without-sharing Apex, and the repo's
+     * contract- and order-activation flows refreshed for a non-admin.)
      */
     @AuraEnabled(cacheable=false)
     public static Boolean canRefreshTables() {

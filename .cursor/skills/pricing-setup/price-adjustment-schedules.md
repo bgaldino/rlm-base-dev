@@ -26,9 +26,9 @@ Permission: Salesforce Pricing Design Time; Salesforce Pricing Manager for the A
 Prerequisites: a product selling model and products in a price book. [Help]
 
 1. Use a predefined schedule (Standard Price Adjustment Tier, Standard Attribute Based Adjustment, Standard Bundle Based Adjustment) or create one: App Launcher > Price Adjustment Schedules > New. Name; Adjustment Method (Range or Slab); Schedule Type (Volume, Attribute, Bundle); Effective From (and optional Effective To; blank means indefinite). Existing schedules can be cloned. [Help]
-2. **Deactivate** the schedule before adding records to it. [Help] On 264 any tier write fails while the schedule is active, and tiers on an inactive schedule still price, so this repo leaves "Standard Price Adjustment Tier" inactive. [Repo, measured]
+2. **Deactivate** the schedule before adding records to it. [Help] On 264 a tier write failed while the schedule was active, and tiers on an inactive schedule still price, so this repo leaves "Standard Price Adjustment Tier" inactive. [Repo, measured; the measurement covered tier loads, not every write type] [Platform behaviour, traced] Adding or removing a tier (insert, delete, undelete, an upsert that inserts), or changing its bounds, fails while its schedule is active. [Platform behaviour, traced in part] The guard refuses nothing else it names; an update that leaves the bounds alone is not refused by it (updates to other tier fields were not traced separately).
 3. Add child records (below). Direct launch from the App Launcher also works, then pick the schedule.
-4. Open the schedule and select Active (Help). For volume tiers on 264 this is not needed for pricing and blocks later tier writes (step 2).
+4. Open the schedule and select Active (Help). For volume tiers on 264 this is not needed for pricing and blocks later tier adds, removals and bound changes (step 2).
 5. Refresh the adjustment decision tables ([refresh rule](./import-export-and-bulk-data.md#after-load-refresh-rule)).
 
 Editing: updating price details creates another record rather than editing in place (Help; wording partly lost in the snapshot). [Help]
@@ -39,11 +39,11 @@ Product, product selling model, schedule (type Volume; no standalone tiers), tie
 
 - Bounds are inclusive and tiers cannot overlap; tiers sharing an effective date must be consecutive with no gaps.
 - For a unique Product + Selling Model + Schedule + Currency + Effective Dates, quantity ranges must not overlap; avoid duplicates, especially with multicurrency off.
-- [Repo] The platform rejects insert/update/delete of a tier while its schedule is active.
+- [Platform behaviour, traced] Adding or removing a tier, or changing its bounds, fails while its schedule is active (insert, delete, undelete, an upsert that inserts, and any lower or upper bound change). [Platform behaviour, traced in part] The guard refuses nothing else it names; an update that leaves the bounds alone is not refused by it (updates to other tier fields were not traced separately). [Repo, measured] A tier load on an active schedule failed. This is write-time validation only; the procedure-path tier lookup has no active input, so an inactive tier row still prices there (a separate store-pricing path does filter on active). Delete or exclude tiers you do not want priced.
 
 ### Attribute-based
 
-1. Make the attribute price-impacting: Price Management > Products > product > Related > Overridden Inherited Attributes > attribute (use Configure on the inherited attribute first if needed) > edit Product Attribute Definition > Is Price Impacting. The attribute must be active. [Help: `ind.pricing_define_price_impacting_attributes.htm`]
+1. Make the attribute price-impacting: Price Management > Products > product > Related > Overridden Inherited Attributes > attribute (use Configure on the inherited attribute first if needed) > edit Product Attribute Definition > Is Price Impacting. The attribute must be active. [Help: ind.pricing_define_price_impacting_attributes.htm]
 2. On the Attribute Based Adjustment schedule: product, selling model, adjustment type, adjustment value, effective dates, Next, then conditions (attribute, operator, value). Save.
 
 ### Bundle-based
@@ -65,7 +65,7 @@ Root bundle and its selling model, parent product and its selling model, product
 | Conditions hash | `AttributeBasedAdjustment.AttributeAdjConditionsHash` | Regenerated when a condition is saved [Help] |
 | Currency | `CurrencyIsoCode` on each child (multicurrency orgs only) | See Data and automation |
 
-### Attribute limits [Help: `ind.pricing_attribute_based_pricing_limits.htm`]
+### Attribute limits [Help: ind.pricing_attribute_based_pricing_limits.htm]
 
 - Numeric (Number, Currency, Percentage) and number-picklist values are stored with a decimal: enter `10.0`, not `10`, or the adjustment will not match.
 - Picklist with Boolean data type is unsupported (design-time error); use a Checkbox/Boolean attribute.
@@ -79,7 +79,7 @@ Each element resolves the schedule and matches child rows via a decision table (
 ## Data and automation
 
 - Bulk edits to tiers, adjustments and entries: pricing adjustment batch jobs ([pointer](./import-export-and-bulk-data.md#bulk-price-edits)).
-- **Migration order** (Data Loader/API) [Help: `ind.pricing_considerations_for_migrating_attribute_based_adjustments.htm`]: Attribute Based Adjustment Rules, then Attribute Adjustment Conditions, then Attribute Based Adjustments. Load all conditions of one rule in a single batch; never split them across parallel batches (hash conflicts block application). No bulk validator exists; check in the Pricing Operations Console.
+- **Migration order** (Data Loader/API) [Help: ind.pricing_considerations_for_migrating_attribute_based_adjustments.htm]: Attribute Based Adjustment Rules, then Attribute Adjustment Conditions, then Attribute Based Adjustments. Load all conditions of one rule in a single batch; never split them across parallel batches (hash conflicts block application). No bulk validator exists; check in the Pricing Operations Console.
 - [Repo] One schedule per type (USD), shared by all currencies' children, which are told apart by their own `CurrencyIsoCode` (the repo build is multicurrency); do not create per-currency schedules. The plan upserts the Tier schedule with `IsActive=false` so tiers can reload. See `datasets/sfdmu/qb/en-US/qb-pricing/README.md`.
 
 ## Verify
@@ -97,8 +97,8 @@ Simulate a line at a quantity inside a band and check the waterfall step.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Cannot add or change tiers | Schedule is active | Deactivate, edit, refresh (reactivating is not needed for volume tiers on 264; step 4) |
-| Tier discount missing for non-USD | Schedule duplicated per currency, or currency not matched. A missing child row in that currency is a candidate cause, not measured ([open question](./import-export-and-bulk-data.md#open-questions)) | Single schedule; load one child row per currency ([Adding a currency](./import-export-and-bulk-data.md#adding-a-currency)) |
+| Cannot add or remove tiers, or change their bounds | Schedule is active | Deactivate, edit, refresh (reactivating is not needed for volume tiers on 264; step 4) |
+| Tier discount missing for non-USD | Schedule duplicated per currency, or currency not matched. A missing child row in that currency is a non-match, so no adjustment [Platform behaviour, traced; not measured] ([open question](./import-export-and-bulk-data.md#open-questions)) | Single schedule; load one child row per currency ([Adding a currency](./import-export-and-bulk-data.md#adding-a-currency)) |
 | Attribute discount not applied (numeric) | Value without `.0` | Use `10.0` |
 | Attribute discount not applied after migration, table fresh | Conditions hash mismatch | Save an affected condition unchanged, then run a validation transaction |
 | Save error on attribute selection | Inherited or Boolean-picklist attribute | See limits |

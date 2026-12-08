@@ -12,8 +12,9 @@
 #      it's an older patch that does
 #   3. Node — latest patch of the major line pinned in .nvmrc (via nvm:
 #      Homebrew's, or nvm's own installer's), carrying npm globals forward
-#   4. sf CLI — the one that runs: npm install -g for an npm global, else
-#      `sf update`; other copies on PATH are named, not updated
+#   4. sf CLI — the one that runs: npm install -g for an npm global, nothing
+#      for Homebrew's (step 1's brew upgrade covers it unless pinned), else `sf update`. Other
+#      copies on PATH are named; this step updates none of them
 #   5. CCI — pipx (reinstall is required after any Python patch bump), then
 #      robot/requirements.txt re-injected (CCI's own pins downgrade selenium).
 #      pipx's own scripts are rewritten for the new patch, and other pipx apps
@@ -44,7 +45,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # major only: `lts/*` would jump a major the day the next one becomes LTS.
 NODE_LINE="$(tr -d '[:space:]' < "$REPO_ROOT/.nvmrc" 2>/dev/null || true)"
 case "$NODE_LINE" in
-  ''|*[!0-9]*) printf '\n\033[1;31m[fail]\033[0m  .nvmrc must hold a bare Node major (e.g. 24), found "%s"\n' "$NODE_LINE" >&2; exit 1 ;;
+  ''|*[!0-9]*) printf '\n\033[1;31m[fail]\033[0m  .nvmrc must hold a bare Node major (e.g. 26), found "%s"\n' "$NODE_LINE" >&2; exit 1 ;;
 esac
 
 # Ensure pipx-managed bins (cci, snowfakery, etc.) are findable. pipx
@@ -187,7 +188,7 @@ nvm alias default "$NODE_LINE" >/dev/null
 NEW_NODE="$(nvm current)"
 # Carry `sf` and other globals forward, only when the version changed. Passing
 # --reinstall-packages-from=current to `nvm install` instead fails (exit 2) on a
-# re-run where Node is already on the latest LTS.
+# re-run where Node is already on the latest patch of the pinned line.
 if [ "$NEW_NODE" != "$CARRY_FROM" ] && [ "${CARRY_FROM#v}" != "$CARRY_FROM" ]; then
   log "Node: reinstalling global packages from $CARRY_FROM"
   nvm reinstall-packages "$CARRY_FROM" \
@@ -210,6 +211,15 @@ RUN_SF="$(command -v sf 2>/dev/null || true)"
 NPM_PREFIX="$(npm prefix -g 2>/dev/null || true)"
 NPM_SF=""
 if [ -n "$NPM_PREFIX" ]; then NPM_SF="$NPM_PREFIX/bin/sf"; fi
+# Homebrew's sf formula is an npm package too, so `sf update` refuses it; step 1's
+# `brew upgrade --formula` is its update. Its opt path names the formula's file
+# whether or not it is installed (`-ef` is then false).
+HB_SF=""
+# Step 1 already needs brew; the guard is for the step-4 test harness, which has none.
+if command -v brew >/dev/null 2>&1; then
+  HB_PREFIX="$(brew --prefix sf 2>/dev/null || true)"
+  if [ -n "$HB_PREFIX" ]; then HB_SF="$HB_PREFIX/bin/sf"; fi
+fi
 if [ -z "$RUN_SF" ]; then
   warn "sf not found on PATH for $NEW_NODE — installing"
   npm install -g @salesforce/cli@latest || fail_later "sf CLI install failed — try: npm install -g @salesforce/cli@latest"
@@ -217,14 +227,18 @@ elif [ -n "$NPM_SF" ] && [ "$RUN_SF" -ef "$NPM_SF" ]; then
   log "sf CLI: npm install -g @salesforce/cli@latest (was $(sf --version 2>/dev/null | head -1 | cut -d' ' -f1))"
   npm install -g @salesforce/cli@latest || fail_later "sf CLI update failed — try: npm install -g @salesforce/cli@latest"
   log "sf CLI: now $(sf --version 2>/dev/null | head -1 | cut -d' ' -f1)"
+elif [ -n "$HB_SF" ] && [ "$RUN_SF" -ef "$HB_SF" ]; then
+  log "sf CLI: Homebrew install at $RUN_SF — upgraded by step 1's brew upgrade when that succeeds (and sf isn't pinned), now $(sf --version 2>/dev/null | head -1 | cut -d' ' -f1)"
 else
   log "sf CLI: installer-based install at $RUN_SF — sf update"
   sf update || fail_later "sf update failed"
 fi
 # Name every other `sf` on PATH: no update above reaches it, so it drifts in
-# version, and it runs instead whenever PATH puts it first (validate_setup WARNs
-# about the same). Listed once each by file, not by spelling, so a directory
-# PATH repeats, or reaches through a symlink, still counts once.
+# version, and it runs instead whenever PATH puts it first. One standalone or
+# Homebrew copy for shells outside the repo is a supported setup (validate_setup
+# passes it while its version matches), but it still needs its own update.
+# Listed once each by file, not by spelling, so a directory PATH repeats, or
+# reaches through a symlink, still counts once.
 OTHER_SF=""   # one path per line
 RUN_SF="$(command -v sf 2>/dev/null || true)"
 while IFS= read -r p; do
@@ -243,7 +257,15 @@ $(type -ap sf 2>/dev/null || true)
 FOUND
 if [ -n "$OTHER_SF" ]; then
   OTHER_SHOWN="$(printf '%s' "$OTHER_SF" | tr '\n' ' ')"
-  warn "sf CLI: other copies on PATH were not updated: ${OTHER_SHOWN% } — keep one (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
+  HB_NOTE=""
+  while IFS= read -r p; do
+    if [ -n "$p" ] && [ -n "$HB_SF" ] && [ "$p" -ef "$HB_SF" ]; then
+      HB_NOTE="the Homebrew one ($p) is upgraded by step 1's brew upgrade when that succeeds (and sf isn't pinned), and its bottle can trail npm's latest by days; "
+    fi
+  done <<LISTED
+$OTHER_SF
+LISTED
+  warn "sf CLI: other copies on PATH were not updated by this step: ${OTHER_SHOWN% } — ${HB_NOTE}update a standalone one with \`<its path> update\`, and another npm copy with \`npm install -g @salesforce/cli\` under the Node that owns it (dev-environment-setup.md, Troubleshooting → More than one \`sf\` install)"
 fi
 
 # ── 5. CCI (pipx) ───────────────────────────────────────────────────────────
@@ -308,17 +330,17 @@ fi
 # Historical `<71` pin is incompatible — see docs/guides/local-installation.md,
 # "Step 7 — Install CumulusCI" (Note on setuptools).
 # Force-inject to repair any stale legacy install.
-# CI (.github/workflows/prepare-rlm-org.yml) pins CCI 4.10.1 with the same
+# CI (.github/workflows/prepare-rlm-org.yml) pins CCI 4.11.0 with the same
 # uncapped setuptools>=75.4; the old `<77` cap was only needed for CCI 4.8.1.
 log "CCI: ensuring setuptools>=75.4"
 "${PIPX[@]}" inject --force cumulusci "setuptools>=75.4"
 
-# CCI 4.10.1 declares selenium<4 and SeleniumLibrary<6. `pipx upgrade` above
+# CCI 4.11.0 declares selenium<4 and SeleniumLibrary<6. `pipx upgrade` above
 # re-resolves CCI without its injected packages, so it moves them down (selenium
 # 3.141.0); a reinstall re-injects what was injected before. That pin is for CCI's
 # own Salesforce Robot library, which this repo doesn't use. The repo's suites
 # need selenium 4 (they build drivers with Service), and selenium 3 fails under
-# urllib3 2. CI's build already runs CCI 4.10.1 with robot/requirements.txt.
+# urllib3 2. CI's build already runs CCI 4.11.0 with robot/requirements.txt.
 # Re-apply those pins here: validate_setup floor-checks only selenium, so a
 # SeleniumLibrary left on 5.x would pass it silently.
 log "CCI: re-applying robot/requirements.txt"
@@ -438,11 +460,27 @@ elif [ -d "$GATE_VENV" ]; then
     fail_later "Gate interpreter: a process is running from $GATE_VENV — its pr_gate.py requirements weren't reinstalled; rerun once it has exited"
   else
     log "Gate interpreter: installing pr_gate.py requirements into $GATE_VENV"
-    # Unquoted on purpose: one requirement per line, split into pip arguments.
-    # shellcheck disable=SC2046
-    if ! "$GATE_VENV/bin/python" -m pip install --upgrade \
-        $("$GATE_VENV/bin/python" "$REPO_ROOT/scripts/ai/pr_gate.py" --requirements --all); then
-      GATE_FAILED="pip install into $GATE_VENV failed"
+    # One stage at a time, CumulusCI first: its 4.11.0 metadata caps seleniumlibrary and
+    # selenium below what the Robot packages need, so one combined install cannot resolve
+    # (the same order as prepare-rlm-org.yml and the Docker image; pip's closing conflict
+    # warning is expected). On an existing venv stage 1 downgrades the Robot stack to satisfy
+    # those caps and stage 2 puts it back, so a failed stage 2 leaves the downgraded stack;
+    # rerun once the cause is fixed (the same trade-off prepare-rlm-org.yml accepts). Globbing
+    # is off around the unquoted expansion so a spec with extras cannot be pathname-expanded;
+    # one requirement per line, split into pip arguments.
+    gate_failed_stage=""
+    set -f
+    for stage in 1 2; do
+      # shellcheck disable=SC2046
+      if ! "$GATE_VENV/bin/python" -m pip install --upgrade \
+          $("$GATE_VENV/bin/python" "$REPO_ROOT/scripts/ai/pr_gate.py" --requirements --all --stage "$stage"); then
+        gate_failed_stage="$stage"
+        break
+      fi
+    done
+    set +f
+    if [ -n "$gate_failed_stage" ]; then
+      GATE_FAILED="pip install of stage $gate_failed_stage (1 = CumulusCI, 2 = Robot packages) into $GATE_VENV failed"
     # The same probe the Stop hook and validate_setup run: every pr_gate.py
     # dependency imports, and the Python is new enough for every check.
     elif ! gate_python >/dev/null; then

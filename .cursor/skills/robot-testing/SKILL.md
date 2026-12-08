@@ -4,6 +4,10 @@ description: >-
   Write, modify, and debug Robot Framework org-setup automation and end-to-end tests for
   Salesforce. Use for browser locators, LWC or shadow-DOM interactions, JavaScript
   keywords, Python task wrappers, and required live-org behavioral verification.
+metadata:
+  area: builds
+  title: "Robot Testing"
+  router: "Write Robot Framework tests"
 ---
 
 # Robot Framework Testing
@@ -25,8 +29,18 @@ Use this skill when writing, modifying, or debugging Robot Framework tests.
 
 - **DO NOT** use `//` comments in Robot JavaScript — use `/* */` instead
 - **DO NOT** use standard `input_text` for LWC inputs — use native setter pattern
-- **DO NOT** log session tokens — wrap URL retrieval with `Set Log Level NONE`
+- **DO NOT** put an authenticated (`sf org open --url-only`) URL in a Robot variable, keyword argument, return value or `Go To` — it carries a live session that lands in `output.xml`/`log.html`. Navigate with `Go To Authenticated Page` (`SessionUrlGuard.py`); see **Session URLs** below
 - **DO NOT** commit a behavioral robot change (keywords, locators, `Execute JavaScript`/DOM logic, click targets, wait/assert flow) **or** its Python task wrapper as verified — or merge it — on `robot --dryrun` alone. Run the affected suite against a live scratch org first. Dryrun never launches a browser. Exempt: comment/`[Documentation]`-only edits, and resource files with no behavioral change.
+
+## Session URLs — never in Robot results
+
+`sf org open --url-only` prints a frontdoor URL (`secur/frontdoor.jsp?sid=...&otp=...`) that is a live login. Robot writes keyword arguments, return values, library log lines and **failure messages** into `output.xml`/`log.html`, and those files persist under `robot/rlm-base/results/`, `.harness/runs/<run>/scenarios/<scenario>/robot_results/` (CLI harness) and `.harness/tui-runs/<workspace>/robot_results/` (TUI) (and may be uploaded as artifacts).
+
+- The URL stays inside Python: `Go To Authenticated Page    ${ORG_ALIAS}    <setup path>` (`robot/rlm-base/resources/SessionUrlGuard.py`) fetches it, reads it from `sf org open --url-only --json` (`result.url`, 120 s timeout), calls `driver.get` once with the log level at `NONE` (restored in `finally`), and re-raises failures with the known URL, its `sid`/`otp` values and any other session URL redacted (the whole message is withheld if the pattern still matches; the pattern covers URL-encoded forms). `Open Setup Page`, `Open Revenue Settings Page`, `Navigate To App` and `Navigate To Record` all use it. The log shows the org alias and setup path only.
+- Re-navigate by path (`_Open Target Page`), never by passing the URL around. Never add a keyword that reads the page URL: `Get Location(s)`, `Location Should ...`, `Wait Until Location ...`, `Log Location`, `Get Source`/`Log Source`, `Get/Add/Delete Cookie(s)`, `Switch/Close Window`, `Get Window Titles/Names/Identifiers/Handles`, and every keyword that finds an element by an `a`/`img`/`input` tag: `Click Link`/`Click Image`/`Click Button`, `Mouse Down On Link/Image`, `Page Should (Not) Contain Link/Image/Button/Checkbox/Radio Button/Textfield`, `Select/Unselect Checkbox`, `Checkbox Should (Not) Be Selected`, `Textfield Should Contain`, `Textfield Value Should Be` (with an unprefixed locator SeleniumLibrary's element finder reads `driver.current_url` for those tags, and selenium logs it at DEBUG; use `Click Element` or similar with an `id:`/`css:`/`xpath:` locator instead), or JS `location.href/search/hash`, `document.URL`: the page URL can still be a frontdoor URL mid-login. Read it through `Get Record Id From Current Url` / `Current Url Should Be Record Page`, which read with logging off and report the path only. `tests/test_robot_session_url_logging.py` fails on any of those (its `FORBIDDEN` regex, over `robot/` and `tasks/`; `window.location.pathname` is allowed), on a log level other than `TRACE`/`NONE` (case-insensitive: `WARN`, `ERROR`, `INFO`, `DEBUG`, `${VAR}`) for any SeleniumLibrary keyword with a `loglevel` parameter (the `*Should Contain*`/`*Should Not Contain*` family, `Get Table Cell`, `Log Source` and the rest; the `loglevel` slot of each is read from the installed SeleniumLibrary's signatures; the gate check declares `robotframework-seleniumlibrary`, and `test_loglevel_slots_match_the_installed_signatures` compares a built-in fallback table to those signatures and fails, rather than skips, when the library is missing under `CI`), given as a named `loglevel=X` argument (Robot after two or more spaces, a Python keyword argument, or a `"loglevel": X` dict entry) or in the keyword's positional `loglevel` slot (Robot, including `...` continuation lines, library-qualified names and `Run Keyword If`/`Run Keywords`/inline `IF` wrappers, and Python calls including `run_keyword*` with a string name), on `Go To` with a variable other than the explicit `${url}`, on `sf org open` with `--url-only` or `-r` outside the guard, and on a committed org host. The log-level rule exists because a failed check calls `log_source(loglevel)`, so any level the run records (including WARN/ERROR) writes the page source; also do not run suites with `--loglevel TRACE` against a real org. The sweep does not see an unpacked `&{opts}`/`**kwargs`, a conditional expression that picks the level, a `getattr(...)(...)` call, or arguments built at run time, and it reads a Robot argument written `name=value` as named only when `name` is a parameter of that keyword. The list covers the installed SeleniumLibrary's keywords that read the URL; it is name based, so the scanner on live results remains the backstop.
+- Why not just `Set Log Level NONE` in the suite: a failed `Go To` puts the URL in the failure text at any level, the level stays `NONE` if the keyword fails before restoring it, and a URL passed to a helper keyword is logged as that keyword's argument. (Measured with Robot 7.5.)
+- `REVENUE_SETTINGS_URL` has no default (no committed org host): pass it only for a run without `ORG_ALIAS`. An explicit `url=` argument or `REVENUE_SETTINGS_URL` is logged as given: it must be a plain page URL, never a frontdoor/`sid=`/`otp=` one.
+- Check: `python tests/test_robot_session_url_logging.py` (runs the real navigation keywords against a fake `sf`, no org; gated by `pr_gate.py`) and `python scripts/ai/check_robot_session_urls.py [results dir ...]`, which decodes `log.html`'s embedded string tables (each `.concat` chunk with `raw_decode`; an undecodable chunk is a finding) and split-log `.js` files. The test also runs mutation cases (protection switched off in a copy of the tree) that the scanner must flag, so a green run cannot be a silent one. Run the scanner on the results of every live run you cite as verification. Failure screenshots are viewport captures and show no URL bar.
 
 ## Verification — dryrun is not enough
 
@@ -80,19 +94,22 @@ org, state that explicitly and mark the change **unverified** (PR label
 | `configure_revenue_settings` | Pricing Procedure, Usage Rating, Instant Pricing, flows | Shadow DOM controls, no API |
 | `configure_core_pricing_setup` | Default Pricing Procedure on CorePricingSetup page | Shadow DOM combobox, no API |
 | `configure_product_discovery_settings` | Default Catalog on Product Discovery Settings page | Shadow DOM combobox, no API |
-| `enable_analytics` | CRM Analytics + Data Sync toggle | Light DOM button on `InsightsSetupGettingStarted/home` (VF iframe removed in 262+), no API |
+| `enable_analytics` | CRM Analytics + Data Sync toggle | "Enable CRM Analytics" button on `InsightsSetupGettingStarted/home`, found and clicked by in-page shadow-DOM JavaScript only (VF iframe removed in 262+), no API |
+| `enable_clm_context_service` | Context Service for Salesforce Contracts (CLM General Settings) | lightning-input switch, no Metadata API field |
 | `enable_document_builder` | Document Builder toggle | Shadow DOM, no API |
 | `enable_constraints_settings` | Transaction Type, Asset Context, Constraints Engine | Shadow DOM, no API |
+| `enable_timeline` | Timeline feature toggle (Feature Settings → Timeline); needed before the billing_ui flexipages that use the timeline component deploy, and can't be turned off again | Aura toggle; skipped on TSO builds, whose template is expected to set `Industries.settings` `enableTimelinePref` |
 | `reorder_app_launcher` | App Launcher ordering | SortOrder is platform read-only |
 
 ### E2E tests — what they validate
 
 | Robot File | Flow | Prerequisite |
 |-----------|------|-------------|
-| `quote_to_order` | Full Reset→Opp→Quote→Products→**Configure bundle**→Order→Assets→**Renewal Opp** | `prepare_rlm_org` with `qb=true` |
+| `quote_to_order` | Full Reset→Opp→Quote→Products→**Configure bundle**→Order→Assets→**Renewal Opp**, then **Generate Renewal Quote** on that renewal Opportunity | `prepare_rlm_org` with `qb=true` |
 | `setup_quote` | Part 1: Reset→Opp→Quote | Same |
 | `order_from_quote` | Part 2: Products→Order→Assets | A Quote must exist |
 | `reset_account` | Reset Account via QuickAction | An account must exist |
+| `line_editor_helpers` | Line editor quick add and Create Ramp Schedule, each on its own API-made quote | Same as `quote_to_order` |
 
 ---
 
@@ -126,6 +143,17 @@ flags a major-version mismatch (FAIL when the browser is overridden, WARN otherw
 browser override with no driver set (WARN: webdriver-manager sizes its driver for stock Chrome),
 and an override that exists but does not run cleanly, e.g. a wrong-architecture build or a
 nonzero `--version` exit (FAIL).
+
+**ChromeDriver 158+ and LWC synthetic shadow (2026-11).** ChromeDriver 158 (verified through 159) checks element reachability against its own saved copy of `window.ShadowRoot`; Lightning replaces that global with LWC's synthetic shadow, so every element inside a synthetic shadow tree reads as detached and any WebDriver XPath lookup (or script return) that includes one raises `StaleElementReferenceException`. The browser version does not matter, and no 158 or 159 driver fixes it. Every browser the resources open calls `Allow Synthetic Shadow Element References` (`ChromeOptionsHelper.py`) right after `Create Webdriver`; it registers a script for each new document that points ChromeDriver back at the page's `window.ShadowRoot`. A new browser-open keyword must call it too (`tests/test_validate_setup_chrome.py` sweeps `E2ECommon.robot` and `SetupToggles.robot` for it). No Chrome pin is needed.
+
+---
+
+## Live UI checks outside a suite
+
+To look at a page once, check it as a test user, or test a FlexiPage in a shared org, read
+`.cursor/skills/robot-testing/live-ui-checks.md` (the `scripts/ui_check/ui_check.py` helper:
+frontdoor login, screenshot, shadow-DOM text, REST test-user password, test-app page
+assignment). A sandboxed agent also needs `toolchain/sandboxed-agents.md`.
 
 ---
 

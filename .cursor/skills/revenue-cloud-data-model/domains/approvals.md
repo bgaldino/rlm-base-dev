@@ -16,13 +16,16 @@ QuantumBit build (2026-11-10) and aren't in the offline ERD yet. Behaviour and m
 | `ApprovalWorkItemCriteria` (live, not in ERD) | Entry/exit logic evaluated for a step | ApprovalWorkItemId, ApprovalStepApiName, CriteriaType, RequirementLogic |
 | `ApprovalWorkItemCondition` (live, not in ERD) | One evaluated condition of that logic | ApprovalWorkItemCriteriaId, ConditionSequencePosition, LeftValue, OperatorType, RightValue, HasEvaluationSucceeded, IsConditionExcluded |
 
-`ApprovalDelegation` is documented as new in 264 but was **not** present on that build
-(`describe` returned NOT_FOUND); it likely depends on the Use Advanced Approval Delegation
-setting. The Help says standard fields on approval objects can't be written through the
+`ApprovalDelegation` is documented as new in 264 but was **not** present on a fresh build
+(`describe` returned NOT_FOUND) until the Advanced Approval Delegation setting was turned on; it and
+`ApprovalDelegationHistory` then appeared [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
+A delegate could act on the delegator's items
+([advanced-approvals → approval-operations.md](../../advanced-approvals/approval-operations.md), Delegation)
+[Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. The Help says standard fields on approval objects can't be written through the
 sObject APIs; change them through the approval invocable actions
 [Help: `ind.approvals_design_build_activation`]. The dev guide, though, lists `update()` on
 `ApprovalWorkItem` for `ApprovalChainName` and the Smart Approval fields
-[Dev guide: `adv_approvals_capture_fields_on_approvalworkitem`]; unmeasured. Configuration records such as
+[Dev guide: `adv-approvals-capture-fields-on-approvalworkitem`]; unmeasured. Configuration records such as
 `ApprovalAlertContentDef` load normally (the `qb-approvals` plan upserts them).
 
 ## Supporting Objects (from data plans)

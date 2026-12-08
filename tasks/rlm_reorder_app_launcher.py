@@ -16,6 +16,9 @@ from pathlib import Path
 
 import requests
 
+# Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_text, project_api_version, requested_names, split_names
+
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
     from cumulusci.core.exceptions import TaskOptionsError
@@ -57,8 +60,8 @@ class ReorderAppLauncher(BaseSalesforceTask):
         },
         "priority_app_labels": {
             "description": (
-                "Comma-separated display labels of apps to place first in the App Launcher, "
-                "in the desired order. Labels are the display names shown in the App Launcher "
+                "Display labels of apps to place first in the App Launcher, in the desired order: "
+                "a comma-separated string or a list. Labels are the display names shown in the App Launcher "
                 "(e.g. 'Revenue Cloud', not 'RLM_Revenue_Cloud'). "
                 "Apps not in this list follow in their current relative order. "
                 f"Default: '{DEFAULT_PRIORITY_LABELS}'."
@@ -67,7 +70,7 @@ class ReorderAppLauncher(BaseSalesforceTask):
         },
     }
 
-    def _build_ordered_app_ids(self, priority_labels_str: str, api_version: str) -> str:
+    def _build_ordered_app_ids(self, priority_list: list, api_version: str) -> str:
         """Query AppMenuItem via REST API and return priority-ordered ApplicationIds.
 
         Runs in Python (has access_token + instance_url) to avoid cross-origin XHR
@@ -94,7 +97,6 @@ class ReorderAppLauncher(BaseSalesforceTask):
         resp.raise_for_status()
         records = resp.json().get("records", [])
 
-        priority_list = [l.strip() for l in priority_labels_str.split(",") if l.strip()]
         priority_map = {label: i for i, label in enumerate(priority_list)}
 
         priority_ids: list = [None] * len(priority_list)
@@ -136,23 +138,22 @@ class ReorderAppLauncher(BaseSalesforceTask):
                 "or set org_config)."
             )
 
+        # Unset, blank or whitespace-only falls back to the default list. Read before anything is created.
+        priority_labels = requested_names(
+            self.options.get("priority_app_labels"), "priority_app_labels", TaskOptionsError
+        ) or split_names(DEFAULT_PRIORITY_LABELS, "priority_app_labels", TaskOptionsError)
+
         repo_root = Path(self.project_config.repo_root)
-        suite = self.options.get("suite") or DEFAULT_SUITE
+        suite = option_text(self.options.get("suite"), "suite", TaskOptionsError) or DEFAULT_SUITE
         suite_path = repo_root / suite
         if not suite_path.exists():
             raise FileNotFoundError(f"Robot suite not found: {suite_path}")
 
-        outputdir = self.options.get("outputdir") or DEFAULT_OUTPUT_DIR
+        outputdir = option_text(self.options.get("outputdir"), "outputdir", TaskOptionsError) or DEFAULT_OUTPUT_DIR
         out_path = repo_root / outputdir
         out_path.mkdir(parents=True, exist_ok=True)
 
-        priority_labels = self.options.get("priority_app_labels") or DEFAULT_PRIORITY_LABELS
-
-        api_version = getattr(self.project_config, "project__package__api_version", None)
-        if not api_version:
-            raise TaskOptionsError(
-                "project.package.api_version is not set in cumulusci.yml"
-            )
+        api_version = project_api_version(self.project_config, TaskOptionsError)
 
         ordered_ids = self._build_ordered_app_ids(priority_labels, api_version)
         ordered_list = [i for i in ordered_ids.split(",") if i]

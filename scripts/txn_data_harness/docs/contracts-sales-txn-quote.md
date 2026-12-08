@@ -80,7 +80,7 @@ Set `Discount` (a standard **percent** field on QuoteLineItem, `createable:true`
 on the line record in the place graph. With `pricingPref: "System"` the engine
 applies it to the derived net prices, and those flow through to the posted invoice.
 
-Live probe (one quote, example SKU `QB-API-FLEX` @ $450, qty 2, **25%**, 1×Annual term, StartDate 2026-01-15; substitute any term-defined SKU on your standard pricebook). Re-verified `2026-06-23` on `rlm-base__jun17_1`:
+Live probe (one quote, example SKU `QB-API-FLEX` @ $450, qty 2, **25%**, 1×Annual term, StartDate 2026-01-15; substitute any term-defined SKU on your standard pricebook). Re-verified [Measured: 2026-06-23, 262, scratch org]:
 
 | Where | Field | Value | Note |
 |-------|-------|-------|------|
@@ -120,8 +120,11 @@ default-configured bundle on your pricebook):
 
 - Only **default-configured** bundles are exercised. Bundles with mandatory slots
   requiring user choice (no default, or required attributes with no default
-  value) are expected to fail at PST place — the harness has no way to express
-  those choices.
+  value) are expected to fail at PST place — a scenario YAML has no way to express
+  those choices. From Python, `bundle_links` (below) places chosen children in
+  place of the defaults; a slot with no default child wasn't tried. `bundle_links` chooses child products only;
+  it sets no attribute values, so a required attribute with no default is still
+  unsupported.
 - The YAML's `quantity:` / `discount_percent:` apply to the **root** line only.
   Child quantities and prices come from the bundle definition.
 - One BillingSchedule is created per child component slot at activation, **not**
@@ -134,6 +137,37 @@ default-configured bundle on your pricebook):
   invoice-correlation poll **must** scan across all schedules in the generate
   call — picking any single id (e.g. `[0]`) risks polling the one that never
   yields a row. See *Invoice correlation* below.
+
+#### Bundles with a saved composition — `bundle_links` (✅ VERIFIED LIVE, 264, 2026-11-30)
+
+To place a bundle exactly as composed (chosen children, not the defaults), send
+one line per root and per child plus one `QuoteLineRelationship` per pair, with
+`pricingPref: "System"` and `configurationPref: {"configurationMethod": "Skip"}`.
+`resolve_bundle_links(client, lines)` reads the root's `ProductRelatedComponent`
+rows (`lines[0]` is the root, every later line a child);
+`place_sales_transaction(..., bundle_links=links)` adds the relationships and the
+Skip preference.
+
+| Relationship field | Value |
+|--------------------|-------|
+| `MainQuoteLineId` / `AssociatedQuoteLineId` | `@{refQuoteLine<parent>.id}` / `@{refQuoteLine<child>.id}` |
+| `ProductRelatedComponentId`, `ProductRelationshipTypeId` | From the root's `ProductRelatedComponent` row for that child |
+| `AssociatedQuoteLinePricing` | Required: a relationship without it was refused with `REQUIRED_FIELD_MISSING` [Measured: 2026-11-30, 264 scratch org]. `IncludedInBundlePrice` when the component's `DoesBundlePriceIncludeChild` is true, else `NotIncludedInBundlePrice` |
+
+Live checks (fresh default 264 scratch build, `Infinitech`, 2026-11-30), each with
+two **non-default** children chosen in place of the bundle's defaults:
+
+| Root | Chosen children | `AssociatedQuoteLinePricing` | Result |
+|------|-----------------|------------------------------|--------|
+| `QB-BDL-STND` (One-Time, 0) | `QB-SUPP-1005` (Term Annual, 30,000), `QB-TRN-FUND` (One-Time, 6,500) | `NotIncludedInBundlePrice` (both) | 3 lines, 2 relationships, `CompletedWithPricing`, `GrandTotal` 36,500 |
+| `QB-BDL-R750` (One-Time, 3,899) | `QB-HD 4TB` (799), `QB-MEM 16GB` (599), both One-Time | `IncludedInBundlePrice` (both) | 3 lines, 2 relationships, `CompletedWithPricing`, `GrandTotal` 3,899: the children kept their unit price with `NetUnitPrice` 0, and the root carried the price |
+
+Each quote held exactly the chosen lines: no default child (`QB-SUPP-1000`,
+`QB-TRN-ESSNTLS`; `QB-HD 1TB`, `QB-MEM 8GB` and the other R750 defaults) was
+added. The Term Annual child needs `BillingFrequency`: Annual worked, a line
+without one was refused, and Monthly was refused because the org has no billing
+treatment for it. Each refused call still committed an empty Quote header, as
+above: delete those too [Measured: 2026-11-30, 264 scratch org].
 
 #### Selling models — line date rules (✅ VERIFIED LIVE)
 
@@ -195,7 +229,7 @@ the candidate names rather than picking arbitrarily.
 - `SubscriptionTermUnit` = `term.unit`
 
 **`EndDate` is platform-derived — the harness never writes it.** Live-verified
-`2026-06-23` against `rlm-base__jun17_1` (R262): a probe sending `StartDate =
+[Measured: 2026-06-23, 262, scratch org]: a probe sending `StartDate =
 2026-01-15`, `SubscriptionTerm = 1`, `SubscriptionTermUnit = Annual`, and **no
 `EndDate`** read back `EndDate = 2027-01-14`, `PricingTerm = 1`, and
 `PricingTermCount = 1.0`. The platform uses an inclusive
@@ -258,7 +292,7 @@ period boundary."
 ```
 
 Live-verified: `TEST-SUB` @ Evergreen Monthly with `period_boundary:
-AlignToCalendar` placed (quote `0Q0WI000003LOtd0AG`) but failed
+AlignToCalendar` placed (one probe quote) but failed
 `createOrderFromQuote`; the same scenario with `period_boundary:
 Anniversary` ran end-to-end to Posted `INV-US-06-2026-000086` and
 generated `BillingSchedule BS-000000132` (`BillingMethod=Evergreen`,
@@ -295,7 +329,7 @@ config-resolve time (same rule as `EndDate`) and requires an accompanying
 See `scenarios/README.md` → *Explicit `EndDate` overrides* for the YAML
 shape and unit grammar.
 
-##### Probed edge cases (live, `rlm-base__jun17_1`, 2026-06-23)
+##### Probed edge cases (live, 2026-06-23, Release 262 scratch org)
 
 Two ad-hoc PST probes against `QB-API-FLEX` (Term Annual PSM)
 clarified what the platform actually does at the boundaries — both
@@ -348,14 +382,14 @@ Implications:
   mismatch) protects against this silently happening through the
   normal config path.
 
-Both probes were against `QB-API-FLEX` (Term Annual SOM) on
-`rlm-base__jun17_1` (R262); replicate on a Quarterly / Semi-Annual SOM
+Both probes were against `QB-API-FLEX` (Term Annual SOM)
+[Measured: 2026-06-23, 262, scratch org]; replicate on a Quarterly / Semi-Annual SOM
 before generalizing the "EndDate wins" wording beyond Annual.
 
-#### BillingSchedule fan-out across `end_date` scenarios (✅ VERIFIED LIVE, `rlm-base__jun17_1`, 2026-06-23)
+#### BillingSchedule fan-out across `end_date` scenarios (✅ VERIFIED LIVE, 2026-06-23, Release 262 scratch org)
 
 Activated all 9 scenarios from `scenarios/sales_txn_quote/14-end-date-overrides.yaml`
-(run `DEMO-20260623T142853Z`, orders 00000156–00000164) and read back
+(one harness run, orders 00000156–00000164) and read back
 the resulting `BillingSchedule` rows. Key findings:
 
 | # | SKU / PSM | Start → End | Span (d) | Qty | UnitPrice | BillingPeriodAmount | TotalAmount | BillingTerm / Unit |
@@ -442,10 +476,14 @@ tracked in [`followups.md`](followups.md) → *Billing & invoicing*.
   with `ShippingStreet/ShippingCity/ShippingState/ShippingPostalCode/ShippingCountry`
   (copied from the account). After that, activation succeeds.
 - **NOT required on this R262 org:** `Order.BillToContactId` and
-  `Order.BillingStreet/City/State/PostalCode/Country`. Live re-probe on
-  `rlm-base__jun17_1` (2026-06-25, order `00000246`) reached Posted invoice
+  `Order.BillingStreet/City/State/PostalCode/Country`. Live re-probe
+  [Measured: 2026-06-25, 262, scratch org] (order `00000246`) reached Posted invoice
   `INV-US-06-2026-000096` with all six fields still null. The only address fields
   the harness must set before activation are the Order shipping fields above.
+  On 264 a direct-Place order without `AppUsageAssignment`, on an account with addresses
+  and a contact, activated with shipping only
+  [Measured: 2026-11-30, 264, fresh default scratch build];
+  see `contracts-sales-txn-order.md` → Activate Order.
 - **`PATCH` returns 204 No Content (empty body) on success** — the client must treat
   an empty 2xx body as success, not try to JSON-parse it.
 - **RESOLVED — activation auto-generates BillingSchedule AND Asset** (no explicit
@@ -615,8 +653,8 @@ AAS-derived Asset id set survives two stable comparisons — three identical
 observations total — with count ≥ 1, then extracts ids from the nested
 subquery envelope (`row["AssetAction"]["AssetId"]`). This intentionally costs
 one extra poll tick over the original two-observation loop to protect against a
-short staggered wave. Bundle re-probe on `rlm-base__jun17_1` (2026-06-25,
-order `00000247`) returned all 5 `QB-COMPLETE` component assets; all five AAS
+short staggered wave. Bundle re-probe [Measured: 2026-06-25, 262, scratch org]
+(order `00000247`) returned all 5 `QB-COMPLETE` component assets; all five AAS
 rows had the same `CreatedDate` second.
 
 **LMA invariant.** `AssetActionSource` is populated for assets with

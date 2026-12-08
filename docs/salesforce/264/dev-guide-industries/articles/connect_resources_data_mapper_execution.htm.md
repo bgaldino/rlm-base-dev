@@ -177,9 +177,9 @@ https://yourInstance.salesforce.com/services/data/v67.0/connect/omni-global/data
 
 | Name | Type | Description | Required or Optional | Available Version |
 | --- | --- | --- | --- | --- |
-| `dataMapperInput` | [Data Mapper Execute Input Data](./connect_requests_data_mapper_execute_input_data.htm.md) | Details for executing the data mapper. | Required | 64.0 |
+| `dataMapperInput` | [Data Mapper Execute Input Data](./connect-requests-data-mapper-execute-input-data.md) | Details for executing the data mapper. | Required | 64.0 |
 | `inputType` | String | Type of data mapper input. For example, JSON, XML, or custom class. | Required | 64.0 |
-| `options` | [Data Mapper Execution Options](./connect_requests_data_mapper_execution_options.htm.md) | Optional parameters to refine the data mapper execution. | Optional | 64.0 |
+| `options` | [Data Mapper Execution Options](./connect-requests-data-mapper-execution-options.md) | Optional parameters to refine the data mapper execution. | Optional | 64.0 |
 
           
 
@@ -191,4 +191,8 @@ https://yourInstance.salesforce.com/services/data/v67.0/connect/omni-global/data
 
           
 : [Data Mapper Execution
-              Details](./connect_responses_data_mapper_execution_output.htm.md)
+              Details](./connect-responses-data-mapper-execution-output.md)
+
+---
+
+> **Source attribution and limited-use note.** This file is a captured copy of publicly readable Salesforce developer documentation ([source](https://developer.salesforce.com/docs/atlas.en-us.industries_reference.meta/industries_reference/connect_resources_data_mapper_execution.htm)), © Salesforce, Inc., kept in this repository as grounding material for people and AI agents. It is not an official or authoritative copy: the source URL is the system of record, and if this text differs from the live page, the live page wins. Do not republish it elsewhere without confirming Salesforce's terms.

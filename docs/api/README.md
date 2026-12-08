@@ -2,7 +2,7 @@
 
 Self-contained HTML viewer for the Revenue Cloud Business API reference documentation.
 
-The reference content covers 155 endpoints across 9 API domains. Of these, 143 are re-extracted (grounded) from the Release 264 (Winter '27, v68.0) developer guide; the remaining 12 are not fresh 264-guide extractions — six Billing entries are external Salesforce Commerce Payments APIs (under `/commerce/payments/`, outside the 264 RLM guide), five Context Service endpoints are v59 carryover (the 264 guide has no Context Service Business-API section), and one PCM endpoint (`/connect/pcm/products/{productId}/related-records`) is a legacy route with no 264 snapshot article — all three retained for continuity. 264 is pre-GA, so treat a live 264 org as ground truth over the guide. The downloadable Postman collection JSON under `postman/` is still the prior (v66.0) baseline and is being regenerated against a live 264 org.
+The reference content covers 155 endpoints across 9 API domains. Of these, 148 are grounded in the Release 264 (Winter '27, v68.0) developer guides: 143 in the Revenue Management guide and the five Context Service endpoints in the Industries Common guide (`docs/salesforce/264/dev-guide-industries/`). The remaining 7 are not fresh 264-guide extractions — six Billing entries are external Salesforce Commerce Payments APIs (under `/commerce/payments/`, outside the 264 Revenue Management Developer Guide), and one PCM endpoint (`/connect/pcm/products/{productId}/related-records`) is a legacy route with no 264 snapshot article — both retained for continuity. Treat a live 264 org as ground truth over the guide. The downloadable Postman collection JSON under the repository-root `postman/` folder follows the 264 (v68.0) guide and has been run against a live 264 org (todo 573; its README says what could not be confirmed there).
 
 ## Usage
 
@@ -14,7 +14,7 @@ Content from the source markdown files in this directory (`docs/api/`). The view
 
 | Tab | Source file |
 |-----|-------------|
-| Overview | `postman/README.md` |
+| Overview | `../../postman/README.md` (repository root) |
 | PCM | `pcm-business-apis-reference.md` |
 | Product Discovery | `product-discovery-apis-reference.md` |
 | Product Configurator | `product-configurator-apis-reference.md` |

@@ -45,7 +45,37 @@ the feature in use. For 264, the key entry points are:
   clause bodies or a complete template library.
 - Contract context extensions are included in the context-definition build flow
   behind the `clm` flag. Trace the flow sequence and enabled feature flags before
-  diagnosing a missing context definition.
+  diagnosing a missing context definition. With `clm` on, the flow first turns on
+  Context Service for Salesforce Contracts (below).
+
+### Context Service for Salesforce Contracts
+
+The base of `RLM_ContractsContext`, `ContractsContextDefinition__stdctx`, exists
+only while this Setup setting is on. It is off on a fresh org, and Metadata API has
+no field for it, so with `clm` on, step 1 of `extend_context_definitions` turns it
+on through the UI: task `enable_clm_context_service` (Robot suite
+`robot/rlm-base/tests/setup/enable_clm_context_service.robot`). Turning it on moves
+contract creation and update from opportunities, quotes and orders from field
+mapping to Context Service. What a live run showed [Measured: 2026-11-29, 264,
+fresh scratch]:
+
+- The page is `/lightning/setup/ClmGeneralSettings/home` (Contract Lifecycle
+  Management > General Settings). The control is
+  `input[name="CLMContextServiceOrgPref"]`, a lightning-input switch.
+- One click saves it, with no confirmation, and it survives a reload.
+- It needs Context Definitions (`IndustriesContextSettings.enableContextDefinitions`)
+  and Salesforce Contracts (`enableContractMgmtPref`) on. Both come from
+  `unpackaged/pre`, so it can be turned on early in `prepare_core`.
+- With it on, `ContractsContextDefinition__stdctx` exists and `RLM_ContractsContext`
+  is created and activated. The seeded `ContractCreationOrUpdation` use-case
+  mappings point at the standard definition.
+- Quote to contract (`RLM_CreateContractFromQuote`; Robot "Quote To Order With
+  Contract") passes on a fresh build with it on.
+- It does not block saving Revenue Settings.
+
+Run alone on an org where the setting is off, `extend_context_contracts` logs
+`UNKNOWN_EXCEPTION` and skips; turn the setting on (or run
+`enable_clm_context_service`) and rerun it.
 
 ## Troubleshooting sequence
 

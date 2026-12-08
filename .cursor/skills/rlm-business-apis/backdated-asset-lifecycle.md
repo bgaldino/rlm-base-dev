@@ -4,8 +4,8 @@ Read this when you need an asset change that **took effect in the past**: an ame
 cancellation, renewal, transfer, swap, upgrade or downgrade with an effective date before
 today, verified all the way to the invoice. Parent skill: [SKILL.md](SKILL.md).
 
-**Evidence base:** live runs on 264, 2026-10-28, on pk049-r1 (`ent-r1`, todos 246 and 306) and on
-a fresh `ent-r1` build of main (`r1-306`, todo 306). Plain term product `QB-API-PROD` (Term
+**Evidence base:** live runs on 264, 2026-10-28, on one scratch org and on
+a second, fresh scratch build of main. Plain term product `QB-API-PROD` (Term
 Annual, billed monthly at 270.00, USD); ramps on `QB-GEN-AI-LIC`; usage on `QB-DB`. Effective
 date 2026-08-01, invoiced through today (2026-10-28) before the change; monthly advance billing
 bills October in full. Treat every "measured" below as those runs, not as a general rule. Other
@@ -22,7 +22,7 @@ From *Backdate Asset Transactions* and *Considerations for Assets with Backdated
   future-dated cancel. No amending a usage product that has both a future-dated and a backdated
   change. No reducing quantity below what's available in the line's date range.
 - **Rollback can't undo a backdated change.** Only future-dated transactions that haven't started
-  can be rolled back (*Transaction Rollbacks Considerations*). Measured: the rollback of a
+  can be rolled back (*Transaction Rollbacks Considerations*), though *Future-Dated Changes* considerations say a rollback amendment can't roll back a future-dated amendment; the pages conflict. Measured: the rollback of a
   backdated amendment is refused with *"We couldn't complete the rollback. The asset's amendment
   period has started."*
 - With Revenue Cloud Billing, billing aligns to the backdated date, prorates the affected period
@@ -30,9 +30,20 @@ From *Backdate Asset Transactions* and *Considerations for Assets with Backdated
 - **Usage-based products can't be backdated at all on 264 (measured).** Amend, cancel and renew
   with a past date are refused with *"Operations with dates in the past aren't supported for
   usage-based products"*, with either Order or Quote output. The same asset accepts a future
-  date. Help's rule about usage products with "both a future-dated and a backdated change"
-  reads as if such changes could exist; the platform doesn't allow them. `RLM_ARC_Assets` now
-  stops a past date for usage-based assets with its own error screen (todo 306).
+  date for amend and cancel; a future-dated early renewal is refused on a Billing-licensed org
+  (next sentences). One past date is accepted: renewing an *expired* usage asset from the day
+  after its lifecycle end date (no gap) goes through order activation even when that day is
+  past. It appears to be treated as an on-time renewal, since no zero-quantity state period was
+  created [inferred]. A later start on an expired usage asset is refused on a Billing-licensed
+  org, as is any early renewal; see
+  [`asset-lifecycle-changes/amendments-and-attributes.md`](../asset-lifecycle-changes/amendments-and-attributes.md)
+  [Measured: 2026-11-29, 264, fresh scratch]. Help's rule about usage products with "both a future-dated and a backdated change"
+  reads as if such changes could exist; the platform doesn't allow them. `RLM_ARC_Assets` stops
+  a past date for usage-based assets with its own error screen, except a renewal that starts the
+  day after every selected asset's lifecycle end (the renewal of an expired asset with no gap).
+  That one goes to the backdated confirmation and on to the renewal quote. On a default build
+  the Managed Assets viewer's Renew runs `RLM_ARC_Assets` (Revenue Settings > Set Up Flow for
+  Managing Assets) [Measured: 2026-11-29, 264, fresh scratch].
 
 ## UI path: `RLM_ARC_Assets`
 
@@ -59,9 +70,10 @@ each continued through invoice with the verifier and passed; rollback refused in
 *"We couldn't complete the rollback. The asset's amendment period has started"*):
 
 - **The flow creates quotes**; Create Order → Create Single Order makes the order.
-- **Swap/upgrade/downgrade product picker** lists only products in a catalog category. QB API
-  Management Solution (`QB-API-MGMT`) is in none, so it can't be picked; Additional QB DataGraph
-  and Additional API Flex/Pre-Prod can.
+- **Swap/upgrade/downgrade product picker** lists only products in a catalog category. In this
+  run QB API Management Solution (`QB-API-MGMT`) was in none, so it couldn't be picked; Additional
+  QB DataGraph and Additional API Flex/Pre-Prod could. qb-pcm now puts `QB-API-MGMT` in the
+  Software catalog's API category (`PC-QB-SW-API`); the picker hasn't been re-run since.
 - **The incoming swap/upgrade line uses the product's own term and billing frequency**: here a
   year from the swap date (08-01 → 2027-07-31) billed **Annual**, not co-termed with the outgoing
   asset as the API run was. So billing differs between paths: the UI swap's catch-up invoice bills
@@ -69,18 +81,22 @@ each continued through invoice with the verifier and passed; rollback refused in
 - **Transfer: run Create Order on one transfer quote only.** `RLM_CreateOrdersFromQuote` makes
   both the source and target orders from either quote; running it on the second quote makes a
   duplicate pair. Activate the source order first.
-- **Early renewal with a ramp schedule (UI, todo 306).** Override → *Create a ramp schedule* →
+- **Early renewal with a ramp schedule (UI).** Override → *Create a ramp schedule* →
   Yearly, 24 months. The End Date field hides; the ramp duration sets the end. The quote matched
   the API run exactly: Year 1 814.43, Year 2 3,242.23. Its order invoiced to net 0.00.
-- **Usage-based assets (UI, todo 306).** A past date on Amend, Cancel or Renew shows the flow's
+- **Usage-based assets (UI).** A past date on Amend or Cancel shows the flow's
   error, *"This change can't be backdated: the selected assets include usage-based products…"*,
-  with the asset listed; Previous returns to the date screen. A future date goes straight to the
-  quote.
+  with the asset listed; Previous returns to the date screen. A Renew that starts the day after
+  every selected asset's lifecycle end goes to the backdated confirmation and on to the renewal
+  quote (see above); any other past Renew start shows *"This renewal can't start on that date…"*
+  the same way. A future date goes straight to the
+  quote, except that a future-dated early Renew is then refused by the platform on a
+  Billing-licensed org (above).
 - **Billing info on swap/upgrade/downgrade quotes.** These quotes leave `OriginalActionType`
   blank and have no Opportunity, so `RLM_Update_Quote_Billing_Info_From_Opportunity_Account`
   used to skip them and Create Order stopped at *"This quote isn't ready to create orders yet"*.
   It now also defaults bill-to contact and addresses from the account for any quote without an
-  Opportunity (todo 305).
+  Opportunity.
 
 ## API path
 
@@ -112,22 +128,47 @@ succeeded once the missing Order mappings were added, on a plain term asset). Th
 Order-output prices match Quote output: Order and OrderItem have no matching custom fields, so those attributes
 arrive empty. The message hides the underlying cause. Diff the two mappings' custom (`__c`) attributes, and see
 `.cursor/skills/context-service/authoring-and-lifecycle.md` (one mapping rule per lens).
+A different case, measured on one 264 scratch org whose pricing procedure and context definition carried project-specific additions [Measured: 2026-11-12, 264, scratch]: Place on an
+**Order** with `pricingPref` System or Force (even a header-only PATCH) failed with the same message,
+while `pricingPref: Skip` succeeded; the order was left `CalculationStatus` PriceCalculationFailed with
+totals unchanged and no error-log record. So the failure is not limited to Order-output lifecycle actions: a plain reprice of an existing order hit it on that org, although `createOrdersFromQuote` had priced the same order, so a green order creation doesn't clear the Order lens. Binding the quote-only custom attributes on the Order lens did
+not clear it there, so adding the custom `__c` mappings above is not always enough.
+On that org, bisection found the cause (no mechanism measured) [Measured: 2026-11-12, 264, scratch; one org].
+An Apex query of the procedure's declared context tags on the Order lens failed with "Invalid tag attribute
+name key" for one stock tag that had no attribute row on the Order lens (the Quote lens passed). Adding an
+Order-lens attribute row with no source field cleared it: a Place reprice with Force and an
+Order-output amend then succeeded (System pricing, renew and cancel with Order output were not rerun after the fix), and removing the row brought the tag-query failure back. The generic
+message hides this because most failures in the procedure's context-tag query are replaced by it
+[Platform behaviour, traced]. Check: query the declared tags on the Order lens (halve the set to find the
+offender) and add a field-less attribute row for each tag that has a Quote-lens row but no Order-lens row
+[inferred from the one tag found]. One other declared tag with no row on either lens passed on
+that org, so don't add rows for every declared tag.
+Don't treat a Skip success as proof the order priced.
 
 Gotchas, all measured:
 
 - **Renew an expired asset:** pass a start date. Without one: *"Select Override Renewal Term to
   renew expired or future-dated assets"*. A past start date is accepted, although the dev guide
-  says "today's date or a future date".
-- **Asset quantity:** read `Asset.CurrentQuantity`. `Asset.Quantity` stays null on these assets.
+  says "today's date or a future date" (usage-based assets: only the day after the lifecycle end;
+  see the usage bullet above).
+- **Asset quantity:** read `Asset.CurrentQuantity`. `Asset.Quantity` stays null on these assets. After an Evergreen bundle-component reduction `CurrentQuantity` still read the old quantity after activation (read twice; unexplained, one org), so also read the `AssetStatePeriod` covering the date; see asset-lifecycle-changes Quick Rule 6.
 - **Swap/upgrade/downgrade incoming line** (`inGroup.records[]`, a `QuoteLineItem` POST): give it
   `Product2Id`, `PricebookEntryId`, `UnitPrice`, `Quantity`, `StartDate` (the effective date) and
   `EndDate` (co-term with the outgoing asset's `LifecycleEndDate`). Without `EndDate`: *"Specify
-  either the end date or add the Subscription Term…"*. `BillingFrequency` also needs a
-  `BillingTreatmentId` (*"Add a Billing Treatment to make sure that you can change the Billing
-  Frequency"*); the outgoing asset's order line has one to reuse.
+  either the end date or add the Subscription Term…"*. A `BillingFrequency` that differs from
+  the selling model's term unit also needs a `BillingTreatmentId` (*"Add a Billing Treatment to
+  make sure that you can change the Billing Frequency"*); the outgoing asset's order line has one
+  to reuse. Rule: [billing-setup](../billing-setup/SKILL.md) item 3.
 - **Transfer** returns two records. Help: activate the source order first, then the target.
 
 ## Activating the order
+
+In-flight fulfillment may limit changes to an asset whose order is still fulfilling, but a
+plain asset amendment was accepted with the Point of No Return flag copied to the step
+[Measured: 2026-11-13, 264, scratch, one org]; enforcement was not tested, so a "no change
+after step X" rule needs its own validation `[inferred]`; see
+[dro-plans → updates-and-runtime.md](../dro-plans/updates-and-runtime.md) (PONR and PONR flag
+placement bullets).
 
 Set `Status = Activated` on each returned order (create the order from a returned quote first,
 `createOrdersFromQuote`). Backdated-change orders needed all of these first:
@@ -138,8 +179,13 @@ Set `Status = Activated` on each returned order (create the order from a returne
   billing address and bill to contact associated with the account, and try again."*
   - This differs from new-sale orders on 262, which activated without them (txn-data-harness:
     `scripts/txn_data_harness/docs/contracts-sales-txn-quote.md`).
-  - On 264, one new-sale order activated without Order billing fields (`building-usage-assets.md`).
-    Whether new-sale orders need a bill-to contact wasn't isolated.
+  - On 264, one quote-created new-sale order activated with billing not gating
+    (`building-usage-assets.md`), and the harness's direct order reached a Posted invoice
+    (txn-data-harness: `followups.md`). A direct-Place new-sale order on 264 without an
+    AppUsageAssignment, on an account with addresses and a contact, activated with a shipping
+    address only; one with no address fields, on an account with neither, was refused with a
+    variant of that message that also names the shipping address
+    [Measured: 2026-11-30, 264, fresh default scratch build].
 
 Fill them from the Account (`Billing*`, `Shipping*`) and any account Contact for
 `BillToContactId`.
@@ -223,7 +269,7 @@ starts 2027-08-01, a year after the renewal, not after the asset's start.
 - `RLM_ARC_AssetValidator` still blocks swap, upgrade/downgrade, transfer and rollback for ramped
   assets, as 264 Help requires.
 
-**Early renewal of a ramped asset: the zero price comes from the platform** (todo 309). Measured
+**Early renewal of a ramped asset: the zero price comes from the platform**. Measured
 on a group ramp (`QB-API-PROD`) and a line ramp (`QB-GEN-AI-LIC`). The pricing log was read on
 quote-only, future-dated runs; the backdated run zero-priced the same way (table above).
 
@@ -237,9 +283,8 @@ quote-only, future-dated runs; the backdated run zero-priced the same way (table
   traced. An override step in the procedure wasn't tried; it would be expected to price at list,
   not at the last transaction price.
 - **A ramped early renewal of a *plain* asset inherits the price correctly.**
-- **`enableAsIsRenewals` doesn't apply** (per core source, not measured): a renewal of a ramped
-  asset is never as-is.
-- **GUS W-23406678** has the same symptom and was closed "Not a bug".
+- **`enableAsIsRenewals` doesn't apply**: a renewal of a ramped asset never takes the per-lot
+  as-is path [Platform behaviour, traced; not measured].
 
 To check a renewal quote:
 
@@ -266,7 +311,8 @@ schedule and starts the new cadence from the effective date. Through the API:
    the Quote Action is amend and the Quote Action subtype is FieldAmendment."* In the UI, editing
    the field does this.
 3. Place a `QuoteLineItem` PATCH with the new `BillingFrequency`, then order and activate as
-   usual. The line's billing treatment needs *Change Billing Frequency*.
+   usual. A new frequency that differs from the selling model's term unit needs a treatment with
+   *Change Billing Frequency* ([billing-setup](../billing-setup/SKILL.md) item 3).
 
 Line amounts round to the currency's precision: a JPY run billed 44,033 per period against a
 period amount of 44,033.42.
@@ -367,7 +413,7 @@ sf data query -o <sf-alias> -q "SELECT StartDate, EndDate, Quantity FROM AssetSt
 sf data query -o <sf-alias> -q "SELECT LifecycleStartDate, LifecycleEndDate, CurrentQuantity FROM Asset WHERE Id = '<assetId>'"
 ```
 
-From the first API run on pk049-r1 (a `QB-API-FLEX` asset, 2026-06-01 → 2027-05-31, not a
+From the first API run on the first scratch org (a `QB-API-FLEX` asset, 2026-06-01 → 2027-05-31, not a
 verifier run): a backdated amend +1 on 2026-08-01 split the asset's periods into `06-01→07-31`
 qty 1 and `08-01→2027-05-31` qty 2. A backdated cancel on 2026-09-01 then ended them, and
 `LifecycleEndDate`, on 2026-08-31.
@@ -376,5 +422,5 @@ qty 1 and `08-01→2027-05-31` qty 2. A backdated cancel on 2026-09-01 then ende
 
 - **Early renewal of a ramp asset.** It goes through headlessly: `initiateRenewal` with
   `rampOptionsDetails`, the input the UI's *Create a ramp schedule* sets. The Connect `renew`
-  resource has no such input. But the platform prices the new segments at zero (above, W-23406678),
-  so a backdated one can't be verified through invoice (todo 309).
+  resource has no such input. But the platform prices the new segments at zero (above),
+  so a backdated one can't be verified through invoice.

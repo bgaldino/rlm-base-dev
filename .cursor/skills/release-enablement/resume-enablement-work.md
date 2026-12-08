@@ -39,7 +39,7 @@ Read these three files end-to-end before doing anything else:
 Optional (read when you encounter the relevant edge case):
 
 - **[`authoring-patterns.md`](authoring-patterns.md)** — 11 patterns for handling edge cases (upgrade guidance, known issues, sub-features, cross-area features, scenario threading, version-aware section metadata, license-scope split, etc.)
-- **[`docs/salesforce/{260,262,264}/feature-index.md`](../../../docs/salesforce/260/feature-index.md)** — per-release feature inventories (264 is Help-derived, New vs Expanded, no tier column yet; see its header)
+- **[`docs/salesforce/{262,264}/feature-index.md`](../../../docs/salesforce/264/feature-index.md)** — per-release feature inventories (current and previous only; 264 is Help-derived, New vs Expanded, no tier column yet; see its header)
 
 ### 3. Check what's drafted vs pending
 
@@ -69,7 +69,7 @@ Then ask the user what they'd like to do next. **Do not start authoring or editi
 | User intent | Where to start |
 |---|---|
 | "Continue with the next master exercise" | Read the master pilot files (PCM + Pricing). Apply the same structure to the next area. Use Pattern 9 (Scenario Threading) and Pattern 10 (Version-Aware Section Metadata). |
-| "Refine the pilots based on feedback" | Read the user's feedback. Update master files in place; bump `file_version` in frontmatter (0.1 → 0.2). |
+| "Refine the pilots based on feedback" | Read the user's feedback. Update master files in place; bump `document_version` in frontmatter (0.1 → 0.2). |
 | "Fill in `[NEEDS REVIEW]` items" | Search across `docs/enablement/master/` and `docs/enablement/260/` for `NEEDS REVIEW`. Each one has a context note explaining what's missing. |
 | "Add a customer-template data plan" | See `docs/enablement/master/qb-scenario-reference.md` § Gaps + Recommendations. Builds a new `qb-customer/` plan or extends `scratch_data`. |
 | "Generate per-release extracts from master" | The auto-gen render task isn't built yet. Manual extract is acceptable — see SKILL.md § Workflow B. |
@@ -91,7 +91,7 @@ The user may need to re-grant these on the new workstation. If you don't have a 
 1. **DO NOT push to `main`, `preview/*` or `release/*` directly.** Enablement work always uses a feature branch plus a PR, and per `AGENTS.md` rule 8 that has **no approval exception** — "get it approved" is not a route to a direct push. Explicit user approval is required only for the separate, rarer act of *force-pushing* one of those branches: PRs are routinely stacked on them, so rewriting one invalidates every one of them.
 2. **DO NOT amend or rewrite commits that have been pushed.** If the feature branch has been pushed (`git rev-parse --verify -q refs/remotes/origin/<branch>` prints a SHA: a push from this clone records it, and so does a fetch, so fetch first if another machine may have pushed; `@{upstream}` is unset when the branch was pushed without `-u`, as this repo's docs advise), amending changes the SHA and breaks anyone tracking the branch. New commits only.
 3. **DO NOT assume the user uploaded source PDFs (Solution Overview decks, master Help PDF) on this workstation.** Those are CONFIDENTIAL or 130 MB — typically NOT in the repo. The captured markdown summaries in `docs/salesforce/{version}/feature-index.md` are usually sufficient for authoring; only ask for re-uploads if you genuinely need a section that wasn't captured.
-4. **DO NOT invent customer or product names.** Customers come from `scratch_data` (Infinitech, Global Media). Partners from `qb-prm` (Robot Resellers). Bundles + products from `qb-pcm`. Constraint models from `qb-constraints` (QuantumBitBundle, Server2). See QB Scenario Reference for the canonical list.
+4. **DO NOT invent customer or product names.** Customers come from `scratch_data` (Infinitech, Global Media). Partners from `qb-prm` (Robot Resellers). Bundles + products from `qb-pcm`. Constraint models from `datasets/constraints/qb/` (QuantumBitBundle, Server2). See QB Scenario Reference for the canonical list.
 5. **DO NOT skip reading `qb-scenario-reference.md`.** Even if the user is in a hurry. It's the foundation. Bad walkthroughs come from skipping this step.
 
 ## The orientation prompt template

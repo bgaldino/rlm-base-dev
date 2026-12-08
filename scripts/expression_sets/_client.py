@@ -21,6 +21,7 @@ The pure payload/graph/overlay logic lives in ``_payload`` / ``_graph`` /
 """
 
 import json
+import os
 import subprocess
 import sys
 from typing import Any, Callable, Dict, List, Optional
@@ -73,6 +74,10 @@ def _extract_error_codes(text: str) -> List[str]:
 def _run_sf(
     args: List[str], *, input_text: Optional[str] = None, timeout: int = _REQUEST_TIMEOUT
 ) -> subprocess.CompletedProcess:
+    # `sf` writes ~/.sf/sf-<date>.log; where that is read-only (an agent sandbox) it
+    # dies with EPERM, which the error text would blame on the alias or auth.
+    env = dict(os.environ)
+    env.setdefault("SF_DISABLE_LOG_FILE", "true")
     try:
         return subprocess.run(
             ["sf", *args],
@@ -80,11 +85,18 @@ def _run_sf(
             text=True,
             input=input_text,
             timeout=timeout,
+            env=env,
         )
     except FileNotFoundError as exc:
+        # Name the org this call targeted, so the login command runs as printed;
+        # without one, describe the step.
+        org = (args[args.index("--target-org") + 1]
+               if "--target-org" in args[:-1] else None)
+        login = (f"`sf org login web --alias {org}`" if org
+                 else "`sf org login web` with the alias you pass as --target-org")
         raise ExpressionSetClientError(
             "The 'sf' CLI was not found on PATH. Install the Salesforce CLI and "
-            "authenticate to your org (`sf org login web --alias <alias>`)."
+            f"authenticate to your org ({login})."
         ) from exc
     except subprocess.TimeoutExpired as exc:
         raise ExpressionSetClientError(
@@ -239,8 +251,12 @@ def sobjects_request(
 
 
 def soql_literal(value: Any) -> str:
-    """Escape a value for safe interpolation inside a single-quoted SOQL literal."""
-    return str(value).replace("\\", "\\\\").replace("'", "\\'")
+    """Escape a value for safe interpolation inside a single-quoted SOQL literal.
+
+    Backslash, quote, newline and carriage return, the rule of scripts/soql_literal.py.
+    """
+    text = str(value).replace("\\", "\\\\").replace("'", "\\'")
+    return text.replace("\n", "\\n").replace("\r", "\\r")
 
 
 def soql_query(

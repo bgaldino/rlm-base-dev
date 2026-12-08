@@ -5,6 +5,10 @@ description: >-
   and cost books, price adjustment schedules, recipes, proration and selling models,
   price revision policies, pricing actions, data sync, and Help scenarios. Use
   pricing-procedures for elements, pricing-wiring for this repo's build order.
+metadata:
+  area: configuration
+  title: "Pricing Setup"
+  router: "Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions"
 ---
 
 # Pricing Setup — Records and Settings Pricing Procedures Read
@@ -26,12 +30,13 @@ The neighbouring skills own the rest:
 | Expression Set CRUD, overlays, activation mechanics | [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md) |
 | Context definitions, tags, mappings | [`../context-service/SKILL.md`](../context-service/SKILL.md) |
 | SFDMU plan keys and operations for pricing data | [`../sfdmu-data-plans/SKILL.md`](../sfdmu-data-plans/SKILL.md) |
-| Contract pricing | [`docs/guides/contract-pricing.md`](../../../docs/guides/contract-pricing.md) |
+| Contract pricing | [`contract-pricing.md`](contract-pricing.md) (bundles and activation refresh); the full guide is [`docs/guides/contract-pricing.md`](../../../docs/guides/contract-pricing.md) |
 
-> **Pinned to Release 264 / API v68.0.** Claims are tagged **[Help]** (the 264 Help
-> snapshot, `docs/salesforce/264/help/articles/ind.pricing_*`), **[Repo]** (shipped data or
-> metadata), **[Core]** (Salesforce source behavior). Nothing here is live-verified yet beyond the measurements tagged [Repo, measured] (sync scope, schedule activation);
-> a live org of the target release beats every other source. Treat "inferred" claims and
+> **Pinned to Release 264 / API v68.0.** Claims are tagged [Help] (the 264 Help
+> snapshot, docs/salesforce/264/help/articles/ind.pricing_*), [Repo] (shipped data or
+> metadata), [Core] (Salesforce source behavior), [Dev guide], [Measured: date, release, org kind]
+> for a live result, or [Open] for an unsettled claim with the check that would settle it. A live
+> org of the target release beats every other source. Treat "inferred" claims and
 > unconfirmed API names as hypotheses and describe the object before you rely on them.
 
 ## Quick Rules
@@ -80,13 +85,16 @@ The neighbouring skills own the rest:
 | New org; pricing pages missing; who needs which permission set; sharing | [`org-enablement-and-permissions.md`](org-enablement-and-permissions.md) |
 | Price books, entries, currency, validity, selling model on an entry | [`price-books.md`](price-books.md) |
 | Product cost, margin inputs, cost-based List Price | [`cost-books.md`](cost-books.md) |
+| A full-term (commitment) value, cost or margin next to the quote total | [`scenarios/full-term-value.md`](scenarios/full-term-value.md) |
 | Volume, tier, attribute or bundle adjustments; tiers; schedule migration | [`price-adjustment-schedules.md`](price-adjustment-schedules.md) |
 | Viewing, syncing, exporting/importing or bulk-loading pricing data | [`import-export-and-bulk-data.md`](import-export-and-bulk-data.md) |
-| Adding a second currency: what to enable, which records need a row per currency | [`import-export-and-bulk-data.md` → Adding a currency](import-export-and-bulk-data.md#adding-a-currency) |
 | Recipes: which tables a procedure may read; subtype; sync | [`pricing-recipes.md`](pricing-recipes.md) |
 | One-time / term / evergreen selling models; proration settings and policies | [`proration-and-selling-models.md`](proration-and-selling-models.md) |
 | Uplift and CPI: revision policies, index rates, regions, renewal math | [`price-revision-policies.md`](price-revision-policies.md) |
 | A Calculate Price button; action parameters; constant resources | [`pricing-actions.md`](pricing-actions.md) |
+| A second currency: what to enable, which records need a row per currency, rules and wrong-currency prices | [`import-export-and-bulk-data.md` → Adding a currency](import-export-and-bulk-data.md#adding-a-currency), [`multicurrency.md`](multicurrency.md) |
+| Reps without field access to a pricing input; Elevated Data Access | [`elevated-data-access.md`](elevated-data-access.md) |
+| Contract prices on bundles; contract activation refresh | [`contract-pricing.md`](contract-pricing.md) |
 | An end-to-end Help example to follow | [`scenarios/README.md`](scenarios/README.md) |
 | An element's fields, ordering, errors | [`../pricing-procedures/SKILL.md`](../pricing-procedures/SKILL.md) |
 | How this repo builds recipes, plans and pricing data | [`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md) |
@@ -148,6 +156,12 @@ org-wide defaults for Price Book, Expression Set and Price Adjustment Schedule
 tier table, then check the Volume Discount element
 ([`../pricing-procedures/elements/volume-and-tier-discount.md`](../pricing-procedures/elements/volume-and-tier-discount.md)).
 
+**Price Propagation is off in the shipped procedures, on purpose.** Every pricing procedure the repo ships sets
+`IsPropagationEnabled` false on its Pricing Setting step, and the owner decided to keep it off (todo 506). Before
+turning it on in a copy, read
+[`../pricing-procedures/elements/price-propagation.md`](../pricing-procedures/elements/price-propagation.md):
+what the element computes, its placement rules next to Discount Distribution Service, and what was measured.
+
 **A custom decision table is not offered in the Builder.** Map it in the recipe for the
 procedure's subtype and sync ([`pricing-recipes.md`](pricing-recipes.md)).
 
@@ -186,6 +200,8 @@ worktree, `.venv` lives in the main checkout):
   cost-based pricing.
 - [`price-adjustment-schedules.md`](price-adjustment-schedules.md) — volume, tier,
   attribute and bundle adjustment schedules, tiers, and migration.
+- [`attribute-adjustment-bulk-load.md`](attribute-adjustment-bulk-load.md) — runbook for bulk-creating
+  attribute-based adjustments: load order, one batch per rule, hash mismatch repair.
 - [`import-export-and-bulk-data.md`](import-export-and-bulk-data.md) — viewing and syncing
   pricing data, the after-load refresh rule, packaged export/import, bulk loads and edits.
 - [`pricing-recipes.md`](pricing-recipes.md) — recipe concept, the active recipe, subtype,
@@ -196,6 +212,12 @@ worktree, `.venv` lives in the main checkout):
   policies, index rates, regions, overlap rules, renewal math.
 - [`pricing-actions.md`](pricing-actions.md) — Calculate Price actions, action parameters,
   button or LWC placement, constant resources, how an action picks its procedure.
+- [`multicurrency.md`](multicurrency.md) — currency rules, lookup `CurrencyIsoCode`, wrong-currency
+  symptoms; this repo's currency flows are in `../pricing-wiring/multicurrency-build.md`.
+- [`elevated-data-access.md`](elevated-data-access.md) — pricing for reps without FLS on an input,
+  the setting, measured behavior and how to test with a no-FLS rep.
+- [`contract-pricing.md`](contract-pricing.md) — what a contract price does to a bundle root and its children, and when its
+  decision tables refresh.
 - [`scenarios/README.md`](scenarios/README.md) — index of Help end-to-end walkthroughs:
   - [`scenarios/simple-pricing-procedure.md`](scenarios/simple-pricing-procedure.md) — list
     price, volume and manual discount, aggregate.
@@ -206,5 +228,9 @@ worktree, `.venv` lives in the main checkout):
   - [`scenarios/pricing-action-button.md`](scenarios/pricing-action-button.md) — Calculate
     Price on an Opportunity.
   - [`scenarios/cost-and-margin.md`](scenarios/cost-and-margin.md) — unit cost, line
-    cost and margin, and a quote total cost, from cost book entries (repo wiring, not a
-    Help example).
+    cost and margin, and a quote total cost, from cost book entries (repo wiring; Help has only an
+    illustrative custom-field example); term-line cost × `PricingTermCount`; `Margin` in percent units.
+  - [`scenarios/full-term-value.md`](scenarios/full-term-value.md) — a full-term value,
+    cost and margin next to the platform's one-period total: per-line fields written by the
+    procedure, quote roll-ups and formulas, a fee on a product subset; the months left on
+    an amendment and the segment's months in a group ramp.

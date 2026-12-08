@@ -24,7 +24,7 @@ Two directions are checked, because drift and omission are different failures:
    renumbering, a wrong substep, and a row pointing at a different task.
 2. **Every permission-assigning step in the flow is cited.** Catches the
    opposite failure: `prepare_payments`, `prepare_billing`, `prepare_prm_pricing`,
-   `prepare_inapp` and two `prepare_personas` assignments were **missing entirely**
+   a since-removed flow and two `prepare_personas` assignments were **missing entirely**
    from a table whose own preamble claims to list them all, so six permission
    sets were being granted by the build with no entry in the permissions
    reference. Scoped to that table (located by its heading), not to the file and
@@ -148,17 +148,11 @@ _AT_ROOT = re.compile(r"`([a-z][a-z0-9_]*)`[^|`\n]{0,12}?\bat\s+step\s+(\d+)(?![
 
 _SKIP_PARTS = {".git", "node_modules", ".venv", ".harness", ".agents", "__pycache__"}
 
-_passed = _total = 0
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(label, cond, detail=""):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}  {detail}")
+harness = Harness("doc build steps")
+check = harness.check
 
 
 def resolve_flow():
@@ -613,9 +607,8 @@ def main():
     try:
         runtime, steps = resolve_flow()
     except Exception as exc:  # noqa: BLE001 — any failure here invalidates the audit
-        detail = str(exc) or "no message"
-        print(f"  [FAIL] flow resolution: {type(exc).__name__}: {detail}")
-        return 1
+        check("flow resolution", False, f"{type(exc).__name__}: {str(exc) or 'no message'}")
+        return harness.finish()
 
     declared = {"flows": set(runtime.project_config.flows or {}),
                 "tasks": set(runtime.project_config.tasks or {})}
@@ -678,9 +671,8 @@ def main():
                   f"{f' (+{len(where) - 3} more)' if len(where) > 3 else ''}")
 
     print("=" * 116)
-    print(f"{_passed}/{_total} checks passed  ({audited} coordinate + {named} named "
-          f"citations audited, {len(steps)} resolved steps)")
-    return 0 if _passed == _total else 1
+    print(f"({audited} coordinate + {named} named citations audited, {len(steps)} resolved steps)")
+    return harness.finish()
 
 
 if __name__ == "__main__":

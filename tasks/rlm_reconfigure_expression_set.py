@@ -15,6 +15,10 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
+# Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
+# sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_text, positive_int, project_api_version, soql_like_prefix, soql_quote
+
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
     from cumulusci.core.exceptions import TaskOptionsError
@@ -51,7 +55,7 @@ class ReconfigureExpressionSet(BaseSalesforceTask):
             "required": True,
         },
         "rank": {
-            "description": "Rank to set on the ExpressionSetVersion (default: 1)",
+            "description": "Rank to set on the ExpressionSetVersion (default: 1, also when blank). Anything but a positive integer is refused.",
             "required": False,
         },
         "start_date": {
@@ -78,12 +82,7 @@ class ReconfigureExpressionSet(BaseSalesforceTask):
     @property
     def _api_version(self) -> str:
         return (
-            getattr(self.org_config, "api_version", None)
-            or getattr(
-                self.project_config,
-                "project__package__api_version",
-                "68.0",
-            )
+            project_api_version(self.project_config, TaskOptionsError, "68.0")
         )
 
     @property
@@ -164,19 +163,15 @@ class ReconfigureExpressionSet(BaseSalesforceTask):
         )
         return None
 
-    # -- SOQL escape helper --------------------------------------------
-
-    @staticmethod
-    def _soql_escape(value: str) -> str:
-        """Escape a string for use in a SOQL literal (single-quoted value)."""
-        return value.replace("\\", "\\\\").replace("'", "\\'")
-
     # -- Main task logic -----------------------------------------------
 
     def _run_task(self):
         es_name = self.options["expression_set_name"]
         cd_name = self.options["context_definition_name"]
-        rank = int(self.options.get("rank") or 1)
+        # Before any request: blank or unset is the default (1); 0, a negative, a non-number or a list is
+        # refused by name (it was int(value or 1), so 0 silently became 1 and "abc" a raw ValueError).
+        rank_text = option_text(self.options.get("rank"), "rank", TaskOptionsError)
+        rank = 1 if rank_text is None else positive_int(rank_text, "rank", TaskOptionsError)
         start_date = self.options.get("start_date") or "2020-01-01T00:00:00.000Z"
 
         self.logger.info(
@@ -274,11 +269,11 @@ class ReconfigureExpressionSet(BaseSalesforceTask):
         """
         candidates = [f"{es_name}_V1", f"{es_name}V1"]
         for candidate in candidates:
-            safe = self._soql_escape(candidate)
+            safe = soql_quote(candidate)
             records = self._soql_query(
                 f"SELECT Id, IsActive, Rank, StartDateTime "
                 f"FROM ExpressionSetVersion "
-                f"WHERE ApiName = '{safe}'"
+                f"WHERE ApiName = {safe}"
             )
             if records:
                 self.logger.info(
@@ -287,11 +282,11 @@ class ReconfigureExpressionSet(BaseSalesforceTask):
                 return records[0]
 
         # Fallback: LIKE query (deterministic via ORDER BY / LIMIT 1)
-        safe = self._soql_escape(es_name)
+        safe = soql_like_prefix(es_name)
         records = self._soql_query(
             f"SELECT Id, IsActive, Rank, StartDateTime, ApiName "
             f"FROM ExpressionSetVersion "
-            f"WHERE ApiName LIKE '{safe}%' "
+            f"WHERE ApiName LIKE {safe} "
             f"ORDER BY IsActive DESC, CreatedDate DESC "
             f"LIMIT 1"
         )
@@ -314,7 +309,7 @@ class ReconfigureExpressionSet(BaseSalesforceTask):
         # Resolve ExpressionSetDefinition Id
         esd_records = self._soql_query(
             f"SELECT Id FROM ExpressionSetDefinition "
-            f"WHERE DeveloperName = '{self._soql_escape(es_name)}'"
+            f"WHERE DeveloperName = {soql_quote(es_name)}"
         )
         if not esd_records:
             raise TaskOptionsError(
@@ -324,7 +319,7 @@ class ReconfigureExpressionSet(BaseSalesforceTask):
 
         # Resolve target ContextDefinition Id
         cd_records = self._soql_query(
-            f"SELECT Id FROM ContextDefinition WHERE DeveloperName = '{self._soql_escape(cd_name)}'"
+            f"SELECT Id FROM ContextDefinition WHERE DeveloperName = {soql_quote(cd_name)}"
         )
         if not cd_records:
             raise TaskOptionsError(
@@ -336,7 +331,7 @@ class ReconfigureExpressionSet(BaseSalesforceTask):
         esdcd_records = self._soql_query(
             f"SELECT Id, ContextDefinitionId "
             f"FROM ExpressionSetDefinitionContextDefinition "
-            f"WHERE ExpressionSetDefinitionId = '{esd_id}'"
+            f"WHERE ExpressionSetDefinitionId = {soql_quote(esd_id)}"
         )
 
         if esdcd_records:

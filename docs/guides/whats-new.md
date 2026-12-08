@@ -1,0 +1,211 @@
+# What's New
+
+[Home](../../README.md) · [Documentation index](../index.md) · [Skill catalog](../../.cursor/skills/README.md)
+
+A living page: newest release first. Each section lists what changed for people who already know
+the previous release. For the full history, see the repository's commit log.
+
+## 264.14
+
+Scope: everything since the `264.4.11` tag (Release 264, Winter '27).
+
+### Highlights
+
+- **The skills library grew by more than half.** 21 new skills (52 skills now, up from 32) cover
+  approvals, billing, collections, contracts, DRO, pricing, product catalog modeling, ramps,
+  rate management, MCP, headless operations and implementation planning.
+- **Quote-to-cash is testable end to end.** The transaction data harness can now carry a quote
+  through order, invoice, credit memo, payment, refund and write-off, and verify each stage.
+- **Billing and collections got operating surfaces.** A Billing console, a Collections Dashboard,
+  seeded billing samples and the specialist personas behind them.
+- **MCP servers on a built org.** An opt-in `mcp` flag and `prepare_mcp` flow stand up the org side
+  of the MCP surface.
+- **Data plans reload in place.** The qb and q3 rates, rating and DRO plans no longer delete
+  and reinsert on a rerun; they upsert. New gates catch plans that disagree with each other or with
+  the release's schema.
+- **Fresh builds are more reliable.** Readiness checks, a build harness with resume, a toolchain
+  updater and sturdier browser-driven setup steps.
+- **New guides for people, not just agents.** An outcome guide, example prompts, a partner
+  workshop prep page, a quote-to-cash runbook, a contract pricing guide and a known-limitations page.
+- **Promotions are a runbook, not a default.** A skill and an on-demand task set one up on an
+  existing org; no flow runs it.
+
+### New and expanded skills
+
+Skills live under `.cursor/skills/`. **New** means not present at `264.4.11`.
+
+| Skill | What it covers | Status |
+|---|---|---|
+| [advanced-approvals](../../.cursor/skills/advanced-approvals/SKILL.md) | Approval workflows, matrices, Smart Approvals, headless testing | New |
+| [apex-authoring](../../.cursor/skills/apex-authoring/SKILL.md) | Sharing, bulk-safe SOQL and DML, test patterns | New |
+| [asset-lifecycle-changes](../../.cursor/skills/asset-lifecycle-changes/SKILL.md) | Amend, swap, cancel, renew and roll back sold assets | New |
+| [billing-operations](../../.cursor/skills/billing-operations/SKILL.md) | Invoices, tax, payments, credits, refunds, ledger | New |
+| [billing-setup](../../.cursor/skills/billing-setup/SKILL.md) | Billing frequency, policies, treatments, milestones, payment terms | New |
+| [collections](../../.cursor/skills/collections/SKILL.md) | Collection plans, promises, dunning, disputes, persona access | New |
+| [dro-plans](../../.cursor/skills/dro-plans/SKILL.md) | Order fulfillment decomposition and plan authoring | New |
+| [headless-org-operations](../../.cursor/skills/headless-org-operations/SKILL.md) | Paste-ready Apex to operate a built org without a checkout | New |
+| [implementation-planning](../../.cursor/skills/implementation-planning/SKILL.md) | Plan an implementation from a customer's commercial source | New |
+| [lwc-authoring](../../.cursor/skills/lwc-authoring/SKILL.md) | Lightning web components: accessibility, errors, Jest | New |
+| [mcp-integration](../../.cursor/skills/mcp-integration/SKILL.md) | MCP servers, client app, gateway endpoints, client tooling | New |
+| [overlay-pack](../../.cursor/skills/overlay-pack/SKILL.md) | Layering a private build's data and metadata on a base build | New |
+| [pricing-procedures](../../.cursor/skills/pricing-procedures/SKILL.md) | Pricing procedure elements, ordering, day-2 operations | New |
+| [pricing-setup](../../.cursor/skills/pricing-setup/SKILL.md) | Pricing enablement, price books, recipes, revision policies | New |
+| [product-catalog-modeling](../../.cursor/skills/product-catalog-modeling/SKILL.md) | Turning offerings into a catalog model | New |
+| [promotions](../../.cursor/skills/promotions/SKILL.md) | Create, activate, apply and revert a Unified Promotion (on demand) | New |
+| [quote-negotiation-rounds](../../.cursor/skills/quote-negotiation-rounds/SKILL.md) | Quote negotiation rounds | New |
+| [rate-management](../../.cursor/skills/rate-management/SKILL.md) | Rate cards and rate management | New |
+| [salesforce-contracts](../../.cursor/skills/salesforce-contracts/SKILL.md) | Salesforce Contracts (CLM) | New |
+| [toolchain](../../.cursor/skills/toolchain/SKILL.md) | Set up, audit and update a local developer toolchain | New |
+| [transaction-line-editor](../../.cursor/skills/transaction-line-editor/SKILL.md) | The transaction line editor | New |
+
+Skills that grew materially:
+
+| Skill | What was added |
+|---|---|
+| [constraint-models](../../.cursor/skills/constraint-models/SKILL.md) | Authoring and diagnosis guidance |
+| [ramped-quotes](../../.cursor/skills/ramped-quotes/SKILL.md) | Group ramps versus line ramps, a UI runbook, uplift checks |
+| [cci-orchestration](../../.cursor/skills/cci-orchestration/SKILL.md) | Evidence-gated cleanup of CCI and `sf` orgs and aliases |
+| [decision-tables](../../.cursor/skills/decision-tables/SKILL.md) | Freshness checks, Manager filtering, refresh guidance |
+| [troubleshooting](../../.cursor/skills/troubleshooting/SKILL.md) | More build and runtime failure patterns |
+| [txn-data-harness](../../.cursor/skills/txn-data-harness/SKILL.md) | Billing verification and settlement commands (see below) |
+| [sfdmu-data-plans](../../.cursor/skills/sfdmu-data-plans/SKILL.md) | Layering rules, release audit, current bug status |
+| [expression-sets](../../.cursor/skills/expression-sets/SKILL.md) | Submit-then-wait handling for long-running tools |
+| [document-generation](../../.cursor/skills/document-generation/SKILL.md) | Template and output guidance |
+| [rlm-business-apis](../../.cursor/skills/rlm-business-apis/SKILL.md) | Backdated asset lifecycle and more API coverage |
+
+### Build and org setup
+
+New and changed flows and flags (all in `cumulusci.yml`):
+
+| Name | Kind | What it does |
+|---|---|---|
+| `prepare_mcp` | flow | Builds the org side of MCP (behind the `mcp` flag) |
+| `prepare_promotions` | flow | On-demand promotion setup; never part of a default build |
+| `prepare_approvals_pricing` | flow | Approval-flags pricing overlay |
+| `check_org_readiness` | flow | Read-only post-spin check of decision-table freshness and the search index |
+| `load_clm_data_prod` | flow | Loads CLM data and clause sets on a non-scratch org |
+| `empty_recycle_bin` | task | Empties the recycle bin during the build |
+| `wait_for_org_readiness` | task | Waits for the org to settle before later steps |
+| `manage_promotions` | task | On-demand promotion create, activate and revert; in no flow |
+| `quote_est_tax` | flag | Estimated tax on quotes and orders; now off by default (it was always on) |
+| `index_and_search` | flag | Product search on, SKU and code searchable; off by default |
+| `asset_lifecycle_actions` | flag | Amend Assets, Add Filtered Assets, Renewal Quantity; off by default |
+| `procedureplans_active` | flag | Activate the quote pricing procedure plan after build; off by default |
+| `mcp`, `mcp_custom_server` | flags | MCP servers; `mcp` is opt-in, the custom server is on when `mcp` is on |
+
+Other build changes:
+
+- The default Product Configurator flow now ships with the build.
+- Context Service is turned on for Salesforce Contracts when `clm` is on.
+- Account reset has scopes, full and transactional, with reset checkboxes carrying help text.
+- Agents: the build includes an Approval Agent and a reduced Quote Management agent. Some
+  quoting agents are excluded from publish for now; see
+  [known limitations](known-limitations-264.md).
+- A [build harness](build-harness.md) profiles builds, checkpoints steps and resumes after a
+  failure. A terminal UI helps create scratch orgs.
+- `validate_setup` checks the toolchain, including the SFDMU floor, with no org needed.
+- The [toolchain skill](../../.cursor/skills/toolchain/SKILL.md) and `scripts/bash/update-toolchain.sh`
+  set up and update a workstation. Browser-driven suites use Chrome for Testing; see
+  [robot testing](../../.cursor/skills/robot-testing/SKILL.md).
+- The [Docker README](../../docker/README.md) was corrected after a container assessment.
+- Browser-driven setup steps now fail on a login page instead of passing, and wait out
+  spinners and in-app prompts.
+
+### Data plans and catalog
+
+- **Reload in place.** The qb and q3 rates, rating and DRO plans no longer delete and
+  reinsert; reruns upsert. Each qb and q3 plan has an idempotency test.
+- **New plans.** `qb-rating-entitlements` and `qb-price-revision` (with `q3-rating-entitlements`),
+  each with extract and idempotency tasks.
+- **q3 and qb layer.** q3 builds reuse qb's shared reference records and load qb tax and billing;
+  qb `ja` follows `en-US`.
+- **New gates.** A layering check flags plans that write the same field differently; a release
+  audit compares plans with the release's schema; a product-view check covers layered loads.
+- **Samples.** Weekly selling model, N-term billing, inactive invoice schedulers, a billing
+  arrangement and invoice grouping sample, a field-token sequence policy example, CPI index rates
+  and price revision policies.
+- **Contract pricing.** Contract prices flow into quotes through the pricing contract; see
+  [contract pricing](contract-pricing.md).
+
+### Features by area
+
+| Area | What changed |
+|---|---|
+| Approvals | Approval-flags pricing overlay, a standard Approval Agent, the approvals skill |
+| Billing | Billing console and sample portal user, forecast support, a delete-invoices permission set, a default invoice email template |
+| Collections | Collections Dashboard, a collection plan case flow, a collections permission set, collections-only access to plan pages |
+| DRO | Reusable plan authoring skill, fallout and jeopardy decision tables created in the build, the tenant callout step loads only when its named credential exists |
+| Ramps | Group-ramp build and backdated-change verification; see the ramped-quotes skill |
+| Contracts | CLM clause sets task, contract creation by sales reps, Context Service for Contracts |
+| Usage and rating | Overage resolved against the entitlement's own policy period; bucket readers pick the covering bucket; rating entitlements data plans |
+| MCP | Opt-in `mcp` flag, client app, hosted server activations, optional custom server; see [mcp-integration](../../.cursor/skills/mcp-integration/SKILL.md) |
+| Headless operations | Paste-ready Apex for decision-table refresh, default app and Einstein settings |
+| Promotions | An on-demand runbook and task; never in a default build |
+| Documents | Sales rep quote documents fill totals and line names; billing personas generate invoice PDFs |
+| Renewals | One renewal opportunity per account and contract |
+| Quote | Sync to Opportunity actions |
+
+### Transaction data harness
+
+`scripts/txn_data_harness` gained verifiers and commands for the billing side of a transaction.
+See the [harness guide](txn-data-harness.md) and the
+[quote-to-cash runbook](quote-to-cash-runbook.md).
+
+- `cli quote-to-cash` and a matching verifier run one transaction from quote to applied payment.
+- Commands for invoice runs, payment schedules, credit memos, refunds without a gateway,
+  write-offs, rule-based application and unapply, each with a verifier.
+- A bundle can be placed with a saved composition.
+
+### Documentation and guides
+
+| Guide | Purpose |
+|---|---|
+| [Outcome guide](outcome-guide.md) | Start from the result you want, find the skill |
+| [Example prompts](example-prompts.md) | Starter prompts for your coding agent |
+| [Partner workshop prep](partner-workshop-prep.md) | Workshop preparation with no install |
+| [Quote-to-cash runbook](quote-to-cash-runbook.md) | One transaction, stage by stage, with checks |
+| [Contract pricing](contract-pricing.md) | How contract prices reach quote lines |
+| [Known limitations for 264](known-limitations-264.md) | What a default build does not set up |
+| [Context definitions reference](../references/context-definitions/README.md) | Shipped context definitions |
+
+Also: Help and developer-guide snapshots for 264 were recaptured from the published site source,
+and the schema (ERD) was recaptured from a fresh 264 build and split per domain.
+
+### Quality and safety
+
+- Apex entry points were hardened with `USER_MODE` and self-sufficient permission sets; see
+  [apex-security-hardening](../../.cursor/skills/apex-security-hardening/SKILL.md). A run-as probe
+  shows what one user can see and write.
+- The pre-merge gate (`scripts/ai/pr_gate.py`) grew: skill staleness, the safety guards, offline
+  release audit, layering, and LWC Jest suites.
+- CI fails the required check when a PR contains an unverified commit.
+- Test suites share one harness.
+
+### Behavior changes and things to know
+
+| Change | What to do |
+|---|---|
+| SFDMU 5.6.4 or later remains required (unchanged since 264.4.11) | `validate_setup` checks it |
+| The `inapp` flag, In-App Learning plan and `prepare_inapp` flow are removed | Remove the flag from custom scratch definitions |
+| The `inapp-framework` skill is removed with the flag | None |
+| The qb product-image plan and its tasks are removed | Image URLs now load with `qb-pcm`; drop references in custom flows |
+| `deploy_post_payments` (never wired into a flow) and `deploy_post_inapp` are removed | Use `prepare_payments` for payments setup |
+| Dead tasks that pointed at missing paths are removed (`deploy_context_definitions`, `deploy_decision_tables`, `deploy_permissions`, `deploy_post_procedureplans_*`, `insert_qb_constraints_*_data`) | Drop references in custom flows |
+| UX drift tasks and flows (`retrieve_ux_from_org`, `diff_ux_templates`, `writeback_ux_templates`, `capture_ux_drift`, `apply_ux_drift`) are removed | Use `python scripts/ux/ux_tool.py` (`capture-drift`, `apply-drift`, `writeback`) |
+| `exclude_active_decision_tables` and `restore_decision_tables` are replaced | Use `deactivate_changed_decision_tables` |
+| `snapshot_*` Help tasks are removed from `cumulusci.yml` | Use `scripts/doc_snapshot` |
+| The Delete Assets option of account reset is removed | Use the full or transactional reset scope |
+| The quote pricing procedure plan builds inactive | Set `procedureplans_active: true` if you need it active (PRM distributor pricing does) |
+| Estimated tax on quotes and orders was on in every 264.4.11 build and is now off (`quote_est_tax: false`) | Set `quote_est_tax: true` (with `tax`) to keep it; a price-lowering amendment fails with it on |
+| The sample Avalara tax adapter, its callout classes and `scripts/bash/createTax.sh` are removed | Use the mock tax adapter (`RLM_MockTaxAdapter`), which still ships |
+| The `tfid` scratch org shape is removed | Use another `tfid-*` shape (`tfid-cdo`, `tfid-sdo`, `tfid-pde` and others) |
+| The `qb-accounting` data plan is removed (no task loaded it) | Ledger accounts, assignment rules and the legal entity load with `qb-billing`; its journal entry rules and billing batch filter criteria have no plan now |
+| The QuantumBitComplete and QuantumBitPCM constraint models (imported inactive, never active) and `scripts/cml/` are removed | None; the models the build activates are kept |
+
+### Upgrading from 264.4.11
+
+1. Run `cci task run validate_setup` (SFDMU 5.6.4 or later is required).
+2. Update your toolchain with the [toolchain skill](../../.cursor/skills/toolchain/SKILL.md).
+3. Replace any removed task, flow or flag in your own flows and scratch definitions (table above).
+4. Rebuild with `cci flow run prepare_rlm_org`; qb and q3 data reload in place.
+5. Check [known limitations](known-limitations-264.md) before promising a feature in a demo.

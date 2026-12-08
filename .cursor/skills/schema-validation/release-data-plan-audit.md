@@ -18,10 +18,16 @@ declarations against `sobject describe`.
 - **A suspected platform change mid-release:** audit live against a fresh build and compare with the
   committed snapshot's result.
 
+**Which plans.** The audit reads every tracked plan (qb, q3, mfg and the shared plans) against the
+snapshot, but the snapshot comes from a qb build only: q3 and mfg are not built for the audit (owner
+decision, 2026-11-30). A q3 or mfg field on an object the qb build has is audited like any other; an
+object only q3 or mfg features add reads as `object-missing`, stays triaged, and its fields go
+unaudited (on 264, seven mfg-aaf and mfg-rebates objects). qb/ja is audited with qb.
+
 ## Steps
 
 1. **Build a feature-complete org.** Use the build harness on the usual shape with every optional data
-   plan on (for qb: `clm_data`, `inapp`, `quote_est_tax` on top of the defaults), and pass `--keep-orgs`: the harness deletes a successful org by default, and the snapshot is captured from it. An object a feature
+   plan on (for qb: `clm_data`, `quote_est_tax` on top of the defaults), and pass `--keep-orgs`: the harness deletes a successful org by default, and the snapshot is captured from it. An object a feature
    doesn't enable is missing from the describe; it isn't audited and the run reports it as
    `object-missing` (gating; step 4 triages it).
 2. **Capture the snapshot.** Read-only; it queries the API version in `api_version_active` and records it in the snapshot's metadata (a `--merge` base that isn't a snapshot (empty, null, a list, a field that isn't an object) or whose metadata records another release or version, or lacks them, is refused, and the `--out` file is left as it was; every field entry must carry each describe attribute the audit reads, correctly typed: the boolean flags as booleans, `referenceTo` as a list, and a picklist's `values` as a list of strings, with `orgValues` absent or a boolean and every object carrying at least one field; a capture records an omitted flag as false, and a live describe with no fields counts as the object missing). The snapshot is written to a temp file and renamed, and the plan objects the org has no describe for are listed on stderr (an object its user can't see looks the same as one the org lacks):
@@ -29,7 +35,7 @@ declarations against `sobject describe`.
    python scripts/audit_data_plans.py snapshot --target-org <sf alias or username> \
        --out scripts/erd/schema_diff/<release>-plan-describe.json
    ```
-   For objects that org lacks (q3's or mfg's features, a different edition), capture a second org and
+   For objects that org lacks (a different edition or shape), capture a second org and
    add it: `snapshot --target-org <other> --merge <release>-plan-describe.json --out <same path>`. The
    merge adds objects, fields and picklist values; the first org's attributes win.
 3. **Run the audit.**
@@ -54,6 +60,16 @@ declarations against `sobject describe`.
      release's enablement, not defects.
 6. **Record the run.** Commit the snapshot and the `KNOWN_FINDINGS` triage together, and log the
    report's counts in the release's todo pack.
+7. **Check the ERD against the same org.**
+   ```bash
+   python scripts/erd/validate_erd_against_org.py --org <sf alias> --report /tmp/<release>-erd-validation.md
+   diff docs/erds/validation-report.md /tmp/<release>-erd-validation.md
+   ```
+   Read it as `docs/erds/README.md` → Maintenance, step 6 describes: the target is zero new gaps against
+   the committed report, not zero gaps; refresh the committed report the way that page says. It stays a
+   separate script rather than an audit section: it reads `docs/erds/erd-data.json`, not the plans; it
+   covers ERD objects no plan declares; and it has its own baseline and its own `--patch`. Log its counts
+   beside the audit's.
 
 ## Checks
 
@@ -141,8 +157,8 @@ declarations against `sobject describe`.
   build failed at `prepare_clm` (qb-clm, todo 346). Record the failure as a finding, advance the
   harness checkpoint past the step (`checkpoint.json`: `failed_step` null, `last_successful_step`
   the failed step) and `harness.py resume --keep-orgs` (resume also deletes the org on success otherwise), so the remaining plans load and are audited.
-- **mfg-only objects** (AAF, rebates) aren't on a qb build. Merge a snapshot from an org that has them;
-  until then they are triaged as `object-missing` in `KNOWN_FINDINGS`, and a new plan object the
+- **mfg-only objects** (AAF, rebates) aren't on a qb build, and mfg isn't built for the audit (see
+  **Which plans**), so they stay triaged as `object-missing` in `KNOWN_FINDINGS`; a new plan object the
   describe lacks fails the audit.
 - **The snapshot must match the active release and API version.** `audit` exits 2 on a snapshot whose
   `metadata` records another `release` or `api_version`, or lacks either; recapture it with `snapshot`
@@ -155,14 +171,45 @@ declarations against `sobject describe`.
 - **An unsupported `sourceRecordsFilter`** (`Name IN (...)`) exits 2 rather than skipping the declaration; rewrite it as `[col] LIKE`, `=` or `<>`.
 - **`--plans` and a feature-incomplete org:** an allowlist entry for an object the describe lacks is never reported stale, since it wasn't checked, and an object the plan declares but the org lacks is a new gating `object-missing` finding. Conversely, a live audit on an org that has the mfg objects reports their `object-missing` entries stale until they are removed.
 
+## Release claims in skills and rules
+
+The audit reads plans, not prose. For skills (`.cursor/skills/**/*.md`), `pr_gate` checks what needs no
+org on the PRs that touch them:
+- `check_skill_staleness.py`: "Verified on" pins older than the active release, links into an older
+  `docs/salesforce/<N>/` snapshot whose page the active snapshot also has, and Help ids no snapshot has
+  or only an older snapshot has (unless the block names that release).
+- `tests/test_doc_build_steps.py`: flow-step citations.
+- `check_release_refs.py` (every tracked file, rules included): branches named by release number.
+- `tests/test_erd_doc_counts.py` (revenue-cloud-data-model and schema-validation only): the ERD object
+  counts those skills quote, against `erd-data.json`.
+
+No check reads rules (`.cursor/rules/*.mdc`) for release facts, though some carry release claims.
+
+For plan READMEs, `pr_gate`'s `plan_readme_consistency` (`check_plan_readme_consistency.py --strict`,
+run when `datasets/sfdmu/` changes) checks the README's object table and file listing (objects, operations,
+externalIds, record counts) against its `export.json` and CSVs; a README with neither an object table
+(with an `Operation` column) nor a file listing is skipped.
+
+Checking that the `Object.Field` names a skill writes exist in the release was tried and left manual.
+Counting each whole backtick span `` `Object.Field` `` with both parts capitalised, the skills held 417
+names before this section added its own: 244 resolved against the committed `264-schema.json`; 124 named
+an object the snapshot doesn't cover (standard objects such as Opportunity, Apex types) and 49 a field
+it lacks, mostly the repo's own custom fields, placeholders and fields the text says the release
+removed [Measured: 2026-11-30, 264, committed snapshot]. Nearly every miss would need a manual call.
+
+A claim about how the release behaves can't be read off a describe either: the 264 upgrade found wrong
+claims in a runbook only by running it. So when a skill or rule is next touched in a release, re-run
+what it asserts on the step 1 org, or tag the claim with where it was measured
+(`[Measured: <date>, <release>, <org shape>]`, per `skill-authoring`).
+
 ## 264 run (todo 321)
 
 Fresh `ent-sb0` qb build with `clm_data`, `inapp` and `quote_est_tax` on; 135 objects. 16 gating
 findings, all triaged into `KNOWN_FINDINGS`:
 - `AttributePicklist.Code` in four pcm plans and the PRM deal fields (todo 345);
-- qb-clm's `DocumentClauseSet.Category` and `ReferenceRecordAccessType` (todo 346);
+- qb-clm's `DocumentClauseSet.Category` and `ReferenceRecordAccessType` (todo 346; fixed since, no longer in `KNOWN_FINDINGS`);
 - five in mfg-guidedselling (the mfg rebase list, todo 332);
-- qb-accounting's `BillingBatchFilterCriteria` externalId (`JournalEntryRuleName`, copied from the previous object; todo 341).
+- qb-accounting's `BillingBatchFilterCriteria` externalId (`JournalEntryRuleName`, copied from the previous object; todo 341; retiring the plan removes it).
 
 Seven mfg-aaf/mfg-rebates objects weren't in the describe; they are triaged as `object-missing` (23 known entries in all).
 

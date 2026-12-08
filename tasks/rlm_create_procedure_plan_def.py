@@ -15,6 +15,10 @@ from typing import Any, Dict, Optional
 
 import requests
 
+# Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
+# sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_flag, option_text, positive_int, project_api_version, soql_quote
+
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceTask
     from cumulusci.core.exceptions import TaskOptionsError
@@ -26,9 +30,10 @@ except ImportError:
 _REQUEST_TIMEOUT = 30  # seconds — prevents hangs on unstable networks/CI
 
 
-def _soql_escape(value: str) -> str:
-    """Escape a string for use in a SOQL literal (single-quoted value)."""
-    return value.replace("\\", "\\\\").replace("'", "\\'")
+def _positive_option(options, name: str, default: int) -> int:
+    """A positive integer option: None, blank or whitespace is `default`; anything else is refused by name."""
+    text = option_text(options.get(name), name, TaskOptionsError)
+    return default if text is None else positive_int(text, name, TaskOptionsError)
 
 
 class CreateProcedurePlanDefinition(BaseSalesforceTask):
@@ -75,7 +80,7 @@ class CreateProcedurePlanDefinition(BaseSalesforceTask):
             "required": False,
         },
         "versionActive": {
-            "description": "Whether the procedure plan definition version should be active",
+            "description": "Whether the procedure plan definition version should be active. Blank is false; a list or an unparseable value is refused.",
             "required": True,
         },
         "versionContextDefinition": {
@@ -109,7 +114,7 @@ class CreateProcedurePlanDefinition(BaseSalesforceTask):
             "required": True,
         },
         "versionRank": {
-            "description": "Rank of the procedure plan definition version",
+            "description": "Rank of the procedure plan definition version: a whole number, 0 or more. Required; blank, a list or anything else is refused.",
             "required": True,
         },
         "versionEffectiveTo": {
@@ -123,12 +128,7 @@ class CreateProcedurePlanDefinition(BaseSalesforceTask):
     @property
     def _api_version(self) -> str:
         return (
-            getattr(self.org_config, "api_version", None)
-            or getattr(
-                self.project_config,
-                "project__package__api_version",
-                "68.0",
-            )
+            project_api_version(self.project_config, TaskOptionsError, "68.0")
         )
 
     @property
@@ -168,10 +168,10 @@ class CreateProcedurePlanDefinition(BaseSalesforceTask):
 
     def _definition_exists(self, developer_name: str) -> bool:
         """Return True if a ProcedurePlanDefinition with this DeveloperName exists."""
-        safe = _soql_escape(developer_name)
+        safe = soql_quote(developer_name)
         records = self._soql_query(
             f"SELECT Id FROM ProcedurePlanDefinition "
-            f"WHERE DeveloperName = '{safe}'"
+            f"WHERE DeveloperName = {safe}"
         )
         return len(records) > 0
 
@@ -179,9 +179,9 @@ class CreateProcedurePlanDefinition(BaseSalesforceTask):
 
     def _get_context_definition_id_by_label(self, label: str) -> Optional[str]:
         """Query ContextDefinition by MasterLabel and return its Id."""
-        safe = _soql_escape(label)
+        safe = soql_quote(label)
         records = self._soql_query(
-            f"SELECT Id FROM ContextDefinition WHERE MasterLabel = '{safe}'"
+            f"SELECT Id FROM ContextDefinition WHERE MasterLabel = {safe}"
         )
         if not records:
             self.logger.error(
@@ -207,13 +207,13 @@ class CreateProcedurePlanDefinition(BaseSalesforceTask):
             return None
 
         version_item = {
-            "active": self._to_bool(self.options.get("versionActive", False)),
+            "active": self._version_active(),
             "contextDefinition": context_definition_id,
             "readContextMapping": self.options.get("versionReadContextMapping"),
             "saveContextMapping": self.options.get("versionSaveContextMapping"),
             "effectiveFrom": self.options.get("versionEffectiveFrom"),
             "developerName": self.options.get("versionDeveloperName"),
-            "rank": int(self.options.get("versionRank", 0)),
+            "rank": self._version_rank(),
         }
         effective_to = self.options.get("versionEffectiveTo")
         if effective_to:
@@ -242,6 +242,8 @@ class CreateProcedurePlanDefinition(BaseSalesforceTask):
 
     def _run_task(self):
         dev_name = self.options["developerName"]
+        self._version_active()  # refuse a bad value before the existence query
+        self._version_rank()
 
         if self._definition_exists(dev_name):
             self.logger.info(
@@ -282,13 +284,25 @@ class CreateProcedurePlanDefinition(BaseSalesforceTask):
                 f"{resp.status_code} {resp.text}"
             )
 
-    @staticmethod
-    def _to_bool(value):
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, str):
-            return value.strip().lower() in ("true", "1", "yes")
-        return bool(value)
+    def _version_rank(self) -> int:
+        """versionRank (required): a whole number, 0 or more. None, blank or whitespace is refused by name
+        rather than posted as rank 0, and so is anything else; read before the existence query (it was
+        int() while building the POST body)."""
+        text = option_text(self.options.get("versionRank"), "versionRank", TaskOptionsError)
+        if text is None:
+            raise TaskOptionsError("versionRank is required: the version's rank, a whole number, 0 or more")
+        try:
+            rank = int(text)
+        except ValueError:
+            rank = -1
+        if rank < 0:
+            raise TaskOptionsError(f"versionRank must be a whole number, 0 or more, got {self.options.get('versionRank')!r}")
+        return rank
+
+    def _version_active(self) -> bool:
+        """versionActive through soql_utils.option_flag: None, blank or whitespace is False, padded
+        text is read, and a list (which bool() read as True) or "maybe" (read as False) is refused."""
+        return option_flag(self.options.get("versionActive"), "versionActive", TaskOptionsError)
 
 
 class ActivateProcedurePlanVersion(BaseSalesforceTask):
@@ -309,8 +323,7 @@ class ActivateProcedurePlanVersion(BaseSalesforceTask):
     @property
     def _api_version(self) -> str:
         return (
-            getattr(self.org_config, "api_version", None)
-            or getattr(self.project_config, "project__package__api_version", "68.0")
+            project_api_version(self.project_config, TaskOptionsError, "68.0")
         )
 
     @property
@@ -326,11 +339,11 @@ class ActivateProcedurePlanVersion(BaseSalesforceTask):
 
     def _run_task(self):
         dev_name = self.options["developerName"]
-        safe_dev_name = _soql_escape(dev_name)
+        safe_dev_name = soql_quote(dev_name)
 
         query = (
             "SELECT Id, IsActive, Rank, EffectiveFrom FROM ProcedurePlanDefinitionVersion "
-            f"WHERE ProcedurePlanDefinition.DeveloperName = '{safe_dev_name}' "
+            f"WHERE ProcedurePlanDefinition.DeveloperName = {safe_dev_name} "
             "ORDER BY IsActive DESC, Rank DESC, EffectiveFrom DESC "
             "LIMIT 1"
         )
@@ -386,11 +399,11 @@ class DeactivateProcedurePlanVersion(BaseSalesforceTask):
             "required": True,
         },
         "max_wait_seconds": {
-            "description": "Maximum seconds to wait for IsActive=false confirmation",
+            "description": "Maximum seconds to wait for IsActive=false confirmation. Default 20, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
         "poll_interval_seconds": {
-            "description": "Polling interval in seconds while waiting for deactivation",
+            "description": "Polling interval in seconds while waiting for deactivation. Default 2, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
     }
@@ -398,8 +411,7 @@ class DeactivateProcedurePlanVersion(BaseSalesforceTask):
     @property
     def _api_version(self) -> str:
         return (
-            getattr(self.org_config, "api_version", None)
-            or getattr(self.project_config, "project__package__api_version", "68.0")
+            project_api_version(self.project_config, TaskOptionsError, "68.0")
         )
 
     @property
@@ -415,13 +427,15 @@ class DeactivateProcedurePlanVersion(BaseSalesforceTask):
 
     def _run_task(self):
         dev_name = self.options["developerName"]
-        safe_dev_name = _soql_escape(dev_name)
-        max_wait_seconds = int(self.options.get("max_wait_seconds", 20))
-        poll_interval_seconds = int(self.options.get("poll_interval_seconds", 2))
+        safe_dev_name = soql_quote(dev_name)
+        # Before the first query: None, blank or whitespace is the default (20, 2); anything but a
+        # positive integer ("abc", 0, a list) is refused by name. They were int() after the PATCH.
+        max_wait_seconds = _positive_option(self.options, "max_wait_seconds", 20)
+        poll_interval_seconds = _positive_option(self.options, "poll_interval_seconds", 2)
 
         query = (
             "SELECT Id, IsActive, Rank, EffectiveFrom FROM ProcedurePlanDefinitionVersion "
-            f"WHERE ProcedurePlanDefinition.DeveloperName = '{safe_dev_name}' "
+            f"WHERE ProcedurePlanDefinition.DeveloperName = {safe_dev_name} "
             "ORDER BY IsActive DESC, Rank DESC, EffectiveFrom DESC "
             "LIMIT 1"
         )

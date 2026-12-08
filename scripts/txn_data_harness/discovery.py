@@ -237,8 +237,9 @@ class OrgContext:
 
 
 def _sql_escape(value: str) -> str:
-    """Escape single quotes for literal interpolation into SOQL."""
-    return value.replace("\\", "\\\\").replace("'", "\\'")
+    """Escape a value for a quoted SOQL literal: backslash, quote, newline, CR (scripts/soql_literal.py's rule)."""
+    text = value.replace("\\", "\\\\").replace("'", "\\'")
+    return text.replace("\n", "\\n").replace("\r", "\\r")
 
 
 def _query_id_batches(client: SfRestClient, template: str, ids: list[str]) -> list[dict]:
@@ -261,6 +262,9 @@ def discover_accounts(client: SfRestClient, account_name: Optional[str] = None) 
     soql = "SELECT Id, Name, AccountId, Account.Name FROM BillingAccount"
     if account_name:
         soql += f" WHERE Account.Name = '{_sql_escape(account_name)}'"
+    # Ordered so the default account (row 0) is the same on every build: by account name,
+    # Infinitech sorts ahead of the billing seed's "Sample ..." accounts (todo 257).
+    soql += " ORDER BY Account.Name, Id"
     rows = client.query(soql)
     if not rows:
         log.info("discovered 0 billing-ready account(s)")
@@ -338,7 +342,7 @@ def _account_currency_map(
     SOQL fails with INVALID_FIELD; we cache that response so the second call
     on the same run doesn't re-probe. Multi-currency orgs require
     ``Invoice.currencyIsoCode`` on every ingest payload (verified live
-    2026-06-25 on rlm-base__jun17_1: missing field returns INVALID_API_INPUT
+    2026-06-25 on a 262 scratch org: missing field returns INVALID_API_INPUT
     "The currencyIsoCode is required in multi-currency organizations").
     """
     if not account_ids:
@@ -382,7 +386,7 @@ def _resolve_account_addresses(
 
     Used by the ingestion path: ``InvoiceLine.billingAddressId`` and
     ``InvoiceLine.shippingAddressId`` are both Required by the ingest API
-    (verified live 2026-06-25 on rlm-base__jun17_1: missing fields return
+    (verified live 2026-06-25 on a 262 scratch org: missing fields return
     INVALID_API_INPUT). The handler materialises both as
     ``InvoiceAddressGroup`` graph records and the line points at each by
     ``referenceId``. An Account with a partial address (e.g. no
@@ -425,7 +429,7 @@ def _resolve_default_contact_id(
     """Map Account.Id -> first Contact.Id for the given accounts.
 
     Used to populate ``Account.bill_to_contact_id``. The ingest API requires
-    ``Invoice.BillToContactId`` (verified live 2026-06-25 on rlm-base__jun17_1:
+    ``Invoice.BillToContactId`` (verified live 2026-06-25 on a 262 scratch org:
     a payload without the field is rejected with ``INVALID_API_INPUT: The
     BillToContactId field of the Invoice record is required``), and the dev
     guide marks it Required in the Invoice graph record table. We pick the
@@ -457,7 +461,7 @@ def resolve_taxable_tax_treatment(
     are accepted -- without a taxable treatment stamp the action falls back
     to the org's default treatment and rejects the payload with
     ``INVALID_API_INPUT`` when the default is non-taxable (verified live
-    2026-06-25 on ``rlm-base__jun17_1``).
+    2026-06-25 on a 262 scratch org).
 
     ``name`` pins a specific TaxTreatment (e.g. for a regional VAT demo);
     when ``None`` we return the most-recently-created Active row so the
@@ -498,7 +502,7 @@ def resolve_non_taxable_tax_treatment(client: SfRestClient) -> Optional[str]:
     the action otherwise resolves the org's default taxable policy and
     rejects with ``INVALID_API_INPUT: You can't specify a tax treatment with
     the isTaxable value as true when the invoice line doesn't have a related
-    InvoiceLineTax record`` (live-verified 2026-06-25 on rlm-base__jun17_1).
+    InvoiceLineTax record`` (live-verified 2026-06-25 on a 262 scratch org).
 
     ``TaxTreatment`` does not have an ``IsActive`` field; the active set is
     ``Status = 'Active'`` (verified via describe). Cached per org identity so
@@ -529,8 +533,20 @@ def resolve_non_taxable_tax_treatment(client: SfRestClient) -> Optional[str]:
     return treatment_id
 
 
-def resolve_account(client: SfRestClient, name: str) -> Account:
-    """Resolve any account by Name, billing-ready or not.
+def account_ids_named(client: SfRestClient, name: str) -> list[str]:
+    """Ids of every Account named ``name`` (names are not unique)."""
+    rows = client.query(f"SELECT Id FROM Account WHERE Name = '{_sql_escape(name)}'")
+    return [r["Id"] for r in rows]
+
+
+def resolve_account(
+    client: SfRestClient, name: str, *, account_id: Optional[str] = None
+) -> Account:
+    """Resolve any account by Name (or by ``account_id``), billing-ready or not.
+
+    ``account_id`` looks the account up by Id instead -- ``cli step`` resumes
+    with the account the manifest recorded, which a rename or a duplicate
+    name cannot redirect.
 
     Unlike :func:`discover_accounts` (which lists only accounts that *have* a
     BillingAccount), this resolves an account the user pinned in config even
@@ -540,11 +556,14 @@ def resolve_account(client: SfRestClient, name: str) -> Account:
     correctly caps the stage downstream. The default ``bill_to_contact_id`` is
     populated for downstream ingestion calls.
     """
-    rows = client.query(
-        f"SELECT Id, Name FROM Account WHERE Name = '{_sql_escape(name)}' LIMIT 1"
+    where = (
+        f"Id = '{_sql_escape(account_id)}'" if account_id
+        else f"Name = '{_sql_escape(name)}'"
     )
+    rows = client.query(f"SELECT Id, Name FROM Account WHERE {where} LIMIT 1")
     if not rows:
-        raise DiscoveryError(f"account '{name}' not found in the org")
+        what = f"id {account_id}" if account_id else f"'{name}'"
+        raise DiscoveryError(f"account {what} not found in the org")
     acct_id = rows[0]["Id"]
     ba = client.query(
         f"SELECT Id FROM BillingAccount WHERE AccountId = '{acct_id}' LIMIT 1"

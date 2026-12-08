@@ -23,8 +23,12 @@ This plan is executed as **step 2** of the `prepare_billing` flow (when `billing
 | 11   | `create_default_invoice_email_template` | billing            | Creates the Default Invoice Email Template, which Billing makes only from the Setup toggle (`createDefaultInvoiceEmailTemplate.apex`; skips if it exists) |
 | 12   | `deploy_billing_email_template_settings` | billing           | Selects it as Billing Settings' default email template (`post_billing_email_template_settings`) |
 | 13   | `deploy_post_billing_ui`                | billing_ui         | Deploys Billing UI LWC components, Apex, fields, permset from `unpackaged/post_billing_ui` |
-| 14   | `assign_permission_sets`                | billing_ui         | Assigns `RLM_BillingUI` permission set to the running user                              |
+| 14   | `assign_permission_sets`                | billing_ui         | Assigns the `RLM_BillingUI`, `RLM_BillingUIAssetAttributes` and `RLM_CollectionsDashboard` permission sets to the running user |
 | 15   | `apply_context_billing_order`           | billing+billing_ui | Patches `RLM_BillingContext` Order node — maps `BillingArrangement__std` → `RLM_Billing_Arrangement__c` and `BillingProfile__std` → `RLM_Billing_Profile__c` |
+| 17   | `recalculate_billing_psg_after_settings` | billing           | Recalculates `RLM_RCB` after the billing settings add fields                            |
+| 18   | `create_invoice_schedulers`             | billing+!refresh   | Creates the inactive sample invoice schedulers in `InvoiceSchedulers.json` via the Connect API; see [Sample invoice schedulers](#sample-invoice-schedulers-connect-api) |
+| 19   | `seed_billing_arrangement_sample`       | billing+qb+tax+sample_data+!refresh | Runs `seedBillingArrangementSample.apex`: sample accounts, a 40/30/30 billing arrangement and three standalone schedules with custom invoice group keys; see [Split billing and invoice grouping samples](#split-billing-and-invoice-grouping-samples-apex-seed) |
+| 20   | `prepare_billing_portal` (flow)         | see that flow      | Self-Service Billing Portal steps, after the step 19 sample accounts its sample user needs |
 
 ### Task Definition
 
@@ -99,6 +103,71 @@ Activates BillingTreatment records and sets `DefaultBillingTreatmentId` on Billi
 
 The legacy `resolveSeqPolicyConditionRefs.apex` (which resolved portable LegalEntity names in `SeqPolicySelectionCondition.FilterValue` to target-org IDs) is **retired** — selection conditions are now created directly by the Connect-API task, so no name→ID FilterValue resolution step is wired into `prepare_billing`. The `.apex` file remains on disk but is unused.
 
+### Field tokens in a sequence pattern (264)
+
+From 264 a pattern can include fields of the target object besides `{Date}` and `{SequenceValue}`. The token is the field's API name in braces, as stored in `SequencePattern`: `INV-FT-{Date}-{DocumentNumber}-{SequenceValue}`. The Connect API refuses a name that isn't a direct field of the target object (`{Invoice.Description}` and `{BillingAccount.Name}` are refused) and a lookup field such as `{BillingAccountId}`. On an invoice, `{CurrencyIsoCode}` resolved to the currency's name (`U.S. Dollar`) and `{TotalAmount}` to a formatted amount (`USD 1.00`) [Measured: 2026-11-28, 264, scratch, one org].
+
+The example policy is loaded **inactive**: every legal entity already has an active invoice policy, and each invoice must resolve to one policy. To demo it, deactivate `US Invoice Numbering Policy` and activate the example, which uses the same US legal entity condition.
+
+## Sample Invoice Schedulers (Connect API)
+
+`create_invoice_schedulers` (`tasks.rlm_billing.CreateInvoiceSchedulers`, `prepare_billing` step 18) creates one invoice scheduler per 264 scheduler option from `InvoiceSchedulers.json`. `BillingBatchScheduler` and its `InvoiceBatchRunCriteria` are neither createable nor updateable through DML or a REST PATCH; `POST /commerce/invoicing/invoice-schedulers` creates both, and accepts the four options as request properties [Measured: 2026-11-28, 264, scratch, API 68.0].
+
+| Scheduler | Option shown | Stored on |
+|-----------|--------------|-----------|
+| `Sample - Catch-Up Bill Run` | `shouldCatchUpBillRun` (Once) | `InvoiceBatchRunCriteria.ShouldCatchUpBillRun` |
+| `Sample - Target Day of Month` | `targetDayOfMonth` -1 (last day), `targetMonthOffset` 0 (Monthly) | `InvoiceBatchRunCriteria.TargetDateDayOfMonth`, `TargetDateMonthOffset` |
+| `Sample - Billing Period Count` | `billingCycleCount` 1, no target date (Monthly) | `InvoiceBatchRunCriteria.BillingCycleCount` |
+| `Sample - Generate Invoice Documents` | `shouldGenerateInvoiceDocuments` (Monthly) | `BillingBatchScheduler.ShouldGenerateInvoiceDocuments` |
+
+The object reference names the two target-date fields `TargetDayOfMonth` and `TargetMonthOffset`; a 264 org's describe names them `TargetDateDayOfMonth` and `TargetDateMonthOffset` [Measured: 2026-11-28, 264, scratch].
+
+- **No build starts a bill run.** The task always sends `status` Inactive and never `shouldStartRunImmediately`, whatever the JSON says. No sample has filter criteria, so an activated one selects every billing schedule; the three invoice samples create draft invoices, and the catch-up sample creates none.
+- **Start date.** The API refuses a start date before today, so the task sets it at run time (the next UTC day). The catch-up sample's target date is that same day; before activating it, set the target date to the last date the legacy system billed (Help: *Catch-Up Bill Runs*).
+- **Catch-up rules.** The API refuses `invoiceStatus` and `invoiceDate` on a catch-up scheduler. The sample keeps the default job type (Invoice) with the catch-up flag set; the API also accepts `jobType` `Catchup`, and which of the two the UI creates was not checked.
+- **Idempotent by name.** Existing names are skipped. A scheduler can't be deleted (the sobject DELETE is refused and the Connect resource allows only PUT and PATCH), so a sample is never replaced; change it in the UI, or with `PUT /commerce/invoicing/invoice-schedulers/{id}` while it is Draft or Inactive. A PUT replaces the whole scheduler, so send every property.
+- **To demo:** App Launcher, Billing Batch Schedulers, open the sample. Before it is set Active, give it filter criteria (for example a billing account) so it invoices only demo data, and check its dates; editing in the UI was not checked here, so use the PUT above if the UI refuses. The UI path for a new scheduler is in Help: *Generate Invoices Automatically Based on Billing Schedules*. Don't start an invoice run while a catch-up run is in progress (Help: *Catch-Up Bill Runs*). Generate Invoice Documents needs batch document generation (deployed by `prepare_docgen`); a billing persona also needs the DocGen sets described in `docs/references/revenue-cloud-permissions.md` → *Billing personas and invoice documents*.
+- **Not measured:** a run of any sample. Each was created and read back only.
+
+## Split Billing and Invoice Grouping Samples (Apex seed)
+
+`seed_billing_arrangement_sample` (`scripts/apex/seedBillingArrangementSample.apex`, `prepare_billing` step 19) creates the setup a demo of split billing (Help: *Manage Billing Arrangements*) and of custom invoice grouping (Help: *Define Invoice Grouping on a Billing Schedule*) needs. It creates no invoice and starts no run.
+
+| Records | What the seed creates |
+|---------|-----------------------|
+| `Account`, `Contact` | `Sample Split Billing Owner`, `Sample Split Billing Partner A`, `Sample Split Billing Partner B` and `Sample Standalone Policyholder`, each with one contact |
+| `BillingAccount` | One default billing account (the billing profile) per sample account, with that contact as bill-to and the Default Payment Term |
+| `BillingArrangement` | `Sample Split Billing 40-30-30`, Active, attached to no order or schedule group |
+| `BillingArrangementLine` | Owner 40% (also bills any remainder), Partner A 30%, Partner B 30%, as in the Help example *Shared or Split Billing Across Accounts* |
+| `BillingSchedule` and its group | Three standalone schedules for the policyholder (`QB-API-FLEX`, 12 months at 100 a month, billed monthly in advance from the day of the build), Invoice Group Type Custom, keys `POLICY_1001` (two schedules) and `POLICY_1002` (one) |
+
+- **Why Apex.** Arrangement lines are added while the arrangement is Draft, and then it is activated. Billing schedules come only from an order or from the Create Standalone Billing Schedules action, which the script calls (`createBillingSchedulesFromTrxn`). `BillingAccount`, `BillingArrangement` and `BillingArrangementLine` are createable by DML; on `BillingSchedule`, `InvoiceGroupType` and `CustomInvoiceGroupKey` are updateable and `GroupingKey` is computed [Measured: 2026-11-28, 264, scratch].
+- **Why new accounts.** The shared sample accounts load later in the build (`prepare_scratch`), and the transaction harness relies on Global Media having no billing account.
+- **Idempotent.** Accounts are found by name, contacts and billing accounts by account, the arrangement by name (an existing one is left as it is) and the schedules by their transaction reference (`SAMPLE-POLICY-…`). A rerun created nothing [Measured: 2026-11-28, 264, scratch].
+- **Group key format.** A key may hold only letters, digits, underscores and periods; a hyphen is refused [Measured: 2026-11-28, 264, scratch].
+- **Billing portal user.** With `billing_portal` and `billing_portal_deploy` on, as well as the flags this seed needs, `prepare_billing_portal` (`prepare_billing` step 20) makes the policyholder's bill-to contact a sample Self-Service Billing Portal user; see `unpackaged/post_billing_portal/README.md`.
+
+### Demo: split billing
+
+1. Create an order for `Sample Split Billing Owner`. With `billing_ui` on, set the order's **Billing Arrangement** field (`RLM_Billing_Arrangement__c`) to `Sample Split Billing 40-30-30` before activating it; `apply_context_billing_order` maps it onto the order's billing schedule group. Without `billing_ui`, open the schedule group after activation, then Billing Arrangements tab, Manage Billing Arrangements (Help: *Configure Billing Arrangements for Billing Schedule Groups*).
+2. Activate the order and use Preview Invoices on the order, either partner account or the schedule group. An order of 900 previewed as three invoices of 360, 270 and 270 before tax, one per billing account, each to that account's bill-to contact. A preview for Partner B, which owns nothing, returned the same three invoices [Measured: 2026-11-28, 264, scratch].
+3. Generate invoices for the order's billing schedule (or one of the accounts), then open one invoice. In the Billing Console its **Split Billing** tab (`rlmSplitInvoicesCards`) shows the other two; outside the console the platform's **Split Invoices** tab does. Posting, voiding or deleting one split invoice does the same to the others (Help: *Review Split Invoices Before Posting, Voiding, or Deleting*).
+
+Headless, with the transaction harness (`docs/guides/txn-data-harness.md`): run a config with `account: "Sample Split Billing Owner"` and `target_stage: order_draft` (quote, then order), set `RLM_Billing_Arrangement__c` on the order, then continue with `python -m scripts.txn_data_harness.cli step --org <sf-alias> --manifest <run manifest> --account "Sample Split Billing Owner" --to-stage invoice_draft`. That run activated the order and generated three Draft invoices from its one billing schedule: 360, 270 and 270 before tax (396, 297, 297 with tax). Each carried its own account, billing profile, bill-to contact and the billing address of its billing account, and all three carried the order's shipping address and the arrangement. Both Split tabs listed the other two invoices [Measured: 2026-11-28, 264, scratch]. The harness records one of the three invoices in its manifest.
+
+### Demo: invoice grouping
+
+Preview the policyholder account, or the three schedules by id. The preview returned two invoices: `POLICY_1001` with two lines (200) and `POLICY_1002` with one line (100), each carrying its key in `customGroupingKey`. Before the keys were set, the same schedules previewed as one invoice. Generating Draft invoices for the three schedules (`POST /services/data/v68.0/commerce/invoicing/invoices/collection/actions/generate` with `billingScheduleIds`, `action` `Draft`, `invoiceDate` and `targetDate`) made the same two invoices [Measured: 2026-11-28, 264, scratch].
+
+Headless preview: `POST /services/data/v68.0/commerce/invoicing/invoices/collection/actions/preview` with `billingTransactionId` (an order, account or schedule group id) or `billingScheduleIds` (a list of schedule ids), plus `numberOfBillingPeriods` and `previewDate`. The 264 dev guide's input page lists only `billingTransactionId`; the list was accepted [Measured: 2026-11-28, 264, scratch].
+
+### Known limitations
+
+- The grouping schedules are real and due from the day of the build: an invoice run with no filter criteria (an activated sample scheduler, for example) or Generate Invoices on the policyholder account invoices them. A schedule group that was never invoiced can be deleted, and its schedule went with it [Measured: 2026-11-28, 264, scratch].
+- Preview and invoice differ on the billing address: every split invoice in the measured previews carried the order's billing address, while the generated invoices carried each billing account's own address (Help says the billing profile's address takes precedence). Not investigated.
+- The four billing accounts make the sample accounts billing-ready for the transaction harness. With no `account:` pinned, the harness takes the first billing-ready account by account name, so Infinitech stays the default on a QB build that loads the sample data.
+- Not measured here: posting the split invoices, a scheduled invoice run, and an amendment of an arrangement order.
+
 ## Apex Activation Scripts
 
 ### `activateDefaultPaymentTerm.apex`
@@ -134,23 +203,27 @@ is `TermDefined` or `Evergreen`:
 When the SellingModelType is Evergreen or Term-Defined, BillingFrequency can't be null
 ```
 
-…but the platform only lets you set it when the line's `BillingTreatment` has
-`CanChangeBillingFrequency = true`:
+…but a frequency that differs from the pricing term can be set only when the line's
+`BillingTreatment` has `CanChangeBillingFrequency = true`:
 
 ```
 Update the Billing Treatment "<name>" to make sure that you can change the
 Billing Frequency of its related Quote Line Item, and try again.
 ```
 
-With the flag `false` these two rules deadlock: the frequency cannot be left
-null and cannot be set, so **no line can be created for a TermDefined product**
-by any route — direct DML *or* the Place Sales Transaction API. Nothing supplies
-a default: neither `BillingPolicy` nor `BillingTreatmentItem` carries a billing
-frequency to fall back on.
+With the flag `false` these two rules deadlock for a frequency that differs from
+the pricing term (Monthly on an annual entry, as `scripts/build_quote_to_asset.py`
+sends by default): the frequency cannot be left null and cannot be set, so **no
+such line can be created for a TermDefined product** by any route — direct DML
+*or* the Place Sales Transaction API. Nothing supplies a default: neither
+`BillingPolicy` nor `BillingTreatmentItem` carries a billing frequency to fall
+back on.
 
-The line also needs an explicit `BillingTreatmentId`; the reference **and** the
+That line also needs an explicit `BillingTreatmentId`; the reference **and** the
 flag are both required. Omitting the reference produces the *"Add a Billing
-Treatment…"* variant of the same error.
+Treatment…"* variant of the same error. A frequency that matches the pricing term
+was later accepted with no treatment on the line (measured with the flag on; the
+traced rule in the billing-setup skill, item 3, needs no treatment either way).
 
 This is why every treatment ships with the flag enabled. It is exercised by
 `scripts/build_quote_to_asset.py`, which builds a backdated quote → order →
@@ -176,7 +249,15 @@ Chart of accounts (51 GL accounts) with 8 assignment rules mapping transaction t
 
 ### Sequence Policies (Connect-API task, not SFDMU)
 
-14 `SequencePolicy` records (7 regions US/CA/EU/UK/AU/CH/JP × Invoice/CreditMemo) controlling invoice and credit memo number sequences, each with one `SeqPolicySelectionCondition` routing by LegalEntity. These are created by the `create_sequence_policies` Connect-API task (`prepare_billing` step 4) from `SequencePolicies.json`, **not** by this SFDMU plan — see [Sequence Policies (Connect API)](#sequence-policies-connect-api).
+15 `SequencePolicy` records: 14 active ones (7 regions US/CA/EU/UK/AU/CH/JP × Invoice/CreditMemo) controlling invoice and credit memo number sequences, and one inactive 264 field-token example, `264 Field Token Example Invoice Policy` (see [Field tokens in a sequence pattern](#field-tokens-in-a-sequence-pattern-264)). Each has one `SeqPolicySelectionCondition` routing by LegalEntity. These are created by the `create_sequence_policies` Connect-API task (`prepare_billing` step 4) from `SequencePolicies.json`, **not** by this SFDMU plan — see [Sequence Policies (Connect API)](#sequence-policies-connect-api).
+
+### Sample Invoice Schedulers (Connect-API task, not SFDMU)
+
+4 inactive `BillingBatchScheduler` records, each with its `InvoiceBatchRunCriteria`, created by `create_invoice_schedulers` (`prepare_billing` step 18) from `InvoiceSchedulers.json` — see [Sample Invoice Schedulers (Connect API)](#sample-invoice-schedulers-connect-api).
+
+### Split Billing and Invoice Grouping Samples (Apex seed, not SFDMU)
+
+4 sample accounts with contacts and billing accounts, 1 billing arrangement with 3 lines, and 3 standalone billing schedules with custom invoice group keys, created by `seed_billing_arrangement_sample` (`prepare_billing` step 19) — see [Split Billing and Invoice Grouping Samples](#split-billing-and-invoice-grouping-samples-apex-seed).
 
 ## Composite External IDs
 
@@ -243,7 +324,8 @@ qb-billing/
 ├── GeneralLedgerAcctAsgntRule.csv       # 8 records
 ├── PaymentRetryRuleSet.csv
 ├── PaymentRetryRule.csv
-├── SequencePolicies.json                # 14 policies (7 regions × Invoice/CreditMemo) with inline selection conditions
+├── SequencePolicies.json                # 15 policies (7 regions × Invoice/CreditMemo, plus an inactive field-token example) with inline selection conditions
+├── InvoiceSchedulers.json               # 4 inactive sample invoice schedulers, one per 264 scheduler option (Connect API task)
 │
 │  Source CSVs (Pass 2 - Activate BTI)
 ├── objectset_source/
@@ -270,59 +352,26 @@ The Apex activation scripts filter on `Status != 'Active'`, making them idempote
 
 **Validated** — `test_qb_billing_idempotency` passes on Release 260. Pass 1 has 13 objects (12 idempotent; LegalEntity is Readonly).
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
-### Polymorphic Fields
-
-**None found.** All reference fields on billing objects are single-target lookups.
-
-### Self-Referencing Fields
-
-**None found.** No billing objects reference themselves.
-
-### New Fields Found in 260 (Not in Current SOQL)
-
-| Object                     | Field                       | Type     | Updateable | Notes                                           |
-|----------------------------|-----------------------------|----------|------------|--------------------------------------------------|
-| **BillingTreatment**       | `CanChangeBillingFrequency` | BOOLEAN  | Yes        | Allows billing frequency changes post-creation — **added to plan** |
-| **LegalEntyAccountingPeriod** | `ClosureStage`           | PICKLIST | Yes        | Accounting period closure tracking               |
-
-### Field Coverage Audit
-
-| Object                     | Status | Notes                                                        |
-|----------------------------|--------|--------------------------------------------------------------|
-| AccountingPeriod           | ✅     | All 5 key fields present; `Total*Amount` fields omitted (zero for new orgs) |
-| LegalEntity                | ⚠️     | Same missing fields as qb-tax (email, geo) — see qb-tax README |
-| LegalEntyAccountingPeriod  | ⚠️     | Minor: `ClosureStage` not in SOQL (low priority)             |
-| PaymentTerm                | ✅     | All 4 fields present                                         |
-| PaymentTermItem            | ✅     | All fields present                                           |
-| BillingPolicy              | ✅     | All fields present (including DefaultBillingTreatmentId in Pass 3) |
-| BillingTreatment           | ✅     | `CanChangeBillingFrequency` added                            |
-| BillingTreatmentItem       | ✅     | All fields present; `Handling0Amount` confirmed valid in 260  |
-| Product2                   | ✅     | Only updates BillingPolicyId — correct for this plan         |
-| GeneralLedgerAccount       | ✅     | All fields present                                           |
-| GeneralLedgerAcctAsgntRule | ✅     | All fields present                                           |
-
-### Impact Assessment
-
-- **`BillingTreatment.CanChangeBillingFrequency`**: New boolean controlling whether the billing frequency can be changed after creation. **Medium priority** — affects billing flexibility configuration. Default is likely `false`, so existing data loads may work without it, but extractions from orgs where this is `true` would lose the value.
-- **`LegalEntyAccountingPeriod.ClosureStage`**: Controls the closure tracking stage for legal entity accounting periods. **Low priority** — only relevant when period-end close processes are configured.
-- **`LegalEntity` geo/email fields**: Same as qb-tax — 5 missing fields (see qb-tax analysis).
+- **Polymorphic fields:** none other than the standard `OwnerId` (`Group`, `User`), which the plan does not load [Repo: scripts/erd/schema_diff/264-schema.json]. Every other reference field on the plan's objects is a single-target lookup.
+- **Self-referencing fields:** none [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json].
+- **`BillingTreatment.CanChangeBillingFrequency`** (boolean, updateable) is loaded in pass 1 [Repo: datasets/sfdmu/qb/en-US/qb-billing/export.json].
+- **Fields the plan does not load:** `LegalEntyAccountingPeriod.ClosureStage`, and the `LegalEntity` email and geo fields (see the qb-tax README; qb-tax owns `LegalEntity`, this plan reads it `Readonly`). `AccountingPeriod` `Total*Amount` fields are omitted because they are zero in a new org [inferred] [Open: query `AccountingPeriod` `Total*Amount` on a freshly built org]. The unloaded fields exist in 264 [Repo: scripts/erd/schema_diff/264-schema.json].
 
 ### Cross-Object Dependencies
 
-| Lookup Target           | Source        | Status                       |
-|-------------------------|---------------|------------------------------|
-| Product2                | qb-pcm        | Update only                  |
+| Lookup Target           | Source        | Operation here                  |
+|-------------------------|---------------|---------------------------------|
+| Product2                | qb-pcm        | Update only (`BillingPolicyId`) |
 | LegalEntity             | qb-tax        | Readonly (qb-tax authoritative) |
-| AccountingPeriod        | This plan     | Upsert                       |
-| PaymentTerm             | This plan     | Upsert                       |
-| BillingPolicy           | This plan     | Upsert                       |
-| BillingTreatment        | This plan     | Upsert                       |
-| GeneralLedgerAccount    | This plan     | Upsert                       |
-| SequencePolicy          | This plan     | Upsert                       |
+| AccountingPeriod        | This plan     | Upsert                          |
+| PaymentTerm             | This plan     | Upsert                          |
+| BillingPolicy           | This plan     | Upsert, then Update             |
+| BillingTreatment        | This plan     | Upsert, then Update             |
+| GeneralLedgerAccount    | This plan     | Upsert                          |
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 
@@ -348,8 +397,6 @@ Schema was queried against a 260 scratch org. Findings below.
 | GeneralLedgerAcctAsgntRule  | `Name`                                                                   | No            | ✅ Names are unique in this dataset |
 | PaymentRetryRule            | `PaymentGatewayErrorCategory;PaymentRetryRuleSet.Name;RetryIntervalType` | No            | ✅ Composite uniqueness |
 | Product2                    | `StockKeepingUnit`                                                       | No*           | ✅ Platform-enforced unique when RLM enabled |
-| SequencePolicy              | `Name`                                                                   | No            | ✅ Human-readable |
-| SeqPolicySelectionCondition | `ConditionNumber;SequencePolicy.Name`                                    | **Yes**       | ✅ Composite (direct int + parent traversal) satisfies SFDMU Bug 1 requirement |
 
 ## Large-deal billing — known limitation with `LegalEntity` treatment selection
 

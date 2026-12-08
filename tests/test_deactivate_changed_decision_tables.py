@@ -30,13 +30,11 @@ _spec = importlib.util.spec_from_file_location(
 mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 
-failures = []
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(label, condition, detail=""):
-    print(f"  {'PASS' if condition else 'FAIL'}  {label}{'' if condition else ' — ' + str(detail)}")
-    if not condition:
-        failures.append(label)
+harness = Harness("deactivate changed decision tables")
+check = harness.check
 
 
 ACTIVE_EDIT = "Update of DecisionTable {}: Error: Can't edit an active Decision Table"
@@ -288,8 +286,4 @@ for name in ("deactivate_changed_decision_tables", "deactivate_changed_post_prm_
           == "tasks.rlm_deactivate_changed_decision_tables.DeactivateChangedDecisionTables")
 
 
-print()
-if failures:
-    print(f"FAILED: {len(failures)} check(s): {failures}")
-    sys.exit(1)
-print("All checks passed.")
+sys.exit(harness.finish())

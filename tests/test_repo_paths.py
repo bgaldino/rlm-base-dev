@@ -54,13 +54,10 @@ GIT_ENV = {k: v for k, v in os.environ.items()
 GIT_ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
                GIT_CONFIG_NOSYSTEM="1")
 
-_failures: list[str] = []
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def check(label: str, ok: bool) -> None:
-    if not ok:
-        _failures.append(label)
-    print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
+harness = Harness("repo paths")
+check = harness.check
 
 
 def git(cwd, *args):
@@ -266,12 +263,19 @@ try:
 finally:
     ds.REPO_ROOT = _saved_root
 
+# --- diff_schemas.generate_markdown_report (generated-file banner) -----------
+# The banner tells a reader the report is generated, so hand edits (262-vs-264
+# carries some) are lost on regeneration.
+print("-- diff_schemas.generate_markdown_report puts the generated-file banner under the title")
+_report = ds.generate_markdown_report({
+    "baseline": {}, "target": {},
+    "summary": {k: 0 for k in ("objects_added", "objects_removed", "objects_changed",
+                               "objects_unchanged", "total_fields_added",
+                               "total_fields_removed", "total_type_changes")},
+    "objects_added": [], "objects_removed": [], "object_diffs": {},
+})
+check("the banner directly follows the title",
+      _report.startswith("# Schema Diff Report\n\n" + ds.AUTO_GENERATED_BANNER + "\n"))
 
-print("=" * 100)
-if _failures:
-    for label in _failures:
-        print(f"FAILED: {label}")
-    print(f"\n{'-' * 20}\n{len(_failures)} FAILED")
-    sys.exit(1)
-print("All checks passed")
-sys.exit(0)
+
+sys.exit(harness.finish())

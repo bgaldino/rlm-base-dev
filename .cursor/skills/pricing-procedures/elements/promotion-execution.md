@@ -3,13 +3,13 @@
 > Release 264 / API v68.0. Sources: `ind.pricing_promotion_execution_element.htm`
 > (stub); shipped XML: none; core source (behavior only).
 
-Connects Global Promotions Management (GPM) with Revenue Management: executes
+Connects Global Promotions Management (GPM) with Revenue Cloud: executes
 the applicable promotions for the transaction line items.
 
 ## When to use it
 
 - Applying GPM promotions during pricing. [Help]
-- Help defers all how-to detail to "Configure Your Pricing Procedure for Promotions in Revenue Cloud" (a separate article, not in this skill's sources). The Help article is a stub: it states the purpose and editions only, no parameters or rules [Help]..
+- Help defers all how-to detail to "Configure Your Pricing Procedure for Promotions in Revenue Cloud" (a separate article, not in this skill's sources). The Help article is a stub: it states the purpose and editions only, no parameters or rules [Help].
 
 ## actionType
 
@@ -118,3 +118,5 @@ output for the discount; confirm GPM promotion setup first (outside this skill).
 
 - Placement relative to Manual Discount and the tail: live org.
 - Runtime differences between the variants beyond scope handling: not read in detail.
+
+Setting up and verifying an applied promotion on a live org: [../../promotions/SKILL.md](../../promotions/SKILL.md).

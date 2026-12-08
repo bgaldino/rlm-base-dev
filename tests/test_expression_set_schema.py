@@ -17,6 +17,7 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
 from tasks.expression_set_schema import (  # noqa: E402
     validate_definition,
@@ -29,7 +30,6 @@ from tasks.rlm_expression_set_connect import (  # noqa: E402
     DeleteExpressionSet,
 )
 
-RESULTS = []
 
 
 class _OverlayApplier(ApplyExpressionSetOverlay):
@@ -82,9 +82,8 @@ class _CascadeTask(Connect):
         self.states[record_id] = active
 
 
-def check(name, condition):
-    RESULTS.append((name, bool(condition)))
-    print(f"  [{'PASS' if condition else 'FAIL'}] {name}")
+harness = Harness("validator")
+check = harness.check
 
 
 def _has_error_containing(result, substring):
@@ -2133,6 +2132,161 @@ def test_connect_mutation_labels_follow_requested_version():
                              (2, {"A": "A Label", "New": "New Step"})])
 
 
+def test_overlay_multi_version_target_and_name_guard():
+    # Todo pack 172, live round 3 (264, 2026-11-25): with no version named, the
+    # overlay edited the GET's first (draft) version while the lifecycle cycled the
+    # executing one; and a PATCH whose versions share a name is rejected.
+    import logging
+    from copy import deepcopy
+    from tasks.rlm_expression_set_connect import TaskOptionsError
+
+    def run(v1_name, options=None, v1_active=False, v2_get_api="C_V2"):
+        rows = [{"Id": "9QM1", "ApiName": "C_V1", "Name": v1_name, "IsActive": v1_active,
+                 "VersionNumber": 1, "Rank": 1},
+                {"Id": "9QM2", "ApiName": "C_V2", "Name": "C V2", "IsActive": True,
+                 "VersionNumber": 2, "Rank": 2}]
+        get_names = {"C_V1": "C V2" if v1_name == "C V2" else "C V1", "C_V2": "C V2"}
+        # v2_get_api: the apiName the GET serves for V2 (a stale clone name when it
+        # differs from the sObject ApiName).
+        definition = {"apiName": "C", "versions": [
+            {"apiName": get_api, "name": get_names[api], "id": rid, "versionNumber": n,
+             "steps": [{"name": "S", "description": "old"}], "variables": []}
+            for api, get_api, rid, n in (("C_V1", "C_V1", "9QM1", 1),
+                                         ("C_V2", v2_get_api, "9QM2", 2))]}
+        seen = {"writes": [], "edited": [], "warnings": []}
+        task = object.__new__(ApplyExpressionSetOverlay)
+        task.logger = logging.getLogger("test_overlay_multi_version")
+        task.logger.warning = lambda msg, *args: seen["warnings"].append(msg % args)
+        task.org_config = type("Org", (), {"username": "user@org.test",
+                                           "access_token": "NOT-THIS"})()
+        task.options = {"overlay_file": "unused", **(options or {})}
+        task._load_overlay = lambda: {"expressionSetApiName": "C",
+                                      "updateSteps": [{"name": "S", "description": "new"}]}
+        task._preflight_validate_overlay = lambda overlay: None
+        task._get_expression_set_id = lambda name: "9QLx"
+        task._get_expression_set_definition_id = lambda name: "9QAx"
+        task._resolve_version_by_es_id = lambda es_id: dict(rows[1])
+        task._get_expression_set_via_connect = lambda es_id: deepcopy(definition)
+        task._preflight_validate_overlay_against_definition = lambda *a: None
+        task._list_versions = lambda es_id: [dict(r) for r in rows]
+        task._preflight_validate_definition = lambda *a, **k: None
+        task._ensure_resource_initialization_type = (
+            lambda *a: seen["writes"].append("resourceInitializationType"))
+        task._run_connect_mutation = lambda **kw: seen["writes"].append("mutation")
+        real_apply = task._apply_overlay
+
+        def recording_apply(defn, overlay):
+            out = real_apply(defn, overlay)
+            seen["edited"] = [v["apiName"] for v in out["versions"]
+                              if v["steps"][0]["description"] == "new"]
+            seen["edited_numbers"] = [v.get("versionNumber") for v in out["versions"]
+                                      if v["steps"][0]["description"] == "new"]
+            return out
+
+        task._apply_overlay = recording_apply
+        try:
+            task._run_task()
+            seen["error"] = None
+        except TaskOptionsError as exc:
+            seen["error"] = str(exc)
+        return seen
+
+    ok = run("C V1")
+    check("CCI overlay with no version edits the executing version, not the GET's first",
+          ok["error"] is None and ok["edited"] == ["C_V2"]
+          and ok["writes"] == ["resourceInitializationType", "mutation"])
+    check("CCI overlay: the executing version listed second in the GET is not a "
+          "stale-name warning, and no version warning when it is the target",
+          ok["warnings"] == [])
+    named = run("C V1", {"version_api_name": "C_V1"})
+    check("CCI overlay edits an explicitly named version, warning that it does not run",
+          named["error"] is None and named["edited"] == ["C_V1"]
+          and any("C_V2 is the executing version" in w for w in named["warnings"]))
+    stale = object.__new__(ApplyExpressionSetOverlay)
+    stale_warnings = []
+    stale.logger = logging.getLogger("test_overlay_stale_name")
+    stale.logger.warning = lambda msg, *args: stale_warnings.append(msg % args)
+    stale._check_version_name_consistency(
+        "9QLx", {"ApiName": "C_V3"}, {"versions": [{"apiName": "C_V1"}, {"apiName": "C_V2"}]})
+    check("a GET that lacks the target's apiName still warns of a stale clone name",
+          len(stale_warnings) == 1 and "C_V3" in stale_warnings[0])
+    clash = run("C V2")
+    check("CCI overlay refuses versions sharing a name before any write",
+          clash["error"] is not None and "both carry the name" in clash["error"]
+          and clash["writes"] == [])
+    stale = run("C V1", v2_get_api="C_OLD_CLONE")
+    check("CCI overlay finds the executing version by VersionNumber when the GET "
+          "serves a stale clone name",
+          stale["error"] is None and stale["edited"] == ["C_OLD_CLONE"])
+    # A stale name that repeats another version's apiName: still the block by number.
+    dup = run("C V1", v2_get_api="C_V1")
+    check("CCI overlay edits the executing version's block by number even when its "
+          "stale GET name repeats another version's",
+          dup["error"] is None and dup["edited_numbers"] == [2])
+    both = run("C V1", v1_active=True)
+    check("CCI overlay refuses before any write while another version is active",
+          both["error"] is not None and "rewrite C_V1 while active" in both["error"]
+          and both["writes"] == [])
+    check("CCI overlay: the deactivate command names the org's username, never the token",
+          both["error"] is not None and "activate_expression_set.py --target-org "
+          "user@org.test --expression-set C --version C_V1 --deactivate --no-cascade "
+          "--confirm" in both["error"] and "NOT-THIS" not in both["error"])
+
+
+def test_label_restore_failure_prints_a_runnable_relabel_command():
+    # A failed CCI label restore prints a relabel_expression_set.py command that
+    # runs as printed: the org's username, the set, the version, and a labels file
+    # holding only the steps the version still has.
+    import json as _json
+    import logging
+    import re as _re
+    from pathlib import Path
+
+    warnings = []
+    task = object.__new__(ApplyExpressionSetOverlay)
+    task.logger = logging.getLogger("test_label_restore_hint")
+    task.logger.warning = lambda msg, *args: warnings.append(msg % args)
+    task.org_config = type("Org", (), {"username": "user@org.test",
+                                       "access_token": "NOT-THIS"})()
+    task._soql_query = lambda q: ([{"DeveloperName": "ESX"}]
+                                  if "FROM ExpressionSetDefinition" in q else [])
+    task._resolve_esdv_id = lambda es_def_id, number: "9QBx"
+    task._get_step_metadata = lambda esdv_id: {
+        "steps": [{"name": "A", "label": "A"}, {"name": "B", "label": "B"}]}
+
+    def fail(*a, **k):
+        raise RuntimeError("tooling boom")
+
+    task._tooling_request = fail
+    # The cycled version ends active (activate_after), a draft stays inactive.
+    task._label_final_active = {"9QMv": True, "9QMd": False}
+    ok = task._restore_step_labels(
+        es_def_id="9QAx", esv={"Id": "9QMv", "ApiName": "ESX_V1", "VersionNumber": 1,
+                               "IsActive": True},
+        labels={"A": "A Label", "Gone": "Gone Label"})
+    hint = warnings[0] if warnings else ""
+    found = _re.search(r"relabel_expression_set\.py --target-org user@org\.test "
+                       r"--expression-set ESX --version ESX_V1 --labels-file (\S+) "
+                       r"--no-cascade --confirm", hint)
+    saved = _json.loads(Path(found.group(1)).read_text()) if found else None
+    check("CCI label-restore failure prints a complete relabel command with the "
+          "surviving labels, and never the token",
+          ok is False and saved == {"A": "A Label"} and "NOT-THIS" not in hint)
+    if found:
+        Path(found.group(1)).unlink()
+    task._restore_step_labels(
+        es_def_id="9QAx", esv={"Id": "9QMd", "ApiName": "ESX_V2", "VersionNumber": 2,
+                               "IsActive": False},
+        labels={"A": "A Label"})
+    draft_hint = warnings[1] if len(warnings) > 1 else ""
+    found_draft = _re.search(r"--version ESX_V2 --labels-file (\S+) --no-activate "
+                             r"--no-cascade --confirm", draft_hint)
+    check("CCI: a failed restore on a version that ends inactive adds --no-activate",
+          found_draft is not None)
+    if found_draft:
+        Path(found_draft.group(1)).unlink()
+
+
 def test_import_replace_restores_every_version():
     # A replace import PATCHes the full graph, which relabels every version of
     # the set, so the task hands all of them to _run_connect_mutation.
@@ -2141,8 +2295,10 @@ def test_import_replace_restores_every_version():
     import tempfile as _tempfile
     from tasks.rlm_expression_set_connect import ImportExpressionSet
 
-    versions = [{"Id": "9QMa", "ApiName": "V1", "IsActive": True, "VersionNumber": 1},
-                {"Id": "9QMd", "ApiName": "V2", "IsActive": False, "VersionNumber": 2}]
+    versions = [{"Id": "9QMa", "ApiName": "V1", "Name": "V1", "IsActive": True,
+                 "VersionNumber": 1},
+                {"Id": "9QMd", "ApiName": "V2", "Name": "V2", "IsActive": False,
+                 "VersionNumber": 2}]
     seen = {}
     task = object.__new__(ImportExpressionSet)
     task.logger = logging.getLogger("test_import_replace")
@@ -2160,6 +2316,280 @@ def test_import_replace_restores_every_version():
     os.unlink(fh.name)
     check("import replace passes every version for label restore",
           seen.get("label_versions") == versions)
+
+
+# ramp264's RLM_DefaultPricingProcedure version chain (todo packs 172/175): three
+# versions active at once; the highest-numbered active one (v40) executes.
+RAMP264_VERSIONS = [
+    {"Id": "9QM1", "ApiName": "RLM_DefaultPricingProcedure_V1", "IsActive": True, "VersionNumber": 1},
+    {"Id": "9QM2", "ApiName": "RLM_DefaultPricingProcedure_RLM_Rev_Mgmt_Def_and_Promo_Price_Proc_v20",
+     "IsActive": False, "VersionNumber": 2},
+    {"Id": "9QM3", "ApiName": "RLM_DefaultPricingProcedure_RLM_Rev_Mgmt_Def_and_Partner_Price_Proc_v30",
+     "IsActive": True, "VersionNumber": 3},
+    {"Id": "9QM4", "ApiName": "RLM_DefaultPricingProcedure_RLM_Rev_Mgmt_Def_Partner_Price_and_Ramp_v40",
+     "IsActive": True, "VersionNumber": 4},
+]
+
+
+def test_resolve_version_targets_the_executing_version():
+    # Todo pack 172: the CCI tasks' default target is the executing version (the
+    # shared resolver: highest Rank among active versions in their date window),
+    # not merely the highest-numbered active one.
+    import logging
+
+    rows = [dict(v, Rank=r) for v, r in zip(RAMP264_VERSIONS, (9, 2, 3, 4))]
+    queries, logs = [], []
+    task = object.__new__(Connect)
+    task.logger = logging.getLogger("test_resolve_executing")
+    task.logger.handlers[:] = []
+
+    class _Capture(logging.Handler):
+        def emit(handler, record):
+            logs.append(record.getMessage())
+    task.logger.addHandler(_Capture())
+    task.logger.propagate = False
+    task._soql_query = lambda q: (queries.append(q), rows)[1]
+    chosen = task._resolve_version_by_es_id("9QLx")
+    check("CCI: the default target follows Rank (v1 with Rank 9, not v40)",
+          chosen["Id"] == "9QM1" and "Rank" in queries[0])
+    check("CCI: several active versions and the Rank/VersionNumber disagreement are warned",
+          any("the executing one" in m for m in logs)
+          and any("highest VersionNumber" in m for m in logs))
+    task._soql_query = lambda q: [dict(RAMP264_VERSIONS[0], EndDateTime="soon")]
+    try:
+        task._resolve_version_by_es_id("9QLx")
+        bad = None
+    except Exception as exc:  # noqa: BLE001 -- the test inspects what was raised
+        bad = exc
+    check("CCI: an unreadable version date fails with a clear error",
+          bad is not None and "soon" in str(bad))
+
+
+def test_null_rank_active_version_is_not_cycled():
+    # Todo pack 172: activating a version through the API needs a Rank ("Enter a
+    # valid rank to enable …", measured on 264), so the CCI activation cycle
+    # refuses an active null-Rank version before any write.
+    task = _MutationTask({"PPV_A": True})
+    calls = []
+    try:
+        task._run_connect_mutation(
+            es_def_id="ESD", esv={"Id": "ESV", "IsActive": True, "Rank": None},
+            mutate=lambda: calls.append("mutate"), dry_run=False,
+            activate_after=True, cascade=True, verb="Import",
+        )
+        error = None
+    except Exception as exc:  # noqa: BLE001 -- the test inspects what was raised
+        error = exc
+    check("CCI: an active null-Rank version is refused before any write",
+          error is not None and "Enter a valid rank" in str(error)
+          and calls == [] and task.patch_calls == []
+          and task.states == {"PPV_A": True, "ESV": True})
+    ok = _MutationTask({"PPV_A": True})
+    ok._run_connect_mutation(
+        es_def_id="ESD", esv={"Id": "ESV", "IsActive": True, "Rank": 1},
+        mutate=lambda: None, dry_run=False, activate_after=True, cascade=True,
+        verb="Import",
+    )
+    check("CCI: a ranked active version cycles as before",
+          ok.states == {"PPV_A": True, "ESV": True} and ok.patch_calls != [])
+
+
+def test_delete_refuses_an_active_null_rank_version():
+    # Todo pack 172: a failed whole-set DELETE rolls back by reactivating the
+    # version, which the platform refuses without a Rank, so the task refuses an
+    # active null-Rank version before any write.
+    import logging
+
+    from tasks.rlm_expression_set_connect import TaskOptionsError
+
+    class _DeleteTask(DeleteExpressionSet):
+        def __init__(self):
+            self.logger = logging.getLogger("test_delete_null_rank")
+            self.logger.addHandler(logging.NullHandler())
+            self.options = {"expression_set_api_name": "ESX", "confirm": True,
+                            "dry_run": False}
+            self.org_config = type("Org", (), {"username": "user@org.test",
+                                               "access_token": "NOT-THIS"})()
+            self.calls = []
+
+        def _get_expression_set_id(self, api_name):
+            return "ES_ID"
+
+        def _get_expression_set_definition_id(self, api_name):
+            return "ESD_ID"
+
+        def _resolve_version_by_es_id(self, es_id):
+            return {"Id": "ESV_ID", "ApiName": "ESX_V1", "IsActive": True, "Rank": None}
+
+        def __getattr__(self, name):
+            # Any other task method reached would be a write path.
+            if name.startswith("_"):
+                return lambda *a, **k: self.calls.append(name)
+            raise AttributeError(name)
+
+    task = _DeleteTask()
+    try:
+        task._run_task()
+        error = None
+    except TaskOptionsError as exc:
+        error = exc
+    check("CCI delete: an active null-Rank version is refused before any write",
+          error is not None and "Delete refused" in str(error)
+          and "Enter a valid rank" in str(error) and task.calls == [])
+    check("CCI delete: the remedy commands name the org's username, never the token",
+          error is not None and "--target-org user@org.test --expression-set ESX "
+          "--version ESX_V1 --deactivate --no-cascade --confirm" in str(error)
+          and "NOT-THIS" not in str(error) and "<" not in str(error))
+
+    # The lifecycle's own check (a caller that skipped its pre-check) fills them too,
+    # reading the set's DeveloperName from the definition.
+    cycle = _MutationTask({"PPV_A": True})
+    cycle.org_config = type("Org", (), {"username": "user@org.test"})()
+    plain_query = cycle._soql_query
+    cycle._soql_query = lambda q: ([{"DeveloperName": "ESX_Set"}]
+                                   if "FROM ExpressionSetDefinition" in q else plain_query(q))
+    try:
+        cycle._run_connect_mutation(
+            es_def_id="ESD", esv={"Id": "ESV", "ApiName": "ESX_V1", "IsActive": True,
+                                  "Rank": None},
+            mutate=lambda: None, dry_run=False, activate_after=True, cascade=True,
+            verb="Import")
+        backstop = ""
+    except TaskOptionsError as exc:
+        backstop = str(exc)
+    check("CCI lifecycle refusal: commands carry the org's username and the set's name",
+          "--target-org user@org.test --expression-set ESX_Set --version ESX_V1 "
+          "--deactivate --no-cascade --confirm" in backstop
+          and "sf data update" not in backstop)
+
+
+def test_patch_sobject_row_lock_by_error_code():
+    # Todo pack 226: the CCI PATCH retries UNABLE_TO_LOCK_ROW wherever it appears in
+    # the error (the errorCode, or a message wrapping it), like the toolkit engine;
+    # these writes are idempotent field sets, so a retry is safe.
+    import json as _json
+    import logging
+    import tasks.rlm_expression_set_connect as mod
+
+    class _Resp:
+        def __init__(self, status, body):
+            self.status_code, self.text = status, _json.dumps(body) if body else ""
+
+    class _PatchTask(Connect):
+        _base_url = "https://x/services/data/v68.0"
+        _headers = {}
+
+        def __init__(self):
+            self.logger = logging.getLogger("test_patch_row_lock")
+            self.logger.addHandler(logging.NullHandler())
+
+    def run(responses):
+        calls, waits = [], []
+        real_patch, real_time = mod.requests.patch, mod.time
+        mod.requests.patch = lambda *a, **k: (calls.append(1), responses.pop(0))[1]
+        mod.time = type("T", (), {"sleep": staticmethod(waits.append)})
+        try:
+            _PatchTask()._patch_sobject("ExpressionSetVersion", "9QMx", {"IsActive": True})
+            error = None
+        except Exception as exc:  # noqa: BLE001 -- the test inspects what was raised
+            error = exc
+        finally:
+            mod.requests.patch, mod.time = real_patch, real_time
+        return error, len(calls), waits
+
+    lock = [{"errorCode": "UNABLE_TO_LOCK_ROW", "message": "unable to obtain exclusive access"}]
+    error, calls, waits = run([_Resp(400, lock), _Resp(204, None)])
+    check("CCI PATCH: a parsed UNABLE_TO_LOCK_ROW is retried and then succeeds",
+          error is None and calls == 2 and waits == [2])
+    other = [{"errorCode": "FIELD_INTEGRITY_EXCEPTION",
+              "message": "value mentions UNABLE_TO_LOCK_ROW"}]
+    error, calls, waits = run([_Resp(400, other), _Resp(204, None)])
+    check("CCI PATCH: a lock wrapped in another errorCode's message is retried too",
+          error is None and calls == 2 and waits == [2])
+    plain = [{"errorCode": "FIELD_INTEGRITY_EXCEPTION", "message": "bad value"}]
+    error, calls, waits = run([_Resp(400, plain)])
+    check("CCI PATCH: an error with no lock anywhere is not retried",
+          error is not None and calls == 1 and waits == [])
+
+
+def test_import_replace_refuses_a_version_rebind():
+    # Todo pack 172: on a multi-version set the CCI task imports only a one-version
+    # payload for the targeted version whose label no other version shares — the
+    # one shape that succeeded live on 264 (2026-11-24) — and refuses the rest
+    # before any write.
+    import json as _json
+    import logging
+    import tempfile as _tempfile
+    from tasks.rlm_expression_set_connect import ImportExpressionSet
+
+    def run(versions, payload_version, target=None):
+        target = target or sorted(
+            versions, key=lambda v: (not v["IsActive"], -v["VersionNumber"]))[0]
+        payload_versions = (payload_version if isinstance(payload_version, list)
+                            else [{"apiName": payload_version}])
+        writes = []
+        task = object.__new__(ImportExpressionSet)
+        task.logger = logging.getLogger("test_import_refusal")
+        task.org_config = type("Org", (), {"username": "user@org.test",
+                                           "access_token": "NOT-THIS"})()
+        task._preflight_validate_definition = lambda payload: None
+        task._soql_query = lambda q: [{"Id": "9QAx"}]
+        task._get_expression_set_id = lambda name: "9QLx"
+        task._resolve_version_by_es_id = lambda es_id: target
+        task._ensure_resource_initialization_type = lambda *a: writes.append("rit")
+        task._list_versions = lambda es_id: [dict(v) for v in versions]
+        task._run_connect_mutation = lambda **kw: writes.append("mutation")
+        with _tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+            _json.dump({"apiName": "RLM_DefaultPricingProcedure",
+                        "versions": payload_versions}, fh)
+        task.options = {"input_file": fh.name}
+        try:
+            task._run_task()
+            error = None
+        except Exception as exc:  # noqa: BLE001 -- the test inspects what was raised
+            error = exc
+        finally:
+            os.unlink(fh.name)
+        return error, writes
+
+    ramp = [dict(v, Name="RLM Revenue Management Default Pricing Procedure")
+            for v in RAMP264_VERSIONS]
+    error, writes = run(ramp, "RLM_DefaultPricingProcedure_V1", target=ramp[3])
+    check("ramp264: a _V1 payload against the executing v40 is refused as a rebind",
+          error is not None and "rebinding" in str(error))
+    check("ramp264: the refusal points to set_step_formula.py",
+          "set_step_formula.py" in str(error))
+    check("ramp264: nothing is written before the refusal", writes == [])
+
+    single = [{"Id": "9QM1", "ApiName": "RLM_DefaultPricingProcedure_V1", "Name": "P",
+               "IsActive": True, "VersionNumber": 1, "Rank": None}]
+    error, writes = run(single, "RLM_DefaultPricingProcedure_V1")
+    check("CCI import: a null-Rank refusal names the org's username, the set and "
+          "activate_after_import, before any write",
+          error is not None and writes == []
+          and "--target-org user@org.test --expression-set RLM_DefaultPricingProcedure "
+          "--version RLM_DefaultPricingProcedure_V1" in str(error)
+          and "activate_after_import false" in str(error)
+          and "NOT-THIS" not in str(error))
+
+    draft = [{"Id": "9QMa", "ApiName": "X_V1", "Name": "X", "IsActive": True,
+              "VersionNumber": 1},
+             {"Id": "9QMd", "ApiName": "X_V2", "Name": "X draft", "IsActive": False,
+              "VersionNumber": 2}]
+    error, writes = run(draft, "X_V1")
+    check("active+draft, distinct labels: importing the active version runs",
+          error is None and writes == ["rit", "mutation"])
+    error, writes = run(draft, "X_V2")
+    check("active+draft: a payload for the draft is refused (it would rebind onto X_V1)",
+          error is not None and "payload's version is X_V2" in str(error) and writes == [])
+    error, writes = run(draft, [{"apiName": "X_V1", "name": "X"},
+                                {"apiName": "X_V2", "name": "X draft"}])
+    check("a two-version payload is refused (measured to fail on 264)",
+          error is not None and "carries 2 versions" in str(error) and writes == [])
+    shared = [dict(draft[0]), dict(draft[1], Name="X")]
+    error, writes = run(shared, [{"apiName": "X_V1", "name": "X"}])
+    check("a one-version payload is refused when another version shares its label",
+          error is not None and "share the label" in str(error) and writes == [])
 
 
 def test_resolve_label_version():
@@ -2479,16 +2909,162 @@ def test_overlay_transform_details_are_debug_only():
           task.logger.debug.call_count == 2 and not task.logger.info.called)
 
 
+def test_bool_options_read_through_option_flag_todo_488():
+    """todo 488: `str(v).lower() in ("true", "1", "yes")` read " true " and "on" as false and a list
+    as false; preserve_labels and normalize_html_entities were read only mid-run."""
+    import logging
+    import tasks.rlm_expression_set_connect as mod
+
+    parse = mod._parse_bool_option
+    check("bool option: padded ' true ' and 'on' are True", parse(" true ", False, "dry_run") is True
+          and parse("on", False, "dry_run") is True)
+    check("bool option: None, blank and whitespace are the default",
+          [parse(v, True, "verify") for v in (None, "", "  ")] == [True] * 3
+          and [parse(v, False, "dry_run") for v in (None, "", "  ")] == [False] * 3)
+    check("bool option: int 0 and 'off' are False", parse(0, True, "verify") is False
+          and parse(" off ", True, "verify") is False)
+    for value, needle in ((["true"], "dry_run must be a single value"), ("maybe", "dry_run must be true or false")):
+        try:
+            parse(value, False, "dry_run")
+            check(f"bool option {value!r} is refused, naming the option", False)
+        except mod.TaskOptionsError as exc:
+            check(f"bool option {value!r} is refused, naming the option", needle in str(exc))
+
+    def delete_run(options):
+        calls = []
+        task = object.__new__(mod.DeleteExpressionSet)
+        task.logger = logging.getLogger("test_delete_bool_options")
+        task.options = {"expression_set_api_name": "C", **options}
+
+        def stop(name):
+            calls.append(name)
+            raise RuntimeError("stop: lookup reached")
+        task._get_expression_set_id = stop
+        try:
+            task._run_task()
+            return "no error", calls
+        except RuntimeError:
+            return "reached", calls
+        except mod.TaskOptionsError as exc:
+            return str(exc), calls
+
+    for value in (" true ", "on", "Y", True):
+        check(f"delete: confirm {value!r} is a confirmation and reaches the lookup",
+              delete_run({"confirm": value}) == ("reached", ["C"]))
+    for value in ("", "  ", None, "false"):
+        err, calls = delete_run({"confirm": value})
+        check(f"delete: confirm {value!r} refuses to delete, before any lookup",
+              "Refusing to delete without confirmation" in err and calls == [])
+    for options, needle in (({"confirm": ["true"]}, "confirm must be a single value"),
+                            ({"dry_run": "maybe", "confirm": "true"}, "dry_run must be true or false")):
+        err, calls = delete_run(options)
+        check(f"delete: {options!r} refused by name before any lookup", needle in err and calls == [])
+
+    def apply_run(options):
+        calls = []
+        task = object.__new__(mod.ApplyExpressionSetOverlay)
+        task.logger = logging.getLogger("test_apply_bool_options")
+        task.options = {"overlay_file": "unused", **options}
+        task._load_overlay = lambda: calls.append("load") or {"expressionSetApiName": "C"}
+        task._preflight_validate_overlay = lambda overlay: None
+
+        def stop(name):
+            calls.append("lookup")
+            raise RuntimeError("stop: lookup reached")
+        task._get_expression_set_id = stop
+        try:
+            task._run_task()
+            return "no error", calls
+        except RuntimeError:
+            return "reached", calls
+        except mod.TaskOptionsError as exc:
+            return str(exc), calls
+
+    check("apply: padded and blank boolean options reach the lookup",
+          apply_run({"dry_run": " true ", "preserve_labels": "  ", "normalize_html_entities": "",
+                     "cascade_deactivate_procedure_plan": "off"}) == ("reached", ["load", "lookup"]))
+    for name in ("preserve_labels", "normalize_html_entities", "skip_validation", "verify",
+                 "activate_after_apply", "cascade_deactivate_procedure_plan", "dry_run"):
+        for value, needle in ((["false"], "must be a single value"), ("maybe", "must be true or false")):
+            err, calls = apply_run({name: value})
+            check(f"apply: {name} {value!r} refused by name before the overlay or any lookup",
+                  f"{name} {needle}" in err and calls == [])
+
+    def import_run(options):
+        """ImportExpressionSet._run_task over a minimal payload; the first _soql_query stops it."""
+        import json as _json
+        import tempfile as _tempfile
+        calls = []
+        with _tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "es.json")
+            with open(path, "w") as fh:
+                _json.dump({"apiName": "C", "versions": []}, fh)
+            task = object.__new__(mod.ImportExpressionSet)
+            task.logger = logging.getLogger("test_import_bool_options")
+            task.options = {"input_file": path, **options}
+            task._preflight_validate_definition = lambda payload: calls.append("preflight")
+
+            def stop(soql):
+                calls.append("query")
+                raise RuntimeError("stop: first query")
+            task._soql_query = stop
+            task._patch_expression_set_via_connect = lambda *a, **k: calls.append("patch")
+            try:
+                task._run_task()
+                return "no error", calls
+            except RuntimeError:
+                return "reached", calls
+            except mod.TaskOptionsError as exc:
+                return str(exc), calls
+
+    check("import: padded and blank options reach the first query",
+          import_run({"preserve_labels": " on ", "normalize_html_entities": "  ", "max_wait_seconds": "",
+                      "poll_interval_seconds": " 2 "}) == ("reached", ["preflight", "query"]))
+    for name in ("preserve_labels", "normalize_html_entities", "activate_after_import", "dry_run"):
+        for value, needle in ((["false"], "must be a single value"), ("maybe", "must be true or false")):
+            err, calls = import_run({name: value})
+            check(f"import: {name} {value!r} refused by name before the file, any query or PATCH",
+                  f"{name} {needle}" in err and calls == [])
+
+    # todo 488: max_wait_seconds / poll_interval_seconds were first read in _wait_for_version_state,
+    # after the deactivation PATCH, and blank was refused there.
+    runners = (("apply", apply_run, ["load", "lookup"]), ("import", import_run, ["preflight", "query"]),
+               ("delete", lambda o: delete_run({"confirm": "true", **o}), ["C"]))
+    for label, run, reached in runners:
+        for name in ("max_wait_seconds", "poll_interval_seconds"):
+            for value, needle in (("abc", "must be a positive integer"), (0, "must be a positive integer"),
+                                  (["5"], "must be a single value")):
+                err, calls = run({name: value})
+                check(f"{label}: {name} {value!r} refused by name before any request",
+                      f"{name} {needle}" in err and calls == [])
+            for value in ("", "  ", None, " 7 "):
+                err, calls = run({name: value})
+                check(f"{label}: {name} {value!r} is accepted (blank is the default) and reaches the first request",
+                      err == "reached" and calls == reached)
+
+    waits = object.__new__(mod.ApplyExpressionSetOverlay)
+    waits.options = {"max_wait_seconds": "", "poll_interval_seconds": "  "}
+    check("_wait_options: blank is the documented default (45, 3)", waits._wait_options() == (45, 3))
+    waits.options = {"max_wait_seconds": " 10 ", "poll_interval_seconds": 1}
+    check("_wait_options: padded text and an int are read", waits._wait_options() == (10, 1))
+    seen = {}
+
+    class _Lifecycle:
+        def poll_version_state(self, version_id, active, max_wait, poll, sleep):
+            seen.update(max_wait=max_wait, poll=poll)
+    waits.options = {"max_wait_seconds": "  ", "poll_interval_seconds": " 2 "}
+    waits._lifecycle = lambda dry_run: _Lifecycle()
+    waits._wait_for_version_state("9QM1", True)
+    check("_wait_for_version_state polls with the parsed values (blank wait is 45)", seen == {"max_wait": 45, "poll": 2})
+    seen.clear()
+    waits.options = {"max_wait_seconds": " 10 ", "poll_interval_seconds": "2"}
+    waits._wait_for_version_state("9QM1", False)
+    check("_wait_for_version_state polls with a non-default wait (10, 2), not a hardcoded 45",
+          seen == {"max_wait": 10, "poll": 2})
+
+
 def main():
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
-    print(f"Running {len(tests)} validator test groups...\n")
-    for t in tests:
-        t()
-    print()
-    passed = sum(1 for _, ok in RESULTS if ok)
-    total = len(RESULTS)
-    print(f"{passed}/{total} checks passed.")
-    return 0 if passed == total else 1
+    return harness.run_groups(globals())
 
 
 if __name__ == "__main__":

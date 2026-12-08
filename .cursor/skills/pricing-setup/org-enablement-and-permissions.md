@@ -24,10 +24,10 @@ run. Everything downstream (decision tables, recipes, procedures, runtime APIs) 
 
 ## Set it up
 
-Edition gate: Enterprise, Unlimited, Developer editions of Revenue Management with the Revenue
+Edition gate: Enterprise, Unlimited, Developer editions of Revenue Cloud with the Revenue
 Cloud Growth or Advanced license. Supported products also include Health, Communications,
 Energy & Utilities, Insurance, Financial Services, Media Cloud and Asset Service Lifecycle
-Management (Enterprise, Performance, Unlimited). Lightning Experience only. [Help]
+Management (Enterprise, Unlimited, and Developer). Lightning Experience only. [Help]
 `ind.pricing_permissions_salesforce_pricing.htm`
 
 1. **Turn on Salesforce Pricing** (System Admin): Setup > Quick Find "Salesforce Pricing" >
@@ -80,7 +80,7 @@ Schedules, and limits (`ind.pricing_limits.htm`). [Help] `ind.pricing_salesforce
 | Price Logs Capture | Captures pricing API logs for the Pricing Operations Console | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | Advanced price log settings | Finer-grained log categories | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
 | Parallel element execution | Runs elements concurrently | [runtime-and-observability](../pricing-procedures/runtime-and-observability.md) |
-| Price Tracking history | Retention of tracked price history | [price-tracking](../pricing-procedures/elements/price-tracking.md) |
+| Price Tracking history | Retention of tracked price history; metadata `enableLowestPriceCompliance` (minimum; `enableHighestPriceCompliance` is the maximum switch) made the history objects appear [Measured: 2026-11-30, 264, fresh scratch build]; the repo ships both false and a rebuild or `ensure_pricing_schedules` redeploys them, so enable tracking after the build [Repo] | [price-tracking](../pricing-procedures/elements/price-tracking.md) |
 
 ### Configure Salesforce Pricing objects (page layouts)
 
@@ -107,11 +107,20 @@ names as UI labels; API names below are from this repo's shipped metadata. [Help
 | Persona (Help) | UI permission set / license | Grants (Help) | API name [Repo] |
 |---|---|---|---|
 | Pricing Admin | Salesforce Pricing Admin + Design Time User | Turn on Salesforce Pricing; create/manage all pricing objects and features; manage recipes, decision tables and recipe mappings; turn on Price Waterfall and Persistence | `CorePricingAdmin`, `CorePricingDesignTimeUser` |
-| Pricing Design Time User (designer) | Salesforce Pricing Design Time User (inferred; Help leaves this cell blank) | All pricing elements and the pricing procedure feature; also decision tables and procedures [Help: `ind.pricing_get_ready_to_build_pricing_procedures.htm`] and waterfall settings (waterfall setup articles) | `CorePricingDesignTimeUser` (license `CorePricingDesignTime`) |
+| Pricing Design Time User (designer) | Salesforce Pricing Design Time User (inferred; Help leaves this cell blank) | All pricing elements and the pricing procedure feature; also decision tables and procedures [Help: ind.pricing_get_ready_to_build_pricing_procedures.htm] and waterfall settings (waterfall setup articles) | `CorePricingDesignTimeUser` (license `CorePricingDesignTime`) |
 | Runtime user | Salesforce Pricing Run Time User | Read-only pricing data; can call Salesforce Pricing APIs; Run Decision Matrices and Run Expression Sets by default | `CorePricingRunTimeUser` |
 | Pricing Analyst | (Price Management app access) | Price Management app plus create/read/update/delete on pricing records | `CorePricingManager` (inferred mapping; Help gives no permission set name) |
 
 Full per-set and per-group lists: [revenue-cloud-permissions](../../../docs/references/revenue-cloud-permissions.md).
+
+The runtime row's Run Decision Matrices and Run Expression Sets grants are Help's. In this repo,
+only the partner community permission set and profile enable either one in their own metadata
+[Repo: unpackaged/post_prm/]. The sales representative, sales operations and product and
+pricing admin persona groups include Salesforce Pricing Run Time User and other managed sets
+[Repo: unpackaged/post_personas/]. In one org, the Salesforce Pricing Run Time User, Design
+Time User, Admin and Manager permission sets each had both on, and each of the three groups
+resolved to Run Decision Matrices on, Run Expression Sets on and Run Decision Tables off
+[Measured: 2026-11-18, 264, scratch, one org].
 
 ### Record sharing
 
@@ -144,7 +153,9 @@ analyst persona.
   saving a procedure (Expression Set create/edit/delete) on Expression Set admin access instead:
   `InteractionCalcAdminPerm`, or Customize Application / Modify All Data; Design Time gates the
   pricing setup records and actions. Whether the Design Time permission set carries
-  `InteractionCalcAdminPerm` is not verified. [Core]
+  `InteractionCalcAdminPerm` is not verified. [Core] A user holding only Salesforce Pricing Design
+  Time User queued a decision-table refresh through the Connect refresh resource
+  ([decision-tables](../decision-tables/SKILL.md) rule 1) [Measured: 2026-11-18, 264, scratch, one org].
 - Product Selling Model on the price book entry is what list-price decision tables key on; see
   [list-price](../pricing-procedures/elements/list-price.md).
 
@@ -186,7 +197,7 @@ create context definitions, create/edit/activate decision tables, and create/upd
 - Licenses: `cumulusci.yml` `rlm_psl_api_names` assigns PSL `CorePricingDesignTime`. Persona
   groups: `RLM_Product_and_Pricing_Admin` bundles `CorePricingAdmin`, `CorePricingDesignTimeUser`,
   `CorePricingManager`, `CorePricingRunTimeUser`; `RLM_Sales_Representative` and
-  `RLM_Sales_Operations` carry only `CorePricingRunTimeUser`. [Repo]
+  `RLM_Sales_Operations` carry `CorePricingRunTimeUser` as their only `CorePricing*` set. [Repo]
 - The default procedure is set by the Robot-driven tasks `configure_core_pricing_setup` (Salesforce
   Pricing Setup page) and the revenue settings task; see [pricing-wiring](../pricing-wiring/SKILL.md). [Repo]
 
@@ -221,5 +232,3 @@ Simulate or a quote reprice (see [operations-and-troubleshooting](../pricing-pro
   inferred from the repo's group composition. The designer row's permission-set cell is blank in
   Help; the label above is inferred from the persona name and from the admin row, which lists
   Salesforce Pricing Design Time User.
-- Help's note that Run Time users have Run Decision Matrices / Run Expression Sets "by default"
-  was not checked against the shipped permission set contents.

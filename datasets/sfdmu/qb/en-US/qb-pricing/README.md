@@ -56,7 +56,7 @@ activatePriceAdjustmentSchedules  ->  Upsert/Update/Readonly
 |----|------------------------------|-----------|--------------|---------------------------------------------------------------------------------------------------------|---------|
 | 1  | CurrencyType                 | Upsert    |              | `IsoCode`                                                                                               | 7       |
 | 2  | ProrationPolicy              | Update    |              | `Name`                                                                                                  | 1       |
-| 3  | ProductSellingModel          | Readonly  |              | `Name;SellingModelType`                                                                                 | 9       |
+| 3  | ProductSellingModel          | Readonly  |              | `Name;SellingModelType`                                                                                 | 10      |
 | 4  | AttributeDefinition          | Readonly  |              | `Code`                                                                                                  | 39      |
 | 5  | Product2                     | Readonly  |              | `StockKeepingUnit`                                                                                      | 316     |
 | 6  | CostBook                     | Upsert    |              | `Name`                                                                                                  | 1       |
@@ -67,7 +67,7 @@ activatePriceAdjustmentSchedules  ->  Upsert/Update/Readonly
 | 11 | AttributeAdjustmentCondition | Upsert    | ✓            | `AttributeBasedAdjRule.Name;AttributeDefinition.Code;Product.StockKeepingUnit`                          | 4       |
 | 12 | AttributeBasedAdjustment     | Upsert    | ✓            | `AttributeBasedAdjRule.Name;PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode` | 28 |
 | 13 | BundleBasedAdjustment        | Upsert    | ✓            | `PriceAdjustmentSchedule.Name;Product.StockKeepingUnit;ParentProduct.StockKeepingUnit;RootBundle.StockKeepingUnit;ProductSellingModel.Name;ParentProductSellingModel.Name;RootProductSellingModel.Name;CurrencyIsoCode` | 14 |
-| 14 | PricebookEntry               | Upsert    | ✓            | `Product2.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode`                                    | 1862     |
+| 14 | PricebookEntry               | Upsert    | ✓            | `Product2.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode`                                    | 1869     |
 | 15 | PricebookEntryDerivedPrice   | Upsert    | ✓            | `Pricebook.Name;PricebookEntry.Product2.StockKeepingUnit;PricebookEntry.ProductSellingModel.Name;Product.StockKeepingUnit;ContributingProduct.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode` | 0 |
 | 16 | CostBookEntry                | Upsert    | ✓            | `CostBook.Name;Product.StockKeepingUnit;CurrencyIsoCode`                                               | 623      |
 
@@ -103,7 +103,9 @@ Currency types (7 currencies: USD, GBP, EUR, AUD, CAD, CHF, JPY) and proration p
 
 ### Pricebooks and Entries (Objects 6, 14)
 
-The Standard Price Book with 1,862 pricebook entries (266 product/selling-model combinations × 7 currencies) mapping products to selling models with unit prices and currency.
+The Standard Price Book with 1,869 pricebook entries (267 product/selling-model combinations × 7 currencies) mapping products to selling models with unit prices and currency.
+
+`TEST-SUB` on `Term Weekly` (USD 7 a week; the other currencies from `scripts/expand_currency_pricing_data.py`) is the weekly and N-term billing example (todo 254); how to quote it is in the `qb-pcm` README → *Products and Selling Models*.
 
 **The `PricebookEntry` query is scoped to `Pricebook2.IsStandard = true`.** Every row belongs to the Standard Price Book, and the externalId (`Product2.StockKeepingUnit;ProductSellingModel.Name;CurrencyIsoCode`) has no price-book part. Unscoped, a custom price book's entry for the same SKU, selling model and currency is indistinguishable, and a reload can update it instead of the standard one (measured 2026-11-02: with a custom book named so it sorted first, a price change landed on the custom entry). Extraction reads the same scope.
 
@@ -191,13 +193,13 @@ qb-pricing/
 ├── ProrationPolicy.csv                  # 1 record
 │
 │  Source CSVs — Readonly Parents (lookup context)
-├── ProductSellingModel.csv              # 9 records (Readonly)
+├── ProductSellingModel.csv              # 10 records (Readonly)
 ├── AttributeDefinition.csv              # 39 records (Readonly)
 ├── Product2.csv                         # 316 records (Readonly)
 │
 │  Source CSVs — Pricebooks
 ├── Pricebook2.csv                       # 1 record
-├── PricebookEntry.csv                   # 1862 records
+├── PricebookEntry.csv                   # 1869 records
 ├── PricebookEntryDerivedPrice.csv       # 0 records (header only — see note below)
 │
 │  Source CSVs — Price Adjustments
@@ -252,47 +254,19 @@ rule above and previously had none.
 
 **Note on `PriceAdjustmentSchedule`:** Uses `Upsert` on the direct-field `Name` externalId, ordered **before** the child adjustments. There is **one schedule per type** (Attribute / Bundle / Volume), USD (corporate) — matching what the platform seeds, so Upsert matches the seeded rows (no duplicates). All currencies' tiers/adjustments reference this single schedule by `Name` and are disambiguated by their own `CurrencyIsoCode` at pricing time. Do **not** create per-currency schedule variants — the pricing procedure pins each adjustment step to one schedule Id (`find_replace … LIMIT 1`), so per-currency schedules make non-USD adjustment lookups resolve nothing.
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`). Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not. The plan's `PricebookEntryDerivedPrice` is spelled `PriceBookEntryDerivedPrice` in the snapshot; every field in the plan query exists on it, and `ProductId` and `ProductSellingModelId` are neither createable nor updateable there [Repo: scripts/erd/schema_diff/264-schema.json]. The platform presumably sets them from `PricebookEntryId` [inferred]. How SFDMU treats those two fields in the Upsert query is untested [Open: run the plan and check the SFDMU log for `ProductId` and `ProductSellingModelId` on `PricebookEntryDerivedPrice`].
 
-### Polymorphic Fields
-
-**None found.** All reference fields on pricing objects are single-target lookups.
-
-### Self-Referencing Fields
-
-**None found.** No pricing objects reference themselves.
-
-### New Fields Found in 260 (Not in Current SOQL)
-
-| Object                | Field              | Type     | Updateable | Notes                                               |
-|-----------------------|--------------------|----------|------------|------------------------------------------------------|
-| **AttributeBasedAdjRule** | `UsageType`    | PICKLIST | Yes        | Usage type categorization — likely needed for usage-rated pricing |
-
-### Field Coverage Audit
-
-All other objects have **complete field coverage** — every updateable, non-system field in the 260 schema is included in the current SOQL queries:
-
-| Object                       | Status | Notes                                              |
-|------------------------------|--------|----------------------------------------------------|
-| CurrencyType                 | ✅     | All 4 updateable fields present                    |
-| ProrationPolicy              | ✅     | All 4 fields present (all read-only after create)  |
-| Pricebook2                   | ✅     | All updateable fields; `IsArchived` correctly omitted (read-only) |
-| CostBook                     | ✅     | All 4 updateable fields present                    |
-| PriceAdjustmentTier          | ✅     | All updateable + read-only formula fields present   |
-| PriceAdjustmentSchedule      | ✅     | All updateable fields; `ContractId` correctly filtered |
-| AttributeBasedAdjRule        | ⚠️     | Missing `UsageType` (see above)                    |
-| AttributeAdjustmentCondition | ✅     | All fields present; `UsageType` is read-only here   |
-| AttributeBasedAdjustment     | ✅     | All fields present (many read-only formula fields)  |
-| BundleBasedAdjustment        | ✅     | All fields present (many read-only formula fields)  |
-| PricebookEntry               | ✅     | `UseStandardPrice` omitted (typically false, minor) |
-| PricebookEntryDerivedPrice   | ✅     | All fields present                                  |
-| CostBookEntry                | ✅     | All fields present                                  |
+- **Polymorphic fields:** none in the plan queries. `OwnerId` (`Group`, `User`) exists on `AttributeDefinition`, `CostBook`, `PriceAdjustmentSchedule`, `AttributeBasedAdjRule` and `PriceBookEntryDerivedPrice` and is not loaded [Repo: scripts/erd/schema_diff/264-schema.json]. Every reference field the plan does query is a single-target lookup.
+- **Self-referencing fields:** none [Repo: datasets/sfdmu/qb/en-US/qb-pricing/export.json].
+- **Field not loaded:** `AttributeBasedAdjRule.UsageType` (picklist, updateable) is not in the query. It is read-only on `AttributeAdjustmentCondition` [Repo: scripts/erd/schema_diff/264-schema.json].
+- **Omitted on purpose:** `Pricebook2.IsArchived` (read-only), `PriceAdjustmentSchedule.ContractId` (the query filters `WHERE ContractId = NULL`), `PricebookEntry.UseStandardPrice` [Repo: datasets/sfdmu/qb/en-US/qb-pricing/export.json].
+- **Derived fields not carried (todo 345):** 264 describes them as neither createable nor updateable [Repo: scripts/erd/schema_diff/264-schema.json]; the platform presumably derives them [inferred]: `PricingTerm`, `PricingTermUnit`, `ScheduleType` and `SellingModelType` on the adjustments and tiers, `AttributeBasedAdjustment.AttributeAdjConditionsHash`, `AttributeBasedAdjustment.AttributeCount` and `AttributeBasedAdjRule.AttributeCount`, `PriceAdjustmentTier.AdjustmentType`, `BundleBasedAdjustment.Name` and `PricebookEntry.Name`. `PriceAdjustmentSchedule.ScheduleType` is updateable and is loaded [Repo: scripts/erd/schema_diff/264-schema.json].
 
 ### Cross-Object Dependencies
 
-All lookup targets are either included in the plan (as Upsert or Readonly) or exist from upstream plans:
+Every lookup target is either in this plan (Upsert) or comes from an upstream plan:
 
 | Lookup Target          | Source Plan | Status     |
 |------------------------|-------------|------------|
@@ -327,7 +301,7 @@ No pricing-specific objects have schema-enforced unique fields (`isUnique=true`)
 
 `AttributeBasedAdjRule.Name` is **not auto-numbered** but contains **timestamp-based values** (e.g., `Rule_1724814105445`). The schema confirms:
 - `Name`: `autoNum=false`, `unique=false`, `idLookup=true`, `updateable=true`
-- `UsageType`: only other non-system field (new in 260)
+- `UsageType`: only other non-system field
 
 There is **no alternative unique field** — `AttributeBasedAdjRule` has no `Code`, `DeveloperName`, or other candidate. The only fix is to **rename the Name values** to something human-readable and portable (e.g., `GPU-Memory-Size-Rule`, `Storage-Type-Rule`).
 
@@ -356,7 +330,7 @@ This timestamp Name cascades to 2 dependent objects:
 ## Optimization Opportunities
 
 1. **Fix `AttributeBasedAdjRule` portability**: Rename timestamp-based `Name` values to human-readable names — no alternative unique field exists
-2. **Add `UsageType` to `AttributeBasedAdjRule` SOQL**: New 260 field not in current query
+2. **Add `UsageType` to `AttributeBasedAdjRule` SOQL**: Field exists in 264 but is not in the current query
 3. **Investigate PriceAdjustmentTier key simplification**: Test whether a 4-5 field subset of the 9-field key is sufficient for uniqueness
 4. **Investigate PricebookEntryDerivedPrice key simplification**: Test whether fewer fields uniquely identify derived prices
 5. **Extraction available**: Use `extract_qb_pricing_data` (Data Management - Extract). Run all extracts: `cci flow run run_qb_extracts --org <org>`. Idempotency: `test_qb_pricing_idempotency` / `cci flow run run_qb_idempotency_tests --org <org>`.

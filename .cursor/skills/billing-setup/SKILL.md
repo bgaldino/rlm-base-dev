@@ -11,6 +11,10 @@ description: >-
   lines that need a billing frequency, or explaining why a line is refused for
   its billing fields. Billing schema: revenue-cloud-data-model. Invoice values
   on amendments and cancellations: asset-lifecycle-changes and rlm-business-apis.
+metadata:
+  area: transactions
+  title: "Billing Setup"
+  router: "Set up **billing**: billing frequency vs selling model, advance or arrears treatments, milestone billing for services, payment terms and the approval, what the repo's billing build ships"
 ---
 
 # Billing Setup — Frequency, Treatments, Milestones and Payment Terms
@@ -19,9 +23,12 @@ Use this skill when a commercial source says how customers are billed ("annually
 advance", "services in milestones", "Net 45") and you have to turn that into Revenue Cloud
 records and line values. It covers the decisions and the line rules the platform enforces.
 The objects themselves are in `revenue-cloud-data-model` → `domains/billing.md`. Claims are
-tagged `[Help: <article>]`, `[Dev guide: <page>]`, `[Repo: <path>]` and `[Measured: Mn]`.
-Each `Mn` is a row in [measured-264.md](measured-264.md), measured on 264 on 2026-11-10;
-read the row's scope before generalising it.
+tagged `[Help: <article>]`, `[Dev guide: <page>]`, `[Repo: <path>]`, `[Measured: Mn]` and
+`[Measured: <date>, <release>, <scope>]`. Each `Mn` is a row in
+[measured-264.md](measured-264.md), measured on 264 between 2026-11-10 and 2026-11-18; a
+dated tag is a later measurement, scoped as it says. Read the scope before generalising
+either. What happens after setup (invoice runs, tax, payments, credits, ledger) is in
+[billing-operations](../billing-operations/SKILL.md).
 
 ## Quick Rules
 
@@ -33,19 +40,51 @@ read the row's scope before generalising it.
    Frequency) and `AssetStatePeriod.BillingFrequency`; `Asset` has none [Measured: M9].
 2. **Set the frequency on every Term Defined and Evergreen line you place through the API.**
    Place Sales Transaction refused a Term Defined line without one rather than default it
-   from the selling model [Measured: M1]. A frequency that matches the pricing term (Monthly on a
-   Months model, Annual on an Annual model) needed no billing treatment on the line, in an
-   org where every treatment had Change Billing Frequency selected [Measured: M2]. With the
-   flag off on the product's treatments, the repo's data-plan README reports the line can't be
-   created at all [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
+   from the selling model [Measured: M1]. The configurator's pricing step fills
+   the frequency only for a Months (Monthly) or Annual (Annual) term unit; other units get
+   no automatic value, so set it explicitly [Platform behaviour, traced]. Place with Skip gave no
+   fill (M1) [Measured: 2026-11-10, 264, scratch]. Whether Skip skips that step is not
+   traced. A frequency that matches the pricing term (Monthly on a Months model, Annual on an
+   Annual model) needed no billing treatment on the line, in an org where every treatment had
+   Change Billing Frequency selected [Measured: M2]; item 3 gives the traced rule for when a
+   treatment is required. The repo's data-plan README reports that with the flag off on the
+   product's treatments a line whose frequency differs from the pricing term can't be created
+   by any route [Repo: `datasets/sfdmu/qb/en-US/qb-billing/README.md`].
 3. **A frequency that differs from the pricing term needs a billing treatment on the line.**
    Changing a Term Defined Annual line to Monthly was refused until the line had one
    [Measured: M3]. Help also requires that treatment to have Change Billing Frequency
    (`CanChangeBillingFrequency`) selected [Help: `ind.billing_change_billing_pricing_frequencies`]. The flag
-   defaults to false [Dev guide: `sforce_api_objects_billingtreatment`].
+   defaults to false [Dev guide: `sforce-api-objects-billingtreatment`].
+   The complete rule: a treatment on the quote or order line is required only when the
+   line's frequency differs from the pricing term unit of its selling model (Annual on a Months
+   model); a frequency equal to the term unit, or a milestone plan, needs none for this check
+   (milestone billing still needs a milestone treatment, item 4). When one is required it
+   must be Active and have Change Billing Frequency selected, or the line is refused; the
+   check reads the line's own treatment and does not fall back to the billing
+   policy. The check is skipped when Billing is not enabled in the org [Platform behaviour,
+   traced]. Item 2's caveat (a matching frequency needed no treatment) is the equal-frequency half
+   of this rule. Other docs link here instead of restating it.
 4. **One-time lines take no frequency, or Milestone Plan (API value `MilestonePlan`).**
    Monthly on a one-time line was refused, Milestone Plan with a milestone treatment was
    accepted, and Milestone Plan on a Term Defined line was refused [Measured: M4–M6]. Bill services in milestones on a one-time selling model.
+   A source that bills a one-time charge periodically is an owner decision, not a field
+   fix. Options: Milestone Plan with a milestone treatment (accepted on a one-time line, above) and
+   one date-based milestone per instalment [Help: `ind.billing_milestone_treatment_and_item_create`],
+   periodic invoicing that way unmeasured;
+   or sell it on a recurring selling model with a term equal to the number of instalments
+   [inferred, not measured]. Don't force a recurring frequency onto the one-time line.
+   On bundle components placed with configuration method Force and configuration rules on, Place stored the
+   frequency blank and kept the treatment, with success; read the frequency back [Measured: M11].
+   The save check explains the refusals, not the drop: Milestone Plan is legal only on One-Time
+   lines, and a treatment with a blank frequency is accepted. Why Place blanked the frequency on a
+   component is not established [Platform behaviour, traced in part]. Skip kept it on a standalone line (M5). To keep it on
+   components, place first, then send a second Place PATCH of the component lines with
+   configuration Skip, `BillingFrequency` `MilestonePlan` and the milestone `BillingTreatmentId`:
+   both were kept, no price moved, the frequency and the milestone treatment were on the order
+   products after `createOrdersFromQuote` (`OrderItem.BillingFrequency2` `MilestonePlan`,
+   `OrderItem.BillingTreatmentId`) and activation built one plan per line
+   [Measured: 2026-11-12, 264, scratch]. One org and one bundle; the cause of the
+   drop stays open. Read the frequency back after each Place.
 5. **In advance or in arrears is the treatment item's Billing Type, not a line field.**
    Advance bills on the billing date on or before the start date; Arrears on the first one
    after it; None is for milestone billing
@@ -70,6 +109,9 @@ read the row's scope before generalising it.
   Plan on a Term Defined line. Both were refused (Quick Rule 4).
 - **DO NOT** assume an approved quote payment term reaches the invoice. Nothing in the repo
   sets `Order.PaymentTermId` from the quote ([Payment terms](#payment-terms)).
+- **DO NOT** plan to mark a milestone before its billing schedule starts. The mark is refused
+  until then, so a future-dated order needs a marking point on or after its start
+  ([Milestone billing](#milestone-billing-for-services)).
 - **DO NOT** invent milestone names, percentages or dates for a source that names none.
   Record them as decisions in the plan ([Milestone billing](#milestone-billing-for-services)).
 - **DO NOT** edit an active billing treatment's currency, or deactivate the default
@@ -84,6 +126,7 @@ read the row's scope before generalising it.
 | Map a source's billing rules (cadence, advance or arrears, milestones, payment terms) onto Revenue Cloud | This skill |
 | Place quote lines headlessly and they are refused for `BillingFrequency` or billing treatment | This skill → [measured-264.md](measured-264.md) |
 | What billing records, settings and flows this repo deploys | This skill → [shipped-billing.md](shipped-billing.md) |
+| An activated order has no billing schedules, or billing must be gated per order: the flow's entry conditions | [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md) |
 | Billing object fields and relationships | `revenue-cloud-data-model` → `domains/billing.md` |
 | Selling models and proration (how a line is priced) | `pricing-setup`; catalog design: `product-catalog-modeling` |
 | Payment terms as an approval dimension, the Finance chain | `advanced-approvals` |
@@ -97,6 +140,12 @@ read the row's scope before generalising it.
 - [shipped-billing.md](shipped-billing.md): read before reusing or changing what the repo
   builds. It has the `prepare_billing` steps, the policies, treatments and payment terms the
   data plan loads, the billing settings, and the queries that show what an org actually has.
+- [order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md): read when an activated order has
+  no billing schedules or before cloning the Order to Billing Schedule flow.
+- [payment-terms.md](payment-terms.md): read before choosing payment terms, explaining an invoice due date, or
+  wiring the quote approval's payment-term picklist to billing.
+- [milestone-billing.md](milestone-billing.md): read when a source needs milestone billing for services,
+  including what to decide when it names no milestones.
 - [measured-264.md](measured-264.md): read before placing lines headlessly or before
   quoting a measured claim. It has every measured result with its scope, the test that
   produced it, and the open questions.
@@ -124,9 +173,17 @@ Plan; the API values match the labels except `MilestonePlan` [Measured: M9]. On 
 |---|---|---|
 | Term Defined, Evergreen | Required (the refusal names both; run on Term Defined, M1); the pricing term's own cadence (two models run) | Not needed, with the flag on every treatment [Measured: M2] |
 | Term Defined, Evergreen | A different cadence | Needed (run on Term Defined, M3), with Change Billing Frequency (Help) |
-| One Time | Blank, or `MilestonePlan` with a milestone treatment on the line | Optional with a blank frequency [Measured: M2, M5] |
+| One Time | Blank, or `MilestonePlan` with a milestone treatment on the line (not kept in M11: bundle components placed with configuration Force, rules on) | Optional with a blank frequency [Measured: M2, M5] |
 
-`MilestonePlan` on an Evergreen line wasn't tested.
+`MilestonePlan` on an Evergreen line wasn't tested (the save check refuses it on Term Defined and Evergreen lines).
+
+The save check, as read, skips a blank frequency on insert and refuses a blank only when a
+saved line's frequency is changed and the result is blank; it applies only when billing is enabled. M1 refused a new Term
+Defined line with a blank frequency anyway; that is measured and the source read doesn't explain it.
+A save error on a line can hide the rule message. On the synchronous path, a refused line save is
+what comes back, and configuration messages from that call aren't written as error logs (traced in
+part; the asynchronous path wasn't traced), so read the response rather than the error log
+[Platform behaviour, traced in part]. Amend, renew and cancel lines have further rules not read.
 
 - **Combining periods:** `BillingTerm` bills several frequency units as one period, for
   example Monthly with a term of 3. It defaults to 1 [Help: `ind.billing_multiple_term_billing`]
@@ -146,12 +203,14 @@ Plan; the API values match the labels except `MilestonePlan` [Measured: M9]. On 
 ## Billing policies and treatments
 
 A **billing policy** is assigned to products (`Product2.BillingPolicyId`) and groups
-**billing treatments**. A non-milestone treatment has one **treatment item**,
-which holds the Billing Type (Advance, Arrears, None)
-[Help: `ind.billing_policies_and_treatments_create`].
+**billing treatments**. Help describes a non-milestone treatment with one **treatment
+item**, which holds the Billing Type (Advance, Arrears, None) [Help:
+`ind.billing_policies_and_treatments_create`]; the platform also accepts several items on
+one: a Percentage item and a Remainder item activate together (in
+`RLM_BillingScheduleGroupServiceTest`) [Measured: 2026-11-26, 264, scratch].
 
-How an order product gets its treatment, when it doesn't have one already
-[Help: `ind.billing_treatment_resolution`]:
+How an order product gets its treatment, when it doesn't have one
+already [Help: `ind.billing_treatment_resolution`]:
 
 | Policy's Billing Treatment Selection | Treatment assigned |
 |---|---|
@@ -160,7 +219,35 @@ How an order product gets its treatment, when it doesn't have one already
 | (product has no policy) | The org's default billing treatment; with none, the billing calculation fails |
 
 Only active policies and treatments count. Activate bottom-up: treatment item, then
-treatment, then policy [Help: `ind.billing_policies_and_treatments_create`].
+treatment, then policy [Help: `ind.billing_policies_and_treatments_create`]. A load that
+rewrites `Status` to Draft fails on a rerun once the records are Active (M12). Upsert them Draft
+with `skipExistingRecords`, then activate only records not yet Active; `qb-billing` and the
+`activate_billing_records` Apex task show the pattern.
+
+The Billing UI's Create Billing Schedule Group modal picks its treatment from this model
+[Repo: `unpackaged/post_billing_ui/classes/RLM_BillingScheduleGroupService.cls`]; it
+considers the active, non-milestone, billable treatments of the chosen legal entity in the
+charge's currency, oldest first, counting only their active items typed Advance or Arrears
+(a None-type item is ignored; several items of one timing are fine). A recurring charge
+takes the first treatment whose items all bill in the chosen timing; one with items in both
+timings is ambiguous and skipped (when it is the only match, the refusal says it has items
+in both timings and must be split). A one-time charge offers no timing (one sent is
+ignored), so ambiguity does not apply, but a treatment is still sent (with none sent the
+platform picked a treatment of the legal entity in another currency, a JPY one for a EUR
+charge [Measured: 2026-11-26, 264, scratch]): the first Advance-only treatment, else the
+first Arrears-only one, else (last, since what the platform bills for it on a one-time
+charge is unmeasured) the first with both timings. A legal entity with no such treatment,
+including one whose treatments are all in another currency, is refused before the action
+with a message naming the currency and entity (and the timing, for a recurring charge); a
+charge currency that is not an active `CurrencyType` of the org, or a legal entity that is
+not active and visible to the user, is refused first, before any treatment lookup. The read
+filters on the charge currency and is capped at 1000 items, oldest first; a read that runs
+past the cap drops the last treatment when it may be cut short, and if nothing then fits the
+refusal says the lookup was cut off rather than that no treatment exists (a one-time charge
+also refuses a cut-off read whose choice is not Advance-only, since an Advance-only
+treatment may lie past the cap). Sharing cannot hide a treatment (its organization-wide
+default is public, its items controlled by it [Measured: 2026-11-26, 264, scratch]), so
+"none" means none exists.
 
 **Exclude From Billing = Yes** on a treatment skips billing schedules and invoices for the
 order items that carry it, without holding up the rest of the order. Switch it back, or give
@@ -169,90 +256,29 @@ the item a billable treatment, and reprocess the order when they are ready
 
 ## Milestone billing for services
 
-A milestone treatment has Enable milestone billing (`IsMilestoneBilling`) selected and one
-treatment item per milestone; Configure Milestones creates up to 20 at once. Each item is date-based (an offset from the
-billing schedule start) or event-based (someone marks it accomplished), and carries a
-percentage or a flat amount [Help: `ind.billing_milestone_treatment_and_item_create`]
-[Help: `ind.billing_milestone_create`]. Order activation creates a billing milestone plan
-from the treatment and links it to the order product's billing schedule. To edit that plan,
-set it back to Draft [Help: `ind.billing_milestone_usecase`].
+<a name="milestone-billing-for-services"></a>
 
-**When a source names no milestones,** Revenue Cloud still needs, for each milestone:
-- a name;
-- date-based or event-based, and for a date, the offset and its unit;
-- a percentage or a flat amount.
-
-Any share left after the items is a remainder item that the platform adds, invoiced with the
-final milestone [Help: `ind.billing_milestone_usecase`]. Ask the source's owner for these;
-until they answer, list them as open decisions in the plan. The repo's milestone treatment
-(four items, 10/20/50/10 percent) is an example, not a default for services
-([shipped-billing.md](shipped-billing.md)).
-
-Amendments, renewals and cancellations of milestone-billed assets have their own rules:
-by default no new milestone plan is made for amend or renew orders. Turning on *Support
-Milestone Plans for Amended Billing Schedules* makes or links one for amendment schedules
-(Help says nothing about renewals with it on), and a cancellation cancels the date-based milestones
-due on or after the cancellation date (event-based ones once the original order's event
-milestone is invoiced and posted). Billing then issues a credit memo for the part not
-invoiced [Help: `ind.billing_milestone_amended_renewed_canceled_assets`].
-The repo turns that setting on (`enableMilestoneBillingForAmend`)
-[Repo: `unpackaged/post_billing/settings/Billing.settings-meta.xml`].
-
-For amending an asset that has a milestone plan, the same article lists four cases, keyed on
-what the amendment carries. It doesn't say which of them hold with the setting off.
-
-| The amendment has | Result |
-|---|---|
-| A milestone treatment | A new plan based on the amendment, linked to the amendment billing schedule; dates and amounts recalculated from the amendment start date |
-| A non-milestone treatment | A one-time billing schedule and no plan |
-| A preconfigured or negotiated milestone plan | That plan, linked to the amendment billing schedule |
-| No billing treatment | A new plan from the original billing schedule group's treatment; the original plan isn't reused |
-
-**A service that an amendment adds** (a new product on the amendment, not a change to a
-milestone-billed asset) is none of those cases. Help says to use the same
-order-to-billing-schedule flow or API for amendments as for new sales
-[Help: `ind.billing_schedules_from_orders`], and the default-off rule above speaks of amend
-orders without separating new products. Whether activating the amendment order gives such a
-line a milestone plan, with the setting on or off, hasn't been measured ([measured-264.md](measured-264.md) → Open). Help also documents
-creating a plan by hand for an order product or quote line item
-[Help: `ind.billing_milestone_create`]; whether one made for the added line links to its
-billing schedule is part of the same open item. Until it is measured, record milestone
-billing for amendment-added services as an open decision in the plan.
+Moved to [`milestone-billing.md`](milestone-billing.md#milestone-billing-for-services): milestone billing for services, including what to decide when a source names no milestones.
 
 ## Payment terms
 
-A **payment term** (`PaymentTerm`) has one Standard **payment term item**: Period-Based
-(invoice date plus a period) or Derive End of Month and Add Period. Only active terms
-apply. The order's payment term carries to its billing schedules and sets each invoice's
-due date [Help: `ind.billing_payment_terms`] [Help: `ind.billing_payment_terms_usecase`].
-Help states two fallbacks for an order without one. The payment-terms article names the org
-default. The billing-profiles article says a transaction missing values takes them from its
-billing profile (`BillingAccount.PaymentTermId`), then from the account's default billing
-profile, and only then from the org default [Help: `ind.billing_billing_profiles_create`].
-
-**As an approval input,** the shipped quote approval reads `Quote.RLM_Payment_Terms__c`, a
-custom picklist (Net 30 default, Net 45, Net 60, Net 90), and routes any value other than
-Net 30 to the Finance chain [Repo: `unpackaged/post_approvals/flows/RLM_Quote_Smart_Approval.flow-meta.xml`].
-How that chain behaves is in `advanced-approvals`. Two gaps sit between the approval and
-billing [Repo: `unpackaged/post_approvals`, `datasets/sfdmu/qb/en-US/qb-billing`]:
-
-1. Nothing copies the picklist to `Order.PaymentTermId`.
-2. The data plan loads only *Default Payment Term* (30 days, the org default) and *Net 45*;
-   Net 60 and Net 90 have no `PaymentTerm` record.
-
-So, by Help's rules above, an approved Net 60 quote's order is due on its billing
-profile's term, or the org default, unless something sets the order's payment term. That is inferred; it hasn't been run
-through an invoice ([measured-264.md](measured-264.md) → Open).
-
-To make an approved term reach the invoice, create a `PaymentTerm` for each picklist value
-and set `Order.PaymentTermId` from the quote when the order is created.
+A payment term sets each invoice's due date, and the shipped quote approval's payment-term picklist does not reach the
+order's term on its own. Rules, fallbacks and the two gaps: [payment-terms.md](payment-terms.md).
 
 ## Amendments, cancellations and invoices
 
 Quote and order values on a change are not the invoice. For where change values land, read
 `asset-lifecycle-changes`. For invoices and credit memos after a backdated change, and
 frequency changes on active assets, read `rlm-business-apis` → `backdated-asset-lifecycle.md`.
-For milestone-billed assets, and services an amendment adds, see the milestone section above.
+For milestone-billed assets, and services an amendment adds, see [Milestone billing for services](milestone-billing.md#milestone-billing-for-services).
+
+**Notice periods on until-cancelled lines.** The 264 Help snapshot names no notice-period
+setting for billing or cancellation: its only notice terms are collections reminders and
+contract-document key terms, neither of which gates a cancellation. A source that requires
+notice before an until-cancelled line stops needs a decision, not a setting. Options:
+a validation on cancellation quotes comparing the cancellation date with the notice
+window, or a process rule outside the product. Record which, and the window's start
+(request date or quote date) [inferred, not measured].
 
 ## Examples
 

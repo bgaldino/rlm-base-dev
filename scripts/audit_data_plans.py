@@ -86,38 +86,27 @@ DESCRIBE_KEYS = ("type", "createable", "updateable", "nillable", "defaultedOnCre
 
 # A `picklist` entry stands only for the values triaged here: a different bad value in the same
 # field is a new finding, and the entry goes stale once the triaged ones are gone.
-TRIAGED_VALUES: Dict[Tuple[str, str, str, str], frozenset] = {
-    ("qb/en-US/qb-clm", "ObjectStateValue", "picklist", "ReferenceRecordAccessType"):
-        frozenset({"ReadOnly"}),
-}
+TRIAGED_VALUES: Dict[Tuple[str, str, str, str], frozenset] = {}
 
 # (plan, object, check, field): why it stands. Each entry is a finding the 264 audit triaged and
 # kept (todo 321); a fix removes its entry, and an entry that no longer matches is reported stale.
 KNOWN_FINDINGS: Dict[Tuple[str, str, str, str], str] = {
-    # AttributePicklist.Code is a B2B Commerce field, absent from Revenue Cloud orgs (todo 319);
-    # SFDMU drops it, so the plans load. Drop the column with the next pcm change (todo 345).
+    # AttributePicklist.Code is absent on default builds (no B2B Commerce), where SFDMU drops the
+    # column, and required on TSO builds, which can't insert a picklist without it. Kept.
     **{(plan, "AttributePicklist", "unknown-field", "Code"):
-       "B2B Commerce field, absent on RLM orgs; SFDMU drops it (todo 345)"
+       "absent on default builds (no B2B Commerce), SFDMU drops it; required on TSO builds"
        for plan in ("qb/en-US/qb-pcm", "qb/ja/qb-pcm", "q3/en-US/q3-pcm", "mfg/en-US/mfg-pcm")},
-    # Deployed by deploy_post_prm, which runs only with prm_exp_bundle and tso (todo 345).
+    # Deployed by deploy_post_prm, which runs only with prm_exp_bundle and tso. Kept on purpose
+    # (todo 345): those builds load the plans' values into them (Gold - Reseller: 60 days, 20000),
+    # and nothing a default build deploys reads them. Without the fields SFDMU drops the columns.
     **{(plan, "ChannelProgramLevel", "unknown-field", field):
-       "deployed only with prm_exp_bundle and tso; without them SFDMU drops the column (todo 345)"
+       "deployed only with prm_exp_bundle and tso, whose builds load these values; kept (todo 345)"
        for plan in ("qb/en-US/qb-prm", "qb/en-US/qb-prm-pricing")
        for field in ("RLM_Deal_Expiration_Days__c", "RLM_Minimum_Deal_Size__c")},
-    # qb-clm fails to load with clm_data on (120 rows across 7 objects rejected on a fresh 264
-    # build, todo 346).
-    ("qb/en-US/qb-clm", "DocumentClauseSet", "required", "Category"):
-        "all 20 rows rejected on 264 with clm_data on (todo 346)",
-    ("qb/en-US/qb-clm", "ObjectStateValue", "picklist", "ReferenceRecordAccessType"):
-        "`ReadOnly` is not a value (`Read Only` is); fails with clm_data on (todo 346)",
-    # qb-accounting has no load task yet; its BillingBatchFilterCriteria key is a copy-paste of the
-    # previous object's (todo 341, which makes the plan loadable with portable keys).
-    ("qb/en-US/qb-accounting", "BillingBatchFilterCriteria", "unknown-field", "JournalEntryRuleName"):
-        "externalId copied from GeneralLedgerJrnlEntryRule; not a field here; no load task (todo 341)",
-    # Not on a qb org: AAF and rebates are mfg features. Audit them against a snapshot merged from
-    # an org that has them (todo 332 rebuilds mfg).
+    # Not on a qb org: AAF and rebates are mfg features, and mfg isn't built for the audit (owner
+    # decision, 2026-11-30), so these stay triaged and their fields unaudited.
     **{(plan, obj, "object-missing", ""):
-       "mfg-only object, not in the qb-org describe; merge a snapshot from an mfg org (todo 332)"
+       "mfg-only object, not in the qb-org describe; mfg isn't built for the audit (owner, 2026-11-30, todo 567)"
        for plan, objs in (("mfg/en-US/mfg-aaf", ("AdvAccountForecastFact", "AdvAcctForecastSetPartner")),
                           ("mfg/en-US/mfg-rebates", ("ProgramRebateType", "ProgramRebateTypeBenefit",
                                                      "RebateProgram", "RebateProgramMember",

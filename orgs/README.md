@@ -4,6 +4,12 @@ Standard scratch-org definitions live here (`orgs/*.json`) and in `orgs/internal
 for instance-specific shapes. Trialforce template pointers are separate — see
 [`orgs/tfid/README.md`](tfid/README.md).
 
+**Building your own scratch org?** Use `ent` (`cci org scratch ent <alias>`), or `dev` for a
+Developer Edition org. The files in `orgs/internal/` pin a Salesforce instance, which
+needs a Dev Hub that can create orgs there (assume yours cannot), and
+the `orgs/tfid/*` files point at Trialforce templates you cannot create orgs from without
+access to them. The instance-pinned and template rows in the tables below are for maintainers.
+
 Most files are wired to a CCI org alias under `orgs:` in `cumulusci.yml`
 (`cci org scratch <alias> <name>`). Three are not: `feature.json` and `release.json` (CumulusCI's
 built-in org names), and `dev-mfg.json`, which is used ad hoc via the `sf` CLI
@@ -31,7 +37,7 @@ two with `diff <(jq -S 'del(.instance)' a.json) <(jq -S 'del(.instance)' b.json)
 | `dev` (`dev.json`) | Developer | Edition; no `SalesCloudEinstein` | You need a Developer Edition org. Builds detect it through `org_config.org_type` (AGENTS.md → PR Review Focus Areas → Edition flags). |
 | `ent-r0`, `ent-r1`, `ent-sb0`, `ent-sdb6`, `ent-sdb9`, `ent-sdb27` | Enterprise | Nothing; each pins an `instance` | You need a particular instance, for example one already on the release you're testing. This repo's live verifications are usually built on `ent-sb0`. |
 | `ent-sb0-jp` | Enterprise | Pins `ent-sb0`'s `instance`; `country` `JP`, so the org's corporate currency is JPY | Verifying the `qb/ja` data plans, which price in JPY. |
-| `ent-sdb39` | Enterprise | Pins an `instance`; adds `LargeTransactionPilot` | Large-deal work. |
+| `ent-sdb39` | Enterprise | Pins an `instance`; adds `LargeTransactionPilot` | Comparing large deals with the pilot. A `large_stx` build doesn't need it. Without it, large-deal pricing fails; whether the pilot changes that is untested. The build never bills large deals, with or without it ([build guide](../docs/guides/prepare-rlm-org-build-guide.md), Large Sales Transaction). |
 | `ent-datacloud` | Enterprise | No `instance`; adds `CustomerDataPlatform`, `CustomerDataPlatformLite` and `customerDataPlatformSettings`; **lacks** `agentPlatformSettings`, `industriesSettings` and `omniStudioSettings` | Data Cloud (Data 360) work. |
 | `dev-r0`, `dev-r1`, `dev-sb0` | Developer | As `dev`; each pins an `instance` | The `dev` shape on a particular instance. |
 | `dev-mfg` (ad hoc) | Enterprise | A Manufacturing feature set (`IndustriesManufacturing*`, `IndustriesMfgRebates`, `IndustriesMfgTargets`, analytics, AI providers), several `ent` features dropped, `enableOptionalPricebook: true` (`ent` has false), and most `revenueManagementSettings` absent (no group ramp, ramp deals, transaction processor, advanced create-orders-from-quote), plus no agent-platform, industries, OmniStudio, Omni-Channel, forecasting, email-template or security settings | The manufacturing (mfg) work only. |
@@ -40,7 +46,7 @@ two with `diff <(jq -S 'del(.instance)' a.json) <(jq -S 'del(.instance)' b.json)
 
 Every `features` array in this directory (and `config/project-scratch-def.json`)
 carries `MaxBundleDepth:5`. It raises the PCM `MaxBundleDepth` org value from its
-scratch-org default of 3 to 5 — the maximum this org value supports — so the
+scratch-org default of 3 to 5 (the highest value this repo uses; the platform ceiling was not traced) so the
 **QuantumBit - OmniRack DC42 Series** bundle's 6-product, 5-link nesting (in
 the `qb-pcm` SFDMU plan) loads in full. Without it, 56 of this plan's 234
 `ProductRelatedComponent` rows (per the plan's tracked record count — see
@@ -50,10 +56,10 @@ carries on, so the gap is easy to miss. Live-verified against a fresh scratch or
 in [PR #516](https://github.com/bgaldino/rlm-base-dev/pull/516) (234/234 rows
 loaded, no depth error). `orgs/tfid/*.json` files are template pointers with no
 `features` array, so the value does not apply there; see
-`.cursor/skills/troubleshooting/SKILL.md` → **SFDMU Data Loading Errors** for the
+`.cursor/skills/troubleshooting/data-and-deploy-errors.md` → **SFDMU Data Loading Errors** for the
 failure mode and `datasets/sfdmu/qb/en-US/qb-pcm/README.md` for the dataset side.
 
 If you add a new scratch org definition under `orgs/`, carry this value forward —
-it has no Setup UI or Metadata API surface, so there is no way to raise it after
-the org is built; a persistent org (sandbox, DE) that still needs it requires a
-Salesforce Support case, not a repo change.
+no Setup UI or Metadata API surface was found to raise it after the org is built,
+so a persistent org (sandbox, DE) that still needs it probably needs a Salesforce
+Support case rather than a repo change.

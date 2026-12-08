@@ -5,6 +5,11 @@ description: >-
   (Aggregate Price, discounts, Price Revision, DDS, Proration, and others), their
   ordering, discovery procedures, and day-2 pricing operations. Use expression-sets
   for generic CRUD and overlays, pricing-wiring for build sequencing.
+metadata:
+  area: configuration
+  title: "Pricing Procedures"
+  router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
+  version: "1.0.0"
 ---
 
 # Pricing Procedures — Element Configuration and Ongoing Management
@@ -25,18 +30,18 @@ The neighbouring skills own the mechanics this one builds on:
 | Org setup the elements read: enablement, permissions, price/cost books, adjustment schedules, recipes, selling models, revision policies, pricing actions | [`../pricing-setup/SKILL.md`](../pricing-setup/SKILL.md) |
 | The decision tables that elements look up: definition, refresh, staleness | [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) |
 | Context definitions, tags, mappings, persistence | [`../context-service/SKILL.md`](../context-service/SKILL.md) |
-| Rating procedures (usage): the `RatingProcedure` / `RatingDiscoveryProcedure` step graph is expression-sets territory; building, rating and verifying metered demos is usage-consumption | [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md), [`../usage-consumption/SKILL.md`](../usage-consumption/SKILL.md) |
+| Rating procedures (usage): the `RatingProcedure` / `RatingDiscoveryProcedure` step graph is expression-sets territory; building, rating and verifying metered demos is usage-consumption, and rate cards and rating setup belong to rate-management | [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md), [`../usage-consumption/SKILL.md`](../usage-consumption/SKILL.md), [`../rate-management/SKILL.md`](../rate-management/SKILL.md) |
 | Constraint (CML) procedures | [`../constraint-models/SKILL.md`](../constraint-models/SKILL.md) |
 
 > **Pinned to Release 264 / API v68.0.** Each element file tags its claims with a
-> source: **[Help]** (the 264 Help snapshot under `docs/salesforce/264/help/`),
+> source: **[Help]** (the 264 Help snapshot under docs/salesforce/264/help/),
 > **[Dev guide]**, **[Repo]** (shipped XML in this repo), **[Core]** (Salesforce source
 > behavior), **[Live]** (verified on an org). A qualifier narrows a tag, for example
-> `[Repo, measured]` (a live measurement recorded in a repo README) or
-> `[Live, repo owner]` (observed on an org by the repo owner, no recorded run).
-> `[Measured: <date>, <release>]` is a live result with the run recorded in the file. A live org of the
-> target release beats every other source. Treat untagged or "inferred" claims as
-> hypotheses until you have verified them.
+> [Repo, measured] (a live measurement recorded in a repo README) or
+> [Live, repo owner] (observed on an org by the repo owner, no recorded run).
+> A live result with its run recorded in the file is tagged [Measured: date, release, org kind].
+> A live org of the target release beats every other source. Treat untagged or "inferred" claims
+> as hypotheses until you have verified them.
 
 ## Quick Rules
 
@@ -95,7 +100,7 @@ The neighbouring skills own the mechanics this one builds on:
 | Configure or fix one element (fields, parameters, limits, errors) | Its file in [Element catalog](#element-catalog) |
 | Add, move or remove elements; any ordering error; stale or lagging values | [`procedure-anatomy-and-ordering.md`](procedure-anatomy-and-ordering.md) |
 | Which procedure is configured, Simulate/activate, procedure plans, output resolution, symptoms without an error. Which procedure actually executed: the Operations Console log in [`runtime-and-observability.md`](runtime-and-observability.md) | [`operations-and-troubleshooting.md`](operations-and-troubleshooting.md) |
-| Waterfall, price logs, Operations Console, execution messages, PST order, parallel execution, Apex hooks, limits | [`runtime-and-observability.md`](runtime-and-observability.md) |
+| Headless pricing without a quote (inputs, helper script), waterfall, price logs, Operations Console, execution messages, PST order, parallel execution, Apex hooks, limits | [`runtime-and-observability.md`](runtime-and-observability.md) |
 | Prices shown while browsing products (Product Discovery) | [`discovery-procedures.md`](discovery-procedures.md) |
 | Export/import/overlay/activate mechanics, Connect errors | [`../expression-sets/SKILL.md`](../expression-sets/SKILL.md) |
 | Recipe-table mappings, procedure-plan overlays, build flow order | [`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md) |
@@ -227,7 +232,8 @@ cost and margin. See [`procedure-anatomy-and-ordering.md`](procedure-anatomy-and
 **Quantity discount by bands.** Choose Volume Discount (the whole quantity priced at the
 band it reaches) or Tier Discount (each band priced separately) with
 [`elements/volume-and-tier-discount.md`](elements/volume-and-tier-discount.md). Then
-refresh the adjustment-tier decision table before you Simulate.
+refresh the adjustment-tier decision table before you Simulate. Units added on an amendment
+don't re-band as shipped; that file has the measured overlay that makes them.
 
 **Extra discount for a long commitment term.** No pricing element is built for term-based discounts.
 Use a List Group whose filter selects the long-term lines and whose Formula-Based Pricing step
@@ -262,8 +268,9 @@ built org: `cci task run deploy_expression_sets --org <cci_alias>`. It deploys t
 XML (not your clone) with placeholders resolved, so it cannot validate a clone or new
 version. It overwrites the org's copy, and an active version blocks the deploy: the
 `prepare_expression_sets` flow deactivates versions first and
-`activate_and_deploy_expression_sets` flips the tracked Drafts back to Active. Never run it
-to "check" a working org.
+`activate_and_deploy_expression_sets` flips the tracked Drafts back to Active and fails
+when a deployed version is not the one that executes (see the expression-sets skill →
+Multi-version orgs). Never run it to "check" a working org.
 
 Checklist:
 
@@ -287,6 +294,8 @@ Checklist:
 - [`runtime-and-observability.md`](runtime-and-observability.md) — headless API check,
   waterfall/logs/decision explainer, Operations Console, batch jobs, execution messages,
   Place Sales Transaction order, parallel execution, Apex hooks, runtime guardrails, limits.
+- [`pricing-preference-and-plan-cache.md`](pricing-preference-and-plan-cache.md) — cycling the plan version after a
+  deploy, PricingPreference Force/System/Skip, and reading a saved line's waterfall.
 - [`discovery-procedures.md`](discovery-procedures.md) — Product Discovery pricing
   procedures and the discovery-only elements.
 - `elements/*.md` — one file per pricing element (see the [Element catalog](#element-catalog)):
@@ -294,15 +303,17 @@ Checklist:
   metadata shape (where one is known), shipped snapshot, how to verify, troubleshooting,
   open questions.
 - [`elements/commitment-term-discount.md`](elements/commitment-term-discount.md) — a
-  commitment-term discount (annual Term Defined lines committed 36+ months get a further
+  commitment-term discount (annual Term Defined lines committed 48+ months get a further
   percentage off) built from a List Group filter and Formula-Based Pricing: tags, filter logic,
-  rounding, placement before term pricing, the overlay, a measured headless-pricing result, and
+  rounding, placement before term pricing, the overlay, a measured headless-pricing result, what
+  real quote lines must carry (term in the selling model's unit, ramp lines, a header switch), and
   the Price Adjustment Matrix alternative, plus rounding before a negotiated discount. Read it when
   a discount depends on the subscription term.
 - [`elements/root-answer-child-price.md`](elements/root-answer-child-price.md) — a child line's
   price driven by an answer on the bundle root (for example a regional uplift on some children):
   the documented routes (CML `parent()` into a price-impacting child attribute, Formula-Based
-  Pricing over a header tag, a Price Adjustment Matrix), each cited, and what is still open.
+  Pricing over a header tag, a Price Adjustment Matrix), each cited; routes 1 to 3 measured (route 3 worked over an SObject-sourced decision table; rows loaded into a CSV table with the repo toolkit returned no rows [Measured: 2026-11-29, 264, fresh scratch, two orgs], while rows in a table built and filled in Setup matched and priced [Measured: 2026-11-29, 264, fresh scratch, one org]; the toolkit rows had been posted without a file-import version, which the uploader now sends — see `../decision-tables/authoring-and-data-model.md` → *CSV Based tables*).
 - [`elements/price-revision-compound-uplift.md`](elements/price-revision-compound-uplift.md)
   — compound ramp uplift on Price Revision: prerequisites, ramp-path bindings, tracked
-  default vs the 264 template, the compounding arithmetic, and what can't compound.
+  default vs the 264 template, the compounding arithmetic, rounding after the uplift, and what
+  can't compound.

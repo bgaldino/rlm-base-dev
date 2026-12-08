@@ -17,7 +17,9 @@ spec = importlib.util.spec_from_file_location("build_quote_to_asset", _PATH)
 bq = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bq)
 
-_failures = []
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
+
+harness = Harness("build quote ramp args")
 
 
 def refused(*argv):
@@ -45,9 +47,7 @@ def refused(*argv):
     return False
 
 
-def expect(label, got, want):
-    if got != want:
-        _failures.append(f"{label}: got {got!r}, want {want!r}")
+expect = harness.equal
 
 
 RAMP = ("--ramp-years", "2", "--ramp-quantities", "1,2")
@@ -66,9 +66,4 @@ expect("a line ramp across 29 February is fine",
 expect("a group ramp whose later year has 29 February is fine (measured)",
        refused(*RAMP, "--ramp-kind", "group", "--start", "2026-05-01", "--end", "2028-04-30"), False)
 
-if _failures:
-    print("FAIL")
-    for f in _failures:
-        print(f"  {f}")
-    sys.exit(1)
-print("PASS test_build_quote_ramp_args")
+sys.exit(harness.finish())

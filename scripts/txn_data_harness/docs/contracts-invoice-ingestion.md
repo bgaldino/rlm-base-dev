@@ -1,7 +1,7 @@
 # Invoice Ingestion — Contracts
 
 > ✅ VERIFIED LIVE Draft, non-taxable Posted, and tax-on Posted
-> (2026-06-25, `rlm-base__jun17_1` — R262, API v67.0). Posted requires an active
+> [Measured: 2026-06-25, 262, scratch org], API v67.0. Posted requires an active
 > non-taxable `TaxTreatment` (see *Posted Path Prerequisites* below); tax-on Posted
 > additionally requires an active taxable `TaxTreatment` (see *Tax-on
 > Posted Path* below).
@@ -23,7 +23,7 @@ The wire format is the **typed graph record shape** described in the dev guide a
 `docs/salesforce/262/dev-guide/articles/connect_requests_graph_record_input.htm.md`,
 NOT the generic Composite Graph subrequest shape (`{url, method, body}`).
 
-## Verified payload shape (Draft, against `rlm-base__jun17_1`, 2026-06-25)
+## Verified payload shape (Draft, 2026-06-25, Release 262 scratch org)
 
 ```jsonc
 POST /services/data/v68.0/commerce/invoicing/invoices/collection/actions/ingest
@@ -78,7 +78,7 @@ POST /services/data/v68.0/commerce/invoicing/invoices/collection/actions/ingest
 ```jsonc
 {
   "invoices": [{
-    "invoiceId": "3ttWI00000084EXYAY",
+    "invoiceId": "<invoiceId>",
     "requestIdentifier": "...",
     "statusURL": "/services/data/v67.0/sobjects/AsyncOperationTracker/<id>",
     "success": true,
@@ -94,8 +94,8 @@ errors abort the whole request).
 
 ## Required fields surfaced by live verification
 
-These were each rejected with `INVALID_API_INPUT` on 2026-06-25 against
-`rlm-base__jun17_1` until added. The dev guide tags them Required (or Optional in
+These were each rejected with `INVALID_API_INPUT` on 2026-06-25
+[Measured: 2026-06-25, 262, scratch org] until added. The dev guide tags them Required (or Optional in
 one case), but the live ingest endpoint enforces the full set:
 
 | Field | Marker source | Notes |
@@ -110,7 +110,7 @@ one case), but the live ingest endpoint enforces the full set:
 
 ## Posted Path Prerequisites
 
-Posted ingestion is live-verified against `rlm-base__jun17_1` (2026-06-25)
+Posted ingestion is live-verified [Measured: 2026-06-25, 262, scratch org]
 **when the org has an active non-taxable `TaxTreatment`**. The
 default-seeded `Default Tax Policy` is `IsTaxable=true`; ingesting a
 Posted invoice with no `taxTreatmentId` (or a taxable one) is rejected:
@@ -154,8 +154,8 @@ graph records -- see *Tax-on Posted Path* below.
 
 ## Verified Posted shapes (non-taxable)
 
-The shapes below are live-verified against `rlm-base__jun17_1`
-(2026-06-25). They confirm that the non-taxable Posted path is not just
+The shapes below are live-verified
+[Measured: 2026-06-25, 262, scratch org]. They confirm that the non-taxable Posted path is not just
 the canonical 5×1 smoke -- the same composite-graph payload handles
 multi-line invoices, line-level discounts, multi-currency overrides,
 and explicit date pinning. Reference scenario:
@@ -163,10 +163,10 @@ and explicit date pinning. Reference scenario:
 
 | Shape | Invoice | Round-trip evidence |
 | ----- | ------- | ------------------- |
-| **Multi-line + per-line dates + per-line `description`** | `3ttWI00000085TxYAI` | 3 `InvoiceLine` rows with `Quantity=10/10/1`, `ChargeAmount=250/250/1200`, `InvoiceLineStartDate`/`InvoiceLineEndDate` matching Q1/Q2/annual ranges; `Invoice.TotalAmount=1700`. Every line stamped with the discovered `TaxTreatmentId`. |
-| **`charge_amount` override** | `3ttWI00000085VZYAY` | Line 1: `Quantity=4 UnitPrice=25` (implies 100) → `ChargeAmount=75` (override held verbatim). Line 2: `Quantity=2 UnitPrice=25` → `ChargeAmount=50` (default `qty × unit_price`). `Invoice.TotalAmount=125`. |
-| **Invoice-level `currency` override on a multi-currency org** | `3ttWI00000085XBYAY` | USD-base account (`Global Media`) issued an `Invoice.CurrencyIsoCode=EUR`, `TotalAmount=500`. Confirms the harness's `Invoice.currencyIsoCode` plumbing (`lifecycle.py:1154`) accepts an explicit override regardless of the account's base currency. |
-| **Explicit `invoice_date` / `due_date` / `posted_date`** | `3ttWI00000085YnYAI` | Run executed 2026-06-25; `Invoice.InvoiceDate=2026-06-01`, `DueDate=2026-07-01`, `PostedDate=2026-06-01` (the YAML-pinned values, not the default-`today` payment-terms derivation). Confirms `InvoiceOverrides` date fields render into the payload and the server respects them on Posted ingestion. |
+| **Multi-line + per-line dates + per-line `description`** | one Posted invoice; query of its lines after ingest | 3 `InvoiceLine` rows with `Quantity=10/10/1`, `ChargeAmount=250/250/1200`, `InvoiceLineStartDate`/`InvoiceLineEndDate` matching Q1/Q2/annual ranges; `Invoice.TotalAmount=1700`. Every line stamped with the discovered `TaxTreatmentId`. |
+| **`charge_amount` override** | one Posted invoice; query of its lines after ingest | Line 1: `Quantity=4 UnitPrice=25` (implies 100) → `ChargeAmount=75` (override held verbatim). Line 2: `Quantity=2 UnitPrice=25` → `ChargeAmount=50` (default `qty × unit_price`). `Invoice.TotalAmount=125`. |
+| **Invoice-level `currency` override on a multi-currency org** | one Posted invoice; query of the invoice after ingest | USD-base account (`Global Media`) issued an `Invoice.CurrencyIsoCode=EUR`, `TotalAmount=500`. Confirms the harness's `Invoice.currencyIsoCode` plumbing (`lifecycle.py:1154`) accepts an explicit override regardless of the account's base currency. |
+| **Explicit `invoice_date` / `due_date` / `posted_date`** | one Posted invoice; query of the invoice after ingest | Run executed 2026-06-25; `Invoice.InvoiceDate=2026-06-01`, `DueDate=2026-07-01`, `PostedDate=2026-06-01` (the YAML-pinned values, not the default-`today` payment-terms derivation). Confirms `InvoiceOverrides` date fields render into the payload and the server respects them on Posted ingestion. |
 
 All four shapes settled `Invoice.Status='Posted'`, `CreationMode='External'`,
 `TotalTaxAmount=0`. Every `InvoiceLine.TaxTreatmentId` resolved to the
@@ -179,8 +179,8 @@ by name (above).
 ## Tax-on Posted Path
 
 Scenarios with `taxable: true` lines ship an `InvoiceLineTax` graph record
-per taxable line in the same composite-graph POST. Live-verified against
-`rlm-base__jun17_1` (2026-06-25, scenario
+per taxable line in the same composite-graph POST. Live-verified
+[Measured: 2026-06-25, 262, scratch org] (scenario
 `scenarios/invoice_ingestion/15-standalone-billing-taxable.yaml`).
 
 **Prereqs.** Both `TaxTreatment` rows must be Active in the org:
@@ -237,14 +237,14 @@ both `amount` and `rate` end up non-None after the per-field merge, both
 ship verbatim -- no back-derive. If neither `amount` nor `rate` is
 resolvable, the handler raises before ingest.
 
-**Verified Posted tax shapes** (run `DEMO-20260625T224050Z`,
-`rlm-base__jun17_1`):
+**Verified Posted tax shapes** (one harness run,
+[Measured: 2026-06-25, 262, scratch org]):
 
 | Shape | Invoice | Round-trip evidence |
 | ----- | ------- | ------------------- |
-| **Uniform 8% across both lines** | `3ttWI000000861pYAA`, `3ttWI000000863RYAQ` | 2 `InvoiceLine` rows; 2 `InvoiceLineTax` rows; `TaxAmount=20/16` (`8% * 250` and `8% * 200`); `Invoice.TotalTaxAmount=36`. |
-| **Mixed taxable + exempt on one invoice** | `3ttWI0000008653YAA` | 2 `InvoiceLine` rows; exactly 1 `InvoiceLineTax` row (`TaxAmount=40` on the taxable line); `Invoice.TotalTaxAmount=40`. Per-line `TaxTreatmentId` stamping: taxable line carries the taxable treatment id (`Default Tax Policy`), exempt line carries the non-taxable id (`Harness Non-Taxable`). |
-| **Per-line overrides: flat amount + high-rate** | `3ttWI000000866fYAA` | 2 `InvoiceLineTax` rows. Row 1: per-line `tax.amount=75` ships verbatim; `taxRate=0.08` stays at the scenario default (the harness only back-derives `rate` from `amount/chargeAmount` when scenario `rate` is also unset -- per-field merge, not whole-block override). Row 2: per-line `tax.rate=0.15` overrides the scenario default; `taxAmount=75` is computed as `qty * unit_price * rate = 2 * 250 * 0.15`. `taxName='VAT'`, `taxCode='VAT-EU'` on both. `Invoice.TotalTaxAmount=150`. |
+| **Uniform 8% across both lines** | two Posted invoices; query of their line and tax rows after ingest | 2 `InvoiceLine` rows; 2 `InvoiceLineTax` rows; `TaxAmount=20/16` (`8% * 250` and `8% * 200`); `Invoice.TotalTaxAmount=36`. |
+| **Mixed taxable + exempt on one invoice** | one Posted invoice; query of its line and tax rows after ingest | 2 `InvoiceLine` rows; exactly 1 `InvoiceLineTax` row (`TaxAmount=40` on the taxable line); `Invoice.TotalTaxAmount=40`. Per-line `TaxTreatmentId` stamping: taxable line carries the taxable treatment id (`Default Tax Policy`), exempt line carries the non-taxable id (`Harness Non-Taxable`). |
+| **Per-line overrides: flat amount + high-rate** | one Posted invoice; query of its tax rows after ingest | 2 `InvoiceLineTax` rows. Row 1: per-line `tax.amount=75` ships verbatim; `taxRate=0.08` stays at the scenario default (the harness only back-derives `rate` from `amount/chargeAmount` when scenario `rate` is also unset -- per-field merge, not whole-block override). Row 2: per-line `tax.rate=0.15` overrides the scenario default; `taxAmount=75` is computed as `qty * unit_price * rate = 2 * 250 * 0.15`. `taxName='VAT'`, `taxCode='VAT-EU'` on both. `Invoice.TotalTaxAmount=150`. |
 
 All three invoices settled `Status='Posted'`, `CreationMode='External'`,
 `TotalTaxAmount` equal to the sum of related `InvoiceLineTax.TaxAmount`
@@ -253,7 +253,7 @@ rows.
 ## Side-effects (verified absent)
 
 A successful ingest creates only `Invoice` + `InvoiceLine` + `InvoiceAddressGroup` rows.
-Verified via SOQL on `rlm-base__jun17_1` after 5 Draft invoices (Infinitech +
+Verified via SOQL [Measured: 2026-06-25, 262, scratch org] after 5 Draft invoices (Infinitech +
 Global Media):
 - `BillingSchedule` count for the account window: unchanged.
 - `Order` / `Quote` / `Opportunity` count: unchanged.
@@ -264,8 +264,8 @@ Global Media):
 
 `Account.Id` is the FK target for `Invoice.billingAccountId`, not `BillingAccount.Id`.
 The Global Media account has no `BillingAccount` row and the ingestion path succeeds
-natively against it — verified live: 2 invoices on `001WI00001GPloTYAT` with
-`BillingAccountId = 001WI00001GPloTYAT`.
+natively against it — verified live [Measured: 2026-06-25, 262, scratch org]: 2 invoices on that
+account with `BillingAccountId` = its `Account.Id`.
 
 ## Harness retry rule (Draft only)
 

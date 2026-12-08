@@ -1,0 +1,213 @@
+# DocGen, UX, PRM, Constraints, DRO and Quote/Order Errors
+
+Moved from `SKILL.md`; text unchanged. Failures in the feature bundles and in place, quote-to-order and order API calls (steps 10, 22, 24, 30). Quick Rules, the step table and the diagnostic commands stay in [SKILL.md](SKILL.md).
+
+## DocGen Errors
+
+### DocumentTemplate binary mismatch
+
+**Symptom:** All DocumentTemplates have the same binary content after deploy.
+
+**Cause:** Salesforce Metadata API bug — all DocumentTemplates deployed in a
+single batch receive the same ContentDocument binary (first alphabetically).
+
+**Fix:** The `fix_document_template_binaries` task corrects this by uploading
+the correct `.dt` binary for each template. Ensure it runs after
+`deploy_post_docgen` + `activate_docgen_templates`.
+
+### EmailTemplatePage deploy fails
+
+**Cause:** `EmailTemplatePage` flexipages cannot be deployed via Metadata API
+(permanent platform restriction).
+
+**Fix:** These are in `.forceignore`. The templates are created at runtime by
+`create_approval_email_templates` via the REST API. Do NOT add
+`EmailTemplatePage` files to `templates/flexipages/`.
+
+---
+
+## UX Assembly Errors
+
+### AppSwitcher deploy blocked
+
+**Symptom:** AppSwitcher excluded from deploy; warning logged.
+
+**Cause:** Org's AppMenu contains managed ConnectedApp or Network entries that
+the Metadata API can't validate.
+
+**Fix:** This is by design. The `reorder_app_launcher` task (step 2 of
+`prepare_ux`) handles App Launcher ordering via Aura XHR. No action needed.
+
+### Assembled UX has wrong content
+
+**Cause:** Editing `unpackaged/post_ux/` directly instead of `templates/`.
+
+**Fix:** Edit the source templates, then re-assemble:
+```bash
+cci task run assemble_and_deploy_ux -o deploy false
+```
+Inspect `unpackaged/post_ux/` to verify, then deploy.
+
+---
+
+## PRM & Community Errors
+
+### Network deploy fails (emailSenderAddress)
+
+**Cause:** The committed `rlm.network-meta.xml` uses a placeholder email.
+The `patch_network_email_for_deploy` task replaces it with the org's actual
+email before deploy.
+
+**Fix:** If the patch task fails, the Network's email is immutable after
+creation. Verify the Network exists with:
+```bash
+sf data query -q "SELECT Id, Name, UrlPathPrefix FROM Network" --target-org rlm-base__beta
+```
+
+### Placeholder email committed to repo
+
+**Cause:** `revert_network_email_after_deploy` didn't run after deploy.
+
+**Fix:** Run it manually:
+```bash
+cci task run revert_network_email_after_deploy
+```
+Or reset the file: `git checkout -- unpackaged/post_prm/force-app/main/default/networks/rlm.network-meta.xml`
+
+---
+
+## Constraints / CML Errors
+
+### Unresolved ESC associations
+
+**Cause:** Product catalog (qb-pcm) not loaded before constraint model
+import.
+
+**Fix:**
+1. Load PCM data: `cci task run insert_quantumbit_pcm_data --org beta`
+2. Retry import: `cci task run import_cml -o data_dir <path> --org beta`
+
+### A non-admin's quote fails: "Something went wrong while running configuration rules"
+
+**Example:** on an org spun from a template, the sales rep's first quote with configuration rules on
+(the default) fails with `UNKNOWN_EXCEPTION`, for any product, on every retry. The admin's
+quote succeeds, and after that the rep's do too.
+
+**Cause:** the constraint-solver cache is keyed by org, so a template-spun org always starts
+with it empty. So does an org whose models were activated by an `ExpressionSetVersion.IsActive`
+update instead of through the constraint-version resource (builds before todo 064's fix). The first configuration-rules run catches `MODEL_NOT_FOUND` and
+redeploys the active models as the **running user**. Part of that redeploy reads the
+constraint-model `ExpressionSet` records in user mode. `ExpressionSet` sharing is
+Private, so a user who can't see those rows fails, and the error surfaces as the generic
+message. The admin can see them, so the admin's run fills the cache for everyone.
+
+**Diagnose:** in the user's debug log, `RLM_CONFIGURATOR_END` shows
+`MODEL_NOT_FOUND_EXCEPTION` "Found no constraint models" while `RLM_CONFIGURATOR_BEGIN`
+reports `activeModelCount` > 0. As the user,
+`SELECT COUNT() FROM ExpressionSet WHERE UsageType = 'Constraint'` returns 0.
+
+**Fix:** the build shares constraint-model Expression Sets Read with all internal users
+through the criteria sharing rule `ExpressionSet.RLM_Constraint_Models_Read`
+(`unpackaged/post_constraints/sharingRules/`). Pricing procedures and other Expression Sets
+stay Private. The rule covers internal users only; external (Experience Cloud) users get no
+access from it. On an org built before that change, deploy only the rule, not the whole
+`post_constraints` bundle (that bundle re-applies the repo's IndustriesConstraints and
+ProductDiscovery settings over any later org changes, and redeploys `RLM_QuoteItemTrigger`,
+`RLM_AssetActionSourceTrigger` and their test classes; a deploy that contains Apex runs all local Apex tests on a production-type org):
+
+```bash
+sf project deploy start --source-dir unpackaged/post_constraints/sharingRules --target-org <sf_alias>
+```
+
+As a one-off, an admin quoting one configured product also fills the cache, and so does
+cycling any one constraint model with `manage_expression_sets` (`deactivate_versions`, then
+`activate_versions`): one activation deploys every active model (todo 313). Do **not** turn
+off `executeConfigurationRules`: that skips the rules.
+
+### `manage_expression_sets` fails: "Constraint version status update failed"
+
+**Cause:** the constraint-version resource refused to deploy (or remove) the model and said
+so in its response body; HTTP was still 200. `manage_expression_sets` activates constraint
+models through that resource, so `prepare_constraints` step 10 fails instead of reporting
+success while the solver keeps the old model. The `errors` in the message come from the
+platform. Typical causes: the model doesn't compile (check it with `validate_cml`), a product
+in it has no `Type`/`Port` association (see *Unresolved ESC associations*), or the context
+definition the model uses is inactive.
+
+**Fix:** correct the model or its associations, re-run `import_cml`, then cycle the version
+again (deactivate, then activate).
+
+A cold solver (a template-spun org, or one built before todo 064's fix) is not a cause.
+Checked live on 2026-10-29 (todo 313) on an org whose solver held no models, with both
+versions still Active: step 9's deactivate returned `success: true` for both, and step 10 left
+the solver warm (the sales rep's next quote needed one configurator pass, with no
+`MODEL_NOT_FOUND`). Cycling only `QuantumBitBundle_V1` also succeeded, and the next quote,
+for a `Server2` product, solved in one pass; cycling only `Server2_V1` did the same for a
+`QuantumBitBundle` product. Activating one constraint model deploys every active one, so a
+single-model cycle is enough.
+
+---
+
+## DRO Errors
+
+### ProductFulfillmentDecompRule missing ExecuteOnRuleId
+
+**Cause:** Salesforce 260 platform bug — `ExecuteOnRuleId` not created on
+INSERT.
+
+**Fix:** The `update_product_fulfillment_decomp_rules` task re-saves the
+records to trigger ruleset generation. If it still fails, manually re-save
+in Setup.
+
+---
+
+## Quote and Order API Errors
+
+### "Could not find product with ID ..."
+
+**Cause:** the product id a line carries was not returned for that account, price book and context
+(not in the transaction's price book or catalog), or the id is empty ("ID: null") [Platform
+behaviour, traced in part]. A qualification procedure excluding the product would plausibly do the
+same (inferred, not traced). Product details are cached per session context, so a catalog change
+after the first configure in the same context may not show until a new context is used [Platform
+behaviour, traced].
+
+**Fix:** check the line's product id and its price book entry first. After a load that adds
+products, the error was measured to stop once the decision-table refresh and search index rebuild
+finished (`product-catalog-modeling/catalogs-and-loading.md` fact f). Straight after a build or a load
+the error persists until both finish; the catalog cannot be browsed before then [Owner, 2026-11-29].
+`prepare_rlm_org` waits for both at its last step when `quantumbit` or `tso` is on; after a load, run `refresh_all_decision_tables`
+and `rebuild_search_index`, then `cci task run wait_for_org_readiness --org <cci_alias>`, and retry
+once it passes.
+
+### `createOrdersFromQuote` refuses: "currently syncing ... uncommitted changes"
+
+**Cause:** with Asynchronous Opportunity Sync on, order creation refuses a quote that is marked
+syncing and was modified after the opportunity's last sync time [Platform behaviour, traced]. Which
+saves count (for example flow or pricing saves) was not established. Measured on two quotes
+[Measured: 2026-11-12, 264, scratch]. `createOrdersFromQuote` after a successful
+`syncQuoteOpportunity` refused with this message. On the quote whose steps were logged, a Status: Accepted
+write came between the sync and the order. A retry on that quote about 15 s later, with no second
+sync, created the order; the traced rule doesn't explain that. The other quote was ordered later,
+after another sync. Which other saves moved the quote was not identified.
+
+This repo's `post_utils` bundle turns the setting on [Repo: `unpackaged/post_utils/settings/RevenueManagement.settings-meta.xml`]. It read true after the build
+[Measured: 2026-11-12, 264, scratch]. It is declared with no default-on attribute, so it is
+expected off until set [Platform behaviour, traced]; the fresh-org value is not measured,
+because the build sets it.
+
+**Fix:** set the status (and make any other change) before syncing, sync last, then order
+[inferred from the traced rule; this order was not run]. If it refuses, retry about 15 s later, or
+sync again; the retry with no second sync created the order [Measured: 2026-11-12, 264, scratch; one quote;
+the sync-again step follows from the traced rule]. See
+`quote-negotiation-rounds` → Final round to order.
+
+### Place on an Order fails with "couldn't fetch the data for ... context definition"
+
+Seen with `pricingPref` System or Force while Skip succeeded [Measured: 2026-11-12, 264, scratch; one org]; that org's pricing procedure was customised. It hit a plain reprice of an existing order, not only amend, cancel or renew with Order output, and the order had priced when `createOrdersFromQuote` created it.
+A quote-only custom mapping is one known cause but did not explain this case. There the cause was
+a stock procedure tag with no attribute row on the Order lens, found by bisecting the declared tags
+(Apex tag query on the Order lens) and fixed by a field-less Order-lens row [Measured: 2026-11-12, 264,
+scratch; one org]. Query the procedure's declared tags on the Order lens, halving the set to find the
+offender. See `rlm-business-apis/backdated-asset-lifecycle.md` and `context-service`.
+

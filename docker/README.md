@@ -30,7 +30,7 @@ RLM_IMAGE=ghcr.io/bgaldino/rlm-base:latest ./docker/rlm pull
 ```
 
 `pull` downloads the image and tags it `rlm-base:latest`, so every later command
-just works. (Publishing the image is a one-time maintainer step — see
+just works. (A scheduled CI run republishes the image every week — see
 [Publishing the image](#publishing-the-image-maintainers).)
 
 > Tip: copy `docker/rlm` anywhere on your `PATH` (e.g. `~/bin/rlm`) and you can
@@ -91,6 +91,12 @@ analytics):
 
 Other build options: `--shape ent|dev` (default `ent`), `--days N` (default
 `30`), `--alias NAME` (default auto-generated).
+
+Using Contracts AI with your own AWS account? Export `RLM_AWS_ACCOUNT_ID` (your
+12-digit AWS account id) before `./docker/rlm build` or `up`; the launcher
+forwards it, and the build sets it on `SalesforceContractsExtCredentials`.
+Without it the credential deploys with no account id. See
+`docs/guides/prepare-rlm-org-build-guide.md` (Step 7).
 
 ### B) Customize an org you already have
 
@@ -251,16 +257,16 @@ Compose, uncomment the `../:/work` line in [`compose.yaml`](compose.yaml).
 
 | File | Role |
 |---|---|
-| [`Dockerfile`](Dockerfile) | Builds the image: Python 3.13 + CumulusCI (pipx), Node LTS + `sf` CLI + SFDMU, Robot deps + Chromium, Claude Code, a non-root `rlm` user, and a baked repo at `/opt/rlm-base-dev`. |
+| [`Dockerfile`](Dockerfile) | Builds the image: Python 3.13 + CumulusCI (pipx), Node 26 + `sf` CLI + SFDMU, Robot deps + Chromium, Claude Code, a non-root `rlm` user, and a baked repo at `/opt/rlm-base-dev`. |
 | [`entrypoint.sh`](entrypoint.sh) | Per-run setup: sources `setup-state.sh`, then dispatches to `rlm` or a shell. |
 | [`setup-state.sh`](setup-state.sh) | The state wiring (auth symlinks, `CUMULUSCI_KEY`, repo selection, `~/.rlm-env`). Sourced by the entrypoint AND run as the devcontainer `postStartCommand` (which bypasses the ENTRYPOINT). |
 | [`rlm-cli`](rlm-cli) | The in-container `rlm` command (installed to `/usr/local/bin/rlm`). |
 | [`rlm`](rlm) | The **host** launcher that wraps `docker run`. |
 | [`motd.sh`](motd.sh) | Interactive welcome banner. |
 | [`compose.yaml`](compose.yaml) | Compose alternative to the host launcher. |
-| [`test/smoke.sh`](test/smoke.sh) | Non-destructive regression suite (28 checks): toolchain, state wiring (both paths), org-aware read-only checks, safe-error guards, launcher, and the `up`/`exec`/`down` lifecycle. Run `docker/test/smoke.sh` after changes. |
+| [`test/smoke.sh`](test/smoke.sh) | Non-destructive regression suite: toolchain (including `validate_setup`), state wiring (both paths), org-aware read-only checks, safe-error guards, launcher, and the `up`/`exec`/`down` lifecycle. Run `docker/test/smoke.sh` after changes. It runs no Robot suite: a change to Chromium, ChromeDriver or the Robot packages needs a live `prepare_rlm_org` in the container. |
 | [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json) | Cursor / VS Code Dev Container definition (image, `/work` mount, extensions). |
-| [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml) | Opt-in CI to build + push the image to GHCR. |
+| [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml) | CI that builds and pushes the image to GHCR: weekly, on an `image-v*` tag, or on a manual run. |
 | `.dockerignore` (repo root) | Keeps secrets, caches, large runtime outputs, and git-ignored local state out of the baked snapshot, so a local build bakes what a CI checkout would. `tests/test_dockerignore.py` fails when a `.gitignore` entry is not mirrored with the same scope (any depth vs. root-anchored). |
 
 The persistent-workspace lifecycle (`up`/`attach`/`down`) keeps a named
@@ -298,8 +304,8 @@ So users can `pull` instead of `build`, publish the image to GitHub Container
 Registry with [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml):
 
 - **Manually:** Actions → *Publish build-environment image* → *Run workflow*
-  (pick a tag like `latest` or `262`).
-- **On a tag:** push `image-v<version>` (e.g. `git tag image-v262.0 && git push origin image-v262.0`).
+  (pick a tag like `latest` or `264`).
+- **On a tag:** push `image-v<version>` (e.g. `git tag image-v264.0 && git push origin image-v264.0`).
 
 It builds `linux/amd64` + `linux/arm64` and pushes to
 `ghcr.io/<owner>/rlm-base:<tag>`. A weekly scheduled rebuild also runs.
@@ -325,4 +331,5 @@ RLM_IMAGE=ghcr.io/<owner>/rlm-base:latest ./docker/rlm pull
 | Build stopped partway | `rlm resume`. Inspect `.harness/runs/<id>/report.md` (mount the repo to keep it). |
 | AI says it isn't signed in | Set `ANTHROPIC_API_KEY` or run `rlm auth-ai`. |
 | Want to verify the toolchain | `rlm doctor`. |
+| `rlm doctor` warns `Gate interpreter: … .venv/bin/python does not exist` | Expected in the container. Builds don't use it; it is only needed to run the repo's PR gate (`scripts/ai/pr_gate.py`). |
 | Start over with fresh logins | `docker volume rm rlm-state`. |

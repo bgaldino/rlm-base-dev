@@ -13,6 +13,10 @@ from typing import Any, Dict, Iterable, List, Optional
 
 import requests
 
+# Import before CumulusCI: cumulusci's project_config does sys.modules.setdefault("tasks", <synthetic>) and then
+# sets tasks.__path__ = [], which empties the repo package's path, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_flag, option_text, positive_int, project_api_version, soql_quote
+
 try:
     from cumulusci.core.exceptions import TaskOptionsError
     from cumulusci.tasks.salesforce import BaseSalesforceTask
@@ -38,7 +42,7 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
             "required": False,
         },
         "dry_run": {
-            "description": "If true, log intended changes without writing to the org.",
+            "description": "If true, log intended changes without writing to the org. Blank is the default; a list or an unparseable value is refused.",
             "required": False,
         },
         "verify": {
@@ -55,11 +59,11 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
             "required": False,
         },
         "max_wait_seconds": {
-            "description": "Maximum seconds to wait for activation and verification.",
+            "description": "Maximum seconds to wait for activation and verification. Default 45, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
         "poll_interval_seconds": {
-            "description": "Polling interval in seconds.",
+            "description": "Polling interval in seconds. Default 3, also when blank; anything but a positive integer is refused.",
             "required": False,
         },
     }
@@ -67,9 +71,7 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
     @property
     def _api_version(self) -> str:
         return (
-            self.options.get("api_version")
-            or getattr(self.org_config, "api_version", None)
-            or getattr(self.project_config, "project__package__api_version", "68.0")
+            project_api_version(self.project_config, TaskOptionsError, "68.0", self.options.get("api_version"))
         )
 
     @property
@@ -84,16 +86,11 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
         }
 
     @staticmethod
-    def _bool_option(value: Any, default: bool) -> bool:
-        if value is None:
-            return default
-        if isinstance(value, bool):
-            return value
-        return str(value).strip().lower() in {"1", "true", "yes", "y"}
-
-    @staticmethod
-    def _soql_escape(value: str) -> str:
-        return value.replace("\\", "\\\\").replace("'", "\\'")
+    def _bool_option(value: Any, default: bool, option: str = "option") -> bool:
+        """soql_utils.option_flag: None, blank or whitespace is `default`, padded text is read, and a
+        list or a value outside CumulusCI's vocabulary is refused by name ("on" and "off" read false,
+        and "maybe" read false, under the old `in {"1", "true", "yes", "y"}`)."""
+        return option_flag(value, option, TaskOptionsError, default)
 
     @staticmethod
     def _clean_body(
@@ -180,11 +177,11 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
         return overlay
 
     def _get_version(self, developer_name: str) -> Dict[str, Any]:
-        safe_name = self._soql_escape(developer_name)
+        safe_name = soql_quote(developer_name)
         records = self._query(
             "SELECT Id, DeveloperName, IsActive, Rank, EffectiveFrom "
             "FROM ProcedurePlanDefinitionVersion "
-            f"WHERE DeveloperName = '{safe_name}' "
+            f"WHERE DeveloperName = {safe_name} "
             "ORDER BY IsActive DESC, Rank DESC, EffectiveFrom DESC "
             "LIMIT 1"
         )
@@ -209,14 +206,22 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
             active,
         )
 
+    def _wait_options(self):
+        """(max_wait_seconds, poll_interval_seconds): None, blank or whitespace is the default (45, 3);
+        anything but a positive integer ("abc", 0, a list) is refused by name. Read in the up-front
+        block of _run_task too, because both are used only after the deactivation and the writes."""
+        def read(name, default):
+            text = option_text(self.options.get(name), name, TaskOptionsError)
+            return default if text is None else positive_int(text, name, TaskOptionsError)
+        return read("max_wait_seconds", 45), read("poll_interval_seconds", 3)
+
     def _wait_for_active_state(self, version_id: str, active: bool):
-        max_wait = int(self.options.get("max_wait_seconds", 45))
-        interval = max(1, int(self.options.get("poll_interval_seconds", 3)))
+        max_wait, interval = self._wait_options()
         waited = 0
         while waited <= max_wait:
             records = self._query(
                 "SELECT Id, IsActive FROM ProcedurePlanDefinitionVersion "
-                f"WHERE Id = '{self._soql_escape(version_id)}'"
+                f"WHERE Id = {soql_quote(version_id)}"
             )
             if records and bool(records[0].get("IsActive")) is active:
                 self.logger.info(
@@ -234,21 +239,21 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
         )
 
     def _get_section_records(self, version_id: str, sub_section_type: str) -> List[Dict[str, Any]]:
-        safe_version_id = self._soql_escape(version_id)
-        safe_sub_section = self._soql_escape(sub_section_type)
+        safe_version_id = soql_quote(version_id)
+        safe_sub_section = soql_quote(sub_section_type)
         return self._query(
             "SELECT Id, Description, Phase, ResolutionType, SectionType, Sequence, SubSectionType "
             "FROM ProcedurePlanSection "
-            f"WHERE ProcedurePlanVersionId = '{safe_version_id}' "
-            f"AND SubSectionType = '{safe_sub_section}'"
+            f"WHERE ProcedurePlanVersionId = {safe_version_id} "
+            f"AND SubSectionType = {safe_sub_section}"
         )
 
     def _get_all_section_records(self, version_id: str) -> List[Dict[str, Any]]:
-        safe_version_id = self._soql_escape(version_id)
+        safe_version_id = soql_quote(version_id)
         return self._query(
             "SELECT Id, Description, Phase, ResolutionType, SectionType, Sequence, SubSectionType "
             "FROM ProcedurePlanSection "
-            f"WHERE ProcedurePlanVersionId = '{safe_version_id}' "
+            f"WHERE ProcedurePlanVersionId = {safe_version_id} "
             "ORDER BY Sequence ASC, SubSectionType ASC"
         )
 
@@ -480,10 +485,10 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
         self._resequence_sections(version_id, section_order, dry_run)
 
     def _get_expression_set_id(self, developer_name: str) -> str:
-        safe_name = self._soql_escape(developer_name)
+        safe_name = soql_quote(developer_name)
         records = self._query(
             "SELECT Id, DeveloperName FROM ExpressionSetDefinition "
-            f"WHERE DeveloperName = '{safe_name}'"
+            f"WHERE DeveloperName = {safe_name}"
         )
         if len(records) != 1:
             raise TaskOptionsError(
@@ -492,12 +497,12 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
         return records[0]["Id"]
 
     def _get_option_records(self, section_id: str, priority: Any) -> List[Dict[str, Any]]:
-        safe_section_id = self._soql_escape(section_id)
+        safe_section_id = soql_quote(section_id)
         return self._query(
             "SELECT Id, CriteriaLogic, ExpressionSetDefinitionId, Priority, "
             "ReadContextMapping, SaveContextMapping "
             "FROM ProcedurePlanOption "
-            f"WHERE ProcedurePlanSectionId = '{safe_section_id}' "
+            f"WHERE ProcedurePlanSectionId = {safe_section_id} "
             f"AND Priority = {int(priority)}"
         )
 
@@ -579,11 +584,11 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
         )
 
     def _get_criterion_records(self, option_id: str, sequence: Any) -> List[Dict[str, Any]]:
-        safe_option_id = self._soql_escape(option_id)
+        safe_option_id = soql_quote(option_id)
         return self._query(
             "SELECT Id, ActualValue, DataType, FieldPath, ObjectField, Operator, Sequence "
             "FROM ProcedurePlanCriterion "
-            f"WHERE ProcedurePlanOptionId = '{safe_option_id}' "
+            f"WHERE ProcedurePlanOptionId = {safe_option_id} "
             f"AND Sequence = {int(sequence)}"
         )
 
@@ -775,8 +780,7 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
         return True
 
     def _verify_overlay(self, version_id: str, overlay: Dict[str, Any]):
-        max_wait = int(self.options.get("max_wait_seconds", 45))
-        interval = max(1, int(self.options.get("poll_interval_seconds", 3)))
+        max_wait, interval = self._wait_options()
         attempts = max(1, (max_wait // interval) + 1)
         for attempt in range(1, attempts + 1):
             if self._all_counts_valid(version_id, overlay):
@@ -786,16 +790,21 @@ class ApplyProcedurePlanOverlay(BaseSalesforceTask):
         raise TaskOptionsError("Procedure-plan overlay verification failed.")
 
     def _run_task(self):
+        # Booleans first: a refused one fails before the overlay file or the org is read.
+        for name, default in (("dry_run", False), ("verify", True), ("activate_after_apply", True)):
+            self._bool_option(self.options.get(name), default, name)
+        self._wait_options()
         overlay = self._load_overlay()
         developer_name = self.options.get("developerName") or overlay.get("developerName")
         if not developer_name:
             raise TaskOptionsError("developerName is required in options or overlay_file")
 
-        dry_run = self._bool_option(self.options.get("dry_run"), False)
-        verify = self._bool_option(self.options.get("verify"), True)
+        dry_run = self._bool_option(self.options.get("dry_run"), False, "dry_run")
+        verify = self._bool_option(self.options.get("verify"), True, "verify")
         activate_after_apply = self._bool_option(
             self.options.get("activate_after_apply"),
             True,
+            "activate_after_apply",
         )
 
         version = self._get_version(str(developer_name))

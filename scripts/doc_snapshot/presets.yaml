@@ -50,7 +50,8 @@
 releases:
 
   # -------------------------------------------------------------------------
-  # Spring '26 (260) — kept for the 260-vs-262 diff work.
+  # Spring '26 (260) — billing preset only; captures on demand (no 260
+  # Help corpus was ever captured in-tree; see the revenue-cloud-docs Retention paragraph).
   # -------------------------------------------------------------------------
   "260":
     release_name: "Spring '26"
@@ -61,7 +62,7 @@ releases:
 
   # -------------------------------------------------------------------------
   # Summer '26 (262) — frozen corpus; presets kept so it stays reproducible.
-  # Coverage and counts: docs/salesforce/262/help/index.md.
+  # Coverage and counts: docs/salesforce/<release>/help/index.md (here 262).
   # Ordered to mirror the data-model domain flow: Catalog → Pricing → Rating →
   # Configuration → Transaction lifecycle → Fulfillment → Usage → Billing →
   # Agents → Approvals → Collections.
@@ -125,7 +126,7 @@ releases:
         root_article_id: ind.collections.htm
         article_id_prefix: ind.collections
     dev_guide:
-      # Full Revenue Cloud Developer Guide. Add --section "Constraint Modeling
+      # Full Revenue Management Developer Guide. Add --section "Constraint Modeling
       # Language" (title or page_id) to capture a single section.
       rlm:
         deliverable: revenue_lifecycle_management_dev_guide
@@ -153,7 +154,8 @@ releases:
   #
   # A help preset with expect_min_articles has been verified for this release
   # and captured; one without a floor has not been verified yet, so check its
-  # discovery count and compare a few articles against 262 before capturing.
+  # discovery count and compare a few articles against the prior release before
+  # capturing.
   # The dev guides need doc_version set (see the README).
   # -------------------------------------------------------------------------
   "264":
@@ -206,7 +208,8 @@ releases:
         root_article_id: ind.approvals_advanced_approvals.htm
         article_id_prefix: ind.approvals
         expect_min_articles: 17
-      collections:            # no floor yet: not verified for 264 (see header)
+      collections:            # captured for 264 (97 articles under the prefix); no
+                              # floor yet: set one from a measured discovery walk
         root_article_id: ind.collections.htm
         article_id_prefix: ind.collections
       # Revenue Management section of the release notes. Every release-notes
@@ -220,15 +223,41 @@ releases:
         output_dir: docs/salesforce/264/release-notes
         expect_min_articles: 60
     dev_guide:
+      # The revenue guide moved off atlas to a server-rendered site (pack 437), so
+      # `rlm` is a site source: the 264 corpus was switched from atlas in place and
+      # its manifest carries `legacy_id_map` (old atlas id to slug). `api_version` is
+      # the API the release serves. A capture refuses unless the guide's
+      # `<guide>-pdf-archive` page lists this release (and API) as its newest; only when
+      # that page is unreadable does it fall back to the example-URL versions below.
+      #
+      # `contracts` (the CLM developer guide) is a site source too, switched in place the same
+      # way; its pages cite older API versions as "available since" notes, so the fallback version check
+      # allows a capture only when a page (or `probe_page`) shows 68.0, and refuses when a page shows a newer version
+      # or when nothing confirms 68.0.
+      #
+      # `industries` is a site source too (Industries Common Resources guide, sectioned).
+      # Its atlas corpus was switched in place with a sectioned `--mode refresh`, which the
+      # coverage guard allows only when the sections replace every captured atlas page:
+      # the 19 pages the site does not serve (Metadata API types, 2 Connect, 1 Tooling)
+      # were named with `--accept-uncovered` (a CLI flag, never a preset value).
       rlm:
+        source: site
+        site_url: https://developer.salesforce.com/docs/revenue/revenue-management/guide/rlm-get-started.html
+        api_version: "68.0"
+        probe_page: connect-resources-get-catalogs
         deliverable: revenue_lifecycle_management_dev_guide
-        doc_version: "264.0"
       contracts:
+        source: site
+        site_url: https://developer.salesforce.com/docs/revenue/clm-developer/guide/clm-intro.html
+        api_version: "68.0"
+        probe_page: connect-resources-document-template
         deliverable: clm_developer_guide
-        doc_version: "264.0"
         output_dir: docs/salesforce/264/dev-guide-contracts
       industries:
+        source: site
+        site_url: https://developer.salesforce.com/docs/industries/industries-common-dev/guide/business-rules-engine.html
+        api_version: "68.0"
+        probe_page: connect-resources-predictions-v2
         deliverable: industries_reference
-        doc_version: "264.0"
         output_dir: docs/salesforce/264/dev-guide-industries
         sections: *industries_sections

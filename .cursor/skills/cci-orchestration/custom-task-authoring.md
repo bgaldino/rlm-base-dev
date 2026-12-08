@@ -94,9 +94,15 @@ twice.
 ## Import Pattern
 
 Always guard CCI imports with try/except so the module can be imported for
-linting and testing without CCI installed:
+linting and testing without CCI installed. Import the repo's own `tasks.*` helpers
+(`tasks.soql_utils` and the like) **before** them: CumulusCI's project config registers a
+synthetic `tasks` package and empties its `__path__`, so a `tasks.soql_utils` import placed
+after the CumulusCI imports fails. The tasks that import it carry a one-line comment saying so
+above that import.
 
 ```python
+from tasks.soql_utils import option_flag, option_text, requested_names  # before CumulusCI
+
 try:
     from cumulusci.tasks.sfdx import SFDXBaseTask
     from cumulusci.core.exceptions import TaskOptionsError, CommandException
@@ -132,19 +138,38 @@ class MyTask(BaseTask):
     }
 ```
 
-Access options in `_run_task` via `self.options`:
+Read options through the shared helpers in `tasks/soql_utils.py`, and read every one
+before the first request, so a refused option leaves the org untouched:
 
 ```python
+# Import above the CumulusCI imports (see Import Pattern).
+from tasks.soql_utils import option_flag, option_text, requested_names
+
 def _run_task(self):
-    operation = self.options.get("operation", "list")
-    dev_names = self.options.get("developer_names", [])
-    dry_run = self.options.get("dry_run", False)
+    operation = (option_text(self.options.get("operation"), "operation", TaskOptionsError) or "list").lower()
+    dev_names = requested_names(self.options.get("developer_names"), "developer_names", TaskOptionsError)
+    dry_run = option_flag(self.options.get("dry_run"), "dry_run", TaskOptionsError)
 ```
 
 Option values can be:
-- Strings, booleans, numbers (scalar)
+- Strings, booleans, numbers (scalar). `-o name value` always arrives as a string, so
+  `-o dry_run False` is the truthy string `"False"`: never test a boolean option for truthiness
 - Lists (YAML sequences) — accessed from `self.options` as Python lists
 - YAML anchor references (`*anchor_name`) — resolved by YAML loader
+
+What the helpers do with each shape:
+
+| Helper | None, blank, whitespace | Padded | int `0` | A list | Refused, naming the option |
+|---|---|---|---|---|---|
+| `option_text` | unset (`None`) | stripped | the value `"0"` | refused | a list, tuple, set or dict |
+| `option_flag` | `default` (False unless given) | stripped | False; any int is its truth value (`2` and `-1` True), as in `process_bool_arg` | refused | text outside CumulusCI's `process_bool_arg` words (true/false, yes/no, y/n, on/off, 1/0), e.g. `"maybe"` or `"2"` |
+| `requested_names` | no names (`[]`; so is `[]`) | each name stripped | refused | flattened, split on commas, de-duplicated | an int, an all-blank list, or a list item that is not a string (`- ~`, `- [A, B]`) |
+
+Don't hand-roll a boolean parse (`str(v).lower() == "true"` misreads `" true "` and
+`["true"]`), and don't write an offline `process_bool_arg` fallback: `option_flag`
+needs no CumulusCI and matches its vocabulary (`tests/test_soql_option_hardening.py`
+checks it against the installed CumulusCI). In a Robot task wrapper, changing how an
+option is parsed is a behavioral change and needs a live run (AGENTS.md rule 9).
 
 ---
 
@@ -239,7 +264,7 @@ class RunE2ETests(BaseSalesforceTask):
 
     def _run_task(self):
         cmd = ["python", "-m", "robot"]
-        cmd.extend(["--variable", f"ORG:{self.org_config.username}"])
+        cmd.extend(["--variable", f"ORG_ALIAS:{self.org_config.username}"])
         cmd.extend(["--outputdir", self.options.get("outputdir", "results")])
 
         # Pass feature flags as Robot variables
@@ -247,7 +272,7 @@ class RunE2ETests(BaseSalesforceTask):
             val = self.project_config.project__custom.get(flag, False)
             cmd.extend(["--variable", f"{flag.upper()}:{val}"])
 
-        cmd.append(self.options.get("suite", "robot/tests"))
+        cmd.append(self.options.get("suite", "robot/rlm-base/tests"))
         result = subprocess.run(cmd, cwd=str(Path.cwd()))
         if result.returncode != 0:
             raise CommandException(f"Robot exited with {result.returncode}")
@@ -282,9 +307,14 @@ tso_mode = self.project_config.project__custom__tso
 # All custom settings as dict
 custom = dict(self.project_config.config.get("project", {}).get("custom", {}))
 
-# API version
-api_version = self.project_config.project__package__api_version  # "68.0" for Release 264
+# API version: "68.0" for Release 264. Strips a leading `v`; raises the given class when unset
+# (or pass default=...). Never org_config.api_version: OrgConfig has no such attribute.
+api_version = project_api_version(self.project_config, TaskOptionsError)
 ```
+
+Import it above the CumulusCI imports (`from tasks.soql_utils import project_api_version`):
+importing CumulusCI empties the repo's `tasks` package path. `tests/test_project_api_version.py`
+fails on any other read of `project__package__api_version` in `tasks/`.
 
 ---
 
@@ -409,6 +439,8 @@ tasks:
 | `UX Personalization` | Flexipage/layout/profile assembly |
 | `E2E Testing` | Robot Framework UI tests |
 | `Partner Relationship Management` | PRM-specific tasks |
+| `Data Management - Currency` | Currency rate updates |
+| `RLM Administration` | Flow group for the `stamp_git_commit` flow |
 
 ---
 
@@ -422,10 +454,12 @@ tasks:
 | `rlm_refresh_decision_table.py` | `RefreshDecisionTable` | Decision table refresh |
 | `rlm_manage_decision_tables.py` | `ManageDecisionTables` | Comprehensive DT management |
 | `rlm_manage_expression_sets.py` | `ManageExpressionSets` | Expression set version management |
-| `rlm_manage_flows.py` | `ManageFlows` | Flow management (activate/deactivate) |
+| `rlm_deploy_expression_sets.py` | `DeployExpressionSets` | `Deploy` subclass behind `activate_and_deploy_expression_sets`: reads back that each deployed version exists under its VersionNumber and is the one that executes (`version_check` fail/warn) |
+| `rlm_manage_flows.py` | `ManageFlows` | Flow management: list/query versions; activate/deactivate by `developer_names` (PATCHes FlowDefinition `activeVersionNumber`) |
 | `rlm_manage_transaction_processing_types.py` | `ManageTransactionProcessingTypes` | TPT management via Tooling API |
 | `rlm_configure_pricing_recipe_table_mappings.py` | `ConfigurePricingRecipeTableMappings` | PricingRecipeTableMapping ensure/list operations via Tooling API |
 | `rlm_ux_assembly.py` | `AssembleAndDeployUX` | Thin CCI wrapper over `scripts/ux/` (UX assembly + deploy; drift tooling is `scripts/ux/ux_tool.py`, not a task) |
+| `rlm_quote_to_cash.py` | `VerifyQuoteToCash` | Thin wrapper over `cli quote-to-cash` in the Transaction Data Harness (opt-in; writes records) |
 | `rlm_empty_recycle_bin.py` | `EmptyRecycleBin` | Thin wrapper over `scripts/recycle_bin/empty_recycle_bin.py` (Recycle Bin purge; non-fatal by default) |
 | `rlm_stamp_commit.py` | `StampGitCommit` | Git commit stamping into org |
 | `rlm_validate_setup.py` | `ValidateSetup` | Local environment validation |
@@ -440,7 +474,7 @@ tasks:
 | `rlm_apex_file.py` | `FileBasedAnonymousApexTask` | Run Apex from file (handles large scripts) |
 | `rlm_docgen.py` | `FixDocumentTemplateBinaries` | Fix DocumentTemplate content binaries |
 | `rlm_create_approval_email_templates.py` | `CreateApprovalEmailTemplates` | Create Lightning Email Templates via REST |
-| `rlm_create_procedure_plan_def.py` | `CreateProcedurePlanDefinition`, `ActivateProcedurePlanVersion` | Procedure Plan via Connect API |
+| `rlm_create_procedure_plan_def.py` | `CreateProcedurePlanDefinition`, `ActivateProcedurePlanVersion`, `DeactivateProcedurePlanVersion` | Procedure Plan via Connect API |
 | `rlm_apply_procedure_plan_overlay.py` | `ApplyProcedurePlanOverlay` | JSON-driven procedure-plan overlays with guarded activation |
 | `rlm_repair_pricing_schedules.py` | `EnsurePricingSchedules` | Ensure pricing schedules exist |
 | `rlm_recalculate_permission_set_groups.py` | `RecalculatePermissionSetGroups` | PSG recalculation + polling; `force_recalc` recomputes a stale "Updated" group via an empty probe component |
@@ -448,14 +482,29 @@ tasks:
 | `rlm_sync_pricing_data.py` | `SyncPricingData` | Sync pricing data |
 | `rlm_reconfigure_expression_set.py` | `ReconfigureExpressionSet` | Reconfigure autoproc expression sets |
 | `rlm_deploy_with_fragments.py` | `DeployWithFragments`, `SpliceFragmentsTransform` | Deploy a bundle with text spliced in at markers when a project flag is on (flag-dependent permission set grants and settings) |
+| `rlm_external_credentials.py` | `DeployWithAwsAccountId`, `AwsAccountIdTransform` | `deploy_quantumbit`: sets the committed placeholder AwsAccountId of an AWS external credential from the `aws_account_id` option or `RLM_AWS_ACCOUNT_ID` in the deploy zip, or drops the parameter when neither is set; repo files are never written |
 | `rlm_deactivate_changed_decision_tables.py` | `DeactivateChangedDecisionTables` | Check-only deploy active repo DTs; deactivate and deploy only those a structural change blocks |
 | `rlm_cml.py` | `ExportCML`, `ImportCML`, `ValidateCML` | Constraint Model Language operations |
+| `rlm_clm_clause_sets.py` | `LoadClmClauseSets` | Load the qb-clm DocumentClauseSet rows (`insert_clm_clause_sets`) |
 | `rlm_bre.py` | `ExportBRE` | BRE Rule Library export (SOQL → CSV + metadata retrieve) |
 | `rlm_manage_fulfillment_scope_cnfg.py` | `ManageFulfillmentScopeCnfg` | CustomFulfillmentScopeCnfg CRUD via Tooling API |
 | `rlm_billing.py` | `CreateSequencePolicies` | Create/configure billing sequence policies via Connect API |
-| `rlm_currency.py` | `EnableMultiCurrency`, `SetCorporateCurrency` | Multi-currency enablement and corporate currency setup |
+| `rlm_currency.py` | `UpdateCurrencyRatesCsv`, `UpdateCurrencyRates` | Fetch live USD rates and update the qb-pricing `CurrencyType.csv`, or patch `CurrencyType.ConversionRate` in a running org |
 | `rlm_enable_timeline.py` | `EnableTimeline` | Enable Timeline for RLM objects |
-| `rlm_modify_context.py` | (legacy) | Context modification helpers |
+| `rlm_enable_clm_context_service.py` | `EnableClmContextService` | Robot wrapper: turn on Context Service for Salesforce Contracts (CLM General Settings) when `clm` is on |
+| `rlm_expression_set_connect.py` | `ExportExpressionSet`, `ApplyExpressionSetOverlay`, `ImportExpressionSet`, `DeleteExpressionSet`, `ValidateExpressionSet` | Expression set export, overlay, import, delete and validation via the BRE Connect API (`expression_set_schema.py` holds the validation types) |
+| `rlm_activate_agents.py`, `rlm_deactivate_agents.py`, `rlm_publish_agents.py`, `rlm_test_agents.py`, `rlm_agents_common.py` | `ActivateAgents`, `DeactivateAgents`, `PublishAgents`, `TestAgents` | Agentforce agent publish, activate, deactivate and CLI Testing Center runs through `sf agent`; `rlm_agents_common.py` holds the shared discovery and JSON-envelope helpers |
+| `rlm_activate_rates.py` | `ActivateRateCardEntries` | Activate rate card entries |
+| `rlm_patch_liable_summary_dpe.py` | `PatchLiableSummaryDpe` | Patch the org's `Create_Liable_Summary_v4` overage expression (deactivate, deploy, reactivate, read back) |
+| `rlm_configure_core_pricing_setup.py`, `rlm_configure_product_discovery_settings.py` | `ConfigureCorePricingSetup`, `ConfigureProductDiscoverySettings` | Robot wrappers for the Pricing Setup default procedure and the Product Discovery default catalog |
+| `rlm_configure_search_index.py`, `rlm_rebuild_search_index.py` | `ConfigureSearchIndex`, `RebuildSearchIndex`, `CheckSearchIndexReadiness` | PCM search index configure, rebuild and readiness check via the Connect API |
+| `rlm_enable_change_data_capture.py` | `EnableChangeDataCapture` | Select Quote and Order for Change Data Capture |
+| `rlm_create_persona_user.py` | `CreatePersonaUser` | Create a persona user |
+| `rlm_fix_scratch_identity.py` | `FixScratchOrgIdentity` | Repair `isScratch` in the local SF CLI auth file for Enterprise-Edition scratch orgs |
+| `rlm_mcp.py` | `ConfigureMcpServers` | Activate hosted MCP servers and build the custom sales-transactions server |
+| `rlm_sharing.py` | `SetOrgWideDefaultsSharingOnly`, `AssertSObjectOWDs` | Set the sharing-only org-wide defaults, and assert sObject OWDs |
+| `rlm_validate_keys.py` | `ValidateSourceDataKeys` | Pre-extraction check of a plan's externalId key fields |
+| `soql_utils.py` | (utilities) | Option readers `option_text`, `option_flag`, `requested_names` (see **Task Options**); `soql_quote`, `soql_like_prefix` (LIKE prefixes), `split_names`, `require_identifier`, `positive_int` for every option that reaches SOQL; `project_api_version` |
 | `robot_utils.py` | (utilities) | Robot Framework utility functions |
 
 ---

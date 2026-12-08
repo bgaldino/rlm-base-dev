@@ -2,9 +2,11 @@
 
 SFDMU data plan for QuantumBit (QB) Product Catalog Management (PCM). Creates the full product catalog including attribute definitions, picklists, product classifications, products, selling models, component groups, bundle relationships, catalogs, categories, qualifications, and attribute scopes.
 
-> **Product images live here (todo 336).** `Product2.csv` carries each product's `DisplayUrl`. A separate qb-product-images plan used to set them after this one, so any reload of this plan alone blanked 155 images; it is retired and its URLs are in this CSV.
+> **Product images live here (todo 336).** `Product2.csv` carries each product's `DisplayUrl`. A separate qb-product-images plan used to set them after this one, so any reload of this plan alone blanked 155 images; it is retired and its URLs are in this CSV. 'QuantumBit - OmniRack DC42 Series' (`PROD-455868158`) now uses `/resource/powerswerve` (todo 409); an org built before that change keeps the missing `/resource/omniserver` until it gets the one-record `DisplayUrl` update in [product-catalog-modeling → Product images](../../../../../.cursor/skills/product-catalog-modeling/selling-models-and-lifecycle.md#product-images).
 
-> **A load that fails partway needs cleanup, not just a reload (todo 330).** When a parent row is rejected, SFDMU still inserts the children that look it up, with that lookup blank. Several lookups in this plan are create-only, so a reload can't set them: `ProductAttributeDefinition` and `ProductClassificationAttr` `AttributeCategoryId`, `ProductRelatedComponent` `ChildProductId` and `ParentSellingModelId`, and `ProductSellingModelOption` `ProrationPolicyId` (the full list is in the sfdmu-data-plans skill, *Reloading a Plan Into a Live Org*). Fix the cause, delete the children that run inserted with the lookup blank where the CSV has a value, then reload. Check the result with `scripts/sfdmu_product_view.py`.
+> **A load that fails partway needs cleanup, not just a reload (todo 330).** When a parent row is rejected, SFDMU still inserts the children that look it up, with that lookup blank. Several lookups in this plan are create-only, so a reload can't set them: `ProductAttributeDefinition` and `ProductClassificationAttr` `AttributeCategoryId`, `ProductRelatedComponent` `ChildProductId` and `ParentSellingModelId`, and `ProductSellingModelOption` `ProrationPolicyId` (the full list is in the sfdmu-data-plans skill, [*Reloading a Plan Into a Live Org*](../../../../../.cursor/skills/sfdmu-data-plans/reload-and-status-objects.md#reloading-a-plan-into-a-live-org)). Fix the cause, delete the children that run inserted with the lookup blank where the CSV has a value, then reload. Check the result with `scripts/sfdmu_product_view.py`.
+
+- **Unit-of-measure classes load Draft** (the platform creates a class only in Draft), and the declaration has `skipExistingRecords: true`. `activate_rating_records` (in `prepare_rating`) activates them; without the skip, a later reload of this plan sent `Status=Draft` and reverted the active classes (measured on qb/ja). The cost is that a correction to an existing class's other fields doesn't land on a reload of this plan; qb-rating's pass 2 corrects the classes it carries.
 
 ## CCI Integration
 
@@ -15,6 +17,13 @@ This plan is executed as **step 1** of the `prepare_product_data` flow (when `qb
 | Step | Task                                | Description                                |
 |------|-------------------------------------|--------------------------------------------|
 | 1    | `insert_quantumbit_pcm_data`        | Runs this SFDMU plan (single pass)         |
+
+One pass is enough. An insert copies `AttributeNameOverride` and `IsRequired` (measured on another plan) and, by trace, `DefaultValue`, `Description` and `HelpText` from the attribute
+definition onto a classification attribute, and every row here carries the definition's own value (or the definition sets none), so
+nothing needs a second, update pass (`product-catalog-modeling` -> `catalogs-and-loading.md`, fact (a)).
+Measured on a fresh one-pass 264 ent-sb0 scratch build [Measured: 2026-11-23, 264]: 36 of 36 `ProductClassificationAttr` rows match
+`ProductClassificationAttr.csv` (`python scripts/check_classification_attrs.py --target-org <sf_alias>`).
+Rerun that check after changing `ProductClassificationAttr.csv` or `AttributeDefinition.csv`, and on a non-zero exit follow `product-catalog-modeling` -> `catalogs-and-loading.md` step 5.
 
 ### Task Definition
 
@@ -54,9 +63,9 @@ Upsert all 28 objects in dependency order
 | 9  | ProductClassificationAttr     | Upsert    | `Name`¹                                                                                               | 36      |
 | 10 | Product2                      | Upsert    | `StockKeepingUnit`                                                                                    | 314     |
 | 11 | ProductAttributeDefinition    | Upsert    | `AttributeDefinition.Code;Product2.StockKeepingUnit`                                                  | 17      |
-| 12 | ProductSellingModel           | Upsert    | `Name;SellingModelType`                                                                               | 9       |
+| 12 | ProductSellingModel           | Upsert    | `Name;SellingModelType`                                                                               | 10      |
 | 13 | ProrationPolicy               | Upsert    | `Name`                                                                                                | 1       |
-| 14 | ProductSellingModelOption     | Upsert    | `Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType`              | 267     |
+| 14 | ProductSellingModelOption     | Upsert    | `Product2.StockKeepingUnit;ProductSellingModel.Name;ProductSellingModel.SellingModelType`              | 268     |
 | 15 | ProductRampSegment            | Upsert    | `Product.StockKeepingUnit;ProductSellingModel.SellingModelType;SegmentType`                            | 6       |
 | 16 | ProductRelationshipType       | Upsert    | `Name`                                                                                                | 4       |
 | 17 | ProductComponentGroup         | Upsert    | `Code`                                                                                                | 109     |
@@ -65,7 +74,7 @@ Upsert all 28 objects in dependency order
 | 20 | ProductRelComponentOverride   | Upsert    | `ProductRelatedComponent.Name;OverrideContext.StockKeepingUnit`                                       | 0 (excluded) |
 | 21 | ProductCatalog                | Upsert    | `Code`                                                                                                | 3       |
 | 22 | ProductCategory               | Upsert    | `Code`                                                                                                | 18      |
-| 23 | ProductCategoryProduct        | Upsert    | `ProductCategory.Code;Product.StockKeepingUnit`                                                       | 100      |
+| 23 | ProductCategoryProduct        | Upsert    | `ProductCategory.Code;Product.StockKeepingUnit`                                                       | 101      |
 | 24 | ProductQualification          | (default) | `Name`                                                                                                | 0       |
 | 25 | ProductDisqualification       | (default) | `Name`                                                                                                | 0       |
 | 26 | ProductCategoryDisqual        | (default) | `Name`                                                                                                | 0       |
@@ -88,7 +97,11 @@ Hierarchical product classification tree (`ParentProductClassificationId` self-r
 
 ### Products and Selling Models (Objects 10-15)
 
-Core product records (313 products) with product-level attribute overrides, 9 selling models (Evergreen, Term, One-Time variants), proration policy, selling model assignments per product, and ramp segments.
+Core product records (313 products) with product-level attribute overrides, 10 selling models (Evergreen, Term, One-Time variants), proration policy, selling model assignments per product, and ramp segments.
+
+**Weekly and N-term billing example (todo 254).** `Term Weekly` (Term-Defined, 1, `PricingTermUnit` `Weekly`) is sold on one product, `TEST-SUB` (QuantumBit Subscription), beside its monthly and annual models; `qb-pricing` prices it at USD 7 a week. N-term billing has no catalog record: it is the quote line's or order product's `BillingTerm`, the number of billing periods one billing period item covers (default 1) [Help: `ind.billing_multiple_term_billing`]. To show both, quote `TEST-SUB` on Term Weekly with `BillingFrequency` `Weekly`, a `PeriodBoundary`, and a `BillingTerm`. Measured on a fresh 264 build with billing (2026-11-28, Place Sales Transaction, USD): a 12-week line priced at 84; after order activation each line had one billing schedule with `BillingTermUnit` `Week`, 7 a period with `BillingTerm` 1 and 28 with `BillingTerm` 4. Neither line needed a billing treatment of its own, since the frequency equals the pricing term (`billing-setup`, Quick Rule 3). A weekly line can't later change to or from another frequency [Help: `ind.billing_frequency_change_flow_impact`].
+
+Known limitations: `scripts/build_quote_to_asset.py --billing-frequency` and the transaction harness's term units don't offer Weekly yet, so a weekly quote is placed through the API or the UI.
 
 ### Bundles and Components (Objects 16-18)
 
@@ -102,12 +115,12 @@ bundle (`PROD-455868158`): `PROD-455868158` (OmniRack DC42 Series) →
 Anchor). The first five are `Type=Bundle` in `Product2.csv`; the last is a
 plain leaf product, not itself a bundle. That is **5 bundle levels** — two
 past the PCM `MaxBundleDepth` org value's default of 3, and exactly the
-value's hard ceiling (see `orgs/README.md`). Every scratch org definition
+value every scratch shape here sets (see `orgs/README.md`). Every scratch org definition
 with a `features` array (every `orgs/*.json` and `orgs/internal/*.json`,
 plus `config/project-scratch-def.json` — **not** `orgs/tfid/*.json`, which
 are template pointers with no `features` array; see below) sets
 `MaxBundleDepth:5` so this bundle loads in full; see
-`.cursor/skills/troubleshooting/SKILL.md` → **SFDMU Data Loading Errors** for
+`.cursor/skills/troubleshooting/data-and-deploy-errors.md` → **SFDMU Data Loading Errors** for
 the failure mode and live-verification evidence if it loads short on an org
 not provisioned from this repo. A build from a `tso`/`pde` TFID template is
 **not** covered by this mechanism — whether that template's source org
@@ -273,9 +286,9 @@ qb-pcm/
 │  Source CSVs — Products and Selling Models
 ├── Product2.csv                         # 314 records
 ├── ProductAttributeDefinition.csv       # 17 records
-├── ProductSellingModel.csv              # 9 records
+├── ProductSellingModel.csv              # 10 records
 ├── ProrationPolicy.csv                  # 1 record
-├── ProductSellingModelOption.csv        # 267 records
+├── ProductSellingModelOption.csv        # 268 records
 ├── ProductRampSegment.csv               # 6 records
 │
 │  Source CSVs — Bundles and Components
@@ -288,7 +301,7 @@ qb-pcm/
 │  Source CSVs — Catalogs and Categories
 ├── ProductCatalog.csv                   # 3 records
 ├── ProductCategory.csv                  # 18 records
-├── ProductCategoryProduct.csv           # 100 records
+├── ProductCategoryProduct.csv           # 101 records
 │
 │  Source CSVs — Qualifications (placeholders)
 ├── ProductQualification.csv             # 0 records (placeholder)
@@ -343,6 +356,14 @@ That task runs the load twice and fails if any object's record count increases o
 - Self-referencing objects: ProductComponentGroup hierarchy validated — SFDMU handles multi-pass automatically with simple `ParentGroup.Code` reference
 - ProductCategory self-reference (Network Adapter → PCIe) validated
 - ProductClassification: all 18 records are root-level (no hierarchy yet)
+- `AttributePicklist.Code` is kept: TSO builds require it, and it holds the picklist's name.
+  Default builds don't have the field (no B2B Commerce), and SFDMU skips the column there.
+- Not carried (todo 345): the fields 264 derives and never lets a load write:
+  `ProductCategoryProduct.CatalogId` and `ProductRelatedComponent.ChildProductRole`,
+  `ParentProductRole` and `UnitOfMeasureId`.
+- `Product2.CanRamp` is kept although 264 doesn't let a load write it. On one 264 qb build the
+  products with `CanRamp` true were exactly those with a `ProductRampSegment` row (the four the CSV
+  marks true); how the platform sets it was not verified, so the column stays as the plan's intent.
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 

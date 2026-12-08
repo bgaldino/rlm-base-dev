@@ -14,6 +14,7 @@ access token is handled here.
 
     python scripts/qb_usage.py audit --org rlm-base__pr308
     python scripts/qb_usage.py report --org rlm-base__pr308 --accounts "Robot Resellers"
+    python scripts/qb_usage.py report --org rlm-base__pr308 --as-of 2026-06-15
     python scripts/qb_usage.py orchestrate --org rlm-base__pr308
 
 The companion Apex lives in scripts/apex/:
@@ -29,15 +30,19 @@ only settle once a period completes. See
 datasets/sfdmu/qb/en-US/qb-rating/README.md.
 
 Exit codes (orchestrate):
-    0  journals aggregated AND the rating jobs have settled -- safe to validate
+    0  journals aggregated AND the rating jobs have settled -- no Data Processing
+       Engine job running at two looks --quiet-window seconds apart, and none created
+       between them -- safe to validate
     1  journals still pending, or aggregation finished while Data Processing Engine
-       rating jobs are still running. Zero pending journals is NOT "rated"; validating
+       rating jobs are still running. Once no journal is pending, later passes only
+       poll those jobs: re-running orchestration would restart the rating chain. Zero pending journals is NOT "rated"; validating
        on that signal reads a healthy run as a failure.
     2  orchestration stalled with journals still pending -- usually stranded
        behind a period that closed before the usage was recorded
 A failed Apex run raises ApexRunError rather than being reported as success.
 """
 import argparse
+import datetime
 import json
 import os
 import subprocess
@@ -45,6 +50,10 @@ import tempfile
 import sys
 import time
 from collections import defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sf_errors import sf_error_detail  # noqa: E402
 
 CURRENCIES = {"USD", "GBP", "EUR", "AUD", "CAD", "CHF", "JPY"}
 BILLING_PERIOD = "Monthly"
@@ -57,19 +66,21 @@ QB_USAGE_SKUS = [
 ]
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO_ROOT)
+from scripts.soql_literal import soql_quote  # noqa: E402
 
 
 # ----------------------------------------------------------------------
 # sf CLI plumbing
 # ----------------------------------------------------------------------
 def soql_str(value):
-    """Quote a value as a SOQL string literal, escaping backslash then quote.
+    """Quote a value as a SOQL string literal (scripts/soql_literal.py's rule).
 
     Account names legitimately contain apostrophes (O'Brien). Unescaped, the query
     fails, sf_query returns [], and the report shows "no buckets" instead of an
     error -- a silent wrong answer rather than a loud one.
     """
-    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return soql_quote(value)
 
 
 def sf_query(org, soql):
@@ -82,7 +93,7 @@ def sf_query(org, soql):
     try:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
-        print(f"  query failed: {soql[:70]}\n    {(proc.stderr or proc.stdout)[:200]}")
+        print(f"  query failed: {soql[:70]}\n    {sf_error_detail(proc, limit=200)}")
         return []
     if "result" not in data:
         print(f"  query failed: {soql[:70]}\n    {str(data.get('message'))[:200]}")
@@ -309,6 +320,40 @@ def cmd_audit(args):
 # ----------------------------------------------------------------------
 # report -- runtime
 # ----------------------------------------------------------------------
+def parse_sf_datetime(value):
+    """Parse an sf CLI datetime ("2026-06-01T00:00:00.000+0000") as an aware UTC datetime."""
+    if not value:
+        return None
+    return datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%f%z")
+
+
+def bucket_shape(bucket, bucket_ids):
+    """MONTHLY, TERM or OPEN for one bucket, given the Ids of all the asset's buckets.
+
+    Each usage entitlement carries a term-length wallet (consumed null, balance 0) and
+    one child under it: a MONTHLY bucket holding the period's consumption and balance,
+    or an OPEN bucket (null end) carrying zeros (todo 051, measured on 264). Only MONTHLY
+    is a per-period figure. NO bucket has a null ParentId -- the wallet's parent is a
+    grant-binding target -- so a child is told by set membership, not a null check.
+    """
+    if not bucket.get("EffectiveEndDateTime"):
+        return "OPEN"
+    return "MONTHLY" if bucket.get("ParentId") in bucket_ids else "TERM"
+
+
+def overlaps_day(bucket, day):
+    """True when the bucket's effective period overlaps the UTC day `day`.
+
+    validateRatedUsage.apex's overlap predicate (todo 051): start before the day ends
+    and end (null = open) after it starts.
+    """
+    day_start = datetime.datetime.combine(day, datetime.time(0), tzinfo=datetime.timezone.utc)
+    day_end = day_start + datetime.timedelta(days=1)
+    start = parse_sf_datetime(bucket.get("EffectiveStartDateTime"))
+    end = parse_sf_datetime(bucket.get("EffectiveEndDateTime"))
+    return (start is None or start < day_end) and (end is None or end > day_start)
+
+
 def cmd_report(args):
     org = args.org
     accounts = args.accounts or [None]
@@ -325,31 +370,53 @@ def cmd_report(args):
 
         buckets = sf_query(org,
             "SELECT Id, ParentId, UsageResource.Code, BucketBalance, ConsumedEntitlement, "
+            "EffectiveStartDateTime, EffectiveEndDateTime, "
             "TransactionUsageEntitlement.Product.StockKeepingUnit, "
             "TransactionUsageEntitlement.Account.Name, "
             "TransactionUsageEntitlement.EntitlementQuantity "
             f"FROM UsageEntitlementBucket {where_bucket}")
 
-        # The tree is 3 levels and NO bucket has a null ParentId -- the wallet's
-        # parent is a grant-binding target, the child's parent is the wallet. So a
-        # child is identified by set membership, not by a null check.
+        # Shapes read against every bucket of the account (the wallet/child test needs
+        # the wallet), then --as-of keeps the rows whose period overlaps that day.
         ids = {b["Id"] for b in buckets}
+        for b in buckets:
+            b["shape"] = bucket_shape(b, ids)
+        scope = ""
+        if args.as_of:
+            buckets = [b for b in buckets if overlaps_day(b, args.as_of)]
+            scope = f" overlapping {args.as_of.isoformat()} (UTC)"
         if buckets:
-            print("\n  buckets (child rows carry the balance)")
-            print(f"    {'account':<32} {'product':<18} {'granted':>10} {'consumed':>10} "
-                  f"{'balance':>10}  role")
+            print(f"\n  buckets{scope} -- only MONTHLY rows are per-period figures; "
+                  "TERM and OPEN rows carry zeros")
+            print(f"    {'account':<32} {'product':<18} {'resource':<20} {'shape':<8} "
+                  f"{'window':<23} {'granted':>10} {'consumed':>10} {'balance':>10}")
             for b in sorted(buckets, key=lambda b: (
                     nested(b, "TransactionUsageEntitlement", "Account", "Name") or "",
-                    b["ParentId"] in ids)):
+                    nested(b, "UsageResource", "Code") or "",
+                    b.get("EffectiveStartDateTime") or "",
+                    b["shape"])):
                 tue = b.get("TransactionUsageEntitlement") or {}
+                start = parse_sf_datetime(b.get("EffectiveStartDateTime"))
+                end = parse_sf_datetime(b.get("EffectiveEndDateTime"))
+                window = (f"{start.date() if start else '?'}.."
+                          f"{end.date() if end else 'open'}")
                 print(f"    {(nested(tue, 'Account', 'Name') or '?'):<32} "
                       f"{(nested(tue, 'Product', 'StockKeepingUnit') or '?'):<18} "
+                      f"{(nested(b, 'UsageResource', 'Code') or '?'):<20} "
+                      f"{b['shape']:<8} {window:<23} "
                       f"{str(tue.get('EntitlementQuantity') or '-'):>10} "
                       f"{str(b['ConsumedEntitlement'] or 0):>10} "
-                      f"{str(b['BucketBalance'] or 0):>10}  "
-                      f"{'child' if b['ParentId'] in ids else 'wallet (rolled up)'}")
+                      f"{str(b['BucketBalance'] or 0):>10}")
+            if args.as_of:
+                # A backdated asset gets a monthly bucket for its first period only.
+                def acct_of(b):
+                    return nested(b, "TransactionUsageEntitlement", "Account", "Name") or "?"
+                with_monthly = {acct_of(b) for b in buckets if b["shape"] == "MONTHLY"}
+                for name in sorted({acct_of(b) for b in buckets} - with_monthly):
+                    print(f"    {name}: no MONTHLY bucket covers this day -- usage booked "
+                          "into it rates at full overage")
         else:
-            print("\n  buckets: none")
+            print(f"\n  buckets{scope}: none")
 
         where_rated = ("WHERE Asset.Product2.StockKeepingUnit IN "
                        f"({', '.join(repr(s) for s in QB_USAGE_SKUS)})")
@@ -424,15 +491,15 @@ def cmd_orchestrate(args):
                 f"-- see the error above. Refusing to report progress for org {org}.")
         return rows[0].get("c")
 
-    def rating_jobs_running():
-        """Data Processing Engine jobs still working, after journals go quiet.
+    def batch_job_count(running_only):
+        """BatchJob rows created today: the non-terminal ones, or all of them.
 
         Zero pending journals means AGGREGATED, not RATED -- rating finishes in DPE
         jobs (Create_Liable_Summary_v4, Create Ratable Summary For ...). Returning 0
         while those run tells automation the pipeline is settled when it is not, and
         anything that validates on that signal reads a half-rated org as a failure.
 
-        Deliberately broad -- any non-terminal BatchJob from today, not a name match.
+        Deliberately broad -- any BatchJob from today, not a name match.
         Over-matching costs an extra wait; under-matching would restore the lie.
 
         Excludes the TERMINAL states rather than listing the running ones, so a status
@@ -440,45 +507,117 @@ def cmd_orchestrate(args):
         Note 'Canceled' is spelled with ONE l in the picklist, and
         'CompletedWithFailures' is terminal -- verified against the org, not assumed.
         """
-        rows = sf_query(org, "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY "
-                             "AND Status NOT IN ('Completed','Failed','Canceled',"
-                             "'CompletedWithFailures')")
-        return rows[0].get("c") if rows else 0
+        soql = "SELECT COUNT(Id) c FROM BatchJob WHERE CreatedDate = TODAY"
+        if running_only:
+            soql += (" AND Status NOT IN ('Completed','Failed','Canceled',"
+                     "'CompletedWithFailures')")
+        rows = sf_query(org, soql)
+        # Same rule as pending(): an aggregate COUNT always returns one row, so an
+        # empty result is a failed query. Reading it as 0 jobs reported "settled".
+        if not rows:
+            raise ApexRunError(
+                "BatchJob count query returned no rows. An aggregate COUNT always "
+                "returns one row, so this means the query failed (auth/session/SOQL) "
+                f"-- see the error above. Refusing to report rating settled for org {org}.")
+        return rows[0].get("c") or 0
+
+    def rating_settled():
+        """(settled, running): settled only when the DPE chain has stayed quiet.
+
+        The chain runs its steps one after another, a few seconds apart, ending with
+        Create_Liable_Summary_v4 -- the step that writes UsageBillingPeriodItem
+        OverageAmount and status. Between two steps every job so far is terminal and
+        the next does not exist yet, so a single "0 non-terminal" look read the gap as
+        settled (2026-12-07: exit 0, then Create_Liable_Summary_v4 ran for ~4 minutes).
+
+        So look twice, --quiet-window seconds apart, and call it settled only if
+        nothing is running at either look AND no job was created in between. This keys
+        on status and on the job count, never on a job name, so it survives the next
+        release renaming the steps the way 264 dropped the _v3 names.
+
+        The two status reads are BRACKETED by the total reads: total first, total
+        last. Each COUNT is its own query, so a job can be created between any two of
+        them. Read the other way round (running, then total), a step created between
+        the two reads of the first look lands in the baseline total without ever
+        being seen running; if it then finishes inside the window, both looks read
+        (0, same total) and the chain is called settled mid-step. Bracketed, any job
+        created after the first total read raises the last one.
+        """
+        total = batch_job_count(running_only=False)
+        running = batch_job_count(running_only=True)
+        if running:
+            return False, running
+        time.sleep(args.quiet_window)
+        running = batch_job_count(running_only=True)
+        if running:
+            return False, running
+        total_after = batch_job_count(running_only=False)
+        if total_after != total:
+            print(f"  {total_after - total} rating job(s) started during the "
+                  f"{args.quiet_window}s quiet window — the chain is still stepping")
+            return False, 0
+        return True, 0
 
     try:
         print(f"driving orchestration on {org} "
               f"(up to {args.passes} passes, {args.interval}s apart)")
         # One pass is never enough: pass 1 seeds the empty summaries and only a later
         # pass aggregates the journals into them and rates the result.
+        #
+        # But once a pass has left no journal pending, STOP re-running orchestration
+        # and only poll the rating jobs. Each startOrchestration call starts the DPE
+        # chain over (Create Empty Summaries onward), so re-running it every interval
+        # kept the chain permanently busy: on 2026-12-07 every pass read "rating jobs
+        # still running", Create_Liable_Summary_v4 ran twice, and the command exited 1
+        # after 8 passes although the first chain had already rated the period.
+        aggregated = False
         for p in range(1, args.passes + 1):
-            before = pending()
-            sf_apex(org, tmp)
-            time.sleep(args.interval)
-            after = pending()
-            print(f"  pass {p}: pending journals {before} -> {after}")
-            if after == 0:
-                jobs = rating_jobs_running()
-                if not jobs:
-                    print("  all journals processed and rating jobs settled")
-                    return 0
-                print(f"  journals aggregated; {jobs} rating job(s) still running")
-                if p == args.passes:
-                    # Exit 1, NOT 0. Aggregation finished but rating did not, so the
-                    # org is not ready to validate. Reporting success here is what
-                    # makes a healthy run look like a failed one downstream.
-                    print("  rating still in flight after the last pass — wait for the "
-                          "Data Processing Engine jobs\n  to finish before validating.")
+            if aggregated:
+                time.sleep(args.interval)
+                print(f"  pass {p}: polling rating jobs only (re-running orchestration "
+                      "would restart the chain)")
+            else:
+                before = pending()
+                sf_apex(org, tmp)
+                time.sleep(args.interval)
+                after = pending()
+                print(f"  pass {p}: pending journals {before} -> {after}")
+                if after != 0:
+                    if after == before and p >= 3:
+                        # Exit 2, NOT 0. Journals still Pending means the run did not do
+                        # what this command promises; reporting success would let
+                        # automation treat a stranded orchestration as a good build.
+                        print(f"  no progress for a full pass and {after} journal(s) still "
+                              "pending — either rating is\n  complete for every open "
+                              "period, or these journals are stranded behind a period "
+                              "that\n  already closed (unrecoverable: record usage BEFORE "
+                              "orchestrating that period).")
+                        return 2
+                    continue
+                aggregated = True
+            settled, jobs = rating_settled()
+            if settled:
+                # Re-count journals before claiming they are all processed. Later passes
+                # no longer read pending() (they only poll the jobs), so usage recorded
+                # while the chain ran would otherwise sit Pending behind an exit 0.
+                # Exit 1 rather than re-run orchestration here: that restarts the chain.
+                late = pending()
+                if late:
+                    print(f"  rating jobs settled, but {late} journal(s) arrived while they "
+                          "ran — run orchestrate again\n  to aggregate and rate them.")
                     return 1
-                continue
-            if after == before and p >= 3:
-                # Exit 2, NOT 0. Journals still Pending means the run did not do
-                # what this command promises; reporting success would let
-                # automation treat a stranded orchestration as a good build.
-                print(f"  no progress for a full pass and {after} journal(s) still pending "
-                      "— either rating is\n  complete for every open period, or these "
-                      "journals are stranded behind a period that\n  already closed "
-                      "(unrecoverable: record usage BEFORE orchestrating that period).")
-                return 2
+                print("  all journals processed and rating jobs settled "
+                      f"(no job running or started for {args.quiet_window}s)")
+                return 0
+            if jobs:
+                print(f"  journals aggregated; {jobs} rating job(s) still running")
+            if p == args.passes:
+                # Exit 1, NOT 0. Aggregation finished but rating did not, so the
+                # org is not ready to validate. Reporting success here is what
+                # makes a healthy run look like a failed one downstream.
+                print("  rating still in flight after the last pass — wait for the "
+                      "Data Processing Engine jobs\n  to finish before validating.")
+                return 1
         print(f"  still {pending()} pending after {args.passes} passes")
         return 1
     finally:
@@ -498,12 +637,19 @@ def main():
     r = sub.add_parser("report", help="runtime buckets, drawdown and rated amounts")
     r.add_argument("--org", required=True)
     r.add_argument("--accounts", nargs="*", help="account names (default: all)")
+    r.add_argument("--as-of", type=datetime.date.fromisoformat, metavar="YYYY-MM-DD",
+                   help="list only the buckets whose effective period overlaps this UTC day "
+                        "(default: every bucket, each labelled with its window and shape)")
     r.set_defaults(func=cmd_report)
 
     o = sub.add_parser("orchestrate", help="drive usage orchestration to convergence")
     o.add_argument("--org", required=True)
     o.add_argument("--passes", type=int, default=8)
     o.add_argument("--interval", type=int, default=90, help="seconds between passes")
+    o.add_argument("--quiet-window", type=int, default=60,
+                   help="seconds the rating jobs must stay quiet (none running, none "
+                        "started) before orchestrate reports them settled; must exceed "
+                        "the gap between two DPE steps")
     o.set_defaults(func=cmd_orchestrate)
 
     args = ap.parse_args()

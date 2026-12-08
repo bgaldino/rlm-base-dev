@@ -42,11 +42,19 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from scripts.doc_snapshot.guard import (
+    read_prior,
+    refusal_reason,
+    report_orphans,
+    report_refusals,
+)
 from scripts.doc_snapshot._core import (
     OptionsError,
     SnapshotError,
     as_bool,
+    as_id_set,
     as_int,
+    attribution_note,
     captured_table,
     compute_stats,
     get_logger,
@@ -381,7 +389,10 @@ def render_page_markdown(
     fm.append("---")
     # Body already begins with the page's own H1 (from the atlas content
     # fragment), so we don't prepend another title.
-    return "\n".join(fm) + "\n\n" + body_md.strip() + "\n"
+    return (
+        "\n".join(fm) + "\n\n" + body_md.strip() + "\n\n"
+        + attribution_note(source_url, "Salesforce developer documentation") + "\n"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -410,6 +421,9 @@ class DevGuideSnapshot:
         follow_links     follow intra-guide links beyond the TOC (default true for a
                          whole-guide run, false when sections are given)
         max_pages        safety cap on total pages captured (default 5000)
+        accept_shrinkage page ids (list or comma-separated) whose capture may shrink past
+                         the guard's stub threshold (default none); a not-found page is
+                         never written
     """
 
     DEFAULT_DELIVERABLE = "revenue_lifecycle_management_dev_guide"
@@ -417,6 +431,13 @@ class DevGuideSnapshot:
     def __init__(self, options: Dict[str, Any], logger=None):
         self.options = dict(options)
         self.logger = logger or get_logger()
+        # (page_id, reason) for each capture the guard refused this run.
+        self.refused: List[Tuple[str, str]] = []
+        # ids whose shrinkage --accept-shrinkage actually let through this run.
+        self.accepted: List[str] = []
+        # Errored pages the TOC no longer lists; ids in the TOC walk (None = no walk).
+        self.orphaned: List[str] = []
+        self._toc_ids: Optional[set] = None
         self._init_options()
 
     # ------------------------------------------------------------------
@@ -425,8 +446,10 @@ class DevGuideSnapshot:
 
     def _init_options(self) -> None:
         validate_options(
-            self.options, "release_version", "release_name", list_options=("sections",)
+            self.options, "release_version", "release_name", list_options=("sections", "accept_shrinkage", "accept_uncovered")
         )
+        if self.options.get("accept_uncovered"):
+            self.logger.warning("--accept-uncovered has no effect on an atlas guide (it guards a site switch)")
         # YAML reads `output_dir: 266` or `doc_version: 264.0` as a number.
         for name in ("release_version", "release_name", "deliverable", "output_dir",
                      "doc_version"):
@@ -454,6 +477,7 @@ class DevGuideSnapshot:
         )
         self.options["doc_version"] = self.options.get("doc_version") or None
         self.options["max_pages"] = as_int(self.options.get("max_pages"), 5000)
+        self.options["accept_shrinkage"] = as_id_set(self.options.get("accept_shrinkage"))
         require_positive(self.options, "concurrency", "wait_ms", "max_pages")
         # Follow links by default for a whole-guide run; default off when specific
         # sections are requested (so a section capture stays scoped). Override with
@@ -463,15 +487,29 @@ class DevGuideSnapshot:
             self.options.get("follow_links"), self.options["section_filters"] is None
         )
 
+    @staticmethod
+    def _refuse_site_corpus(manifest_path: Path) -> None:
+        """An atlas run must not merge its pages into a ``source: site`` corpus."""
+        try:
+            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(raw, dict) and raw.get("source") == "site":
+            raise OptionsError(
+                f"{manifest_path.parent} holds a site capture (source: site); an atlas run "
+                "would mix atlas pages into it. Point the preset at its own output_dir."
+            )
+
     def preflight(self) -> None:
         """Raise the conflicts detectable offline, before any target of a batch runs.
 
         Only a pinned doc_version can be checked here; an unpinned one is
         resolved from the guide's meta during the run, which checks it again.
         """
+        manifest_path = self._manifest_path(resolve_output_dir(self.options["output_dir"]))
+        self._refuse_site_corpus(manifest_path)
         if not self.options.get("doc_version"):
             return
-        manifest_path = self._manifest_path(resolve_output_dir(self.options["output_dir"]))
         # Load it silently: run() loads (and logs) it again. A manifest it
         # can't read comes back empty, so it has nothing to conflict with.
         manifest = read_manifest(manifest_path, {"pages": []}, "pages")
@@ -522,6 +560,7 @@ class DevGuideSnapshot:
             "snapshot_started": today(),
             "pages": [],
         }
+        self._refuse_site_corpus(manifest_path)
         manifest = read_manifest(manifest_path, base, "pages", self.logger)
         # Label the manifest with the tool that last wrote it.
         manifest["capture_method"] = CAPTURE_METHOD
@@ -709,6 +748,10 @@ class DevGuideSnapshot:
                            if self.options["section_filters"] else "")
                         + f" (doc_version={self.options['doc_version']})"
                     )
+                    # A section run lists only that section, so only a whole-guide
+                    # walk can say a page has left the TOC.
+                    if not self.options["section_filters"]:
+                        self._toc_ids = {d["page_id"] for d in discovered}
                     manifest = self._merge_discovered(manifest, discovered)
                     self._save_manifest(manifest_path, manifest)
                 else:
@@ -747,8 +790,14 @@ class DevGuideSnapshot:
         self._build_index(output_dir / "index.md", manifest)
         stats = manifest.get("stats", {})
         log_done(self.logger, stats, manifest_path)
-        raise_on_capture_errors(failed, attempted, "pages")
+        raise_on_capture_errors(
+            failed, attempted, "pages", refused=self.refused, orphaned=self.orphaned
+        )
         return stats
+
+    def _note_accepted(self, page_id: str, why: str) -> None:
+        self.accepted.append(page_id)
+        self.logger.warning(f"  [accepted] {page_id}: {why}")
 
     async def _fetch_meta(self, page) -> Dict[str, Any]:
         self.logger.info(f"  GET {self._meta_url()}")
@@ -928,7 +977,6 @@ class DevGuideSnapshot:
             )
 
         # --- Phase 2: write every fetched page with the full set known ---------
-        known_ids = set(fetched)
         by_id = {p["page_id"]: p for p in manifest.get("pages", [])}
 
         def record(pid: str) -> Dict[str, Any]:
@@ -940,17 +988,47 @@ class DevGuideSnapshot:
                 rec["parent_page"] = page_meta["parent"]
             return rec
 
+        # Decide every refusal first: a page that is refused and has no prior
+        # file will not exist in the corpus, so links to it must not be rewritten
+        # as local links (they would be dead).
+        accept = self.options["accept_shrinkage"]
+        prior_texts = {pid: read_prior(articles_dir / f"{pid}.md") for pid in fetched}
+        refusals: Dict[str, str] = {}
+        self.accepted = []
+        all_ids = set(fetched)
+        no_article: set = set()  # converted to nothing: no file is written for these
+        for pid, data in fetched.items():
+            body_md = html_to_markdown(data["html"], deliverable=deliverable, known_ids=all_ids)
+            title = data["title"] or record(pid).get("title") or pid
+            if not body_md:
+                no_article.add(pid)
+            if body_md and (reason := refusal_reason(
+                title, body_md, prior_texts[pid], pid, accept,
+                lambda why, p=pid: self._note_accepted(p, why),
+            )):
+                refusals[pid] = reason
+        known_ids = all_ids - {p for p in (set(refusals) | no_article) if prior_texts[p] is None}
+
         written = 0
         empty: List[str] = []   # fetched, but converted to an empty body
+        self.refused = []
         for pid, data in fetched.items():
             body_md = html_to_markdown(data["html"], deliverable=deliverable, known_ids=known_ids)
             rec = record(pid)
+            title = data["title"] or rec.get("title") or pid
+            refusal = refusals.get(pid) if body_md else None
             if not body_md:
                 rec["status"] = "error"
                 rec["error"] = "empty body"
                 empty.append(pid)
+            elif refusal:
+                # Keep the prior file and its file/body_length: the refused
+                # text is not the page.
+                rec["status"] = "error"
+                rec["error"] = f"refused: {refusal}"
+                self.refused.append((pid, refusal))
+                self.logger.warning(f"  [refused] {pid}: {refusal}")
             else:
-                title = data["title"] or rec.get("title") or pid
                 (articles_dir / f"{pid}.md").write_text(
                     render_page_markdown(
                         page_id=pid, title=title, body_md=body_md,
@@ -982,8 +1060,18 @@ class DevGuideSnapshot:
 
         manifest["pages"] = sorted(by_id.values(), key=lambda p: p["page_id"])
         self._save_manifest(manifest_path, manifest)
-        self.logger.info(f"  wrote {written} page(s); {len(errors) + len(empty)} error(s)")
-        return list(errors) + empty, len(fetched) + len(errors)
+        self.logger.info(
+            f"  wrote {written} page(s); "
+            f"{len(errors) + len(empty) + len(self.refused)} error(s)"
+        )
+        report_refusals(self.logger, self.refused)
+        self.orphaned = sorted(
+            pid for pid in list(errors) + empty
+            if self._toc_ids is not None and pid not in self._toc_ids
+        )
+        report_orphans(self.logger, self.orphaned, "page")
+        refused_ids = [pid for pid, _ in self.refused]
+        return list(errors) + empty + refused_ids, len(fetched) + len(errors)
 
     # ------------------------------------------------------------------
     # Index rendering

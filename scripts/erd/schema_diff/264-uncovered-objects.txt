@@ -1,0 +1,9 @@
+AssetDowntimePeriod
+AssetOwnerSharingRule
+AssetShare
+AssetTag
+AssetWarranty
+PricingProcedureResolution
+ProductPriceHistoryLog
+ProductPriceRange
+ProductSellingModelDataTranslation

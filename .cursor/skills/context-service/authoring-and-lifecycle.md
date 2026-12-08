@@ -43,9 +43,10 @@ one nearly every additive plan in this repo targets:
 ### Which do I add?
 
 - **New value on an entity that is already a node → add an *attribute* (+ tag +
-  mapping).** This is the overwhelmingly common case. Example: the **RampMode**
-  plan adds `RampMode__c` to the *existing* `SalesTransactionItem` node — **no new
-  node**. You almost never add a node to Sales Transaction; its entity hierarchy
+  mapping).** This is the overwhelmingly common case. Example: the former
+  **RampMode** plan (removed with the custom Ramp Builder in #291; kept here as the
+  illustration) added `RampMode__c` to the *existing* `SalesTransactionItem` node —
+  **no new node**. You almost never add a node to Sales Transaction; its entity hierarchy
   already models the whole quote/order/agreement/asset/contract surface.
 - **New entity / hierarchy level not yet modeled → add a *node*** (nested via
   `parentNodeName` for a child), **then** its attributes + tags + node/attribute
@@ -55,7 +56,7 @@ one nearly every additive plan in this repo targets:
 - **Make an existing attribute referenceable by an engine → add a *tag*** on it.
   An untagged attribute is invisible to expression sets / docgen.
 - **Populate an attribute from org data → add a *mapping rule*** — **one per lens
-  (mapping) you want it hydrated in.** RampMode adds `RampMode__c` twice: to
+  (mapping) you want it hydrated in.** The RampMode plan added `RampMode__c` twice: to
   `QuoteEntitiesMapping` → `QuoteLineItem.RLM_RampMode__c` **and** to
   `OrderEntitiesMapping` → `OrderItem.RLM_RampMode__c`. Same attribute, two
   lenses, because a quote line and an order line are different SObjects.
@@ -64,13 +65,54 @@ one nearly every additive plan in this repo targets:
   custom attribute the pricing procedure reads that is mapped only on
   `QuoteEntitiesMapping` fails with the generic UNKNOWN_EXCEPTION "We couldn't
   fetch the data for RLM_SalesTransactionContext context definition" (Quote output
-  still works). Map every custom attribute on both lenses; `validate_context_plan.py`
+  still works). The Order lens also matters outside lifecycle actions: a plain reprice of an existing order
+  (Place on the Order with `pricingPref` System or Force, even a header-only PATCH) failed with the same message,
+  while `createOrdersFromQuote` had priced that order and Skip succeeded [Measured: 2026-11-12, 264, scratch, one
+  org]; the cause there was not the custom attributes (see below). A second cause, found by bisection on one org and not traced to a mechanism:
+  a tag the procedure declares that has an attribute row on the Quote lens but none on the Order
+  lens; a field-less Order-lens row for that tag cleared the error, and a
+  declared tag with no row on either lens passed [Measured: 2026-11-12, 264, scratch, one org], so don't add rows for every tag
+  ([rlm-business-apis → backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md)).
+  Map every custom attribute on both lenses; `validate_context_plan.py`
   errors on a `__c` attribute mapped on Quote only. The ContractPricing,
   PartnerAccount, PrmPricing and mfg plans map their Order lens to `Order`/`OrderItem`
   with no `sObjectField`, because those objects have no matching custom field. That
   makes the attribute resolvable but leaves it empty on Order-output actions, so a
   procedure that depends on its value prices differently there; add an `OrderItem`
   field and map it if that matters.
+
+### Procedure: add a new custom attribute that a procedure or Flow will read
+
+One plan applies all four pieces in place on an active definition (inserts are allowed
+on an active version). Order inside the plan does not matter; the tool resolves ids.
+
+1. **Field first.** Create the custom field on `QuoteLineItem` and `OrderItem` (or the
+   other mapped SObjects). A mapping row may omit `sObjectField` (attribute resolvable,
+   empty), but a value that must persist needs the field.
+2. **Attribute** in `contextAttributesByName`: `nodeName`, `name` (ends `__c`),
+   `dataType`, `fieldType` (`INPUTOUTPUT` for a value a procedure writes and persists).
+3. **Mapping rows** in `mappingRules`: one on `QuoteEntitiesMapping` and one on
+   `OrderEntitiesMapping` (see the Order-lens rule above; the lint refuses a Quote-only
+   `__c` attribute).
+4. **Tag** in `contextTagsByName`: `{"nodeName", "attributeName", "name"}`. A pricing
+   procedure or expression set references the attribute **by tag name**, never by
+   attribute name, so an attribute without its own tag cannot be used. The expression-set
+   deploy otherwise fails "Specify a valid data type for the condition-0-input /
+   section-0-output variable" [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]
+   on the first deploy of a procedure that read a new attribute before its tag existed.
+5. **Run** `validate_context_plan.py`, then `apply_context_plan.py --dry-run`, then
+   `--verify` (or `manage_context_definition -o plan_file`). `--verify` re-reads the
+   attributes, mapping rows and tags; it printed `Verification: OK` for a new `STRING`
+   `INPUTOUTPUT` attribute with its tag and both lens rows added to the active Sales
+   Transaction definition, which stayed active [Measured: 2026-11-27, 264, scratch build, one org].
+6. Expression-set side: see [expression-sets](../expression-sets/SKILL.md) and
+   [pricing-wiring](../pricing-wiring/SKILL.md). Changing or removing the attribute or tag
+   later needs a deactivate first.
+
+**Promotions eligibility nodes.** The promotions engine finds eligibility data through a
+top-level node whose name and tags match the promotions standard context, or through a
+mapped top-level tag; `CampaignMember` hydration needs the Campaign license
+[Open: desk research against the 264 snapshot, not measured on an org].
 
 ### Combinations — what yields *working* functionality
 
@@ -82,7 +124,7 @@ The blocks are independent, so a partial combo is the usual reason a change
 | Attribute only | Inert — declared, but never hydrated and not referenceable |
 | Attribute + mapping, **no tag** | Hydrated into the cache but **unreachable** by the expression set (no name to bind) |
 | Attribute + tag, **no mapping** | Referenceable but **never populated** from data (runtime-input only) |
-| **Attribute + tag + mapping (× each lens)** | ✅ Working recipe for *"surface a new field to pricing / docgen"* — what **RampMode** does |
+| **Attribute + tag + mapping (× each lens)** | ✅ Working recipe for *"surface a new field to pricing / docgen"* — what the former **RampMode** plan did |
 | **Node + its attributes + tags + node-mapping + attribute-mappings** | ✅ Working recipe for *"model a new (child) entity"* — what **DocGen's `Line`** does |
 
 **On the parent-child linkage:** the node **hierarchy** itself lives in Layer 1
@@ -98,15 +140,39 @@ Standard RC contexts this repo extends (see the `extend_context_*` tasks):
 Sales Transaction, Product Discovery, Cart, Billing, Fulfillment Asset,
 Collection Plan Segment, Rate Management, Rating Discovery, Contracts, Contracts
 Extraction, Asset. **Availability varies by edition** — the foundational ones
-(Sales Transaction, Product Discovery) are always present; **Cart** and **plain
-Contracts** (non-extraction) are the ones most likely to be absent on a lean
-edition and skip. Confirm what a given org actually provisioned with
-`list_contexts.py` before assuming a base exists.
+(Sales Transaction, Product Discovery) are always present; **Cart** is the one
+most likely to be absent on a lean edition and skip. **Plain Contracts**
+(non-extraction) depends on an org setting, not the edition: its base,
+`ContractsContextDefinition__stdctx`, exists only while Setup > Contract Lifecycle
+Management > General Settings > **Context Service for Salesforce Contracts** is on,
+and that setting is off on a fresh org. With `clm` on, step 1 of
+`extend_context_definitions` (`enable_clm_context_service`, a Robot step) turns it
+on, so the Contracts extension is created and activated. Run alone on an org where
+the setting is off, `extend_context_contracts` still logs `UNKNOWN_EXCEPTION` and
+skips. Details: [salesforce-contracts → setup-and-diagnostics](../salesforce-contracts/setup-and-diagnostics.md#context-service-for-salesforce-contracts). Confirm what a
+given org actually provisioned with `list_contexts.py` before assuming a base exists.
+
+Only an absent base with `allow_skip_if_unavailable` is a skip. Once the definition
+exists, the task **fails** (it does not log and pass) when it cannot read the
+definition, finds no version, or finds no mapping named `defaultMapping` (the message
+names the mappings it found), and when a write fails, including a 2xx whose body says
+`isSuccess: false`: the default-mapping PATCH, the activation PATCH, a plan node,
+mapping, mapping-update or tag write, or a plan tag name that does not resolve. A failed
+write's message names the step and the cause (HTTP status, no response, or the
+`isSuccess: false` errors); it leaves the definition partly extended, so re-run once the
+cause is fixed. A `plan_file` that cannot be read, is not a JSON object, or whose
+`contextTagsByName` is present and not a list is refused before any request. A reachable mapping
+that the version read already shows as default is not PATCHed again. On a rerun
+(`DUPLICATE_VALUE`) the task re-sends the activation PATCH when `activate` is true, which
+an active definition accepts [Measured: 2026-11-26, 264, scratch:
+extend_context_definitions rerun on a built org, no plan_file]; a set `plan_file` is
+applied again on every rerun, and no shipped `extend_context_*` task sets one.
 
 **Edition-optional vs. always-present (`allow_skip_if_unavailable`).** Most
 `extend_context_*` tasks set `allow_skip_if_unavailable: true` so they no-op
 gracefully when the standard base context is not provisioned on the target
-edition: Cart, Billing, Fulfillment Asset, Collection Plan Segment, Rate
+edition (or, for Contracts, while the CLM Context Service setting is off; see
+above): Cart, Billing, Fulfillment Asset, Collection Plan Segment, Rate
 Management, Rating Discovery, Contracts, Contracts Extraction. Three do **not**
 set the flag and will hard-fail if their base is missing:
 `extend_context_sales_transaction` and `extend_context_product_discovery` (both
@@ -375,6 +441,7 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 | `DATA_MAPPING_NOT_FOUND` on activate | No mapping is flagged `isDefault:true` on the version | PATCH the default mapping before `isActive:"true"` (see *Activation & deactivation*); with the scripts, pass `--default-mapping <name>` or set `defaultMapping` in the plan |
 | Hydration write "succeeds" but no rows persist | Mapped `sObjectField` does not exist on the org (phantom no-op) | Deploy the field / fix build order; verify with `FieldDefinition` (see *Hydration, persistence & the mapping intents*) |
 | New field binds (data-layer rows exist) but the Connect GET / trace / Setup picker shows **"(no field bound)"** / `contextAttrHydrationDetailList: []` | **Running user lacks FLS on the mapped field.** The bind *persists* on the active version in place, but the **Connect aggregated GET honors FLS** and filters it out (live-verified v67.0). This — not a version recompile — is what the Setup-UI "deactivate/activate + refresh before the new field appears" behavior actually is | **Grant FLS** (add the field to the permission set that already ships the context's fields, with read) → it surfaces **immediately, no cycle, no definition change.** A deactivate/activate cycle does **not** fix a missing-FLS binding, so don't chase version cycles — FLS is the actual lever. *(Whether an FLS-hidden binding also affects hydration at engine runtime, or is purely a read-view artifact, is worth confirming on the target org if the field is engine-consumed — but it is moot in practice once FLS is granted.)* |
+| `apply_context_plan.py --verify` reports "missing hydration detail" | Verify flags a matched SOBJECT rule that names `sObjectField`/`childSObjectField` while the attribute mapping's `contextAttrHydrationDetailList` is empty; input-only and CONTEXT rules are exempt [Repo: scripts/context_service/_payload.py, scripts/context_service/definition/apply_context_plan.py] | Re-send the field or apply traversal hydration via SObject REST. Setting `sObjectField` on a shipped Order rule on an active definition wrote the detail and verify passed; mapping to `Order.Name` was refused ("Many-to-one mapping isn't allowed") [Measured: 2026-11-30, 264, fresh default scratch build]. [Open: rerun verify with the plan that first reported it; control: the shipped plan, which passes] |
 | Hydration disappears after a re-run | Connect PATCH `isDeleteExistingHydrationDetail` defaults **true** | Re-send hydration, or apply traversal hydration via SObject REST |
 | `mappedContextDefinitionName` never sets | Connect PATCH silently ignores it | Set via **SObject REST** |
 | Relationship traversal rejected on PATCH | Connect does not accept traversals | Use **SObject REST** (`childSObject`/`childSObjectField`) |

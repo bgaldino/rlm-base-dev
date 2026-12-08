@@ -45,11 +45,10 @@ private class RLM_DisputeDetailsControllerTest {
         System.assert(true, 'Null/empty input short-circuits without error.');
     }
 
-    // A save naming a real item and an unknown one saves the real item and skips the unknown
-    // one without reporting it. Run as a Billing Operations user (see billingUser). DisputeItem
+    // A save naming a real item and an unknown one is rejected and saves nothing. Run as a Billing Operations user (see billingUser). DisputeItem
     // and its ApprovedAmount are required by this bundle (RLM_BillingUIAccessTest checks them).
     @isTest
-    static void saveApprovedAmounts_withAnUnknownItem_savesTheKnownOneAndSkipsTheOther() {
+    static void saveApprovedAmounts_withAnUnknownItem_isRejectedAndSavesNothing() {
         User approver = billingUser();
         List<Id> itemIds = newDisputeItems(1, 5, approver.Id);
         List<Map<String, Object>> items = new List<Map<String, Object>>{
@@ -75,10 +74,11 @@ private class RLM_DisputeDetailsControllerTest {
         }
         Test.stopTest();
 
-        Assert.isNull(caught, 'Known gap: an unmatched item id is skipped and the save reports success; '
-            + 'it threw here, so unknown ids may now be reported. Update this test when it is fixed. '
-            + 'Caught: ' + caught?.getTypeName() + ': ' + caught?.getMessage());
-        assertAmount(30, approvedAmount(itemIds[0]), 'The known item\'s approved amount is saved.');
+        Assert.isNotNull(caught, 'An unmatched item id must be reported.');
+        Assert.isTrue(caught instanceof AuraHandledException, 'Caught: ' + caught.getTypeName());
+        Assert.areEqual('1 of 2 dispute items were not found or are not accessible; nothing was saved.',
+            caught.getMessage(), 'The message states how many items are the problem');
+        assertAmount(20, approvedAmount(itemIds[0]), 'The known item is left unchanged (all-or-nothing).');
     }
 
     // Dispute and DisputeItem are createable (Invoice and InvoiceLine are not), so the save
@@ -133,10 +133,10 @@ private class RLM_DisputeDetailsControllerTest {
             try {
                 RLM_DisputeDetailsController.saveApprovedAmounts(items);
             } catch (AuraHandledException e) {
-                // The controller builds its message without setMessage, so in a test getMessage()
-                // returns only 'Script-thrown exception'; the describe-derived amount is the
-                // premise that ties the failure to the save.
                 rejected = true;
+                Assert.areEqual(RLM_DisputeDetailsController.SAVE_FAILED_MESSAGE, e.getMessage(),
+                    'The page gets a fixed sentence, not the DML error');
+                Assert.isInstanceOfType(e.getCause(), DmlException.class, 'The DML error is kept as the cause');
             }
         }
         Test.stopTest();
@@ -248,5 +248,69 @@ private class RLM_DisputeDetailsControllerTest {
     private static Id disputeItemFakeId() {
         String prefix = Schema.getGlobalDescribe().get('DisputeItem').getDescribe().getKeyPrefix();
         return Id.valueOf(prefix + '000000000000');
+    }
+
+    // Invoices and invoice lines cannot be inserted in Apex, so these pass rows built with
+    // JSON.deserialize to the methods getRelatedNames calls with the rows it queried.
+    private static Id fakeId(Schema.SObjectType objectType, Integer n) {
+        return Id.valueOf(objectType.getDescribe().getKeyPrefix() + String.valueOf(n).leftPad(12, '0'));
+    }
+
+    private static SObject row(Schema.SObjectType objectType, Map<String, Object> fields) {
+        return (SObject) JSON.deserialize(JSON.serialize(fields), Type.forName(objectType.getDescribe().getName()));
+    }
+
+    // Each row's name is keyed by its id; a row without a name keeps its id with a null name.
+    @isTest
+    static void namesById_keysEachNameByItsRowId() {
+        Id invoiceA = fakeId(Invoice.SObjectType, 1);
+        Id invoiceB = fakeId(Invoice.SObjectType, 2);
+
+        Test.startTest();
+        Map<String, String> names = RLM_DisputeDetailsController.namesById(new List<SObject>{
+            row(Invoice.SObjectType, new Map<String, Object>{ 'Id' => invoiceA, 'DocumentNumber' => 'INV-0001' }),
+            row(Invoice.SObjectType, new Map<String, Object>{ 'Id' => invoiceB })
+        }, 'DocumentNumber');
+        Test.stopTest();
+
+        Assert.areEqual('INV-0001', names.get(String.valueOf(invoiceA)), 'The name is keyed by the 18-character id');
+        Assert.isTrue(names.containsKey(String.valueOf(invoiceB)), 'A row without a name keeps its id');
+        Assert.isNull(names.get(String.valueOf(invoiceB)), 'A row without a name has a null name');
+    }
+
+    // Each line's balance is keyed by its id; a line without a balance is left out.
+    @isTest
+    static void balancesById_leavesOutLinesWithoutABalance() {
+        if (!InvoiceLine.SObjectType.getDescribe().fields.getMap().containsKey('Balance')) {
+            // No InvoiceLine.Balance in this org: getRelatedNames never reads balances here.
+            return;
+        }
+        Id lineA = fakeId(InvoiceLine.SObjectType, 1);
+        Id lineB = fakeId(InvoiceLine.SObjectType, 2);
+
+        Test.startTest();
+        Map<String, Decimal> balances = RLM_DisputeDetailsController.balancesById(new List<SObject>{
+            row(InvoiceLine.SObjectType, new Map<String, Object>{ 'Id' => lineA, 'Balance' => 42.5 }),
+            row(InvoiceLine.SObjectType, new Map<String, Object>{ 'Id' => lineB })
+        });
+        Test.stopTest();
+
+        Assert.areEqual(42.5, balances.get(String.valueOf(lineA)), 'The balance is keyed by the line id');
+        Assert.isFalse(balances.containsKey(String.valueOf(lineB)), 'A line without a balance is left out');
+    }
+
+    // On DisputeItem the approved-amount field found is ApprovedAmount; a field map with no
+    // approved field gives null, which the save turns into a handled error.
+    @isTest
+    static void approvedAmountField_findsApprovedAmountOrReturnsNull() {
+        Test.startTest();
+        String none = RLM_DisputeDetailsController.approvedAmountField(new Map<String, Schema.SObjectField>{
+            'name' => Account.Name, 'industry' => Account.Industry });
+        String found = RLM_DisputeDetailsController.approvedAmountField(
+            Schema.getGlobalDescribe().get('DisputeItem').getDescribe().fields.getMap());
+        Test.stopTest();
+
+        Assert.isNull(none, 'A field map with no approved field gives null');
+        Assert.areEqual('ApprovedAmount', found, 'On DisputeItem the approved amount is ApprovedAmount, the field the save writes');
     }
 }

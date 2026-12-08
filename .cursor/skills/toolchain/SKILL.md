@@ -2,12 +2,18 @@
 name: toolchain
 description: >-
   Set up, audit, update and verify a local rlm-base-dev developer toolchain (Homebrew,
-  pyenv Python 3.13, nvm Node LTS, pipx CumulusCI, sf CLI and SFDMU, direnv, the gate
-  interpreter .venv, Chrome for Testing) without breaking the workstation. Use when
-  setting up or replicating a workstation, running or debugging update-toolchain.sh,
-  checking shell config or PATH order, handling a managed workstation's corporate CA
-  or tool-managed shell blocks, or verifying a setup on several workstations. For a
-  failing build step rather than the toolchain itself, use troubleshooting.
+  pyenv Python 3.13, nvm Node on the .nvmrc line, pipx CumulusCI, sf CLI and SFDMU,
+  direnv, the gate interpreter .venv, Chrome for Testing) without breaking the
+  workstation. Use when setting up or replicating a workstation, running or
+  debugging update-toolchain.sh, checking shell config or PATH order, handling a
+  managed workstation's corporate CA or tool-managed shell blocks, or verifying a
+  setup on several workstations. For a failing build step rather than the
+  toolchain itself, use troubleshooting.
+metadata:
+  area: builds
+  title: "Toolchain"
+  router: "Set up, audit, update or verify the local dev toolchain (incl. managed workstations)"
+  index_note: "containerized: `docker/README.md`"
 ---
 
 # Toolchain — Set Up, Audit, Update and Verify a Workstation
@@ -84,6 +90,7 @@ for any agent.
 | Corporate CA, proxy, IT-managed shell blocks, `/etc/paths.d` | [`managed-workstations.md`](managed-workstations.md) |
 | Verify the setup on several workstations, or hand the check to someone | [`verification-handoff.md`](verification-handoff.md) |
 | A CCI flow, deploy or data load fails | `troubleshooting` skill instead (it covers toolchain causes such as the CCI token issue) |
+| An agent in the Claude Code sandbox must run `sf`, deploy metadata or drive a browser on a scratch org | [`sandboxed-agents.md`](sandboxed-agents.md) |
 | Containerized toolchain instead of a local one | `docker/README.md` |
 | Build harness or `./tui-cci` | `build-harness` skill |
 
@@ -96,9 +103,12 @@ for any agent.
 - [`managed-workstations.md`](managed-workstations.md) — read this on a machine with
   IT-managed configuration: what to look for, what not to touch, and which guide
   section covers each case.
+- [`sandboxed-agents.md`](sandboxed-agents.md) — read this when Bash runs in the Claude Code
+  sandbox: the `sf` environment and domains, the deploy EPERM and its `DeployRequest`
+  readback, and why a browser needs an unsandboxed call.
 - [`verification-handoff.md`](verification-handoff.md) — read this to verify the
-  setup across workstations: the procedure, the report format, and how to brief
-  another person or agent.
+  setup across workstations: the procedure, rolling out a Node major-line change,
+  the report format, and how to brief another person or agent.
 
 ## How the pieces fit
 
@@ -109,7 +119,7 @@ for any agent.
 | Python | pyenv, latest 3.13 patch; `openssl@3` kept | pipx CumulusCI venv, `.venv` and each `.harness/tui-venv` pin one patch; `pyenv global` follows the line only from an old patch with no packages of its own |
 | Audit | `scripts/ai/toolchain_audit.py` | Read-only; runs each check of `workstation-audit.md` and prints the evidence, judging nothing |
 | Gate interpreter | `<main checkout>/.venv` | Found by `scripts/ai/gate_python.py`; `pr_gate.py` re-runs under it when its own interpreter lacks a selected check's dependency |
-| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (24); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together |
+| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together |
 | Robot browser | stock Chrome, or Chrome for Testing via `.env.local` | Where stock Chrome fails on Setup pages |
 | Updates | `scripts/bash/update-toolchain.sh` | Changes the whole machine; ask first |
 

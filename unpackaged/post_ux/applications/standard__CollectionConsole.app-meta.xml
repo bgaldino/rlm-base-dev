@@ -76,14 +76,19 @@
     <label>Billing - Collections</label>
     <navType>Console</navType>
     <tabs>standard-home</tabs>
+    <tabs>standard-CollectionsConsoleDashboard</tabs>
     <tabs>standard-Account</tabs>
     <tabs>standard-Contact</tabs>
     <tabs>standard-Case</tabs>
     <tabs>standard-CollectionPlan</tabs>
     <tabs>standard-CollectionPlanReason</tabs>
     <tabs>standard-IndustriesCsvDataimport</tabs>
+    <tabs>RLM_Collections_Dashboard</tabs>
     <uiType>Lightning</uiType>
     <workspaceConfig>
+        <mappings>
+            <tab>RLM_Collections_Dashboard</tab>
+        </mappings>
         <mappings>
             <tab>standard-Account</tab>
         </mappings>
@@ -95,6 +100,9 @@
         </mappings>
         <mappings>
             <tab>standard-CollectionPlanReason</tab>
+        </mappings>
+        <mappings>
+            <tab>standard-CollectionsConsoleDashboard</tab>
         </mappings>
         <mappings>
             <tab>standard-Contact</tab>

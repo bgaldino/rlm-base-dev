@@ -1,6 +1,7 @@
 import { LightningElement, api, wire } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
 import getBSGContext from '@salesforce/apex/RLM_BSGContextController.getBSGContext';
+import { parseDateOnly } from 'c/rlmDateOnly';
 
 export default class RlmBsgContextPanel extends NavigationMixin(LightningElement) {
     @api recordId;
@@ -129,8 +130,8 @@ export default class RlmBsgContextPanel extends NavigationMixin(LightningElement
     }
 
     get milestoneBilledPct() {
-        const billed = this.context?.bsBilledAmount || 0;
-        const pending = this.context?.bsPendingAmount || 0;
+        const billed = this.context?.groupBilledAmount || 0;
+        const pending = this.context?.groupPendingAmount || 0;
         const total = billed + pending;
         if (total <= 0) return '0';
         return Math.round((billed / total) * 100);
@@ -141,13 +142,13 @@ export default class RlmBsgContextPanel extends NavigationMixin(LightningElement
     }
 
     get formattedRefAmount() {
-        const billed = this.context?.bsBilledAmount || 0;
-        const pending = this.context?.bsPendingAmount || 0;
+        const billed = this.context?.groupBilledAmount || 0;
+        const pending = this.context?.groupPendingAmount || 0;
         return this._formatCurrency(billed + pending);
     }
 
     get formattedBilledAmount() {
-        return this._formatCurrency(this.context?.bsBilledAmount || 0);
+        return this._formatCurrency(this.context?.groupBilledAmount || 0);
     }
 
     get planStatusClass() {
@@ -224,7 +225,8 @@ export default class RlmBsgContextPanel extends NavigationMixin(LightningElement
             return {
                 key: l.lineId || String(idx),
                 pct: `${l.billingPercentage}%${remainder}`,
-                account: l.accountName,
+                // A name that could not be read (refused, failed, or hidden by sharing) is "Not available".
+                account: l.accountNameUnavailable ? 'Not available' : l.accountName,
                 separator
             };
         });
@@ -264,7 +266,7 @@ export default class RlmBsgContextPanel extends NavigationMixin(LightningElement
 
     _formatDate(dateString) {
         if (!dateString) return '--';
-        const date = new Date(dateString);
+        const date = parseDateOnly(dateString);
         return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
     }
 

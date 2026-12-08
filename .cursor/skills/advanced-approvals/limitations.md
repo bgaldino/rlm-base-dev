@@ -2,7 +2,8 @@
 
 Read this before relying on Smart Approvals, Preview, email, delegation or Slack, and
 before telling anyone how approvals behave where the docs are unclear. Parent:
-[advanced-approvals](SKILL.md).
+[advanced-approvals](SKILL.md). Rule-Based Auto-Approvals:
+[rule-based-auto-approvals.md](rule-based-auto-approvals.md).
 
 ## Setup
 
@@ -11,9 +12,24 @@ before telling anyone how approvals behave where the docs are unclear. Parent:
   Notifications [Help: `ind.approvals_set_up_advanced_approvals`], and the Slack toggles
   [Help: `ind.approvals_turn_on_slack_notifs`]. Email replies are a separate setting, under
   Process Automation Settings [Help: `ind.approvals_set_up_advanced_approvals`].
-- **Repo coverage:** the repo ships no settings metadata for these toggles. On a
-  QuantumBit build the shipped approval ran end to end with whatever the scratch org
-  defaults to [Measured: 2026-11-10, 264].
+- **Repo coverage:** the repo ships no settings metadata for these toggles, and the Metadata
+  API has none to ship: no Settings type carries an approval or Smart Approval setting, and the
+  only approval metadata type is the classic approval process [Measured: 2026-11-18, 264,
+  scratch, one org]. On a QuantumBit build the shipped approval ran end to end with whatever the
+  scratch org defaults to [Measured: 2026-11-10, 264]. On a built org the page's labels and
+  states were: Use Flow Approval Processes on; Use Advanced Approvals on; Advanced Approval
+  Delegation off; Send Approval Work Item Assignment Emails to Approvers and Send Approval
+  Submission Status Email Notifications to Submitters both Send; Use Dynamic Approval
+  Notifications off; Notify Approvers in Slack and Notify Submitters in Slack both Don't Send;
+  Send approval work item emails only to queue members off. Its setup audit trail's only
+  approval-setting entry was Use Advanced Approvals switched on at org creation, before any build
+  step [Measured: 2026-11-18, 264, scratch, one org]. The same nine states were read on a bare,
+  never-built ent-sb0 org, read-only, and its audit trail's only approval row was likewise
+  `advancedApprovalsEnabledOffOn` seconds after creation, so Flow Approval Processes and the two email
+  settings are org defaults, not build changes [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
+  The page is `/lightning/setup/ApprovalSetup/home`. No Metadata API Settings type held any of them
+  (219 Settings retrieved), and `FlowSettings.enableFlowDeployAsActiveEnabled` read false on a fresh org
+  [Measured: same].
 - **Personas:**
     - Designer: Manage Flow, Approval Designer, Read on Approval Submission.
     - Submitter, reviewer, delegate: Run Flows plus Read on Approval Submission.
@@ -21,7 +37,11 @@ before telling anyone how approvals behave where the docs are unclear. Parent:
 
   [Help: `ind.approvals_personas`]. One quote walkthrough says approving needs Approval
   Admin [Help: `ind.approvals_use_advanced_approvals_in_a_quote`]; the personas table says
-  otherwise. Test with a reviewer who has no admin permissions.
+  otherwise. A Standard User without Approval Admin approved their own work item from its
+  Review button once they held Run Flows, Read on Approval Submission and Approval Work Item,
+  and Read on the quote; before that they could open neither the quote nor the item
+  [Measured: 2026-11-18, 264, scratch, one org]. So approving in the UI doesn't need Approval Admin. The setup is in
+  [matrix-modeling.md](matrix-modeling.md) §4.
 - **Supported objects:** the docs publish no list of supported objects
   [Help: `ind.approvals_objects_considerations`]. Quotes, orders and custom objects are named
   [Help: `ind.approvals_advanced_approvals`], and contracts have their own setup
@@ -33,15 +53,92 @@ before telling anyone how approvals behave where the docs are unclear. Parent:
 
 A step is eligible only if all of these hold [Help: `ind.approvals_smart_approval_limitations`,
 `ind.approvals_smart_approvals`, `ind.approvals_smart_or_rule_based_approvals`]:
-- conditions are Number or Text, with at most 30 per step and no NOT operator;
-- no evaluation-flow entry or exit condition (that makes the whole flow ineligible);
-- no Decision before a stage whose steps start "when the stage starts";
+- conditions are Number or Text, with at most 30 per step and no NOT operator (the
+  traced allow-list is wider, see below);
+- no evaluation-flow entry or exit condition (that makes the whole flow ineligible)
+  [Platform behaviour, traced];
+- no Decision before a stage whose steps start "when the stage starts"; a Decision path leading
+  to an approval step without entry conditions makes the whole flow ineligible [Platform
+  behaviour, traced];
 - the earlier submission was Rejected or Recalled, reached at least 2 steps, and had at
   least 1 approved;
 - the active flow version hasn't changed since;
 - no work item was reassigned during the original submission.
 
-After a full approval, the next submission is a new request, not a resubmission.
+After a full approval, the next submission is a new request, not a resubmission. Smart Approvals
+never fire on a first submission [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
+
+Smart Approval is switched on per approval step by its Use Smart Approval checkbox, which writes
+`ActionInput__CanUseSmartApproval`; Flow Builder shows a Smart Approval Skip Conditions field once it
+is ticked. Setup > Approval Settings has no organization-wide Smart Approvals control
+[Measured: 2026-11-18, 264, scratch, one org]; Help's "Turn On Smart Approvals" is that checkbox
+[Help: `ind.approvals_turn_on_smart_approvals`]. With
+the input `false` on every step, a resubmission after a rejection at the second step (the first
+approved) opened a new first-step work item, `Assigned`, `IsEligibleForSmartApproval` false
+[Measured: 2026-11-12, 264]. With it `true` (as the shipped steps set it), resubmissions
+auto-approved a step that was approved in the earlier submission and whose range still held, and the
+step rejected there went to review again [Measured: 2026-11-12, 264, scratch]. With it ticked on the
+first step only, a quote was fully approved at one level, then revised to need two; submitted
+again, it was approved at the first step and rejected at the second. On resubmission its first
+step's work item was created Approved (Eligible for Smart Approval true) and the second's Assigned
+(false) [Measured: 2026-11-18, 264,
+scratch, one org].
+
+The Help limitations article says Number or Text only. The allow-list traced in the
+platform source is wider (datatypes and operators below); treat Number and Text as the
+documented-safe types and the rest as source-derived (roll-up summary, percent formula and
+picklist were measured for `>` and not-equal on 2026-11-29; see Questions settled by a measured run). The 30-condition limit
+and the "at least 2 steps reached" and "no reassigned work item" rules are Help-sourced and
+were not seen in the traced code.
+
+How it decides [Platform behaviour, traced]:
+- A step runs Smart Approval only if its Use Smart Approval input is true and the
+  submission is eligible. The earlier submission for the same record and the same flow
+  version is the basis only if it was Recalled or Rejected; a new flow version means no basis.
+- The basis item is the newest Approved item for that step in the basis submission. If its
+  reviewer is inactive, the step goes to manual review. The current assignee is not
+  examined: if Smart Approval approves the step, the new item is created already reviewed (`IsAutoReviewed` true), under the
+  earlier reviewer, with a system comment.
+- Only a step whose flow resolves a condition object is
+  evaluated; what makes a step have one was not verified (likely, but not shown, a step
+  with entry conditions). Each condition is compared by position
+  with its earlier-run counterpart, using the single value the flow resolved for it (no
+  totals or per-line comparison); results combine through the step's criteria logic.
+- Datatypes: Boolean, Currency, Date, Date/Time, Time, Number, Picklist, Multi-select
+  picklist, Text. Operators: less than, greater than, their or-equal forms, equals, not
+  equal, starts with, ends with, contains, is null, is blank. Any other operator or type
+  (for example In, Not In, Is Empty, Was Set, Is Changed), a NOT in the logic, or an
+  evaluation error sends the step to manual review. There is no separate Percent or
+  roll-up type.
+- Range test as coded: each condition becomes a lower and upper bound from its left and
+  right sides (for less than, less or equal, equals, not equal and the text operators lower = left,
+  upper = right; for greater than and greater or equal, lower = right, upper = left; is null and is blank use the left side for
+  both). A condition passes only when the earlier approved range contains the new one and its
+  evaluation succeeded; for Text, Picklist and Multi-select picklist both bounds must match,
+  ignoring case. The step's criteria logic combines the results [Platform behaviour,
+  traced]. The results match the left side being the evaluated value, so the new range must sit inside the
+  earlier approved one [Measured: 2026-11-12, 264, scratch]. With "value > threshold", a
+  resubmission auto-approves when the new value is lower than or equal to the approved value
+  and goes to review when it is higher; with "value < limit", it auto-approves when the new
+  value is higher or equal and goes to review when it is lower. Equal auto-approved in both runs.
+  Limits of the measurement: the 2026-11-12 runs used Number conditions only; the 2026-11-29 runs added
+  roll-up summary, percent formula (greater than) and picklist (not equal) conditions
+  [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org]. An admin acted on every item, and Smart
+  Approval was on through the step input. Other types and operators are unmeasured.
+- A step Smart Approval auto-approves completes as Approved, so a later step reading its
+  outcome sees Approved: the auto-reviewed item posts an Approve decision [Platform behaviour, traced]. A later step whose entry
+  condition reads the earlier step's decision = Approve started after the earlier step was
+  auto-approved [Measured: 2026-11-12, 264, scratch]. Conditions listed in the step's Smart Approval Skip Conditions are left out of the
+  Smart Approval comparison [Help: `ind.approvals_turn_on_smart_approvals`]: each counts as
+  passing under AND logic and as failing under OR logic [Platform behaviour, traced]. The
+  Help FAQ (`ind.sf_contracts_aa_faq`) says listing a condition there forces a review; the
+  trace contradicts that for AND logic, where a skipped condition can only help the step
+  auto-approve. Under OR the step auto-approves only if a condition that is not skipped
+  passes, so skipping turns an auto-approval into a review only when every condition that
+  would have passed is skipped; with every condition skipped the step always goes to
+  review. Custom
+  criteria logic is not covered by the trace. To force a review, turn Use Smart Approval
+  off for the step.
 
 ## Preview
 
@@ -52,6 +149,11 @@ After a full approval, the next submission is a new request, not a resubmission.
 - Doesn't show dependencies across chains, and fails on approvers of type Resource.
 
 [Help: `ind.approvals_preview_feature_limitations`]. A real submission is the test.
+
+To see the values a background data flow passes, run that flow on its own
+([actions-and-objects.md](actions-and-objects.md) → Read the approval data)
+[Measured: 2026-11-12, 264], rather than the Help's workaround of mock output values, which
+edits the flow [Repo: `docs/features/composable-quote-approvals.md`].
 
 ## Email and alerts
 
@@ -73,41 +175,64 @@ After a full approval, the next submission is a new request, not a resubmission.
 - **Concurrent reviews:** when two group members review at once, the first wins and the
   second is rejected.
 
+## Questions settled by a measured run
+
+- Where "First Response" vs "All Must Approve" is configured: settled, a per-step "Require unanimous
+  approval" checkbox ([approval-operations.md](approval-operations.md) → Approver and step settings)
+  [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
+- Whether recalling or approving needs Approval Admin: settled for both. A reviewer without it rejected
+  and approved (Review button and `reviewApprovalWorkItem`), and a submitter without it recalled from the
+  Approval Submission record. `reviewApprovalWorkItem` needs only the personas grant; the work item page
+  also needs Read on Approval Work Item [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]
+  ([matrix-modeling.md](matrix-modeling.md) §4).
+- Which Approval Settings a fresh scratch org has on: settled (see *Setup*).
+- Whether a Resource-type approver works at runtime: settled, see
+  [approval-operations.md](approval-operations.md) → Approver and step settings. A manager approver works: a
+  background step that returns the manager's **username** as a Text output, used as the Resource, assigned the
+  work item to that user. Measured both for the submitter's manager (the step reads the record's InProgress
+  Approval Submission, its `SubmittedById`, that user's `ManagerId`, then the manager's `Username`) and for the
+  opportunity owner's manager [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
+- Whether a roll-up summary, picklist or Percent-formula condition passes the Smart Approvals type
+  check: on resubmission after a Director rejection, steps whose condition read a roll-up summary
+  (Number), a picklist and a percent formula auto-approved like a Text control, with values equal
+  across submissions [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build]. The range test holds
+  for roll-up and percent as for Number: with a "greater than" condition, a roll-up or percent value lower than the approved one
+  auto-approved and a larger value went to review; a picklist condition (not equal to a constant) went to
+  review when the value changed and auto-approved when it did not [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
+- Whether an external (Partner Community) user can set a quote's approval status: no. The shipped partner permission
+  set grants `Quote.RLM_Approval_Status__c` read-only, and the status-setting flow ends without updating when its
+  caller is an external user type, so a partner's own update is refused and the flow leaves the status unchanged.
+  An internal rep's submission still sets Pending (the flow runs as Automated Process). The partner page's Submit for
+  Approval is the standard action and, for a partner quote at approval level 1, finds no applicable approval
+  process; the repo's `RLM_Submit_for_Approval` action is not on the partner page
+  [Measured: 2026-11-30, 264, TSO-shaped scratch build]
+  [Repo: `docs/features/composable-quote-approvals.md`, `unpackaged/post_prm/README.md`].
+- Whether `ApprovalDelegation` appears once delegation is turned on: it does
+  ([approval-operations.md](approval-operations.md) → Delegation) [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
+  A delegate can approve the delegator's items through `reviewApprovalWorkItem` while they stay
+  assigned to the delegator [Measured: 2026-11-29, 264, fresh ent-sb0 scratch org].
+
 ## Open questions (not settled by the docs or a measured run)
 
-- Where "First Response" vs "All Must Approve" is configured for a group or queue step.
-- Whether approving and recalling need Approval Admin, or only Run Flows plus Read. For
-  recall, the dev guide requires Approval Admin plus being the submitter, while the Help
-  personas table gives submitters Run Flows plus Read. For approving, only the Help quote
-  walkthrough requires Approval Admin. Measured runs used an admin holding Approval Admin
-  (through its profile and `RLM_CLM`), which the personas table allows to review any work item, so they don't
-  settle what an ordinary reviewer needs.
-- Which Approval Settings a fresh scratch org has on, and whether Metadata API can set them.
-- Whether a Resource-type approver works at runtime, and whether there is a
-  manager-hierarchy approver.
-- Whether Smart Approvals accepts roll-up summary, Percent, Currency or picklist
-  conditions as Number or Text.
-- Whether `ApprovalDelegation` appears once delegation is turned on.
-- Whether a step that Smart Approvals skips on resubmission counts as approved for a later
-  step whose entry condition reads its outcome (the shipped Director step reads
-  `Manager_Approver.Outputs.approvalDecision`). No recorded run shows the shipped flow
-  skipping a step on resubmission.
-- Whether the shipped steps' `ActionInput__CanUseSmartApproval` input is the Use Smart
-  Approval property in Flow Builder; the design doc treats it as the step's Smart Approval
-  input, and the docs don't name it.
 - Whether a line's margin values reflect a header discount that `DiscountDistributionService`
   spreads to lines; the shipped procedure computes margin before the header discount steps.
-- Whether `ApprovalWorkItem` standard fields accept a sObject `update()`: the Help says no
-  [Help: `ind.approvals_design_build_activation`]; the dev guide lists `update()` and marks
-  `ApprovalChainName` and the Smart Approval fields updatable
-  [Dev guide: `adv_approvals_capture_fields_on_approvalworkitem`].
+- `ApprovalWorkItem` standard fields and sObject `update()`: the Help says they can't be
+  updated [Help: `ind.approvals_design_build_activation`]; the dev guide lists `update()` and
+  marks `ApprovalChainName` and the Smart Approval fields updatable
+  [Dev guide: `adv-approvals-capture-fields-on-approvalworkitem`]. A user or Apex update of
+  the standard fields (status, assignee, reviewer, comments, chain name, Smart Approval fields
+  and the rest) is refused with an insufficient-access or read-only error; custom fields you
+  add to the object can be updated. Approve, reject and reassign through the approval actions
+  instead [Platform behaviour, traced]. Not run live.
 - How to tell a round's bulk line discount from an individual line override. No documented
-  field or flag records which edit set a line's discount, and the repo ships none; whether a
-  marker field set by a second bulk edit, an API call or a flow stays accurate after a rep's
-  later edit is unmeasured. Also unmeasured: whether a discount entered on a group row stays
-  on the group's `Discount` field or is written to each line's `Discount`, which the shipped
-  level bands.
-- On an amendment quote: which records give the contract value after the change, for a
+  field or flag records which edit set a line's discount, and the repo ships none. A mapped line
+  field written with the discount by an API applier survived a deep clone, and a header custom
+  field reset on it [Measured: 2026-11-12, 264, scratch, one org]
+  ([matrix-modeling.md](matrix-modeling.md)); whether such a marker stays
+  accurate after a rep's later edit, or when set by a bulk edit or a flow, is unmeasured. A discount entered on a group row at creation was copied into each line's `Discount` through the Place API, and an STLE edit of an existing group's Discount copied it into every line of the group, bundle root and children included, under the conditions stated in `transaction-line-editor/SKILL.md` Open item 6 [Measured: 2026-11-29, 264, fresh scratch]; the approval-level effect is unmeasured.
+- On an amendment quote: which other records could give the contract value after the change, for a
   threshold that must read it (the quote's own totals carry the change); and whether the
   shipped discount level fires on amendment lines, which depends on what their `Discount`
-  field carries. No amendment submission is recorded.
+  field carries. A contract value summed from prior activated orders by the quote's account
+  worked [Measured: 2026-11-12, 264, scratch, one org] ([matrix-modeling.md](matrix-modeling.md));
+  other sources are untried.

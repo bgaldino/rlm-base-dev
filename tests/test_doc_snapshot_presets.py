@@ -22,17 +22,11 @@ from scripts.doc_snapshot._core import OptionsError, as_bool, read_manifest, yam
 from scripts.doc_snapshot.dev_guide import DevGuideSnapshot  # noqa: E402
 from scripts.doc_snapshot.help_portal import HelpSnapshot  # noqa: E402
 
-_passed = _total = 0
 
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-def check(label, cond):
-    global _passed, _total
-    _total += 1
-    if cond:
-        _passed += 1
-        print(f"  [PASS] {label}")
-    else:
-        print(f"  [FAIL] {label}")
+harness = Harness("doc snapshot presets")
+check = harness.check
 
 
 def raises(exc, fn, *args, **kwargs):
@@ -78,7 +72,7 @@ def main():
     ind264 = presets.resolve(releases, "264", "dev_guide", "industries")
     check("264 industries sections match 262 (shared anchor)",
           ind264["sections"] == ind262["sections"] and len(ind262["sections"]) == 9)
-    dg = DevGuideSnapshot(ind264)
+    dg = DevGuideSnapshot(ind262)
     check("sections list becomes section_filters; follow_links defaults off",
           dg.options["section_filters"] == ind262["sections"] and dg.options["follow_links"] is False)
 
@@ -324,7 +318,7 @@ def main():
                  [("264", "help", "pcm"), ("264", "help", "dro")],
                  {"output_dir": "/tmp/x"}, None))
     try:
-        cli.run_targets(releases, [("264", "dev_guide", "rlm"), ("264", "dev_guide", "industries")],
+        cli.run_targets(releases, [("264", "dev_guide", "rlm"), ("262", "dev_guide", "industries")],
                         {"sections": ["timeline"]}, None)
         conflict = ""
     except OptionsError as exc:
@@ -354,7 +348,7 @@ def main():
     cli._snapshot_class = lambda kind: _Fake
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            rc = cli.main(["dev-guide", "--release", "264", "--guide", "industries",
+            rc = cli.main(["dev-guide", "--release", "262", "--guide", "industries",
                            "--section", "timeline"])
     finally:
         cli._snapshot_class = real
@@ -363,7 +357,7 @@ def main():
     try:
         cli._snapshot_class = lambda kind: _Fake
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            rc = cli.main(["dev-guide", "--release", "264", "--guide", "industries",
+            rc = cli.main(["dev-guide", "--release", "262", "--guide", "industries",
                            "--section", "Data Processing Engine, Batch Management",
                            "--section", "timeline"])
     finally:
@@ -426,8 +420,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "manifest.json").write_text(json.dumps(
             {"doc_version": "262.0", "pages": [{"page_id": "a", "status": "captured"}]}))
-        dg_opts = presets.resolve(releases, "264", "dev_guide", "rlm",
-                                  {"output_dir": tmp, "mode": "all"})
+        dg_opts = presets.resolve(releases, "262", "dev_guide", "industries",
+                                  {"output_dir": tmp, "mode": "all", "doc_version": "264.0"})
         check("preflight rejects a pinned doc_version over a captured manifest",
               raises(OptionsError, DevGuideSnapshot(dg_opts).preflight))
         check("preflight allows the same conflict under --mode refresh",
@@ -436,7 +430,7 @@ def main():
               DevGuideSnapshot(dict(dg_opts, mode="discover")).preflight() is None)
         class _GuideInTmp(DevGuideSnapshot):
             def __init__(self, options, logger=None):
-                super().__init__(dict(options, output_dir=tmp), logger=logger)
+                super().__init__(dict(options, output_dir=tmp, doc_version="264.0"), logger=logger)
 
         ran.clear()
         cli._snapshot_class = lambda kind: (_GuideInTmp if kind == "dev_guide"
@@ -444,14 +438,14 @@ def main():
         try:
             with contextlib.redirect_stdout(io.StringIO()), \
                     contextlib.redirect_stderr(io.StringIO()):
-                rc = cli.main(["run", "--release", "264", "--only", "pcm,rlm"])
+                rc = cli.main(["run", "--release", "262", "--only", "pcm,industries"])
         finally:
             cli._snapshot_class = real
         check("run: a later dev guide's version conflict exits 2 before Help runs",
               rc == cli.EXIT_USAGE and ran == [])
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "manifest.json").write_text("[]")
-        dg = DevGuideSnapshot(presets.resolve(releases, "264", "dev_guide", "rlm",
+        dg = DevGuideSnapshot(presets.resolve(releases, "262", "dev_guide", "industries",
                                               {"output_dir": tmp}))
         fresh = read_manifest(Path(tmp) / "manifest.json", {"pages": []}, "pages")
         check("a non-object manifest passes preflight and is replaced by defaults",
@@ -511,8 +505,38 @@ def main():
         rc = cli.main(["list", "--release", "264"])
     check("list prints the release's presets", rc == 0 and "release_notes" in out.getvalue())
 
-    print(f"\n{_passed}/{_total} checks passed.")
-    return 0 if _passed == _total else 1
+    # Site-source dev-guide presets (pack 437).
+    from scripts.doc_snapshot.site_guide import SiteGuideSnapshot
+    for key, sections, tail in (("rlm", False, None), ("industries", True, "dev-guide-industries"),
+                                ("contracts", False, "dev-guide-contracts")):
+        opts = presets.resolve(releases, "264", "dev_guide", key)
+        check(f"{key} is a site preset on API 68.0 (rlm: the corpus switched in place)",
+              presets.dev_guide_source(opts) == "site" and opts["api_version"] == "68.0"
+              and (opts["output_dir"].endswith(tail) if tail else "output_dir" not in opts))
+        check(f"{key} resolves to the site snapshotter and normalises",
+              cli._class_for("dev_guide", opts) is SiteGuideSnapshot
+              and SiteGuideSnapshot(opts).options["mode"] == "all")
+        check(f"{key} section filter is {'set' if sections else 'whole guide'}",
+              bool(opts.get("sections")) == sections)
+    cp = presets.resolve(releases, "264", "dev_guide", "contracts")
+    check("the contracts preset is a site source with an api_version and a probe_page, and no doc_version pin",
+          cp.get("api_version") == "68.0" and cp.get("probe_page") and "doc_version" not in cp
+          and cp["site_url"].endswith("/docs/revenue/clm-developer/guide/clm-intro.html"))
+    check("the 262 industries preset stays on the atlas snapshotter",
+          cli._class_for("dev_guide", presets.resolve(releases, "262", "dev_guide", "industries")) is DevGuideSnapshot)
+    check("an unknown source is a usage error",
+          raises(OptionsError, presets.dev_guide_source, {"source": "pdf"}))
+    check("ad hoc site run needs only --site-url",
+          presets.overrides_complete("dev_guide", {"site_url": "https://x"}))
+    check("a site preset without api_version fails at run time, not at load",
+          raises(OptionsError, SiteGuideSnapshot, {
+              k: v for k, v in presets.resolve(releases, "264", "dev_guide", "rlm").items()
+              if k != "api_version"}))
+    boot = presets.bootstrap_block(releases, "264", "999", "Test")
+    check("bootstrap drops api_version from a site preset (a fact about the release)",
+          "rlm" in boot and "api_version" not in boot and "site_url" in boot)
+
+    return harness.finish()
 
 
 def _quiet(fn, *args):

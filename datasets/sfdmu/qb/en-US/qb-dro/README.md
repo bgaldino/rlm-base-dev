@@ -38,6 +38,62 @@ must remain empty. A populated `IntegrationDefinitionName` is rejected for
 from loading. The tenant-provisioning callout remains on
 `Stage New Tenant for Provisioning - Platform`.
 
+That callout (`RLM_DFOTenantProvisioningCallout`) posts to
+`callout:RLM/services/apexrest/QuantumBitTenantEnvironment/createNewTenant`. This repo no
+longer ships either end: the in-org `@RestResource` (`RLM_TenantProvisioningAPI`, with its
+tenant-environment object and flows) was removed in 2025-01 and the `RLM` named credential,
+which pointed at a single, hard-coded org, in 2026-03 (git history). On a fresh build the step therefore has no
+target. The step is reached by products decomposed to
+`QB-DRO-APIPLAT` (`QB-API-MGMT` via the `API Platform to Provisioning` scenario, step group `Platform`); `mfg-dro` carries the same
+callout on its tenant-provisioning steps [inferred from its step definitions; not run].
+
+Measured on a fresh 264 `dro` build [Measured: 2026-11-25, 264, scratch, one org]:
+- The step is wired and started at plan creation (its start time equalled the plan's `CreatedDate`) on new-sale orders that contain `QB-API-MGMT`. It has no
+  condition (`ExecuteOnConditionData` and `ExecuteOnRuleId` empty), and neither does the `QB-API-MGMT` to
+  `QB-DRO-APIPLAT` decomposition rule. Orders with only `QB-API` or `QB-API-FLEX` did not reach it. Amend, renew, no-change and
+  cancel orders (the scenario lists them) were not run. That the step ran in the activation transaction is
+  [inferred].
+- It failed on its first attempt, straight away: the debug log shows the callout throwing `CalloutException` (the named credential "RLM" might not exist), and the
+  step went `FatallyFailed` with 0 retries (`isSuccess=false` with code 503 is what the class returns on that path
+  [inferred from the class]). The 0 retries are attributed to the missing decision tables below [inferred], meaning the shipped Callout fallout
+  rules (3 retries and 1 retry, Immediate) were not applied [inferred]; their effect once the tables exist was not
+  measured.
+- The failed step stalls the plan [inferred from the dependency definitions]. Receive Key + Assign to Asset and Provision Licensing/Features depend on it, and
+  Provision Licensing/Features gates Initiate Billing (and Activate Tokens, which was not on these plans), which gates
+  Post Invoice, which gates Receive Payment. Initiate Billing also depends on Start Project; whether that step
+  was on these plans was not checked, so Initiate Billing staying `Pending` does not by itself show the callout is the blocker. All stayed `Pending` and the plan stayed `InProgress` (observed), so billing was
+  not initiated in the measured run.
+- `ExecutionMessage` on the failed step reads `Fallout Rule is misconfigured: Specify valid name for Data set Link`,
+  not the exception text, on a build that lacks the fallout and jeopardy decision tables (`FulfillmentFalloutRules`,
+  `Fulfillment_Step_Jeopardy_Rule_Decision_Table`). The exception text was seen only in the
+  debug log. Whether it surfaces once the tables exist was not measured, and neither was whether the class's non-2xx branch
+  (todo 381) also ends the step `FatallyFailed` once they exist.
+- Fulfillment orders stayed `Draft` for every order measured, including one whose plan had no failed step; why they did not
+  leave Draft was not measured.
+- An earlier headless check that called `executeCallout` directly and then saw fulfillment orders still `Draft` and
+  no `FlowOrchestrationInstance` records concluded "not wired". That was a test-design error: fulfillment orders
+  stayed `Draft` even for a plan with no failed step, so a Draft order is not evidence about a step (see the previous bullet), DRO plans here are `FulfillmentPlan` and `FulfillmentStep`
+  records rather than Flow Orchestration instances [inferred from the zero count], and the orders it used contained only `QB-API`/`QB-API-FLEX`.
+  See [Verify a DRO Step on a Fresh Build](../../../../../.cursor/skills/dro-plans/updates-and-runtime.md#verify-a-dro-step-on-a-fresh-build).
+
+The step is now **conditional** (todo 419, item 3). `conditional_steps.json` names it with
+`"requires": {"namedCredential": "RLM"}`. When the target org has no unnamespaced `RLM` named credential
+record, the load (`LoadSFDMUData`, and the idempotency test's loads) removes the step's row from
+`FulfillmentStepDefinition.csv` and its two dependency rows from `FulfillmentStepDependencyDef.csv`. The check
+is that the credential exists, not that its endpoint answers. The removal happens in a temp copy, so the
+tracked CSVs stay whole. Receive Key + Assign to Asset (a Milestone step) and Provision Licensing/Features then
+have no predecessor (checked on a fresh org with no `RLM` credential) [Measured: 2026-11-25, 264, scratch, one org], so they start with the plan [inferred; no order was run]. An org that has the credential
+loads the step as before.
+
+The load never deletes anything, so an org that already holds the step keeps it. The load logs a warning
+naming the step; remove it by hand on that org. A plan that already lacks the step (for example, an
+extraction from such an org) loads without it when the credential is missing, and fails when the credential
+exists. Because no default build has the credential, an offline test
+(`tests/test_sfdmu_conditional_steps.py`) checks that every name in a tracked `conditional_steps.json` is in its
+plan's CSV, so a renamed step fails the gate. Only the plan-root CSVs are filtered: the load fails if
+`objectset_source/` holds a copy of either one. Do not extract with `copy_to_plan true` from an org without the
+credential: that writes CSVs without the step into the tracked plan. Logic: `scripts/sfdmu_conditional_steps.py`.
+
 `Activate Tokens` uses `LineItem` scope with no custom fulfillment scope.
 Technical products formerly using `Group_Identifier` use `Ramp_Identifier`
 for decomposition. The scope reads `ItemRampIdentifier`; when a line has no
@@ -73,8 +129,8 @@ does not establish that a full SFDMU reload clears old values on existing orgs.
 Release 264 live verification confirmed decomposition and plan composition
 after these repairs, including the restored provisioning step and dependencies.
 End-to-end fulfillment remains unverified: the tenant-provisioning callout
-requires the `RLM` named credential, which was absent in the verification
-environment. Manual steps also require operator completion.
+requires the `RLM` named credential, which this repo no longer ships (see above),
+so the step has no target; its measured end state is in the measured list above. Manual steps also require operator completion.
 
 The build currently creates `RLM_SalesTransactionContext` but does not select it
 in DRO Context Definition Settings. Automating and verifying that assignment
@@ -258,79 +314,61 @@ This plan is idempotent — re-running on an org that already has the data produ
 
 - **FulfillmentStepDefinition**: All 10 records insert successfully when `User.csv` and `UserAndGroup.csv` are present with the resolved user Name (via `dynamic_assigned_to_user: true`). The CSV must use `AssignedTo.Name` (not `AssignedToId$User.Name`) for SFDMU to resolve the lookup correctly. Two steps (Create Project, Start Project) have empty AssignedTo — these are Milestones with no manual assignee.
 
-## 260 Schema Analysis (Confirmed via Org Describe)
+## Schema Notes
 
-Schema was queried against a 260 scratch org. Findings below.
+Checked against the 264 org describe (`scripts/erd/schema_diff/264-schema.json`) and this plan's `export.json` and CSVs. Field existence, required fields and picklists are re-checked by `python scripts/audit_data_plans.py audit`; this section records only what that audit does not.
 
 ### Polymorphic Fields
 
-5 polymorphic fields found across DRO objects (excluding standard OwnerId):
+Excluding the standard `OwnerId`, these reference fields on the plan's objects accept more than one target type:
 
-| Object                        | Field                   | Label                       | Polymorphic Targets                   | In Current SOQL? |
-|-------------------------------|-------------------------|-----------------------------|---------------------------------------|-------------------|
-| **FulfillmentStepDefinition** | `AssignedToId`          | Assigned To ID              | **Group, User**                       | Yes (dynamic user)|
-| **FulfillmentStepDefinition** | `ExecuteOnRuleId`       | Execute On Rule ID          | **ExpressionSet, Ruleset**            | No (not in query) |
-| **FulfillmentStepDefinition** | `ResumeOnRuleId`        | Resume On Rule ID           | **ExpressionSet, Ruleset**            | Yes (in query)    |
-| **FulfillmentTaskAssignmentRule** | `DestinationId`     | Assignment Destination ID   | **Group, User**                       | Yes (in query)    |
-| **FulfillmentTaskAssignmentRule** | `ConditionId`       | Assignment Condition ID     | **ExpressionSet, Ruleset**            | Yes (in query)    |
-| **ProductDecompEnrichmentRule** | `CalculationDefinitionId` | Calculation Definition ID | **DecisionMatrixDefinition, ExpressionSet** | No (not in query) |
+| Object                          | Field                     | Polymorphic Targets                         | In the query? |
+|---------------------------------|---------------------------|---------------------------------------------|---------------|
+| **FulfillmentStepDefinition**   | `AssignedToId`            | Group, User                                 | Yes (dynamic user) |
+| **FulfillmentStepDefinition**   | `ExecuteOnRuleId`         | ExpressionSet, Ruleset                      | No            |
+| **FulfillmentStepDefinition**   | `ResumeOnRuleId`          | ExpressionSet, Ruleset                      | Yes (`ResumeOnRuleId`; the CSV column is `ResumeOnRule.Name`) [Repo: datasets/sfdmu/qb/en-US/qb-dro/export.json] [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentStepDefinition.csv] |
+| **FulfillmentTaskAssignmentRule** | `DestinationId`         | Group, User                                 | Yes           |
+| **FulfillmentTaskAssignmentRule** | `ConditionId`           | ExpressionSet, Ruleset                      | Yes           |
+| **ProductDecompEnrichmentRule** | `CalculationDefinitionId` | DecisionMatrixDefinition, ExpressionSet     | No            |
+| **ProductFulfillmentScenario**  | `FulfillmentProcessId`    | FlowOrchestration, FlowRecord               | Yes           |
 
-**Notes:**
-- `AssignedToId` is already handled via `dynamic_assigned_to_user: true` (runtime placeholder substitution)
-- `ExecuteOnRuleId` exists in the 260 schema but is **not in the current SOQL query** — if used, needs `$ExpressionSet` or `$Ruleset` suffix
-- `ResumeOnRuleId` is in the current SOQL but the polymorphic targets are not handled — currently the field is always null in the data
-- `DestinationId` and `ConditionId` on FulfillmentTaskAssignmentRule are polymorphic but the CSV is empty (0 records)
-- `CalculationDefinitionId` on ProductDecompEnrichmentRule is polymorphic but the CSV is empty (0 records)
+The table matches the 264 describe [Repo: scripts/erd/schema_diff/264-schema.json] and the plan queries [Repo: datasets/sfdmu/qb/en-US/qb-dro/export.json].
 
-### New Fields Found in 260 (Not in Current SOQL)
+- `AssignedToId` is handled by `dynamic_assigned_to_user: true` (runtime placeholder substitution) [Repo: datasets/sfdmu/qb/en-US/qb-dro/export.json].
+- `ResumeOnRule.Name` is empty in every row of `FulfillmentStepDefinition.csv`, so no polymorphic target is resolved today [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentStepDefinition.csv].
+- `DestinationId` and `ConditionId` are in the query, but `FulfillmentTaskAssignmentRule.csv` has no rows [Repo: datasets/sfdmu/qb/en-US/qb-dro/FulfillmentTaskAssignmentRule.csv].
+- `ProductDecompEnrichmentRule` has no CSV in the plan directory [Repo: datasets/sfdmu/qb/en-US/qb-dro].
+- Loading a populated polymorphic reference needs a polymorphic-aware lookup for the actual target type. That has not been tried in this plan [Open: in a copy of the plan, change the query from `ResumeOnRuleId` to `ResumeOnRule.Name` to match the CSV header, populate that column, load it and check the SFDMU log for the polymorphic lookup].
 
-| Object                        | Field                    | Type        | Notes                                           |
-|-------------------------------|--------------------------|-------------|--------------------------------------------------|
-| **FulfillmentStepDefinition** | `RunAsUserId`            | REFERENCE   | Lookup to User — run-as user for step execution  |
-| **FulfillmentStepDefinition** | `ExecuteOnConditionData` | TEXTAREA    | JSON condition data for execution rules          |
-| **FulfillmentStepDefinition** | `ResumeOnConditionData`  | TEXTAREA    | JSON condition data for resume rules             |
-| **FulfillmentStepDefinition** | `ExecuteOnRuleId`        | POLY REF    | ExpressionSet or Ruleset (see above)             |
-| **FulfillmentTaskAssignmentRule** | `ConditionData`     | TEXTAREA    | JSON condition data                              |
-| **FulfillmentTaskAssignmentRule** | `UsageType`          | PICKLIST    | Usage type categorization                        |
-| **ProductFulfillmentScenario** | `ScenarioRuleId`        | REFERENCE   | Lookup to Ruleset — scenario execution rules     |
-| **ProductFulfillmentDecompRule** | `ExecuteOnRuleId`     | REFERENCE   | Lookup to Ruleset — conditional decomposition    |
+### Fields not in the plan's queries
+
+| Object                            | Field                    | Type      | Notes                                        |
+|-----------------------------------|--------------------------|-----------|----------------------------------------------|
+| **FulfillmentStepDefinition**     | `RunAsUserId`            | REFERENCE | Lookup to User                               |
+| **FulfillmentStepDefinition**     | `ExecuteOnConditionData` | TEXTAREA  | JSON condition data for the execute rule     |
+| **FulfillmentStepDefinition**     | `ResumeOnConditionData`  | TEXTAREA  | JSON condition data for the resume rule      |
+| **FulfillmentStepDefinition**     | `ExecuteOnRuleId`        | REFERENCE | Polymorphic, see above                       |
+| **FulfillmentTaskAssignmentRule** | `ConditionData`          | TEXTAREA  | JSON condition data                          |
+| **FulfillmentTaskAssignmentRule** | `UsageType`              | PICKLIST  | Usage type categorization                    |
+| **ProductFulfillmentScenario**    | `ScenarioRuleId`         | REFERENCE | Lookup to Ruleset                            |
+| **ProductFulfillmentDecompRule**  | `ExecuteOnRuleId`        | REFERENCE | Lookup to Ruleset                            |
 
 ### Self-Referencing Fields
 
-| Object          | Field             | Notes                                         |
-|-----------------|-------------------|-----------------------------------------------|
-| UsageResource   | `TokenResourceId` | Self-ref to UsageResource (in qb-rating plan) |
-
-No self-references in DRO-specific objects.
+None on the DRO objects in this plan [Repo: datasets/sfdmu/qb/en-US/qb-dro/export.json].
 
 ### Cross-Object References to Non-Plan Objects
 
-Several DRO objects reference objects that are **not in the current export.json**:
+Several DRO objects reference objects that are not Upsert targets in `export.json`:
 
 | Referenced Object           | Referenced By                                              | Notes                            |
 |-----------------------------|------------------------------------------------------------|----------------------------------|
 | `IntegrationProviderDef`    | FulfillmentStepDefinition, FulfillmentFalloutRule, FulfillmentStepJeopardyRule | In export.json as ReadOnly lookup |
-| `ExpressionSet`             | FulfillmentStepDefinition (ExecuteOnRuleId, ResumeOnRuleId), FulfillmentTaskAssignmentRule (ConditionId), ProductDecompEnrichmentRule (CalculationDefinitionId) | Not referenced anywhere in plan  |
-| `Ruleset`                   | FulfillmentStepDefinition (ExecuteOnRuleId, ResumeOnRuleId), FulfillmentTaskAssignmentRule (ConditionId), ProductFulfillmentScenario (ScenarioRuleId), ProductFulfillmentDecompRule (ExecuteOnRuleId) | Not referenced anywhere in plan  |
-| `DecisionMatrixDefinition`  | ProductDecompEnrichmentRule (CalculationDefinitionId)      | Not referenced anywhere in plan  |
-| `AttributePicklistValue`    | ValTfrm (InputPicklistValueId, OutputPicklistValueId)      | Not referenced anywhere in plan  |
-| `Group`                     | FulfillmentFalloutRule (FalloutQueueId), FulfillmentTaskAssignmentRule (SourceId, DestinationId) | In export.json as ReadOnly lookup (Queue references) |
-
-### Plan for Polymorphic Field Support
-
-When DRO features are enhanced for 260, the following polymorphic handling will be needed:
-
-**FulfillmentStepDefinition:**
-- `AssignedToId` — already handled via `__DRO_ASSIGNED_TO_USER__` dynamic resolution. For Group assignment, would need `AssignedToId$Group` with Group.Name lookup.
-- `ExecuteOnRuleId` — if used, needs separate handling: `ExecuteOnRuleId$ExpressionSet` (by DeveloperName) or `ExecuteOnRuleId$Ruleset` (by Name/DeveloperName). May need polymorphic `$` suffix in SOQL.
-- `ResumeOnRuleId` — same pattern as ExecuteOnRuleId.
-
-**FulfillmentTaskAssignmentRule:**
-- `DestinationId` — `DestinationId$User` (by Name) or `DestinationId$Group` (by Name). Similar to AssignedTo handling.
-- `ConditionId` — `ConditionId$ExpressionSet` or `ConditionId$Ruleset`.
-
-**ProductDecompEnrichmentRule:**
-- `CalculationDefinitionId` — `CalculationDefinitionId$DecisionMatrixDefinition` or `CalculationDefinitionId$ExpressionSet`.
+| `Group`                     | FulfillmentFalloutRule (FalloutQueueId), FulfillmentTaskAssignmentRule (SourceId, DestinationId) | In export.json as ReadOnly lookup (queue references) |
+| `ExpressionSet`             | FulfillmentStepDefinition (ExecuteOnRuleId, ResumeOnRuleId), FulfillmentTaskAssignmentRule (ConditionId), ProductDecompEnrichmentRule (CalculationDefinitionId) | Not loaded by the plan |
+| `Ruleset`                   | FulfillmentStepDefinition (ExecuteOnRuleId, ResumeOnRuleId), FulfillmentTaskAssignmentRule (ConditionId), ProductFulfillmentScenario (ScenarioRuleId), ProductFulfillmentDecompRule (ExecuteOnRuleId) | Not loaded by the plan |
+| `DecisionMatrixDefinition`  | ProductDecompEnrichmentRule (CalculationDefinitionId)      | Not loaded by the plan |
+| `AttributePicklistValue`    | ValTfrm (InputPicklistValueId, OutputPicklistValueId)      | Not loaded by the plan |
 
 ## External ID / Composite Key Analysis (Confirmed via Org Describe)
 
@@ -381,7 +419,7 @@ Similarly, `ProductFulfillmentScenario` has `SourceIdentifier` and `SourceClassI
 ## Optimization Opportunities
 
 1. **Fix auto-num Name externalIds**: Replace `Name` on FulfillmentFalloutRule, FulfillmentStepJeopardyRule, ValTfrm, and ProductDecompEnrichmentRule with portable composite keys or human-readable Names
-2. **Add missing 260 fields to SOQL**: Add `RunAsUserId`, `ExecuteOnConditionData`, `ResumeOnConditionData`, `ExecuteOnRuleId` to FulfillmentStepDefinition; `ConditionData`, `UsageType` to FulfillmentTaskAssignmentRule; `ScenarioRuleId` to ProductFulfillmentScenario; `ExecuteOnRuleId` to ProductFulfillmentDecompRule
+2. **Add unloaded fields to SOQL** (see Schema Notes): Add `RunAsUserId`, `ExecuteOnConditionData`, `ResumeOnConditionData`, `ExecuteOnRuleId` to FulfillmentStepDefinition; `ConditionData`, `UsageType` to FulfillmentTaskAssignmentRule; `ScenarioRuleId` to ProductFulfillmentScenario; `ExecuteOnRuleId` to ProductFulfillmentDecompRule
 3. **Handle polymorphic fields**: Implement `$ObjectType` suffix handling for ExpressionSet/Ruleset/DecisionMatrixDefinition polymorphic targets when these features are used
 4. **IntegrationProviderDef in export.json**: Already present as a `ReadOnly` lookup (4 records, `DeveloperName`) — referenced by FSD/FFR/FSJR
 5. **Extraction available**: Use `extract_qb_dro_data` (Data Management - Extract). Run all extracts: `cci flow run run_qb_extracts --org <org>`. Idempotency: `test_qb_dro_idempotency` / `cci flow run run_qb_idempotency_tests --org <org>`.

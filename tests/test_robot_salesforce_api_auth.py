@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Offline tests for SalesforceAPI.py's sf CLI authentication.
+"""Offline tests for SalesforceAPI.py's wrapper around the shared sf token helper.
 
-robot/rlm-base/resources/SalesforceAPI.py reads its Bearer token from
-``sf org display --json``. sf 2.136.8+ redacts ``result.accessToken`` there, so
-the library must notice the placeholder and fall back to
-``sf org auth show-access-token --json`` -- and must never put the token in a
-log record or an exception message. These cases pin that behaviour.
+robot/rlm-base/resources/SalesforceAPI.py gets its instance URL and Bearer token
+from ``scripts/sf_token.py`` (``org_auth``). The helper's own rules (the ``00D``
+token check, the ``show-access-token`` fallback, and the no-leak rules) are
+pinned in ``tests/test_sf_token.py``. These cases pin only what the library adds:
+it imports the helper from ``scripts/``, needs ORG_ALIAS, passes its timeout,
+turns ``SfTokenError`` into the ``AssertionError`` Robot reports, and never puts
+the token in a log record or an exception message.
 
 `requests` and Robot Framework are stubbed in ``sys.modules`` before the
-library loads, and ``subprocess.run`` is replaced with a fake, so no org is
-contacted and nothing beyond the stdlib is needed.
+library loads, and ``org_auth`` or ``subprocess.run`` is replaced with a fake,
+so no org is contacted and nothing beyond the stdlib is needed.
 
 Run:  python tests/test_robot_salesforce_api_auth.py
 """
@@ -23,6 +25,7 @@ import types
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SRC = os.path.join(_HERE, "..", "robot", "rlm-base", "resources", "SalesforceAPI.py")
+_SCRIPTS = os.path.realpath(os.path.join(_HERE, "..", "scripts"))
 
 ALIAS = "rlm-base__beta"
 INSTANCE = "https://example.my.salesforce.com"
@@ -36,7 +39,7 @@ class _FakeBuiltIn:
     alias = ALIAS
 
     def get_variable_value(self, name, default=None):
-        return self.alias if name == "${ORG_ALIAS}" else default
+        return _FakeBuiltIn.alias if name == "${ORG_ALIAS}" else default
 
 
 def _install_stubs():
@@ -58,33 +61,13 @@ _install_stubs()
 _spec = importlib.util.spec_from_file_location("SalesforceAPI", _SRC)
 m = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(m)
-
-_PASS = 0
-_FAIL = 0
+sf_token = sys.modules["sf_token"]
 
 
-def check(label, condition, detail=""):
-    global _PASS, _FAIL
-    if condition:
-        _PASS += 1
-    else:
-        _FAIL += 1
-        print(f"  FAIL: {label}" + (f"  ({detail})" if detail else ""))
+from _harness import Harness  # noqa: E402  (tests/ is on sys.path when run directly)
 
-
-def _completed(*, returncode=0, stdout="", stderr=""):
-    return subprocess.CompletedProcess(["sf"], returncode, stdout=stdout, stderr=stderr)
-
-
-def _display(token=REDACTED, instance=INSTANCE + "/"):
-    result = {"instanceUrl": instance, "username": "user@example.com"}
-    if token is not None:
-        result["accessToken"] = token
-    return _completed(stdout=json.dumps({"status": 0, "result": result}))
-
-
-def _show(token=TOKEN):
-    return _completed(stdout=json.dumps({"status": 0, "result": {"accessToken": token}}))
+harness = Harness("robot salesforce api auth")
+check = harness.check
 
 
 class _Capture(logging.Handler):
@@ -96,14 +79,117 @@ class _Capture(logging.Handler):
         self.messages.append(record.getMessage())
 
 
-def _run(responses):
-    """Authenticate a fresh library against scripted ``subprocess.run`` results.
+def _authenticate(fake_org_auth=None, fake_run=None):
+    """Authenticate a fresh library with ``org_auth`` or ``subprocess.run`` faked.
 
-    Each entry is a CompletedProcess or an exception to raise. Returns
-    ``(lib, calls, error, log_messages)``.
+    Returns ``(lib, error, log_messages)``; logs from the library and the helper
+    are both captured.
     """
+    capture = _Capture()
+    loggers = (m._logger, sf_token._logger)
+    for logger in loggers:
+        logger.addHandler(capture)
+        logger.setLevel(logging.DEBUG)
+    original_auth, original_run = m.org_auth, sf_token.subprocess.run
+    if fake_org_auth:
+        m.org_auth = fake_org_auth
+    if fake_run:
+        sf_token.subprocess.run = fake_run
+    lib = m.SalesforceAPI()
+    error = None
+    try:
+        lib._ensure_authenticated()
+    except AssertionError as exc:
+        error = exc
+    finally:
+        m.org_auth, sf_token.subprocess.run = original_auth, original_run
+        for logger in loggers:
+            logger.removeHandler(capture)
+    return lib, error, capture.messages
+
+
+def _no_leak(label, error, logs):
+    text = " ".join(logs) + (str(error) if error else "")
+    check(f"{label}: token absent from logs and error", TOKEN not in text)
+
+
+def test_helper_is_imported_from_scripts():
+    print("test_helper_is_imported_from_scripts")
+    check("org_auth is the shared helper's", m.org_auth is sf_token.org_auth)
+    check("SfTokenError is the shared helper's", m.SfTokenError is sf_token.SfTokenError)
+    check("helper loaded from the repo's scripts/",
+          os.path.realpath(os.path.dirname(sf_token.__file__)) == _SCRIPTS, sf_token.__file__)
+    check("the duplicate helpers are gone",
+          not any(hasattr(m, name) for name in ("_looks_like_a_real_token", "_result_object"))
+          and not hasattr(m.SalesforceAPI, "_fetch_access_token"))
+
+
+def test_success_sets_auth_state():
+    print("test_success_sets_auth_state")
     calls = []
-    queue = list(responses)
+
+    def fake(alias, timeout):
+        calls.append((alias, timeout))
+        return INSTANCE, TOKEN
+
+    lib, error, logs = _authenticate(fake_org_auth=fake)
+    check("no error", error is None, error)
+    check("org_auth called once with ORG_ALIAS and REQUEST_TIMEOUT",
+          calls == [(ALIAS, m.SalesforceAPI.REQUEST_TIMEOUT)], calls)
+    check("token stored", lib._access_token == TOKEN)
+    check("instance URL stored", lib._instance_url == INSTANCE, lib._instance_url)
+    check("Bearer header carries token", lib._headers()["Authorization"] == f"Bearer {TOKEN}")
+    _no_leak("success", error, logs)
+
+
+def test_sf_token_error_becomes_assertion_error():
+    print("test_sf_token_error_becomes_assertion_error")
+    message = f"sf org display failed for org '{ALIAS}' (rc=1): NoOrgFound"
+
+    def fake(alias, timeout):
+        raise m.SfTokenError(message)
+
+    lib, error, logs = _authenticate(fake_org_auth=fake)
+    check("raises AssertionError", isinstance(error, AssertionError), error)
+    check("keeps the helper's message", error is not None and str(error) == message, error)
+    check("SfTokenError not chained",
+          error is not None and error.__cause__ is None and error.__suppress_context__, error)
+    check("no partial auth state", lib._access_token is None and lib._instance_url is None)
+
+
+def test_missing_org_alias():
+    print("test_missing_org_alias")
+    calls = []
+    _FakeBuiltIn.alias = ""
+    try:
+        lib, error, logs = _authenticate(fake_org_auth=lambda *a, **k: calls.append(a))
+    finally:
+        _FakeBuiltIn.alias = ALIAS
+    check("raises AssertionError", isinstance(error, AssertionError), error)
+    check("names ORG_ALIAS", error is not None and "ORG_ALIAS" in str(error), error)
+    check("helper not called", calls == [], calls)
+
+
+def test_already_authenticated_skips_helper():
+    print("test_already_authenticated_skips_helper")
+    calls = []
+    original = m.org_auth
+    m.org_auth = lambda *a, **k: calls.append(a)
+    try:
+        lib = m.SalesforceAPI()
+        lib._access_token, lib._instance_url = TOKEN, INSTANCE
+        lib._ensure_authenticated()
+    finally:
+        m.org_auth = original
+    check("no helper call when already authenticated", calls == [], calls)
+
+
+def _completed(*, returncode=0, stdout="", stderr=""):
+    return subprocess.CompletedProcess(["sf"], returncode, stdout=stdout, stderr=stderr)
+
+
+def _scripted(responses):
+    calls, queue = [], list(responses)
 
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
@@ -112,178 +198,50 @@ def _run(responses):
             raise item
         return item
 
-    capture = _Capture()
-    m._logger.addHandler(capture)
-    m._logger.setLevel(logging.DEBUG)
-    original = m.subprocess.run
-    m.subprocess.run = fake_run
-    lib = m.SalesforceAPI()
-    error = None
-    try:
-        lib._ensure_authenticated()
-    except AssertionError as exc:
-        error = exc
-    finally:
-        m.subprocess.run = original
-        m._logger.removeHandler(capture)
-    return lib, calls, error, capture.messages
+    return calls, fake_run
 
 
-def _no_leak(label, error, logs):
-    text = " ".join(logs) + (str(error) if error else "")
-    check(f"{label}: token absent from logs and error", TOKEN not in text)
-
-
-def test_token_shape_check():
-    print("test_token_shape_check")
-    check("real token accepted", m._looks_like_a_real_token(TOKEN))
-    check("redaction placeholder rejected", not m._looks_like_a_real_token(REDACTED))
-    check("None rejected", not m._looks_like_a_real_token(None))
-    check("empty rejected", not m._looks_like_a_real_token(""))
-    check("non-string rejected", not m._looks_like_a_real_token(123))
-
-
-def test_unredacted_display_token_used_without_fallback():
-    print("test_unredacted_display_token_used_without_fallback")
-    lib, calls, error, logs = _run([_display(token=TOKEN)])
-    check("no error", error is None, error)
-    check("only sf org display ran", calls == [["sf", "org", "display", "-o", ALIAS, "--json"]], calls)
-    check("token from display used", lib._access_token == TOKEN)
-    check("instance URL trailing slash stripped", lib._instance_url == INSTANCE, lib._instance_url)
-    check("Bearer header carries token", lib._headers()["Authorization"] == f"Bearer {TOKEN}")
-    _no_leak("unredacted", error, logs)
-
-
-def test_redacted_display_token_falls_back():
-    print("test_redacted_display_token_falls_back")
-    lib, calls, error, logs = _run([_display(), _show()])
-    check("no error", error is None, error)
-    check("fallback argv", calls[1:] == [
-        ["sf", "org", "auth", "show-access-token", "-o", ALIAS, "--json"]], calls)
-    check("fallback token used", lib._access_token == TOKEN)
-    check("placeholder never stored", lib._access_token != REDACTED)
-    check("instance URL still from display", lib._instance_url == INSTANCE)
-    check("fallback is logged", any("show-access-token" in msg for msg in logs), logs)
-    _no_leak("redacted", error, logs)
-
-
-def test_missing_display_token_falls_back():
-    print("test_missing_display_token_falls_back")
-    lib, calls, error, logs = _run([_display(token=None), _show()])
-    check("no error", error is None, error)
-    check("fallback ran", len(calls) == 2, calls)
-    check("fallback token used", lib._access_token == TOKEN)
-
-
-def test_missing_instance_url_fails_before_fallback():
-    print("test_missing_instance_url_fails_before_fallback")
-    lib, calls, error, logs = _run([_display(instance=None)])
-    check("raises", error is not None)
-    check("names instanceUrl", error is not None and "instanceUrl" in str(error), error)
-    check("no fallback call", len(calls) == 1, calls)
-    check("not authenticated", lib._access_token is None)
-
-
-def test_display_failure_names_alias():
-    print("test_display_failure_names_alias")
-    lib, calls, error, logs = _run([_completed(returncode=1, stderr="NoOrgFound: no such org")])
-    check("display failure raises", error is not None)
-    check("display failure names the alias", error is not None and ALIAS in str(error), error)
-    check("display failure makes no fallback call", len(calls) == 1, calls)
-    _no_leak("display failure", error, logs)
-
-
-def test_display_bad_output_raises_without_token():
-    # PR #492 review round 3 (class from #493): sf org display's own output.
-    print("test_display_bad_output_raises_without_token")
-    cases = [
-        ("display non-JSON with token", _completed(stdout=f"Access token: {TOKEN}"),
-         ["non-JSON", ALIAS]),
-        ("display top-level list", _completed(stdout="[]"), ["instanceUrl", ALIAS]),
-        ("display non-object result", _completed(stdout=json.dumps({"result": []})),
-         ["unexpected JSON shape", ALIAS]),
-    ]
-    for label, response, expected in cases:
-        lib, calls, error, logs = _run([response])
-        check(f"{label}: raises AssertionError", isinstance(error, AssertionError), error)
-        for fragment in expected:
-            check(f"{label}: message has {fragment!r}", error is not None and fragment in str(error), error)
-        check(f"{label}: no fallback call", len(calls) == 1, calls)
-        _no_leak(label, error, logs)
-    lib, calls, error, logs = _run([_completed(stdout=f"Access token: {TOKEN}")])
-    check("display non-JSON: decode error not chained",
-          error is not None and error.__cause__ is None and error.__suppress_context__)
-
-
-def test_fallback_failures_raise_without_token():
-    print("test_fallback_failures_raise_without_token")
-    cases = [
-        ("non-zero exit", _completed(returncode=1, stderr="NoOrgFound: no such org"),
-         ["rc=1", ALIAS]),
-        # PR #492 review: a failed run's stdout may hold the token, so neither
-        # stream may reach the error.
-        ("non-zero exit, token on stdout", _completed(returncode=1, stdout=f"partial {TOKEN}"),
-         ["rc=1", ALIAS]),
-        ("non-JSON stdout", _completed(stdout=f"Access token: {TOKEN}"), ["non-JSON", ALIAS]),
-        ("still redacted", _show(token=REDACTED), ["did not return a usable", ALIAS]),
-        ("no result", _completed(stdout=json.dumps({"status": 0})), ["did not return a usable", ALIAS]),
-        ("non-object result", _completed(stdout=json.dumps({"result": "x"})),
-         ["unexpected JSON shape", ALIAS]),
-        ("timeout", subprocess.TimeoutExpired(cmd="sf", timeout=30, output=TOKEN), ["timed out after 30", ALIAS]),
-    ]
-    for label, response, expected in cases:
-        lib, calls, error, logs = _run([_display(), response])
-        check(f"{label}: raises AssertionError", error is not None)
-        for fragment in expected:
-            check(f"{label}: message has {fragment!r}", error is not None and fragment in str(error), error)
-        check(f"{label}: no partial auth state", lib._access_token is None and lib._instance_url is None)
-        _no_leak(label, error, logs)
-    # PR #492 review round 4: TimeoutExpired keeps the captured stdout, so it
-    # must not be chained either, for both commands.
-    for label, responses in (
-        ("fallback timeout", [_display(), subprocess.TimeoutExpired(cmd="sf", timeout=30, output=TOKEN)]),
-        ("display timeout", [subprocess.TimeoutExpired(cmd="sf", timeout=30, output=TOKEN)]),
+def test_through_the_real_helper():
+    # One pass through the real helper with only sf faked: the redacted-token
+    # fallback, and two failures whose sf output holds the token.
+    print("test_through_the_real_helper")
+    display = _completed(stdout=json.dumps(
+        {"status": 0, "result": {"instanceUrl": INSTANCE + "/", "accessToken": REDACTED}}))
+    show = _completed(stdout=json.dumps({"status": 0, "result": {"accessToken": TOKEN}}))
+    calls, fake_run = _scripted([display, show])
+    lib, error, logs = _authenticate(fake_run=fake_run)
+    check("fallback: no error", error is None, error)
+    check("fallback: show-access-token ran second",
+          len(calls) == 2 and calls[1][:4] == ["sf", "org", "auth", "show-access-token"], calls)
+    check("fallback: token and trimmed instance URL stored",
+          (lib._instance_url, lib._access_token) == (INSTANCE, TOKEN))
+    check("fallback: logged", any("show-access-token" in msg for msg in logs), logs)
+    _no_leak("fallback", error, logs)
+    for label, failure in (
+        ("fallback fails with token on stdout", _completed(returncode=1, stdout=f"partial {TOKEN}")),
+        ("fallback times out holding the token",
+         subprocess.TimeoutExpired(cmd="sf", timeout=30, output=TOKEN)),
     ):
-        lib, calls, error, logs = _run(responses)
-        check(f"{label}: TimeoutExpired not chained",
-              error is not None and error.__cause__ is None and error.__suppress_context__, error)
+        calls, fake_run = _scripted([display, failure])
+        lib, error, logs = _authenticate(fake_run=fake_run)
+        check(f"{label}: raises AssertionError", isinstance(error, AssertionError), error)
         check(f"{label}: names the alias", error is not None and ALIAS in str(error), error)
-    # The non-JSON case is the one whose stdout holds the token; the decode
-    # error (whose `.doc` is that stdout) must not be chained onto ours.
-    lib, calls, error, logs = _run([_display(), _completed(stdout=f"Access token: {TOKEN}")])
-    check("non-JSON: decode error not chained",
-          error is not None and error.__cause__ is None and error.__suppress_context__)
-
-
-def test_already_authenticated_skips_sf():
-    print("test_already_authenticated_skips_sf")
-    calls = []
-    original = m.subprocess.run
-    m.subprocess.run = lambda cmd, **kw: calls.append(cmd)
-    try:
-        lib = m.SalesforceAPI()
-        lib._access_token, lib._instance_url = TOKEN, INSTANCE
-        lib._ensure_authenticated()
-    finally:
-        m.subprocess.run = original
-    check("no sf call when already authenticated", calls == [], calls)
+        check(f"{label}: nothing chained",
+              error is not None and error.__cause__ is None and error.__suppress_context__, error)
+        _no_leak(label, error, logs)
 
 
 def main():
     for test in (
-        test_token_shape_check,
-        test_unredacted_display_token_used_without_fallback,
-        test_redacted_display_token_falls_back,
-        test_missing_display_token_falls_back,
-        test_missing_instance_url_fails_before_fallback,
-        test_display_failure_names_alias,
-        test_display_bad_output_raises_without_token,
-        test_fallback_failures_raise_without_token,
-        test_already_authenticated_skips_sf,
+        test_helper_is_imported_from_scripts,
+        test_success_sets_auth_state,
+        test_sf_token_error_becomes_assertion_error,
+        test_missing_org_alias,
+        test_already_authenticated_skips_helper,
+        test_through_the_real_helper,
     ):
         test()
-    print(f"\n{_PASS} passed, {_FAIL} failed.")
-    return 1 if _FAIL else 0
+    return harness.finish()
 
 
 if __name__ == "__main__":

@@ -13,38 +13,45 @@ scratch_data (Account, Contact, BillingAccount)
             ├──→ qb-pricing (16 objects)
             │       PriceBook2, PBE, PAS, PAT, adjustments
             │
-            ├──→ qb-billing (18 object entries, 3 passes)
-            │       BillingPolicy, treatments, PaymentTerm, LegalEntity (Readonly), GL accounts,
-            │       PaymentRetryRuleSet/Rule, SequencePolicy, SeqPolicySelectionCondition
+            ├──→ qb-tax (9 object entries, 2 passes)
+            │       LegalEntity (Upsert on Name; qb-tax owns it), TaxPolicy, TaxTreatment, TaxEngine,
+            │       TaxEngineProvider (NamedCredential Readonly)
             │       │
-            │       └──→ qb-accounting (4 objects)
-            │               GeneralLedgerAccount, GL rules, journal entry rules
+            │       └──→ qb-billing (16 object entries, 3 passes)
+            │               AccountingPeriod, LegalEntity (Readonly, created by qb-tax), BillingPolicy,
+            │               treatments, PaymentTerm, GL accounts and assignment rules,
+            │               PaymentRetryRuleSet/Rule
+            │               MUST load after qb-tax (prepare_tax runs before prepare_billing)
             │
-            ├──→ qb-tax (8 objects, 2 passes)
-            │       TaxPolicy, TaxTreatment, TaxEngine
-            │       Also creates LegalEntity (idempotent with qb-billing)
-            │
-            ├──→ qb-rating (16 objects, 2 passes)
-            │       UsageResource, PUR, PURP, PUG, policies
-            │       Upstream: qb-billing (UsageResourceBillingPolicy)
+            ├──→ qb-rating (17 object entries, 2 passes)
+            │       UoM, UoMClass, UsageResource, UsageResourceBillingPolicy, PUR, usage policies
+            │       Pass 2 updates existing rows without Status; activateRatingRecords.apex activates
             │       │
-            │       └──→ qb-rates (5 objects)
+            │       ├──→ qb-rating-entitlements (24 object entries, 2 passes; each pass: PURP + PUG plus 10 Readonly)
+            │       │       Matches PURP and PUG on ProductUsageResourceId, resolved on the target org
+            │       │
+            │       └──→ qb-rates (8 object entries, 2 passes)
             │               RateCard, RateCardEntry, RABT, PriceBookRateCard
-            │               MUST load after qb-rating (RCE → UsageResource, PUR)
+            │               MUST load after qb-rating (RCE and RABT → UsageResource)
             │               Upstream: qb-pricing (PriceBook2)
             │
             ├──→ qb-dro (17 objects)
             │       Fulfillment step definitions, decomp rules, scenarios
             │
-            ├──→ qb-clm (7 objects)
-            │       ObjectStateDefinition, transitions, clause sets
+            ├──→ qb-clm (6 objects)
+            │       ObjectStateDefinition, values, transitions, actions; clause sets load in a
+            │       separate step (insert_clm_clause_sets)
             │
             ├──→ qb-guidedselling-products (1 object)
             │       Product2 guided selling field updates; requires guided selling field metadata
             │       Decorator plan loaded by prepare_guidedselling in org builds
             │
             ├──→ qb-prm (5 objects, 2 passes)
-            │       Account (partner), ChannelProgram, ChannelProgramMember
+            │       Account (partner), ChannelProgram, ChannelProgramLevel, ChannelProgramMember
+            │
+            ├──→ qb-prm-pricing (6 object entries, 3 passes)
+            │       Overlay that runs after qb-prm (prepare_prm_pricing); Account, ChannelProgram,
+            │       ChannelProgramLevel, ChannelProgramMember
             │
             ├──→ qb-approvals (2 objects)
             │       ApprovalAlertContentDef (requires EmailTemplate metadata)
@@ -63,18 +70,20 @@ qb-price-revision (2 objects, no lookups — independent)
 
 Deletions must run in reverse dependency order. SFDMU's `deleteOldData: true` handles per-object deletion in reverse array order within a plan, but cross-plan deletions must be sequenced manually.
 
-**Critical**: `delete_qb_rates_data` must run BEFORE `delete_qb_rating_data` — rates FK to PURs. Neither runs in a flow any more: the qb pricing, rates and rating plans reload in place (todo 298), so these deletes are for a manual full teardown only.
+`delete_qb_rating_data` does not need `delete_qb_rates_data` first. Measured live on a 264 org (2026-11-24): `delete_qb_rating_data` succeeds with qb-rates data present and leaves every rate record in place. No foreign key forces this order: in the 264 schema no rate object has a ProductUsageResource lookup, and RateCardEntry and RateAdjustmentByTier look up UsageResource, which `deleteQbRatingData.apex` leaves in place. Neither runs in a flow any more: the qb pricing, rates and rating plans reload in place (todo 298), so these deletes are for a manual full teardown only.
 
 ```
-Delete order (for full teardown):
-1. qb-rates (RateAdjustmentByTier → RateCardEntry → PriceBookRateCard → RateCard)
-2. qb-rating + qb-rating-entitlements (PUG → PURP → PUR → policies → UsageResource; `deleteQbRatingData.apex`)
+Delete order (for full teardown; items 1 and 2 are the usual order, not a requirement):
+1. qb-rates (RateCardEntry, deactivated first; its RateAdjustmentByTier go with it → PriceBookRateCard → RateCard; `deleteQbRatesData.apex`)
+2. qb-rating + qb-rating-entitlements (PUG → PURP → RatingFrequencyPolicy → UsagePrdGrantBindingPolicy → PUR → grant renewal, rollover, overage and commitment policies → UsageResourceBillingPolicy; `deleteQbRatingData.apex`. UsageResource, UnitOfMeasure and UnitOfMeasureClass stay)
 3. qb-pricing (adjustments → PricebookEntry → PriceAdjustmentSchedule → Pricebook2)
-4. qb-billing (treatments → BillingPolicy → PaymentTerm → LegalEntity)
-5. qb-tax (TaxTreatment → TaxPolicy → TaxEngine)
+4. qb-billing (Draft records only; Active BillingTreatment and BillingTreatmentItem records cannot be deleted)
+5. qb-tax (TaxTreatment → TaxPolicy → TaxEngine → LegalEntity; an Active LegalEntity cannot be deleted, see below)
 6. qb-dro (steps → rules → scenarios)
 7. qb-pcm (bundles → products → attributes → classifications → categories)
 ```
+
+LegalEntity sits under qb-tax, its owner, and goes after qb-billing, whose LegalEntyAccountingPeriod, BillingTreatment and GL records look it up. The build activates qb-billing's treatments (`activate_billing_records`), and an Active BillingTreatment or BillingTreatmentItem can never be deleted (`deleteDraftBillingRecords.apex`). LegalEntity cannot be removed either. Measured on a 264 scratch org (2026-11-30, changes rolled back): deleting an Active LegalEntity fails with `DELETE_NOT_ALLOWED`, and setting one Inactive fails while it has a LegalEntyAccountingPeriod (qb-billing loads them) or is the org-wide default. Items 4 and 5 therefore cannot be fully removed from a built org: a full teardown means a fresh org. No task or Apex in the repo deletes any qb-tax record, and the one qb-billing delete task, `delete_draft_billing_records`, removes Draft BillingTreatmentItem, BillingTreatment, BillingPolicy, PaymentTermItem and PaymentTerm only.
 
 ## Other Plan Families
 

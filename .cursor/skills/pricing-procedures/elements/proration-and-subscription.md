@@ -15,7 +15,7 @@ and Help's period examples: [`../../pricing-setup/proration-and-selling-models.m
 
 ## When to use it
 - Use for time-based pricing of term-defined and evergreen subscription lines: mid-period
-  start, cancel, amend. [Help: `ind.pricing_subscription_pricing_proration.htm`]
+  start, cancel, amend. [Help: ind.pricing_subscription_pricing_proration.htm]
 - Always pair them: Proration emits `PricingTermCount`, Subscription Price consumes it. [Help]
 - One-time lines: no proration needed; the repo still routes them through a Subscription Price
   step with a constant multiplier of 1 (see Metadata shape). [Repo]
@@ -83,12 +83,18 @@ become parameters). Proration has no lookup table. Extra outputs can be added in
   after the input checks above pass, and only when a `SellingModelType` value is bound: a line with
   no selling-model tag is always prorated by the engine. The defaults are read once per step run
   and are set per type (Evergreen, One Time) in Pricing Setup. [Core]
-- Proration policy applies only to **term-defined or evergreen** selling models. [Help: `ind.pricing_create_a_proration_policy.htm`]
+- Proration policy applies only to **term-defined or evergreen** selling models. [Help: ind.pricing_create_a_proration_policy.htm]
 - Setup -> Salesforce Pricing Setup: default **pricing term count** for Evergreen and One Time
-  (numeric). Blank = computed dynamically from start/end dates. Evergreen `1` = price is one
-  billing period. [Help: `ind.pricing_configure_proration_settings.htm`]
-- Month precision: whole months / term; a partial month is rounded to the nearest whole
-  number in that mode. Month-plus-day proration is supported for any frequency. [Help: `ind.pricing_proration_variables.htm`]
+  (numeric). Evergreen `1` = price is one billing period. [Help: ind.pricing_configure_proration_settings.htm]
+  A stored default for the line's type bypasses the proration engine and is used directly as the term
+  count. Evergreen with no default: the count is computed from the dates. One Time with no default:
+  the Proration step gives the line no multiplier, so it is not prorated there; Help's "blank =
+  computed dynamically" does not hold for One Time [Platform behaviour, traced].
+- Month precision [Help: ind.pricing_proration_variables.htm] says a partial month is rounded to the nearest whole
+  number in that mode. Traced: with Allow Partial Proration Periods off the count is whole periods (a touched partial
+  period counts as 1); with it on, only the first and last period are fractional (days used over that period's actual
+  days, e.g. 15 of 30 = 0.5) and interior periods stay whole [Platform behaviour, traced, annual frequency]. Rounding to
+  the nearest whole number was not traced and is unresolved. Month-plus-day proration is supported for any frequency. [Help]
 - Remainder Strategy (policy): put the rounding remainder in the first or last period so
   period amounts sum to the original ($100/3 -> 33.34/33.33/33.33 or 33.33/33.33/33.34). [Help]
 - If "Allow partial proration periods" is off, the engine charges the full pricing period. [Help]
@@ -108,7 +114,7 @@ Product Selling Model Options), not on the product. Requires a price book entry.
 `PricingTermUnit`, `StartProrationPeriod*`, `AllowPartialProrationPeriods` come from that option
 via the context. [inferred from Help + repo bindings]
 
-### Worked example (annual, anniversary vs calendar) [Help: `ind.pricing_annual_proration_examples.htm`]
+### Worked example (annual, anniversary vs calendar) [Help: ind.pricing_annual_proration_examples.htm]
 
 Effective 2025-03-28 to 2026-02-04 (314 days), list price $800, Annual period.
 
@@ -212,5 +218,5 @@ Snapshot. Discover: `python scripts/expression_sets/describe_expression_set.py -
 | `SellingModelType` / `SubscriptionTermUnit` binding | `ProductSellingModel`, `ItemSubscriptionTermUnit` | `SellingModelType`, `PricingTermUnit` | parameter names fixed; bound tag is free | Both valid; Help example tags are samples |
 | Net Unit Price binding | `ListPrice` | `NetUnitPrice` (prorated groups), `InputUnitPrice` (non-prorated) | parameter `NetUnitPrice` only | Bind the post-discount price (repo) |
 | Parameters required | Help example maps Day/Month like the rest | n/a | Day/Month optional | Core |
-| Blank One Time default | Blank = term count computed dynamically from dates (both types) | n/a | One Time, no default: not prorated by the engine | Unresolved conflict; core note kept, test live |
+| Blank One Time default | Blank = term count computed dynamically from dates (both types) | n/a | One Time, no default: no multiplier from the Proration step, not prorated [Platform behaviour, traced] | Core; Help's blank = computed does not hold for One Time. Copy without the shipped step `AssignOneTimePricingTermCountConstanttoPricingTermConstant` (it assigns `OneTimePricingTermCountConstant`, shipped as 0, to `PricingTermCount`): one-time line, qty 2, price 1599, total 3198 and Completed in both the default and the copy, not prorated; `PricingTermCount` read 0.0 in both. This did not test a blank One Time default: a fresh 264 org's Pricing Setup page reads One Time 0 [Measured: 2026-11-11, 264, scratch]; it was not read on this org (see [../../pricing-setup/proration-and-selling-models.md](../../pricing-setup/proration-and-selling-models.md)), and removing a step that assigns 0 leaving 0 is expected. [Open: source of the 0 without the step; leading candidate: a stored One Time default of 0 on the Pricing Setup page, used directly as the term count; control: set One Time to a non-zero value on that page, price the copy, compare PricingTermCount] [Measured: 2026-11-30, 264, fresh scratch build] |
 | `ProductId`/`ProductSellingModelId` | n/a | assumed on Proration | not parameters | Core: drop |

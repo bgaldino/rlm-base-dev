@@ -1,7 +1,7 @@
 # Salesforce Context Service APIs - Complete Endpoint Reference
 ## Revenue Lifecycle Management API v68.0 (Winter '27)
 
-This document provides a comprehensive reference of all REST API endpoints for the Salesforce Context Service APIs. **Provenance caveat:** the 264 (v68.0) Developer Guide has no Context Service Business-API section, so these five endpoints are v59 carryover — retained here for continuity from the Agentforce Revenue Management APIs Postman collection and earlier guides, not a fresh 264 extraction. Verify shapes against a live 264 org before relying on them. Endpoints are organized by functional area and include HTTP method, URI path, description, and notable request/response fields.
+This document provides a comprehensive reference of all REST API endpoints for the Salesforce Context Service APIs. **Provenance:** these five endpoints are documented in the 264 (v68.0) Industries Common Developer Guide, Context Service section (snapshot: `docs/salesforce/264/dev-guide-industries/`), not in the Revenue Management Developer Guide. Treat a live 264 org as ground truth over the guide. Endpoints are organized by functional area and include HTTP method, URI path, description, and notable request/response fields.
 
 The Context Service is the backbone of Revenue Cloud's pricing and entitlement system. A context definition describes the input data structure for a pricing or configuration operation, and a context mapping binds Salesforce object fields to that structure. Together, they allow the pricing engine to hydrate a context instance at runtime — pulling account attributes, product characteristics, and transaction data into the input record that pricing procedures operate on.
 
@@ -13,12 +13,18 @@ The Context Service is the backbone of Revenue Cloud's pricing and entitlement s
 - **HTTP Method:** POST
 - **URI Path:** `/connect/context-definitions`
 - **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/connect/context-definitions`
-- **Description:** Create a new context definition in the org. A context definition specifies the schema of the context input record — the fields and data types that will be populated at pricing time. Context definitions are referenced by pricing procedures and context mappings.
+- **Description:** Create a context definition, clone an existing context definition (`sourceDefinitionId`), extend a standard (file-based) definition, or persist an entire context definition with its nodes and mappings (`payload`).
 - **Available Version:** 59.0
 - **Request Body Fields:**
-  - `name` (String, Required): API name for the context definition (used in pricing procedures and mappings)
-  - `description` (String, Optional): Human-readable description of the context and its intended use
-  - `contextType` (String, Required): The type of operation this context supports — e.g., `"PRICING"`, `"CONFIGURATION"`, `"QUALIFICATION"`
+  - `developerName` (String, Required): Developer name.
+  - `name` (String, Required): Name of the context definition.
+  - `startDate` (String, Required): Start date from when the context definition is valid.
+  - `contextTtl` (Integer, Optional): Time to live (TTL) of the context.
+  - `description` (String, Optional): Short description of the context definition.
+  - `endDate` (String, Optional): End date until which the context definition is valid.
+  - `isActive` (Boolean, Optional): Whether the context is active.
+  - `payload` (String, Optional): JSON payload containing all the definitions and mappings.
+  - `sourceDefinitionId` (String, Optional): Source context definition ID (to clone or extend).
 
 ---
 
@@ -26,7 +32,7 @@ The Context Service is the backbone of Revenue Cloud's pricing and entitlement s
 - **HTTP Method:** GET
 - **URI Path:** `/connect/context-definitions`
 - **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/connect/context-definitions`
-- **Description:** Retrieve all context definitions configured in the org. Returns definition names, IDs, types, and associated node and mapping counts. Use to find the IDs needed for pricing API calls or to audit the context configuration.
+- **Description:** Retrieve the context definitions in the org. Each entry returns the name, developer name, ID, active version ID, TTL, active and editable flags, start date, and audit fields.
 - **Available Version:** 59.0
 
 ---
@@ -35,50 +41,58 @@ The Context Service is the backbone of Revenue Cloud's pricing and entitlement s
 - **HTTP Method:** GET
 - **URI Path:** `/connect/context-definitions/{contextDefinitionId}`
 - **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/connect/context-definitions/{{contextDefinitionId}}`
-- **Description:** Retrieve the full details of a specific context definition, including its nodes, attributes, and all associated mappings. Use when you need to inspect the complete schema of a context before writing data to hydrate it.
+- **Description:** Query a context definition by ID. The same resource also supports PATCH (update) and DELETE.
 - **Available Version:** 59.0
 - **Path Parameters:**
-  - `contextDefinitionId` (String, Required): Salesforce ID of the context definition. Use `{{contextDefinitionId}}` from the Setup Runner.
+  - `contextDefinitionId` (String, Required): ID of the context definition. Use `{{contextDefinitionId}}` from the Setup Runner.
 
 ---
 
 ## CONTEXT NODE APIs
 
-Context nodes define the hierarchical structure within a context definition — they represent the discrete data entities (e.g., Account, Product, Order) that contribute fields to the context input.
+Context nodes define the hierarchical structure within a context definition. Each node holds context attributes and can have child nodes.
 
 ### 4. Create Context Nodes (POST)
-- **HTTP Method:** POST
+- **HTTP Method:** POST (the same resource supports PATCH to update nodes)
 - **URI Path:** `/connect/context-definitions/{contextDefinitionId}/context-nodes`
 - **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/connect/context-definitions/{{contextDefinitionId}}/context-nodes`
-- **Description:** Add one or more nodes to a context definition. Each node represents a logical grouping of attributes within the context schema. Nodes can represent Salesforce objects (e.g., Account), custom data structures, or classification hierarchies. After creating nodes, use Create Context Mappings to bind them to Salesforce object fields.
+- **Description:** Create context nodes in a context definition.
 - **Available Version:** 59.0
 - **Path Parameters:**
-  - `contextDefinitionId` (String, Required): Salesforce ID of the context definition to add nodes to. Use `{{contextDefinitionId}}`.
+  - `contextDefinitionId` (String, Required): ID of the context definition. Use `{{contextDefinitionId}}`.
 - **Request Body Fields:**
-  - `nodes` (Array, Required): List of node objects to create, each containing:
-    - `name` (String): Node name (used as a key in the context data)
-    - `value` (String): Node value or identifier
-    - `attributes` (Object, Optional): Additional metadata for the node (e.g., `{"tier": "HIGH"}`)
+  - `contextNodes` (Context Nodes Input[], Required): List of context nodes, each containing:
+    - `name` (String, Required): Name of the context node.
+    - `contextNodeId` (String, Required per the property table; the create example omits it): ID of the context node.
+    - `attributes` (Context Attributes Input[], Optional): List of context attributes. The doc example wraps them as `{"contextAttributes": [...]}` and `childNodes` as `{"contextNodes": [...]}`. Each attribute has `name`, `dataType` and `fieldType` (Required), `contextAttributeId` (Required per the table), and optional `domainSet`, `isKey`, `isValue` and `tags`.
+    - `childNodes` (Context Nodes Input[], Optional): List of child context nodes.
+    - `isTransposable` (Boolean, Optional): Whether the node is used for the transposable feature.
+    - `parentNodeId` (String, Optional): ID of the parent context node.
+    - `tags` (Context Tag Input[], Optional): List of context tags.
 
 ---
 
 ## CONTEXT MAPPING APIs
 
-Context mappings define how Salesforce object field values are bound to context definition nodes at runtime. When a pricing API call is made, Revenue Cloud evaluates the mappings to populate the context instance automatically.
+Context mappings bind context definition nodes and attributes to data sources, such as Salesforce objects, for hydration, persistence, association or translation.
 
 ### 5. Create Context Mappings (POST)
-- **HTTP Method:** POST
+- **HTTP Method:** POST (the same resource supports PATCH to update mappings)
 - **URI Path:** `/connect/context-definitions/{contextDefinitionId}/context-mappings`
 - **Full URL:** `https://yourInstance.salesforce.com/services/data/v68.0/connect/context-definitions/{{contextDefinitionId}}/context-mappings`
-- **Description:** Define field-to-context mappings for a context definition. Each mapping specifies which Salesforce object and field provides a value for a given context attribute. Mappings are evaluated at runtime to hydrate the context instance before pricing procedures execute.
+- **Description:** Create context mappings for a context definition.
 - **Available Version:** 59.0
 - **Path Parameters:**
-  - `contextDefinitionId` (String, Required): Salesforce ID of the context definition to add mappings to. Use `{{contextDefinitionId}}`.
+  - `contextDefinitionId` (String, Required): ID of the context definition. Use `{{contextDefinitionId}}`.
 - **Request Body Fields:**
-  - `mappings` (Array, Required): List of mapping objects, each containing:
-    - `objectName` (String): API name of the Salesforce object providing the value (e.g., `"Account"`, `"Order"`, `"QuoteLineItem"`)
-    - `fieldName` (String): API name of the field on the object (e.g., `"Industry"`, `"AnnualRevenue"`, `"Quantity"`)
-    - `contextAttribute` (String): The context attribute name this mapping populates
+  - `contextMappings` (Context Mappings Input[], Required): List of context mappings, each containing:
+    - `name` (String, Required): Name of the context mapping.
+    - `contextMappingId` (String): ID of the context mapping, required for update. The property table marks it Required, but the create example omits it.
+    - `description` (String, Optional): Description of the context mapping.
+    - `isDefault` (Boolean, Optional): Whether this is the default mapping for the context definition.
+    - `intents` (List<String>, Optional, 61.0+): Type of context mapping: `HYDRATION`, `PERSISTENCE`, `ASSOCIATION` or `TRANSLATION`.
+    - `contextNodeMappings` (Context Node Mappings Input[], Optional): List of context node mappings.
+  - `generateInputMappings` and `generateSObjectMappings` (Boolean): shown only in the doc's JSON example (both `false`); not in the property table.
 
 ---
 
@@ -120,9 +134,9 @@ Each has a paired context mapping ID (`contextMappingId`, `customContextMappingI
 
 For new context definitions (admin setup, not runtime):
 ```
-1. Create Context Definition → Define the schema type
+1. Create Context Definition → name, developerName, startDate
 2. Create Context Nodes      → Add structural nodes to the definition
-3. Create Context Mappings   → Bind Salesforce fields to context attributes
+3. Create Context Mappings   → Bind data sources to nodes and attributes
 4. Configure Pricing Procedure → Reference the new definition
 ```
 
@@ -155,4 +169,4 @@ For new context definitions (admin setup, not runtime):
 
 ---
 
-*Reference for: Agentforce Revenue Management APIs v68.0 (Winter '27) | Salesforce Revenue Cloud Developer Guide v264*
+*Reference for: Agentforce Revenue Management APIs v68.0 (Winter '27) | Industries Common Developer Guide v264 (Context Service)*

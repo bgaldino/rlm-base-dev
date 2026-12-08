@@ -89,19 +89,34 @@ DEPS = {
     "pytest": "pytest",
     "textual": "textual",
     "requests": "requests",
+    "robotframework": "robot",
+    "robotframework-seleniumlibrary": "SeleniumLibrary",
 }
 
 # What `--requirements` emits, so CI installs only what the selection needs. CumulusCI is
 # pinned to the version `prepare-rlm-org.yml` installs: two workflows resolving different
 # CumulusCI versions would let a flow-citation check pass here and fail there.
-PINS = {"cumulusci": "cumulusci==4.10.1"}
+PINS = {"cumulusci": "cumulusci==4.11.0", "robotframework": "robotframework>=7.5.1,<8",
+        "robotframework-seleniumlibrary": "robotframework-seleniumlibrary>=6.9.0,<7"}
 
 # Installed alongside a package. CumulusCI 4.8.1 needed setuptools for `fs` -> `pkg_resources`;
 # 4.10.1 dropped `fs`, so this is now only the same `setuptools>=75.4` floor that
 # `prepare-rlm-org.yml`, the Docker image and `update-toolchain.sh` install (snowfakery expects
-# a modern setuptools). It is uncapped: a fresh CumulusCI 4.10.1 venv imports and runs `cci`
+# a modern setuptools). It is uncapped: a fresh CumulusCI 4.11.0 venv imports and runs `cci`
 # with setuptools 84, which has no `pkg_resources`. Emitting it here keeps the installs in step.
 CO_REQUIRES = {"cumulusci": ["setuptools>=75.4"]}
+
+# Install stages: `--requirements --stage N` prints only stage N, and CI runs one `pip install`
+# per stage, in order. CumulusCI 4.11.0 declares `robotframework-seleniumlibrary<6` and
+# `selenium<4`, while the Robot suites need seleniumlibrary>=6.9.0,<7 and selenium>=4.54
+# (robot/requirements.txt), so one `pip install` of both is ResolutionImpossible. Production
+# resolves it the same way this does: `prepare-rlm-org.yml` installs cumulusci, then
+# `-r robot/requirements.txt` in a second call, and docker/Dockerfile injects the Robot stack into
+# the CumulusCI pipx venv afterwards, accepting pip's post-install conflict warning. Staging
+# makes the gate test the environment those build. A package absent from STAGE is stage 1; plain
+# `--requirements` (no `--stage`) prints every stage in order.
+STAGE = {"robotframework": 2, "robotframework-seleniumlibrary": 2}
+STAGE_COUNT = max(STAGE.values(), default=1)
 
 # Lines of an advisory check's output to keep — the FIRST lines, not the last: the SFDMU
 # validator puts its summary and its Critical counts at the top and then lists every passing
@@ -390,6 +405,48 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="do_not_rules",
+        cmd=["python", "scripts/ai/check_do_not_rules.py"],
+        # AGENTS.md's DO NOT items 2-7, checked as states of the tree (todo 532): no force-app
+        # profile layout or app grants, no force-app actionOverrides, no unapproved Insert +
+        # deleteOldData, no access token as a target org, no EmailTemplatePage template, no real
+        # network email. Item 5 reads every .py and .sh file, so like private_refs it always runs
+        # (under a second).
+        triggers=["scripts/ai/check_do_not_rules.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
+        name="post_ux_generated",
+        cmd=["python", "scripts/ai/check_do_not_rules.py", "--post-ux"],
+        # AGENTS.md DO NOT item 1 (todo 532): unpackaged/post_ux/ must equal a fresh assembly of
+        # templates/ by scripts/ux/ux_tool.py, which reads cumulusci.yml's flag defaults (PyYAML).
+        # Selected by everything that assembly reads or that it is compared against.
+        triggers=["scripts/ai/check_do_not_rules.py", "templates/", "unpackaged/post_ux/",
+                  "scripts/ux/", "cumulusci.yml"],
+        deps=["PyYAML"], gating=True,
+    ),
+    dict(
+        name="skill_staleness",
+        cmd=["python", "scripts/ai/check_skill_staleness.py"],
+        # Stale release pins, links into an older docs/salesforce/<n>/ snapshot that the active
+        # one also carries, and Help ids missing from the snapshots. It reads the skills against
+        # the snapshots and the manifest's active release, so any of the three selects it.
+        triggers=["scripts/ai/check_skill_staleness.py", ".cursor/skills/",
+                  "docs/salesforce/", ".claude/skill-manifest.yml"],
+        deps=[], gating=True,
+    ),
+    dict(
+        name="doc_snapshot_footers",
+        cmd=["python", "scripts/doc_snapshot/check.py", "--active"],
+        # Every captured article of the active release must end with the source-attribution
+        # footer (retained atlas articles once lacked it). The release comes from
+        # salesforce_release_active in the manifest, so a missing manifest or key fails the
+        # check rather than skipping it. Triggers are the whole snapshot tree (not one release's
+        # path, which would go stale at the next release), the tool, and the manifest.
+        triggers=["docs/salesforce/", "scripts/doc_snapshot/", ".claude/skill-manifest.yml"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="permission_set_dependencies",
         cmd=["python", "scripts/ai/check_permission_set_dependencies.py"],
         # Account read depends on Contact read because of the person accounts in the TSO orgs;
@@ -459,7 +516,8 @@ CHECKS = [
         # SFDMUValidator's delegated primitives (normalize_object_sets, ...) that now live in the
         # module (pack 191) — a parser-only edit changes the parsing this suite pins.
         triggers=["tests/test_check_plan_readme_consistency.py",
-                  "scripts/ai/check_plan_readme_consistency.py", "scripts/sfdmu_export.py"],
+                  "scripts/ai/check_plan_readme_consistency.py", "scripts/sfdmu_export.py",
+                  "tests/_harness.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -473,7 +531,7 @@ CHECKS = [
         # isolated synthetic git repo per case (tests/test_branch_scope.py's pattern), so it
         # does not read this checkout's real datasets/sfdmu/ tree.
         triggers=["tests/test_check_plan_readme_discovery.py",
-                  "scripts/ai/check_plan_readme_consistency.py"],
+                  "scripts/ai/check_plan_readme_consistency.py", "tests/_harness.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -487,7 +545,8 @@ CHECKS = [
         # scripts/sfdmu_export.py: runs generate_plan_readme.py -> check_plan_readme_consistency.py
         # -> SFDMUValidator's delegated primitives, now in the module (pack 191).
         triggers=["tests/test_generate_plan_readme.py", "scripts/ai/generate_plan_readme.py",
-                  "scripts/ai/check_plan_readme_consistency.py", "scripts/sfdmu_export.py"],
+                  "scripts/ai/check_plan_readme_consistency.py", "scripts/sfdmu_export.py",
+                  "tests/_harness.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -496,11 +555,27 @@ CHECKS = [
         # Files the suite reads: doc citations, ERD data/diagrams and both domain maps.
         # doc-consistency/ was here and the suite never reads it — over-selection is matrix
         # drift in a matrix whose job is preventing drift.
-        triggers=["docs/erds/", ".cursor/skills/revenue-cloud-data-model/",
+        triggers=["tests/_harness.py", "docs/erds/", ".cursor/skills/revenue-cloud-data-model/",
                   ".cursor/skills/schema-validation/",
                   "scripts/ai/README.md", "tests/test_erd_doc_counts.py",
-                  "scripts/erd/build_erds.py", "scripts/erd/validate_erd_against_org.py",
-                  "scripts/erd/schema_diff/264-clm-schema.json"],
+                  "scripts/erd/", ".claude/skill-manifest.yml"],
+        deps=[], gating=True,
+    ),
+    dict(
+        name="erd_field_gate",
+        cmd=["python", "tests/test_erd_field_gate.py"],
+        # Offline: ERD field metadata against the committed describe snapshot, the shard JSON
+        # Schemas, the generated Mermaid files and the viewer payload check.
+        triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/test_erd_field_gate.py"],
+        deps=[], gating=True,
+    ),
+    dict(
+        name="erd_validator_describe",
+        cmd=["python", "tests/test_erd_validator_describe.py"],
+        # Offline (subprocess mocked): not found vs errored describes, retries, --patch refused
+        # and exit 1 on an errored object, gatedBy reads as expected absent, per-field drift listed.
+        # Reads erd-data.json (the AssetTag gate, Product2 fields), so docs/erds/ is an input.
+        triggers=["tests/_harness.py", "docs/erds/", "scripts/erd/", "tests/test_erd_validator_describe.py"],
         deps=[], gating=True,
     ),
     dict(
@@ -540,7 +615,7 @@ CHECKS = [
         # primitives to the module (pack 191) — a parser-only edit changes the validator behavior
         # this suite asserts (root-CSV expectation, live baseline) without touching the validator.
         triggers=["scripts/validate_sfdmu_v5_datasets.py", "scripts/sfdmu_export.py",
-                  "tests/test_sfdmu_csv_expectation.py",
+                  "tests/test_sfdmu_csv_expectation.py", "tests/_harness.py",
                   "tests/test_pr_gate.py", "datasets/sfdmu/",
                   "AGENTS.md", "scripts/ai/", "docs/features/", ".cursor/skills/"],
         deps=[], gating=True,
@@ -553,7 +628,7 @@ CHECKS = [
         # inputs only, green on a clean tree — so it gates for its own reason. Triggers are
         # exactly the files the suite reads: the module, the validator (its delegation
         # assertions), and the suite itself.
-        triggers=["scripts/sfdmu_export.py", "scripts/validate_sfdmu_v5_datasets.py",
+        triggers=["tests/_harness.py", "scripts/sfdmu_export.py", "scripts/validate_sfdmu_v5_datasets.py",
                   "tests/test_sfdmu_export.py"],
         deps=[], gating=True,
     ),
@@ -568,7 +643,7 @@ CHECKS = [
         # reason. Triggers are exactly the files the suite reads: the shared module, the
         # diff_schemas caller it loads, the sfdmu_export parser diff_schemas delegates to,
         # and the suite itself. This is also the only check that runs on a diff_schemas edit.
-        triggers=["scripts/repo_paths.py", "scripts/erd/schema_diff/diff_schemas.py",
+        triggers=["tests/_harness.py", "scripts/repo_paths.py", "scripts/erd/schema_diff/diff_schemas.py",
                   "scripts/sfdmu_export.py", "tests/test_repo_paths.py"],
         deps=[], gating=True,
     ),
@@ -577,8 +652,30 @@ CHECKS = [
         cmd=["python", "tests/test_branch_scope.py"],
         # The last two are read by the suite, which asserts both cite its current size — so
         # editing either without selecting this check is how a stale count survives.
-        triggers=["scripts/ai/check_branch_scope.py", "tests/test_branch_scope.py",
+        triggers=["tests/_harness.py", "scripts/ai/check_branch_scope.py", "tests/test_branch_scope.py",
                   "scripts/ai/README.md", ".cursor/skills/audit-review/SKILL.md"],
+        deps=[], gating=True,
+    ),
+    dict(
+        name="api_version_pins",
+        cmd=["python", "scripts/ai/bump_api_version.py", "--check"],
+        # Every API-version pin in the script's scope is at the target, and every rule still
+        # matches its own probe. Any tracked file can hold a pin, so a trigger list mirroring the
+        # rule scopes would drift from them; like release_refs it always runs (about one second).
+        triggers=["scripts/ai/bump_api_version.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
+        name="bump_api_version",
+        cmd=["python", "tests/test_bump_api_version.py"],
+        # Keeps release-provenance and floor lines protected by their own text, by a dry run to
+        # the next version. The repo-wide pin check is the always-run api_version_pins. Triggers
+        # are the script, its suite, cumulusci.yml (the target it reads), and the files whose lines it asserts on.
+        triggers=["tests/_harness.py", "scripts/ai/bump_api_version.py", "tests/test_bump_api_version.py", "cumulusci.yml",
+                  "scripts/context_service/examples/contextServiceLifecycle.apex",
+                  "unpackaged/post_utils/classes/RLM_DecisionTableManagerController.cls",
+                  "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransaction.cls",
+                  "unpackaged/post_mcp_custom/classes/RLM_CloneSalesTransactionTest.cls"],
         deps=[], gating=True,
     ),
     dict(
@@ -620,9 +717,24 @@ CHECKS = [
         # With prefixes alone, live `step N of <flow>` citations in the root README and in
         # seven datasets/**/README.md files could be edited with this check skipped —
         # cumulusci.yml covered renumbering, but not writing a new wrong citation.
-        triggers=["cumulusci.yml", "tests/test_doc_build_steps.py"],
+        triggers=["tests/_harness.py", "cumulusci.yml", "tests/test_doc_build_steps.py"],
         suffixes=[".md"],
         deps=["cumulusci"], gating=True,
+    ),
+    dict(
+        name="wait_for_org_readiness_suite",
+        cmd=["python", "tests/test_wait_for_org_readiness.py"],
+        # Kept out of stdlib_offline_suites (deps=[]) on purpose: refreshed_tables() imports
+        # jinja2.sandbox to evaluate the refresh flow's when: conditions, and one test reads the
+        # real flow through CumulusCI's project config (skipped without it). CumulusCI brings
+        # Jinja2. requests is declared defensively: the task imports it lazily in its REST path,
+        # and the suite stubs it today, so a future test that reaches the real import needs it.
+        # Declared here, not inherited from whichever other check a selection happens to
+        # include. cumulusci.yml: the refresh flow and its when: gates are what the suite reads.
+        triggers=["tasks/rlm_wait_for_org_readiness.py", "tests/test_wait_for_org_readiness.py",
+                  "tasks/rlm_rebuild_search_index.py", "tasks/soql_utils.py",
+                  "tasks/rlm_refresh_decision_table.py", "cumulusci.yml"],
+        deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
         name="extend_stdctx_recovery",
@@ -631,7 +743,10 @@ CHECKS = [
         # cumulusci.tasks.sfdx/cumulusci.core.keychain unconditionally rather than behind a
         # try/except ImportError fallback — the module was never written to be importable without
         # it, and adding that guard is a bigger footprint than this pack (126 / #264-64) needs.
-        triggers=["tasks/rlm_extend_stdctx.py", "tests/test_extend_stdctx.py"],
+        # tasks/soql_utils.py: the task reads its options through it (todo 488). cumulusci.yml:
+        # the test pins extend_context_definitions' wiring and the creates' when: gates (todo 526).
+        triggers=["tests/_harness.py", "tasks/rlm_extend_stdctx.py", "tests/test_extend_stdctx.py", "tasks/soql_utils.py",
+                  "cumulusci.yml"],
         deps=["cumulusci"], gating=True,
     ),
     dict(
@@ -639,7 +754,28 @@ CHECKS = [
         cmd=["python", "tests/test_cci_task_org_option.py"],
         # Imports every task class in tasks/ the way cci does and asserts the ones that read
         # org_config set salesforce_task, without which cci rejects --org (todo 244).
-        triggers=["tasks/", "cumulusci.yml", "tests/test_cci_task_org_option.py"],
+        triggers=["tests/_harness.py", "tasks/", "cumulusci.yml", "tests/test_cci_task_org_option.py"],
+        deps=["cumulusci"], gating=True,
+    ),
+    dict(
+        name="promotions_task",
+        # Offline definition, payload and apply/revert flow of manage_promotions (todo 186).
+        # Run through pytest (its `__main__` calls pytest.main); FlowWiringTests reads
+        # cumulusci.yml with PyYAML. pyproject.toml shapes pytest collection.
+        cmd=["python", "-m", "pytest", "-q", "tests/test_promotions_task.py"],
+        # tasks/soql_utils.py: the task reads its options through it (todo 488).
+        triggers=["tasks/rlm_promotions.py", "scripts/promotions/", "tests/test_promotions_task.py",
+                  "tasks/soql_utils.py", "cumulusci.yml", "pyproject.toml"],
+        deps=["pytest", "PyYAML"], gating=True,
+    ),
+    dict(
+        name="cci_task_option_values",
+        cmd=["python", "tests/test_cci_task_option_values.py"],
+        # Task options in cumulusci.yml are values, not {description, required} specs (todo 492).
+        triggers=["cumulusci.yml", "tasks/rlm_assign_permission_set_groups.py",
+                  "tests/test_cci_task_option_values.py",
+                  # the suite imports the shared check() aggregator (todo 568)
+                  "tests/_harness.py"],
         deps=["cumulusci"], gating=True,
     ),
     dict(
@@ -648,7 +784,8 @@ CHECKS = [
         # LoadSFDMUData's parent-Id lookup step (todo 298): the sf CLI org is never the access
         # token, and Ids resolve in a temp copy that leaves the tracked plan untouched. Also
         # DeleteSFDMUData's named-sobjects teardown of the all-Upsert qb-pricing plan.
-        triggers=["tasks/rlm_sfdmu.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
+        triggers=["tests/_harness.py", "tasks/rlm_sfdmu.py", "scripts/sfdmu_id_lookups.py", "scripts/sfdmu_export.py",
+                  "tasks/soql_utils.py",  # rlm_sfdmu's boolean and sobjects options (todo 488)
                   "datasets/sfdmu/qb/en-US/qb-rating-entitlements/",
                   "datasets/sfdmu/qb/en-US/qb-rating/",
                   "datasets/sfdmu/qb/en-US/qb-pricing/",
@@ -689,16 +826,39 @@ CHECKS = [
         # was not selected to notice.
         triggers=["tasks/", "scripts/", "tests/", "datasets/", "cumulusci.yml",
                   "force-app/", "unpackaged/",
+                  # tests/test_collection_plan_page_fields.py reads this page template.
+                  "templates/flexipages/standalone/collections/",
+                  # tests/test_collections_dashboard_access.py reads this app patch.
+                  "templates/applications/patches/billing_ui/",
+                  # tests/test_deploy_expression_sets.py reads it: what it excludes
+                  # is never deployed, so the read-back must not expect it.
+                  ".forceignore",
+                  # tests/test_configure_revenue_settings_guard.py asserts the task's default pricing
+                  # procedure label equals this suite's default, so an edit to either must run it.
+                  "robot/rlm-base/tests/setup/configure_revenue_settings.robot",
                   ".agents/", ".claude/", ".cursor/", "docs/references/",
                   "AGENTS.md", "CLAUDE.md", "README.md",
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
+                  # tests/test_commit_signatures.py asserts the re-sign commands it prints are
+                  # CONTRIBUTING.md's, so an edit to that recipe must run it.
+                  "CONTRIBUTING.md",
+                  # tests/test_run_as_probe.py checks the probe pins its class to this file's
+                  # sourceApiVersion.
+                  "sfdx-project.json",
                   # Loaded by path (spec loader) from tests/test_robot_salesforce_api_auth.py,
                   # so the import-coverage rule cannot see it; named here so an edit to the
                   # library runs its auth suite. tests/test_validate_setup_chrome.py loads the
-                  # three Chrome helpers the same way.
+                  # three Chrome helpers the same way and reads the two browser-open resources
+                  # (every Chrome session must get the synthetic shadow fix);
+                  # tests/test_analytics_setup_helper.py loads AnalyticsSetupHelper.py and
+                  # tests/test_record_action_helper.py loads RecordActionHelper.py.
                   "robot/rlm-base/resources/SalesforceAPI.py",
+                  "robot/rlm-base/resources/AnalyticsSetupHelper.py",
+                  "robot/rlm-base/resources/RecordActionHelper.py",
+                  "robot/rlm-base/resources/E2ECommon.robot",
+                  "robot/rlm-base/resources/SetupToggles.robot",
                   "robot/rlm-base/resources/WebDriverManager.py",
                   "robot/rlm-base/resources/ChromeOptionsHelper.py",
                   "robot/rlm-base/resources/ChromeDebugHelper.py"],
@@ -718,49 +878,138 @@ CHECKS = [
         # gap survived — so the suite now asserts import coverage too, and the sweep behind that rule
         # found this to be the only instance.
         triggers=["tasks/rlm_expression_set_connect.py", "tasks/rlm_cml.py",
+                  # tests/test_expression_set_schema.py imports the shared check() aggregator.
+                  "tests/_harness.py",
+                  # tests/test_soql_option_hardening.py covers these task modules (pack 457, 467).
+                  "tasks/soql_utils.py", "tests/test_soql_option_hardening.py",
+                  "tasks/rlm_docgen.py", "tasks/rlm_context_service.py", "scripts/docgen/",
+                  "tasks/rlm_deactivate_changed_decision_tables.py",
+                  "tasks/rlm_create_persona_user.py",
+                  "tasks/rlm_deploy_expression_sets.py",
+                  "tasks/rlm_refresh_decision_table.py",
+                  "tasks/rlm_billing.py",
+                  "tasks/rlm_create_approval_email_templates.py",
+                  "tasks/rlm_sharing.py",
+                  "tasks/rlm_validate_keys.py",
+                  "scripts/sfdmu_conditional_steps.py", "scripts/sync_appmenu_from_user.py",
+                  # todo 488: its option-reading cases cover these too, and it checks option_flag
+                  # against scripts/ux/_flags.to_bool.
+                  "scripts/ux/_flags.py", "tasks/rlm_currency.py", "tasks/rlm_test_agents.py",
+                  "tasks/rlm_validate_setup.py",
+                  # todo 501: the Robot wrappers' option reads.
+                  "tasks/rlm_reorder_app_launcher.py", "tasks/rlm_robot_e2e.py",
+                  # ensure_pricing_schedules' blank expression_sets_metadata_path resolves to this
+                  # directory, which the suite checks exists.
+                  "force-app/main/default/expressionSetDefinition/",
+                  "tasks/rlm_extend_stdctx.py", "tasks/rlm_manage_decision_tables.py",
+                  "tasks/rlm_manage_transaction_processing_types.py",
+                  "tasks/rlm_manage_fulfillment_scope_cnfg.py",
                   "tasks/expression_set_schema.py", "tasks/rlm_community.py",
                   "scripts/expression_sets/", "scripts/recycle_bin/", "tasks/rlm_empty_recycle_bin.py",
                   "scripts/sf_token.py",
+                  # todo 504: the shared sf --json error helper, and the scripts whose error
+                  # branches tests/test_sf_cli.py imports and exercises: every changed site in
+                  # scripts/docgen/ (6), scripts/mcp/mcp_org.py, scripts/ui_check/ui_check.py,
+                  # both df_workshop scripts, qb_usage, build_quote_to_asset, sync_appmenu,
+                  # sf_token, and the persona-user, validate_setup, test_agents and rlm_sfdmu
+                  # task sites (each also a trigger in this list). probe_org in the harness is covered by
+                  # harness_suites (tests/build_harness/test_execution.py), and
+                  # rlm_repair_pricing_schedules by tests/test_repair_pricing_schedules_toggle.py.
+                  "scripts/sf_errors.py", "tests/test_sf_cli.py", "scripts/qb_usage.py",
+                  "scripts/build_quote_to_asset.py", "scripts/df_workshop/insert_workshop_quotes.py",
+                  "scripts/df_workshop/extract_workshop_quotes.py", "scripts/mcp/mcp_org.py",
+                  "scripts/ui_check/ui_check.py",
                   "tests/test_empty_recycle_bin.py",
                   "tests/test_expression_set_schema.py",
                   "tests/test_rlm_cml_import_failure.py",
                   "tests/test_rlm_cml_validate.py",
                   "tests/test_rlm_community.py",
                   "tasks/rlm_mcp.py", "tests/test_rlm_mcp_configure.py",
+                  # tests/test_project_api_version.py covers these task modules (pack 479).
+                  "tests/test_project_api_version.py",
+                  "tasks/rlm_apply_procedure_plan_overlay.py",
+                  "tasks/rlm_sfdmu.py",
+                  "tasks/rlm_configure_pricing_recipe_table_mappings.py",
+                  "tasks/rlm_repair_pricing_schedules.py",
+                  # pack 503: the toggle suite also checks the settings paths cumulusci.yml configures.
+                  "tests/test_repair_pricing_schedules_toggle.py", "cumulusci.yml",
+                  "tasks/resources/pricing_settings_disable/",
+                  "unpackaged/pre/2_settings/IndustriesPricing.settings-meta.xml",
+                  "tasks/rlm_recalculate_permission_set_groups.py",
+                  "tasks/rlm_reconfigure_expression_set.py",
+                  "tasks/rlm_create_procedure_plan_def.py",
+                  "tasks/rlm_bre.py",
+                  "tasks/rlm_activate_rates.py",
+                  "tasks/rlm_manage_flows.py", "tasks/rlm_manage_expression_sets.py",
+                  # pack 495: the remaining tasks read the version through project_api_version too.
+                  "scripts/ux/_context.py",  # DEFAULT_API_VERSION, the UX fallback the suite asserts
+                  "tasks/rlm_sync_pricing_data.py",
+                  "tasks/rlm_refresh_decision_table.py",
+                  "tasks/rlm_enable_change_data_capture.py",
+                  "tasks/rlm_billing.py",
+                  "tasks/rlm_configure_search_index.py",
+                  "tasks/rlm_rebuild_search_index.py",
+                  "tasks/rlm_context_service.py",
+                  "tasks/rlm_stamp_commit.py",
+                  "tasks/rlm_reorder_app_launcher.py",
+                  "tasks/rlm_create_persona_user.py",
+                  "tasks/rlm_publish_agents.py",
+                  "tasks/rlm_create_approval_email_templates.py",
+                  "tasks/rlm_ux_assembly.py",
+                  "tasks/rlm_deploy_expression_sets.py",
+                  "tasks/rlm_deactivate_changed_decision_tables.py",
                   "tests/data/expression_set/",
                   "datasets/expression_set_overlays/",
                   "docs/references/expression-set-overlay-examples/"],
-        deps=["requests"], gating=True,
+        # cumulusci too: tests/test_soql_option_hardening.py imports tasks/rlm_extend_stdctx.py,
+        # which subclasses CumulusCI's base classes with no fallback.
+        deps=["cumulusci", "requests", "PyYAML"], gating=True,
     ),
     dict(
         name="yaml_offline_suites",
         cmd=["python", "tests/test_decision_table_tasks.py",
+             "tests/test_cumulusci_when_guards.py",
              "tests/test_deactivate_changed_decision_tables.py",
+             "tests/test_clm_clause_sets.py",
              "tests/test_fulfillment_scope_tolerance.py",
+             "tests/test_enable_dro_fallout_jeopardy.py",
              "tests/test_skill_manifest_audit.py",
              "tests/test_prepare_constraints_validation.py",
              "tests/test_doc_snapshot_presets.py",
+             "tests/test_snapshot_guard.py",
              "tests/test_workflow_policy.py",
              "tests/test_docker_publish.py",
-             "tests/test_deploy_with_fragments.py"],  # run in sequence
+             "tests/test_deploy_with_fragments.py",
+             "tests/test_external_credentials.py",
+             "tests/test_rlm_stamp_commit.py"],  # run in sequence
         # qb-dro because test_fulfillment_scope_tolerance.py reads its Product2.csv and
         # FulfillmentStepDefinition.csv and asserts the banner's count matches them — adding a
         # usage product to that dataset invalidates the assertion, so it has to select this.
         triggers=["tasks/", "cumulusci.yml", "scripts/ai/skill_manifest.py",
+                  # suites here import the shared check() aggregator (todo 568)
+                  "tests/_harness.py",
                   ".claude/skill-manifest.yml",
                   "datasets/sfdmu/qb/en-US/qb-dro/",
                   # test_prepare_constraints_validation.py asserts the shipped model set under here.
                   "datasets/constraints/qb/",
                   "tests/test_decision_table_tasks.py",
+                  "tests/test_cumulusci_when_guards.py",
                   "tests/test_deactivate_changed_decision_tables.py",
+                  "tests/test_clm_clause_sets.py",
                   "unpackaged/pre/5_decisiontables/",
                   "unpackaged/post_prm_pricing/decisionTables/",
                   "tests/test_fulfillment_scope_tolerance.py",
+                  "tests/test_enable_dro_fallout_jeopardy.py",
+                  "tasks/rlm_enable_dro_fallout_jeopardy.py",
                   "tests/test_skill_manifest_audit.py",
                   "tests/test_prepare_constraints_validation.py",
+                  # tasks/rlm_stamp_commit.py imports PyYAML at module level, so its suite
+                  # lives here rather than in STDLIB_SUITES; the module is covered by tasks/.
+                  "tests/test_rlm_stamp_commit.py",
                   # The doc snapshot CLI reads presets.yaml through PyYAML; its offline
-                  # suite lives here rather than in STDLIB_SUITES for that reason.
+                  # suites live here rather than in STDLIB_SUITES for that reason.
                   "scripts/doc_snapshot/", "tests/test_doc_snapshot_presets.py",
+                  "tests/test_snapshot_guard.py", "tests/fixtures/doc_snapshot_guard/",
                   # The workflow security policy (SHA pins, allowed owners, permissions, no
                   # interpolation in run:) parses the YAML, so any workflow or local-action change selects it.
                   ".github/workflows/", ".github/actions/", "tests/test_workflow_policy.py",
@@ -771,20 +1020,39 @@ CHECKS = [
                   # def) may set enableQuoteEstimatedTaxCPQ behind the flag's back.
                   "tests/test_deploy_with_fragments.py", "unpackaged/pre/", "unpackaged/post_prm/",
                   "unpackaged/post_quote_est_tax_settings/", "orgs/", "force-app/main/default/settings/",
-                  "templates/"],
+                  "templates/",
+                  # todo 481: the SalesforceContractsExtCredentials AwsAccountId is a placeholder
+                  # deploy_quantumbit fills in the deploy zip. The suite scans every file, of any
+                  # type, under unpackaged/, force-app/ and templates/ for a committed 12-digit
+                  # parameterValue.
+                  "tests/test_external_credentials.py", "unpackaged/", "force-app/",
+                  # It also asserts the launchers forward RLM_AWS_ACCOUNT_ID by name only.
+                  "docker/rlm", "docker/compose.yaml", ".devcontainer/devcontainer.json"],
         deps=["PyYAML"], gating=True,
     ),
     dict(
+        # Robot results must never hold a session URL: runs the real setup/E2E navigation
+        # keywords in a Robot process against a fake sf and a stub SeleniumLibrary, then scans
+        # output.xml/log.html (incl. log.html's compressed strings). No org or browser needed.
+        # The real SeleniumLibrary is a dependency so the suite can check its log-level slot
+        # table against the installed signatures (it fails, not skips, without it under CI).
+        name="robot_session_url_suite",
+        cmd=["python", "tests/test_robot_session_url_logging.py"],
+        triggers=["robot/", "tasks/", "scripts/ai/check_robot_session_urls.py", "tests/test_robot_session_url_logging.py"],
+        deps=["robotframework", "robotframework-seleniumlibrary"], gating=True,
+    ),
+    dict(
         name="docgen_suite",
-        # The one pytest-style suite directly under tests/ (the harness directories below
-        # hold ~30 more): pytest collects it and it has no __main__ block, so
-        # `python tests/test_docgen_helpers.py` exits 0 having run zero tests once pytest is
-        # installed (and ModuleNotFoundError before that). A silent green, so it is invoked
-        # through pytest, not the repo's usual `python tests/<name>.py`.
+        # A pytest-style suite directly under tests/ (the harness directories below hold ~30
+        # more). Its tests are methods of `class Test…` bodies, so it is invoked through pytest;
+        # its `__main__` hands the file to pytest.main, so `python tests/<name>.py` runs it too
+        # (before that, a direct run exited 0 having run nothing).
         cmd=["python", "-m", "pytest", "-q", "tests/test_docgen_helpers.py"],
         # pyproject.toml carries [tool.pytest.ini_options], so it shapes what this command
         # collects — a change there that breaks collection has to select the pytest checks.
-        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml"],
+        # scripts/sf_errors.py: every docgen script imports it for its sf failure text.
+        triggers=["scripts/docgen/", "tests/test_docgen_helpers.py", "pyproject.toml",
+                  "scripts/sf_errors.py"],
         deps=["pytest"], gating=True,
     ),
     dict(
@@ -802,9 +1070,12 @@ CHECKS = [
         # tui-cci because tests/build_harness/test_tui_launcher.py copies and executes that
         # root launcher: nothing else in the matrix claimed it, so a launcher regression could
         # pass the gate with its own existing test unrun.
+        # tasks/rlm_quote_to_cash.py: the CCI wrapper of `cli quote-to-cash`, loaded by
+        # tests/txn_data_harness/test_quote_to_cash.py.
+        # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
-                  "tui-cci"],
+                  "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py"],
         deps=["pytest", "PyYAML", "textual", "requests"], min_python=(3, 11), gating=True,
     ),
     dict(
@@ -832,8 +1103,16 @@ CHECKS = [
         # guarantee has to hold from this side too: an edit to the workflow alone must run the
         # suite that judges it. The enumeration gate below demanded this trigger the moment the
         # assertion was written, which is the intended order.
+        #
+        # robot/requirements.txt is read by the suite, which asserts the Robot Framework and
+        # SeleniumLibrary pins here equal the ones declared there, so an edit to either side
+        # has to run it.
+        #
+        # .claude/skill-manifest.yml because the suite reads the generated files the manifest
+        # declares, which analyze_agent_tooling.py now takes from it instead of a hardcoded list.
         triggers=["scripts/ai/", "tests/", ".github/workflows/prepare-rlm-org.yml",
-                  ".github/workflows/pr-checks.yml"],
+                  ".claude/skill-manifest.yml",
+                  ".github/workflows/pr-checks.yml", "robot/requirements.txt"],
         deps=[], gating=True,
     ),
     dict(
@@ -864,23 +1143,29 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
-        # Two pytest-style suites (test_ functions, no __main__) that `python tests/<name>.py`
-        # would exit 0 on without running — the silent-green trap. Invoked through pytest for
-        # that reason. test_billing_portal_config asserts prepare_billing_portal's step gating
+        # pytest-style suites (module-level test_ functions), invoked through pytest. The two
+        # that had no `__main__` (billing_portal_config, create_invoice_schedulers) now end with
+        # one that hands the file to pytest.main, so a direct `python tests/<name>.py` runs them. test_billing_portal_config asserts prepare_billing_portal's step gating
         # (billing + billing_portal on all steps; billing_portal_deploy only on the bundle
         # steps); test_generate_cci_reference pins _scan_when_clauses' exact-flag matching, so
-        # cumulusci.yml and generate_cci_reference.py are its triggers.
+        # cumulusci.yml and generate_cci_reference.py are its triggers. test_create_invoice_schedulers
+        # (todo 379) covers create_invoice_schedulers in tasks/rlm_billing.py, its shipped samples and
+        # its prepare_billing wiring; it patches requests.post, so requests is a dependency.
         name="billing_portal_suites",
         cmd=["python", "-m", "pytest", "-q",
              "tests/test_billing_portal_config.py",
-             "tests/test_generate_cci_reference.py"],
+             "tests/test_generate_cci_reference.py",
+             "tests/test_create_invoice_schedulers.py"],
         # pyproject.toml sets [tool.pytest.ini_options], so a collection change there must select
         # this pytest-driven check rather than let it land unexercised.
         triggers=["cumulusci.yml", "scripts/ai/generate_cci_reference.py",
                   "unpackaged/post_billing_portal/",
                   "tests/test_billing_portal_config.py",
-                  "tests/test_generate_cci_reference.py", "pyproject.toml"],
-        deps=["pytest", "PyYAML"], gating=True,
+                  "tests/test_generate_cci_reference.py", "pyproject.toml",
+                  "tasks/rlm_billing.py", "tasks/soql_utils.py",
+                  "datasets/sfdmu/qb/en-US/qb-billing/InvoiceSchedulers.json",
+                  "tests/test_create_invoice_schedulers.py", "tests/_harness.py"],
+        deps=["pytest", "PyYAML", "requests"], gating=True,
     ),
     dict(
         # scripts/ux/ (UX assembly + drift tooling): pytest-style, so run through pytest. It
@@ -890,6 +1175,7 @@ CHECKS = [
         name="ux_tool_suite",
         cmd=["python", "-m", "pytest", "-q", "tests/test_ux_tool.py"],
         triggers=["scripts/ux/", "templates/", "tasks/rlm_ux_assembly.py", "cumulusci.yml",
+                  "tasks/soql_utils.py",  # rlm_ux_assembly's deploy option (todo 488)
                   "tests/test_ux_tool.py", "pyproject.toml", "unpackaged/post_ux/"],
         deps=["pytest", "PyYAML"], gating=True,
     ),
@@ -903,7 +1189,9 @@ CHECKS = [
         # directories) or installs.
         segments=["lwc"],
         triggers=["jest.config.js", "package.json", "package-lock.json", "sfdx-project.json",
-                  ".nvmrc", "scripts/ai/run_lwc_jest.py"],
+                  ".nvmrc", "scripts/ai/run_lwc_jest.py",
+                  # Test environments a suite names in its docblock (browser time zone, todo 435).
+                  "tests/jest/"],
         deps=[], node_deps=["node_modules/.bin/sfdx-lwc-jest"], gating=True,
     ),
 ]
@@ -913,19 +1201,29 @@ CHECKS = [
 # and fail it for a reason that has nothing to do with the change. `unlisted_suites()`
 # reports anything in tests/ that no check claims, so adding one is not silently ignored.
 STDLIB_SUITES = [
+    "tests/test_add_product_sentences.py",
     "tests/test_agent_launch_checks.py",
     "tests/test_agents_common.py",
+    "tests/test_analytics_setup_helper.py",
     "tests/test_billing_flow_copies.py",
+    "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
     "tests/test_build_quote_ramp_args.py",
+    "tests/test_collection_plan_page_fields.py",
+    "tests/test_collections_dashboard_access.py",
     "tests/test_check_node_ca.py",
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
     "tests/test_check_release_refs.py",
+    "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",
     "tests/test_sfdmu_product_view.py",
+    "tests/test_check_classification_attrs.py",
     "tests/test_claude_hooks.py",
+    "tests/test_cml_tool.py",
+    "tests/test_commit_signatures.py",
+    "tests/test_configure_revenue_settings_guard.py",
     "tests/test_context_apply.py",
     "tests/test_context_delete.py",
     "tests/test_context_payload.py",
@@ -933,26 +1231,43 @@ STDLIB_SUITES = [
     "tests/test_context_runtime.py",
     "tests/test_decision_tables_client.py",
     "tests/test_decision_tables_toolkit.py",
+    "tests/test_deploy_expression_sets.py",
     "tests/test_df_workshop_replay.py",
     "tests/test_expression_sets_toolkit.py",
     "tests/test_fix_scratch_identity.py",
+    "tests/test_generate_skill_manifest.py",
+    "tests/test_harness.py",
+    "tests/test_implementation_planning_ledger.py",
     "tests/test_manage_expression_sets_constraint_activation.py",
+    "tests/test_manage_expression_sets_filters.py",
+    "tests/test_manage_flows.py",
     "tests/test_mcp_scripts_security.py",
     "tests/test_org_cleanup.py",
+    "tests/test_patch_liable_summary_dpe.py",
     "tests/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
     "tests/test_project_memory_schema.py",
     "tests/test_qb_multicurrency_data.py",
+    "tests/test_qb_usage_orchestrate.py",
+    "tests/test_qb_usage_report.py",
+    "tests/test_record_action_helper.py",
     "tests/test_renewal_bucket_planner.py",
     "tests/test_rlm_apex_file.py",
+    "tests/test_rlm_configure_search_index.py",
     "tests/test_rlm_enable_change_data_capture.py",
     "tests/test_robot_salesforce_api_auth.py",
+    "tests/test_run_as_probe.py",
+    "tests/test_script_soql_literal.py",
     "tests/test_search_index_readiness.py",
     "tests/test_sfdmu_id_lookups.py",
+    "tests/test_sfdmu_conditional_steps.py",
     "tests/test_sf_token.py",
+    "tests/test_snapshot_attribution.py",
     "tests/test_snapshot_dev_guide.py",
     "tests/test_snapshot_help.py",
+    "tests/test_snapshot_site_guide.py",
     "tests/test_toolchain_audit.py",
+    "tests/test_ui_check.py",
     "tests/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
     "tests/test_validate_setup_chrome.py",
@@ -969,7 +1284,11 @@ REQUESTS_SUITES = [
     "tests/test_rlm_cml_import_failure.py",
     "tests/test_rlm_cml_validate.py",
     "tests/test_rlm_community.py",
+    "tests/test_project_api_version.py",
+    "tests/test_repair_pricing_schedules_toggle.py",
     "tests/test_rlm_mcp_configure.py",
+    "tests/test_sf_cli.py",
+    "tests/test_soql_option_hardening.py",
 ]
 
 # Which check runs which spliced list — named once, read by both `resolve()` (to build the argv) and
@@ -1356,11 +1675,15 @@ def main(reexec=False):
     ap.add_argument("--list", action="store_true", help="print the matrix and exit")
     ap.add_argument("--requirements", action="store_true",
                     help="print pip deps the selection needs, one per line, then exit")
+    ap.add_argument("--stage", type=int, choices=range(1, STAGE_COUNT + 1), metavar="N",
+                    help="with --requirements, print only install stage N (1..%d)" % STAGE_COUNT)
     ap.add_argument("--needs-node", action="store_true",
                     help="print `true` when a selected check needs Node packages, else `false`, then exit")
     ap.add_argument("--no-reexec", action="store_true",
                     help="never re-run under the gate interpreter (the re-run passes this)")
     args = ap.parse_args()
+    if args.stage and not args.requirements:
+        ap.error("--stage only applies with --requirements")
 
     if args.list:
         print(f"{'check':26} {'gating':7} {'deps':34} triggers")
@@ -1393,9 +1716,12 @@ def main(reexec=False):
         selected = [c for c in CHECKS if selects(c, files)]
 
     if args.requirements:
-        needed = sorted({d for c in selected for d in c["deps"]})
+        needed = sorted({d for c in selected for d in c["deps"]},
+                        key=lambda d: (STAGE.get(d, 1), d))
         emitted = []
         for pkg in needed:
+            if args.stage and STAGE.get(pkg, 1) != args.stage:
+                continue
             # Co-requirements first: pip installs in order, so the setuptools floor is in
             # place before the package it accompanies.
             for extra in CO_REQUIRES.get(pkg, ()):
@@ -1525,6 +1851,12 @@ def main(reexec=False):
              f"{', '.join(advisory_failures)}" if advisory_failures else "")
           + (f" {len(tool_errors)} produced no verdict: {', '.join(tool_errors)}"
              if tool_errors else ""))
+    # Two verdicts live only in pr-checks.yml, as steps of their own: each needs a PR number and the
+    # GitHub API. Said on every run, so a local green is not read as covering them.
+    print("Not run here: branch scope and commit signatures need a PR number, so CI runs them as "
+          "their own steps. Before merging: python scripts/ai/check_branch_scope.py --pr <n>. "
+          "Signatures are GitHub's verdict on pushed commits, so after pushing: "
+          "python scripts/ai/check_commit_signatures.py --pr <n>.")
 
     # Before `failures`, and deliberately: a run with both a real failure and a check that could not
     # run is not a clean verdict on the change, so the tool error is the honest answer. Reporting exit 1

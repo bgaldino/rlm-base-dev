@@ -1,0 +1,11 @@
+feature: asset_lifecycle_actions
+feature_flag: asset_lifecycle_actions
+# Shows Renewal Quantity (Asset.RLM_Renewal_Quantity__c) after Current Quantity, so it can be
+# recorded and cleared on the page. Gated in scripts/ux/_flags.py on quantumbit and
+# asset_lifecycle_actions, the same as the prepare_quantumbit step that deploys the field.
+patches:
+  - type: add_facet_field
+    facet: "Asset Information"
+    after: "CurrentQuantity"
+    fields:
+      - "RLM_Renewal_Quantity__c"

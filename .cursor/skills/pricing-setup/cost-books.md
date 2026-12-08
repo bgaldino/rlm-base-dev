@@ -1,8 +1,10 @@
 # Cost Books
 
 > Sub-file of `.cursor/skills/pricing-setup/SKILL.md`. Release 264 / API v68.0. Sources:
-> `ind.pricing_define_costs_in_cost_books.htm`, `ind.pricing_price_books_salesforce_pricing.htm`;
-> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`, `.cursor/skills/pricing-wiring/SKILL.md`. Not live-verified.
+> `ind.pricing_define_costs_in_cost_books.htm`, `ind.pricing_price_books_and_cost_books.htm`,
+> `ind.pricing_calculate_margin_by_using_a_standard_cost_book.htm`;
+> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`, `.cursor/skills/pricing-wiring/SKILL.md`. Not live-verified except
+> where tagged [Measured] (2026-11-11 and 2026-11-30, fresh 264 scratch orgs).
 
 A cost book records what a product costs you; each cost book entry is a cost factor stored against a
 product record. It is optional and independent of selling price.
@@ -20,7 +22,12 @@ does not calculate margins or markups from them, and they cannot be referenced d
 Cost Book Entries decision table (output `ItemUnitCost__std`), then a List Group computes cost and margin
 (`../pricing-procedures/elements/list-group-and-list-operation.md`). Reading: no out-of-box margin is computed
 for you and no direct reference exists, but a decision table over the cost entries, read by List Price, works.
-Treat cost-based pricing as custom wiring, not a supported-by-default feature: the default pricing usage type has no cost book element and the pricing runtime reads no cost book entries. [Core]
+Since 264 Help also carries an illustrative worked example of that custom wiring, which says it is not a packaged feature or a supported
+configuration path: custom cost and margin fields on the quote line, context attributes and mapping for the cost, a decision table
+that looks up the cost, and a procedure lookup element [Help: ind.pricing_calculate_margin_by_using_a_standard_cost_book.htm]. It computes margin in a formula
+field, where the repo computes it in the procedure. Treat cost-based pricing as custom wiring, not a
+supported-by-default feature: the default pricing usage type has no cost book element and the runtime reads no
+cost book entries itself, only the decision table over them. [Core]
 
 ## Set it up
 
@@ -43,9 +50,23 @@ Creating an entry from the cost book record pre-fills the book; from the Cost Bo
 
 ## How pricing uses it
 
-- Not read by default tables; requires a decision table on `CostBookEntry` (shipped `RLM_CostBookEntries`, mapped to `NGPDefaultRecipe` as a recipe table mapping). [Repo: `../pricing-wiring/SKILL.md`]
+- Not read by default tables; requires a decision table on `CostBookEntry` (shipped `RLM_CostBookEntries`, mapped to `NGPDefaultRecipe` as a recipe table mapping). [Repo: ../pricing-wiring/SKILL.md]
+- The cost step reads the `RLM_CostBookEntries` decision table, the indirect route described above.
+  It populated `ItemUnitCost__std` (231.28) and cost and margin followed. A product with no entry
+  priced Completed with blank cost and margin and no error. This confirms the indirect route and does
+  not contradict Help's "cannot be referenced directly".
+  [Measured: 2026-11-30, 264, fresh scratch build]
 - The List Price step outputs the cost to a cost variable (`ItemUnitCost__std` in the shipped default procedure), not to `ListPrice`. [Repo]
-- Cost lookups need currency and date inputs like any list-price lookup (see list-price Troubleshooting).
+- The shipped Cost Book Entries table has only two inputs, `ProductId` and `CurrencyIsoCode` [Repo:
+  unpackaged/pre/5_decisiontables/RLM_CostBookEntries.decisionTable-meta.xml; the cost step
+  Getunitcostfromcostbook also passes Quantity, which the table doesn't read]. [Measured: 2026-11-11, 264, scratch] So the lookup has
+  **no book and no date filter**: an entry in a non-default cost book priced, and `EffectiveFrom` and `EffectiveTo`
+  don't select the entry.
+- [Platform behaviour, traced] In the discount lookup path a single-output lookup with several matches raises a duplicate-value error rather than picking a winner (multiple-output lookups resolve candidates by priority). The cost step's path was not separately traced and its mode is unknown, so which of the two a product with several entries gets is not established. So keep one current entry per product and currency across every book the table reads. Retire an old cost by
+  editing or deleting its entry, not by closing its date range. To price from one book or by date, add those inputs
+  to the table and the step [inferred, not measured].
+- The cost is per pricing term; a term line needs the cost formula multiplied by `PricingTermCount`
+  ([scenarios/cost-and-margin.md](./scenarios/cost-and-margin.md#term-lines-cost-one-period)).
 - Refresh the table after cost changes: [import-export-and-bulk-data.md](./import-export-and-bulk-data.md#after-load-refresh-rule).
 
 ## Data and automation
@@ -55,10 +76,10 @@ Creating an entry from the cost book record pre-fills the book; from the Cost Bo
 ## Verify
 
 ```bash
-sf data query -q "SELECT Id, CostBook.Name, Product.Name, Cost, EffectiveFrom, EffectiveTo FROM CostBookEntry WHERE Product.StockKeepingUnit = '<sku>' AND CostBook.Name = '<book>'" --target-org <sf_alias>
+sf data query -q "SELECT Id, CostBook.Name, Product.Name, Cost, EffectiveFrom, EffectiveTo FROM CostBookEntry WHERE Product.StockKeepingUnit = '<sku>'" --target-org <sf_alias>
 ```
 
-Compare only the entry whose `EffectiveFrom`/`EffectiveTo` cover the pricing date, in the cost book the decision table reads. Add `CurrencyIsoCode` to the SELECT (and a currency filter) only in a multicurrency org; the field does not exist otherwise.
+The shipped lookup ignores book and dates, so the query spans every book: check that the product has one entry per currency across all of them. Add `CurrencyIsoCode` to the SELECT (and a currency filter) only in a multicurrency org; the field does not exist otherwise.
 
 Simulate with the procedure that has the cost step; the cost variable should equal `Cost`. Check the table is Fresh.
 
@@ -69,8 +90,10 @@ Simulate with the procedure that has the cost step; the cost variable should equ
 | Margin missing or null | No cost entry, or cost table not mapped/refreshed | Query entries; check recipe mapping and freshness |
 | Cost appears nowhere on quotes | By design [Help] | Wire a custom procedure step |
 | Cost entry has no book | Created from the Cost Book Entry tab | Set the book |
+| Line shows an old or another book's cost | More than one entry for the product and currency; the shipped lookup filters on neither book nor date (in the discount lookup path a single-output lookup with several matches raises a duplicate-value error [Platform behaviour, traced]; the cost step's path was not separately traced and its mode is unknown, so which entry wins is not established) | Keep one entry per product and currency; refresh the table |
 
 ## Open questions
 
 - Which pricing component type the Cost Book Entries recipe mapping uses in a non-repo org; Help does not describe a predefined cost table.
-- Whether entry date ranges are filtered at lookup time.
+- What the shipped lookup does when a product has more than one entry for the same currency (two books, or an old and a new date range): a duplicate-value error if the table is single-output, a priority-resolved pick if multiple-output (both traced for the discount lookup path only); which applies, and any measured result, is not established.
+- How the decision-table staleness graph relates to cost entries was not traced.

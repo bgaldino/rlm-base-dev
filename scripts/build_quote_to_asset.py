@@ -21,10 +21,12 @@ The org's own utilities are used wherever they can be reached headlessly:
    multicurrency).
 2. **Quote + line** — ``POST /connect/rev/sales-transaction/actions/place``
    (Place Sales Transaction) with an object graph. Direct ``QuoteLineItem`` DML
-   is *not* viable for a TermDefined product: the platform requires
-   ``BillingFrequency`` and simultaneously refuses to let you set it unless the
-   line's BillingTreatment has ``CanChangeBillingFrequency = true``. The
-   transaction API is the supported path.
+   is *not* used for a TermDefined product: the platform requires
+   ``BillingFrequency``, and a frequency that differs from the pricing term (this
+   script's default Monthly on an annual entry) is refused unless the line's
+   BillingTreatment has ``CanChangeBillingFrequency = true``, on either route
+   (billing-setup skill, item 3). The transaction API is used because it creates
+   and prices the line and its derived children in one call.
 3. **Order** — the standard ``createOrdersFromQuote`` invocable, which is
    exactly what the Create Order quick action runs via
    ``RLM_CreateOrdersFromQuote``.
@@ -79,8 +81,12 @@ that already exists on the account (via ``BindingInstanceTargetId``), e.g.::
 
     --sku QB-TOKENS-PACK --anchor-sku QB-DB-TOKEN
 
-Prerequisite
-------------
+Prerequisites
+-------------
+Every product is keyed on ``Product2.StockKeepingUnit``, so set it on any product you use.
+``--sku`` and ``--with-sku`` resolve the product by SKU; ``--anchor-sku`` and
+``--link-commitment`` match the account's existing asset by its product's SKU.
+
 Each target account must be reset first (no existing asset for the SKU) — the
 asset is matched on account + product because ``Asset`` carries no lookup back
 to the Order or Quote it came from. This is now **enforced**: a preflight check
@@ -105,6 +111,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sf_errors import sf_error_text  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from scripts.soql_literal import soql_quote, soql_text  # noqa: E402
 
 DEFAULT_ACCOUNTS = "Infinitech,Kingsbridge Digital"
 DEFAULT_SKU = "QB-DB"
@@ -145,13 +158,13 @@ def _run(args, timeout=300):
 
 
 def soql_str(value):
-    """Quote a value as a SOQL string literal, escaping backslash then quote.
+    """Quote a value as a SOQL string literal (scripts/soql_literal.py's rule).
 
     Account names legitimately contain apostrophes (O'Brien), which would
     otherwise break the query -- and sf_query returns [] on failure, so the
     breakage surfaces as "no records" rather than an error.
     """
-    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return soql_quote(value)
 
 
 def sf_query(org, soql):
@@ -160,7 +173,7 @@ def sf_query(org, soql):
     try:
         d = json.loads(out)
     except json.JSONDecodeError:
-        raise StepError(f"query failed: {(err or out)[:300]}")
+        raise StepError(f"query failed: {sf_error_text(out, err, rc, limit=300)}")
     if "result" not in d:
         raise StepError(f"query failed: {d.get('message', out)[:300]}")
     return d["result"]["records"]
@@ -205,8 +218,8 @@ def sf_rest(org, path, method="GET", body=None):
 
 
 def esc(s):
-    """Escape a value for embedding in an Apex string literal."""
-    return s.replace("\\", "\\\\").replace("'", "\\'")
+    """Escape a value for embedding in an Apex string literal (the SOQL literal rule holds for Apex)."""
+    return soql_text(s)
 
 
 # ----------------------------------------------------------------------
@@ -332,7 +345,8 @@ for (Integer i = 0; i < SKUS.size(); i++) {{
 // TermDefined selling models, and the platform rejects it both when no treatment
 // is referenced ("Add a Billing Treatment...") and when the referenced treatment
 // has CanChangeBillingFrequency = false ("Update the Billing Treatment ..."):
-// both the reference AND the flag are required.
+// both the reference AND the flag are required for a frequency that differs from
+// the pricing term (Monthly on an annual entry).
 List<BillingTreatment> treatments = [
     SELECT Id, Name, CanChangeBillingFrequency FROM BillingTreatment
     WHERE Status = 'Active' AND CurrencyIsoCode = :acct.CurrencyIsoCode
@@ -404,15 +418,16 @@ def place_quote(org, ids, account, start, end, quantity, period_boundary,
                 billing_frequency, bind_extra=False, group=False):
     """Create the Quote + line via Place Sales Transaction.
 
-    Direct QuoteLineItem DML is NOT viable for a TermDefined product: the platform
+    Direct QuoteLineItem DML is not used for a TermDefined product: the platform
     demands BillingFrequency ("When the SellingModelType is Evergreen or
-    Term-Defined, BillingFrequency can't be null") and refuses to let you set it
-    unless the line's BillingTreatment has CanChangeBillingFrequency = true. That
-    flag was false on every QB treatment originally, which is what made the
-    transaction API the only workable path; this branch sets it true on all 15 QB
-    treatments so the frequency CAN be supplied, and this function sends
-    BillingFrequency explicitly in the payload. The transaction API remains the
-    supported path for adding a line to a quote.
+    Term-Defined, BillingFrequency can't be null") and refuses a frequency that
+    differs from the pricing term (the default Monthly on an annual entry) unless
+    the line's BillingTreatment has CanChangeBillingFrequency = true, on either
+    route. That flag was false on every QB treatment originally, so no
+    differing-frequency line could be created by any route; this branch sets it
+    true on all 15 QB treatments so the frequency CAN be supplied, and this
+    function sends BillingFrequency explicitly in the payload. The transaction API
+    is used because it creates and prices the line and its derived children.
 
     ``group``: put the lines in one ``QuoteLineGroup``, with ``end`` as the group's
     first period, for ``ramp_group`` to turn into a group ramp.
@@ -1095,7 +1110,7 @@ def main():
     ap.add_argument("--org", required=True, help="sf CLI alias or username")
     ap.add_argument("--accounts", default=DEFAULT_ACCOUNTS,
                     help=f"comma-separated account names (default: {DEFAULT_ACCOUNTS})")
-    ap.add_argument("--sku", default=DEFAULT_SKU, help=f"product SKU (default: {DEFAULT_SKU})")
+    ap.add_argument("--sku", default=DEFAULT_SKU, help=f"product StockKeepingUnit; a product without one can't be used (default: {DEFAULT_SKU})")
     ap.add_argument("--start", default=DEFAULT_START,
                     help=f"backdated start, YYYY-MM-DD (default: {DEFAULT_START})")
     ap.add_argument("--end", default=DEFAULT_END,

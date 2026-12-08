@@ -53,7 +53,7 @@ discount element.
 - Setup order: custom decision table (Pricing usage, Advanced) -> activate -> map in
   Pricing Recipes > Price Adjustment Matrix > Modify (`AdjustmentValue`,
   `AdjustmentType`) -> add element. [Help]
-- Recipe mapping step: Modify > select the decision table(s) > set default output mapping if needed > pick a pricing component type > map the table's rule variables. Map `AdjustmentValue` and `AdjustmentType` to the table's result columns (Help example: source object Price Adjustment Tier, results `TierValue`, `AdjustmentType`). Input rule variables in Help are example-specific. [Help: `ind.pricing_modify_price_adjustment_matrices.htm`]
+- Recipe mapping step: Modify > select the decision table(s) > set default output mapping if needed > pick a pricing component type > map the table's rule variables. Map `AdjustmentValue` and `AdjustmentType` to the table's result columns (Help example: source object Price Adjustment Tier, results `TierValue`, `AdjustmentType`). Input rule variables in Help are example-specific. [Help: ind.pricing_modify_price_adjustment_matrices.htm]
 - Percentage values as whole numbers (10 not 0.10). [Help]
 - Several adjustments on one line (Help sequential example): add a custom lookup field from the adjustment object to the transaction object (for example Price Adjustment Tier to Quote Line Item), a context node for the adjustment object with its mapping, and map those tags to the procedure variables; the decision table needs a unique-valued column (for example the tier name, mapped to a generic tag such as `Contributor`) used as "Use As List". [Help]
 - Resolution Variables "Candidate Priority" and "Final Price Sequence" exist only for List Price and Price Tracking, not here; Resolution Strategy and Use As List apply here. [Help]
@@ -128,10 +128,50 @@ Snapshot only. Discover: `python scripts/expression_sets/describe_expression_set
 Simulate with the input tags set (e.g. partner account); inspect the output variable
 and waterfall. Refresh the custom decision table first (`../../decision-tables/SKILL.md`).
 
+## Lookup without a price change
+
+A matrix can be used to read a value from a decision table onto the line while leaving the price alone. The shipped
+partner procedure does this: its two lookup steps (`LookupPartnerProgramDiscount`,
+`LookupDistributorProgramDiscount`) are Price Adjustment Matrix elements over a custom table
+[Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml].
+
+Pattern:
+
+1. **Zero adjustment.** Every row of the table carries adjustment type `Percentage` and adjustment value `0`, so the
+   element applies a 0% change to the price. The table's source object is `ChannelProgramMember`, and its adjustment
+   and rate columns are plain Text and Number fields on that object, not formulas from the level
+   [Repo: unpackaged/post_prm_pricing/objects/ChannelProgramMember/fields]; the table's source object is set in
+   [Repo: unpackaged/post_prm_pricing/decisionTables/RLM_Channel_Program_Level_Partner.decisionTable-meta.xml]. The rows
+   (Percentage, 0, rates 10 and 5) are in
+   [Repo: datasets/sfdmu/qb/en-US/qb-prm-pricing/ChannelProgramMember.csv].
+2. **The value rides in a custom column.** The real rate sits in a separate output column on the table (here
+   `RLM_Discount_Rate__c`) that the step maps to a procedure variable, and a later element or formula uses that
+   variable. `LookupPartnerProgramDiscount` maps the column to `PartnerDiscountPercent`;
+   `LookupDistributorProgramDiscount` maps the same column to `RLM_Transient_Distributor_Discount_Percent__c`
+   [Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml]. The table's adjustment columns are what the matrix reads; the extra column is just another output [inferred].
+3. **Refresh the table** after loading rows and confirm Fresh before pricing
+   (`../../decision-tables/SKILL.md`).
+
+Use it when the price must stay as the earlier steps left it but a downstream step needs a rate, tier code or flag
+keyed on the same attributes the matrix matches on.
+
+**List Price-type variant.** A lookup for a value that is the price itself (a cost, a contract or program price) is
+the List Price element, not a zero-adjustment matrix [inferred]: see the cost-book use in
+[cost-books.md](../../pricing-setup/cost-books.md) and [list-price.md](./list-price.md). The recipe mapping that binds a table to a procedure step has a pricing component type
+(`PricingRecipeTableMapping.PricingComponentType`). The shipped PRM mapping file binds `RLM_CostBookEntries` under
+`pricingComponentType` `ListPrice` and `RLM_Channel_Program_Level_Partner` under `PriceAdjustmentMatrix`, so a table
+read by a matrix step carries the matrix type and a price-valued table carries the list price type
+[Repo: datasets/tooling/PricingRecipeTableMappings/prm_ngp_default.json] [inferred].
+
+The matrix route to a term discount applied nothing over a CSV table whose rows the repo toolkit loaded before it scoped the upload to a version, and worked over an SObject-sourced table [Measured: 2026-11-29, 264, fresh scratch, one org]; a zone-uplift matrix over a CSV table built and filled in Setup also priced (term bands were not tried over it) [Measured: 2026-11-29, 264, fresh scratch, a second org]. Those toolkit rows belonged to no file-import version; the uploader now loads into the version, and its rows answer the lookup API (a matrix over them was not re-run) [Measured: 264 scratch org, 2026-11-30]. See
+[commitment-term-discount.md](./commitment-term-discount.md#route-a-price-adjustment-matrix).
+Plan-cache and refresh steps after changing the procedure:
+[`../pricing-preference-and-plan-cache.md`](../pricing-preference-and-plan-cache.md).
+
 ## Troubleshooting
 | Symptom | Cause | Fix |
 |---|---|---|
-| Nothing applied | Table not mapped in recipe, inactive, or stale | Map/activate/refresh |
+| Nothing applied | Table not mapped in recipe, inactive, or stale; or CSV rows posted without a file-import version (`/data` lists them, `/data?versionNumber=N` does not; the lookup answers No Match) ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md#csv-based-tables--the-data-layer)) | Map/activate/refresh; reload the rows into the version with `upload_decision_table_data.py` (it sends `versionNumber`) or Setup's Upload CSV and Add Data, then activate or refresh that version |
 | `DUPLICATE_VALUE_FOUND_IN_LOOKUP` | Multiple matches, no resolution | Tighten keys or enable resolution |
 | `RESOLUTION_STRATEGY_NOT_VALID` | Resolution on, strategy blank, several rows | Set strategy constant |
 | `RESOLUTION_STRATEGY_NOT_ACTIVE` | Strategy missing, inactive, or not a Price Adjustment Matrix strategy | Activate or fix the record [Core] |

@@ -346,6 +346,268 @@ private with sharing class RLM_UsageUploaderControllerTest {
         System.assertEquals(1, result.errors.size());
     }
 
+    // A save error that is not a validation rule message (here a missing required field, which
+    // names the field) is replaced by the fixed sentence; an empty error list gets it too.
+    @isTest
+    static void rowErrorText_hidesSaveErrorsThatAreNotValidationMessages() {
+        Database.SaveResult failed = Database.insert(new Account(), false);
+        System.assert(!failed.isSuccess(), 'PRECONDITION: an account with no name fails to save');
+
+        System.assertEquals(RLM_UsageUploaderController.ROW_SAVE_FAILED_MESSAGE,
+            RLM_UsageUploaderController.rowErrorText(failed.getErrors(), 1));
+        System.assertEquals(RLM_UsageUploaderController.ROW_SAVE_FAILED_MESSAGE,
+            RLM_UsageUploaderController.rowErrorText(new List<Database.Error>(), 1));
+    }
+
+    private static List<Database.Error> saveErrors(String json) {
+        return (List<Database.Error>) System.JSON.deserialize(json, List<Database.Error>.class);
+    }
+
+    // A validation rule's message (or a trigger's addError text; the platform gives both this
+    // status) is shown as written.
+    @isTest
+    static void rowErrorText_showsAValidationMessage() {
+        System.assertEquals('Quantity is over the plan limit.', RLM_UsageUploaderController.rowErrorText(saveErrors(
+            '[{"statusCode":"FIELD_CUSTOM_VALIDATION_EXCEPTION","message":"Quantity is over the plan limit.","fields":[]}]'
+        ), 1));
+    }
+
+    @isTest
+    static void rowErrorText_joinsTwoValidationMessages() {
+        System.assertEquals('First rule. Second rule.', RLM_UsageUploaderController.rowErrorText(saveErrors(
+            '[{"statusCode":"FIELD_CUSTOM_VALIDATION_EXCEPTION","message":"First rule.","fields":[]},'
+            + '{"statusCode":"FIELD_CUSTOM_VALIDATION_EXCEPTION","message":"Second rule.","fields":["Quantity"]}]'
+        ), 1));
+    }
+
+    // A shown message beside a hidden error keeps the message and adds the fixed sentence, so the
+    // hidden error is not silently dropped. The hidden texts are shapes measured on a 264 org.
+    @isTest
+    static void rowErrorText_showsTheMessageAndTheFixedSentenceWhenAnotherErrorIsHidden() {
+        System.assertEquals('First rule. ' + RLM_UsageUploaderController.ROW_SAVE_FAILED_MESSAGE,
+            RLM_UsageUploaderController.rowErrorText(saveErrors(
+                '[{"statusCode":"FIELD_CUSTOM_VALIDATION_EXCEPTION","message":"First rule.","fields":[]},'
+                + '{"statusCode":"FIELD_INTEGRITY_EXCEPTION","message":"Reference Record ID: id value of incorrect type: 001000000000001AAA","fields":["ReferenceRecordId"]}]'
+            ), 1));
+        System.assertEquals(RLM_UsageUploaderController.ROW_SAVE_FAILED_MESSAGE,
+            RLM_UsageUploaderController.rowErrorText(saveErrors(
+                '[{"statusCode":"CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY","message":"SomeTrigger: execution of BeforeInsert caused by: System.ListException","fields":[]}]'
+            ), 1), 'An unhandled trigger exception is hidden.');
+        System.assertEquals(RLM_UsageUploaderController.ROW_SAVE_FAILED_MESSAGE,
+            RLM_UsageUploaderController.rowErrorText(saveErrors(
+                '[{"statusCode":"FIELD_CUSTOM_VALIDATION_EXCEPTION","message":"  ","fields":[]}]'
+            ), 1), 'A blank validation message gets the fixed sentence.');
+    }
+
+    // An Asset id that resolves to no row the caller can read (deleted here; one hidden by sharing
+    // behaves the same) is a fixed sentence on every entry point, not "List has no rows".
+    @isTest
+    static void aMissingAssetIsAFixedSentenceOnEveryEntryPoint() {
+        Account acc = [SELECT Id FROM Account LIMIT 1];
+        UsageResource ur = getTestUsageResource();
+        Asset gone = new Asset(Name = 'Deleted Asset', AccountId = acc.Id, Product2Id = getTestAsset().Product2Id);
+        insert gone;
+        delete gone;
+
+        List<RLM_UsageUploaderController.UsageEntry> entries = new List<RLM_UsageUploaderController.UsageEntry>();
+        RLM_UsageUploaderController.UsageEntry e1 = new RLM_UsageUploaderController.UsageEntry();
+        e1.usageResourceId = ur.Id;
+        e1.quantity = 1;
+        e1.transactionDate = Date.today();
+        entries.add(e1);
+
+        Test.startTest();
+        List<String> messages = new List<String>();
+        try {
+            RLM_UsageUploaderController.getUsageResourcesForAsset(gone.Id);
+        } catch (AuraHandledException e) {
+            messages.add(e.getMessage());
+        }
+        try {
+            RLM_UsageUploaderController.uploadUsage(gone.Id, ur.Id, 1, Date.today(), null);
+        } catch (AuraHandledException e) {
+            messages.add(e.getMessage());
+        }
+        try {
+            RLM_UsageUploaderController.validateUsageEntries(gone.Id, entries);
+        } catch (AuraHandledException e) {
+            messages.add(e.getMessage());
+        }
+        try {
+            RLM_UsageUploaderController.bulkUploadUsage(gone.Id, entries);
+        } catch (AuraHandledException e) {
+            messages.add(e.getMessage());
+        }
+        Test.stopTest();
+
+        System.assertEquals(4, messages.size(), 'Every entry point refuses: ' + messages);
+        for (String m : messages) {
+            System.assertEquals(RLM_UsageUploaderController.ASSET_NOT_FOUND_MESSAGE, m);
+        }
+    }
+
+    // uploadUsage's validation-message branch (a DmlException carrying
+    // FIELD_CUSTOM_VALIDATION_EXCEPTION) is covered through rowErrorText's shared saveErrorText:
+    // a unit test cannot create a validation rule or a trigger, so the platform's mapping of those
+    // to that status was measured on a 264 org instead.
+    // A refused single save (an asset with no account: the platform's text names the field) is
+    // the fixed sentence, not the DML exception text.
+    @isTest
+    static void aRefusedSingleSaveIsAFixedSentence() {
+        Contact c = new Contact(LastName = 'Usage Contact', AccountId = [SELECT Id FROM Account LIMIT 1].Id);
+        insert c;
+        Asset contactAsset = new Asset(Name = 'Contact Asset', ContactId = c.Id, Product2Id = getTestAsset().Product2Id);
+        insert contactAsset;
+        System.assertEquals(null, [SELECT AccountId FROM Asset WHERE Id = :contactAsset.Id].AccountId,
+            'PRECONDITION: the asset has no account, so the usage record is refused');
+        UsageResource ur = getTestUsageResource();
+
+        Test.startTest();
+        String message;
+        try {
+            RLM_UsageUploaderController.uploadUsage(contactAsset.Id, ur.Id, 1, Date.today(), null);
+        } catch (AuraHandledException e) {
+            message = e.getMessage();
+        }
+        Test.stopTest();
+
+        System.assertEquals(RLM_UsageUploaderController.ROW_SAVE_FAILED_MESSAGE, message);
+        System.assertEquals(0, [SELECT COUNT() FROM TransactionJournal WHERE ReferenceRecordId = :contactAsset.Id]);
+    }
+
+    // A caller without read access to the usage objects gets each method's fixed sentence, not the
+    // user-mode query text that names the object or field.
+    @isTest
+    static void aCallerWithoutReadAccessGetsFixedSentences() {
+        Asset ast = getTestAsset();
+        Account acc = [SELECT Id FROM Account LIMIT 1];
+        User lowPermission = buildMinimalAccessUser();
+        Map<String, String> got = new Map<String, String>();
+
+        Boolean assetReadRefused = false;
+        System.runAs(lowPermission) {
+            try {
+                List<Asset> unused = [SELECT Id FROM Asset WITH USER_MODE LIMIT 1];
+            } catch (QueryException e) {
+                assetReadRefused = true;
+            }
+        }
+        System.assert(assetReadRefused,
+            'PRECONDITION: the least-privileged profile cannot read Asset, so every method fails at its first user-mode query');
+
+        Test.startTest();
+        System.runAs(lowPermission) {
+            try {
+                RLM_UsageUploaderController.getAssetsForAccount(acc.Id);
+            } catch (AuraHandledException e) {
+                got.put('assets', e.getMessage());
+            }
+            try {
+                RLM_UsageUploaderController.getUsageResourcesForAsset(ast.Id);
+            } catch (AuraHandledException e) {
+                got.put('resources', e.getMessage());
+            }
+            try {
+                RLM_UsageUploaderController.validateUsageEntries(ast.Id, new List<RLM_UsageUploaderController.UsageEntry>());
+            } catch (AuraHandledException e) {
+                got.put('validate', e.getMessage());
+            }
+            try {
+                RLM_UsageUploaderController.bulkUploadUsage(ast.Id, new List<RLM_UsageUploaderController.UsageEntry>());
+            } catch (AuraHandledException e) {
+                got.put('bulk', e.getMessage());
+            }
+            try {
+                RLM_UsageUploaderController.getRatesForAsset(ast.Id);
+            } catch (AuraHandledException e) {
+                got.put('rates', e.getMessage());
+            }
+            try {
+                RLM_UsageUploaderController.getGrantsForAsset(ast.Id);
+            } catch (AuraHandledException e) {
+                got.put('grants', e.getMessage());
+            }
+        }
+        Test.stopTest();
+
+        System.assertEquals(RLM_UsageUploaderController.ASSETS_LOAD_FAILED_MESSAGE, got.get('assets'));
+        System.assertEquals(RLM_UsageUploaderController.RESOURCES_LOAD_FAILED_MESSAGE, got.get('resources'));
+        System.assertEquals(RLM_UsageUploaderController.VALIDATE_FAILED_MESSAGE, got.get('validate'));
+        System.assertEquals(RLM_UsageUploaderController.BULK_UPLOAD_FAILED_MESSAGE, got.get('bulk'));
+        System.assertEquals(RLM_UsageUploaderController.RATES_LOAD_FAILED_MESSAGE, got.get('rates'));
+        System.assertEquals(RLM_UsageUploaderController.GRANTS_LOAD_FAILED_MESSAGE, got.get('grants'));
+    }
+
+    // The sales representative case: the caller can read the asset and create usage records but
+    // cannot read the usage resources. The read fails past the asset, and each method shows its
+    // own fixed sentence, not the user-mode query text.
+    @isTest
+    static void aCallerWhoCanReadTheAssetButNotTheResourcesGetsFixedSentences() {
+        Asset ast = getTestAsset();
+        UsageResource ur = getTestUsageResource();
+        // The user, the permission set and its assignment are setup objects and the account update
+        // below is not. All of the setup DML runs in its own runAs context, so the test does not
+        // rely on which setup DML the platform lets share a context with the update.
+        User rep;
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            rep = buildMinimalAccessUser();
+            // Create on TransactionJournal is granted without read on the usage resource or unit of
+            // measure objects; measured on a 264 org, the permission set insert accepts that.
+            PermissionSet ps = new PermissionSet(Name = 'Usage_Asset_Reader', Label = 'Usage Asset Reader');
+            insert ps;
+            insert new List<ObjectPermissions>{
+                new ObjectPermissions(ParentId = ps.Id, SobjectType = 'Account', PermissionsRead = true),
+                new ObjectPermissions(ParentId = ps.Id, SobjectType = 'Asset', PermissionsRead = true),
+                new ObjectPermissions(ParentId = ps.Id, SobjectType = 'Product2', PermissionsRead = true),
+                new ObjectPermissions(ParentId = ps.Id, SobjectType = 'TransactionJournal',
+                    PermissionsRead = true, PermissionsCreate = true)
+            };
+            insert new List<FieldPermissions>{
+                new FieldPermissions(ParentId = ps.Id, SobjectType = 'Asset', Field = 'Asset.AccountId', PermissionsRead = true),
+                new FieldPermissions(ParentId = ps.Id, SobjectType = 'Asset', Field = 'Asset.Product2Id', PermissionsRead = true)
+            };
+            insert new PermissionSetAssignment(AssigneeId = rep.Id, PermissionSetId = ps.Id);
+        }
+        Account acc = [SELECT Id FROM Account LIMIT 1];
+        acc.OwnerId = rep.Id;
+        update acc;
+
+        Map<String, String> got = new Map<String, String>();
+        Boolean resourceReadRefused = false;
+        Test.startTest();
+        System.runAs(rep) {
+            System.assertEquals(1, [SELECT COUNT() FROM Asset WHERE Id = :ast.Id WITH USER_MODE],
+                'PRECONDITION: the caller can read the asset');
+            try {
+                List<ProductUsageResource> unused = [SELECT Id FROM ProductUsageResource WITH USER_MODE LIMIT 1];
+            } catch (QueryException e) {
+                resourceReadRefused = true;
+            }
+            try {
+                RLM_UsageUploaderController.getUsageResourcesForAsset(ast.Id);
+            } catch (AuraHandledException e) {
+                got.put('resources', e.getMessage());
+            }
+            try {
+                RLM_UsageUploaderController.uploadUsage(ast.Id, ur.Id, 1, Date.today(), null);
+            } catch (AuraHandledException e) {
+                got.put('upload', e.getMessage());
+            }
+            try {
+                RLM_UsageUploaderController.bulkUploadUsage(ast.Id, new List<RLM_UsageUploaderController.UsageEntry>());
+            } catch (AuraHandledException e) {
+                got.put('bulk', e.getMessage());
+            }
+        }
+        Test.stopTest();
+
+        System.assert(resourceReadRefused, 'PRECONDITION: the caller cannot read the usage resources');
+        System.assertEquals(RLM_UsageUploaderController.RESOURCES_LOAD_FAILED_MESSAGE, got.get('resources'));
+        System.assertEquals(RLM_UsageUploaderController.UPLOAD_FAILED_MESSAGE, got.get('upload'));
+        System.assertEquals(RLM_UsageUploaderController.BULK_UPLOAD_FAILED_MESSAGE, got.get('bulk'));
+        System.assertEquals(0, [SELECT COUNT() FROM TransactionJournal WHERE ReferenceRecordId = :ast.Id]);
+    }
+
     // ─── getRatesForAsset Tests ──────────────────────────────────────
 
     @IsTest
@@ -444,6 +706,80 @@ private with sharing class RLM_UsageUploaderControllerTest {
         System.assertEquals(0, grants.size(), 'Asset without entitlements should return empty list');
     }
 
+    // ─── Current-bucket selection (todo 301) ──────────────────────────
+    //
+    // Buckets and entitlements cannot be inserted in a test (see the overage note below), so these
+    // drive pickCurrentBuckets with in-memory rows in the shapes measured on 264: per entitlement a
+    // term-length wallet whose parent is a grant-binding target, and one child under it, either a
+    // monthly bucket or an open-ended one. All start at the asset start.
+
+    private static final Id TOKEN_TUE = '1B0000000000001';
+    private static final Id CPU_TUE = '1B0000000000002';
+    private static final Id BINDING = '1Gv000000000001';
+
+    private static UsageEntitlementBucket bucket(
+            String id, Id parentId, Id tueId, String startAt, String endAt, Decimal balance) {
+        Map<String, Object> row = new Map<String, Object>{
+            'Id' => id,
+            'ParentId' => parentId,
+            'TransactionUsageEntitlementId' => tueId,
+            'EffectiveStartDateTime' => startAt,
+            'EffectiveEndDateTime' => endAt,
+            'BucketBalance' => balance
+        };
+        return (UsageEntitlementBucket) JSON.deserialize(JSON.serialize(row), UsageEntitlementBucket.class);
+    }
+
+    // A 12-month asset started on 2026-10-01 or 2026-11-01; its monthly bucket covers that month only.
+    private static List<UsageEntitlementBucket> threeShapes(Integer startMonth) {
+        Boolean nov = startMonth == 11;
+        String start = nov ? '2026-11-01T00:00:00.000Z' : '2026-10-01T00:00:00.000Z';
+        String monthEnd = nov ? '2026-11-30T23:59:59.000Z' : '2026-10-31T23:59:59.000Z';
+        String termEnd = nov ? '2027-10-31T23:59:59.000Z' : '2027-09-30T23:59:59.000Z';
+        return new List<UsageEntitlementBucket>{
+            // Wallets first: the old pick took the first row per entitlement among equal starts.
+            bucket('1B3000000000001', BINDING, TOKEN_TUE, start, termEnd, 0),
+            bucket('1B3000000000002', BINDING, CPU_TUE, start, termEnd, 0),
+            bucket('1B3000000000003', '1B3000000000001', TOKEN_TUE, start, monthEnd, 10000),
+            bucket('1B3000000000004', '1B3000000000002', CPU_TUE, start, null, 0)
+        };
+    }
+
+    @IsTest
+    static void pickCurrentBuckets_takesTheMonthlyBucketOverTheTermAndOpenOnesThatShareItsStart() {
+        Datetime asOf = Datetime.newInstanceGmt(2026, 11, 28, 12, 0, 0);
+        Map<Id, UsageEntitlementBucket> picked =
+            RLM_UsageUploaderController.pickCurrentBuckets(threeShapes(11), asOf);
+
+        System.assertEquals('1B3000000000003', String.valueOf(picked.get(TOKEN_TUE).Id).left(15),
+            'The monthly bucket covering now carries the balance; the term wallet ties on start');
+        System.assertEquals(10000, picked.get(TOKEN_TUE).BucketBalance);
+        System.assert(!picked.containsKey(CPU_TUE),
+            'An entitlement whose only child is open-ended has no period bucket: none, not a zero bucket');
+    }
+
+    @IsTest
+    static void pickCurrentBuckets_reportsNoneAfterABackdatedAssetsFirstPeriod() {
+        // A backdated asset gets a monthly bucket for its first period only; after it, only the
+        // term wallet covers now, and the wallet is not a per-period figure.
+        Datetime asOf = Datetime.newInstanceGmt(2026, 11, 28, 12, 0, 0);
+        Map<Id, UsageEntitlementBucket> picked =
+            RLM_UsageUploaderController.pickCurrentBuckets(threeShapes(10), asOf);
+
+        System.assert(picked.isEmpty(), 'No monthly bucket covers now, so no bucket is current: ' + picked);
+    }
+
+    @IsTest
+    static void pickCurrentBuckets_coversTheWholeMonthAndNotTheDayAfter() {
+        List<UsageEntitlementBucket> buckets = threeShapes(10);
+        System.assert(RLM_UsageUploaderController.pickCurrentBuckets(
+            buckets, Datetime.newInstanceGmt(2026, 10, 1, 0, 0, 0)).containsKey(TOKEN_TUE), 'first instant');
+        System.assert(RLM_UsageUploaderController.pickCurrentBuckets(
+            buckets, Datetime.newInstanceGmt(2026, 10, 31, 23, 59, 59)).containsKey(TOKEN_TUE), 'last instant');
+        System.assert(!RLM_UsageUploaderController.pickCurrentBuckets(
+            buckets, Datetime.newInstanceGmt(2026, 11, 1, 0, 0, 0)).containsKey(TOKEN_TUE), 'next month');
+    }
+
     // ─── Overage resolution ───────────────────────────────────────────
     //
     // 264 removed TransactionUsageEntitlement.ChargeForOverage, so overage is re-sourced from
@@ -462,11 +798,11 @@ private with sharing class RLM_UsageUploaderControllerTest {
 
         RLM_UsageUploaderController.OverageLookup lookup =
             new RLM_UsageUploaderController.OverageLookup();
-        lookup.add(ast.Product2Id, ur.Id, 'Yes');
+        lookup.add(ast.Product2Id, ur.Id, null, null, 'Yes');
 
         System.assertEquals(
             'Yes',
-            lookup.resolve(ast.Product2Id, ur.Id),
+            lookup.resolve(ast.Product2Id, ur.Id, null),
             'An Anchor entitlement must resolve from its own product+resource policy row'
         );
     }
@@ -495,11 +831,11 @@ private with sharing class RLM_UsageUploaderControllerTest {
         // Only the Anchor has a policy row, which is the only shape the platform allows.
         RLM_UsageUploaderController.OverageLookup lookup =
             new RLM_UsageUploaderController.OverageLookup();
-        lookup.add(ast.Product2Id, ur.Id, 'Yes');
+        lookup.add(ast.Product2Id, ur.Id, null, null, 'Yes');
 
         System.assertEquals(
             'Yes',
-            lookup.resolve(packProduct.Id, ur.Id),
+            lookup.resolve(packProduct.Id, ur.Id, null),
             'A Pack entitlement must inherit the resource\'s Anchor-owned overage value, not blank'
         );
     }
@@ -529,24 +865,24 @@ private with sharing class RLM_UsageUploaderControllerTest {
 
         RLM_UsageUploaderController.OverageLookup lookup =
             new RLM_UsageUploaderController.OverageLookup();
-        lookup.add(ast.Product2Id, ur.Id, 'Yes');
-        lookup.add(secondAnchor.Id, ur.Id, 'No');
+        lookup.add(ast.Product2Id, ur.Id, null, null, 'Yes');
+        lookup.add(secondAnchor.Id, ur.Id, null, null, 'No');
 
         System.assertEquals(
             null,
-            lookup.resolve(unrelatedPack.Id, ur.Id),
+            lookup.resolve(unrelatedPack.Id, ur.Id, null),
             'A resource two Anchors disagree about must resolve to null, not to either value'
         );
 
         // Each Anchor still resolves its own row unambiguously.
         System.assertEquals(
             'Yes',
-            lookup.resolve(ast.Product2Id, ur.Id),
+            lookup.resolve(ast.Product2Id, ur.Id, null),
             'An exact product+resource match must survive resource-level ambiguity'
         );
         System.assertEquals(
             'No',
-            lookup.resolve(secondAnchor.Id, ur.Id),
+            lookup.resolve(secondAnchor.Id, ur.Id, null),
             'An exact product+resource match must survive resource-level ambiguity'
         );
     }
@@ -563,12 +899,12 @@ private with sharing class RLM_UsageUploaderControllerTest {
 
         RLM_UsageUploaderController.OverageLookup lookup =
             new RLM_UsageUploaderController.OverageLookup();
-        lookup.add(ast.Product2Id, ur.Id, 'Yes');
-        lookup.add(ast.Product2Id, ur.Id, 'No');
+        lookup.add(ast.Product2Id, ur.Id, null, null, 'Yes');
+        lookup.add(ast.Product2Id, ur.Id, null, null, 'No');
 
         System.assertEquals(
             null,
-            lookup.resolve(ast.Product2Id, ur.Id),
+            lookup.resolve(ast.Product2Id, ur.Id, null),
             'Conflicting rows for one product+resource pair must resolve to null'
         );
     }
@@ -587,24 +923,170 @@ private with sharing class RLM_UsageUploaderControllerTest {
 
         System.assertEquals(
             null,
-            empty.resolve(ast.Product2Id, ur.Id),
+            empty.resolve(ast.Product2Id, ur.Id, null),
             'A resource with no overage policy must resolve to null'
         );
         System.assertEquals(
             null,
-            empty.resolve(ast.Product2Id, null),
+            empty.resolve(ast.Product2Id, null, null),
             'A missing resource must not match on the product alone'
         );
 
         // A row with no resource is unkeyable and must be ignored outright.
         RLM_UsageUploaderController.OverageLookup lookup =
             new RLM_UsageUploaderController.OverageLookup();
-        lookup.add(ast.Product2Id, null, 'Yes');
+        lookup.add(ast.Product2Id, null, null, null, 'Yes');
         System.assertEquals(
             null,
-            lookup.resolve(ast.Product2Id, ur.Id),
+            lookup.resolve(ast.Product2Id, ur.Id, null),
             'A policy row with no usage resource must not be resolvable'
         );
+    }
+
+    // Overage periods (todo 121). activateRatingRecords keeps several Active associations for
+    // one product and resource when their periods do not overlap, so a policy that changes over
+    // time arrives as rows that disagree on purpose. Each entitlement resolves against the rows
+    // whose period contains its start.
+
+    private static Datetime gmt(Integer year, Integer month, Integer day) {
+        return Datetime.newInstanceGmt(year, month, day, 0, 0, 0);
+    }
+
+    /**
+     * Two non-overlapping periods with different values: each entitlement gets its own period's
+     * value, on the Anchor's own row and through the resource fallback alike. The period-blind
+     * lookup read the two rows as a conflict and blanked both.
+     */
+    @IsTest
+    static void testOverageLookup_ResolvesEachPeriodOfATimeVaryingPolicy() {
+        Asset ast = getTestAsset();
+        UsageResource ur = getTestUsageResource();
+        Product2 packProduct = new Product2(Name = 'Pack On A Time-Varying Resource', IsActive = true, UsageModelType = 'Pack');
+        insert packProduct;
+
+        RLM_UsageUploaderController.OverageLookup lookup =
+            new RLM_UsageUploaderController.OverageLookup();
+        lookup.add(ast.Product2Id, ur.Id, gmt(2026, 1, 1), Datetime.newInstanceGmt(2026, 6, 30, 23, 59, 59), 'Yes');
+        lookup.add(ast.Product2Id, ur.Id, gmt(2026, 7, 1), null, 'No');
+
+        System.assertEquals('Yes', lookup.resolve(ast.Product2Id, ur.Id, gmt(2026, 3, 1)), 'first period, own row');
+        System.assertEquals('No', lookup.resolve(ast.Product2Id, ur.Id, gmt(2026, 8, 1)), 'second period, own row');
+        System.assertEquals('Yes', lookup.resolve(packProduct.Id, ur.Id, gmt(2026, 3, 1)), 'first period, resource fallback');
+        System.assertEquals('No', lookup.resolve(packProduct.Id, ur.Id, gmt(2026, 8, 1)), 'second period, resource fallback');
+        System.assertEquals('Yes', lookup.resolve(ast.Product2Id, ur.Id, Datetime.newInstanceGmt(2026, 6, 30, 23, 59, 59)),
+            'the last instant of a period belongs to it');
+        System.assertEquals('No', lookup.resolve(ast.Product2Id, ur.Id, gmt(2026, 7, 1)),
+            'the first instant of a period belongs to it');
+    }
+
+    /**
+     * The ambiguity guard still fires, but only where the disagreeing rows share a period. Two
+     * overlapping rows (from March) disagree: before March only one row counts and answers;
+     * from March both count and the answer is unknown.
+     */
+    @IsTest
+    static void testOverageLookup_WithholdsOnlyWhenRowsDisagreeForTheSamePeriod() {
+        Asset ast = getTestAsset();
+        UsageResource ur = getTestUsageResource();
+        Product2 secondAnchor = new Product2(Name = 'Second Anchor From March', IsActive = true, UsageModelType = 'Anchor');
+        Product2 packProduct = new Product2(Name = 'Pack With No Row Of Its Own', IsActive = true, UsageModelType = 'Pack');
+        insert new List<Product2>{ secondAnchor, packProduct };
+
+        // Two Anchors disagreeing about one resource, from March.
+        RLM_UsageUploaderController.OverageLookup anchors =
+            new RLM_UsageUploaderController.OverageLookup();
+        anchors.add(ast.Product2Id, ur.Id, gmt(2026, 1, 1), null, 'Yes');
+        anchors.add(secondAnchor.Id, ur.Id, gmt(2026, 3, 1), null, 'No');
+        System.assertEquals('Yes', anchors.resolve(packProduct.Id, ur.Id, gmt(2026, 2, 1)),
+            'Before March only one Anchor governs the resource');
+        System.assertEquals(null, anchors.resolve(packProduct.Id, ur.Id, gmt(2026, 4, 1)),
+            'From March two Anchors disagree about the same period: unknown');
+
+        // Two rows for one product+resource pair disagreeing, from March.
+        RLM_UsageUploaderController.OverageLookup pair =
+            new RLM_UsageUploaderController.OverageLookup();
+        pair.add(ast.Product2Id, ur.Id, gmt(2026, 1, 1), null, 'Yes');
+        pair.add(ast.Product2Id, ur.Id, gmt(2026, 3, 1), null, 'No');
+        System.assertEquals('Yes', pair.resolve(ast.Product2Id, ur.Id, gmt(2026, 2, 1)),
+            'Before March only one row covers the pair');
+        System.assertEquals(null, pair.resolve(ast.Product2Id, ur.Id, gmt(2026, 4, 1)),
+            'From March the pair\'s rows disagree about the same period: unknown');
+    }
+
+    /**
+     * An entitlement whose start no row covers, or which has no start, falls back to every row:
+     * the period-blind rule. Agreeing rows still answer, and disagreeing ones are unknown.
+     */
+    @IsTest
+    static void testOverageLookup_UsesEveryRowWhenNoPeriodCoversTheStart() {
+        Asset ast = getTestAsset();
+        UsageResource ur = getTestUsageResource();
+
+        RLM_UsageUploaderController.OverageLookup agreeing =
+            new RLM_UsageUploaderController.OverageLookup();
+        agreeing.add(ast.Product2Id, ur.Id, gmt(2026, 1, 1), gmt(2026, 6, 30), 'Yes');
+        agreeing.add(ast.Product2Id, ur.Id, gmt(2026, 7, 1), gmt(2026, 12, 31), 'Yes');
+        System.assertEquals('Yes', agreeing.resolve(ast.Product2Id, ur.Id, gmt(2025, 6, 1)), 'before every period');
+        System.assertEquals('Yes', agreeing.resolve(ast.Product2Id, ur.Id, null), 'no start');
+
+        RLM_UsageUploaderController.OverageLookup disagreeing =
+            new RLM_UsageUploaderController.OverageLookup();
+        disagreeing.add(ast.Product2Id, ur.Id, gmt(2026, 1, 1), gmt(2026, 6, 30), 'Yes');
+        disagreeing.add(ast.Product2Id, ur.Id, gmt(2026, 7, 1), gmt(2026, 12, 31), 'No');
+        System.assertEquals(null, disagreeing.resolve(ast.Product2Id, ur.Id, gmt(2025, 6, 1)),
+            'Outside every period, disagreeing rows give no answer');
+    }
+
+    /**
+     * Covers the period fields in the query: two Active associations for one product and
+     * resource, one ending before the other starts, each with its own overage policy.
+     */
+    @IsTest
+    static void testLoadOverageLookup_ReadsEachPeriodOfATimeVaryingPolicy() {
+        UsageResource ur = getTestUsageResource();
+        ProductUsageResource firstPeriod = [
+            SELECT Id, ProductId, UsageResourceId, EffectiveStartDate
+            FROM ProductUsageResource
+            WHERE UsageResourceId = :ur.Id AND Status = 'Active'
+            LIMIT 1
+        ];
+        // The platform refuses an end date before today, so the change of policy is in the future.
+        Datetime changeAt = Datetime.now().addDays(10);
+        firstPeriod.EffectiveEndDate = changeAt.addSeconds(-1);
+        update firstPeriod;
+        insert new ProductUsageResourcePolicy(
+            ProductUsageResourceId = firstPeriod.Id,
+            UsageOveragePolicyId = buildOveragePolicy('First Period Policy', 'Yes'),
+            RatingFrequencyPolicyId = buildRatingFrequencyPolicy('First Period Rating'),
+            UsageAggregationPolicyId = buildAggregationPolicy('First Period Agg', 'TEST_AGG_FIRST')
+        );
+
+        ProductUsageResource secondPeriod = new ProductUsageResource(
+            ProductId = firstPeriod.ProductId,
+            UsageResourceId = firstPeriod.UsageResourceId,
+            Status = 'Draft',
+            EffectiveStartDate = changeAt,
+            IsOptional = false
+        );
+        insert secondPeriod;
+        insert new ProductUsageResourcePolicy(
+            ProductUsageResourceId = secondPeriod.Id,
+            UsageOveragePolicyId = buildOveragePolicy('Second Period Policy', 'No'),
+            RatingFrequencyPolicyId = buildRatingFrequencyPolicy('Second Period Rating'),
+            UsageAggregationPolicyId = buildAggregationPolicy('Second Period Agg', 'TEST_AGG_SECOND')
+        );
+        secondPeriod.Status = 'Active';
+        update secondPeriod;
+
+        Test.startTest();
+        RLM_UsageUploaderController.OverageLookup lookup =
+            RLM_UsageUploaderController.loadOverageLookup(new Set<Id>{ ur.Id });
+        Test.stopTest();
+
+        System.assertEquals('Yes', lookup.resolve(firstPeriod.ProductId, ur.Id, Datetime.now()),
+            'An entitlement starting in the first period reads the first policy');
+        System.assertEquals('No', lookup.resolve(firstPeriod.ProductId, ur.Id, changeAt.addDays(5)),
+            'An entitlement starting in the second period reads the second policy');
     }
 
     /**
@@ -658,7 +1140,7 @@ private with sharing class RLM_UsageUploaderControllerTest {
 
         System.assertEquals(
             'Yes',
-            lookup.resolve(pur.ProductId, ur.Id),
+            lookup.resolve(pur.ProductId, ur.Id, null),
             'The policy row inserted for this product and resource must be readable'
         );
     }
@@ -718,7 +1200,7 @@ private with sharing class RLM_UsageUploaderControllerTest {
 
         System.assertEquals(
             'Yes',
-            lookup.resolve(activePur.ProductId, ur.Id),
+            lookup.resolve(activePur.ProductId, ur.Id, null),
             'The Active association governs; a Draft duplicate must neither supply the value ' +
             'nor blank it by disagreeing'
         );
@@ -804,7 +1286,7 @@ private with sharing class RLM_UsageUploaderControllerTest {
         );
         System.assertEquals(
             null,
-            lookup.resolve(ast.Product2Id, ur.Id),
+            lookup.resolve(ast.Product2Id, ur.Id, null),
             'A denied caller must get a blank overage column, not a QueryException'
         );
     }
@@ -855,7 +1337,7 @@ private with sharing class RLM_UsageUploaderControllerTest {
         );
         System.assertEquals(
             null,
-            lookup.resolve(getTestAsset().Product2Id, getTestUsageResource().Id),
+            lookup.resolve(getTestAsset().Product2Id, getTestUsageResource().Id, null),
             'An empty lookup must resolve to null'
         );
     }

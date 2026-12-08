@@ -28,10 +28,13 @@ public with sharing class RLM_InvoiceAgingController {
             
         } catch (Exception e) {
             System.debug(LoggingLevel.ERROR, 'RLM_InvoiceAgingController error for accountId=' + accountId + ': ' + e.getTypeName() + ': ' + e.getMessage());
-            throw new AuraHandledException('Unable to load invoice aging data. Contact your administrator.');
+            throw RLM_AuraErrors.handled('Unable to load invoice aging data. Contact your administrator.');
         }
     }
     
+    // Builds the aging figures from the queried invoices. Takes rows so a test can pass
+    // invoices, which Apex cannot insert.
+    @TestVisible
     private static InvoiceAgingData processInvoiceData(List<Invoice> invoices) {
         InvoiceAgingData data = new InvoiceAgingData();
         
@@ -51,7 +54,7 @@ public with sharing class RLM_InvoiceAgingController {
         String currencyCode = 'USD';
         
         for (Invoice inv : invoices) {
-            // Get currency code from first invoice
+            // The last invoice with a currency sets it
             if (String.isNotBlank(inv.CurrencyIsoCode)) {
                 currencyCode = inv.CurrencyIsoCode;
             }

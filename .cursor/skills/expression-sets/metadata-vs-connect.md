@@ -40,8 +40,9 @@ runs **deactivate → PATCH/POST → reactivate**, in a guarded `finally`:
    (pricing falls back to the Revenue Settings default procedure), while an active
    plan over the inactive version fails loudly. Two exceptions leave the plans
    off: `activate_after=false`, and a version that can't be confirmed off after
-   the failure (a failed full-graph PATCH can still leave it active, and an
-   active plan would route pricing to the half-written version). In that case,
+   the failure (the tool assumes a failed full-graph PATCH might leave it active,
+   and an active plan would route pricing to a half-written version; both are
+   precautions, not traced). In that case,
    with cascade on, any referencing plan that was still active is turned off
    too and reported with a restore command.
 
@@ -52,8 +53,16 @@ exist) **before** any deactivation, so a typo'd target fails while the version
 is still active.
 
 Both the CCI task (`tasks/rlm_expression_set_connect.py`) and the standalone
-toolkit's `_lifecycle.py` (`LifecycleEngine`) enforce this identically — they are
-independent implementations of the same live-verified rules. A version left
+toolkit's `_lifecycle.py` (`LifecycleEngine`) enforce this with one engine:
+`scripts/expression_sets/_engine.py` (`LifecycleCore`, stdlib-only) owns the state
+machine, and each side is a thin adapter for its transport, logging, error class
+and dry-run style. A fix to the lifecycle lands once. Two differences are known
+and deliberate: the toolkit's Tooling `Metadata` mutations (relabel,
+`set_step_formula.py`) reactivate the version and plans when they fail, while every
+CCI mutation is a Connect PATCH that leaves the version off and fails loudly; and
+the CCI task restores labels in the same inactive window (a failure is logged),
+while the toolkit uses a second cycle (a failure exits 1). Detail:
+`scripts/expression_sets/README.md` → *Independent of CumulusCI*. A version left
 DEACTIVATED by a failed apply is re-enabled with
 `activate_expression_set.py --activate` once inspected/restored.
 
@@ -177,7 +186,7 @@ Tooling-set labels are therefore mutually exclusive on one version.
 - `relabel_expression_set.py` (write, via deactivate→PATCH→reactivate). Label
   source: `--auto` (lossy derive), `--labels-file` (`{name: label}` JSON), `--set
   NAME=LABEL`, or **`--from-metadata <xml>`** — read the authoritative map straight
-  from a source-controlled `force-app/…/expressionSetDefinition/*.expressionSetDefinition-meta.xml`.
+  from a source-controlled `force-app/main/default/expressionSetDefinition/*.expressionSetDefinition-meta.xml`.
 
 **Auto-preservation (default-on).** The two Connect mutators no longer *lose*
 labels: `import_expression_set` (replace) and `apply_expression_set_overlay`

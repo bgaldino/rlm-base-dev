@@ -1,9 +1,16 @@
 from abc import abstractmethod
+from concurrent.futures import ThreadPoolExecutor
 import json
+import logging
 import time
 import requests
 from requests.exceptions import ConnectionError, Timeout, ChunkedEncodingError
 
+# Import repo `tasks.*` before cumulusci: its project_config empties tasks.__path__, so a later `tasks.soql_utils` import fails.
+from tasks.soql_utils import option_flag, option_text, project_api_version
+
+from cumulusci.core.exceptions import CumulusCIException, TaskOptionsError
+from cumulusci.core.flowrunner import jinja2_env
 from cumulusci.core.keychain import BaseProjectKeychain
 from cumulusci.tasks.salesforce import BaseSalesforceTask
 from cumulusci.tasks.sfdx import SFDXBaseTask
@@ -62,7 +69,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
             "required": True,
         },
         "activate": {
-            "description": "Whether the context definition should be activated",
+            "description": "Whether to activate the context definition after the plan is applied (true or false; false does not activate it)",
             "required": True,
         }
         ,
@@ -73,7 +80,8 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
         "allow_skip_if_unavailable": {
             "description": "If true, skip gracefully when the base context definition "
                            "is not available (UNKNOWN_EXCEPTION). Use for optional contexts "
-                           "whose base may not be provisioned. Defaults to false.",
+                           "whose base may not be provisioned. Defaults to false, also when blank; "
+                           "a list or an unparseable value is refused.",
             "required": False,
         }
     }
@@ -81,7 +89,22 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
     # Initialize the task options and environment variables
     def _init_options(self, kwargs):
         super()._init_options(kwargs)
+        self._validate_task_options()  # reject bad options before any change is made
         self.env = self._get_env()
+
+    # The options that go into the create request: without them the platform rejects the POST.
+    _REQUIRED_VALUES = ("name", "developerName", "baseReference")
+
+    def _validate_task_options(self):
+        missing = [o for o in self._REQUIRED_VALUES if not self.options.get(o)]
+        if missing:
+            raise TaskOptionsError(
+                "extend_standard_context needs a value for: " + ", ".join(missing)
+                + ". The extend_context_* tasks supply them; set them with -o when running this one directly."
+            )
+        self._activate_requested()
+        self._allow_skip_if_unavailable()
+        self._load_plan()  # a bad plan_file must fail before the definition is touched
 
     # Load keychain with either the current keychain or generate a new one based on environment configuration
     def _load_keychain(self):
@@ -134,18 +157,22 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
             self.context_id = response.get("contextDefinitionId")
         # Determine how to handle failure:
         # - UNKNOWN_EXCEPTION = base context definition not available in this org.
-        #   This is expected for optional contexts (e.g. Contracts when CLM feature
-        #   is not fully enabled). Skip gracefully.
+        #   This is expected for optional contexts whose base is behind an org
+        #   setting (e.g. ContractsContextDefinition__stdctx, which exists only when
+        #   Setup > Contract Lifecycle Management > General Settings > Context
+        #   Service for Salesforce Contracts is on; with clm on, the build turns it
+        #   on first with enable_clm_context_service). Skip gracefully.
         # - DUPLICATE_VALUE = context definition already exists. Recover the ID
         #   and continue with configuration (set default mapping, activate, etc.).
         # - Other API errors (401, 403, 400, etc.) = fail loudly.
         # - Network error (no response status) = attempt recovery by querying org.
         if not self.context_id:
-            allow_skip = str(self.options.get("allow_skip_if_unavailable", "false")).lower() == "true"
+            allow_skip = self._allow_skip_if_unavailable()
             if self._last_response_status is not None and self._is_missing_base_context_error():
                 if allow_skip:
                     self.logger.warning(
-                        f"      Base context definition not available for '{developer_name}'. "
+                        f"      Base context definition '{self.options.get('baseReference')}' is not "
+                        f"available in this org, so '{developer_name}' was not created. "
                         f"Skipping — allow_skip_if_unavailable is set."
                     )
                     return
@@ -160,6 +187,7 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                     f"Recovering ID to continue configuration..."
                 )
                 recovery_reason = "duplicate_value"
+                self._existing_definition = True
                 self.context_id = self._recover_context_id(developer_name)
             elif self._last_response_status is not None:
                 # Non-recoverable API error (auth, validation, etc.) — fail loudly
@@ -343,11 +371,24 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
             f"connect/context-definitions/{self.context_id}"
         )
         response = self._make_request("get", url, headers=headers)
-        if response is not None:
-            version_list = response.get("contextDefinitionVersionList", [])
-            self.logger.info(f"      Found {len(version_list)} version(s)")
-            if version_list:
-                self._process_version_list(version_list)
+        if response is None:
+            raise CumulusCIException(
+                f"Could not read context definition {self.context_id} to find its versions "
+                f"({self._status_text()}). Nothing was extended: no default mapping, "
+                "plan_file or activation was applied. Re-run; if it keeps failing, check that the "
+                "running user can read context definitions."
+            )
+        version_list = response.get("contextDefinitionVersionList", [])
+        self.logger.info(f"      Found {len(version_list)} version(s)")
+        if not version_list:
+            raise CumulusCIException(
+                f"Context definition '{self.options.get('developerName')}' ({self.context_id}) has no "
+                "versions, so there is nothing to extend: no default mapping, plan_file or activation "
+                "was applied. It may still be committing after a timed-out create: re-run. If it "
+                f"stays empty, check that baseReference '{self.options.get('baseReference')}' names a "
+                "definition that has a version in this org."
+            )
+        self._process_version_list(version_list)
 
     # Process the version list obtained from context definitions to obtain context mappings
     def _process_version_list(self, version_list):
@@ -360,39 +401,100 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
                 self.logger.info(
                     f"      Context Mapping ID: {self.default_context_mapping_id}"
                 )
-                self._update_context_mappings()
+                self._update_context_mappings(already_default=str(mapping.get("isDefault")).lower() == "true")
                 break
+        else:
+            available = ", ".join(sorted(str(m.get("name")) for m in context_mappings)) or "none"
+            raise CumulusCIException(
+                f"No mapping named '{default_mapping}' in the first version of context definition "
+                f"'{self.options.get('developerName')}' (mappings found: {available}). Nothing was extended: "
+                "no default mapping, plan_file or activation was applied. Check the defaultMapping option."
+            )
 
     # Update context mappings, typically for marking certain context mappings the default
-    def _update_context_mappings(self):
-        self.logger.info(f"      Setting '{self.options.get('defaultMapping')}' as the default context mapping...")
-        url, headers = self._build_url_and_headers(
-            f"connect/context-definitions/{self.context_id}/context-mappings"
-        )
-        payload = {
-            "contextMappings": [
-                {
-                    "contextMappingId": self.default_context_mapping_id,
-                    "isDefault": "true",
-                    "name": self.options.get("defaultMapping"),
-                }
-            ]
-        }
-        self._make_request("patch", url, headers=headers, json=payload)
+    def _update_context_mappings(self, already_default=False):
+        if already_default:
+            # A rerun: nothing to change, and a mapping PATCH on an active version can be refused.
+            self.logger.info(f"      '{self.options.get('defaultMapping')}' is already the default context mapping.")
+        else:
+            self.logger.info(f"      Setting '{self.options.get('defaultMapping')}' as the default context mapping...")
+            url, headers = self._build_url_and_headers(
+                f"connect/context-definitions/{self.context_id}/context-mappings"
+            )
+            payload = {
+                "contextMappings": [
+                    {
+                        "contextMappingId": self.default_context_mapping_id,
+                        "isDefault": "true",
+                        "name": self.options.get("defaultMapping"),
+                    }
+                ]
+            }
+            self._write("patch", url, headers, payload, "set the default context mapping")
         self._apply_plan_if_present()
-        self._activate_context_id()
+        if self._activate_requested():
+            self._activate_context_id()
+        else:
+            if getattr(self, "_existing_definition", False):
+                self.logger.info(
+                    "      activate is false: not activating. The existing context definition keeps its current active state."
+                )
+            else:
+                self.logger.info("      activate is false: leaving the new context definition inactive.")
 
-    def _apply_plan_if_present(self):
+    def _allow_skip_if_unavailable(self) -> bool:
+        """allow_skip_if_unavailable: None, blank or whitespace is False, padded text is read, and a
+        list or an unparseable value is refused by name (validated at init, before the POST)."""
+        return option_flag(self.options.get("allow_skip_if_unavailable"), "allow_skip_if_unavailable", TaskOptionsError)
+
+    def _activate_requested(self) -> bool:
+        """activate through soql_utils.option_flag, like allow_skip_if_unavailable: None, blank or
+        whitespace is the default (True), any int its truth value, and a list or a value outside
+        CumulusCI's vocabulary is refused by name."""
+        return option_flag(self.options.get("activate"), "activate", TaskOptionsError, default=True)
+
+    def _status_text(self):
+        status = self._last_response_status
+        return f"HTTP {status}" if status is not None else "no response from the server"
+
+    def _write(self, method, url, headers, payload, what):
+        """Send a write; a failed one raises, so the build does not pass on a half-applied definition."""
+        response = self._make_request(method, url, headers=headers, json=payload)
+        if response is None:
+            cause = self._status_text()
+        elif isinstance(response, dict) and response.get("isSuccess") is False:
+            # Connect can answer 2xx and report the failure in the body.
+            cause = f"isSuccess false: {str(response.get('errors') or response)[:300]}"
+        else:
+            return response
+        raise CumulusCIException(
+            f"Could not {what} on context definition {self.context_id} ({cause}). "
+            "The definition is left partly extended. Re-run once the cause is fixed."
+        )
+
+    def _load_plan(self):
+        """The parsed plan_file, or None when the option is unset; raises on a plan that cannot be read."""
         plan_file = self.options.get("plan_file")
         if not plan_file:
-            return
-        self.logger.info(f"      Applying plan file: {plan_file}")
+            return None
         try:
             with open(plan_file, "r", encoding="utf-8") as handle:
                 plan = json.load(handle)
         except Exception as exc:
-            self.logger.error(f"Failed to load plan_file {plan_file}: {exc}")
+            raise TaskOptionsError(f"Could not load plan_file {plan_file}: {exc}") from exc
+        if not isinstance(plan, dict):
+            raise TaskOptionsError(f"plan_file {plan_file} must hold a JSON object, got {type(plan).__name__}")
+        if plan.get("contextTagsByName") is not None and not isinstance(plan["contextTagsByName"], list):
+            raise TaskOptionsError(
+                f"plan_file {plan_file}: contextTagsByName must be a list of {{name, nodeName[, attributeName]}}"
+            )
+        return plan
+
+    def _apply_plan_if_present(self):
+        plan = self._load_plan()
+        if plan is None:
             return
+        self.logger.info(f"      Applying plan file: {self.options.get('plan_file')}")
 
         if plan.get("contextNodes"):
             self.logger.info(f"      → Posting {len(plan['contextNodes'])} context node(s)...")
@@ -417,38 +519,43 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
         url, headers = self._build_url_and_headers(
             f"connect/context-definitions/{self.context_id}/context-nodes"
         )
-        self._make_request("post", url, headers=headers, json=payload)
+        self._write("post", url, headers, payload, "post the plan's context nodes")
 
     def _post_context_mappings(self, payload):
         url, headers = self._build_url_and_headers(
             f"connect/context-definitions/{self.context_id}/context-mappings"
         )
-        self._make_request("post", url, headers=headers, json=payload)
+        self._write("post", url, headers, payload, "post the plan's context mappings")
 
     def _patch_context_mappings(self, payload):
         url, headers = self._build_url_and_headers(
             f"connect/context-definitions/{self.context_id}/context-mappings"
         )
-        self._make_request("patch", url, headers=headers, json=payload)
+        self._write("patch", url, headers, payload, "patch the plan's context mappings")
 
     def _post_context_tags(self, payload):
         url, headers = self._build_url_and_headers(
             f"connect/context-definitions/{self.context_id}/context-tags"
         )
-        self._make_request("post", url, headers=headers, json=payload)
+        self._write("post", url, headers, payload, "post the plan's context tags")
 
     def _resolve_tags_by_name(self, tag_specs):
         if not isinstance(tag_specs, list):
-            return []
+            raise TaskOptionsError("plan_file contextTagsByName must be a list of {name, nodeName[, attributeName]}")
         url, headers = self._build_url_and_headers(
             f"connect/context-definitions/{self.context_id}"
         )
         response = self._make_request("get", url, headers=headers)
         if response is None:
-            return []
+            raise CumulusCIException(
+                f"Could not read context definition {self.context_id} to resolve the plan's tags by name "
+                f"({self._status_text()}). The definition is left partly extended. Re-run."
+            )
         versions = response.get("contextDefinitionVersionList", [])
         if not versions:
-            return []
+            raise CumulusCIException(
+                f"Context definition {self.context_id} has no versions to resolve the plan's tags against."
+            )
         nodes = versions[0].get("contextNodes", [])
 
         node_index = {}
@@ -472,24 +579,31 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
         walk(nodes)
 
         resolved = []
+        unresolved = []
         for spec in tag_specs:
-            if not isinstance(spec, dict):
-                continue
-            tag_name = spec.get("name")
-            node_name = spec.get("nodeName")
-            attr_name = spec.get("attributeName")
+            tag_name = spec.get("name") if isinstance(spec, dict) else None
+            node_name = spec.get("nodeName") if isinstance(spec, dict) else None
+            attr_name = spec.get("attributeName") if isinstance(spec, dict) else None
             if not tag_name or not node_name:
-                continue
-            if attr_name:
+                unresolved.append(repr(spec))
+            elif attr_name:
                 attr_id = attr_index.get((node_name, attr_name))
-                if not attr_id:
-                    continue
-                resolved.append({"contextAttributeId": attr_id, "name": tag_name})
+                if attr_id:
+                    resolved.append({"contextAttributeId": attr_id, "name": tag_name})
+                else:
+                    unresolved.append(f"{tag_name} ({node_name}.{attr_name})")
             else:
                 node_id = node_index.get(node_name)
-                if not node_id:
-                    continue
-                resolved.append({"contextNodeId": node_id, "name": tag_name})
+                if node_id:
+                    resolved.append({"contextNodeId": node_id, "name": tag_name})
+                else:
+                    unresolved.append(f"{tag_name} ({node_name})")
+        if unresolved:
+            raise CumulusCIException(
+                "plan_file contextTagsByName names a node, attribute or tag that does not resolve in "
+                f"context definition {self.context_id}: " + "; ".join(unresolved)
+                + ". No tag from this list was posted."
+            )
         return resolved
 
     # Activate the context ID once all changes and updates have been made
@@ -498,11 +612,12 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
             f"connect/context-definitions/{self.context_id}"
         )
         payload = {"isActive": "true"}
-        self._make_request("patch", url, headers=headers, json=payload)
+        self._write("patch", url, headers, payload, "activate the context definition")
 
     # Helper to construct the request URL and headers for making API calls
     def _build_url_and_headers(self, endpoint):
-        url = f"{self.instance_url}/services/data/v{self.project_config.project__package__api_version}/{endpoint}"
+        api_version = project_api_version(self.project_config, TaskOptionsError)
+        url = f"{self.instance_url}/services/data/v{api_version}/{endpoint}"
         headers = {
             "Authorization": f"Bearer {self.access_token}",
             "Content-Type": "application/json",
@@ -581,3 +696,127 @@ class ExtendStandardContext(SFDXBaseTask, BaseSalesforceTask):
 
     def get_keychain_key(self):
         pass
+
+
+class _TaskLogger(logging.LoggerAdapter):
+    """Prefixes each line with the task's name, so concurrent tasks' lines can be told apart."""
+
+    def process(self, msg, kwargs):
+        return f"[{self.extra['task']}] {msg}", kwargs
+
+
+class ExtendContextDefinitionsConcurrent(BaseSalesforceTask):
+    """Run the extend_context_* creates at the same time (todo 526).
+
+    Each create spends most of its time waiting on the org, and the org runs them in
+    parallel: measured on 264 scratch orgs, the creates took 442-459 s at once against
+    541-618 s one after another, with the same definitions at the end.
+
+    ``steps`` lists ``{task, when}`` entries. Each ``when`` is evaluated as CumulusCI's
+    flow runner evaluates a flow step's ``when:``, and a false one is skipped with the
+    flow runner's message. Every enabled task is built before any create starts, so a
+    bad option fails before the org is touched. The OAuth token is refreshed once, by
+    this task, before the threads start; the tasks do not refresh it again. Each task
+    keeps its own state, including its recovery-poll budget. Every task runs to the end
+    before the results are read, and the failures are raised together. A create that
+    skips because its base context is not available (allow_skip_if_unavailable) is not
+    a failure.
+    """
+
+    task_options = {
+        "steps": {
+            "description": "The tasks to run at once: a list of {task, when}. `when` is optional and "
+                           "is evaluated like a flow step's when:, with project_config and org_config.",
+            "required": True,
+        },
+        "max_workers": {
+            "description": "How many tasks run at once. Defaults to the number of enabled tasks.",
+            "required": False,
+        },
+    }
+
+    def _init_options(self, kwargs):
+        super()._init_options(kwargs)
+        self._steps = self._parse_steps(self.options.get("steps"))
+        self._max_workers = self._parse_max_workers(self.options.get("max_workers"))
+
+    @staticmethod
+    def _parse_steps(steps):
+        if not isinstance(steps, list) or not steps:
+            raise TaskOptionsError("steps must be a non-empty list of {task, when}")
+        parsed, seen = [], set()
+        for entry in steps:
+            if not isinstance(entry, dict) or set(entry) - {"task", "when"}:
+                raise TaskOptionsError(f"each steps entry must be {{task, when}}, got {entry!r}")
+            name = option_text(entry.get("task"), "steps task", TaskOptionsError)
+            if not name:
+                raise TaskOptionsError(f"a steps entry has no task: {entry!r}")
+            if name in seen:
+                raise TaskOptionsError(f"steps names {name} twice")
+            seen.add(name)
+            parsed.append((name, option_text(entry.get("when"), "steps when", TaskOptionsError)))
+        return parsed
+
+    @staticmethod
+    def _parse_max_workers(value):
+        text = option_text(value, "max_workers", TaskOptionsError)
+        if text is None:
+            return None
+        if not text.isdigit() or int(text) < 1:
+            raise TaskOptionsError(f"max_workers must be a whole number of at least 1, got {value!r}")
+        return int(text)
+
+    def _enabled_steps(self):
+        enabled = []
+        for name, when in self._steps:
+            if when and not jinja2_env.compile_expression(when)(
+                project_config=self.project_config, org_config=self.org_config
+            ):
+                self.logger.info(f"Skipping task {name} (skipped unless {when})")
+                continue
+            enabled.append(name)
+        return enabled
+
+    def _build_task(self, name):
+        task_config = self.project_config.get_task(name)
+        task = task_config.get_class()(
+            self.project_config,
+            task_config,
+            org_config=self.org_config,
+            flow=self.flow,
+            name=name,
+            logger=_TaskLogger(self.logger, {"task": name}),
+        )
+        # This task refreshed the token before the threads start; a refresh in each thread
+        # would run concurrently on the shared org_config.
+        task._update_credentials = lambda: None
+        return task
+
+    def _run_task(self):
+        names = self._enabled_steps()
+        if not names:
+            self.logger.info("No context-definition task is enabled.")
+            return
+        tasks = [(name, self._build_task(name)) for name in names]
+        workers = self._max_workers or len(tasks)
+        self.logger.info(f"Running {len(tasks)} task(s) at once, {workers} at a time: {', '.join(names)}")
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="extend_context") as pool:
+            futures = [(name, task, pool.submit(task)) for name, task in tasks]
+        # Leaving the with block waited for every task.
+        failures = []
+        for name, task, future in futures:
+            exc = future.exception()
+            if exc is not None:
+                failures.append((name, exc))
+                self.logger.error(f"[{name}] failed: {exc}")
+            elif getattr(task, "context_id", None) is None:
+                self.logger.info(f"[{name}] skipped: its base context definition is not available.")
+            else:
+                self.logger.info(f"[{name}] done: {task.context_id}")
+        if failures:
+            detail = "; ".join(f"{name}: {exc}" for name, exc in failures)
+            raise CumulusCIException(
+                f"{len(failures)} of {len(tasks)} context-definition task(s) failed, and the others "
+                f"finished. {detail}. Re-run the flow or the failed task: a definition that already "
+                "exists is picked up again by developerName, not created twice."
+            ) from failures[0][1]

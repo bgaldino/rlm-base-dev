@@ -99,7 +99,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductComponentGroup.csv` (27 rows)
 
 ## 2. Selling Models
 
-9 Product Selling Models loaded as standard:
+10 Product Selling Models loaded as standard:
 
 | Name | Type | Pricing Term |
 |---|---|---|
@@ -108,6 +108,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-pcm/ProductComponentGroup.csv` (27 rows)
 | Term Monthly | TermDefined | 1 Months |
 | Term Based - Quarterly | TermDefined | 1 Quarterly |
 | Term Based - Semi-Annual | TermDefined | 1 Semi-Annual |
+| Term Weekly | TermDefined | 1 Weekly |
 | Evergreen Annual | Evergreen | 1 Annual |
 | Evergreen Monthly | Evergreen | 1 Months |
 | Evergreen - Quarterly | Evergreen | 1 Quarterly |
@@ -178,7 +179,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-pricing/CurrencyType.csv`
 
 ## 5. Multi–Legal Entity
 
-**4 Legal Entities provisioned:**
+**7 Legal Entities provisioned:**
 
 | Name | Region |
 |---|---|
@@ -186,12 +187,15 @@ Source: `datasets/sfdmu/qb/en-US/qb-pricing/CurrencyType.csv`
 | Default Legal Entity - Canada | Canada |
 | Default Legal Entity - EU | European Union |
 | Default Legal Entity - UK | United Kingdom |
+| Default Legal Entity - Australia | Australia |
+| Default Legal Entity - Switzerland | Switzerland |
+| Default Legal Entity - Japan | Japan |
 
-**Per-LE Billing Treatments** (Advance + Arrears for each LE) — total 8 BillingTreatment records covering both advance-billing and arrears-billing patterns per region.
+**Per-LE Billing Treatments** (Advance + Arrears for each LE) — total 15 BillingTreatment records (including Milestone) covering both advance-billing and arrears-billing patterns per region.
 
 **Per-LE Tax Treatments** also provisioned via `qb-tax`.
 
-Source: `datasets/sfdmu/qb/en-US/qb-billing/LegalEntity.csv` + `BillingTreatment.csv` + `qb-tax/LegalEntity.csv`
+Source: `datasets/sfdmu/qb/en-US/qb-tax/LegalEntity.csv` (qb-tax creates the legal entities) + `qb-billing/BillingTreatment.csv`. `qb-billing/LegalEntity.csv` holds only the names, which qb-billing reads Readonly.
 
 ---
 
@@ -323,7 +327,7 @@ Source: `datasets/sfdmu/qb/en-US/qb-prm/`
 | `TaxEngineProvider` | 1 |
 | `TaxPolicy` | Default Tax Policy |
 | `TaxTreatment` | Per-LE treatments |
-| `LegalEntity` | Same 4 LEs as billing |
+| `LegalEntity` | 7 LEs (created here; billing reads them) |
 | `NamedCredential` | Tax engine credential |
 
 Source: `datasets/sfdmu/qb/en-US/qb-tax/`
@@ -334,8 +338,8 @@ Source: `datasets/sfdmu/qb/en-US/qb-tax/`
 
 | Concept | Records |
 |---|---|
-| Legal Entities | 4 (US, Canada, EU, UK) |
-| Billing Treatments | 8 (Advance + Arrears per LE) |
+| Legal Entities | 7 (US, Canada, EU, UK, AU, CH, JP; read from qb-tax) |
+| Billing Treatments | 15 (Advance + Arrears per LE, plus Milestone) |
 | Billing Policies | 2 (Advance, Arrears) |
 | Payment Terms | Default Payment Term, Net 45 |
 | Billing Treatment Items | per-treatment line items |
@@ -380,10 +384,8 @@ Source: `datasets/sfdmu/qb/en-US/qb-approvals/`
 
 When `clm=true` and `clm_data=true`, `qb-clm` provisions:
 - `ClauseCatgConfiguration`
-- `CustomPermission`
-- `DocumentClauseSet`
 - `ObjectStateActionDefinition`, `ObjectStateDefinition`, `ObjectStateTransition`, `ObjectStateTransitionAction`, `ObjectStateValue`
-- `OmniProcess`
+- `DocumentClauseSet` (loaded as Draft by the `insert_clm_clause_sets` step)
 
 Source: `datasets/sfdmu/qb/en-US/qb-clm/`
 
@@ -394,7 +396,6 @@ Source: `datasets/sfdmu/qb/en-US/qb-clm/`
 | Plan | Purpose |
 |---|---|
 | `qb-transactionprocessingtypes` | TransactionProcessingType records (loaded before `deploy_post_constraints`) |
-| `qb-accounting` | GL Accounts, Journal Entry templates |
 | `qb-guidedselling-products` | Guided selling Product2 attribute values |
 | `qb-rates` | RateCard + RateCardEntry records |
 
@@ -430,7 +431,7 @@ The full 37-step build process is documented at `docs/guides/prepare-rlm-org-bui
 4. **Business Process Configuration (10–17):** DocGen, DRO, Tax, Billing, Collections, Analytics, CLM, Rating
 5. **Expression Sets & Permissions (18–23):** Expression set activation (active), approval context mappings and pricing overlay, TSO permissions, procedure plans, PRM, Agentforce
 6. **Constraints & Guided Selling (24–25):** `prepare_constraints` (metadata + CML imports), guided selling
-7. **Final Configuration & Personalization (26–32):** Revenue settings, pricing discovery, large STX, personas, UX assembly, In-App Learning, scratch seed data
+7. **Final Configuration & Personalization (26–32):** Revenue settings, pricing discovery, large STX, personas, UX assembly, scratch seed data
 8. **Finalization (33–37):** Decision table refresh, search index rebuild, Recycle Bin purge, optional MCP surface setup (`mcp` flag), git commit stamp
 
 Critical feature flags driving the flow:
@@ -449,7 +450,7 @@ The QB org is rich and well-constructed for workshops. With customers in `scratc
 - ✅ **End-customer accounts** — Infinitech (US, full billing setup) + Global Media (Canada) provisioned by `scratch_data`
 - ✅ **Partner channel** — Robot Resellers in `qb-prm` with 4-tier Reseller Program (Platinum / Gold / Silver / Bronze)
 - ✅ Multi-currency (7 currencies, USD corporate)
-- ✅ Multi-Legal-Entity (4 LEs covering NA + EU + UK with Advance + Arrears Billing Treatments per LE)
+- ✅ Multi-Legal-Entity (7 LEs covering NA + EU + UK + AU + CH + JP with Advance + Arrears Billing Treatments per LE)
 - ✅ Two CML constraint models active: QuantumBitBundle + Server2 with full Port/Type semantics 
 - ✅ Component groups with min/max quantity enforcement (QB-COMPLETE Usage = exactly 1, QB-BDL-R750 components each = exactly 1)
 - ✅ Nested component groups (QB-QRack-750: Computing → Cooling, Storage → Hard Drives, PCIe → GPUs / I/O / Networking)

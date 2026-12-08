@@ -1,0 +1,11 @@
+feature: asset_lifecycle_actions
+feature_flag: asset_lifecycle_actions
+# Adds Amend Assets (flow RLM_AmendFromOpportunity) to the Opportunity record page highlights
+# panel, after Generate Renewal Quote, which the utils patch places (this tier applies after it).
+# Gated in scripts/ux/_flags.py on quantumbit and asset_lifecycle_actions, the same as the
+# prepare_quantumbit step that deploys the flow. The flow itself refuses a closed opportunity.
+patches:
+  - type: insert_action
+    after: "Opportunity.RLM_CreateQuoteFromRenewalOpp"
+    actions:
+      - "Opportunity.RLM_AmendFromOpportunity"

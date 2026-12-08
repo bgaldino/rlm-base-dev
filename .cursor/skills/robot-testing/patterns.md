@@ -2,6 +2,8 @@
 
 Detailed patterns for Robot Framework tests in this repository.
 
+Tags dated 2026-11-29: "fresh scratch" is the org of the first group-ramp runs; "second fresh scratch" is a later fresh default build the same day.
+
 ---
 
 ## Repository Structure
@@ -19,17 +21,19 @@ robot/rlm-base/
 │       ├── configure_core_pricing_setup.robot
 │       ├── configure_product_discovery_settings.robot
 │       ├── enable_analytics.robot
+│       ├── enable_clm_context_service.robot
 │       ├── enable_document_builder.robot
 │       ├── enable_constraints_settings.robot
 │       ├── enable_timeline.robot
 │       └── reorder_app_launcher.robot
 ├── resources/
 │   ├── E2ECommon.robot               # main E2E keywords
-│   ├── SetupToggles.robot            # ~380 lines — setup toggle keywords
+│   ├── SetupToggles.robot            # ~320 lines — setup toggle keywords
 │   ├── SalesforceAPI.py              # REST API keywords (SOQL, DML)
-│   ├── ChromeOptionsHelper.py        # Headless Chrome options
+│   ├── ChromeOptionsHelper.py        # Headless Chrome options; ChromeDriver 158+ synthetic shadow fix
 │   ├── ChromeDebugHelper.py          # Headed Chrome + CDP
-│   ├── AnalyticsSetupHelper.py       # VF iframe checkbox automation
+│   ├── AnalyticsSetupHelper.py       # Enable CRM Analytics button (JS only, no WebDriver lookups)
+│   ├── RecordActionHelper.py         # Record page actions ribbon click (JS only, settle then click)
 │   └── WebDriverManager.py           # ChromeDriver path resolution
 ├── variables/
 │   ├── E2EVariables.robot            # Test data + feature flags
@@ -45,24 +49,25 @@ robot/rlm-base/
 
 | CCI Task | Python Class | Suite |
 |----------|-------------|-------|
-| `configure_revenue_settings` | `ConfigureRevenueSettings` | `tests/setup/configure_revenue_settings.robot` |
-| `configure_core_pricing_setup` | `ConfigureCorePricingSetup` | `tests/setup/configure_core_pricing_setup.robot` |
-| `configure_product_discovery_settings` | `ConfigureProductDiscoverySettings` | `tests/setup/configure_product_discovery_settings.robot` |
-| `enable_analytics_replication` | `EnableAnalyticsReplication` | `tests/setup/enable_analytics.robot` (clicks "Enable CRM Analytics" on `InsightsSetupGettingStarted/home` in the main Lightning DOM; legacy `InsightsSetupSettings` VF iframe removed in 262+) |
-| `enable_document_builder_toggle` | `EnableDocumentBuilderToggle` | `tests/setup/enable_document_builder.robot` |
-| `enable_constraints_settings` | `EnableConstraintsSettings` | `tests/setup/enable_constraints_settings.robot` |
-| `enable_timeline` | `EnableTimeline` | `tests/setup/enable_timeline.robot` |
-| `reorder_app_launcher` | `ReorderAppLauncher` | `tests/setup/reorder_app_launcher.robot` |
+| `configure_revenue_settings` | `ConfigureRevenueSettings` | `robot/rlm-base/tests/setup/configure_revenue_settings.robot` |
+| `configure_core_pricing_setup` | `ConfigureCorePricingSetup` | `robot/rlm-base/tests/setup/configure_core_pricing_setup.robot` |
+| `configure_product_discovery_settings` | `ConfigureProductDiscoverySettings` | `robot/rlm-base/tests/setup/configure_product_discovery_settings.robot` |
+| `enable_analytics_replication` | `EnableAnalyticsReplication` | `robot/rlm-base/tests/setup/enable_analytics.robot` (clicks "Enable CRM Analytics" on `InsightsSetupGettingStarted/home` via in-page JS that walks shadow roots; legacy `InsightsSetupSettings` VF iframe removed in 262+) |
+| `enable_clm_context_service` | `EnableClmContextService` | `robot/rlm-base/tests/setup/enable_clm_context_service.robot` (runs when `clm` is on, as step 1 of `extend_context_definitions`) |
+| `enable_document_builder_toggle` | `EnableDocumentBuilderToggle` | `robot/rlm-base/tests/setup/enable_document_builder.robot` |
+| `enable_constraints_settings` | `EnableConstraintsSettings` | `robot/rlm-base/tests/setup/enable_constraints_settings.robot` |
+| `enable_timeline` | `EnableTimeline` | `robot/rlm-base/tests/setup/enable_timeline.robot` |
+| `reorder_app_launcher` | `ReorderAppLauncher` | `robot/rlm-base/tests/setup/reorder_app_launcher.robot` |
 
 ### E2E tasks (run on demand)
 
 | CCI Task | Suite | Mode |
 |----------|-------|------|
-| `robot_e2e` | `tests/e2e/quote_to_order.robot` | Headless |
-| `robot_e2e_debug` | `tests/e2e/quote_to_order.robot` | Headed + CDP |
-| `robot_setup_quote` | `tests/e2e/setup_quote.robot` | Headed |
-| `robot_order_from_quote` | `tests/e2e/order_from_quote.robot` | Headed |
-| `robot_reset_account` | `tests/e2e/reset_account.robot` | Headed |
+| `robot_e2e` | `robot/rlm-base/tests/e2e/quote_to_order.robot` | Headless |
+| `robot_e2e_debug` | `robot/rlm-base/tests/e2e/quote_to_order.robot` | Headed + CDP |
+| `robot_setup_quote` | `robot/rlm-base/tests/e2e/setup_quote.robot` | Headed |
+| `robot_order_from_quote` | `robot/rlm-base/tests/e2e/order_from_quote.robot` | Headed |
+| `robot_reset_account` | `robot/rlm-base/tests/e2e/reset_account.robot` | Headed |
 
 ---
 
@@ -82,16 +87,17 @@ All Robot task wrappers follow this structure:
 
 ## Authentication
 
-All tests authenticate via `sf org open --url-only`:
+All tests authenticate via `sf org open --url-only`, through the guarded keyword:
 
 ```robot
-${result}=    Run Process    sf    org    open
-...    --url-only    --path    ${page_path}
-...    -o    ${ORG_ALIAS}
+Navigate To Authenticated Page    /lightning/app/c__RLM_Revenue_Cloud
+# or, in setup suites: Open Setup Page    /lightning/setup/RevenueSettings/home
 ```
 
-**Security:** `Set Log Level NONE` wraps all URL retrieval to prevent
-session tokens from appearing in `log.html`.
+**Security:** the frontdoor URL never enters Robot. `SessionUrlGuard.py` fetches it,
+navigates with the log level at `NONE` and redacts failures, so no session token reaches
+`output.xml`/`log.html`. Never run `sf org open --url-only` with `Run Process` and keep the
+result in a variable. See `SKILL.md` → Session URLs.
 
 ---
 
@@ -269,7 +275,7 @@ Most interaction keywords try strategies in order:
 | Group | Key Keywords |
 |-------|-------------|
 | Browser | `Open Browser For E2E`, `Close Browser For E2E` |
-| Navigation | `Navigate To App`, `Navigate To Record`, `Get Authenticated Url` |
+| Navigation | `Navigate To App`, `Navigate To Record`, `Navigate To Authenticated Page` |
 | Modals | `Wait For Modal`, `Fill Modal Field`, `Select Modal Picklist Value`, `Save Modal` |
 | Flows | `Advance Through Flow Screens` |
 | Browse Catalogs | `Click Browse Catalogs`, `Select Catalog By Name`, `Search Product In Catalog`, `Add Product By Name` |
@@ -280,25 +286,41 @@ Most interaction keywords try strategies in order:
 
 ---
 
-## Quote line grid (ag-Grid) — vertical-position correlation, not row-id join
+## Quote line grid (ag-Grid) — vertical-position correlation (what `_Open Line Action Menu` does)
 
 The Quote/Order line grid is **ag-Grid**, split into separate PINNED-LEFT / CENTER row
 containers per visual row (pinned-left carries the product name; the row-action control lives
 in a different `div[role="row"]` container at the row's far right). **Row-id joining across
 those sections does not work here** — the pinned-left row's `row-id`/`row-index` is not shared
 by (or reachable from the same shadow-DOM subtree as) the far-right container, despite being
-standard ag-Grid behavior elsewhere. Instead: find the product-name row, take its **vertical
+standard ag-Grid behavior elsewhere. **Superseded on 264:** this is the same STLE component, and
+all three containers share the `row-id` inside its shadow root [Measured: 2026-11-29, 264, scratch
+org]; prefer the STLE section's `row-id`/`col-id` addressing for new keywords. The position search
+below is what `_Open Line Action Menu` still does: find the product-name row, take its **vertical
 center** (`getBoundingClientRect()`, not `top`), then search the entire document (all shadow
 roots) for a clickable element whose own vertical center is within ~15px of it — this works
 regardless of which section container the element actually renders in.
 
+A search of the whole document by position must skip candidates whose computed `visibility` is
+`hidden`: Lightning keeps hidden panels (`slds-hidden`, such as the line table's hidden split-screen
+side panel) laid out with real bounding rects, so a nonzero width and height does not prove an
+element is visible, and Selenium raises `ElementNotInteractableException` on it [Measured:
+2026-11-29, 264, scratch org]. Apply that filter after the hover, not before: before it, the real
+trigger can still be hidden.
+
 ⚠ **`ag-row-level-0` does NOT identify a bundle parent — the grid is FLAT.** Every row, children
 included, is level 0. Match on the product name, never on hierarchy level.
 
-Row action trigger: a plain, hover-gated `<button>` at the row's far right (`left >
-innerWidth * 0.6`) — **not** a `lightning-button-menu`. It is `visibility:hidden` until the row
-is hovered (CSS `:hover`-gated); dispatch a genuine `Mouse Over` on the row *before* searching
-for it, not after — searching first and hovering only on success is circular. `icon-name` is
+Row action trigger: a plain `<button>` at the row's far right (`left > innerWidth * 0.6`): the
+clickable is the `button` inside `lightning-button-menu`'s shadow root
+(`runtime_rca-aggrid-row-action` > `lightning-button-menu` > `button`), not the
+`lightning-button-menu` host. It was recorded as `visibility:hidden` until the row is hovered
+(CSS `:hover`-gated); dispatch a genuine `Mouse Over` on the row *before* searching for it, not
+after — searching first and hovering only on success is circular. On a 264 scratch org on
+2026-11-29, with nothing under the pointer, the button read `visibility: visible` on every row,
+and a WebDriver element click (`Click Element`, no Mouse Over) opened the menu; element click
+itself moves the pointer onto the element, so that run does not show a click with no hover at
+all [Measured: 2026-11-29, 264, scratch org]. Keep the Mouse Over: it costs nothing. `icon-name` is
 not a reliable discriminator (the disclosure toggle can report the same empty value); position
 is. Items are `lightning-menu-item` → `a[role="menuitem"]` (**View / Clone / Configure /
 Delete**).
@@ -324,6 +346,66 @@ dispatches an untrusted event some LWC/Aura components reject. Return the DOM el
 ⚠ **`textContent` does NOT cross shadow boundaries**, and an option renders its product name
 inside a *nested* shadow root — so a plain `textContent` match finds nothing and the option looks
 absent. A shadow-walking text extractor is **required**, not defensive coding.
+
+---
+
+## Sales Transaction Line Editor (STLE) grid — editing cells
+
+All bullets: [Measured: 2026-11-29, 264, scratch org, headless Chrome for Testing 157], on the
+repo quote page. A scratch Robot suite passed live for the number edit, Save and SOQL read-back,
+the quantity-0 row error, Cancel then Continue, and the picklist cell on a test page. Show
+Actions, the Adjustment Type popup and its 10% discount, Tab, Escape and Enter-reopen, and the
+Billing Frequency error were measured in an exploration session only.
+
+- **Where.** ag-Grid inside the shadow root of `runtime_rca-sales-txn-line-table` (LWC synthetic
+  shadow): find the host with a shadow-root walk, then query its `shadowRoot`. The host sat two
+  shadow roots down (`one-record-home-flexipage2`, then the generated flexipage); the live check
+  used its own walk (limit 8), not `findEl` (limit 6). A cell is
+  `[row-id="<QuoteLineItem Id>"] [col-id="<n>"]`. The pinned-left (product name, `col-id`
+  `ag-Grid-AutoColumn`, read from the DOM), center and pinned-right (`0` Add Product Row, `1` Show
+  Actions) containers each hold a row with that same `row-id`, so scope by container
+  (`.ag-center-cols-container [row-id=...]`). The Show Actions button found this way read
+  `visibility: visible` with nothing hovered, and `Click Element` on it opened the row menu (see
+  the row action trigger note above).
+- **`col-id` is a position, not a field name**: adding one column shifted the later ids. Resolve
+  it from the header, `.ag-header-cell[col-id]` whose first `[title]` is the column label.
+- **Number or text cell.** A native double-click (`Double Click Element` on the cell) gives the
+  cell `ag-cell-inline-editing` and a focused `lightning-input` that still holds the old value:
+  `select()` its `input`, type, then Enter. The cell gets `dirty-cell` and Instant Pricing reprices
+  the row.
+- **Picklist and Adjustment Type cells** open an ag-Grid popup editor (`.ag-popup-editor`). A
+  picklist cell's popup opens with its `lightning-combobox` focused, and Enter opens the list.
+  Adjustment Type's popup opens with its number input focused and the type combobox beside it,
+  unfocused: type the value, Tab to the combobox, then Enter. Pick a `[role="option"]` searched
+  inside the STLE shadow root: a document-wide search also matches the record page's Status path
+  items. Picking does not close the popup; click outside the grid (the card title) to commit it.
+  Enter reopens the list, Escape discards the edit, and Tab commits but opens the next editable
+  cell's editor.
+- **Save and Cancel** are buttons in `runtime_revenue_foundation-transaction-action-bar` inside the
+  STLE root. The bar is absent until a cell is dirty and gone again after a successful Save.
+  Cancel with unsaved edits opens a `lightning-modal` ("Continue without saving changes?") whose
+  Continue button discards them.
+- **Errors.** A failed Save keeps the cell dirty and adds two `button[title="Error"]`: one in the
+  row's pinned-left cell, one beside Cancel. Clicking the row's button opens a
+  `section[role="dialog"]` with the message ("The row has errors. Quantity must be nonzero:
+  Quantity" for a quantity of 0); the record keeps its old value.
+- **Read back by API**, not from the grid: Quantity and an Adjustment Type discount (10%,
+  Discount (Percentage)) saved and read back by SOQL. A Billing Frequency change on an annual
+  term line failed with a row error asking for a Billing Treatment (`billing-setup`). Use a
+  product set up for discovery for quantity edits
+  (`transaction-line-editor/page-configuration.md`, section 8).
+
+## Ramp segment choice (Browse Catalogs from a ramp segment)
+
+- *Select Segments to Add Products* is two
+  `input[type="radio"][name="option-picker"]` in `runtime_revenue_products-prd-ramp-cont`: `false` (Current
+  Segment Only, checked on open) and `true` (Current and Subsequent Segments) [Measured: 2026-11-29, 264, second fresh scratch]. Set it with a real pointer click: find
+  the radio through the shadow roots, take its center as an offset
+  from the page center, then `Click Element At Coordinates    css:html    ${dx}    ${dy}`. After a JavaScript
+  `.click()` the product landed in the current segment only, with no ramp identity [Measured: 2026-11-29, 264, fresh
+  scratch and second fresh scratch], though the `true` radio read checked; the real click on the same product put it
+  in every segment, stamped [Measured: 2026-11-29, 264, second fresh scratch].
+  The dialog steps are in `ramped-quotes/ui-group-ramp.md`, step 3.
 
 ---
 
@@ -398,7 +480,7 @@ processing makes `/\s+/` ambiguous. Prefer a `charCodeAt`-based whitespace check
 |-------|---------|-----|
 | Lightning Record Pages | E2E tests | SeleniumLibrary + shadow DOM JS |
 | Lightning Setup Pages | Setup tests | SeleniumLibrary + XPath + shadow DOM JS |
-| Visualforce Iframes | `enable_analytics` | `switch_to.frame()` + standard WebDriver |
+| Lightning Setup, JS only | `enable_analytics` | In-page shadow-DOM JavaScript polled from Python; no WebDriver element lookups |
 | Aura Framework API | `reorder_app_launcher` | Synchronous XHR to `/aura` |
 | Salesforce REST API | E2E verification | `SalesforceAPI.py` via `sf org display` |
-| SF CLI (`sf`) | Auth + navigation | `Run Process sf org open/display` |
+| SF CLI (`sf`) | Auth + navigation | `SessionUrlGuard.py` runs `sf org open --url-only`; `SalesforceAPI.py` runs `sf org display` (falling back to `sf org auth show-access-token`) |
