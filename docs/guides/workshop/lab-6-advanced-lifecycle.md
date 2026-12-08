@@ -2,10 +2,11 @@
 
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
-In this lab you reason about what happens to a sold asset after day one. You take the
-asset you activated in Lab 3 and change it: add quantity, remove quantity, cancel and
-renew it. For each change you predict the number with a skill, make the change in the
-org, measure what the quote, order, asset and billing records show, and explain any gap.
+In this lab you reason about what happens to a sold asset after day one. You start with
+an active subscription asset in the Lab 6 training org and change it: add quantity,
+remove quantity, cancel and renew it. For each change, predict the result with a skill,
+make the change in the org, compare the quote, order, asset and billing records with
+your prediction, and explain any gap.
 This lab changes your org: it creates quotes, orders and draft invoices. It never posts
 an invoice.
 
@@ -42,13 +43,17 @@ where the org differs, you can answer with confidence rather than hope.
 
 ## Before you start
 
-- You have finished Lab 3: you have an activated order for a three-year ramp on the
-  `TEST-SUB` product, and you have amended it by +2. Write down the asset, the order and
-  the amendment order ids.
-- **If you do not have that asset** (Lab 3 failed, or you want a clean one), ask the
-  facilitator for an asset to use. A facilitator can build a plain one-year `QB-API-PROD`
-  asset on any account with the repository's quote-to-asset script (see the
-  facilitator guide). Every exercise below states what to change if the asset is not a ramp.
+- **Start with the one-year `QB-API-PROD` asset.** Confirm with the facilitator that it
+  is available in the Lab 6 training org. If it is missing, ask for an active subscription
+  asset and its source order in that org before continuing. The facilitator can prepare
+  the one-year asset with the repository's quote-to-asset script (see the facilitator guide).
+- Write down the asset ID and its original activated order ID. Lab 3.1 is a ramp
+  prediction, and [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min) ends
+  with an amendment quote. You do not need an amendment order from Lab 3. Create and
+  activate the +1 amendment order in [section 6.1](#61-add-quantity-in-mid-term-15-min)
+  and save its ID for [section 6.4](#64-how-billing-and-fulfilment-react-10-min).
+- For the ramp-specific stretches only, ask the facilitator for a seeded `TEST-SUB`
+  ramp asset. Skip those stretches if one is not available.
 - **Chat assistant users:** paste the `SKILL.md` each exercise names, then paste any
   sub-file the assistant asks for. If the answer cites a file you did not paste, treat
   that part as `[inferred]` and paste the file.
@@ -129,13 +134,14 @@ for the amendment linked to the original.
 1. Open the asset (App Launcher → **Assets**, or Account → **Assets**). Note quantity,
    term end and unit price.
 2. Start the amendment: on the asset use the **Amend** action. If you do not have it,
-   open the account's **Managed Assets** view (as in Lab 3.5). Set the change date you
-   predicted for and a quantity change of +1, output a **Quote**. `[inferred]` The exact
-   action labels vary by release; ask the facilitator if you cannot find them.
+   open the account's **Managed Assets** view (see [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min)).
+   Set the predicted change date and a quantity change of +1, and output a **Quote**.
+   `[inferred]` The exact action labels vary by release; ask the facilitator if you cannot
+   find them.
 3. Wait for the quote to price, then record the line's quantity, start, end and total.
 4. Create the order from the quote, wait for it to price, and set it to **Activated**.
-   Activation needs a bill-to contact and a billing address on the order. If the order is
-   refused, add them.
+   Save this amendment order ID for section 6.4. Activation needs a bill-to contact and a
+   billing address on the order. If the order is refused, add them.
 5. Back on the asset, open **Asset State Periods** and **Asset Actions**. Run:
 
    ```sql
@@ -295,8 +301,8 @@ its days, and the fulfilment plan is created per activated order.
 
 **Verify in the org:**
 
-1. Open the amendment order, then the billing schedule of its item. Record category,
-   start date, total and period amount.
+1. Open the +1 amendment order you activated in section 6.1, then the billing schedule
+   of its item. Record category, start date, total and period amount.
 2. Generate a **draft** invoice for that schedule (from the schedule record, or your
    facilitator runs the generate action for you). `[inferred]` The UI path varies; the
    API takes the schedule id, an invoice date and a target date.
