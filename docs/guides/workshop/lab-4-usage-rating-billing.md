@@ -151,6 +151,41 @@ Proof: cite files, tag claims, mark inferred.
 - **Stretch (read only):** compare draft tax with a facilitator-provided posted
   example. Use the "Read back collections" prompt and explain "unreadable is not zero".
 
+### Optional connected-agent demo: what a manifest lets you prove
+
+Verify the earlier approved order first, using 4.1 and 4.2. The harness is also a
+way to demonstrate the same evidence chain on a *separate* fixture, not a way to
+invoice the UI-created Lab 3 order from its quote-only manifest.
+
+On a facilitator-approved billing-ready training account reserved for this exercise,
+copy the [one-quote recipe](README.md#plan-and-run-a-harness-fixture) to a **new**
+temporary file. Pin `product: QB-API-FLEX`, `quantity: 1`, `discount: 0`,
+`count: 1` and `target_stage: order_activated`; remove the license-specific
+`selling_model` and `term` pins and have the plan resolve the correct price
+book entry and cadence. If the plan is ambiguous or caps before activation,
+stop and use an approved fixture from the facilitator. Do not switch accounts
+or stages silently.
+
+After a successful plan and explicit approval, run once, inspect the exact
+manifest, then confirm its activated order and schedule IDs in Salesforce.
+Ask the agent to show the continuation scope and obtain approval before running
+only the Draft stage on that same manifest:
+
+```bash
+python -m scripts.txn_data_harness.cli step --org "<assigned sf alias>" \
+  --manifest "<exact manifest file from this run>" \
+  --account "<assigned billing-ready training account name>" \
+  --to-stage invoice_draft
+```
+
+Do not add a `usage:` block or run `cli rate`. The stage runner passes the
+usage-upload checkpoint on its way to Draft; without a usage block it writes
+no usage. Inspect the manifest again and verify the invoice ID, Draft status,
+exact schedule-to-line match and tax using the checks above. If the draft step fails,
+inspect for a partial result before doing anything else. Never continue to posting.
+Browser/UI attendees can use their own 4.2 result or the facilitator's prepared
+Draft and compare the IDs and evidence, without needing a CLI.
+
 ## 4.3 Usage and rating design, read only (15 min)
 
 **Why:** usage is the part of billing that fails without telling you. If you can read the

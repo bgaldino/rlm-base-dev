@@ -16,10 +16,10 @@
 Replace `<...>` placeholders with an ID from your org. All statements are read only.
 Run one statement at a time. **(Measured)** marks a notable result from the
 reference org on 2026-12-07, not a guarantee of matching rows or attendee permissions.
-Unmarked statements do not guarantee fixture results. Lab 4.2 matched a newly
-generated draft line to its order schedule in the Amsterdam org. The Lab 6 projections
-ran on available records; the Lab 6 subscription and cancellation fixtures and
-end-to-end outcomes were not verified.
+Unmarked statements do not guarantee fixture results. The Amsterdam run matched
+new draft lines to exact schedules in Labs 4 and 6. It verified the Lab 6
+term-asset flow without a renewal policy; policy-driven uplift and ramp,
+evergreen and backdated stretches were not exercised.
 
 ## Catalog and price
 
@@ -35,6 +35,9 @@ WHERE Product2.StockKeepingUnit = 'QB-API' AND CurrencyIsoCode = 'USD'
 
 -- Lab 1.2: the procedures in the org
 SELECT DeveloperName, MasterLabel FROM ExpressionSetDefinition
+
+-- Lab 5 T3: verify the flag independently from measured quote tier prices
+SELECT Name, IsActive FROM PriceAdjustmentSchedule WHERE Name = 'Standard Price Adjustment Tier'
 ```
 
 ## Decision tables
@@ -115,16 +118,26 @@ SELECT Name, Type, EffectiveFrom, EffectiveTo FROM RateCard
 ## Fulfilment
 
 ```sql
--- Lab 5: FulfillmentOrder.Status is not the signal; read the plan and its steps
+-- Lab 5: record the actual composition before comparing plan counts
+SELECT Product2.StockKeepingUnit, Quantity FROM OrderItem WHERE OrderId = '<orderId>'
+ORDER BY Product2.StockKeepingUnit
+
+-- FulfillmentOrder.Status is not the signal; read the plan and its steps
 SELECT Id, Name, State, SourceType FROM FulfillmentPlan WHERE SourceIdentifier = '<orderId>'
 SELECT Name, State, StepType, ExecutionMessage, RetryAttempts, NextEarliestRunTime
 FROM FulfillmentStep WHERE FulfillmentPlan.SourceIdentifier = '<orderId>'
+
+-- Copy planId from the plan query, not from the source Order
+SELECT COUNT(Id) edgeCount FROM FulfillmentStepDependency
+WHERE DependentStepId IN
+  (SELECT Id FROM FulfillmentStep WHERE FulfillmentPlanId = '<planId>')
 ```
 
 ## Advanced lifecycle (Lab 6)
 
 Use the Lab 6 training org. Copy the asset ID from its record in 6.1, the **cancellation**
-order ID from 6.2 (not the +1 order), and the source order **item** ID from 6.3.
+order ID from 6.2 (not the +1 order), and the relevant source order **item** ID
+for cancellation or renewal. Copy the +1 order and schedule IDs for 6.4.
 
 ```sql
 -- 6.1: record the amended asset’s periods and actions
@@ -140,8 +153,21 @@ FROM BillingSchedule
 WHERE ReferenceEntityItemId IN
   (SELECT Id FROM OrderItem WHERE OrderId = '<cancellationOrderId>')
 
--- 6.3: policy on the source order line
+-- 6.2: if no new schedule exists, check the cancelled asset's original order item
+SELECT Id, Status, CancellationDate, TotalAmount FROM BillingSchedule
+WHERE ReferenceEntityItemId = '<sourceOrderItemId>'
+
+-- 6.3: policy on the retained asset's source order item and renewal quote line
 SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<sourceOrderItemId>'
+SELECT Quantity, StartDate, EndDate, NetUnitPrice, PriceRevisionPolicyId, NetTotalPrice
+FROM QuoteLineItem WHERE QuoteId = '<renewalQuoteId>'
+
+-- 6.4: amendment schedule and matching invoice lines; confirm Invoice.Status is Draft
+SELECT Id, Category, Status, TotalAmount, OriginalBillingScheduleId
+FROM BillingSchedule WHERE ReferenceEntityItemId IN
+  (SELECT Id FROM OrderItem WHERE OrderId = '<amendmentOrderId>')
+SELECT InvoiceId, BillingScheduleId, ChargeAmount, LineAmount, TaxAmount
+FROM InvoiceLine WHERE BillingScheduleId = '<amendmentScheduleId>'
 ```
 
 ## When a query fails

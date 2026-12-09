@@ -1,9 +1,10 @@
 # Partner workshop: learn Revenue Cloud with the skills library
 
-A two-day, hands-on workshop for partners. You learn Revenue Cloud by asking an AI
-assistant questions grounded in this repository's [skills library](../../../.cursor/skills/README.md),
-then checking claims in a Revenue Cloud org built from this repository. Prediction-only
-exercises identify the evidence you can check without making changes. Day 1
+A two-day, hands-on workshop for partners. Use the
+[skills library](../../../.cursor/skills/README.md) to investigate and run a Revenue Cloud
+deal, then prove what happened in a training org built from this repository. The skills
+help you predict, create a repeatable fixture, trace what the platform did and explain
+where the evidence disagrees. Prediction-only exercises stop before any writes. Day 1
 covers the platform from catalog to invoice. Day 2 starts with fulfilment; its
 implementation-planning sessions use materials your facilitator shares separately.
 
@@ -20,16 +21,52 @@ install, how to use the skills without a checkout, and how to keep your data saf
   it links to. Coding-agent users open a clone of the repository and let the agent find
   the skills ([discovery guide](../agent-skill-discovery.md)).
 
+## The deal you will follow
+
+Infinitech wants to sell a configurable QuantumBit solution and explain how a buyer's
+choices affect price, approval, fulfilment and billing. The large bundle is the catalog
+and fulfilment case; a smaller 10-license quote makes the approval and billing chain
+easy to trace. Do not mix the record IDs for those two cases.
+
+| Milestone | What the skill helps you do | Live proof |
+|---|---|---|
+| Labs 1–2: model and price the deal | Trace a pricing input; predict the adjustment order and configurator response | Procedure and quote mapping names, price waterfall or line prices, and a saved configuration |
+| Lab 3: quote and approve | Generate or enter a one-line fixture; predict the two approval chains; reason about the first amendment | The exact quote and both decisions, then original order, asset and a separate +2 quote |
+| Lab 4: explain the bill | Trace the approved order or reproduce a separate fixture from a manifest | The exact order item, schedule and matching Draft invoice line |
+| Labs 5–6: diagnose and change | Predict a fulfilment plan or a lifecycle delta; explain any mismatch | Runtime steps and dependencies, or the amendment's quote, order, asset periods and billing |
+
+## Choose a path
+
+- **Browser/UI:** Use a chat assistant with the files in each **Paste** box, then
+  create and inspect records in Salesforce. No local setup is required. If you have no
+  approved assistant, pair up or use the facilitator's prediction and evidence.
+- **Connected agent:** Open a full repository checkout and authenticate the
+  Salesforce CLI to your assigned disposable workshop org. Discover and read the
+  same skills, then use an approved harness scenario to create a fixture where a lab
+  offers one. Use the UI for hands-on configure/save/reopen, real approval decisions
+  and other actions not covered by the named harness stage. You can switch to the UI
+  at any checkpoint; first check that the agent did not already create the record.
+
+The two paths have the same finish line: verify the exact records in the live org,
+not just the assistant's answer or the harness exit code. Record the path, the SKU,
+selling model, predicted result, observed result and any discrepancy. For a harness
+run, also record the run ID; for UI work, capture the same Salesforce IDs from the
+record pages. Keep IDs and manifests in your private workshop notes.
+
 ## The lab loop
 
-Every exercise has the same three steps:
+Every exercise follows this pattern:
 
 1. **Pick the task.** Each exercise names an outcome.
 2. **Ask with a skill.** Each prompt has four parts: the outcome, the skill to use, the
    scope (read only unless the exercise says otherwise) and the proof you expect (cite
    the files; mark anything inferred). See [example prompts](../example-prompts.md).
-3. **Verify in the org.** Run one SOQL statement at a time. A claim marked `[inferred]` is a hypothesis until the org
-   confirms it. Each exercise gives a click path, a query or both.
+3. **Decide, then act.** Keep reads and writes separate. For a harness fixture,
+   plan first, then approve the explicit org, account, product, count and stop stage.
+   For manual actions, the attendee does the named step in the same training scope.
+4. **Verify and explain.** Run one SOQL statement at a time. Use the real record ID,
+   compare the prediction to the result, and mark anything unresolved. A claim marked
+   `[inferred]` is a hypothesis until the org confirms it.
 
 ## Sessions
 
@@ -67,6 +104,69 @@ Core exercises are the numbered lab steps. Stretches are optional. Rows marked a
 changing your org above are for your assigned training org only; use reads first.
 In the shorter Paris Lab 4, skip stretches and use a prepared billing example if
 the draft action or schedule creation runs past the timebox.
+
+## Plan and run a harness fixture
+
+Use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and its
+[AI tools guide](../../../scripts/txn_data_harness/AI_TOOLS.md). From a full checkout,
+confirm the connected `sf` alias and org ID match the facilitator's assignment
+before running any command. The target must be an assigned, disposable workshop org
+and a facilitator-approved training account with a unique name. The harness does
+not create or set up that account. For activation and billing, the account also
+needs billing-ready setup; the plan will report when it cannot reach the requested
+stage. Do not use a customer org or a shared example with other active runs.
+
+For the Lab 3 approval fixture, save this as a temporary local YAML file outside the
+repository. Replace the account placeholder. The **one** scenario pins the count and
+stop stage; do not use the packaged smoke config, which targets a Posted invoice.
+
+```yaml
+scenarios:
+  - kind: sales_txn_quote
+    account: "<assigned training account name>"
+    product: QB-GEN-AI-LIC
+    selling_model: Term Annual
+    currency: USD
+    term: {count: 1, unit: Annual}
+    quantity: 10
+    discount: 20
+    count: 1
+    with_opportunity: true
+    target_stage: quote_placed
+```
+
+With the alias and YAML path substituted, plan first:
+
+```bash
+python -m scripts.txn_data_harness.cli plan --org "<assigned sf alias>" \
+  --config "<path to local YAML>" --concurrency 1
+```
+
+Ask the agent to stop and show the resolved account, SKU, selling model, currency,
+quantity, planned record count and quote-only stage. Compare that with the named
+training account and the shape you intended. After the attendee approves that exact plan, run
+the same configuration once:
+
+```bash
+python -m scripts.txn_data_harness.cli run --org "<assigned sf alias>" \
+  --config "<path to local YAML>" --concurrency 1
+python -m scripts.txn_data_harness.cli inspect --manifest "<run ID or manifest path>" --json
+```
+
+Record the exact manifest from this run, not the most recent run in a shared
+workspace. Verify its quote ID and resolved amount in Salesforce. A plan does not
+write anything; a failed write may have left records. Inspect its manifest and the
+org before switching paths or retrying. Do not use cleanup commands, post invoices,
+apply payments or run org-wide usage orchestration in the workshop. The recipe is
+bounded to the workshop fixture; a successful plan is not a live run. If it does
+not place the expected record, use the manual path after accounting for any records
+that were created.
+
+**Facilitator prep:** Smoke the exact one-quote recipe on the assigned release and
+persona before relying on it in class. Reserve the higher-stage billing comparator
+for a dedicated billing-ready training account. Keep one verified quote, activated
+order and Draft invoice example for a fallback. Show both the proof and any
+unsupported step instead of switching to unreviewed API calls.
 
 ## Run of show
 

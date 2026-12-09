@@ -43,10 +43,23 @@ where the org differs, you can answer with confidence rather than hope.
 
 ## Before you start
 
-- **Start with the one-year `QB-API-PROD` asset.** Confirm with the facilitator that it
-  is available in the Lab 6 training org. If it is missing, ask for an active subscription
-  asset and its source order in that org before continuing. The facilitator can prepare
-  the one-year asset with the repository's quote-to-asset script (see the facilitator guide).
+- **Start with a one-year `QB-API-PROD` asset and a separate active term asset for
+  cancellation.** Use the assigned Lab 6 org or a facilitator-designated isolated
+  training account. **Manual path:** order and activate Additional API Prod
+  (`QB-API-PROD`) and, on a separate line, Additional API (`QB-API`), quantity 1,
+  USD, Term Annual. The Amsterdam source order produced two distinct assets this way.
+  If not preparing the records yourself, obtain the order, order item and asset IDs
+  from the facilitator.
+- **Connected fixture path:** use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md)
+  and the [workshop plan/run recipe](README.md#plan-and-run-a-harness-fixture).
+  For the primary fixture use `QB-API-PROD`, USD / Term Annual, one annual term,
+  `quantity: 1`, `discount: 0`, `count: 1`, and `target_stage: order_activated`.
+  Verify the plan is for the assigned billing-ready account and stops at activation;
+  run only after the attendee approves that scope. Locate the resulting asset and
+  source order item in Salesforce. Use a separately approved one-asset fixture for
+  cancellation, not the asset you will renew. This recipe prepares fixtures; it does
+  not claim to execute the amendment, cancellation, or renewal. Use the named UI
+  actions for those in both tracks.
 - Write down the asset ID and its original activated order ID. Lab 3.1 is a ramp
   prediction, and [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min) ends
   with an amendment quote. You do not need an amendment order from Lab 3. Create and
@@ -134,15 +147,15 @@ for the amendment linked to the original.
 
 1. Open the asset (App Launcher → **Assets**, or Account → **Assets**). Note quantity,
    term end and unit price.
-2. Start the amendment: on the asset use the **Amend** action. If you do not have it,
-   open the account's **Managed Assets** view (see [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min)).
-   Set the predicted change date and a quantity change of +1, and output a **Quote**.
-   `[inferred]` The exact action labels vary by release; ask the facilitator if you cannot
-   find them.
-3. Wait for the quote to price, then record the line's quantity, start, end and total.
-4. Create the order from the quote, wait for it to price, and set it to **Activated**.
-   Save this amendment order ID for section 6.4. Activation needs a bill-to contact and a
-   billing address on the order. If the order is refused, add them.
+2. In the account's **Assets → Managed Assets** view, select the primary asset,
+   choose **Amend**, set the predicted change date, and submit (see
+   [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min)).
+3. In the resulting draft amendment quote, change the existing line's delta
+   quantity from **0** to **1** and save. Wait for pricing, then record the line's
+   quantity, start, end and total before creating the order.
+4. Check the bill-to contact and address, choose **Create Order → Create Single
+   Order**, open the draft order, and **Activate** it. Save the amendment order ID
+   for 6.4. Do not reprice its quote after activation.
 5. Back on the asset, open **Asset State Periods** and **Asset Actions**. Run:
 
    ```sql
@@ -160,8 +173,11 @@ for the amendment linked to the original.
 **Success:** you predicted the line total within a rounding cent, and you can say which
 state period holds the higher quantity.
 
-**What to notice:** compare your predicted *recurring amount* on the new state period with
-what the org shows. Say which one, if any, differs and what the skill says about it.
+**Amsterdam check:** a USD 3,240 annual asset amended over 334 remaining days
+priced at USD 2,964.82. State periods moved from quantity 1 / MRR 270 to 2 / 540,
+and the action recorded an upsell. The future change was visible in the period
+before the asset's current-quantity field changed; verify dates and quantities from
+the periods.
 
 **Stretch:** if your asset is a ramp, amend in year 1 and then look at the year 2 and year
 3 state periods. Predict first whether the extra quantity carries into them.
@@ -195,8 +211,9 @@ period for an evergreen one, and the whole price for a one-time sale), and separ
 
 **Verify in the org:**
 
-1. On your amended asset, choose **Amend** again with a quantity change of -1 and a
-   future date (for example a month ahead). Output a quote. Record the line.
+1. On your amended asset, choose **Amend** with a future date later than 6.1
+   (for example a month later). Set the new draft quote line's **Quantity** to
+   **-1**, save, and record its priced amount before activation.
 2. Create and activate the order, as in 6.1. Check the state periods and the asset action.
 3. On a separate cancellation fixture supplied by the facilitator (keep the amended
    asset for 6.3), choose
@@ -205,17 +222,18 @@ period for an evergreen one, and the whole price for a one-time sale), and separ
 4. Create and activate the cancellation order. Record its ID. Compare the asset’s
    **Lifecycle End Date** and the quantities in **Asset State Periods** before and after
    the effective date. Do not rely on the Asset Quantity field.
-5. Open **Billing Schedules** for the order's item and read any cancellation date:
+5. In the [query pack](query-pack.md#advanced-lifecycle-lab-6), look for schedules
+   linked to the cancellation order item. If none appear, also read the separate
+   cancellation asset's **original** billing schedule by its source order item ID.
+   Record the cancellation date and check the asset period boundary.
+6. **Do not reprice or place the cancellation quote again after activation.** Use
+   the captured quote, state periods and billing records to explain the result.
+   A negative quote line does not guarantee a separate negative schedule.
 
-   ```sql
-   SELECT Id, Category, Status, TotalAmount, CancellationDate, OriginalBillingScheduleId
-   FROM BillingSchedule
-   WHERE ReferenceEntityItemId IN
-     (SELECT Id FROM OrderItem WHERE OrderId = '<cancellationOrderId>')
-   ```
-
-6. **Do not reprice or place the cancellation quote again after activation.** Use the
-   captured quote total, state periods and billing records to reconcile the credit.
+**Amsterdam check:** the later −1 priced at USD −2,689.64 and returned the future
+period to quantity 1 / MRR 270. The separate cancellation priced at USD −7,534.25.
+No new schedule was linked to the cancellation order; the original schedule recorded
+the effective date, and the asset ended the previous day.
 
 <!-- shot: lab6 cancellation quote with negative line -->
 
@@ -262,11 +280,13 @@ sits so you can look for it.
    SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<sourceOrderItemId>'
    ```
 
-2. Choose **Renew** on the asset, with a start the day after the lifecycle end. A start
-   before the term ends is refused or priced oddly for a ramp (see the stretch).
-3. When the quote has priced, open the line and record quantity, unit price, total, and
-   the price revision policy and the uplift in pricing details, if shown. A populated
-   policy alone does not prove that uplift was applied.
+2. In **Managed Assets** select the retained asset and choose **Renew**. Use
+   **Automatic Renewal** for the existing term, then verify the draft quote starts
+   the day after the asset ends. Do not override dates unless the exercise calls for it.
+3. Record the quote line's quantity, dates, amount and policy using the
+   [renewal-line query](query-pack.md#advanced-lifecycle-lab-6). Inspect pricing
+   details if available. A populated policy alone does not prove uplift, and a
+   blank unit-price display is not zero; read the priced line total as well.
 4. Optional: activate the renewal and check the asset's lifecycle end date and the last
    state period.
 
@@ -274,7 +294,9 @@ sits so you can look for it.
 
 **Success:** you can say, from a record, why uplift is or is not on your renewal.
 
-**What to notice:** which quantity the renewal used if you reduced the asset earlier.
+**Amsterdam check:** automatic renewal started the day after term end at quantity
+1 and USD 3,240 for the new year. Both the source order item and renewal line had
+no price revision policy. This verifies the no-uplift case, not an uplift-policy run.
 
 **Stretch:** renew a ramp asset with a ramp option **before** its term ends, and look at
 the price of the first segment. Ask the `ramped-quotes` skill what it expects.
@@ -300,24 +322,34 @@ mark anything you inferred.
 `backdated-asset-lifecycle.md`.
 
 **A good answer** says each order item gets billing schedules, the amendment gets its own
-schedule linked to the original, a draft invoice bills the first period in proportion to
-its days, and the fulfilment plan is created per activated order.
+schedule linked to the original, a draft invoice bills the charge eligible for the
+schedule’s cadence, and activation can create a separate fulfilment plan.
 
 **Verify in the org:**
 
 1. Open the +1 amendment order you activated in section 6.1, then the billing schedule
    of its item. Record category, start date, total and period amount.
-2. Generate a **draft** invoice for that schedule (from the schedule record, or your
-   facilitator runs the generate action for you). `[inferred]` The UI path varies; the
-   API takes the schedule id, an invoice date and a target date.
-3. Open the invoice and its lines. Match each line you use to the amendment’s billing schedule ID. Record the line
-   period, amounts and any draft tax separately. Do not post.
-4. Open **Fulfillment Plans** and find the plan whose source is your amendment order.
-   Compare its status with the original order's plan.
+2. On the isolated training account, use **Generate Invoices** with **Status =
+   Draft** and a target date that makes the amendment schedule eligible. This
+   account action can pick up other ready schedules, so use it only on a dedicated
+   test account; otherwise use a facilitator-provided draft.
+3. Match the draft line by the exact amendment schedule ID. Record charge, draft
+   tax and line amount separately; **do not** use the account invoice total as the
+   amendment amount. Do not post.
+4. Use the fulfilment-plan query from Lab 5 with both original and amendment order IDs.
+   Compare plan state and source identity. The lab tests independent evidence, not
+   whether every amendment enqueues manual fulfilment.
+
+**Amsterdam check:** the +1 order created an `Amendment` schedule linked to the
+original and its own Completed fulfilment plan. The matched draft line charged
+USD 2,964.82 before tax (USD 296.48 tax, USD 3,261.30 line total), even though the
+draft invoice included other schedules.
 
 <!-- shot: lab6 draft invoice line for the amendment -->
 
-**Success:** you can explain the first invoice line's amount by days in the month.
+**Success:** you can explain the matched line's charge from its schedule and cadence,
+and distinguish its draft tax from the charge. For the annual fixture, compare with
+the remaining-term proration from 6.1 rather than assuming a monthly bill.
 
 **What to notice:** ask whether the original schedule's first invoice reflects the
 amendment date.

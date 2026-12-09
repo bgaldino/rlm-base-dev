@@ -131,11 +131,24 @@ files, tag claims, mark inferred.
 
 **Paste (chat users):** `advanced-approvals/SKILL.md` and `actions-and-objects.md`.
 
-**Do it on a new one-line quote** (Infinitech → Opportunities → New → Create Quote):
+**Create the starting quote one of two ways:**
 
-1. Add *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10.
-2. Give the line a 20 % discount and **Reprice All** *before* you submit: the level is
-   written by pricing, so an unpriced discount has no level.
+- **Browser/UI:** On your assigned training account, create a new opportunity and
+  quote. Add *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10,
+  Term Annual in USD. Set a 20% line discount and save.
+- **Connected agent:** Use the [planned one-quote harness fixture](README.md#plan-and-run-a-harness-fixture).
+  Open the manifest's quote ID in Salesforce. Confirm the SKU, selling model,
+  quantity, net price and that there is no order. If the harness discount did not
+  produce the expected level when repriced, use the line editor to set the 20%
+  discount, save and retry the pricing check. Do not create a second quote unless
+  you have accounted for any record already created.
+
+**Continue in Salesforce for either path:**
+
+1. Record the quote ID. Predict the Discount and Finance chains before you submit.
+2. Use **Reprice All** *before* submission and check the approval level: pricing
+   writes it. Verify the discount from the net price and level, not just a
+   populated discount field.
 3. In Quote Information set Payment Terms to **Net 60**.
 4. Use the **Submit for Approval** quick action.
 5. Open **Approvals → Review My Approval Work Items**. Have a permitted reviewer

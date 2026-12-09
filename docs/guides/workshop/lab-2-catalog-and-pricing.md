@@ -35,6 +35,13 @@ them again in this lab.
 | 45–57 | 2.4 Predict the configurator from the rules |
 | 57–60 | Debrief |
 
+**Both paths use the configurator here.** A connected agent can locate the source
+inputs and run read-only queries by quote ID, but placing a quote from the
+Transaction Data Harness is not this solver test. Use the UI to change the bundle
+and save/reopen it. Ask the agent to build an evidence table before you click:
+rule/source, predicted UI response, observed response and persisted quote line.
+Use the same table with a pasted skill on the browser path.
+
 ## Background: the decisions behind a bundle
 
 The [product-catalog-modeling skill](../../../.cursor/skills/product-catalog-modeling/SKILL.md)

@@ -13,7 +13,7 @@ how to read a skill well enough to judge an answer built on one. The labs assume
 | 12–17 | 7–10 | What it does and does not do |
 | 17–22 | 10–12 | Who it is for |
 | 22–25 | 12–15 | Four ways to use it, and what each can do |
-| 25–45 | 15–27 | Demo A (facilitator): one question, skill to org |
+| 25–45 | 15–27 | Demo A (facilitator): select a skill, plan a fixture, verify a record |
 | 45–60 | 27–30 | Questions and lab preview |
 
 Demo B (catalog to configurator) runs as Lab 2.4 in both cities.
@@ -108,9 +108,19 @@ Read only unless the exercise names a write; run one SOQL statement at a time.
 
 ## 6. Demo A
 
-Your facilitator runs this demo.
-While you watch, look for: the skill chosen, the claim tags on the answer, the one
-claim that is `[inferred]`, and how the org settles it.
+The facilitator shows the same outcome twice: prepare a quote for a seller to
+check, without creating an order. Start with one natural-language goal, let the
+agent find the right skill, and ask what evidence will prove the result. With the
+connected agent, show the [quote-only harness plan](README.md#plan-and-run-a-harness-fixture),
+point out the exact scope, approve it and open the manifest's quote ID in Salesforce.
+With browser/UI, paste the named skill and its relevant sub-file, then show where
+to enter the same quote and read the same SKU, quantity and unit price. If time is
+short, use a previously verified fixture from the assigned training org and label
+it as a prepared example.
+
+Ask the room to spot one claim each from the skill and the live org. A manifest is a
+record locator and checkpoint, not proof the desired pricing or approval ran.
+**Do not turn this demo into Lab 3 early:** no submission, orders or invoices.
 
 ## Check yourself
 

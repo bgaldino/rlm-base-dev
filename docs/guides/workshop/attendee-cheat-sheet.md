@@ -39,6 +39,17 @@ No tags? Ask "what is each claim based on, and which are inferred?"
 - Read only unless the exercise names a write. Run one SOQL statement at a time.
 - Never paste customer data, credentials or a customer's commercial source.
 
+## Same evidence, two paths
+
+- **Browser/UI:** paste the skill and its named files, do the permitted steps,
+  and record IDs from Salesforce.
+- **Connected agent:** ask for a read-only plan first; approve the exact org,
+  account, SKU, count and stop stage. Inspect the specific run manifest and open
+  its records. See the [one-quote recipe](README.md#plan-and-run-a-harness-fixture).
+- **Either path:** write down what you predicted, the Salesforce ID you checked,
+  what happened and why it differs. A harness manifest is not a substitute for
+  checking live records. Never post an invoice or skip a human approval.
+
 ## Where things are in the org
 
 | To see | Go to |

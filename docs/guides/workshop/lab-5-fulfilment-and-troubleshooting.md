@@ -67,8 +67,18 @@ design decision, not a defect, but it must be a decision someone made.
 
 ## 5A Predict, then verify, the fulfillment plan (22 min)
 
-**Why:** predicting the plan from configuration is the quickest review of a DRO build, and
-a prediction that is wrong tells you which part of the configuration you misread.
+**Why:** the customer asks when the purchased service will be usable. Use
+[dro-plans](../../../.cursor/skills/dro-plans/SKILL.md) to trace sales lines to
+decomposition, then trace the live plan to its blocking manual work. A prediction
+that is wrong gives you a specific rule or source line to inspect.
+
+**Choose a setup path.** On either path, reuse your activated Lab 3 license order for
+the warm-up. If it is unavailable, the facilitator can provide its IDs or use the
+[one-quote harness recipe](README.md#plan-and-run-a-harness-fixture) with a new approved
+billing-ready account, `discount: 0` and `target_stage: order_activated` to create
+one license control order. Use the same SOQL either way. Build the actual QB-COMPLETE
+bundle in the configurator: the one-product harness fixture does not test CML or pick
+its child lines.
 
 1. **Warm-up (2 min):** ask the skill whether your Lab 3 order (QuantumBit Generative AI
    License) gets a fulfillment plan at all. Check its answer against
@@ -85,8 +95,7 @@ a prediction that is wrong tells you which part of the configuration you misread
 ```text
 Use the dro-plans skill. My order <order number> contains Additional Messages - QB Starter
 (QB-MSG-STRT), quantity 8. Predict the fulfillment plan DRO should create: for each
-product, which technical
-products it decomposes to, which step group and steps apply, the step types, and the
+product, which technical products it decomposes to, which step group and steps apply, the step types, and the
 dependency edges, with a count of lines, steps and edges. Say which records are
 configuration and which DRO generates at runtime, and which steps you expect to
 complete on their own versus wait for a person. Say whether any step could appear twice
@@ -102,25 +111,20 @@ anything inferred or measured on one org.
   folder.
 - **Agent users:** the agent finds these itself.
 - **Write your counts down first** (lines, steps, edges), then verify.
-- **Verify in the org:** Order → Fulfillment Lines tab → View Orchestration Plan. Then, in
-  [run these SOQL statements](query-pack.md#run-a-query):
-
-  ```sql
-  SELECT Id, Name, State, SourceType FROM FulfillmentPlan WHERE SourceIdentifier = '<orderId>'
-  SELECT Name, State, StepType, ExecutionMessage, RetryAttempts, NextEarliestRunTime
-    FROM FulfillmentStep WHERE FulfillmentPlan.SourceIdentifier = '<orderId>'
-  ```
-
+- **Verify in the org:** Order → **Fulfillment** (some layouts label it
+  **Fulfillment Lines**) → **View Orchestration Plan**. Record the order products,
+  plan ID, step states and dependency count. In the [query pack](query-pack.md#fulfilment),
+  use the order ID for the product, plan and step statements and the plan ID for edges.
   Do not use `FulfillmentOrder.Status` as the signal.
 - **Success:** your predicted counts match the org, or you can explain every difference
   with evidence (a missing credential, scope merging, a step that completed itself).
-- **What to notice:** the seed maps QB-MSG-STRT to two technical products. A reference
-  run observed **five** steps and **four** edges,
-  not the four and three that a first read of the CSVs gives: *Provision
-  Licensing/Features* appears twice and both copies feed *Initiate Billing*. Ask the skill
-  why, and read the source product of each Provision step to settle it. That is the
-  "merge or duplicate" question from the background. Recount against your recorded
-  order composition; the reference count is not a pass criterion for every bundle.
+- **What to notice:** the seed maps QB-MSG-STRT to two technical products; a narrower
+  reference example had five steps and four edges. The **Amsterdam full-bundle run**
+  had six order lines (root, messages ×8, services, AEH, API management, and database),
+  **11 steps and 11 edges**. Three *Provision Licensing/Features* tasks and
+  *Assign Resources* were In Progress with a task-created message and zero retries.
+  Ask the skill to attribute each step to its source and explain what the extra
+  bundle lines changed; neither count is a requirement for a different composition.
 - **Stretch (throwaway order only, not reversible):** in the plan UI, complete a manual
   step on a separate throwaway order and watch which step starts next. Do not advance
   steps on the order you will diagnose in T2.
@@ -180,8 +184,10 @@ InProgress. Tell me which step blocks it and why, using only reads. Do not compl
 retry or edit any step. Mark which conclusions come from a measurement on one org.
 ```
 
-- **Verify:** the step queries from 5A. Read `State` and `ExecutionMessage` on the
-  blocking step.
+- **Verify:** use [troubleshooting](../../../.cursor/skills/troubleshooting/SKILL.md)
+  to rank explanations, then run the step query from 5A. Compare `State`,
+  `ExecutionMessage` and `RetryAttempts` on every candidate blocker. Do not retry
+  a step when the evidence says a manual task is waiting.
 - **Success:** you can name the blocking step and say whether it is waiting for a person
   or has failed. In the reference run the plan waited at *Provision Licensing/Features*, a manual
   task. Report what the step records say on your actual order.
@@ -203,10 +209,11 @@ Cite the files.
 - **Verify:** price QB-MSG-STRT at quantities 2, 8 and 13 on a quote (standalone if Browse
   Catalogs lists it, otherwise as a QB-COMPLETE Add-Ons component). Compare
   with `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. **Do not activate the schedule.**
-- **What to notice:** The reference run showed 2 at list, 8 in the first tier, and 13 in
-  the second despite the schedule being loaded inactive. Check whether your order
-  composition and org reproduce that result. Record the release and the evidence, because
-  another release may behave differently.
+- **What to notice:** in Amsterdam, the same bundle showed USD 30,000, 27,000 and
+  25,500 net per unit at quantities 2, 8 and 13 respectively, with the schedule's
+  `IsActive = false`. Use the [schedule query](query-pack.md#catalog-and-price) as
+  separate evidence. Identify which part of the pricing procedure consumed the tier
+  before generalising this result to a different schedule or release.
 
 ## Going further: fulfilment through the lifecycle
 

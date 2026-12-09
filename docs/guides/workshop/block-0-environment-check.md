@@ -62,6 +62,14 @@ not keep pressing it.
    ([discovery guide](../agent-skill-discovery.md)). Ask your agent "Which skills do you
    see?" and check that it lists them.
 
+**Choose your path before the first prompt.** A browser plus skill text is enough.
+For a connected agent, open the repository and confirm the `sf` alias and org ID
+for your assigned training org, without displaying or copying credentials. Check
+that the agent can find [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md)
+and can read its help. Do not write with the harness in Block 0; you review and
+approve a specific plan in [Lab 3](lab-3-quote-to-order.md#32-advanced-approvals-discount-plus-payment-terms-18-min).
+If that setup is not ready, take the browser/UI path and keep the same checks.
+
 ## 0.1 Your first prompt
 
 ```text

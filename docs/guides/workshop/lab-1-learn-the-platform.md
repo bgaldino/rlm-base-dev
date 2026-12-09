@@ -199,6 +199,13 @@ first row) which lines take the last-transaction branch, which steps that branch
 and what that means for a volume tier or a manual discount on an amendment. You test it in
 Lab 3.3.
 
+**Skill handoff (read only):** Ask the agent to use the pricing-procedures and
+context-service skills to propose the smallest read that would distinguish the
+configured procedure name, the active quote-context mapping and the steps that ran
+on a particular quote. Record the procedure and mapping separately. Keep the third
+claim open until you see pricing evidence on a specific line in Lab 2. Chat users
+can paste the two skills and record the same evidence in the UI.
+
 ## 1.3 Settle a claim against Help (15 min)
 
 **Why:** in projects you are constantly told how the product "works". Some of it comes
