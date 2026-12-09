@@ -48,8 +48,9 @@ products ([decision-tables](../../../.cursor/skills/decision-tables/SKILL.md);
 sits in the same accordion list; if it does not open on the first click, click its header
 again.*
 
-You work as the org's admin throughout. If the Decision Tables section says refresh is
-for admins anyway, tell your facilitator: your user is missing a permission. Run each action once; do not keep pressing them.
+Use your assigned workshop login. If the Decision Tables section restricts refresh to
+admins and your login cannot refresh, ask the facilitator. Run each action once; do
+not keep pressing it.
 
 ## Find the skills
 
@@ -79,16 +80,18 @@ which linked file you would need to be sure.
 
 1. App Launcher → **Products** → search *QuantumBit Complete Solution*. Open it and look
    at its structure.
-2. Open Developer Console (gear menu) → **Query Editor**, and run:
+2. Open the [SOQL editor](query-pack.md#run-a-query) and run:
 
    ```sql
    SELECT StockKeepingUnit, Name, Type FROM Product2
    WHERE StockKeepingUnit IN ('QB-COMPLETE', 'QB-API', 'QB-API-MGMT')
    ```
 
-3. **Check the refresh.** Home → **Decision Tables**: select the reload icon. Every table
-   should read **Fresh**. If any reads Stale after ten minutes, select **Refresh stale
-   only** once and tell your facilitator which table it was. Then run:
+3. **Check the refresh.** Home → **Decision Tables**: select the reload icon. Check the
+   **Price Book Entries V2** row and the other pricing tables you need for the lab.
+   If a required table reads **Stale** after ten minutes, refresh that table once and
+   tell your facilitator. **Not comparable** means freshness could not be established;
+   report it if it affects the lab rather than refreshing in a loop. Then run:
 
    ```sql
    SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable
@@ -103,10 +106,11 @@ which linked file you would need to be sure.
    Complete Solution*. If nothing is found and the index build started less than 15
    minutes ago, wait; otherwise tell your facilitator. Record the quote ID. Keep this quote; you can use it in Lab 2.
 
-- **Success:** three product rows, QB-COMPLETE is a bundle, every decision table reads
-  Fresh, Browse Catalogs finds the bundle, and you have recorded the quote ID.
-  Verify as the attendee, not on a facilitator’s admin session. Check the names of QB-API and QB-API-MGMT:
-  you will need them in Lab 2, and assistants often mix them up.
+- **Success:** three product rows, QB-COMPLETE is a bundle, **Price Book Entries V2**
+  reads Fresh, Browse Catalogs finds the bundle, and you have recorded the quote ID.
+  Note any exception on another table and ask the facilitator whether it affects your
+  lab. Verify using your assigned workshop login. Check the names of QB-API and
+  QB-API-MGMT; you will need them in Lab 2.
 - **Stuck?** Pair with a neighbour. Labs work as well in pairs as alone.
 
 ## Rules for the whole workshop

@@ -34,11 +34,12 @@ does to schedules already created, and why usage fails silently. The stretches a
 ## Background: what turns an order into an invoice
 
 **Billing schedules.** When an order is activated, a flow
-(`RLM_Order_to_Billing_Schedule_Flow` in this build) creates one *billing schedule* per
-billable order line, asynchronously: expect it within a minute or three. A schedule
-carries the line's amount, billing type (advance or arrears), term and start. The order
-line holds its schedule through `ReferenceEntityItemId`; the schedule's `ReferenceEntityId`
-points at the *order*, not the line, which is an easy join to get wrong.
+(`RLM_Order_to_Billing_Schedule_Flow` in this build) creates *billing schedules*
+asynchronously: expect them within a minute or three. A billable line can have multiple
+schedules; the Amsterdam workshop org returned four for one item on an existing order.
+A schedule carries an amount, billing type (advance or arrears), term and start.
+`BillingSchedule.ReferenceEntityItemId` points at the order item;
+`BillingSchedule.ReferenceEntityId` points at the order.
 
 **Setup records and defaults.** Billing policy, treatment, legal entity, tax policy and
 payment term shape how a schedule invoices. A build picks defaults so every line has
@@ -90,11 +91,14 @@ Proof: cite files, tag claims, mark inferred.
   SELECT Name, IsDefault FROM PaymentTerm
   ```
 
-- **Success:** one schedule per billable line, and you can say where the quote's
-  payment terms (Lab 3, Net 60) do and do not connect to billing. Schedules are created
-  asynchronously: wait a few minutes and query again. Record each schedule ID for 4.2.
-- **What to notice:** the order may hold more than one line: bundle components each have
-  a line and a schedule. Compare the sum of the schedules with the quote total.
+- **Success:** you can trace the schedules to their billable order items and say
+  where the quote's payment terms (Lab 3, Net 60) do and do not connect to billing.
+  If schedules have not appeared yet, wait a few minutes and query again. Record
+  all matching schedule IDs for 4.2.
+- **What to notice:** group rows by `ReferenceEntityItemId`. Bundle components can
+  be separate order items, and the same item can appear more than once. Compare
+  schedule amounts with the billable lines; `BilledAmount` is what has already
+  been billed, not the scheduled total.
 - **Stretch:** run the "Decide how lines are billed" prompt in
   [Example prompts](../example-prompts.md) for a 12-month term invoiced monthly.
 - **Stretch for experienced attendees:** ask billing-setup and asset-lifecycle-changes

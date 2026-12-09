@@ -103,7 +103,7 @@ anything inferred or measured on one org.
 - **Agent users:** the agent finds these itself.
 - **Write your counts down first** (lines, steps, edges), then verify.
 - **Verify in the org:** Order → Fulfillment Lines tab → View Orchestration Plan. Then, in
-  Developer Console → Query Editor:
+  [run these SOQL statements](query-pack.md#run-a-query):
 
   ```sql
   SELECT Id, Name, State, SourceType FROM FulfillmentPlan WHERE SourceIdentifier = '<orderId>'

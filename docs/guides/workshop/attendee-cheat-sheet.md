@@ -48,7 +48,7 @@ No tags? Ask "what is each claim based on, and which are inferred?"
 | Products, bundles, components | App Launcher → Products |
 | Pricing procedure the org runs | Setup → Revenue Settings |
 | Pricing procedures, decision tables, context definitions | Setup → search the name |
-| Run a query | Gear → Developer Console → Query Editor |
+| Run a query | Gear → Web Console or Developer Console; see [Run a query](query-pack.md#run-a-query) |
 | Most labs start | Accounts → Infinitech |
 
 ## Words you will meet

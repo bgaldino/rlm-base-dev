@@ -126,8 +126,7 @@ product's SKU.
    `QB-API-MGMT`, a different product.)
 2. Open the **Price Book Entries** related list. You should see one row per selling model
    and currency.
-3. For the precise answer, open the gear menu → **Developer Console** → **Query Editor**
-   tab, paste the query below and press **Execute**:
+3. For the precise answer, open the [SOQL editor](query-pack.md#run-a-query) and run:
 
    ```sql
    SELECT ProductSellingModel.Name, UnitPrice, CurrencyIsoCode
@@ -176,7 +175,7 @@ distribution after the adjustments.
 
 1. Setup → in Quick Find type *Revenue Settings* → open it. Find the selected **pricing
    procedure** and write its name down.
-2. Confirm the procedure exists by name: in the Developer Console Query Editor run
+2. Confirm the procedure exists by name: in the [SOQL editor](query-pack.md#run-a-query) run
    `SELECT DeveloperName, MasterLabel FROM ExpressionSetDefinition`. (The Expression Set
    Definition list view and record page do not open reliably in Lightning on this
    release, so use the query.) Compare the step order the assistant gave with the

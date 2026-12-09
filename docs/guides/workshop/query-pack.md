@@ -2,12 +2,24 @@
 
 [Workshop index](README.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
-Run these in the Developer Console (gear menu → **Developer Console** → **Query Editor**
-tab → **Execute**). Replace `<...>` placeholders with an Id from your org. All are read
-only. Run one statement at a time. **(Measured)** marks a notable result from the
+## Run a query
+
+- In orgs with **Web Console** (verified in the Amsterdam workshop org), open
+  gear → **Web Console**, open the command palette with `Ctrl+Shift+P`, choose
+  **SFDX: Create SOQL Query**, and use a scratch file such as `WorkshopQuery` in the
+  default folder. Replace the editor contents with one statement and choose
+  **Run Query** → **REST API**. Read the rows and count in **Output → SOQL**.
+- If the gear menu instead shows **Developer Console**, use
+  **Query Editor** → **Execute**. If neither console is available to your training
+  user, ask the facilitator to run it and share the result.
+
+Replace `<...>` placeholders with an ID from your org. All statements are read only.
+Run one statement at a time. **(Measured)** marks a notable result from the
 reference org on 2026-12-07, not a guarantee of matching rows or attendee permissions.
-Unmarked statements are not claims of live verification. The new Lab 4.2 and revised
-Lab 6 record joins need a run using the attendee profile and the exact records below.
+Unmarked statements do not guarantee fixture results. The Lab 4.2 line lookup ran in
+the Amsterdam org but did not find an invoice on the sampled order. The Lab 6
+projections ran on available records; the Lab 6 subscription and cancellation
+fixtures and end-to-end outcomes were not verified.
 
 ## Catalog and price
 
