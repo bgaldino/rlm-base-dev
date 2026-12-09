@@ -80,6 +80,11 @@ drop the `.md` suffix of the snapshot file name.
   [Measured: 2026-11-10, 264, existing org] [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]. The 2026-11-24 static test bundle priced each child at 0 inside the bundle price with no Place or `configure` message [Measured: 2026-11-24, 264, fresh ent-sb0 scratch org]; with `DoesBundlePriceIncludeChild` false the children priced at their price book entries [Measured: 2026-11-26, 264, fresh ent-sb0 scratch org] ([measured](selling-models-and-lifecycle.md#measured-component-selling-model-rules)).
 - **DO NOT** override a price-impacting attribute in a bundle context. The attribute-based
   adjustment stops applying. [Help: ind.pricing_attribute_based_pricing_limits.htm]
+- **DO NOT** insert a `ProductClassificationAttr` or `ProductAttributeDefinition` without its
+  `AttributeCategoryId` if you want one. The field is create-only, so it cannot be added by
+  update afterwards; delete and recreate the row. Create the category and its
+  `AttributeCategoryAttribute` links first. See
+  [adding attributes](attributes-and-classifications.md#adding-attributes-to-an-existing-product).
 - **DO NOT** rename a `Family` value or a category/classification code that is already in
   use without first searching for consumers that match it as a literal. See
   [Family](catalogs-and-loading.md#product-family-is-a-contract).
