@@ -121,8 +121,10 @@ Proof: cite files, tag claims, mark inferred.
 ```
 
 - **Paste:** `.cursor/skills/billing-operations/SKILL.md` and `invoicing.md`.
-- **Do it:** Infinitech → **Generate Invoices** quick action → target date today. Open
-  the draft created by this run from the account's Invoices related list. If the action
+- **Do it:** on the training account that owns the order, open **Generate Invoices**
+  (under **Show more actions** if hidden). Set the target date and invoice date to
+  today, and confirm **Status = Draft** before choosing **Generate**. Wait for the
+  asynchronous run, then open its draft from the account's Invoices related list. If the action
   is unavailable, ask the facilitator for a prepared order/schedule/draft set. Do not
   choose a draft just because it is the latest one on the account. **Never post.**
 - **Verify:**
@@ -139,7 +141,9 @@ Proof: cite files, tag claims, mark inferred.
   quoted IDs to the list if needed). Use the matching line’s `InvoiceId` for
   `<invoiceId>` and confirm it is the draft from this run. Other lines on the same
   invoice may be for other orders. If there is no match, do not claim a pass.
-- **Success:** a Draft invoice with line evidence tied to your order; the batch schedulers read
+- **Success:** a Draft invoice with line evidence tied to your order. The Amsterdam
+  check matched a newly generated draft line to the exact schedule of an isolated
+  license order. The batch schedulers read
   Inactive (no bill run starts in a build).
 - **What to notice:** one invoice per billing account and target date: lines from the
   original order and from an amendment can land on the same invoice. Which schedule's

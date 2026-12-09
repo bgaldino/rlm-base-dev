@@ -16,10 +16,10 @@
 Replace `<...>` placeholders with an ID from your org. All statements are read only.
 Run one statement at a time. **(Measured)** marks a notable result from the
 reference org on 2026-12-07, not a guarantee of matching rows or attendee permissions.
-Unmarked statements do not guarantee fixture results. The Lab 4.2 line lookup ran in
-the Amsterdam org but did not find an invoice on the sampled order. The Lab 6
-projections ran on available records; the Lab 6 subscription and cancellation
-fixtures and end-to-end outcomes were not verified.
+Unmarked statements do not guarantee fixture results. Lab 4.2 matched a newly
+generated draft line to its order schedule in the Amsterdam org. The Lab 6 projections
+ran on available records; the Lab 6 subscription and cancellation fixtures and
+end-to-end outcomes were not verified.
 
 ## Catalog and price
 

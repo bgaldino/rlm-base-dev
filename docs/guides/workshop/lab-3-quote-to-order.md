@@ -138,9 +138,13 @@ files, tag claims, mark inferred.
    written by pricing, so an unpriced discount has no level.
 3. In Quote Information set Payment Terms to **Net 60**.
 4. Use the **Submit for Approval** quick action.
-5. In Approvals → **Review Pending Approvals**, have the assigned reviewer approve
-   every required item in both the Discount and Finance chains. If you cannot approve
-   an item, have the facilitator act as reviewer; do not bypass approval.
+5. Open **Approvals → Review My Approval Work Items**. Have a permitted reviewer
+   approve each required item for this quote. If the assigned view is empty, the
+   training admin can switch the **Approval Work Items** list to **All Approval Work
+   Items**, find this quote's two items, and open each item's **Review** action. This
+   worked in Amsterdam even though the quote's Approvals tab initially showed no
+   work items. If Review is unavailable or refused, ask the facilitator; do not
+   bypass approval or change queue membership.
 6. Run the checks below. Continue to 3.3 only when both chains are complete and
    the quote’s custom approval status is **Approved**.
 
@@ -186,13 +190,18 @@ only. Cite files, tag claims, mark inferred.
 
 **Do it:**
 
-1. Confirm `RLM_Approval_Status__c = Approved` on your 3.2 quote. Then choose
-   **Create Order** and record the original order ID.
-2. Open the order and **Activate**. If activation fails, check the account has addresses
-   and a bill-to contact.
-3. Infinitech → **Assets** tab → in the **Managed Assets** list select the asset →
-   Record the asset ID. Choose **Amend** → quantity +2 → output a **Quote** → Submit.
-   Record the +2 quote ID. Do not create an amendment order here.
+1. Confirm `RLM_Approval_Status__c = Approved` on your 3.2 quote. In Quote Details,
+   confirm **Bill To Contact** and the billing address before selecting **Create Order**.
+   The Amsterdam order action stopped at preflight when the contact was missing.
+   Choose **Create Single Order**, finish, and record the original order ID.
+2. Open the draft order and choose **Activate**; confirm when prompted. Wait until
+   the order shows **Activated**.
+3. Open the same training account → **Assets** → **Managed Assets**. Record the asset
+   ID and confirm the license row is selected. Choose **Amend**, enter the amendment
+   date, and submit. This opened a draft amendment quote with quantity 0 in Amsterdam.
+4. In that draft's line editor, change the existing line's **Quantity** from 0 to 2
+   and save. Wait for pricing, then record the +2 quote ID. Do not create an amendment
+   order here.
 
 ![Infinitech Assets tab with the Managed Assets list and the Amend, Renew and Cancel actions](img/lab3-managed-assets-amend.png)
 *Managed Assets on the account's Assets tab: the order's assets, with Amend, Renew and Cancel above the list.*

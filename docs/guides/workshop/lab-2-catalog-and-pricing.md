@@ -226,10 +226,20 @@ between cases.
    the configurator sets it to 8, prompts you to change it, or rejects the save.
 2. Set **QB API Management Solution** to 4 and confirm **Additional API** is absent.
    Change the quantity to 5 and record what the configurator does and any message.
-3. With **API Access Requests** still selected, try removing **QuantumBit Database**.
-   Record the response. Distinguish the rule requiring the database from any separate
-   Consumption group cardinality warning.
-4. Save a valid configuration, reopen it and record which values and lines persisted.
+3. With **API Access Requests (AEH)** still selected, open **Consumption** and select
+   **QuantumBit Database (Token Based)** instead of **QuantumBit Database**. This keeps
+   one database option selected, so you are not testing an empty group. Record the
+   response and try saving. If you see a validation message, record it and restore a
+   permitted selection.
+4. Choose **Save & Exit**. If it returns you to Browse Catalogs, close the catalog
+   and check that the quote lines were saved. On the bundle line choose
+   **Show Actions → Configure** and record which values and lines persisted.
+
+**Amsterdam check (one workshop org):** Redhat set Base Core Count to 8. Additional
+API was absent at management quantity 4 and selected at 5. The token-based database
+saved and reopened with AEH still selected, despite the checked-in rule requiring
+the standard database. Treat this as a difference between the rule text and the
+observed runtime, not proof of which rule version was active.
 
 <!-- shot: lab2 configurator showing the require-rule message for API Access Requests -->
 
