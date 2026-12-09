@@ -187,12 +187,14 @@ an evergreen asset for the stretches). Two are shown from your own org instead,
 because attendees never post invoices or rate usage: a posted invoice for the Lab 4.2
 tax stretch and a rated-usage record for the Lab 4.3 stretch.
 
-Create pre-built orders on Infinitech only after Lab 4's **Generate Invoices** run, or
-that account-wide run drafts their schedules too. Before class, also confirm the
-attendee login can open **Review** on both Lab 3.2 approval chains (the approver
-groups ship with no members), or name the reviewer. If you prepare none of a lab's
-fallbacks, tell attendees to skip that step. Show both the proof and any unsupported
-step instead of switching to unreviewed API calls.
+Timing: build the Lab 3 and Lab 4 fallbacks before class (Lab 4's account-wide
+**Generate Invoices** run may draft them too; the labs match by schedule ID). Build
+the Lab 5 and Lab 6 orders after that run, and make the T1 stale state after Lab 4,
+shortly before Lab 5: Block 0 refreshes the same price book table. Before class, also
+confirm the attendee login can open **Review** on both Lab 3.2 approval chains (the
+approver groups ship with no members), or name the reviewer. If you prepare none of a
+lab's fallbacks, tell attendees to skip that step. Show both the proof and any
+unsupported step instead of switching to unreviewed API calls.
 
 ## Run of show
 

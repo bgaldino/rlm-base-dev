@@ -9,9 +9,9 @@ make the change in the org, compare the quote, order, asset and billing records 
 your prediction, and explain any gap. This lab changes your org: it creates quotes,
 orders and draft invoices. It never posts an invoice.
 
-**If you already work with Revenue Cloud,** go straight to the stretches. They cover a
-change made in the middle of a ramp, cancelling into a period that already has a draft
-invoice, and renewing a ramp.
+**If you already work with Revenue Cloud,** go straight to the stretches if your
+facilitator prepared their fixtures. They cover a change made in the middle of a ramp,
+cancelling into a period that already has a draft invoice, and renewing a ramp.
 
 Why this lab? Day-one quoting is the easy half of a subscription business. Customers
 change what they bought, and every change must price against a term that is already
@@ -41,6 +41,9 @@ where the org differs, you can answer with confidence rather than hope.
 | 55–60 | Debrief |
 
 ## Before you start
+
+The 60-minute plan has no setup slot: prepare these before the session, or use the
+assets your facilitator prepared on Infinitech.
 
 - **Start with a one-year `QB-API-PROD` asset and a separate active term asset for
   cancellation.** Work in your own training org on the Infinitech
@@ -277,8 +280,8 @@ takes, the formula, and how to see it on the quote line. Cite the files
 you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `prices-renewals-credits.md`, then the price revision section of
-`.cursor/skills/pricing-setup/SKILL.md`.
+**Paste (chat users):** `prices-renewals-credits.md`, then
+`.cursor/skills/pricing-setup/price-revision-policies.md`.
 
 **A good answer** says the renewal takes the asset's current quantity, prices at the
 asset's last price unless a price revision policy is attached, and names where the policy
@@ -347,8 +350,8 @@ schedule’s cadence, and activation can create a separate fulfilment plan.
    of its item. Record the schedule ID, category, start date, total and period amount.
 2. On the Infinitech account, use **Generate Invoices** with **Status = Draft** and a
    target date that makes the amendment schedule eligible. The action can also draft
-   other ready schedules on Infinitech (your Lab 3 and Lab 4 orders); that is expected,
-   which is why the next step matches by schedule ID.
+   other ready schedules on Infinitech (for example your Lab 5 and earlier Lab 6
+   orders); that is expected, which is why the next step matches by schedule ID.
 3. Match the draft line by the exact amendment schedule ID. Record charge, draft
    tax and line amount separately; **do not** use the account invoice total as the
    amendment amount. Do not post.

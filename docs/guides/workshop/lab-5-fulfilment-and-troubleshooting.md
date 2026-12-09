@@ -101,7 +101,7 @@ Use the dro-plans skill. My order <order number> contains QuantumBit Complete
 (QB-COMPLETE) with Additional Messages - QB Starter (QB-MSG-STRT), quantity 8, and these
 order products: <list them>. Predict the fulfillment plan DRO should create: for each
 product, which technical products it decomposes to, which step group and steps apply, the step types, and the
-dependency edges, with a count of lines, steps and edges. Say which records are
+dependency edges, with a count of order lines, steps and edges. Say which records are
 configuration and which DRO generates at runtime, and which steps you expect to
 complete on their own versus wait for a person. Say whether any step could appear twice
 and why. Read only: do not change the org or any file. Cite the files you used and mark
@@ -115,7 +115,7 @@ anything inferred or measured on one org.
   `FulfillmentStepDefinition.csv` and `FulfillmentStepDependencyDef.csv` from the same
   folder.
 - **Agent users:** the agent finds these itself.
-- **Write your counts down first** (lines, steps, edges), then verify.
+- **Write your counts down first** (order lines, steps, edges), then verify.
 - **Verify in the org:** Order → **Fulfillment** (some layouts label it
   **Fulfillment Lines**) → **View Orchestration Plan**. Record the order products,
   plan ID, step states and dependency count. In the [query pack](query-pack.md#fulfilment),

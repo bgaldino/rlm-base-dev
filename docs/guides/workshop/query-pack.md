@@ -120,7 +120,8 @@ SELECT Name, Type, EffectiveFrom, EffectiveTo FROM RateCard
 
 ```sql
 -- Lab 5: record the actual composition before comparing plan counts
-SELECT Product2.StockKeepingUnit, Quantity FROM OrderItem WHERE OrderId = '<orderId>'
+SELECT Product2.StockKeepingUnit, ProductSellingModel.Name, Quantity FROM OrderItem
+WHERE OrderId = '<orderId>'
 ORDER BY Product2.StockKeepingUnit
 
 -- FulfillmentOrder.Status is not the signal; read the plan and its steps
