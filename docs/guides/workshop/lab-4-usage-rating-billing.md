@@ -102,8 +102,8 @@ Proof: cite files, tag claims, mark inferred.
 - **Stretch:** run the "Decide how lines are billed" prompt in
   [Example prompts](../example-prompts.md) for a 12-month term invoiced monthly.
 - **Stretch for experienced attendees:** ask billing-setup and asset-lifecycle-changes
-  what happens to these schedules when you amend the asset by +2 units (Lab 3.3): a new
-  schedule for the delta, a change to the first, or both? Predict, then query the
+  what happens to these schedules once a +2 amendment like the Lab 3.3 quote is ordered
+  and activated: a new schedule for the delta, a change to the first, or both? Predict, then query the
   schedules only if the facilitator supplies an activated amendment order ID for a
   read-only comparison. Otherwise defer the measurement to Lab 6.4.
 

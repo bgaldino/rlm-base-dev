@@ -165,7 +165,10 @@ not place the expected record, use the manual path after accounting for any reco
 that were created.
 
 **Facilitator prep:** Smoke the exact one-quote recipe on the assigned release and
-persona before relying on it in class. Reserve the higher-stage billing comparator
+persona before relying on it in class, and the later-stage variants the labs reuse on
+their target orgs and accounts: Lab 4's `QB-API-FLEX` to `order_activated` then
+`step --to-stage invoice_draft`, Lab 5's `order_activated` fallback, and Lab 6's
+`QB-API-PROD` to `order_activated`. Reserve the higher-stage billing comparator
 for a dedicated billing-ready training account. Keep one verified quote, activated
 order and Draft invoice example for a fallback. Show both the proof and any
 unsupported step instead of switching to unreviewed API calls.

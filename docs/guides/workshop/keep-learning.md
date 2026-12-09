@@ -72,7 +72,7 @@ You design, and you must say what the platform will do before it is built.
 | 4 | `advanced-approvals` (`matrix-modeling.md`) | A sign-off matrix as levels, values, chains | [Q5](advanced-exercise-bank.md#q5) | Your design reduces every condition to a Number or Text |
 | 5 | `asset-lifecycle-changes` | Where prices and attributes land after amend, cancel, renew | [A3](advanced-exercise-bank.md#a3) | You name the lines that return quantity 0 and why |
 | 6 | `dro-plans` (`updates-and-runtime.md`) | What fulfilment does on an amendment | [O1](advanced-exercise-bank.md#o1) | Your step count matches the org, or you can explain each difference |
-| 7 | `implementation-planning` (`prediction-checks.md`) | A ledger of predictions against builds | [I2](advanced-exercise-bank.md#i2) | You can name which of your plan's claims are untested |
+| 7 | `implementation-planning` (`prediction-checks.md`) | A ledger of predictions against builds | [I1](advanced-exercise-bank.md#i1) | You can name which of your plan's claims are untested |
 
 ### Developer or technical architect
 
@@ -94,7 +94,7 @@ You show the platform and must not promise what has not been measured.
 
 | Step | Skill | What you learn | Exercise | You have it when |
 |---|---|---|---|---|
-| 1 | `qb-demo-script` | The QuantumBit walkthrough and its setup | [X1](advanced-exercise-bank.md#x1) | You can prove which procedure priced a line on screen |
+| 1 | `pricing-procedures` | Which procedure priced a demo line | [X1](advanced-exercise-bank.md#x1) | You can prove which procedure priced a line on screen |
 | 2 | `ramped-quotes` | Group ramps and compound uplift | [Q2](advanced-exercise-bank.md#q2) | Your numbers match the org on a live quote |
 | 3 | `quote-negotiation-rounds` | Rounds, clones and what carries over | [Q4](advanced-exercise-bank.md#q4) | You can show a round without losing fields |
 | 4 | `asset-lifecycle-changes` | Lifecycle numbers you can safely state | [A2](advanced-exercise-bank.md#a2) | You state a credit and its basis |

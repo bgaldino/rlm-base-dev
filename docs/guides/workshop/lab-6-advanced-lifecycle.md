@@ -108,8 +108,8 @@ source order line and renewal quote line for the policy, then compare the priced
 with your prediction.
 
 **Billing and fulfilment.** Order activation creates billing schedules (when to bill, how
-much) and a fulfilment plan (the steps to deliver). An amendment gets its own schedule
-and plan, and links back to the original. A draft invoice is billed from a schedule
+much) and a fulfilment plan (the steps to deliver). An amendment gets its own schedule,
+which links back to the original, and can get its own fulfilment plan. A draft invoice is billed from a schedule
 without being posted, so it can be inspected safely.
 
 <!-- shot: lab6 asset record with the Asset State Period related list -->
@@ -195,8 +195,9 @@ Outcome: predict the quote line and credit for (a) removing 1 unit and (b) cance
 whole asset on <date>, for my selling model, and say what the asset shows before and
 after the effective date.
 Skill: asset-lifecycle-changes (prices-renewals-credits.md, cancel-swap-and-linking.md).
-Scope: read only; do not change an org or a file. Asset: <product, quantity, unit price,
-term, selling model>.
+Scope: read only; do not change an org or a file. Asset for (a), the one amended in 6.1:
+<product, quantity, unit price, term, selling model>. Asset for (b), the separate
+cancellation asset: <product, quantity, unit price, term, selling model>.
 Proof: the formula with my numbers, the sign and size of the quote line, the asset
 quantity and end date after activation, and what happens to the billing schedule. Cite
 the files you used and mark anything you inferred.

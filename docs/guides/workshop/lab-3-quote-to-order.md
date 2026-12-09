@@ -68,8 +68,7 @@ contracts usually mean compound; a demo built Standard is wrong by a few dollars
 which is enough to lose the room.
 
 This section is a prediction exercise: you do not build the ramp in your org. You check
-your prediction against a real priced ramp below, and the facilitator gives the Compound
-result.
+your prediction against a real priced ramp below.
 
 **Ask:**
 
@@ -192,11 +191,12 @@ decided here.
 
 ```text
 Use the asset-lifecycle-changes skill (SKILL.md Quick Rules, change-policy-mapping.md,
-verification.md). I will order my approved quote, activate it and amend the asset by +2
-units today. Tell me what must be true for activation to succeed, the amendment line's
-start and end dates, where its price comes from (read the asset's PricingSource), what the
-asset state periods will show afterwards, and what I must not do after activation. Read
-only. Cite files, tag claims, mark inferred.
+verification.md). I will order my approved quote, activate it, then open a +2 amendment
+quote for the asset today without ordering it. Tell me what must be true for activation
+to succeed, the amendment line's start and end dates, where its price comes from (read the
+asset's PricingSource), what the asset state periods show while the amendment is only a
+quote, and what I must not do after activation. Read only. Cite files, tag claims, mark
+inferred.
 ```
 
 **Paste (chat users):** `asset-lifecycle-changes/SKILL.md`, and `verification.md` if asked.
@@ -204,7 +204,8 @@ only. Cite files, tag claims, mark inferred.
 **Do it:**
 
 1. Confirm `RLM_Approval_Status__c = Approved` on your 3.2 quote. In Quote Details,
-   confirm **Bill To Contact** and the billing address before selecting **Create Order**.
+   set **Bill To Contact** and the billing address if they are empty (a harness-placed
+   quote leaves them empty) before selecting **Create Order**.
    The Amsterdam order action stopped at preflight when the contact was missing.
    Choose **Create Single Order**, finish, and record the original order ID.
 2. Open the draft order and choose **Activate**; confirm when prompted. Wait until

@@ -88,8 +88,10 @@ its child lines.
 2. **Place a small order to fulfil:** Infinitech → New Opportunity → New Quote → add
    QB-COMPLETE. In its configurator choose Add-Ons → *Additional Messages - QB Starter*
    (`QB-MSG-STRT`), quantity 8, Term Annual. The seed includes it as a bundle component,
-   not a standalone catalog-category entry. Record all saved order products and
-   selling models after Reprice All → Create Order, then activate. If blocked, use
+   not a standalone catalog-category entry. Set **Bill To Contact** and the billing
+   address on the quote before Create Order (the order action stops at preflight without
+   them). Record all saved order products and selling models after Reprice All → Create
+   Order, then activate. If blocked, use
    a facilitator-provided activated order and record its actual composition.
 
 ```text
@@ -146,8 +148,8 @@ destroys the evidence.
 
 Start with a facilitator-prepared stale fixture. For the optional write path, use
 only a facilitator-designated throwaway price book entry, never a shared lab entry.
-Record the entry ID, base price and initial quote price. Change the entry by +1,
-then price a quote line.
+On the optional write path only: record the entry ID, base price and initial quote
+price, change the entry by +1, then price a quote line.
 
 ```text
 Use the decision-tables and troubleshooting skills. Quote line <SKU> shows a price that
