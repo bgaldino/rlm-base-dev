@@ -281,9 +281,9 @@ takes, the formula, and how to see it on the quote line. Cite the files
 you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `asset-lifecycle-changes/SKILL.md` and
-`prices-renewals-credits.md`, then `pricing-setup/SKILL.md` and
-`.cursor/skills/pricing-setup/price-revision-policies.md`.
+**Paste (chat users):** `.cursor/skills/asset-lifecycle-changes/SKILL.md` and its
+`prices-renewals-credits.md`, then `.cursor/skills/pricing-setup/SKILL.md` and its
+`price-revision-policies.md`.
 
 **A good answer** says the renewal takes the asset's current quantity, prices at the
 asset's last price unless a price revision policy is attached, and names where the policy

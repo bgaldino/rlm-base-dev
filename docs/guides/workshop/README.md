@@ -182,12 +182,13 @@ for the Lab 4.1 stretch; the Lab 5 activated license control order, an activated
 QB-COMPLETE bundle order with QB-MSG-STRT ×8 (built in the UI; the harness cannot pick
 bundle lines), and the T1 stale fixture and throwaway price book entry; and the Lab 6
 fixtures (the `QB-API-PROD` and `QB-API` assets with their order and order item IDs,
-an activated +1 amendment order and a draft for 6.4 made with the harness `step`
-command, which drafts only that order's schedules, a seeded `TEST-SUB` ramp asset and
-an evergreen asset with a draft invoice in its current period for the stretches). Two
-are shown from your own org instead, because attendees never post invoices or rate
-usage: a posted invoice for the Lab 4.2 tax stretch and a rated-usage record for the
-Lab 4.3 stretch.
+an activated +1 amendment order and a draft for 6.4 (made with **Generate Invoices**
+when the attendee reaches 6.4, after 6.2's cancellation; it may draft other ready
+schedules too, and 6.4 matches by schedule ID), a seeded `TEST-SUB` ramp asset and an
+evergreen asset with a draft invoice in its current period for the stretches). Two are
+shown from your own org instead, because attendees never post invoices or rate usage:
+a posted invoice for the Lab 4.2 tax stretch and a rated-usage record for the Lab 4.3
+stretch.
 
 Timing: build the Lab 3 and Lab 4 fallbacks before class (Lab 4's account-wide
 **Generate Invoices** run may draft them too; the labs match by schedule ID). Build
