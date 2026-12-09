@@ -57,7 +57,9 @@ where the org differs, you can answer with confidence rather than hope.
   Verify the plan is for the assigned billing-ready account and stops at activation;
   run only after the attendee approves that scope. Locate the resulting asset and
   source order item in Salesforce. Use a separately approved one-asset fixture for
-  cancellation, not the asset you will renew. This recipe prepares fixtures; it does
+  cancellation, not the asset you will renew: `QB-API`, quantity 1, USD / Term Annual,
+  `target_stage: order_activated`. Its price comes from an attribute-based override (USD: Flex
+  10,000, Pre-Prod 12,000, Prod 15,000, Gov 8,500), so record which value it has. This recipe prepares fixtures; it does
   not claim to execute the amendment, cancellation, or renewal. Use the named UI
   actions for those in both tracks.
 - Write down the asset ID and its original activated order ID. Lab 3.1 is a ramp
@@ -146,8 +148,9 @@ for the amendment linked to the original.
 
 **Verify in the org:**
 
-1. Open the asset (App Launcher → **Assets**, or Account → **Assets**). Note quantity,
-   term end and unit price.
+1. Open the asset (App Launcher → **Assets**, or Account → **Assets**). Note the current state
+   period's quantity (the asset's own Quantity can be empty or lag), term end and unit
+   price.
 2. In the account's **Assets → Managed Assets** view, select the primary asset,
    choose **Amend**, set the predicted change date, and submit (see
    [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min)).

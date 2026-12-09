@@ -171,7 +171,7 @@ cross-domain.
 | 1 | `dro-plans` | The shipped decomposition | [O2](advanced-exercise-bank.md#o2) | Your design matches the shipped files or you explain the difference |
 | 2 | `dro-plans` (`updates-and-runtime.md`) | An amendment's plan | [O1](advanced-exercise-bank.md#o1) | Your counts match the org |
 | 3 | `dro-plans` and `asset-lifecycle-changes` | In-flight changes | [O3](advanced-exercise-bank.md#o3) | You can say what you would promise |
-| 4 | `troubleshooting` | A stuck plan | [X3](advanced-exercise-bank.md#x3) | You name the blocking step from reads alone |
+| 4 | `troubleshooting` | A stuck plan | [Lab 5 T2](lab-5-fulfilment-and-troubleshooting.md#t2-my-fulfillment-plan-is-stuck) | You name the blocking step from reads alone |
 
 ### Assets and lifecycle
 

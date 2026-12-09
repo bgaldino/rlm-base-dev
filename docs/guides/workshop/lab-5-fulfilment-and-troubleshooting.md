@@ -153,7 +153,7 @@ price, change the entry by +1, then price a quote line.
 
 ```text
 Use the decision-tables and troubleshooting skills. Quote line <SKU> shows a price that
-does not match the price book entry I just edited. Diagnose read-only first: tell me
+does not match a price book entry that was edited recently. Diagnose read-only first: tell me
 which table is likely stale, how to confirm it in the UI and with a query, and what
 refresh you would run. Do not change anything until I say go. Cite the sections you
 used.

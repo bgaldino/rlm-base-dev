@@ -139,7 +139,8 @@ after attribute, after bundle, after volume, predicted net.
 
 **Measure (creates a quote):**
 
-1. Account **Infinitech** (USD) → New Opportunity → New Quote.
+1. Reopen your Block 0 quote, or on Account **Infinitech** (USD) → New Opportunity →
+   New Quote.
 2. Browse Catalogs → QB-COMPLETE on Term Annual → Configure. In Software, add *Additional
    API* and set Type to Gov.
 3. In Add-Ons, add *Additional Messages - QB Starter* at quantity 4. Save, reprice, then

@@ -145,9 +145,10 @@ Proof: cite files, tag claims, mark inferred.
   check matched a newly generated draft line to the exact schedule of an isolated
   license order. The batch schedulers read
   Inactive (no bill run starts in a build).
-- **What to notice:** one invoice per billing account and target date: lines from the
-  original order and from an amendment can land on the same invoice. Which schedule's
-  amount is the amendment's?
+- **What to notice:** one invoice per billing account and target date, so lines from
+  the original order and from an activated amendment can land on the same invoice.
+  Your Lab 3.3 amendment is only a quote, so predict: if it were ordered, which
+  schedule would carry the +2 delta? Lab 6.4 measures this on an activated amendment.
 - **Stretch (read only):** compare draft tax with a facilitator-provided posted
   example. Use the "Read back collections" prompt and explain "unreadable is not zero".
 
