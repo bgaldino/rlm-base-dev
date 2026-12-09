@@ -3,12 +3,11 @@
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
 In this lab you reason about what happens to a sold asset after day one. You start with
-an active subscription asset in the Lab 6 org or an isolated training account the
-facilitator assigns and change it: add quantity, remove quantity, cancel and renew it.
-For each change, predict the result with a skill, make the change in the org, compare
-the quote, order, asset and billing records with your prediction, and explain any gap.
-This lab changes your org: it creates quotes, orders and draft invoices. It never posts
-an invoice.
+an active subscription asset in your own training org and change it: add quantity,
+remove quantity, cancel and renew it. For each change, predict the result with a skill,
+make the change in the org, compare the quote, order, asset and billing records with
+your prediction, and explain any gap. This lab changes your org: it creates quotes,
+orders and draft invoices. It never posts an invoice.
 
 **If you already work with Revenue Cloud,** go straight to the stretches. They cover swap,
 a change made in the middle of a ramp, and what a backdated change does to an invoice
@@ -44,25 +43,28 @@ where the org differs, you can answer with confidence rather than hope.
 ## Before you start
 
 - **Start with a one-year `QB-API-PROD` asset and a separate active term asset for
-  cancellation.** Use the assigned Lab 6 org or a facilitator-designated isolated
-  training account. **Manual path:** order and activate Additional API Prod
+  cancellation.** Work in your own training org, on an isolated
+  training account the facilitator designates (not Infinitech), so 6.4's invoice run
+  picks up only these schedules. **Manual path:** order and activate Additional API Prod
   (`QB-API-PROD`) and, on a separate line, Additional API (`QB-API`), quantity 1, USD,
   Term Annual. Leave QB-API's Type at Flex (the default) and record its price. The
   Amsterdam source order produced two distinct assets this way. If not preparing the
   records yourself, obtain the order, order item and asset IDs from the facilitator.
-- **Connected fixture path:** use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md)
-  and the [workshop plan/run recipe](README.md#plan-and-run-a-harness-fixture).
-  For the primary fixture use `QB-API-PROD`, USD / Term Annual, one annual term,
-  `quantity: 1`, `discount: 0`, `count: 1`, and `target_stage: order_activated`.
-  Verify the plan is for the assigned billing-ready account and stops at activation;
-  run only after the attendee approves that scope. Locate the resulting asset and
-  source order item in Salesforce. Use a separately approved one-asset fixture for
-  cancellation, not the asset you will renew: `QB-API`, quantity 1, USD / Term Annual,
-  `discount: 0`, `count: 1`, `target_stage: order_activated`. Its price comes from an
-  attribute-based override (USD: Flex 10,000, Pre-Prod 12,000, Prod 15,000, Gov 8,500;
-  Flex is the default), so record which value it has. This recipe prepares fixtures; it
-  does not claim to execute the amendment, cancellation, or renewal. Use the named UI
-  actions for those in both tracks.
+- **Connected fixture path:** use
+  [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and the
+  [workshop plan/run recipe](README.md#plan-and-run-a-harness-fixture). For the primary
+  fixture use `QB-API-PROD`, USD / Term Annual, one annual term, `quantity: 1`,
+  `discount: 0`, `count: 1`, and `target_stage: order_activated`. Verify the plan is for
+  the assigned billing-ready account and stops at activation; run only after the
+  attendee approves that scope. Locate the resulting asset and source order item in
+  Salesforce. Use a separately approved one-asset fixture for cancellation, not the
+  asset you will renew: `QB-API`, quantity 1, USD / Term Annual, `discount: 0`,
+  `count: 1`, `target_stage: order_activated`. Its price comes from an attribute-based
+  override (USD: Flex 10,000, Pre-Prod 12,000, Prod 15,000, Gov 8,500; Flex is the
+  default). The recipe cannot set attributes, so confirm the line's net price (10,000
+  for Flex) before cancelling, or scale your prediction to the price you record. This
+  recipe prepares fixtures; it does not claim to execute the amendment, cancellation, or
+  renewal. Use the named UI actions for those in both tracks.
 - Write down the asset ID and its original activated order ID. Lab 3.1 is a ramp
   prediction, and [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min) ends
   with an amendment quote. You do not need an amendment order from Lab 3. Create and
@@ -224,8 +226,8 @@ period for an evergreen one, and the whole price for a one-time sale), and separ
 2. Create and activate the order, as in 6.1. Check the state periods and the asset action.
 3. On the separate cancellation asset from [Before you start](#before-you-start) (or
    one the facilitator supplies; keep the amended asset for 6.3), choose
-   **Cancel** with the effective date you predicted. Output a quote. Let it price and save the quote
-   total and line quantity **before activation**.
+   **Cancel** with the future effective date you predicted. Output a quote. Let it
+   price and save the quote total and line quantity **before activation**.
 4. Create and activate the cancellation order. Record its ID. Compare the asset’s
    **Lifecycle End Date** and the quantities in **Asset State Periods** before and after
    the effective date. Do not rely on the Asset Quantity field.

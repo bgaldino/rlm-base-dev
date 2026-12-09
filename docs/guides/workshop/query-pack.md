@@ -136,7 +136,7 @@ WHERE DependentStepId IN
 
 ## Advanced lifecycle (Lab 6)
 
-Use the Lab 6 org or an isolated training account the facilitator assigns. Copy the
+Use your own training org. Copy the
 asset ID from its record in 6.1, the **cancellation** order ID from 6.2 (not the +1
 order), and the relevant source order **item** ID for cancellation or renewal. For 6.4,
 copy the +1 order and schedule IDs.
@@ -165,7 +165,8 @@ SELECT Quantity, StartDate, EndDate, NetUnitPrice, PriceRevisionPolicyId, NetTot
 FROM QuoteLineItem WHERE QuoteId = '<renewalQuoteId>'
 
 -- 6.4: amendment schedule and matching invoice lines; confirm Invoice.Status is Draft
-SELECT Id, Category, Status, TotalAmount, OriginalBillingScheduleId
+SELECT Id, Category, Status, BillingScheduleStartDate, TotalAmount, BillingPeriodAmount,
+  OriginalBillingScheduleId
 FROM BillingSchedule WHERE ReferenceEntityItemId IN
   (SELECT Id FROM OrderItem WHERE OrderId = '<amendmentOrderId>')
 SELECT InvoiceId, Invoice.Status, BillingScheduleId, ChargeAmount, LineAmount, TaxAmount

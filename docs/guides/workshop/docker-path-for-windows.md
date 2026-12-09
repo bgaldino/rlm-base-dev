@@ -48,7 +48,7 @@ docker run --rm -it -v rlm-state:/home/rlm/.rlm-state `
   ghcr.io/bgaldino/rlm-base:latest login --alias ws
 ```
 
-It prints a `https://login.salesforce.com/services/oauth2/authorize?...` link. Open it, sign in with the username and password your facilitator gave you, and click Allow. The window finishes by itself.
+It prints a `https://login.salesforce.com/services/oauth2/authorize?...` link. Open it, sign in with your training-org username and the password you set at first login, and click Allow. The window finishes by itself.
 Status: link and port tested-on-macOS; the completed sign-in is **not yet tested on any OS** (needs a human). If it hangs after Allow, or Docker says `[::1]` cannot be bound, drop the `-p "[::1]:1717:1718"` part. If sign-in still fails, use the standard browser track or ask the facilitator. If your org has a My Domain, add `--instance-url https://<your-domain>.my.salesforce.com` after `login`.
 
 Do not export or share an SFDX auth URL or a browser login link. Use only your own
