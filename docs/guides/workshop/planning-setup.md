@@ -37,8 +37,8 @@ The script:
 - checks the workbook is the workshop's revision 1.2 (by checksum) and stops if not;
 - creates the empty folders listed in step 4, and `source/` with the workbook in it;
 - makes the pack its own local git repository, with one commit;
-- refuses to write into an existing folder, or into any git repository (the Foundations
-  clone included).
+- refuses a folder that already has files, a symbolic link, and any folder inside a git
+  repository (the Foundations clone included).
 
 It writes no plan and no build files. Those come from your session.
 

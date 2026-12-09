@@ -29,19 +29,26 @@ if [ "$SHA" != "$EXPECTED_SHA" ]; then
   exit 1
 fi
 
+if [ -L "$PACK" ]; then
+  echo "$PACK is a symbolic link. Pass a real folder." >&2
+  exit 1
+fi
 if [ -e "$PACK" ] && [ -n "$(ls -A "$PACK" 2>/dev/null)" ]; then
   echo "$PACK already exists and is not empty. Rename it, or pass another folder." >&2
   exit 1
 fi
 
 # The pack is private build content: refuse any folder inside a git repository,
-# the Foundations clone in particular.
+# the Foundations clone in particular. Check the folder itself when it exists, as
+# well as its parent.
 PARENT=$(dirname "$PACK")
 mkdir -p "$PARENT"
-if git -C "$PARENT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  echo "$PARENT is inside a git repository. Put the pack beside your Foundations clone, not in it." >&2
-  exit 1
-fi
+for d in "$PARENT" "$PACK"; do
+  if [ -d "$d" ] && git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "$d is inside a git repository. Put the pack beside your Foundations clone, not in it." >&2
+    exit 1
+  fi
+done
 
 mkdir -p "$PACK/source"
 for d in design golden tools tests verification harness sessions validation walkthrough \
