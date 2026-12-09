@@ -278,8 +278,9 @@ sits so you can look for it.
 
 **Verify in the org:**
 
-1. Open the asset’s source order line and record its ID. Check its price revision policy
-   on the record or with this query:
+1. Open the source order line from **Before you start**, the original activated order's
+   item (not the +1 or −1 amendment lines), and record its ID. Check its price revision
+   policy on the record or with this query:
 
    ```sql
    SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<sourceOrderItemId>'

@@ -79,7 +79,7 @@ Every exercise follows this pattern:
 | Lab 3: Quote to order | [lab-3-quote-to-order.md](lab-3-quote-to-order.md) | Quotes, orders, assets |
 | Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice |
 | Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | Core: one new order; optional T1 edits and restores an isolated price book entry |
-| Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (second org) |
+| Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (the Lab 6 org or an isolated training account the facilitator assigns) |
 
 **Already working with Revenue Cloud?** The labs are written for you: each one predicts a
 result from the skills, then measures it, and ends with stretches that go into amendments,
@@ -96,7 +96,7 @@ Use the [query pack](query-pack.md) for read-only SOQL and reference-org evidenc
 |---|---|---|
 | Block 0 | Fresh decision table, catalog search result, first quote ID → Lab 2 | Pair or use the facilitator’s demonstration |
 | Lab 3.2 | Both approval chains complete and custom quote status Approved | Ask the assigned reviewer or facilitator; do not bypass approval |
-| Lab 3.3 | Original activated order ID and asset ID → Labs 4 and 5; +2 amendment quote ID for inspection only | Use a facilitator-provided original order for the read-only checks |
+| Lab 3.3 | Original activated order ID → Labs 4 and 5; asset ID and +2 amendment quote ID for Lab 3.3 checks only | Use a facilitator-provided original order for the read-only checks |
 | Lab 4.1 | Schedule IDs from the original order → Lab 4.2 | Wait for async creation; if still missing, use a prepared order/schedule/draft set |
 | Lab 6.1 (optional) | Activated +1 amendment order ID → Lab 6.4 | Pause; use a facilitator-supplied fixture in the Lab 6 org |
 
@@ -168,7 +168,7 @@ that were created.
 persona before relying on it in class, and the later-stage variants the labs reuse on
 their target orgs and accounts: Lab 4's `QB-API-FLEX` to `order_activated` then
 `step --to-stage invoice_draft`, Lab 5's `order_activated` fallback, and Lab 6's
-`QB-API-PROD` to `order_activated`. Reserve the higher-stage billing comparator
+`QB-API-PROD` and `QB-API` cancellation fixtures to `order_activated`. Reserve the higher-stage billing comparator
 for a dedicated billing-ready training account. Keep one verified quote, activated
 order and Draft invoice example for a fallback. Show both the proof and any
 unsupported step instead of switching to unreviewed API calls.
@@ -197,8 +197,8 @@ unsupported step instead of switching to unreviewed API calls.
 | 09:30 onward | Implementation planning, train-the-trainer and roadmap input, partner feedback (materials shared separately) |
 
 Lab 6 is optional: a self-paced extension after Lab 5 for attendees who finish early or
-already know quote to order. It changes your org (quotes, orders, draft invoices) and never
-posts an invoice.
+already know quote to order. It changes the Lab 6 org or an isolated training account the facilitator assigns
+(quotes, orders, draft invoices) and never posts an invoice.
 
 ## Rules for the whole workshop
 

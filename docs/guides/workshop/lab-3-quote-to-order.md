@@ -9,8 +9,8 @@ asset and amended. Each step is something you may have done before; the point he
 **predict the outcome with a skill first**, then compare, and to understand the mechanism
 well enough to explain the edge cases to a customer.
 
-Work alone, in your own org, on the **Infinitech** account. Keep your activated order and
-its asset: Lab 4 builds on them.
+Work alone, in your own org, on the **Infinitech** account. Keep your activated order:
+Labs 4 and 5 build on it.
 
 **By the end you can:**
 
@@ -178,8 +178,9 @@ SELECT Id, Status, ApprovalChainName, AssignedToId FROM ApprovalWorkItem WHERE R
 is not linked to the billing PaymentTerm records you will see in Lab 4. Ask yourself which
 of the two a customer means by "Net 60".
 
-**Stretch:** on a separate quote, change the discount to 30 %, Reprice All, resubmit, and watch the Discount
-chain lengthen. Or reject one work item and resubmit.
+**Stretch (on a separate quote only, never the one you take into 3.3):** change the
+discount to 30 %, Reprice All, submit, and watch the Discount chain lengthen. Or reject
+one work item on that separate quote and resubmit.
 
 ## 3.3 Order, activate, amend (19 min)
 
@@ -236,8 +237,9 @@ SELECT AssetId, StartDate, EndDate, Quantity, Mrr FROM AssetStatePeriod
 `QuoteAccountId` set and a +2 line ending on the asset's end date, priced as you
 predicted.
 
-**Handoff:** keep the original activated order ID and asset ID for Labs 4 and 5.
-The +2 amendment is a quote only; keep its ID for read-only inspection.
+**Handoff:** keep the original activated order ID for Labs 4 and 5. The asset ID is for
+the Lab 3.3 checks only. The +2 amendment is a quote only; keep its ID for read-only
+inspection.
 
 **Do not** reprice a lifecycle quote after its order is activated: it reprices to 0.
 

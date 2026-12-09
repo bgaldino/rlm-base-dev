@@ -158,7 +158,7 @@ WHERE ReferenceEntityItemId IN
 SELECT Id, Status, CancellationDate, TotalAmount FROM BillingSchedule
 WHERE ReferenceEntityItemId = '<sourceOrderItemId>'
 
--- 6.3: policy on the retained asset's source order item and renewal quote line
+-- 6.3: policy on the retained asset's ORIGINAL source order item (not an amendment line) and renewal quote line
 SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<sourceOrderItemId>'
 SELECT Quantity, StartDate, EndDate, NetUnitPrice, PriceRevisionPolicyId, NetTotalPrice
 FROM QuoteLineItem WHERE QuoteId = '<renewalQuoteId>'
