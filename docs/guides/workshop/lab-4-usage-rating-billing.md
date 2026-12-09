@@ -104,8 +104,8 @@ Proof: cite files, tag claims, mark inferred.
 - **Stretch for experienced attendees:** ask billing-setup and asset-lifecycle-changes
   what happens to these schedules once a +2 amendment like the Lab 3.3 quote is ordered
   and activated: a new schedule for the delta, a change to the first, or both? Predict, then query the
-  schedules only if the facilitator supplies an activated amendment order ID for a
-  read-only comparison. Otherwise defer the measurement to Lab 6.4.
+  schedules if the facilitator prepared an activated amendment order in your org.
+  Otherwise defer the measurement to Lab 6.4.
 
 ## 4.2 Generate and read an invoice (15 min)
 
@@ -149,8 +149,8 @@ Proof: cite files, tag claims, mark inferred.
   the original order and from an activated amendment can land on the same invoice.
   Your Lab 3.3 amendment is only a quote, so predict: if it were ordered, which
   schedule would carry the +2 delta? Lab 6.4 measures this on an activated amendment.
-- **Stretch (read only):** compare draft tax with a facilitator-provided posted
-  example. Use the "Read back collections" prompt and explain "unreadable is not zero".
+- **Stretch (read only):** compare draft tax with the posted example the facilitator
+  shows. Use the "Read back collections" prompt and explain "unreadable is not zero".
 
 ### Optional connected-agent demo: what a manifest lets you prove
 
@@ -161,9 +161,10 @@ invoice the UI-created Lab 3 order from its quote-only manifest.
 On Infinitech, copy the [one-quote recipe](README.md#plan-and-run-a-harness-fixture)
 to a **new** temporary file. Pin `product: QB-API-FLEX`, `quantity: 1`, `discount: 0`,
 `count: 1` and `target_stage: order_activated`; remove the license-specific
-`selling_model` and `term` pins and have the plan resolve the correct price book entry
-and cadence. If the plan is ambiguous or caps before activation, stop and use an
-approved fixture from the facilitator. Do not switch accounts or stages silently.
+`selling_model` and `term` pins (keep `period_boundary` and `billing_frequency`) and
+have the plan resolve the correct price book entry. If the plan is ambiguous or caps
+before activation, stop and use an approved fixture from the facilitator. Do not
+switch accounts or stages silently.
 
 After a successful plan and explicit approval, run once, inspect the exact
 manifest, then confirm its activated order and schedule IDs in Salesforce.
@@ -228,7 +229,7 @@ Proof: cite files, tag claims, mark inferred.
 - **What to notice:** a product with a resource but no overage policy has nothing to
   charge when usage exceeds the grant. Which product in a customer's catalog would that
   silently affect?
-- **Stretch (read only):** ask the facilitator for a prepared rated-usage record.
+- **Stretch (read only):** look at the rated-usage record the facilitator shows.
   Trace it back to the usage resource and rate card without recording or rating usage.
 
 ## Going further: billing across the lifecycle

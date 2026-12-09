@@ -9,9 +9,9 @@ make the change in the org, compare the quote, order, asset and billing records 
 your prediction, and explain any gap. This lab changes your org: it creates quotes,
 orders and draft invoices. It never posts an invoice.
 
-**If you already work with Revenue Cloud,** go straight to the stretches. They cover swap,
-a change made in the middle of a ramp, and what a backdated change does to an invoice
-you already raised.
+**If you already work with Revenue Cloud,** go straight to the stretches. They cover a
+change made in the middle of a ramp, cancelling into a period that already has a draft
+invoice, and renewing a ramp.
 
 Why this lab? Day-one quoting is the easy half of a subscription business. Customers
 change what they bought, and every change must price against a term that is already
@@ -51,19 +51,21 @@ where the org differs, you can answer with confidence rather than hope.
   records yourself, obtain the order, order item and asset IDs from the facilitator.
 - **Connected fixture path:** use
   [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and the
-  [workshop plan/run recipe](README.md#plan-and-run-a-harness-fixture). For the primary
-  fixture use `QB-API-PROD`, USD / Term Annual, one annual term, `quantity: 1`,
-  `discount: 0`, `count: 1`, and `target_stage: order_activated`. Verify the plan is for
-  Infinitech and stops at activation; run only after the
-  attendee approves that scope. Locate the resulting asset and source order item in
-  Salesforce. Use a separately approved one-asset fixture for cancellation, not the
-  asset you will renew: `QB-API`, quantity 1, USD / Term Annual, `discount: 0`,
-  `count: 1`, `target_stage: order_activated`. Its price comes from an attribute-based
-  override (USD: Flex 10,000, Pre-Prod 12,000, Prod 15,000, Gov 8,500; Flex is the
-  default). The recipe cannot set attributes, so confirm the line's net price (10,000
-  for Flex) before cancelling, or scale your prediction to the price you record. This
-  recipe prepares fixtures; it does not claim to execute the amendment, cancellation, or
-  renewal. Use the named UI actions for those in both tracks.
+  [workshop plan/run recipe](README.md#plan-and-run-a-harness-fixture). For the
+  primary fixture use `QB-API-PROD`, USD / Term Annual, one annual term,
+  `quantity: 1`, `discount: 0`, `count: 1`, and `target_stage: order_activated`,
+  keeping the recipe's `period_boundary` and `billing_frequency`. Verify the plan is
+  for Infinitech and stops at activation; run only after the attendee approves that
+  scope. Locate the resulting asset and source order item in Salesforce. Use a
+  separately approved one-asset fixture for cancellation, not the asset you will
+  renew: `QB-API`, quantity 1, USD / Term Annual, `discount: 0`, `count: 1`,
+  `target_stage: order_activated`. Its price comes from an attribute-based override
+  (USD: Flex 10,000, Pre-Prod 12,000, Prod 15,000, Gov 8,500; Flex is the default).
+  The recipe sets no attributes, so the default applies: a live 264 run priced the
+  line at net 10,000 against its 15,000 list price. Confirm the net price before
+  cancelling. This recipe prepares fixtures; it does not claim to execute the
+  amendment, cancellation, or renewal. Use the named UI actions for those in both
+  tracks.
 - Write down the asset ID, its original activated order ID and order item ID, and the
   cancellation asset's ID and its source order item ID (6.2, 6.3 and 6.4 query them).
   Lab 3.1 is a ramp prediction, and
@@ -71,8 +73,8 @@ where the org differs, you can answer with confidence rather than hope.
   amendment quote. You do not need an amendment order from Lab 3. Create and activate
   the +1 amendment order in [section 6.1](#61-add-quantity-in-mid-term-15-min) and
   save its ID for [section 6.4](#64-how-billing-and-fulfilment-react-10-min).
-- For the ramp-specific stretches only, ask the facilitator for a seeded `TEST-SUB`
-  ramp asset. Skip those stretches if one is not available.
+- For the ramp-specific stretches only, use the seeded `TEST-SUB` ramp asset your
+  facilitator prepared on Infinitech. Skip those stretches if there is none.
 - **Chat assistant users:** paste the `SKILL.md` each exercise names, then paste any
   sub-file the assistant asks for. If the answer cites a file you did not paste, treat
   that part as `[inferred]` and paste the file.
@@ -199,9 +201,9 @@ teams challenge numbers. You need to know the formula and when it takes effect.
 **Ask:**
 
 ```text
-Outcome: predict the quote line and credit for (a) removing 1 unit and (b) cancelling the
-whole asset on <date>, for my selling model, and say what the asset shows before and
-after the effective date.
+Outcome: predict the quote line and credit for (a) removing 1 unit on <date a> and (b)
+cancelling the whole asset on <date b>, for my selling model, and say what the asset
+shows before and after the effective date.
 Skill: asset-lifecycle-changes (prices-renewals-credits.md, cancel-swap-and-linking.md).
 Scope: read only; do not change an org or a file. Asset for (a), the one amended in 6.1:
 <product, quantity, unit price, term, selling model>. Asset for (b), the separate
@@ -294,7 +296,8 @@ sits so you can look for it.
 
 2. In **Managed Assets** select the retained asset and choose **Renew**. Use
    **Automatic Renewal** for the existing term, then verify the draft quote starts
-   the day after the asset ends. Do not override dates unless the exercise calls for it.
+   the day after the asset ends, and record the renewal quote ID. Do not override dates
+   unless the exercise calls for it.
 3. Record the quote line's quantity, dates, amount and policy using the
    [renewal-line query](query-pack.md#advanced-lifecycle-lab-6). Inspect pricing
    details if available. A populated policy alone does not prove uplift, and a
@@ -310,7 +313,8 @@ sits so you can look for it.
 1 and USD 3,240 for the new year. Both the source order item and renewal line had
 no price revision policy. This verifies the no-uplift case, not an uplift-policy run.
 
-**Stretch:** renew a ramp asset with a ramp option **before** its term ends, and look at
+**Stretch:** on the seeded `TEST-SUB` ramp asset (if your facilitator prepared one),
+renew with a ramp option **before** its term ends, and look at
 the price of the first segment. Ask the `ramped-quotes` skill what it expects.
 
 ## 6.4 How billing and fulfilment react (10 min)
@@ -340,7 +344,7 @@ schedule’s cadence, and activation can create a separate fulfilment plan.
 **Verify in the org:**
 
 1. Open the +1 amendment order you activated in section 6.1, then the billing schedule
-   of its item. Record category, start date, total and period amount.
+   of its item. Record the schedule ID, category, start date, total and period amount.
 2. On the Infinitech account, use **Generate Invoices** with **Status = Draft** and a
    target date that makes the amendment schedule eligible. The action can also draft
    other ready schedules on Infinitech (your Lab 3 and Lab 4 orders); that is expected,

@@ -88,15 +88,16 @@ lines.
 2. **Place a small order to fulfil:** Infinitech → New Opportunity → New Quote → add
    QB-COMPLETE. In its configurator choose Add-Ons → *Additional Messages - QB Starter*
    (`QB-MSG-STRT`), quantity 8, Term Annual. The seed includes it as a bundle component,
-   not a standalone catalog-category entry. Set **Bill To Contact** and the billing
-   address on the quote before Create Order (the order action stops at preflight without
-   them). Record all saved order products and selling models after Reprice All → Create
-   Order, then activate. If blocked, use
-   a facilitator-provided activated order and record its actual composition.
+   not a standalone catalog-category entry. Confirm **Bill To Contact** and the billing
+   address are set on the quote before Create Order (the order action stops at
+   preflight without them). Record all saved order products and selling models after
+   Reprice All → Create Order, then activate. If blocked, use a facilitator-provided
+   activated order and record its actual composition.
 
 ```text
-Use the dro-plans skill. My order <order number> contains QuantumBit Complete (QB-COMPLETE) with Additional
-Messages - QB Starter (QB-MSG-STRT), quantity 8, and these order products: <list them>. Predict the fulfillment plan DRO should create: for each
+Use the dro-plans skill. My order <order number> contains QuantumBit Complete
+(QB-COMPLETE) with Additional Messages - QB Starter (QB-MSG-STRT), quantity 8, and these
+order products: <list them>. Predict the fulfillment plan DRO should create: for each
 product, which technical products it decomposes to, which step group and steps apply, the step types, and the
 dependency edges, with a count of lines, steps and edges. Say which records are
 configuration and which DRO generates at runtime, and which steps you expect to

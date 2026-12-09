@@ -205,8 +205,9 @@ inferred.
 **Do it:**
 
 1. Confirm `RLM_Approval_Status__c = Approved` on your 3.2 quote. In Quote Details,
-   set **Bill To Contact** and the billing address if they are empty (a harness-placed
-   quote leaves them empty) before selecting **Create Order**.
+   confirm **Bill To Contact** and the billing address are set (Infinitech's default
+   billing account normally fills them; set them if empty) before selecting
+   **Create Order**.
    The Amsterdam order action stopped at preflight when the contact was missing.
    Choose **Create Single Order**, finish, and record the original order ID.
 2. Open the draft order and choose **Activate**; confirm when prompted. Wait until
@@ -221,7 +222,7 @@ inferred.
 ![Infinitech Assets tab with the Managed Assets list and the Amend, Renew and Cancel actions](img/lab3-managed-assets-amend.png)
 *Managed Assets on the account's Assets tab: the order's assets, with Amend, Renew and Cancel above the list.*
 
-**Verify:**
+**Verify:** `<acct>` is Infinitech's account ID (the 18-character ID in its record URL).
 
 ```sql
 SELECT Id, Status, EffectiveDate FROM Order WHERE AccountId = '<acct>' ORDER BY CreatedDate DESC

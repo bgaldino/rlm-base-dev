@@ -77,7 +77,7 @@ Every exercise follows this pattern:
 | Lab 1: Learn the platform | [lab-1-learn-the-platform.md](lab-1-learn-the-platform.md) | No |
 | Lab 2: Catalog and pricing | [lab-2-catalog-and-pricing.md](lab-2-catalog-and-pricing.md) | Quotes only |
 | Lab 3: Quote to order | [lab-3-quote-to-order.md](lab-3-quote-to-order.md) | Quotes, orders, assets |
-| Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice (optional demo: quote, order and draft on a reserved account) |
+| Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice (optional demo: quote, order and draft on Infinitech) |
 | Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | Core: one new order; optional T1 edits and restores an isolated price book entry |
 | Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (your own training org) |
 
@@ -118,8 +118,8 @@ create or set up an account. That matters even though this fixture stops at
 fulfil that order. Do not use a customer org.
 
 For the Lab 3 approval fixture, save this as a temporary local YAML file outside the
-repository. Replace the account placeholder. The **one** scenario pins the count and
-stop stage; do not use the packaged smoke config, which targets a Posted invoice.
+repository. The **one** scenario pins the count and stop stage; do not use the packaged
+smoke config, which targets a Posted invoice.
 
 ```yaml
 scenarios:
@@ -133,8 +133,14 @@ scenarios:
     discount: 20
     count: 1
     with_opportunity: true
+    period_boundary: Anniversary
+    billing_frequency: Annual
     target_stage: quote_placed
 ```
+
+Keep `period_boundary` and `billing_frequency` in every variant the labs build from this
+recipe. Without them the place call fails on 264 (`INVALID_PERIOD_BOUNDARY`, then a
+null `BillingFrequency` on a Term-Defined line); the UI sets both for you.
 
 With the alias and YAML path substituted, plan first:
 
@@ -167,25 +173,22 @@ that were created.
 persona before relying on it in class, and the later-stage variants the labs reuse, on
 Infinitech: Lab 4's `QB-API-FLEX` to `order_activated` then
 `step --to-stage invoice_draft`, Lab 5's `order_activated` fallback, and Lab 6's
-`QB-API-PROD` and `QB-API` cancellation fixtures to `order_activated` (record whether
-the harness-placed `QB-API` line prices at its Flex override or its list price).
+`QB-API-PROD` and `QB-API` cancellation fixtures to `order_activated`.
 
-Every fallback a lab says the facilitator supplies is one of two kinds. Decide which
-before class and tell attendees:
+Prepare every fallback a lab says the facilitator supplies in each attendee's org, on
+Infinitech, so attendees can query and change it: the Lab 3 approved quote or activated
+order; the Lab 4 order/schedule/draft set and an activated amendment order for the
+Lab 4.1 stretch; the Lab 5 activated license control order, an activated QB-COMPLETE
+bundle order with QB-MSG-STRT ×8 (built in the UI; the harness cannot pick bundle
+lines), and the T1 stale fixture and throwaway price book entry; and the Lab 6 fixtures
+(the `QB-API-PROD` and `QB-API` assets with their order and order item IDs, an
+activated +1 amendment order and a draft for 6.4, a seeded `TEST-SUB` ramp asset and
+an evergreen asset for the stretches). Two are shown from your own org instead,
+because attendees never post invoices or rate usage: a posted invoice for the Lab 4.2
+tax stretch and a rated-usage record for the Lab 4.3 stretch.
 
-- **Prepared in each attendee's org, on Infinitech** (attendees query its IDs): the
-  Lab 3 approved quote or activated order, the Lab 4 order/schedule/draft set, the
-  Lab 5 activated control order, the Lab 5 T1 stale fixture and throwaway price book
-  entry, and the Lab 6 fixtures (the `QB-API-PROD` and `QB-API` assets with their order
-  and order item IDs, an activated +1 amendment order for 6.4, and a draft for 6.4).
-- **Shown read-only from the facilitator's own org** (its IDs return nothing in an
-  attendee org, so attendees watch rather than query): a posted invoice for the Lab 4.2
-  tax stretch, an activated amendment order for the Lab 4.1 stretch, a prepared
-  rated-usage record for the Lab 4.3 stretch, and a seeded `TEST-SUB` ramp asset and an
-  evergreen asset for the Lab 6 stretches.
-
-If you prepare neither, tell attendees to skip that step. Show both the proof and any
-unsupported step instead of switching to unreviewed API calls.
+If you prepare none of a lab's fallbacks, tell attendees to skip that step. Show both
+the proof and any unsupported step instead of switching to unreviewed API calls.
 
 ## Run of show
 
