@@ -111,12 +111,11 @@ Use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and it
 [AI tools guide](../../../scripts/txn_data_harness/AI_TOOLS.md). From a full checkout,
 confirm the connected `sf` alias and org ID match the facilitator's assignment
 before running any command. The target must be an assigned, disposable workshop org
-and a facilitator-approved, billing-ready training account with a unique name: in
-your own org that is Infinitech, unless the facilitator assigns another billing-ready
-account. The harness does not create or set up that account. Billing-ready matters
-even though this fixture stops at `quote_placed`: Lab 3.3 orders and activates the same
-quote, and Labs 4 and 5 bill and fulfil that order. The plan cannot warn you about a
-later lab, so check the account before you run. Do not use a customer org or a shared example with other active runs.
+and the **Infinitech** account in it, which every lab uses. Infinitech is seeded
+billing-ready (a default billing account with a Bill To contact); the harness does not
+create or set up an account. That matters even though this fixture stops at
+`quote_placed`: Lab 3.3 orders and activates the same quote, and Labs 4 and 5 bill and
+fulfil that order. Do not use a customer org.
 
 For the Lab 3 approval fixture, save this as a temporary local YAML file outside the
 repository. Replace the account placeholder. The **one** scenario pins the count and
@@ -125,7 +124,7 @@ stop stage; do not use the packaged smoke config, which targets a Posted invoice
 ```yaml
 scenarios:
   - kind: sales_txn_quote
-    account: "<assigned training account name>"
+    account: "Infinitech"
     product: QB-GEN-AI-LIC
     selling_model: Term Annual
     currency: USD
@@ -145,8 +144,8 @@ python -m scripts.txn_data_harness.cli plan --org "<assigned sf alias>" \
 ```
 
 Ask the agent to stop and show the resolved account, SKU, selling model, currency,
-quantity, planned record count and quote-only stage. Compare that with the named
-training account and the shape you intended. After the attendee approves that exact plan, run
+quantity, planned record count and quote-only stage. Compare that with Infinitech
+and the shape you intended. After the attendee approves that exact plan, run
 the same configuration once:
 
 ```bash
@@ -165,16 +164,27 @@ not place the expected record, use the manual path after accounting for any reco
 that were created.
 
 **Facilitator prep:** Smoke the exact one-quote recipe on the assigned release and
-persona before relying on it in class, and the later-stage variants the labs reuse on
-their target orgs and accounts: Lab 4's `QB-API-FLEX` to `order_activated` then
+persona before relying on it in class, and the later-stage variants the labs reuse, on
+Infinitech: Lab 4's `QB-API-FLEX` to `order_activated` then
 `step --to-stage invoice_draft`, Lab 5's `order_activated` fallback, and Lab 6's
-`QB-API-PROD` and `QB-API` cancellation fixtures to `order_activated`. Reserve the
-higher-stage billing comparator for a dedicated billing-ready training account. Keep
-one verified quote, activated order and Draft invoice example for a fallback. Prepare
-the fixtures the labs offer as facilitator-supplied, or tell attendees to skip those
-steps: the Lab 5 T1 stale fixture and throwaway price book entry, a posted invoice for
-the Lab 4.2 tax stretch, an activated amendment order for the Lab 4.1 stretch, and a
-seeded `TEST-SUB` ramp asset for the Lab 6 ramp stretches. Show both the proof and any
+`QB-API-PROD` and `QB-API` cancellation fixtures to `order_activated` (record whether
+the harness-placed `QB-API` line prices at its Flex override or its list price).
+
+Every fallback a lab says the facilitator supplies is one of two kinds. Decide which
+before class and tell attendees:
+
+- **Prepared in each attendee's org, on Infinitech** (attendees query its IDs): the
+  Lab 3 approved quote or activated order, the Lab 4 order/schedule/draft set, the
+  Lab 5 activated control order, the Lab 5 T1 stale fixture and throwaway price book
+  entry, and the Lab 6 fixtures (the `QB-API-PROD` and `QB-API` assets with their order
+  and order item IDs, an activated +1 amendment order for 6.4, and a draft for 6.4).
+- **Shown read-only from the facilitator's own org** (its IDs return nothing in an
+  attendee org, so attendees watch rather than query): a posted invoice for the Lab 4.2
+  tax stretch, an activated amendment order for the Lab 4.1 stretch, a prepared
+  rated-usage record for the Lab 4.3 stretch, and a seeded `TEST-SUB` ramp asset and an
+  evergreen asset for the Lab 6 stretches.
+
+If you prepare neither, tell attendees to skip that step. Show both the proof and any
 unsupported step instead of switching to unreviewed API calls.
 
 ## Run of show

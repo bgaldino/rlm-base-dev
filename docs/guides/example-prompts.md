@@ -42,7 +42,7 @@ With a connected agent:
 Outcome: Prepare a one-line quote to test the Discount and Finance approval chains.
 Skill: Read txn-data-harness and its AI_TOOLS.md. Then use advanced-approvals to
 predict what Net 60 and a 20% line discount will do.
-Scope: First plan only, in <assigned sf alias> on <assigned training account>.
+Scope: First plan only, in <your sf alias> on the Infinitech account.
 One Term Annual USD QB-GEN-AI-LIC line, quantity 10, 20% discount, stop at
 quote_placed. Show the plan and wait for approval before any write.
 Proof: After the approved run, inspect its exact manifest and verify the quote ID,

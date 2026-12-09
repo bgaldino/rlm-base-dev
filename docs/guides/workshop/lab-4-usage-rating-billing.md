@@ -113,15 +113,15 @@ Proof: cite files, tag claims, mark inferred.
 draft against posted tax shows what is final and what is still an estimate.
 
 ```text
-Outcome: Tell me how to generate an on-demand invoice for my Infinitech order, what
-Draft versus Posted means for tax, and what to query afterwards.
+Outcome: Tell me how to generate an on-demand invoice for my Lab 3 order on Infinitech,
+what Draft versus Posted means for tax, and what to query afterwards.
 Skill: use the billing-operations skill (invoicing.md).
 Scope: read only; I will click.
 Proof: cite files, tag claims, mark inferred.
 ```
 
 - **Paste:** `.cursor/skills/billing-operations/SKILL.md` and `invoicing.md`.
-- **Do it:** on the training account that owns the order, open **Generate Invoices**
+- **Do it:** on the Infinitech account, open **Generate Invoices**
   (under **Show more actions** if hidden). Set the target date and invoice date to
   today, and confirm **Status = Draft** before choosing **Generate**. Wait for the
   asynchronous run, then open its draft from the account's Invoices related list. If the action
@@ -158,14 +158,12 @@ Verify the earlier approved order first, using 4.1 and 4.2. The harness is also 
 way to demonstrate the same evidence chain on a *separate* fixture, not a way to
 invoice the UI-created Lab 3 order from its quote-only manifest.
 
-On a facilitator-approved billing-ready training account reserved for this exercise,
-copy the [one-quote recipe](README.md#plan-and-run-a-harness-fixture) to a **new**
-temporary file. Pin `product: QB-API-FLEX`, `quantity: 1`, `discount: 0`,
+On Infinitech, copy the [one-quote recipe](README.md#plan-and-run-a-harness-fixture)
+to a **new** temporary file. Pin `product: QB-API-FLEX`, `quantity: 1`, `discount: 0`,
 `count: 1` and `target_stage: order_activated`; remove the license-specific
-`selling_model` and `term` pins and have the plan resolve the correct price
-book entry and cadence. If the plan is ambiguous or caps before activation,
-stop and use an approved fixture from the facilitator. Do not switch accounts
-or stages silently.
+`selling_model` and `term` pins and have the plan resolve the correct price book entry
+and cadence. If the plan is ambiguous or caps before activation, stop and use an
+approved fixture from the facilitator. Do not switch accounts or stages silently.
 
 After a successful plan and explicit approval, run once, inspect the exact
 manifest, then confirm its activated order and schedule IDs in Salesforce.
@@ -175,7 +173,7 @@ only the Draft stage on that same manifest:
 ```bash
 python -m scripts.txn_data_harness.cli step --org "<assigned sf alias>" \
   --manifest "<exact manifest file from this run>" \
-  --account "<assigned billing-ready training account name>" \
+  --account "Infinitech" \
   --to-stage invoice_draft
 ```
 

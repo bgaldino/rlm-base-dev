@@ -132,9 +132,9 @@ files, tag claims, mark inferred.
 
 **Create the starting quote one of two ways:**
 
-- **Browser/UI:** On the Infinitech account (or the billing-ready account your
-  facilitator assigned), create a new opportunity and quote. Add *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10,
-  Term Annual in USD. Set a 20% line discount and save.
+- **Browser/UI:** On the Infinitech account, create a new opportunity and quote. Add
+  *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10, Term Annual in USD.
+  Set a 20% line discount and save.
 - **Connected agent:** Use the [planned one-quote harness fixture](README.md#plan-and-run-a-harness-fixture).
   Open the manifest's quote ID in Salesforce. Confirm the SKU, selling model,
   quantity, net price and that there is no order. If the harness discount did not

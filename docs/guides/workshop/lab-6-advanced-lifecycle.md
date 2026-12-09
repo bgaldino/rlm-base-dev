@@ -43,9 +43,8 @@ where the org differs, you can answer with confidence rather than hope.
 ## Before you start
 
 - **Start with a one-year `QB-API-PROD` asset and a separate active term asset for
-  cancellation.** Work in your own training org, on an isolated
-  training account the facilitator designates (not Infinitech), so 6.4's invoice run
-  picks up only these schedules. **Manual path:** order and activate Additional API Prod
+  cancellation.** Work in your own training org on the Infinitech
+  account, as in every lab. **Manual path:** order and activate Additional API Prod
   (`QB-API-PROD`) and, on a separate line, Additional API (`QB-API`), quantity 1, USD,
   Term Annual. Leave QB-API's Type at Flex (the default) and record its price. The
   Amsterdam source order produced two distinct assets this way. If not preparing the
@@ -55,7 +54,7 @@ where the org differs, you can answer with confidence rather than hope.
   [workshop plan/run recipe](README.md#plan-and-run-a-harness-fixture). For the primary
   fixture use `QB-API-PROD`, USD / Term Annual, one annual term, `quantity: 1`,
   `discount: 0`, `count: 1`, and `target_stage: order_activated`. Verify the plan is for
-  the assigned billing-ready account and stops at activation; run only after the
+  Infinitech and stops at activation; run only after the
   attendee approves that scope. Locate the resulting asset and source order item in
   Salesforce. Use a separately approved one-asset fixture for cancellation, not the
   asset you will renew: `QB-API`, quantity 1, USD / Term Annual, `discount: 0`,
@@ -65,11 +64,13 @@ where the org differs, you can answer with confidence rather than hope.
   for Flex) before cancelling, or scale your prediction to the price you record. This
   recipe prepares fixtures; it does not claim to execute the amendment, cancellation, or
   renewal. Use the named UI actions for those in both tracks.
-- Write down the asset ID and its original activated order ID. Lab 3.1 is a ramp
-  prediction, and [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min) ends
-  with an amendment quote. You do not need an amendment order from Lab 3. Create and
-  activate the +1 amendment order in [section 6.1](#61-add-quantity-in-mid-term-15-min)
-  and save its ID for [section 6.4](#64-how-billing-and-fulfilment-react-10-min).
+- Write down the asset ID, its original activated order ID and order item ID, and the
+  cancellation asset's ID and its source order item ID (6.2, 6.3 and 6.4 query them).
+  Lab 3.1 is a ramp prediction, and
+  [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min) ends with an
+  amendment quote. You do not need an amendment order from Lab 3. Create and activate
+  the +1 amendment order in [section 6.1](#61-add-quantity-in-mid-term-15-min) and
+  save its ID for [section 6.4](#64-how-billing-and-fulfilment-react-10-min).
 - For the ramp-specific stretches only, ask the facilitator for a seeded `TEST-SUB`
   ramp asset. Skip those stretches if one is not available.
 - **Chat assistant users:** paste the `SKILL.md` each exercise names, then paste any
@@ -270,7 +271,7 @@ Skill: asset-lifecycle-changes (prices-renewals-credits.md), pricing-setup (pric
 policies).
 Scope: read only; do not change an org or a file.
 Proof: which source order and renewal quote line fields show the policy, the quantity the renewal
-takes (original or latest), the formula, and how to see it on the quote line. Cite the files
+takes, the formula, and how to see it on the quote line. Cite the files
 you used and mark anything you inferred.
 ```
 
@@ -340,10 +341,10 @@ schedule’s cadence, and activation can create a separate fulfilment plan.
 
 1. Open the +1 amendment order you activated in section 6.1, then the billing schedule
    of its item. Record category, start date, total and period amount.
-2. On the isolated training account, use **Generate Invoices** with **Status =
-   Draft** and a target date that makes the amendment schedule eligible. This
-   account action can pick up other ready schedules, so use it only on a dedicated
-   test account; otherwise use a facilitator-provided draft.
+2. On the Infinitech account, use **Generate Invoices** with **Status = Draft** and a
+   target date that makes the amendment schedule eligible. The action can also draft
+   other ready schedules on Infinitech (your Lab 3 and Lab 4 orders); that is expected,
+   which is why the next step matches by schedule ID.
 3. Match the draft line by the exact amendment schedule ID. Record charge, draft
    tax and line amount separately; **do not** use the account invoice total as the
    amendment amount. Do not post.

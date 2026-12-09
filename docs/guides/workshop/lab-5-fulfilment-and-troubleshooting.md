@@ -74,11 +74,11 @@ that is wrong gives you a specific rule or source line to inspect.
 
 **Choose a setup path.** On either path, reuse your activated Lab 3 license order for
 the warm-up. If it is unavailable, the facilitator can provide its IDs or use the
-[one-quote harness recipe](README.md#plan-and-run-a-harness-fixture) with a new approved
-billing-ready account, `discount: 0` and `target_stage: order_activated` to create
-one license control order. Use the same SOQL either way. Build the actual QB-COMPLETE
-bundle in the configurator: the one-product harness fixture does not test CML or pick
-its child lines.
+[one-quote harness recipe](README.md#plan-and-run-a-harness-fixture) on Infinitech
+with `discount: 0` and `target_stage: order_activated` to create one license control
+order. Use the same SOQL either way. Build the actual QB-COMPLETE bundle in the
+configurator: the one-product harness fixture does not test CML or pick its child
+lines.
 
 1. **Warm-up (2 min):** ask the skill whether your Lab 3 order (QuantumBit Generative AI
    License) gets a fulfillment plan at all. Check its answer against
