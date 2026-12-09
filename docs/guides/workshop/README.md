@@ -1,8 +1,10 @@
 # Partner workshop: learn Revenue Cloud with the skills library
 
-A two-day, hands-on workshop for partners. You learn Revenue Cloud by asking an AI
-assistant questions grounded in this repository's [skills library](../../../.cursor/skills/README.md),
-then checking every answer in a Revenue Cloud org built from this repository. Day 1
+A two-day, hands-on workshop for partners. Use the
+[skills library](../../../.cursor/skills/README.md) to investigate and run a Revenue Cloud
+deal, then prove what happened in a training org built from this repository. The skills
+help you predict, create a repeatable fixture, trace what the platform did and explain
+where the evidence disagrees. Prediction-only exercises stop before any writes. Day 1
 covers the platform from catalog to invoice. Day 2 starts with fulfilment; its
 implementation-planning sessions use materials your facilitator shares separately.
 
@@ -19,16 +21,52 @@ install, how to use the skills without a checkout, and how to keep your data saf
   it links to. Coding-agent users open a clone of the repository and let the agent find
   the skills ([discovery guide](../agent-skill-discovery.md)).
 
+## The deal you will follow
+
+You sell a configurable QuantumBit solution to Infinitech and explain how the buyer's
+choices affect price, approval, fulfilment and billing. The large bundle is the catalog
+and fulfilment case; a smaller 10-license quote makes the approval and billing chain
+easy to trace. Do not mix the record IDs for those two cases.
+
+| Milestone | What the skill helps you do | Live proof |
+|---|---|---|
+| Labs 1–2: model and price the deal | Trace a pricing input; predict the adjustment order and configurator response | Procedure and quote mapping names, price waterfall or line prices, and a saved configuration |
+| Lab 3: quote and approve | Generate or enter a one-line fixture; predict the two approval chains; reason about the first amendment | The exact quote and both decisions, then original order, asset and a separate +2 quote |
+| Lab 4: explain the bill | Trace the approved order or reproduce a separate fixture from a manifest | The exact order item, schedule and matching Draft invoice line |
+| Labs 5–6: diagnose and change | Predict a fulfilment plan or a lifecycle delta; explain any mismatch | Runtime steps and dependencies, or the amendment's quote, order, asset periods and billing |
+
+## Choose a path
+
+- **Browser/UI:** Use a chat assistant with the files in each **Paste** box, then
+  create and inspect records in Salesforce. No local setup is required. If you have no
+  approved assistant, pair up or use the facilitator's prediction and evidence.
+- **Connected agent:** Open a full repository checkout and authenticate the
+  Salesforce CLI to your assigned disposable workshop org. Discover and read the
+  same skills, then use an approved harness scenario to create a fixture where a lab
+  offers one. Use the UI for hands-on configure/save/reopen, real approval decisions
+  and other actions not covered by the named harness stage. You can switch to the UI
+  at any checkpoint; first check that the agent did not already create the record.
+
+The two paths have the same finish line: verify the exact records in the live org,
+not just the assistant's answer or the harness exit code. Record the path, the SKU,
+selling model, predicted result, observed result and any discrepancy. For a harness
+run, also record the run ID; for UI work, capture the same Salesforce IDs from the
+record pages. Keep IDs and manifests in your private workshop notes.
+
 ## The lab loop
 
-Every exercise has the same three steps:
+Every exercise follows this pattern:
 
 1. **Pick the task.** Each exercise names an outcome.
 2. **Ask with a skill.** Each prompt has four parts: the outcome, the skill to use, the
    scope (read only unless the exercise says otherwise) and the proof you expect (cite
    the files; mark anything inferred). See [example prompts](../example-prompts.md).
-3. **Verify in the org.** A claim marked `[inferred]` is a hypothesis until the org
-   confirms it. Each exercise gives a click path, a query or both.
+3. **Decide, then act.** Keep reads and writes separate. For a harness fixture,
+   plan first, then approve the explicit org, account, product, count and stop stage.
+   For manual actions, the attendee does the named step in the same training scope.
+4. **Verify and explain.** Run one SOQL statement at a time. Use the real record ID,
+   compare the prediction to the result, and mark anything unresolved. A claim marked
+   `[inferred]` is a hypothesis until the org confirms it.
 
 ## Sessions
 
@@ -39,9 +77,9 @@ Every exercise has the same three steps:
 | Lab 1: Learn the platform | [lab-1-learn-the-platform.md](lab-1-learn-the-platform.md) | No |
 | Lab 2: Catalog and pricing | [lab-2-catalog-and-pricing.md](lab-2-catalog-and-pricing.md) | Quotes only |
 | Lab 3: Quote to order | [lab-3-quote-to-order.md](lab-3-quote-to-order.md) | Quotes, orders, assets |
-| Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice |
-| Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | One order |
-| Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Orders, amendments (second org) |
+| Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice (optional demo: quote, order and draft on Infinitech) |
+| Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | Core: one new order; optional T1 edits and restores an isolated price book entry |
+| Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (your own training org) |
 
 **Already working with Revenue Cloud?** The labs are written for you: each one predicts a
 result from the skills, then measures it, and ends with stretches that go into amendments,
@@ -50,10 +88,117 @@ approvals, ramps and fulfilment. Keep going afterwards with
 lifecycle) and the [advanced exercise bank](advanced-exercise-bank.md) (41 exercises, each
 with the skill to use and what to measure).
 
-Every query the labs use, corrected after the live checks, is in the
-[query pack](query-pack.md).
+Use the [query pack](query-pack.md) for read-only SOQL and reference-org evidence.
 
-Labs build on each other. Keep the activated order from Lab 3 for Lab 4.
+### Core path and handoffs
+
+| Pause after | Record before you move on | If blocked |
+|---|---|---|
+| Block 0 | Fresh decision table, catalog search result, first quote ID → Lab 2 | Pair or use the facilitator’s demonstration |
+| Lab 3.2 | Both approval chains complete and custom quote status Approved | Ask the assigned reviewer or facilitator; do not bypass approval |
+| Lab 3.3 | Original activated order ID → Labs 4 and 5; asset ID and +2 amendment quote ID for Lab 3.3 checks only | Use a facilitator-provided original order for the read-only checks |
+| Lab 4.1 | Schedule IDs from the original order → Lab 4.2 | Wait for async creation; if still missing, use a prepared order/schedule/draft set |
+| Lab 6.1 (optional) | Activated +1 amendment order ID → Lab 6.4 | Pause; use a facilitator-supplied fixture in your training org |
+
+Core exercises are the numbered lab steps. Stretches are optional. Rows marked as
+changing your org above are for your assigned training org only; use reads first.
+In the shorter Paris Lab 4, skip stretches and use a prepared billing example if
+the draft action or schedule creation runs past the timebox.
+
+## Plan and run a harness fixture
+
+Use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and its
+[AI tools guide](../../../scripts/txn_data_harness/AI_TOOLS.md). From a full checkout,
+confirm the connected `sf` alias and org ID match the facilitator's assignment
+before running any command. The target must be an assigned, disposable workshop org
+and the **Infinitech** account in it, which every lab uses. Infinitech is seeded
+billing-ready (a default billing account with a Bill To contact); the harness does not
+create or set up an account. That matters even though this fixture stops at
+`quote_placed`: Lab 3.3 orders and activates the same quote, and Labs 4 and 5 bill and
+fulfil that order. Do not use a customer org.
+
+For the Lab 3 approval fixture, save this as a temporary local YAML file outside the
+repository. The **one** scenario pins the count and stop stage; do not use the packaged
+smoke config, which targets a Posted invoice.
+
+```yaml
+scenarios:
+  - kind: sales_txn_quote
+    account: "Infinitech"
+    product: QB-GEN-AI-LIC
+    selling_model: Term Annual
+    currency: USD
+    term: {count: 1, unit: Annual}
+    quantity: 10
+    discount: 20
+    count: 1
+    with_opportunity: true
+    period_boundary: Anniversary
+    billing_frequency: Annual
+    target_stage: quote_placed
+```
+
+Keep `period_boundary` and `billing_frequency` in every variant the labs build from this
+recipe. Without them the place call fails on 264 (`INVALID_PERIOD_BOUNDARY`, then a
+null `BillingFrequency` on a Term-Defined line); the UI sets both for you.
+
+With the alias and YAML path substituted, plan first:
+
+```bash
+python -m scripts.txn_data_harness.cli plan --org "<assigned sf alias>" \
+  --config "<path to local YAML>" --concurrency 1
+```
+
+Ask the agent to stop and show the resolved account, SKU, selling model, currency,
+quantity, planned record count and quote-only stage. Compare that with Infinitech
+and the shape you intended. After the attendee approves that exact plan, run
+the same configuration once:
+
+```bash
+python -m scripts.txn_data_harness.cli run --org "<assigned sf alias>" \
+  --config "<path to local YAML>" --concurrency 1
+python -m scripts.txn_data_harness.cli inspect --manifest "<run ID or manifest path>" --json
+```
+
+Record the exact manifest from this run, not the most recent run in a shared
+workspace. Verify its quote ID and resolved amount in Salesforce. A plan does not
+write anything; a failed write may have left records. Inspect its manifest and the
+org before switching paths or retrying. Do not use cleanup commands, post invoices,
+apply payments or run org-wide usage orchestration in the workshop. The recipe is
+bounded to the workshop fixture; a successful plan is not a live run. If it does
+not place the expected record, use the manual path after accounting for any records
+that were created.
+
+**Facilitator prep:** Smoke the exact one-quote recipe on the assigned release and
+persona, in your own org, before relying on it in class, and the later-stage variants
+the labs reuse: Lab 4's `QB-API-FLEX` to `order_activated` then
+`step --to-stage invoice_draft`, Lab 5's `order_activated` fallback, and Lab 6's
+`QB-API-PROD` and `QB-API` cancellation fixtures to `order_activated`.
+
+Prepare every fallback a lab says the facilitator supplies in each attendee's org, on
+Infinitech, so attendees can query and change it: the Lab 3 approved quote or
+activated order; the Lab 4 order/schedule/draft set and an activated amendment order
+for the Lab 4.1 stretch; the Lab 5 activated license control order, an activated
+QB-COMPLETE bundle order with QB-MSG-STRT ×8 (built in the UI; the harness cannot pick
+bundle lines), and the T1 stale fixture and throwaway price book entry; and the Lab 6
+fixtures (the `QB-API-PROD` and `QB-API` assets with their order and order item IDs,
+an activated +1 amendment order and a draft for 6.4 (made with **Generate Invoices**
+when the attendee reaches 6.4, after 6.2's cancellation; it may draft other ready
+schedules too, and 6.4 matches by schedule ID), a seeded `TEST-SUB` ramp asset and an
+evergreen asset with a draft invoice in its current period for the stretches). Two are
+shown from your own org instead, because attendees never post invoices or rate usage:
+a posted invoice for the Lab 4.2 tax stretch and a rated-usage record for the Lab 4.3
+stretch.
+
+Timing: build the Lab 3 and Lab 4 fallbacks before class (Lab 4's account-wide
+**Generate Invoices** run may draft them too; the labs match by schedule ID). Build
+the Lab 5 and Lab 6 orders after that run, and make the T1 stale state after Lab 4,
+shortly before Lab 5: Block 0 refreshes the same price book table. Make the 6.4 draft
+fallback in class, only when an attendee reaches 6.4. Before class, also confirm the
+attendee login can open **Review** on both Lab 3.2 approval chains (the approver
+groups ship with no members), or name the reviewer. If you prepare none of a lab's
+fallbacks, tell attendees to skip that step. Show both the proof and any unsupported
+step instead of switching to unreviewed API calls.
 
 ## Run of show
 
@@ -79,8 +224,8 @@ Labs build on each other. Keep the activated order from Lab 3 for Lab 4.
 | 09:30 onward | Implementation planning, train-the-trainer and roadmap input, partner feedback (materials shared separately) |
 
 Lab 6 is optional: a self-paced extension after Lab 5 for attendees who finish early or
-already know quote to order. It changes your org (quotes, orders, draft invoices) and never
-posts an invoice.
+already know quote to order. It runs in your own training org, changes it (quotes,
+orders, draft invoices) and never posts an invoice.
 
 ## Rules for the whole workshop
 

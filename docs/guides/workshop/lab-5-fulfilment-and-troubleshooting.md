@@ -51,8 +51,10 @@ predicted count is off by one. You measure it in 5A rather than assume it.
 
 **Waiting is not failing.** Many steps are manual tasks: they exist so a person (or an
 integration) completes them. A plan whose state is InProgress and whose blocking step is
-a manual task with no error message is working as designed. A step with an
-`ExecutionMessage`, retry attempts and a next run time is the one that has failed.
+a manual task is working as designed. A message alone is not a failure: on a 264 org a
+waiting manual task showed `ExecutionMessage` "Task created successfully", zero retries
+and often a `NextEarliestRunTime`. Read what the message says, with `State` and
+`RetryAttempts`; an error text and retries are what mark a failed step.
 `FulfillmentOrder.Status` does not tell you which: read the plan and its steps.
 
 **Not every product has a plan.** A product with no decomposition rule produces no
@@ -67,8 +69,18 @@ design decision, not a defect, but it must be a decision someone made.
 
 ## 5A Predict, then verify, the fulfillment plan (22 min)
 
-**Why:** predicting the plan from configuration is the quickest review of a DRO build, and
-a prediction that is wrong tells you which part of the configuration you misread.
+**Why:** the customer asks when the purchased service will be usable. Use
+[dro-plans](../../../.cursor/skills/dro-plans/SKILL.md) to trace sales lines to
+decomposition, then trace the live plan to its blocking manual work. A prediction
+that is wrong gives you a specific rule or source line to inspect.
+
+**Choose a setup path.** On either path, reuse your activated Lab 3 license order for
+the warm-up. If it is unavailable, the facilitator can provide its IDs or use the
+[one-quote harness recipe](README.md#plan-and-run-a-harness-fixture) on Infinitech
+with `discount: 0` and `target_stage: order_activated` to create one license control
+order. Use the same SOQL either way. Build the actual QB-COMPLETE bundle in the
+configurator: the one-product harness fixture does not test CML or pick its child
+lines.
 
 1. **Warm-up (2 min):** ask the skill whether your Lab 3 order (QuantumBit Generative AI
    License) gets a fulfillment plan at all. Check its answer against
@@ -76,18 +88,20 @@ a prediction that is wrong tells you which part of the configuration you misread
    the org. (On the reference org the order gets a plan in state Completed with no steps,
    and still a billing schedule: you decide whether that is what a customer expects.)
 2. **Place a small order to fulfil:** Infinitech → New Opportunity → New Quote → add
-   *Additional Messages - QB Starter* (`QB-MSG-STRT`), quantity 8, Term Annual → Reprice
-   All → Create Order → open the order → Activate. QB-MSG-STRT has no catalog category, so
-   if Browse Catalogs does not list it, add QB-COMPLETE and, in its configurator, the
-   Add-Ons *Additional Messages - QB Starter* at quantity 8. If activation fails, your
-   facilitator gives you a backup order.
+   QB-COMPLETE. In its configurator choose Add-Ons → *Additional Messages - QB Starter*
+   (`QB-MSG-STRT`), quantity 8, Term Annual. The seed includes it as a bundle component,
+   not a standalone catalog-category entry. Confirm **Bill To Contact** and the billing
+   address are set on the quote before Create Order (the order action stops at
+   preflight without them). Record all saved order products and selling models after
+   Reprice All → Create Order, then activate. If blocked, use a facilitator-provided
+   activated order and record its actual composition.
 
 ```text
-Use the dro-plans skill. My order <order number> contains Additional Messages - QB Starter
-(QB-MSG-STRT), quantity 8. Predict the fulfillment plan DRO should create: for each
-product, which technical
-products it decomposes to, which step group and steps apply, the step types, and the
-dependency edges, with a count of lines, steps and edges. Say which records are
+Use the dro-plans skill. My order <order number> contains QuantumBit Complete
+(QB-COMPLETE) with Additional Messages - QB Starter (QB-MSG-STRT), quantity 8, and these
+order products: <list them>. Predict the fulfillment plan DRO should create: for each
+product, which technical products it decomposes to, which step group and steps apply, the step types, and the
+dependency edges, with a count of order lines, steps and edges. Say which records are
 configuration and which DRO generates at runtime, and which steps you expect to
 complete on their own versus wait for a person. Say whether any step could appear twice
 and why. Read only: do not change the org or any file. Cite the files you used and mark
@@ -101,26 +115,24 @@ anything inferred or measured on one org.
   `FulfillmentStepDefinition.csv` and `FulfillmentStepDependencyDef.csv` from the same
   folder.
 - **Agent users:** the agent finds these itself.
-- **Write your counts down first** (lines, steps, edges), then verify.
-- **Verify in the org:** Order → Fulfillment Lines tab → View Orchestration Plan. Then, in
-  Developer Console → Query Editor:
-
-  ```sql
-  SELECT Id, Name, State, SourceType FROM FulfillmentPlan WHERE SourceIdentifier = '<orderId>'
-  SELECT Name, State, StepType, ExecutionMessage, RetryAttempts, NextEarliestRunTime
-    FROM FulfillmentStep WHERE FulfillmentPlan.SourceIdentifier = '<orderId>'
-  ```
-
+- **Write your counts down first** (order lines, steps, edges), then verify.
+- **Verify in the org:** Order → **Fulfillment** (some layouts label it
+  **Fulfillment Lines**) → **View Orchestration Plan**. Record the order products,
+  plan ID, step states and dependency count. In the [query pack](query-pack.md#fulfilment),
+  use the order ID for the product, plan and step statements and the plan ID for edges.
   Do not use `FulfillmentOrder.Status` as the signal.
 - **Success:** your predicted counts match the org, or you can explain every difference
   with evidence (a missing credential, scope merging, a step that completed itself).
-- **What to notice:** on the reference org the plan has **five** steps and **four** edges,
-  not the four and three that a first read of the CSVs gives: *Provision
-  Licensing/Features* appears twice and both copies feed *Initiate Billing*. Ask the skill
-  why, and read the source product of each Provision step to settle it. That is the
-  "merge or duplicate" question from the background, answered by measurement.
+- **What to notice:** the seed maps QB-MSG-STRT to two technical products; a narrower
+  reference example had five steps and four edges. The **Amsterdam full-bundle run**
+  had six order lines (root, messages ×8, services, AEH, API management, and database),
+  **11 steps and 11 edges**. Three *Provision Licensing/Features* tasks and
+  *Assign Resources* were In Progress with a task-created message and zero retries.
+  Ask the skill to attribute each step to its source and explain what the extra
+  bundle lines changed; neither count is a requirement for a different composition.
 - **Stretch (throwaway order only, not reversible):** in the plan UI, complete a manual
-  step on your own order and watch which step starts next.
+  step on a separate throwaway order and watch which step starts next. Do not advance
+  steps on the order you will diagnose in T2.
 - **Stretch for experienced attendees (count-the-steps race):** before you look, predict
   which of QB-GEN-AI-LIC and QB-MSG-STRT gives the longer plan, and by how many steps.
   Then decide, for a customer who sells both, whether "no plan" for the first is a gap or a
@@ -137,12 +149,14 @@ smallest read that would confirm or kill it, and only then the change.
 **Why:** the most common ticket on a working build, and the one where pressing refresh
 destroys the evidence.
 
-Your facilitator will tell you which training product to use. In Price Management, change
-one price book entry for that product by +1, then price a quote line.
+Start with a facilitator-prepared stale fixture. For the optional write path, use
+only a facilitator-designated throwaway price book entry, never a shared lab entry.
+On the optional write path only: record the entry ID, base price and initial quote
+price, change the entry by +1, then price a quote line.
 
 ```text
 Use the decision-tables and troubleshooting skills. Quote line <SKU> shows a price that
-does not match the price book entry I just edited. Diagnose read-only first: tell me
+does not match a price book entry that was edited recently. Diagnose read-only first: tell me
 which table is likely stale, how to confirm it in the UI and with a query, and what
 refresh you would run. Do not change anything until I say go. Cite the sections you
 used.
@@ -157,9 +171,10 @@ used.
 
   ![Decision tables in Setup](img/lab2-decision-tables-setup.png)
   *Setup → Decision Tables lists each table and its status.*
-- **Fix, then revert:** once your assistant has said what the refresh should change,
+- **Optional write path: fix, then restore.** Once your assistant has said what the refresh should change,
   refresh only that table: Home → **Decision Tables** → select it → **Refresh 1 selected**.
-  Reprice and confirm the new price. Then edit the entry back and refresh it once more.
+  Reprice and confirm the new price. Restore the original entry price, refresh the
+  same table once, wait for Fresh, then reprice and confirm the baseline again.
 - **What to notice:** only the one table the edit affects goes Stale. A refresh of
   everything would have fixed the price and taught you nothing about which table it was.
 
@@ -174,13 +189,17 @@ InProgress. Tell me which step blocks it and why, using only reads. Do not compl
 retry or edit any step. Mark which conclusions come from a measurement on one org.
 ```
 
-- **Verify:** the step queries from 5A. Read `State` and `ExecutionMessage` on the
-  blocking step.
+- **Verify:** use [troubleshooting](../../../.cursor/skills/troubleshooting/SKILL.md)
+  to rank explanations, then run the step query in the
+  [query pack](query-pack.md#fulfilment). Compare `State`, `ExecutionMessage` and
+  `RetryAttempts` on every candidate blocker. Do not retry
+  a step when the evidence says a manual task is waiting.
 - **Success:** you can name the blocking step and say whether it is waiting for a person
-  or has failed. On your 5A order the plan waits at *Provision Licensing/Features*, a
-  manual task: working as designed.
-- **What to notice:** which field would tell you it had failed (an execution message,
-  retry attempts, a next run time), and which person or system the customer would need to
+  or has failed. In the reference run the plan waited at *Provision Licensing/Features*, a manual
+  task. Report what the step records say on your actual order.
+- **What to notice:** which values would tell you it had failed (an error in the
+  execution message rather than "Task created successfully", retry attempts above zero,
+  a failed state), and which person or system the customer would need to
   assign to the manual task for the plan to move.
 
 ### T3. "Tiers can't work, the schedule is inactive"
@@ -194,19 +213,20 @@ Check the claim against the repo and tell me how to verify it on a quote. Read o
 Cite the files.
 ```
 
-- **Verify:** price QB-MSG-STRT at quantities 2, 8 and 13 on a quote (standalone if Browse
-  Catalogs lists it, otherwise as a QB-COMPLETE Add-Ons component). Compare
+- **Verify:** price QB-MSG-STRT at quantities 2, 8 and 13 on a quote, as a QB-COMPLETE Add-Ons
+  component (it has no standalone catalog entry). Compare
   with `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. **Do not activate the schedule.**
-- **What to notice:** 2 pays list, 8 pays the first tier, 13 the second. The tiers apply
-  although the schedule is loaded inactive on this release, so "inactive" is not the
-  switch your colleague thinks it is. Record the release and the evidence, because
-  another release may behave differently.
+- **What to notice:** in Amsterdam, the same bundle showed USD 30,000, 27,000 and
+  25,500 net per unit at quantities 2, 8 and 13 respectively, with the schedule's
+  `IsActive = false`. Use the [schedule query](query-pack.md#catalog-and-price) as
+  separate evidence. Identify which part of the pricing procedure consumed the tier
+  before generalising this result to a different schedule or release.
 
 ## Going further: fulfilment through the lifecycle
 
 These are the questions that matter once the first order works. Ask with the named
-skills, read only, and predict before you look. [Lab 6](lab-6-advanced-lifecycle.md)
-(if your facilitator runs it) tests several of them on a second org.
+skills, read only, and predict before you look. [Lab 6](lab-6-advanced-lifecycle.md) (if
+your facilitator runs it) tests several of them in your own training org.
 
 1. **Amendment of an order that is still in flight.** A customer adds units while the
    plan waits at Provision. Does the amendment create a second plan, change the first or

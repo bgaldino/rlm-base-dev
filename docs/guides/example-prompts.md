@@ -33,6 +33,29 @@ source, such as `[Help: <article>]`, `[Repo: <path>]`, `[Measured: <date or row>
 tags keeps the answer honest. Operational skills (builds, data loading, toolchain) may
 not tag claims; for those, ask the agent to say what it ran or read.
 
+## Workshop prompt: create one fixture, then prove it
+
+Use the [workshop's single-quote recipe](workshop/README.md#plan-and-run-a-harness-fixture).
+With a connected agent:
+
+```text
+Outcome: Prepare a one-line quote to test the Discount and Finance approval chains.
+Skill: Read txn-data-harness and its AI_TOOLS.md. Then use advanced-approvals to
+predict what Net 60 and a 20% line discount will do.
+Scope: First plan only, in <your sf alias> on the Infinitech account.
+One Term Annual USD QB-GEN-AI-LIC line, quantity 10, 20% discount, stop at
+quote_placed. Show the plan and wait for approval before any write.
+Proof: After the approved run, inspect its exact manifest and verify the quote ID,
+selling model, quantity and priced line in Salesforce. Stop before approvals or
+orders. Tell me which checks still belong in the UI.
+```
+
+With a browser and a chat assistant, paste the relevant
+[Advanced Approvals skill](../../.cursor/skills/advanced-approvals/SKILL.md).
+Ask the assistant to predict both chains and give you the click path and evidence
+to capture without making any writes. Create the same quote in the UI and use the
+[Lab 3 checks](workshop/lab-3-quote-to-order.md#32-advanced-approvals-discount-plus-payment-terms-18-min).
+
 ## First prompts: no org needed
 
 **Find the right skill**
@@ -264,7 +287,9 @@ only until I confirm.
 
 - **Give the release and the org.** Behavior differs between releases, and a live org
   is the final word.
-- **Ask for read-only first.** Plan, review the plan, then let the agent act.
+- **Ask for read-only first.** In the workshop, stay read only unless the exercise
+  names a write. Run one SOQL statement at a time. No approved assistant? Pair up
+  or use the [skills intro’s browser walkthrough](workshop/session-skills-library-intro.md).
 - **Ask what is inferred.** Settle inferred or "not measured" items on an org before
   you commit to them.
 - **Say what you already know.** "I have already loaded the catalog" saves the agent

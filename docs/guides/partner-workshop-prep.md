@@ -7,17 +7,21 @@ This page prepares you for a hands-on Revenue Cloud enablement workshop built on
 skills library in this repository. It is a living page: the facilitators keep it
 current, so use the link they gave you rather than a saved copy.
 
-You do not need to install anything or build an org. The facilitators provide a
-ready-made training org; everything else runs in a browser.
+You do not need to build an org. The facilitators provide a ready-made training org.
+Choose the [browser/UI or connected-agent path](workshop/README.md#choose-a-path).
+Both use the same skills and the same live checks; the browser path needs no install.
 
 ## What you need
 
 | Need | Detail |
 |---|---|
 | **Required** | A laptop with a current browser, and access to github.com |
-| **Required** | The training org the facilitators provide. You claim it at the start of the workshop with a code they give you; no admin rights or setup on your side |
+| **Required** | The training org the facilitators provide. You claim it at the start of the workshop with a code they give you; no local install or Dev Hub admin role needed |
 | **Recommended** | An AI assistant your employer allows you to use for work (a chat assistant is enough). If you have none, pair with a neighbour |
-| **Optional** | Git (with symbolic links enabled), the `sf` CLI and a coding agent such as Claude Code, Cursor or Codex, if you want to try the skills from your own checkout. Developers may like this; nobody has to |
+| **Connected-agent path only** | A full Git checkout (preserve symbolic links), Python with `requests` and `PyYAML`, `sf` CLI and a coding agent. See [agent discovery](agent-skill-discovery.md). Use browser sign-in with the CLI for the assigned org; never show an auth URL or token. |
+
+Your assigned training persona still needs the in-org permissions to refresh lookups,
+run queries and use the named lab actions. Ask the facilitator if one is unavailable.
 
 Check before you come: you can sign in to github.com, open this repository in the
 browser, and (if you plan to use an assistant) paste text into it.
@@ -34,12 +38,15 @@ In the labs you work the same way each time:
 2. **Ask the assistant with a skill.** Give it the skill's `SKILL.md` (or let your
    agent discover it) and a prompt with the four parts from
    [Example prompts](example-prompts.md#a-good-prompt-has-four-parts): outcome,
-   skill, scope and proof.
+   skill, scope and proof. Use read-only scope unless the exercise names a write.
 3. **Verify in the org.** Open the training org's UI and confirm what the answer says.
-   The skill is a guide; the org is the evidence.
+   The skill is a guide; the org is the evidence. Run one SOQL statement at a time.
 
-The facilitators demonstrate the connected-agent path (an agent with the org
-authenticated) from the front. You can follow along without it.
+The facilitator demonstrates the same quote fixture two ways: a scoped harness plan
+and run, or entering it in Salesforce. With a connected agent, check the exact org
+and account before approving a write. If you are browser-only, paste the skill, do
+the clicks yourself and record the same evidence. Neither path bypasses approvals
+or posts invoices.
 
 ## Using the skills without a checkout
 
@@ -62,6 +69,7 @@ folder with a `SKILL.md` and linked sub-files, readable on GitHub.
 |---|---|
 | Learn the platform | [revenue-cloud-data-model](../../.cursor/skills/revenue-cloud-data-model/SKILL.md), [revenue-cloud-docs](../../.cursor/skills/revenue-cloud-docs/SKILL.md), [pricing-procedures](../../.cursor/skills/pricing-procedures/SKILL.md) |
 | Catalog and pricing | [product-catalog-modeling](../../.cursor/skills/product-catalog-modeling/SKILL.md), [pricing-setup](../../.cursor/skills/pricing-setup/SKILL.md), [decision-tables](../../.cursor/skills/decision-tables/SKILL.md), [constraint-models](../../.cursor/skills/constraint-models/SKILL.md) |
+| Create a repeatable test transaction | [transaction data harness](../../.cursor/skills/txn-data-harness/SKILL.md) and the [workshop fixture](workshop/README.md#plan-and-run-a-harness-fixture) |
 | Quote to order, and change | [transaction-line-editor](../../.cursor/skills/transaction-line-editor/SKILL.md), [ramped-quotes](../../.cursor/skills/ramped-quotes/SKILL.md), [advanced-approvals](../../.cursor/skills/advanced-approvals/SKILL.md), [asset-lifecycle-changes](../../.cursor/skills/asset-lifecycle-changes/SKILL.md) |
 | Usage, rating and billing | [usage-consumption](../../.cursor/skills/usage-consumption/SKILL.md), [rate-management](../../.cursor/skills/rate-management/SKILL.md), [billing-setup](../../.cursor/skills/billing-setup/SKILL.md), [billing-operations](../../.cursor/skills/billing-operations/SKILL.md) |
 | Fulfillment and troubleshooting | [dro-plans](../../.cursor/skills/dro-plans/SKILL.md), [troubleshooting](../../.cursor/skills/troubleshooting/SKILL.md) |

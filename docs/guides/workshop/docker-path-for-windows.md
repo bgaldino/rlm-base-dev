@@ -14,7 +14,13 @@ Use PowerShell (Windows Terminal). Do not use the `./docker/rlm` launcher: it is
 | Free disk: about 6 GB. | measured on macOS |
 | Pull the image (about 1 GB download, about 5 minutes): `docker pull ghcr.io/bgaldino/rlm-base:latest` | tested-on-macOS (anonymous, no login needed) / untested-on-Windows |
 
-Do not build the image yourself: pull the published image.
+Do not build the image yourself: pull the published image. For a facilitator
+verification run, record the digest with
+`docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/bgaldino/rlm-base:latest`.
+Use the returned `ghcr.io/bgaldino/rlm-base@sha256:…` reference in place of
+`:latest` throughout that run. Before promoting this optional path in prep, run
+the browser login and the one-query smoke test on Windows PowerShell with that
+exact digest. Record both outcomes; macOS checks do not count as a Windows pass.
 
 ## 1. Check the toolchain
 
@@ -33,9 +39,7 @@ Status: tested-on-macOS / untested-on-Windows.
 
 ## 3. Connect the training org
 
-Pick one.
-
-**A. Browser sign-in (any attendee).** The sign-in link needs port 1717 on your PC.
+**Use individual browser sign-in.** The sign-in link needs port 1717 on your PC.
 
 ```powershell
 docker run --rm -it -v rlm-state:/home/rlm/.rlm-state `
@@ -44,18 +48,11 @@ docker run --rm -it -v rlm-state:/home/rlm/.rlm-state `
   ghcr.io/bgaldino/rlm-base:latest login --alias ws
 ```
 
-It prints a `https://login.salesforce.com/services/oauth2/authorize?...` link. Open it, sign in with the username and password your facilitator gave you, and click Allow. The window finishes by itself.
-Status: link and port tested-on-macOS; the completed sign-in is **not yet tested on any OS** (needs a human). If it hangs after Allow, or Docker says `[::1]` cannot be bound, drop the `-p "[::1]:1717:1718"` part, or use option B. If your org has a My Domain, add `--instance-url https://<your-domain>.my.salesforce.com` after `login`.
+It prints a `https://login.salesforce.com/services/oauth2/authorize?...` link. Open it, sign in with your training-org username and the password you set at first login, and click Allow. The window finishes by itself.
+Status: link and port tested-on-macOS; the completed sign-in is **not yet tested on any OS** (needs a human). If it hangs after Allow, or Docker says `[::1]` cannot be bound, drop the `-p "[::1]:1717:1718"` part. If sign-in still fails, use the standard browser track or ask the facilitator. If your org has a My Domain, add `--instance-url https://<your-domain>.my.salesforce.com` after `login`.
 
-**B. Auth URL from your facilitator (most reliable).** Facilitator runs on a machine with the `sf` CLI:
-`sf org auth show-sfdx-auth-url --target-org <org> --json`, saves the output to a private file and shares it (treat it as a password). You then run:
-
-```powershell
-Get-Content .\auth.json | docker run --rm -i -v rlm-state:/home/rlm/.rlm-state `
-  ghcr.io/bgaldino/rlm-base:latest login --auth-url --alias ws
-```
-
-Status: the `--auth-url` import from stdin tested-on-macOS (piped from `sf`); reading from a file with `Get-Content` untested-on-Windows. Delete `auth.json` afterwards.
+Do not export or share an SFDX auth URL or a browser login link. Use only your own
+assigned training login.
 
 Check it:
 
@@ -87,7 +84,8 @@ Status: tested-on-macOS / untested-on-Windows.
 
 ## 5. Use the skills
 
-The image already contains the whole library (51 skills) and the repo's `AGENTS.md`.
+The image contains the skills library from its build and the repo’s `AGENTS.md`.
+Do not infer the image’s skill count from the current source checkout.
 
 **With the bundled agent (needs your own Anthropic API key):**
 

@@ -20,6 +20,17 @@ Release 264 and QuantumBit sample data are assumed: the products QB-COMPLETE, QB
 QB-DB, QB-DB-TOKEN and QB-MSG-STRT and the Infinitech account. If your org is another
 release, treat every `[Measured]` figure as a hypothesis.
 
+## Record a verification run
+
+Every exercise starts **Not run** on the workshop org. To record a pass or a blocker,
+copy one row per exercise into your private worksheet. Use the exercise’s Skills,
+Verify and expected-answer sections to select the fixture and proof. Do not record
+credentials or customer data.
+
+| Exercise ID | Status (pass / mismatch / blocked / not run) | Org release | Role | Fixture / feature | Expected evidence and actual result |
+|---|---|---|---|---|---|
+| Example: U4 | Not run | 264 expected | Attendee billing persona | Order, schedule and matching draft invoice; Billing enabled | Schedule-matched draft line and tax evidence; no invoice posted |
+
 ## How to use an exercise
 
 1. Read the level, time and skills. Open each skill's `SKILL.md`, read its Quick Rules
@@ -82,6 +93,8 @@ Promotions have no flag. See the safety rules above.
 
 ## Design and configuration
 
+<a name="d1"></a>
+
 ### D1. Classify an offering: product, attribute or component
 
 - **Level / time:** Intermediate, 30 min
@@ -108,6 +121,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Go further:** add a fourth offering that must be sold only with another product, and
   find the field that says so (the skill names `IsSoldOnlyWithOtherProds`).
 
+<a name="d2"></a>
+
 ### D2. Component cardinality against group cardinality
 
 - **Level / time:** Advanced, 40 min
@@ -130,6 +145,8 @@ Proof:   cite the files, tag each claim, mark which statements are Help and whic
   Help-versus-measured difference, so your answer states both and says which your org
   showed.
 - **Go further:** repeat after splitting one line into two lines of the same component.
+
+<a name="d3"></a>
 
 ### D3. Static kit or locked configurable bundle
 
@@ -158,6 +175,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Go further:** find where `MaxBundleDepth` is set and say why QuantumBit needs a
   depth of 5 against the default of 3.
 
+<a name="d4"></a>
+
 ### D4. Author a constraint rule and its test
 
 - **Level / time:** Advanced, 60 min
@@ -180,6 +199,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   in the model, an ESC Type association, an ESC Port association); `Sequence` is part
   of the PRC composite key.
 - **Go further:** the configurator case on an ACTIVE version, see D5.
+
+<a name="d5"></a>
 
 ### D5. "Deployed but nothing changed"
 
@@ -209,6 +230,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 ## Pricing internals
 
+<a name="p1"></a>
+
 ### P1. Read a pricing waterfall
 
 - **Level / time:** Advanced, 45 min
@@ -232,6 +255,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Go further:** reconcile the last step with `NetUnitPrice` on the line. If they differ,
   say which steps run after the waterfall.
 
+<a name="p2"></a>
+
 ### P2. Diagnose a zero price after reprice
 
 - **Level / time:** Advanced, 45 min
@@ -253,6 +278,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   order is activated; a full Force reprice gave 0 on both `[Measured, asset-lifecycle-changes]`;
   an early ramped renewal also reprices to 0 `[Repo: ramped-quotes]`.
 - **Go further:** list what a safe sequence looks like instead.
+
+<a name="p3"></a>
 
 ### P3. A decision-table refresh and an in-flight quote
 
@@ -278,6 +305,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   lists them), and how `check_decision_table_freshness` reports it
   (`-o param1 strict` fails the check).
 
+<a name="p4"></a>
+
 ### P4. Trace who writes and who reads a tag
 
 - **Level / time:** Expert, 60 min
@@ -298,6 +327,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   `procedure-anatomy-and-ordering.md`.
 - **Go further:** identify a variable that is read but never written, and say what the
   procedure does with it `[inferred]`.
+
+<a name="p5"></a>
 
 ### P5. Predict the effect of an ordering rule
 
@@ -321,6 +352,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   Product Discovery Settings).
 - **Go further:** which of the three places would you change for headless pricing?
 
+<a name="p6"></a>
+
 ### P6. Price revision: CPI against flat uplift
 
 - **Level / time:** Advanced, 45 min
@@ -342,6 +375,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   the revision applies twice (off by default here).
 - **Go further:** the policy tasks are `insert_qb_price_revision_data` and
   `refresh_dt_default_pricing`; say which must run before your test.
+
+<a name="p7"></a>
 
 ### P7. Context field the procedure cannot see
 
@@ -369,6 +404,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 ## Quote, ramps, negotiation, approvals
 
+<a name="q1"></a>
+
 ### Q1. Predict a group ramp structure
 
 - **Level / time:** Advanced, 40 min
@@ -392,6 +429,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   needs a unique Effective From or the whole group fails.
 - **Go further:** why line ramps cannot compound while group ramps can.
 
+<a name="q2"></a>
+
 ### Q2. Compound uplift with your own numbers
 
 - **Level / time:** Advanced, 30 min
@@ -414,6 +453,8 @@ Proof:   cite the files, tag each claim, mark my arithmetic as inferred.
   a blank Uplift Method binding silently gives standard uplift.
 - **Go further:** the partial-edit trap: edit one line and note that the uplift is
   re-applied to untouched ramp lines. Finish with a whole-quote Force reprice.
+
+<a name="q3"></a>
 
 ### Q3. Renewal uplift, ramp and billing together
 
@@ -441,6 +482,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Go further:** say which of your conclusions are `[Open]` in the skills and what live
   test settles each.
 
+<a name="q4"></a>
+
 ### Q4. Why a negotiation round loses fields
 
 - **Level / time:** Intermediate, 30 min
@@ -462,6 +505,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   every round is approved from scratch; only one quote syncs per opportunity, and
   asynchronous opportunity sync blocks `createOrdersFromQuote`.
 - **Go further:** why `ISCLONE()` and `/connect/pcm/deep-clone` are the wrong tools.
+
+<a name="q5"></a>
 
 ### Q5. Design an approval dimension from a sign-off matrix
 
@@ -489,6 +534,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Go further:** the amendment-quote caveats (delta quantity, `QuoteAccountId` against
   `AccountId`).
 
+<a name="q6"></a>
+
 ### Q6. Approval after a negotiation round
 
 - **Level / time:** Advanced, 40 min
@@ -513,6 +560,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ---
 
 ## Order and fulfilment
+
+<a name="o1"></a>
 
 ### O1. Predict the DRO plan for an amendment
 
@@ -539,6 +588,8 @@ Proof:   cite the files, tag each claim, mark which are measured on one org.
 - **Go further:** the skill records an open contradiction between a live smoke and Help on
   milestone auto-completion. State which you saw.
 
+<a name="o2"></a>
+
 ### O2. Design a decomposition for QB-COMPLETE
 
 - **Level / time:** Expert, 60 min
@@ -562,6 +613,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   differently.
 - **Go further:** where a plan is held by a point of no return and what freeze and
   unfreeze (`freezeSalesTransaction`, `unfreezeSalesTransaction`) change.
+
+<a name="o3"></a>
 
 ### O3. Amend an order that is still in flight
 
@@ -589,6 +642,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 ## Assets and lifecycle
 
+<a name="a1"></a>
+
 ### A1. Where does the price land on a lifecycle line
 
 - **Level / time:** Advanced, 40 min
@@ -610,6 +665,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   cancel act on top-level assets only.
 - **Go further:** the skill notes `Asset.CurrentQuantity` still showed the old quantity
   after activation, unexplained. Check yours and report.
+
+<a name="a2"></a>
 
 ### A2. Cancellation credit by selling model
 
@@ -633,6 +690,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   difference being proration) `[Measured, prices-renewals-credits.md]`.
 - **Go further:** why a leap-year day can move the figure `[inferred]`.
 
+<a name="a3"></a>
+
 ### A3. What a renewal does to bundle components
 
 - **Level / time:** Advanced, 45 min
@@ -654,6 +713,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   after the renewal order is activated.
 - **Go further:** for building the test data see the `renewal-asset-creation` skill.
 
+<a name="a4"></a>
+
 ### A4. Constraints apply to amendments
 
 - **Level / time:** Advanced, 30 min
@@ -672,6 +733,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **A strong answer includes:** constraints apply to amendments `[Repo: asset-lifecycle-changes]`;
   state which parts of this you could not ground and mark them `[inferred]`.
 - **Go further:** whether the same rule holds for a swap or cancel.
+
+<a name="a5"></a>
 
 ### A5. Backdated change and billing
 
@@ -696,6 +759,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ---
 
 ## Usage, billing and collections
+
+<a name="u1"></a>
 
 ### U1. Model a usage overage with grants and rate cards
 
@@ -725,6 +790,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Go further:** pick the commitment policy (Bounded Object Rate or Lowest Commitment Rate)
   and show how the price changes.
 
+<a name="u2"></a>
+
 ### U2. Why is rated usage zero
 
 - **Level / time:** Advanced, 45 min
@@ -748,6 +815,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Go further:** usage records will not delete in any order (circular graph). Say how
   that shapes how you test.
 
+<a name="u3"></a>
+
 ### U3. Billing frequency against the selling model
 
 - **Level / time:** Advanced, 40 min
@@ -769,6 +838,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   placed through the API need a frequency; one-time lines take no frequency or milestone plan.
 - **Go further:** where the shipped quote approval reads payment terms.
 
+<a name="u4"></a>
+
 ### U4. Draft invoice, tax and what not to post
 
 - **Level / time:** Advanced, 45 min
@@ -789,6 +860,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   the first run; the tax engine is chosen per product; `tax` is on, `quote_est_tax` is off
   by default.
 - **Go further:** what would differ between a draft and a posted invoice.
+
+<a name="u5"></a>
 
 ### U5. Plan a collections workshop
 
@@ -817,6 +890,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 ## Contracts and documents
 
+<a name="c1"></a>
+
 ### C1. Quote to contract and the validation trap
 
 - **Level / time:** Advanced, 40 min
@@ -840,6 +915,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   `RLM_Order_Contract_Creation_and_Association` ships Draft; after `createContract`
   `ValidationResult` is `TransactionIncomplete` until a Force reprice.
 - **Go further:** the start date defaults to the GMT date. Say when that bites.
+
+<a name="c2"></a>
 
 ### C2. Document template, two mappers
 
@@ -865,6 +942,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Go further:** one user gets an empty frame-only PDF while an admin's run is full. The
   skill records a measured cause (cold data-mapper cache, missing Omnistudio access).
 
+<a name="c3"></a>
+
 ### C3. A dynamic image that does not render
 
 - **Level / time:** Intermediate, 30 min
@@ -889,6 +968,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 ## Day 2 and troubleshooting
 
+<a name="x1"></a>
+
 ### X1. Which procedure actually ran
 
 - **Level / time:** Intermediate, 30 min
@@ -907,6 +988,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   selections (Revenue Settings, Salesforce Pricing Setup, Product Discovery Settings).
 - **Go further:** the script `scripts/expression_sets/list_expression_sets.py` with
   `--type PricingProcedure --versions`.
+
+<a name="x2"></a>
 
 ### X2. Who may refresh, and review a headless refresh
 
@@ -930,6 +1013,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   DML; use `DeveloperName` because `MasterLabel` is constant.
 - **Go further:** how to wait until all tables report Fresh.
 
+<a name="x3"></a>
+
 ### X3. Troubleshooting ladder from an error text
 
 - **Level / time:** Advanced, 45 min
@@ -950,6 +1035,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   (off by default here), (c) the procedure selection; run `cci task run validate_setup`
   first, and use the SF alias, not the CCI alias (`beta` against `rlm-base__beta`).
 - **Go further:** map each symptom to the build step that would have caused it.
+
+<a name="x4"></a>
 
 ### X4. Compare Help with measured behaviour
 
@@ -976,6 +1063,8 @@ Proof:   quote the Help sentence with its article id; tag each claim.
 
 ## Planning and extending the library
 
+<a name="i1"></a>
+
 ### I1. A golden test from a worked example
 
 - **Level / time:** Advanced, 45 min
@@ -996,6 +1085,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   platform; each rule is tied to a skill, to Help, or to a live check.
 - **Go further:** record the result in a prediction ledger and mark what failed.
 
+<a name="i2"></a>
+
 ### I2. Audit a skill's claim tags
 
 - **Level / time:** Intermediate, 45 min
@@ -1013,6 +1104,8 @@ Proof:   cite line references, mark my own reading as inferred.
 - **Verify in an org:** pick one `[Open]` and test it on a scratch org.
 - **A strong answer includes:** distinguishes missing tags from missing evidence.
 - **Go further:** draft the contribution (see I3).
+
+<a name="i3"></a>
 
 ### I3. Write a contribution
 

@@ -38,7 +38,7 @@ an assistant's answer stops being something you trust and becomes something you 
 ## Before you start
 
 - You have finished the [environment check](block-0-environment-check.md): you are
-  logged in as the admin, and your decision tables and catalog index are refreshed.
+  logged in with your assigned workshop login, and your decision tables and catalog index are refreshed.
 - **Chat assistant users:** paste the `SKILL.md` each exercise names, then paste any
   sub-file the assistant asks for. If the answer cites a file you did not paste, treat
   that part as `[inferred]` and paste the file.
@@ -126,8 +126,7 @@ product's SKU.
    `QB-API-MGMT`, a different product.)
 2. Open the **Price Book Entries** related list. You should see one row per selling model
    and currency.
-3. For the precise answer, open the gear menu → **Developer Console** → **Query Editor**
-   tab, paste the query below and press **Execute**:
+3. For the precise answer, open the [SOQL editor](query-pack.md#run-a-query) and run:
 
    ```sql
    SELECT ProductSellingModel.Name, UnitPrice, CurrencyIsoCode
@@ -162,8 +161,10 @@ apply. Read only. Do not change an org or any file. Cite the files you used and 
 anything you inferred rather than read.
 ```
 
-**Paste (chat users):** `.cursor/skills/pricing-procedures/SKILL.md` and
-`procedure-anatomy-and-ordering.md`. The phase table is enough; do not paste the XML.
+**Paste (chat users):** [pricing-procedures/SKILL.md](../../../.cursor/skills/pricing-procedures/SKILL.md)
+and [procedure-anatomy-and-ordering.md](../../../.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md).
+Use the [checked-in procedure XML](../../../force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml)
+to cross-check a step; you do not need to paste the whole XML.
 
 **A good answer** walks the phases in order, puts the four adjustment types in the
 order attribute → bundle → volume → manual, explains that each adjustment works on the
@@ -174,12 +175,13 @@ distribution after the adjustments.
 
 1. Setup → in Quick Find type *Revenue Settings* → open it. Find the selected **pricing
    procedure** and write its name down.
-2. Confirm the procedure exists by name: in the Developer Console Query Editor run
+2. Confirm the procedure exists by name: in the [SOQL editor](query-pack.md#run-a-query) run
    `SELECT DeveloperName, MasterLabel FROM ExpressionSetDefinition`. (The Expression Set
    Definition list view and record page do not open reliably in Lightning on this
    release, so use the query.) Compare the step order the assistant gave with the
    repository procedure file named in the prompt. If your facilitator shows the Expression
-   Set builder, compare against its step tree too.
+   Set builder, compare against its step tree too. A matching name is not proof
+   of the deployed step order.
 
 **Success:** you confirmed the procedure's name in Revenue Settings rather than assuming
 it, and you can say whether attribute adjustments run before or after bundle
@@ -196,6 +198,13 @@ Ask the pricing-procedures and asset-lifecycle-changes skills (`change-policy-ma
 first row) which lines take the last-transaction branch, which steps that branch skips,
 and what that means for a volume tier or a manual discount on an amendment. You test it in
 Lab 3.3.
+
+**Skill handoff (read only):** Ask the agent to use the pricing-procedures and
+context-service skills to propose the smallest read that would distinguish the
+configured procedure name, the active quote-context mapping and the steps that ran
+on a particular quote. Record the procedure and mapping separately. Keep the third
+claim open until you see pricing evidence on a specific line in Lab 2. Chat users
+can paste the two skills and record the same evidence in the UI.
 
 ## 1.3 Settle a claim against Help (15 min)
 
@@ -220,8 +229,8 @@ files you used and mark anything you inferred.
 **Paste (chat users):** `.cursor/skills/revenue-cloud-docs/SKILL.md`,
 `.cursor/skills/pricing-setup/price-adjustment-schedules.md`, and the two Help articles
 under `docs/salesforce/264/help/articles/`:
-`ind.pricing_price_adjustment_schedules_salesforce_pricing.htm.md` and
-`ind.pricing_create_price_adjustment_tiers_volume_discounts.htm.md`.
+[Pricing adjustment schedules](../../salesforce/264/help/articles/ind.pricing_price_adjustment_schedules_salesforce_pricing.htm.md) and
+[Create volume discount tiers](../../salesforce/264/help/articles/ind.pricing_create_price_adjustment_tiers_volume_discounts.htm.md).
 
 **A good answer** quotes what Help says about schedules and their status, separately
 reports what the repository records about inactive schedules on this release, tags each
@@ -266,7 +275,8 @@ assistant asks for: the context section names the definition and its mapping.
 **A good answer** names the repository's sales transaction context definition, says it
 extends the standard sales transaction context, and names the mapping used for quotes.
 
-**Verify in the org:** Setup → Quick Find *Context Definitions* → open the definition the
+**Verify in the org:** record the active quote-context mapping separately from the
+procedure name in 1.2. Setup → Quick Find *Context Definitions* → open the definition the
 assistant named → **Mappings** tab.
 
 ![Custom context definitions](img/lab1-context-definitions-custom.png)

@@ -35,6 +35,13 @@ them again in this lab.
 | 45–57 | 2.4 Predict the configurator from the rules |
 | 57–60 | Debrief |
 
+**Both paths use the configurator here.** A connected agent can locate the source
+inputs and run read-only queries by quote ID, but placing a quote from the
+Transaction Data Harness is not this solver test. Use the UI to change the bundle
+and save/reopen it. Ask the agent to build an evidence table before you click:
+rule/source, predicted UI response, observed response and persisted quote line.
+Use the same table with a pasted skill on the browser path.
+
 ## Background: the decisions behind a bundle
 
 The [product-catalog-modeling skill](../../../.cursor/skills/product-catalog-modeling/SKILL.md)
@@ -132,7 +139,8 @@ after attribute, after bundle, after volume, predicted net.
 
 **Measure (creates a quote):**
 
-1. Account **Infinitech** (USD) → New Opportunity → New Quote.
+1. Reopen your Block 0 quote, or on Account **Infinitech** (USD) → New Opportunity →
+   New Quote.
 2. Browse Catalogs → QB-COMPLETE on Term Annual → Configure. In Software, add *Additional
    API* and set Type to Gov.
 3. In Add-Ons, add *Additional Messages - QB Starter* at quantity 4. Save, reprice, then
@@ -146,6 +154,15 @@ after attribute, after bundle, after volume, predicted net.
 **Success:** the measured numbers match your predictions, or you can name the record or
 step that explains every difference. Mark which part of your prediction was `[inferred]`
 and whether the org confirmed it.
+
+<details>
+<summary>Facilitator key: open only after you have written your prediction</summary>
+
+Checked-in USD tiers, not a live result: QB-MSG-STRT has 10% at 5–10, 15% at 11–15
+and 25% at 16+. The reference-org checks used 2, 8 and 13. Test 4/5 in the lab; use
+10/11 and 15/16 to verify the remaining edges when time allows.
+
+</details>
 
 **What to notice:** the tier edge. Quantity 4 and 5 sit either side of the first tier. A
 prediction that gets 5 wrong usually misread whether a tier's lower bound is inclusive,
@@ -202,23 +219,45 @@ customers raise defects.
 Use the constraint-models skill (SKILL.md, configurator-behavior.md, cml-examples.md).
 Read only. From datasets/constraints/qb/QuantumBitBundle/, predict what happens in the
 QB-COMPLETE configurator when I (a) set Operating System to Redhat Enterprise Linux,
-(b) raise QB API Management Solution to 5, and (c) remove the QuantumBit Database while
-API Access Requests is selected. Quote the rule for each, say whether it acts silently or
+(b) raise QB API Management Solution to 5, and (c) replace QuantumBit Database with
+QuantumBit Database (Token Based) while API Access Requests is selected. Quote the rule for each, say whether it acts silently or
 shows a message, and name one thing the rule cannot see (a field, a related asset, a
 quantity elsewhere on the quote). Do not change an org or any file. Cite the files you
 used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `constraint-models/SKILL.md`, `configurator-behavior.md`, and the
-rule text from `datasets/constraints/qb/QuantumBitBundle/`.
+**Paste (chat users):** [constraint-models/SKILL.md](../../../.cursor/skills/constraint-models/SKILL.md),
+[configurator-behavior.md](../../../.cursor/skills/constraint-models/configurator-behavior.md),
+[cml-examples.md](../../../.cursor/skills/constraint-models/cml-examples.md), and the
+relevant rules from the [checked-in QuantumBit bundle CML](../../../datasets/constraints/qb/QuantumBitBundle/blobs/ESDV_QuantumBitBundle_V1.ffxblob).
 
-**Verify (uses your 2.2 quote):** Configure QB-COMPLETE and try each change in turn. API
-Access Requests and the Database are both defaults, so for (c) remove the Database.
+**Verify:** use a fresh QB-COMPLETE bundle, not the 2.2 bundle with Additional API
+already selected. Reset to the starting configuration (or use another fresh bundle)
+between cases.
 
-<!-- shot: lab2 configurator showing the require-rule message for API Access Requests -->
+1. Choose **Redhat Enterprise Linux**. Check **Base Core Count** and whether
+   the configurator sets it to 8, prompts you to change it, or rejects the save.
+2. Set **QB API Management Solution** to 4 and confirm **Additional API** is absent.
+   Change the quantity to 5 and record what the configurator does and any message.
+3. With **API Access Requests (AEH)** still selected, open **Consumption** and select
+   **QuantumBit Database (Token Based)** instead of **QuantumBit Database**. This keeps
+   one database option selected, so you are not testing an empty group. Record the
+   response and try saving. If you see a validation message, record it and restore a
+   permitted selection.
+4. Choose **Save & Exit**. If it returns you to Browse Catalogs, close the catalog
+   and check that the quote lines were saved. On the bundle line choose
+   **Show Actions → Configure** and record which values and lines persisted.
 
-**Success:** each of the three behaviours appears, and the rule you quoted explains it. A
-read-back of the deployed model is not proof; the configurator is.
+**Amsterdam check (one workshop org):** Redhat set Base Core Count to 8. Additional
+API was absent at management quantity 4 and selected at 5. The token-based database
+saved and reopened with AEH still selected, despite the checked-in rule requiring
+the standard database. Treat this as a difference between the rule text and the
+observed runtime, not proof of which rule version was active.
+
+<!-- shot: lab2 configurator after case 3: Token Based database selected with API Access Requests, before and after save -->
+
+**Success:** you recorded the before/after state and the save/reopen result, and can
+explain each response or discrepancy. A read-back of the deployed model is not proof.
 
 **What to notice:** rules act within the bundle the configurator has open. A rule that must
 hold across the life of a contract (a dependency that must stay true after an amendment)

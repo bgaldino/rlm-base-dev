@@ -34,11 +34,12 @@ does to schedules already created, and why usage fails silently. The stretches a
 ## Background: what turns an order into an invoice
 
 **Billing schedules.** When an order is activated, a flow
-(`RLM_Order_to_Billing_Schedule_Flow` in this build) creates one *billing schedule* per
-billable order line, asynchronously: expect it within a minute or three. A schedule
-carries the line's amount, billing type (advance or arrears), term and start. The order
-line holds its schedule through `ReferenceEntityItemId`; the schedule's `ReferenceEntityId`
-points at the *order*, not the line, which is an easy join to get wrong.
+(`RLM_Order_to_Billing_Schedule_Flow` in this build) creates *billing schedules*
+asynchronously: expect them within a minute or three. A billable line can have multiple
+schedules; the Amsterdam workshop org returned four for one item on an existing order.
+A schedule carries an amount, billing type (advance or arrears), term and start.
+`BillingSchedule.ReferenceEntityItemId` points at the order item;
+`BillingSchedule.ReferenceEntityId` points at the order.
 
 **Setup records and defaults.** Billing policy, treatment, legal entity, tax policy and
 payment term shape how a schedule invoices. A build picks defaults so every line has
@@ -85,22 +86,26 @@ Proof: cite files, tag claims, mark inferred.
   to ask the skill about). Then:
 
   ```sql
-  SELECT Id, ReferenceEntityItemId, BilledAmount, Status FROM BillingSchedule
+  SELECT Id, ReferenceEntityItemId, TotalAmount, BilledAmount, Status FROM BillingSchedule
     WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')
   SELECT Name, IsDefault FROM PaymentTerm
   ```
 
-- **Success:** one schedule per billable line, and you can say where the quote's
-  payment terms (Lab 3, Net 60) do and do not connect to billing. Schedules are created
-  asynchronously: wait a few minutes and query again.
-- **What to notice:** the order may hold more than one line: bundle components each have
-  a line and a schedule. Compare the sum of the schedules with the quote total.
+- **Success:** you can trace the schedules to their billable order items and say
+  where the quote's payment terms (Lab 3, Net 60) do and do not connect to billing.
+  If schedules have not appeared yet, wait a few minutes and query again. Record
+  all matching schedule IDs for 4.2.
+- **What to notice:** group rows by `ReferenceEntityItemId`. Bundle components can
+  be separate order items, and the same item can appear more than once. Compare
+  schedule amounts with the billable lines; `BilledAmount` is what has already
+  been billed, not the scheduled total.
 - **Stretch:** run the "Decide how lines are billed" prompt in
   [Example prompts](../example-prompts.md) for a 12-month term invoiced monthly.
 - **Stretch for experienced attendees:** ask billing-setup and asset-lifecycle-changes
-  what happens to these schedules when you amend the asset by +2 units (Lab 3.3): a new
-  schedule for the delta, a change to the first, or both? Predict, then query the
-  schedules of the amendment order.
+  what happens to these schedules once a +2 amendment like the Lab 3.3 quote is ordered
+  and activated: a new schedule for the delta, a change to the first, or both? Predict, then query the
+  schedules if the facilitator prepared an activated amendment order in your org.
+  Otherwise defer the measurement to Lab 6.4.
 
 ## 4.2 Generate and read an invoice (15 min)
 
@@ -108,33 +113,78 @@ Proof: cite files, tag claims, mark inferred.
 draft against posted tax shows what is final and what is still an estimate.
 
 ```text
-Outcome: Tell me how to generate an on-demand invoice for my Infinitech order, what
-Draft versus Posted means for tax, and what to query afterwards.
+Outcome: Tell me how to generate an on-demand invoice for my Lab 3 order on Infinitech,
+what Draft versus Posted means for tax, and what to query afterwards.
 Skill: use the billing-operations skill (invoicing.md).
 Scope: read only; I will click.
 Proof: cite files, tag claims, mark inferred.
 ```
 
 - **Paste:** `.cursor/skills/billing-operations/SKILL.md` and `invoicing.md`.
-- **Do it:** Infinitech → **Generate Invoices** quick action → target date today. Open
-  the invoice from the account's Invoices related list. **Do not Post** unless your
-  facilitator says so: posted invoices cannot be deleted.
+- **Do it:** on the Infinitech account, open **Generate Invoices**
+  (under **Show more actions** if hidden). Set the target date and invoice date to
+  today, and confirm **Status = Draft** before choosing **Generate**. Wait for the
+  asynchronous run, then open its draft from the account's Invoices related list. If the action
+  is unavailable, ask the facilitator for a prepared order/schedule/draft set. Do not
+  choose a draft just because it is the latest one on the account. **Never post.**
 - **Verify:**
 
   ```sql
-  SELECT Id, Status, Balance, TotalAmount, InvoiceBatchRunId FROM Invoice
-    WHERE BillingAccount.Name = 'Infinitech Billing Account' ORDER BY CreatedDate DESC
-  SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax WHERE InvoiceLine.InvoiceId = '<inv>'
+  SELECT Id, InvoiceId, BillingScheduleId
+  FROM InvoiceLine WHERE BillingScheduleId IN ('<scheduleId>')
+  SELECT Id, Status, Balance, TotalAmount, InvoiceBatchRunId FROM Invoice WHERE Id = '<invoiceId>'
+  SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax WHERE InvoiceLine.InvoiceId = '<invoiceId>'
   SELECT BillingSchedulerName, Status, JobType FROM BillingBatchScheduler
   ```
 
-- **Success:** a Draft invoice whose lines match your order; the batch schedulers read
+- **Match the records:** replace `<scheduleId>` with a schedule ID from 4.1 (add more
+  quoted IDs to the list if needed). Use the matching line’s `InvoiceId` for
+  `<invoiceId>` and confirm it is the draft from this run. Other lines on the same
+  invoice may be for other orders. If there is no match, do not claim a pass.
+- **Success:** a Draft invoice with line evidence tied to your order. The Amsterdam
+  check matched a newly generated draft line to the exact schedule of an isolated
+  license order. The batch schedulers read
   Inactive (no bill run starts in a build).
-- **What to notice:** one invoice per billing account and target date: lines from the
-  original order and from an amendment can land on the same invoice. Which schedule's
-  amount is the amendment's?
-- **Stretch:** after your facilitator approves a Post, use the "Read back collections"
-  prompt and explain "unreadable is not zero".
+- **What to notice:** one invoice per billing account and target date, so lines from
+  the original order and from an activated amendment can land on the same invoice.
+  Your Lab 3.3 amendment is only a quote, so predict: if it were ordered, which
+  schedule would carry the +2 delta? Lab 6.4 measures this on an activated amendment.
+- **Stretch (read only):** compare draft tax with the posted example the facilitator
+  shows. Use the "Read back collections" prompt and explain "unreadable is not zero".
+
+### Optional connected-agent demo: what a manifest lets you prove
+
+Verify the earlier approved order first, using 4.1 and 4.2. The harness is also a
+way to demonstrate the same evidence chain on a *separate* fixture, not a way to
+invoice the UI-created Lab 3 order from its quote-only manifest.
+
+On Infinitech, copy the [one-quote recipe](README.md#plan-and-run-a-harness-fixture)
+to a **new** temporary file. Pin `product: QB-API-FLEX`, `quantity: 1`, `discount: 0`,
+`count: 1` and `target_stage: order_activated`; remove the license-specific
+`selling_model` and `term` pins (keep `period_boundary` and `billing_frequency`) and
+have the plan resolve the correct price book entry. If the plan is ambiguous or caps
+before activation, stop and use an approved fixture from the facilitator. Do not
+switch accounts or stages silently.
+
+After a successful plan and explicit approval, run once, inspect the exact
+manifest, then confirm its activated order and schedule IDs in Salesforce.
+Ask the agent to show the continuation scope and obtain approval before running
+only the Draft stage on that same manifest:
+
+```bash
+python -m scripts.txn_data_harness.cli step --org "<assigned sf alias>" \
+  --manifest "<exact manifest file from this run>" \
+  --account "Infinitech" \
+  --to-stage invoice_draft
+```
+
+Do not add a `usage:` block or run `cli rate`. The stage runner passes the
+usage-upload checkpoint on its way to Draft; without a usage block it writes
+no usage. Inspect the manifest again and verify the invoice ID, Draft status,
+exact schedule-to-line match and tax using the checks above. If the draft step fails,
+inspect for a partial result before doing anything else. Never continue to posting.
+Browser/UI attendees can use their own 4.2 result or the facilitator's prepared
+Draft and compare the IDs and evidence, without needing a CLI.
 
 ## 4.3 Usage and rating design, read only (15 min)
 
@@ -179,13 +229,14 @@ Proof: cite files, tag claims, mark inferred.
 - **What to notice:** a product with a resource but no overage policy has nothing to
   charge when usage exceeds the grant. Which product in a customer's catalog would that
   silently affect?
-- **Stretch (facilitator approval only):** Account → Usage → Add Usage → single entry.
-  Never against a commitment asset.
+- **Stretch (read only):** look at the rated-usage record the facilitator shows.
+  Trace it back to the usage resource and rate card without recording or rating usage.
 
 ## Going further: billing across the lifecycle
 
 Ask with the named skills, read only, and predict before you look. None of these needs
-new data; the first two use the Lab 3 amendment.
+new data; use the Lab 3 amendment quote to reason about the first two, not as evidence
+of an activated amendment.
 
 1. **Amend down versus cancel.** Quick Rule 6 of asset-lifecycle-changes says credits
    depend on the selling model. For a Term Defined line and an Evergreen line, what does
@@ -198,12 +249,12 @@ new data; the first two use the Lab 3 amendment.
    carries. (ramped-quotes, billing-setup)
 4. **Milestone billing.** A service line bills on completion, not on a date. What
    decides when its schedule becomes ready? (billing-setup → `milestone-billing.md`;
-   it is the same *Initiate Billing* milestone you saw in the Lab 5 plan)
+   it is the same *Initiate Billing* milestone you will see in the Lab 5 plan)
 
 ## Day 1 wrap
 
 1. **What we did:** catalog and pricing this morning; quote to cash this afternoon: a
-   ramp, an approval, an amendment and an invoice, all on your own org.
+   ramp prediction, an approval, an amendment quote and a draft invoice.
 2. **The pattern:** pick the task, ask with a skill, verify in the org. Who caught the
    assistant making an `[inferred]` claim that the org contradicted?
 3. **Three traps to remember:** finish ramps with Reprice All. Never reprice a lifecycle

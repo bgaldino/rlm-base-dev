@@ -34,7 +34,21 @@ No tags? Ask "what is each claim based on, and which are inferred?"
   background; pressing again does not make them faster.
 - Pasting skills into a chat? Paste what the assistant asks for next. An answer that
   cites a file you did not paste is `[inferred]`.
+- No approved assistant? Pair up or predict from the files linked in the
+  [skills intro](session-skills-library-intro.md) and check the result yourself.
+- Read only unless the exercise names a write. Run one SOQL statement at a time.
 - Never paste customer data, credentials or a customer's commercial source.
+
+## Same evidence, two paths
+
+- **Browser/UI:** paste the skill and its named files, do the permitted steps,
+  and record IDs from Salesforce.
+- **Connected agent:** ask for a read-only plan first; approve the exact org,
+  account, SKU, count and stop stage. Inspect the specific run manifest and open
+  its records. See the [one-quote recipe](README.md#plan-and-run-a-harness-fixture).
+- **Either path:** write down what you predicted, the Salesforce ID you checked,
+  what happened and why it differs. A harness manifest is not a substitute for
+  checking live records. Never post an invoice or skip a human approval.
 
 ## Where things are in the org
 
@@ -45,7 +59,7 @@ No tags? Ask "what is each claim based on, and which are inferred?"
 | Products, bundles, components | App Launcher → Products |
 | Pricing procedure the org runs | Setup → Revenue Settings |
 | Pricing procedures, decision tables, context definitions | Setup → search the name |
-| Run a query | Gear → Developer Console → Query Editor |
+| Run a query | Gear → Web Console or Developer Console; see [Run a query](query-pack.md#run-a-query) |
 | Most labs start | Accounts → Infinitech |
 
 ## Words you will meet

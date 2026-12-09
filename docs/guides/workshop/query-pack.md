@@ -1,12 +1,26 @@
-# Query pack: every query the labs use, in one place
+# Query pack: lab SOQL in one place
 
 [Workshop index](README.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
-Run these in the Developer Console (gear menu → **Developer Console** → **Query Editor**
-tab → **Execute**). Replace `<...>` placeholders with an Id from your org. All are read
-only. Every query below ran without error on the reference org on 2026-12-07 except those that
-need an Id from a record you create (quotes, orders, invoices); queries that returned
-rows of note are marked **(measured)**.
+## Run a query
+
+- In orgs with **Web Console** (verified in the Amsterdam workshop org), open gear →
+  **Web Console**, open the command palette with `Ctrl+Shift+P` (Windows/Linux) or
+  `Cmd+Shift+P` (macOS), choose **SFDX: Create SOQL Query**, and use a scratch file
+  such as `WorkshopQuery` in the default folder. Replace the editor contents with one
+  statement and choose **Run Query** → **REST API**. Read the rows and count in
+  **Output → SOQL**.
+- If the gear menu instead shows **Developer Console**, use
+  **Query Editor** → **Execute**. If neither console is available to your training
+  user, ask the facilitator to run it and share the result.
+
+Replace `<...>` placeholders with an ID from your org. All statements are read only.
+Run one statement at a time. **(Measured)** marks a notable result from the
+reference org on 2026-12-07, not a guarantee of matching rows or attendee permissions.
+Unmarked statements do not guarantee fixture results. The Amsterdam run matched
+new draft lines to exact schedules in Labs 4 and 6. It verified the Lab 6
+term-asset flow without a renewal policy; policy-driven uplift and ramp,
+evergreen and backdated stretches were not exercised.
 
 ## Catalog and price
 
@@ -22,6 +36,9 @@ WHERE Product2.StockKeepingUnit = 'QB-API' AND CurrencyIsoCode = 'USD'
 
 -- Lab 1.2: the procedures in the org
 SELECT DeveloperName, MasterLabel FROM ExpressionSetDefinition
+
+-- Lab 5 T3: verify the flag independently from measured quote tier prices
+SELECT Name, IsActive FROM PriceAdjustmentSchedule WHERE Name = 'Standard Price Adjustment Tier'
 ```
 
 ## Decision tables
@@ -52,15 +69,15 @@ SELECT Id, Status, ApprovalChainName, AssignedToId FROM ApprovalWorkItem WHERE R
 
 ```sql
 -- Lab 3.3
-SELECT Id, Status, EffectiveDate FROM Order WHERE AccountId = '<acct>' ORDER BY CreatedDate DESC
+SELECT Id, Status, EffectiveDate FROM Order WHERE Id = '<originalOrderId>'
 
 -- Asset.Quantity is null; read CurrentQuantity (it can lag after an amendment: check the periods)
 SELECT Id, Name, CurrentQuantity, CurrentMrr, PricingSource, LifecycleStartDate, LifecycleEndDate,
        Product2.StockKeepingUnit
-FROM Asset WHERE AccountId = '<acct>'
+FROM Asset WHERE Id = '<licenseAssetId>'
 
 SELECT AssetId, StartDate, EndDate, Quantity, Mrr FROM AssetStatePeriod
-WHERE Asset.AccountId = '<acct>' ORDER BY AssetId, StartDate
+WHERE AssetId = '<licenseAssetId>' ORDER BY StartDate
 
 -- The amendment quote: AccountId is null, QuoteAccountId is set
 SELECT Id, AccountId, QuoteAccountId FROM Quote WHERE Id = '<amendQuote>'
@@ -74,16 +91,17 @@ Do not reprice a lifecycle quote after its order is activated: it reprices to 0.
 
 ```sql
 -- Lab 4.1: join on ReferenceEntityItemId (ReferenceEntityId points at the Order) (measured)
-SELECT Id, ReferenceEntityItemId, BilledAmount, Status FROM BillingSchedule
+SELECT Id, ReferenceEntityItemId, TotalAmount, BilledAmount, Status FROM BillingSchedule
 WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')
 
 -- measured: 'Default Payment Term' (default) and 'Net 45'; there is no Net 60 record
 SELECT Name, IsDefault FROM PaymentTerm
 
--- Lab 4.2
-SELECT Id, Status, Balance, TotalAmount, InvoiceBatchRunId FROM Invoice
-WHERE BillingAccount.Name = 'Infinitech Billing Account' ORDER BY CreatedDate DESC
-SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax WHERE InvoiceLine.InvoiceId = '<inv>'
+-- Lab 4.2: schedule ID from 4.1; invoice ID from the matching draft line
+SELECT Id, InvoiceId, BillingScheduleId
+FROM InvoiceLine WHERE BillingScheduleId IN ('<scheduleId>')
+SELECT Id, Status, Balance, TotalAmount, InvoiceBatchRunId FROM Invoice WHERE Id = '<invoiceId>'
+SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax WHERE InvoiceLine.InvoiceId = '<invoiceId>'
 SELECT BillingSchedulerName, Status, JobType FROM BillingBatchScheduler
 ```
 
@@ -101,10 +119,59 @@ SELECT Name, Type, EffectiveFrom, EffectiveTo FROM RateCard
 ## Fulfilment
 
 ```sql
--- Lab 5: FulfillmentOrder.Status is not the signal; read the plan and its steps
+-- Lab 5: record the actual composition before comparing plan counts
+SELECT Product2.StockKeepingUnit, ProductSellingModel.Name, Quantity FROM OrderItem
+WHERE OrderId = '<orderId>'
+ORDER BY Product2.StockKeepingUnit
+
+-- FulfillmentOrder.Status is not the signal; read the plan and its steps
 SELECT Id, Name, State, SourceType FROM FulfillmentPlan WHERE SourceIdentifier = '<orderId>'
 SELECT Name, State, StepType, ExecutionMessage, RetryAttempts, NextEarliestRunTime
 FROM FulfillmentStep WHERE FulfillmentPlan.SourceIdentifier = '<orderId>'
+
+-- Copy planId from the plan query, not from the source Order
+SELECT COUNT(Id) edgeCount FROM FulfillmentStepDependency
+WHERE DependentStepId IN
+  (SELECT Id FROM FulfillmentStep WHERE FulfillmentPlanId = '<planId>')
+```
+
+## Advanced lifecycle (Lab 6)
+
+Use your own training org. Copy the asset ID from its record in 6.1, the
+**cancellation** order ID from 6.2 (not the +1 or −1 amendment orders), and the
+relevant source order **item** ID for cancellation or renewal. For 6.4, copy the +1
+order and schedule IDs.
+
+```sql
+-- 6.1: record the amended asset’s periods and actions
+SELECT StartDate, EndDate, Quantity, Mrr, Amount
+FROM AssetStatePeriod WHERE AssetId = '<asset id>' ORDER BY StartDate
+
+SELECT Type, CategoryEnum, ActionDate, QuantityChange, MrrChange, ProductAmountChange
+FROM AssetAction WHERE AssetId = '<asset id>' ORDER BY ActionDate
+
+-- 6.2: schedules for the cancellation order only
+SELECT Id, Category, Status, TotalAmount, CancellationDate, OriginalBillingScheduleId
+FROM BillingSchedule
+WHERE ReferenceEntityItemId IN
+  (SELECT Id FROM OrderItem WHERE OrderId = '<cancellationOrderId>')
+
+-- 6.2: if no new schedule exists, check the cancelled asset's original order item
+SELECT Id, Status, CancellationDate, TotalAmount FROM BillingSchedule
+WHERE ReferenceEntityItemId = '<cancelSourceOrderItemId>'
+
+-- 6.3: policy on the retained asset's ORIGINAL source order item (not an amendment line) and renewal quote line
+SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<retainedSourceOrderItemId>'
+SELECT Quantity, StartDate, EndDate, NetUnitPrice, PriceRevisionPolicyId, NetTotalPrice
+FROM QuoteLineItem WHERE QuoteId = '<renewalQuoteId>'
+
+-- 6.4: amendment schedule and matching invoice lines; confirm Invoice.Status is Draft
+SELECT Id, Category, Status, BillingScheduleStartDate, TotalAmount, BillingPeriodAmount,
+  OriginalBillingScheduleId
+FROM BillingSchedule WHERE ReferenceEntityItemId IN
+  (SELECT Id FROM OrderItem WHERE OrderId = '<amendmentOrderId>')
+SELECT InvoiceId, Invoice.Status, BillingScheduleId, ChargeAmount, LineAmount, TaxAmount
+FROM InvoiceLine WHERE BillingScheduleId = '<amendmentScheduleId>'
 ```
 
 ## When a query fails

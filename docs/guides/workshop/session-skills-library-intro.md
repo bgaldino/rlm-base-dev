@@ -13,7 +13,7 @@ how to read a skill well enough to judge an answer built on one. The labs assume
 | 12–17 | 7–10 | What it does and does not do |
 | 17–22 | 10–12 | Who it is for |
 | 22–25 | 12–15 | Four ways to use it, and what each can do |
-| 25–45 | 15–27 | Demo A (facilitator): one question, skill to org |
+| 25–45 | 15–27 | Demo A (facilitator): select a skill, plan a fixture, verify a record |
 | 45–60 | 27–30 | Questions and lab preview |
 
 Demo B (catalog to configurator) runs as Lab 2.4 in both cities.
@@ -45,7 +45,10 @@ The `.cursor` folder name is historical. The skills are plain Markdown and work 
 any assistant that can read text. `.claude/skills/` and `.agents/skills/` are links to
 the same files, so coding agents find them natively.
 
-### Anatomy of a skill (show `decision-tables/SKILL.md`)
+### Anatomy of a skill (show the decision-tables skill)
+
+Open [decision-tables/SKILL.md](../../../.cursor/skills/decision-tables/SKILL.md)
+and its linked [discovery.md](../../../.cursor/skills/decision-tables/discovery.md).
 
 1. **Front matter `description`.** How an agent decides the skill applies. Read it first.
 2. **Quick Rules.** The few rules that prevent most mistakes ("refresh after any
@@ -95,17 +98,29 @@ where to report a gap.
 |---|---|---|---|
 | **A. Browser and a chat assistant** | A browser, GitHub access, an assistant your employer allows | Every lab: paste the skill, ask, verify in the org UI | Partial context: paste linked files when asked. The assistant cannot see your org |
 | **B. Coding agent with a clone** | Git and a coding agent (Claude Code, Cursor, Codex, Copilot). On Windows, clone inside WSL: a native Windows clone or the GitHub ZIP turns the skill links into plain text files | Full-context answers and plans; reading data plans and scripts; Planning I and II | No org access unless you add the Salesforce CLI |
-| **C. Docker image** | Docker Desktop (on Windows, with WSL2) and the published image, pulled before the workshop (about 1 GB, 5+ minutes) | The Salesforce CLI, CumulusCI and the skills, without installing them: connect your training org, run the labs' queries and read-only checks such as decision-table freshness | Name your org on every `sf` command (`-o <alias>`). The bundled agent needs your own Anthropic API key. On Windows, run plain `docker` commands in PowerShell (the `rlm` launcher is a bash script). Browser login from the container is not yet verified on Windows |
+| **C. Docker image** | Docker Desktop (on Windows, with WSL2) and the published image, pulled before the workshop (about 1 GB, 5+ minutes) | The Salesforce CLI, CumulusCI and the skills, without installing them: connect your training org, run the labs' queries and read-only checks such as decision-table freshness | Name your org on every `sf` command (`-o <alias>`). The bundled agent needs your own Anthropic API key. On Windows, run plain `docker` commands in PowerShell (the `rlm` launcher is a bash script). Browser login from the container is not yet verified on any OS, so treat this way as optional until your facilitator confirms it |
 | **D. Full local toolchain** | The toolchain in the `toolchain` skill and a Dev Hub | Building orgs from scratch, contributing | Not needed at this workshop |
 
 Every lab works with way A. Ways B and C add depth; the facilitator demonstrates the
-connected-agent path from the front.
+connected-agent path from the front. No approved assistant? Pair with a neighbour or
+write the prediction from those files and compare it with the facilitator’s example.
+Read only unless the exercise names a write; run one SOQL statement at a time.
 
 ## 6. Demo A
 
-Your facilitator runs this demo.
-While you watch, look for: the skill chosen, the claim tags on the answer, the one
-claim that is `[inferred]`, and how the org settles it.
+The facilitator shows the same outcome twice: prepare a quote for a seller to
+check, without creating an order. Start with one natural-language goal, let the
+agent find the right skill, and ask what evidence will prove the result. With the
+connected agent, show the [quote-only harness plan](README.md#plan-and-run-a-harness-fixture),
+point out the exact scope, approve it and open the manifest's quote ID in Salesforce.
+With browser/UI, paste the named skill and its relevant sub-file, then show where
+to enter the same quote and read the same SKU, quantity and unit price. If time is
+short, use a previously verified fixture from the assigned training org and label
+it as a prepared example.
+
+Ask the room to spot one claim each from the skill and the live org. A manifest is a
+record locator and checkpoint, not proof the desired pricing or approval ran.
+**Do not turn this demo into Lab 3 early:** no submission, orders or invoices.
 
 ## Check yourself
 

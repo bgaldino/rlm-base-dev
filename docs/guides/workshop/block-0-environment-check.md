@@ -48,8 +48,9 @@ products ([decision-tables](../../../.cursor/skills/decision-tables/SKILL.md);
 sits in the same accordion list; if it does not open on the first click, click its header
 again.*
 
-You work as the org's admin throughout. If the Decision Tables section says refresh is
-for admins anyway, tell your facilitator: your user is missing a permission. Run each action once; do not keep pressing them.
+Use your assigned workshop login. If the Decision Tables section restricts refresh to
+admins and your login cannot refresh, ask the facilitator. Run each action once; do
+not keep pressing it.
 
 ## Find the skills
 
@@ -60,6 +61,14 @@ for admins anyway, tell your facilitator: your user is missing a permission. Run
 3. **Agent users:** clone the full repository and open its root
    ([discovery guide](../agent-skill-discovery.md)). Ask your agent "Which skills do you
    see?" and check that it lists them.
+
+**Choose your path before the first prompt.** A browser plus skill text is enough.
+For a connected agent, open the repository and confirm the `sf` alias and org ID
+for your assigned training org, without displaying or copying credentials. Check
+that the agent can find [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md)
+and can read its help. Do not write with the harness in Block 0; you review and
+approve a specific plan in [Lab 3](lab-3-quote-to-order.md#32-advanced-approvals-discount-plus-payment-terms-18-min).
+If that setup is not ready, take the browser/UI path and keep the same checks.
 
 ## 0.1 Your first prompt
 
@@ -79,16 +88,18 @@ which linked file you would need to be sure.
 
 1. App Launcher → **Products** → search *QuantumBit Complete Solution*. Open it and look
    at its structure.
-2. Open Developer Console (gear menu) → **Query Editor**, and run:
+2. Open the [SOQL editor](query-pack.md#run-a-query) and run:
 
    ```sql
    SELECT StockKeepingUnit, Name, Type FROM Product2
    WHERE StockKeepingUnit IN ('QB-COMPLETE', 'QB-API', 'QB-API-MGMT')
    ```
 
-3. **Check the refresh.** Home → **Decision Tables**: select the reload icon. Every table
-   should read **Fresh**. If any reads Stale after ten minutes, select **Refresh stale
-   only** once and tell your facilitator which table it was. Then run:
+3. **Check the refresh.** Home → **Decision Tables**: select the reload icon. Check the
+   **Price Book Entries V2** row and the other pricing tables you need for the lab.
+   If a required table reads **Stale** after ten minutes, refresh that table once and
+   tell your facilitator. **Not comparable** means freshness could not be established;
+   report it if it affects the lab rather than refreshing in a loop. Then run:
 
    ```sql
    SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable
@@ -101,11 +112,13 @@ which linked file you would need to be sure.
 4. **Check the catalog index.** App Launcher → **Accounts** → **Infinitech** (most labs
    start here) → New Opportunity → New Quote → Browse Catalogs. Search for *QuantumBit
    Complete Solution*. If nothing is found and the index build started less than 15
-   minutes ago, wait; otherwise tell your facilitator. Keep this quote; you can use it in Lab 2.
+   minutes ago, wait; otherwise tell your facilitator. Record the quote ID. Keep this quote; you can use it in Lab 2.
 
-- **Success:** three product rows, QB-COMPLETE is a bundle, every decision table reads
-  Fresh, and Browse Catalogs finds the bundle. Check the names of QB-API and QB-API-MGMT:
-  you will need them in Lab 2, and assistants often mix them up.
+- **Success:** three product rows, QB-COMPLETE is a bundle, **Price Book Entries V2**
+  reads Fresh, Browse Catalogs finds the bundle, and you have recorded the quote ID.
+  Note any exception on another table and ask the facilitator whether it affects your
+  lab. Verify using your assigned workshop login. Check the names of QB-API and
+  QB-API-MGMT; you will need them in Lab 2.
 - **Stuck?** Pair with a neighbour. Labs work as well in pairs as alone.
 
 ## Rules for the whole workshop
