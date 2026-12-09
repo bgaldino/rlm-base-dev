@@ -114,9 +114,12 @@ for giving such a product picklist attributes (sf CLI `data create record` or an
 3. Activate the picklist (`Status = Active`).
 4. `AttributeDefinition` with `DataType = Picklist` and `PicklistId`.
 5. `ProductClassification` (`Name`, `Code`), then activate it.
-6. `ProductClassificationAttr` per attribute. **`Name` is required.** Set `DefaultValue` to the
-   default picklist value's `Value`, `IsPriceImpacting`, `Sequence` and `Status = Active`.
-7. Set `Product2.BasedOnId` to the classification.
+6. Optional grouping: `AttributeCategory` (`Name`, `Code`), plus one `AttributeCategoryAttribute`
+   per attribute definition linking it to the category.
+7. `ProductClassificationAttr` per attribute. **`Name` is required.** Set `AttributeCategoryId`
+   **at insert** (it is create-only; to add it later, delete and recreate the row), `DefaultValue`
+   to the default picklist value's `Value`, `IsPriceImpacting`, `Sequence` and `Status = Active`.
+8. Set `Product2.BasedOnId` to the classification.
 
 Use a Number picklist for numeric choices. No `ProductAttributeDefinition` row is needed: the
 product inherits from its classification, so add one only to override a value for that product.
