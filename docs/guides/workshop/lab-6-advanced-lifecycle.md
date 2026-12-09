@@ -42,8 +42,9 @@ where the org differs, you can answer with confidence rather than hope.
 
 ## Before you start
 
-The 60-minute plan has no setup slot: prepare these before the session, or use the
-assets your facilitator prepared on Infinitech.
+The 60-minute plan has no setup slot: prepare these before the session but after Lab 4's
+**Generate Invoices** run (otherwise that run drafts their schedules), or use the assets
+your facilitator prepared on Infinitech.
 
 - **Start with a one-year `QB-API-PROD` asset and a separate active term asset for
   cancellation.** Work in your own training org on the Infinitech
@@ -258,9 +259,9 @@ asset's end date takes.
 **What to notice:** what happens on the asset when the effective date is in the future,
 and whether any negative billing schedule exists. Compare with what the skill says.
 
-**Stretch:** if your facilitator supplies an evergreen asset, cancel it with a date in a
-period that already has a draft invoice. Predict what the invoice does, then check (6.4
-shows how).
+**Stretch:** if your facilitator prepared an evergreen asset with a draft invoice in
+its current period, cancel it with a date in that period. Predict what the invoice
+does, then check (6.4 shows how).
 
 ## 6.3 Renew, and where uplift comes from (10 min)
 
@@ -280,7 +281,8 @@ takes, the formula, and how to see it on the quote line. Cite the files
 you used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `prices-renewals-credits.md`, then
+**Paste (chat users):** `asset-lifecycle-changes/SKILL.md` and
+`prices-renewals-credits.md`, then `pricing-setup/SKILL.md` and
 `.cursor/skills/pricing-setup/price-revision-policies.md`.
 
 **A good answer** says the renewal takes the asset's current quantity, prices at the

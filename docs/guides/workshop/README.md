@@ -170,22 +170,24 @@ not place the expected record, use the manual path after accounting for any reco
 that were created.
 
 **Facilitator prep:** Smoke the exact one-quote recipe on the assigned release and
-persona before relying on it in class, and the later-stage variants the labs reuse, on
-Infinitech: Lab 4's `QB-API-FLEX` to `order_activated` then
+persona, in your own org, before relying on it in class, and the later-stage variants
+the labs reuse: Lab 4's `QB-API-FLEX` to `order_activated` then
 `step --to-stage invoice_draft`, Lab 5's `order_activated` fallback, and Lab 6's
 `QB-API-PROD` and `QB-API` cancellation fixtures to `order_activated`.
 
 Prepare every fallback a lab says the facilitator supplies in each attendee's org, on
-Infinitech, so attendees can query and change it: the Lab 3 approved quote or activated
-order; the Lab 4 order/schedule/draft set and an activated amendment order for the
-Lab 4.1 stretch; the Lab 5 activated license control order, an activated QB-COMPLETE
-bundle order with QB-MSG-STRT ×8 (built in the UI; the harness cannot pick bundle
-lines), and the T1 stale fixture and throwaway price book entry; and the Lab 6 fixtures
-(the `QB-API-PROD` and `QB-API` assets with their order and order item IDs, an
-activated +1 amendment order and a draft for 6.4, a seeded `TEST-SUB` ramp asset and
-an evergreen asset for the stretches). Two are shown from your own org instead,
-because attendees never post invoices or rate usage: a posted invoice for the Lab 4.2
-tax stretch and a rated-usage record for the Lab 4.3 stretch.
+Infinitech, so attendees can query and change it: the Lab 3 approved quote or
+activated order; the Lab 4 order/schedule/draft set and an activated amendment order
+for the Lab 4.1 stretch; the Lab 5 activated license control order, an activated
+QB-COMPLETE bundle order with QB-MSG-STRT ×8 (built in the UI; the harness cannot pick
+bundle lines), and the T1 stale fixture and throwaway price book entry; and the Lab 6
+fixtures (the `QB-API-PROD` and `QB-API` assets with their order and order item IDs,
+an activated +1 amendment order and a draft for 6.4 made with the harness `step`
+command, which drafts only that order's schedules, a seeded `TEST-SUB` ramp asset and
+an evergreen asset with a draft invoice in its current period for the stretches). Two
+are shown from your own org instead, because attendees never post invoices or rate
+usage: a posted invoice for the Lab 4.2 tax stretch and a rated-usage record for the
+Lab 4.3 stretch.
 
 Timing: build the Lab 3 and Lab 4 fallbacks before class (Lab 4's account-wide
 **Generate Invoices** run may draft them too; the labs match by schedule ID). Build
