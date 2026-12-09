@@ -51,8 +51,10 @@ predicted count is off by one. You measure it in 5A rather than assume it.
 
 **Waiting is not failing.** Many steps are manual tasks: they exist so a person (or an
 integration) completes them. A plan whose state is InProgress and whose blocking step is
-a manual task with no error message is working as designed. A step with an
-`ExecutionMessage`, retry attempts and a next run time is the one that has failed.
+a manual task is working as designed. A message alone is not a failure: on a 264 org a
+waiting manual task showed `ExecutionMessage` "Task created successfully", zero retries
+and often a `NextEarliestRunTime`. Read what the message says, with `State` and
+`RetryAttempts`; an error text and retries are what mark a failed step.
 `FulfillmentOrder.Status` does not tell you which: read the plan and its steps.
 
 **Not every product has a plan.** A product with no decomposition rule produces no
@@ -188,14 +190,16 @@ retry or edit any step. Mark which conclusions come from a measurement on one or
 ```
 
 - **Verify:** use [troubleshooting](../../../.cursor/skills/troubleshooting/SKILL.md)
-  to rank explanations, then run the step query in the [query pack](query-pack.md#fulfilment). Compare `State`,
-  `ExecutionMessage` and `RetryAttempts` on every candidate blocker. Do not retry
+  to rank explanations, then run the step query in the
+  [query pack](query-pack.md#fulfilment). Compare `State`, `ExecutionMessage` and
+  `RetryAttempts` on every candidate blocker. Do not retry
   a step when the evidence says a manual task is waiting.
 - **Success:** you can name the blocking step and say whether it is waiting for a person
   or has failed. In the reference run the plan waited at *Provision Licensing/Features*, a manual
   task. Report what the step records say on your actual order.
-- **What to notice:** which field would tell you it had failed (an execution message,
-  retry attempts, a next run time), and which person or system the customer would need to
+- **What to notice:** which values would tell you it had failed (an error in the
+  execution message rather than "Task created successfully", retry attempts above zero,
+  a failed state), and which person or system the customer would need to
   assign to the manual task for the plan to move.
 
 ### T3. "Tiers can't work, the schedule is inactive"

@@ -249,7 +249,7 @@ of an activated amendment.
    carries. (ramped-quotes, billing-setup)
 4. **Milestone billing.** A service line bills on completion, not on a date. What
    decides when its schedule becomes ready? (billing-setup → `milestone-billing.md`;
-   it is the same *Initiate Billing* milestone you saw in the Lab 5 plan)
+   it is the same *Initiate Billing* milestone you will see in the Lab 5 plan)
 
 ## Day 1 wrap
 

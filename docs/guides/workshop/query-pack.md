@@ -69,15 +69,15 @@ SELECT Id, Status, ApprovalChainName, AssignedToId FROM ApprovalWorkItem WHERE R
 
 ```sql
 -- Lab 3.3
-SELECT Id, Status, EffectiveDate FROM Order WHERE AccountId = '<acct>' ORDER BY CreatedDate DESC
+SELECT Id, Status, EffectiveDate FROM Order WHERE Id = '<originalOrderId>'
 
 -- Asset.Quantity is null; read CurrentQuantity (it can lag after an amendment: check the periods)
 SELECT Id, Name, CurrentQuantity, CurrentMrr, PricingSource, LifecycleStartDate, LifecycleEndDate,
        Product2.StockKeepingUnit
-FROM Asset WHERE AccountId = '<acct>'
+FROM Asset WHERE Id = '<licenseAssetId>'
 
 SELECT AssetId, StartDate, EndDate, Quantity, Mrr FROM AssetStatePeriod
-WHERE Asset.AccountId = '<acct>' ORDER BY AssetId, StartDate
+WHERE AssetId = '<licenseAssetId>' ORDER BY StartDate
 
 -- The amendment quote: AccountId is null, QuoteAccountId is set
 SELECT Id, AccountId, QuoteAccountId FROM Quote WHERE Id = '<amendQuote>'
@@ -136,10 +136,10 @@ WHERE DependentStepId IN
 
 ## Advanced lifecycle (Lab 6)
 
-Use your own training org. Copy the
-asset ID from its record in 6.1, the **cancellation** order ID from 6.2 (not the +1
-order), and the relevant source order **item** ID for cancellation or renewal. For 6.4,
-copy the +1 order and schedule IDs.
+Use your own training org. Copy the asset ID from its record in 6.1, the
+**cancellation** order ID from 6.2 (not the +1 or −1 amendment orders), and the
+relevant source order **item** ID for cancellation or renewal. For 6.4, copy the +1
+order and schedule IDs.
 
 ```sql
 -- 6.1: record the amended asset’s periods and actions

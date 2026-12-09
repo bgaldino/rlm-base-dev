@@ -187,8 +187,12 @@ an evergreen asset for the stretches). Two are shown from your own org instead,
 because attendees never post invoices or rate usage: a posted invoice for the Lab 4.2
 tax stretch and a rated-usage record for the Lab 4.3 stretch.
 
-If you prepare none of a lab's fallbacks, tell attendees to skip that step. Show both
-the proof and any unsupported step instead of switching to unreviewed API calls.
+Create pre-built orders on Infinitech only after Lab 4's **Generate Invoices** run, or
+that account-wide run drafts their schedules too. Before class, also confirm the
+attendee login can open **Review** on both Lab 3.2 approval chains (the approver
+groups ship with no members), or name the reviewer. If you prepare none of a lab's
+fallbacks, tell attendees to skip that step. Show both the proof and any unsupported
+step instead of switching to unreviewed API calls.
 
 ## Run of show
 

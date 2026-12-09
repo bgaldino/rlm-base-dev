@@ -222,16 +222,17 @@ inferred.
 ![Infinitech Assets tab with the Managed Assets list and the Amend, Renew and Cancel actions](img/lab3-managed-assets-amend.png)
 *Managed Assets on the account's Assets tab: the order's assets, with Amend, Renew and Cancel above the list.*
 
-**Verify:** `<acct>` is Infinitech's account ID (the 18-character ID in its record URL).
+**Verify:** `<originalOrderId>` is the order ID from step 1 and `<licenseAssetId>` the
+asset ID from step 3.
 
 ```sql
-SELECT Id, Status, EffectiveDate FROM Order WHERE AccountId = '<acct>' ORDER BY CreatedDate DESC
+SELECT Id, Status, EffectiveDate FROM Order WHERE Id = '<originalOrderId>'
 SELECT Id, Name, CurrentQuantity, CurrentMrr, PricingSource, LifecycleStartDate, LifecycleEndDate, Product2.StockKeepingUnit
-  FROM Asset WHERE AccountId = '<acct>'
+  FROM Asset WHERE Id = '<licenseAssetId>'
 SELECT Id, AccountId, QuoteAccountId FROM Quote WHERE Id = '<amendQuote>'
 SELECT Quantity, StartDate, EndDate, NetUnitPrice, QuoteAction.Type FROM QuoteLineItem WHERE QuoteId = '<amendQuote>'
 SELECT AssetId, StartDate, EndDate, Quantity, Mrr FROM AssetStatePeriod
-  WHERE Asset.AccountId = '<acct>' ORDER BY AssetId, StartDate
+  WHERE AssetId = '<licenseAssetId>' ORDER BY StartDate
 ```
 
 **Success:** the order is Activated, an asset exists, and the amendment quote has
