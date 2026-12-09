@@ -264,7 +264,9 @@ only until I confirm.
 
 - **Give the release and the org.** Behavior differs between releases, and a live org
   is the final word.
-- **Ask for read-only first.** Plan, review the plan, then let the agent act.
+- **Ask for read-only first.** In the workshop, stay read only unless the exercise
+  names a write. Run one SOQL statement at a time. No approved assistant? Pair up
+  or use the [skills intro’s browser walkthrough](workshop/session-skills-library-intro.md).
 - **Ask what is inferred.** Settle inferred or "not measured" items on an org before
   you commit to them.
 - **Say what you already know.** "I have already loaded the catalog" saves the agent

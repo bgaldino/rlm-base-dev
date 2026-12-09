@@ -34,6 +34,9 @@ No tags? Ask "what is each claim based on, and which are inferred?"
   background; pressing again does not make them faster.
 - Pasting skills into a chat? Paste what the assistant asks for next. An answer that
   cites a file you did not paste is `[inferred]`.
+- No approved assistant? Pair up or predict from the files linked in the
+  [skills intro](session-skills-library-intro.md) and check the result yourself.
+- Read only unless the exercise names a write. Run one SOQL statement at a time.
 - Never paste customer data, credentials or a customer's commercial source.
 
 ## Where things are in the org

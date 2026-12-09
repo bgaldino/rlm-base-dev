@@ -89,8 +89,9 @@ part of the term; an evergreen subscription credits by billing period; a one-tim
 credits the whole price. The skills say what to expect for each.
 
 **Renewal and uplift.** A renewal starts a new term for the asset. A *price revision
-policy* can raise the price at renewal by a percentage or a fixed amount. If the asset or
-quote line does not carry a policy, there is nothing to apply.
+policy* can raise the price at renewal by a percentage or a fixed amount. Check the
+source order line and renewal quote line for the policy, then compare the priced renewal
+with your prediction.
 
 **Billing and fulfilment.** Order activation creates billing schedules (when to bill, how
 much) and a fulfilment plan (the steps to deliver). An amendment gets its own schedule
@@ -197,22 +198,24 @@ period for an evergreen one, and the whole price for a one-time sale), and separ
 1. On your amended asset, choose **Amend** again with a quantity change of -1 and a
    future date (for example a month ahead). Output a quote. Record the line.
 2. Create and activate the order, as in 6.1. Check the state periods and the asset action.
-3. On a different asset (ask the facilitator for one, or use another account), choose
-   **Cancel** with the effective date you predicted. Output a quote. Record the quote
-   total and the line quantity.
-4. Activate that order. Open the asset and compare **Quantity**, **Lifecycle End Date**
-   and the state periods before and after.
+3. On a separate cancellation fixture supplied by the facilitator (keep the amended
+   asset for 6.3), choose
+   **Cancel** with the effective date you predicted. Output a quote. Let it price and save the quote
+   total and line quantity **before activation**.
+4. Create and activate the cancellation order. Record its ID. Compare the asset’s
+   **Lifecycle End Date** and the quantities in **Asset State Periods** before and after
+   the effective date. Do not rely on the Asset Quantity field.
 5. Open **Billing Schedules** for the order's item and read any cancellation date:
 
    ```sql
    SELECT Id, Category, Status, TotalAmount, CancellationDate, OriginalBillingScheduleId
    FROM BillingSchedule
    WHERE ReferenceEntityItemId IN
-     (SELECT Id FROM OrderItem WHERE Order.AccountId = '<account id>')
+     (SELECT Id FROM OrderItem WHERE OrderId = '<cancellationOrderId>')
    ```
 
-6. Reprice the finished quote once more (open it and use **Reprice** or place it again).
-   Note whether the total is the same.
+6. **Do not reprice or place the cancellation quote again after activation.** Use the
+   captured quote total, state periods and billing records to reconcile the credit.
 
 <!-- shot: lab6 cancellation quote with negative line -->
 
@@ -238,7 +241,7 @@ quantity, unit price, total, and whether a price uplift applies.
 Skill: asset-lifecycle-changes (prices-renewals-credits.md), pricing-setup (price revision
 policies).
 Scope: read only; do not change an org or a file.
-Proof: which asset or line fields decide whether uplift applies, the quantity the renewal
+Proof: which source order and renewal quote line fields show the policy, the quantity the renewal
 takes (original or latest), the formula, and how to see it on the quote line. Cite the files
 you used and mark anything you inferred.
 ```
@@ -252,17 +255,18 @@ sits so you can look for it.
 
 **Verify in the org:**
 
-1. Check whether the asset carries a revision policy: open the asset's source order line,
-   or run:
+1. Open the asset’s source order line and record its ID. Check its price revision policy
+   on the record or with this query:
 
    ```sql
-   SELECT Id, PriceRevisionPolicyId FROM Asset WHERE Id = '<asset id>'
+   SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<sourceOrderItemId>'
    ```
 
 2. Choose **Renew** on the asset, with a start the day after the lifecycle end. A start
    before the term ends is refused or priced oddly for a ramp (see the stretch).
 3. When the quote has priced, open the line and record quantity, unit price, total, and
-   the uplift fields.
+   the price revision policy and the uplift in pricing details, if shown. A populated
+   policy alone does not prove that uplift was applied.
 4. Optional: activate the renewal and check the asset's lifecycle end date and the last
    state period.
 
@@ -306,8 +310,8 @@ its days, and the fulfilment plan is created per activated order.
 2. Generate a **draft** invoice for that schedule (from the schedule record, or your
    facilitator runs the generate action for you). `[inferred]` The UI path varies; the
    API takes the schedule id, an invoice date and a target date.
-3. Open the invoice and its lines. Record the line period, charge amount and line amount.
-   The difference between the two is tax.
+3. Open the invoice and its lines. Match each line you use to the amendment’s billing schedule ID. Record the line
+   period, amounts and any draft tax separately. Do not post.
 4. Open **Fulfillment Plans** and find the plan whose source is your amendment order.
    Compare its status with the original order's plan.
 

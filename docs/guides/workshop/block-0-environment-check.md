@@ -101,10 +101,11 @@ which linked file you would need to be sure.
 4. **Check the catalog index.** App Launcher → **Accounts** → **Infinitech** (most labs
    start here) → New Opportunity → New Quote → Browse Catalogs. Search for *QuantumBit
    Complete Solution*. If nothing is found and the index build started less than 15
-   minutes ago, wait; otherwise tell your facilitator. Keep this quote; you can use it in Lab 2.
+   minutes ago, wait; otherwise tell your facilitator. Record the quote ID. Keep this quote; you can use it in Lab 2.
 
 - **Success:** three product rows, QB-COMPLETE is a bundle, every decision table reads
-  Fresh, and Browse Catalogs finds the bundle. Check the names of QB-API and QB-API-MGMT:
+  Fresh, Browse Catalogs finds the bundle, and you have recorded the quote ID.
+  Verify as the attendee, not on a facilitator’s admin session. Check the names of QB-API and QB-API-MGMT:
   you will need them in Lab 2, and assistants often mix them up.
 - **Stuck?** Pair with a neighbour. Labs work as well in pairs as alone.
 

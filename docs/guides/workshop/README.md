@@ -2,7 +2,8 @@
 
 A two-day, hands-on workshop for partners. You learn Revenue Cloud by asking an AI
 assistant questions grounded in this repository's [skills library](../../../.cursor/skills/README.md),
-then checking every answer in a Revenue Cloud org built from this repository. Day 1
+then checking claims in a Revenue Cloud org built from this repository. Prediction-only
+exercises identify the evidence you can check without making changes. Day 1
 covers the platform from catalog to invoice. Day 2 starts with fulfilment; its
 implementation-planning sessions use materials your facilitator shares separately.
 
@@ -27,7 +28,7 @@ Every exercise has the same three steps:
 2. **Ask with a skill.** Each prompt has four parts: the outcome, the skill to use, the
    scope (read only unless the exercise says otherwise) and the proof you expect (cite
    the files; mark anything inferred). See [example prompts](../example-prompts.md).
-3. **Verify in the org.** A claim marked `[inferred]` is a hypothesis until the org
+3. **Verify in the org.** Run one SOQL statement at a time. A claim marked `[inferred]` is a hypothesis until the org
    confirms it. Each exercise gives a click path, a query or both.
 
 ## Sessions
@@ -40,8 +41,8 @@ Every exercise has the same three steps:
 | Lab 2: Catalog and pricing | [lab-2-catalog-and-pricing.md](lab-2-catalog-and-pricing.md) | Quotes only |
 | Lab 3: Quote to order | [lab-3-quote-to-order.md](lab-3-quote-to-order.md) | Quotes, orders, assets |
 | Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice |
-| Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | One order |
-| Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Orders, amendments (second org) |
+| Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | Core: one new order; optional T1 edits and restores an isolated price book entry |
+| Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (second org) |
 
 **Already working with Revenue Cloud?** The labs are written for you: each one predicts a
 result from the skills, then measures it, and ends with stretches that go into amendments,
@@ -50,10 +51,22 @@ approvals, ramps and fulfilment. Keep going afterwards with
 lifecycle) and the [advanced exercise bank](advanced-exercise-bank.md) (41 exercises, each
 with the skill to use and what to measure).
 
-Every query the labs use, corrected after the live checks, is in the
-[query pack](query-pack.md).
+Use the [query pack](query-pack.md) for read-only SOQL and reference-org evidence.
 
-Labs build on each other. Keep the activated order from Lab 3 for Lab 4.
+### Core path and handoffs
+
+| Pause after | Record before you move on | If blocked |
+|---|---|---|
+| Block 0 | Fresh decision table, catalog search result, first quote ID → Lab 2 | Pair or use the facilitator’s demonstration |
+| Lab 3.2 | Both approval chains complete and custom quote status Approved | Ask the assigned reviewer or facilitator; do not bypass approval |
+| Lab 3.3 | Original activated order ID and asset ID → Labs 4 and 5; +2 amendment quote ID for inspection only | Use a facilitator-provided original order for the read-only checks |
+| Lab 4.1 | Schedule IDs from the original order → Lab 4.2 | Wait for async creation; if still missing, use a prepared order/schedule/draft set |
+| Lab 6.1 (optional) | Activated +1 amendment order ID → Lab 6.4 | Pause; use a facilitator-supplied fixture in the Lab 6 org |
+
+Core exercises are the numbered lab steps. Stretches are optional. Rows marked as
+changing your org above are for your assigned training org only; use reads first.
+In the shorter Paris Lab 4, skip stretches and use a prepared billing example if
+the draft action or schedule creation runs past the timebox.
 
 ## Run of show
 

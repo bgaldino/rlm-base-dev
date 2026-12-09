@@ -15,9 +15,12 @@ ready-made training org; everything else runs in a browser.
 | Need | Detail |
 |---|---|
 | **Required** | A laptop with a current browser, and access to github.com |
-| **Required** | The training org the facilitators provide. You claim it at the start of the workshop with a code they give you; no admin rights or setup on your side |
+| **Required** | The training org the facilitators provide. You claim it at the start of the workshop with a code they give you; no local install or Dev Hub admin role needed |
 | **Recommended** | An AI assistant your employer allows you to use for work (a chat assistant is enough). If you have none, pair with a neighbour |
 | **Optional** | Git (with symbolic links enabled), the `sf` CLI and a coding agent such as Claude Code, Cursor or Codex, if you want to try the skills from your own checkout. Developers may like this; nobody has to |
+
+Your assigned training persona still needs the in-org permissions to refresh lookups,
+run queries and use the named lab actions. Ask the facilitator if one is unavailable.
 
 Check before you come: you can sign in to github.com, open this repository in the
 browser, and (if you plan to use an assistant) paste text into it.
@@ -34,9 +37,9 @@ In the labs you work the same way each time:
 2. **Ask the assistant with a skill.** Give it the skill's `SKILL.md` (or let your
    agent discover it) and a prompt with the four parts from
    [Example prompts](example-prompts.md#a-good-prompt-has-four-parts): outcome,
-   skill, scope and proof.
+   skill, scope and proof. Use read-only scope unless the exercise names a write.
 3. **Verify in the org.** Open the training org's UI and confirm what the answer says.
-   The skill is a guide; the org is the evidence.
+   The skill is a guide; the org is the evidence. Run one SOQL statement at a time.
 
 The facilitators demonstrate the connected-agent path (an agent with the org
 authenticated) from the front. You can follow along without it.

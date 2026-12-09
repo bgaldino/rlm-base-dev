@@ -76,11 +76,11 @@ a prediction that is wrong tells you which part of the configuration you misread
    the org. (On the reference org the order gets a plan in state Completed with no steps,
    and still a billing schedule: you decide whether that is what a customer expects.)
 2. **Place a small order to fulfil:** Infinitech → New Opportunity → New Quote → add
-   *Additional Messages - QB Starter* (`QB-MSG-STRT`), quantity 8, Term Annual → Reprice
-   All → Create Order → open the order → Activate. QB-MSG-STRT has no catalog category, so
-   if Browse Catalogs does not list it, add QB-COMPLETE and, in its configurator, the
-   Add-Ons *Additional Messages - QB Starter* at quantity 8. If activation fails, your
-   facilitator gives you a backup order.
+   QB-COMPLETE. In its configurator choose Add-Ons → *Additional Messages - QB Starter*
+   (`QB-MSG-STRT`), quantity 8, Term Annual. The seed includes it as a bundle component,
+   not a standalone catalog-category entry. Record all saved order products and
+   selling models after Reprice All → Create Order, then activate. If blocked, use
+   a facilitator-provided activated order and record its actual composition.
 
 ```text
 Use the dro-plans skill. My order <order number> contains Additional Messages - QB Starter
@@ -114,13 +114,16 @@ anything inferred or measured on one org.
   Do not use `FulfillmentOrder.Status` as the signal.
 - **Success:** your predicted counts match the org, or you can explain every difference
   with evidence (a missing credential, scope merging, a step that completed itself).
-- **What to notice:** on the reference org the plan has **five** steps and **four** edges,
+- **What to notice:** the seed maps QB-MSG-STRT to two technical products. A reference
+  run observed **five** steps and **four** edges,
   not the four and three that a first read of the CSVs gives: *Provision
   Licensing/Features* appears twice and both copies feed *Initiate Billing*. Ask the skill
   why, and read the source product of each Provision step to settle it. That is the
-  "merge or duplicate" question from the background, answered by measurement.
+  "merge or duplicate" question from the background. Recount against your recorded
+  order composition; the reference count is not a pass criterion for every bundle.
 - **Stretch (throwaway order only, not reversible):** in the plan UI, complete a manual
-  step on your own order and watch which step starts next.
+  step on a separate throwaway order and watch which step starts next. Do not advance
+  steps on the order you will diagnose in T2.
 - **Stretch for experienced attendees (count-the-steps race):** before you look, predict
   which of QB-GEN-AI-LIC and QB-MSG-STRT gives the longer plan, and by how many steps.
   Then decide, for a customer who sells both, whether "no plan" for the first is a gap or a
@@ -137,8 +140,10 @@ smallest read that would confirm or kill it, and only then the change.
 **Why:** the most common ticket on a working build, and the one where pressing refresh
 destroys the evidence.
 
-Your facilitator will tell you which training product to use. In Price Management, change
-one price book entry for that product by +1, then price a quote line.
+Start with a facilitator-prepared stale fixture. For the optional write path, use
+only a facilitator-designated throwaway price book entry, never a shared lab entry.
+Record the entry ID, base price and initial quote price. Change the entry by +1,
+then price a quote line.
 
 ```text
 Use the decision-tables and troubleshooting skills. Quote line <SKU> shows a price that
@@ -157,9 +162,10 @@ used.
 
   ![Decision tables in Setup](img/lab2-decision-tables-setup.png)
   *Setup → Decision Tables lists each table and its status.*
-- **Fix, then revert:** once your assistant has said what the refresh should change,
+- **Optional write path: fix, then restore.** Once your assistant has said what the refresh should change,
   refresh only that table: Home → **Decision Tables** → select it → **Refresh 1 selected**.
-  Reprice and confirm the new price. Then edit the entry back and refresh it once more.
+  Reprice and confirm the new price. Restore the original entry price, refresh the
+  same table once, wait for Fresh, then reprice and confirm the baseline again.
 - **What to notice:** only the one table the edit affects goes Stale. A refresh of
   everything would have fixed the price and taught you nothing about which table it was.
 
@@ -177,8 +183,8 @@ retry or edit any step. Mark which conclusions come from a measurement on one or
 - **Verify:** the step queries from 5A. Read `State` and `ExecutionMessage` on the
   blocking step.
 - **Success:** you can name the blocking step and say whether it is waiting for a person
-  or has failed. On your 5A order the plan waits at *Provision Licensing/Features*, a
-  manual task: working as designed.
+  or has failed. In the reference run the plan waited at *Provision Licensing/Features*, a manual
+  task. Report what the step records say on your actual order.
 - **What to notice:** which field would tell you it had failed (an execution message,
   retry attempts, a next run time), and which person or system the customer would need to
   assign to the manual task for the plan to move.
@@ -197,9 +203,9 @@ Cite the files.
 - **Verify:** price QB-MSG-STRT at quantities 2, 8 and 13 on a quote (standalone if Browse
   Catalogs lists it, otherwise as a QB-COMPLETE Add-Ons component). Compare
   with `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. **Do not activate the schedule.**
-- **What to notice:** 2 pays list, 8 pays the first tier, 13 the second. The tiers apply
-  although the schedule is loaded inactive on this release, so "inactive" is not the
-  switch your colleague thinks it is. Record the release and the evidence, because
+- **What to notice:** The reference run showed 2 at list, 8 in the first tier, and 13 in
+  the second despite the schedule being loaded inactive. Check whether your order
+  composition and org reproduce that result. Record the release and the evidence, because
   another release may behave differently.
 
 ## Going further: fulfilment through the lifecycle

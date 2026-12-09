@@ -147,6 +147,10 @@ after attribute, after bundle, after volume, predicted net.
 step that explains every difference. Mark which part of your prediction was `[inferred]`
 and whether the org confirmed it.
 
+**Facilitator key (checked-in USD tiers, not a live result):** QB-MSG-STRT has
+10% at 5–10, 15% at 11–15 and 25% at 16+. The reference-org checks used 2, 8 and
+13. Test 4/5 in the lab; use 10/11 and 15/16 to verify the remaining edges when time allows.
+
 **What to notice:** the tier edge. Quantity 4 and 5 sit either side of the first tier. A
 prediction that gets 5 wrong usually misread whether a tier's lower bound is inclusive,
 which is exactly the "bounds mistake" that breaks a customer's volume bands in Build from
@@ -209,16 +213,28 @@ quantity elsewhere on the quote). Do not change an org or any file. Cite the fil
 used and mark anything you inferred.
 ```
 
-**Paste (chat users):** `constraint-models/SKILL.md`, `configurator-behavior.md`, and the
-rule text from `datasets/constraints/qb/QuantumBitBundle/`.
+**Paste (chat users):** [constraint-models/SKILL.md](../../../.cursor/skills/constraint-models/SKILL.md),
+[configurator-behavior.md](../../../.cursor/skills/constraint-models/configurator-behavior.md),
+[cml-examples.md](../../../.cursor/skills/constraint-models/cml-examples.md), and the
+relevant rules from the [checked-in QuantumBit bundle CML](../../../datasets/constraints/qb/QuantumBitBundle/blobs/ESDV_QuantumBitBundle_V1.ffxblob).
 
-**Verify (uses your 2.2 quote):** Configure QB-COMPLETE and try each change in turn. API
-Access Requests and the Database are both defaults, so for (c) remove the Database.
+**Verify:** use a fresh QB-COMPLETE bundle, not the 2.2 bundle with Additional API
+already selected. Reset to the starting configuration (or use another fresh bundle)
+between cases.
+
+1. Choose **Redhat Enterprise Linux**. Check **Base Core Count** and whether
+   the configurator sets it to 8, prompts you to change it, or rejects the save.
+2. Set **QB API Management Solution** to 4 and confirm **Additional API** is absent.
+   Change the quantity to 5 and record what the configurator does and any message.
+3. With **API Access Requests** still selected, try removing **QuantumBit Database**.
+   Record the response. Distinguish the rule requiring the database from any separate
+   Consumption group cardinality warning.
+4. Save a valid configuration, reopen it and record which values and lines persisted.
 
 <!-- shot: lab2 configurator showing the require-rule message for API Access Requests -->
 
-**Success:** each of the three behaviours appears, and the rule you quoted explains it. A
-read-back of the deployed model is not proof; the configurator is.
+**Success:** you recorded the before/after state and the save/reopen result, and can
+explain each response or discrepancy. A read-back of the deployed model is not proof.
 
 **What to notice:** rules act within the bundle the configurator has open. A rule that must
 hold across the life of a contract (a dependency that must stay true after an amendment)

@@ -28,7 +28,8 @@ its asset: Lab 4 builds on them.
 | 36–55 | 3.3 Order, activate, amend |
 | 55–60 | Debrief. Confirm you have an activated Infinitech order |
 
-If you are behind at minute 36, skip the stretch in 3.2 and go to 3.3.
+If you are behind at minute 36, skip the stretch. Start 3.3 only after approval,
+or use a facilitator’s approved training quote or prepared order for a walkthrough.
 
 ## Background
 
@@ -90,7 +91,9 @@ anything inferred.
 
 1. Write down your three yearly prices for Standard and for Compound.
 2. Compare the Standard ones with the priced ramp below.
-3. Compare your Compound Year 3 price with the facilitator's.
+3. Check the calculated Compound result after you predict: **360 / 378 / 389.34**
+   (Year 3 = 378 × 1.03). The screenshot shows the observed Standard result,
+   **360 / 378 / 370.80**; it does not verify Compound in your org.
 
 ![Quote with a ramp schedule group and its yearly segments](img/lab3-ramp-schedule-segments.png)
 *A quote after Create Ramp Schedule: one ramp group with a segment per year. The line editor names the segments "Year 1", "Year 1 - Year 2" and "Year 1 - Year 3".*
@@ -135,7 +138,11 @@ files, tag claims, mark inferred.
    written by pricing, so an unpriced discount has no level.
 3. In Quote Information set Payment Terms to **Net 60**.
 4. Use the **Submit for Approval** quick action.
-5. Review as the approval admin: Approvals app → Review Pending Approvals.
+5. In Approvals → **Review Pending Approvals**, have the assigned reviewer approve
+   every required item in both the Discount and Finance chains. If you cannot approve
+   an item, have the facilitator act as reviewer; do not bypass approval.
+6. Run the checks below. Continue to 3.3 only when both chains are complete and
+   the quote’s custom approval status is **Approved**.
 
 ![Approval Work Items for the quote: Discount and Finance chains, both assigned to Manager](img/lab3-quote-approvals-tab.png)
 *The quote's Approvals tab after submission: one work item per chain (Discount and Finance). Approved items show the reviewer and date; recalled items stay listed.*
@@ -148,13 +155,14 @@ SELECT Id, Status, SubmittedBy.Name FROM ApprovalSubmission WHERE RelatedRecordI
 SELECT Id, Status, ApprovalChainName, AssignedToId FROM ApprovalWorkItem WHERE RelatedRecordId = '<q>' ORDER BY CreatedDate
 ```
 
-**Success:** your predicted level and the number of work items match the org.
+**Success:** your predicted level and work items match, both chains are complete, and
+`RLM_Approval_Status__c` is `Approved`.
 
 **What to notice:** the payment term on the quote is a custom field the approval reads; it
 is not linked to the billing PaymentTerm records you will see in Lab 4. Ask yourself which
 of the two a customer means by "Net 60".
 
-**Stretch:** change the discount to 30 %, Reprice All, resubmit, and watch the Discount
+**Stretch:** on a separate quote, change the discount to 30 %, Reprice All, resubmit, and watch the Discount
 chain lengthen. Or reject one work item and resubmit.
 
 ## 3.3 Order, activate, amend (19 min)
@@ -178,11 +186,13 @@ only. Cite files, tag claims, mark inferred.
 
 **Do it:**
 
-1. From the approved quote choose **Create Order**.
+1. Confirm `RLM_Approval_Status__c = Approved` on your 3.2 quote. Then choose
+   **Create Order** and record the original order ID.
 2. Open the order and **Activate**. If activation fails, check the account has addresses
    and a bill-to contact.
 3. Infinitech → **Assets** tab → in the **Managed Assets** list select the asset →
-   **Amend** → quantity +2 → Submit.
+   Record the asset ID. Choose **Amend** → quantity +2 → output a **Quote** → Submit.
+   Record the +2 quote ID. Do not create an amendment order here.
 
 ![Infinitech Assets tab with the Managed Assets list and the Amend, Renew and Cancel actions](img/lab3-managed-assets-amend.png)
 *Managed Assets on the account's Assets tab: the order's assets, with Amend, Renew and Cancel above the list.*
@@ -202,6 +212,9 @@ SELECT AssetId, StartDate, EndDate, Quantity, Mrr FROM AssetStatePeriod
 **Success:** the order is Activated, an asset exists, and the amendment quote has
 `QuoteAccountId` set and a +2 line ending on the asset's end date, priced as you
 predicted.
+
+**Handoff:** keep the original activated order ID and asset ID for Labs 4 and 5.
+The +2 amendment is a quote only; keep its ID for read-only inspection.
 
 **Do not** reprice a lifecycle quote after its order is activated: it reprices to 0.
 

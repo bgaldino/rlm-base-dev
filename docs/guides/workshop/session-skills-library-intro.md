@@ -45,7 +45,10 @@ The `.cursor` folder name is historical. The skills are plain Markdown and work 
 any assistant that can read text. `.claude/skills/` and `.agents/skills/` are links to
 the same files, so coding agents find them natively.
 
-### Anatomy of a skill (show `decision-tables/SKILL.md`)
+### Anatomy of a skill (show the decision-tables skill)
+
+Open [decision-tables/SKILL.md](../../../.cursor/skills/decision-tables/SKILL.md)
+and its linked [discovery.md](../../../.cursor/skills/decision-tables/discovery.md).
 
 1. **Front matter `description`.** How an agent decides the skill applies. Read it first.
 2. **Quick Rules.** The few rules that prevent most mistakes ("refresh after any
@@ -99,7 +102,9 @@ where to report a gap.
 | **D. Full local toolchain** | The toolchain in the `toolchain` skill and a Dev Hub | Building orgs from scratch, contributing | Not needed at this workshop |
 
 Every lab works with way A. Ways B and C add depth; the facilitator demonstrates the
-connected-agent path from the front.
+connected-agent path from the front. No approved assistant? Pair with a neighbour or
+write the prediction from those files and compare it with the facilitator’s example.
+Read only unless the exercise names a write; run one SOQL statement at a time.
 
 ## 6. Demo A
 

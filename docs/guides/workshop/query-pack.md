@@ -1,12 +1,13 @@
-# Query pack: every query the labs use, in one place
+# Query pack: lab SOQL in one place
 
 [Workshop index](README.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
 Run these in the Developer Console (gear menu → **Developer Console** → **Query Editor**
 tab → **Execute**). Replace `<...>` placeholders with an Id from your org. All are read
-only. Every query below ran without error on the reference org on 2026-12-07 except those that
-need an Id from a record you create (quotes, orders, invoices); queries that returned
-rows of note are marked **(measured)**.
+only. Run one statement at a time. **(Measured)** marks a notable result from the
+reference org on 2026-12-07, not a guarantee of matching rows or attendee permissions.
+Unmarked statements are not claims of live verification. The new Lab 4.2 and revised
+Lab 6 record joins need a run using the attendee profile and the exact records below.
 
 ## Catalog and price
 
@@ -80,10 +81,11 @@ WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order
 -- measured: 'Default Payment Term' (default) and 'Net 45'; there is no Net 60 record
 SELECT Name, IsDefault FROM PaymentTerm
 
--- Lab 4.2
-SELECT Id, Status, Balance, TotalAmount, InvoiceBatchRunId FROM Invoice
-WHERE BillingAccount.Name = 'Infinitech Billing Account' ORDER BY CreatedDate DESC
-SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax WHERE InvoiceLine.InvoiceId = '<inv>'
+-- Lab 4.2: schedule ID from 4.1; invoice ID from the matching draft line
+SELECT Id, InvoiceId, BillingScheduleId
+FROM InvoiceLine WHERE BillingScheduleId IN ('<scheduleId>')
+SELECT Id, Status, Balance, TotalAmount, InvoiceBatchRunId FROM Invoice WHERE Id = '<invoiceId>'
+SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax WHERE InvoiceLine.InvoiceId = '<invoiceId>'
 SELECT BillingSchedulerName, Status, JobType FROM BillingBatchScheduler
 ```
 
@@ -105,6 +107,29 @@ SELECT Name, Type, EffectiveFrom, EffectiveTo FROM RateCard
 SELECT Id, Name, State, SourceType FROM FulfillmentPlan WHERE SourceIdentifier = '<orderId>'
 SELECT Name, State, StepType, ExecutionMessage, RetryAttempts, NextEarliestRunTime
 FROM FulfillmentStep WHERE FulfillmentPlan.SourceIdentifier = '<orderId>'
+```
+
+## Advanced lifecycle (Lab 6)
+
+Use the Lab 6 training org. Copy the asset ID from its record in 6.1, the **cancellation**
+order ID from 6.2 (not the +1 order), and the source order **item** ID from 6.3.
+
+```sql
+-- 6.1: record the amended asset’s periods and actions
+SELECT StartDate, EndDate, Quantity, Mrr, Amount
+FROM AssetStatePeriod WHERE AssetId = '<asset id>' ORDER BY StartDate
+
+SELECT Type, CategoryEnum, ActionDate, QuantityChange, MrrChange, ProductAmountChange
+FROM AssetAction WHERE AssetId = '<asset id>' ORDER BY ActionDate
+
+-- 6.2: schedules for the cancellation order only
+SELECT Id, Category, Status, TotalAmount, CancellationDate, OriginalBillingScheduleId
+FROM BillingSchedule
+WHERE ReferenceEntityItemId IN
+  (SELECT Id FROM OrderItem WHERE OrderId = '<cancellationOrderId>')
+
+-- 6.3: policy on the source order line
+SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<sourceOrderItemId>'
 ```
 
 ## When a query fails

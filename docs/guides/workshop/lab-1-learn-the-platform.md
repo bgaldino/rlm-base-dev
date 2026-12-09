@@ -162,8 +162,10 @@ apply. Read only. Do not change an org or any file. Cite the files you used and 
 anything you inferred rather than read.
 ```
 
-**Paste (chat users):** `.cursor/skills/pricing-procedures/SKILL.md` and
-`procedure-anatomy-and-ordering.md`. The phase table is enough; do not paste the XML.
+**Paste (chat users):** [pricing-procedures/SKILL.md](../../../.cursor/skills/pricing-procedures/SKILL.md)
+and [procedure-anatomy-and-ordering.md](../../../.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md).
+Use the [checked-in procedure XML](../../../force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml)
+to cross-check a step; you do not need to paste the whole XML.
 
 **A good answer** walks the phases in order, puts the four adjustment types in the
 order attribute → bundle → volume → manual, explains that each adjustment works on the
@@ -179,7 +181,8 @@ distribution after the adjustments.
    Definition list view and record page do not open reliably in Lightning on this
    release, so use the query.) Compare the step order the assistant gave with the
    repository procedure file named in the prompt. If your facilitator shows the Expression
-   Set builder, compare against its step tree too.
+   Set builder, compare against its step tree too. A matching name is not proof
+   of the deployed step order.
 
 **Success:** you confirmed the procedure's name in Revenue Settings rather than assuming
 it, and you can say whether attribute adjustments run before or after bundle
@@ -220,8 +223,8 @@ files you used and mark anything you inferred.
 **Paste (chat users):** `.cursor/skills/revenue-cloud-docs/SKILL.md`,
 `.cursor/skills/pricing-setup/price-adjustment-schedules.md`, and the two Help articles
 under `docs/salesforce/264/help/articles/`:
-`ind.pricing_price_adjustment_schedules_salesforce_pricing.htm.md` and
-`ind.pricing_create_price_adjustment_tiers_volume_discounts.htm.md`.
+[Pricing adjustment schedules](../../salesforce/264/help/articles/ind.pricing_price_adjustment_schedules_salesforce_pricing.htm.md) and
+[Create volume discount tiers](../../salesforce/264/help/articles/ind.pricing_create_price_adjustment_tiers_volume_discounts.htm.md).
 
 **A good answer** quotes what Help says about schedules and their status, separately
 reports what the repository records about inactive schedules on this release, tags each
@@ -266,7 +269,8 @@ assistant asks for: the context section names the definition and its mapping.
 **A good answer** names the repository's sales transaction context definition, says it
 extends the standard sales transaction context, and names the mapping used for quotes.
 
-**Verify in the org:** Setup → Quick Find *Context Definitions* → open the definition the
+**Verify in the org:** record the active quote-context mapping separately from the
+procedure name in 1.2. Setup → Quick Find *Context Definitions* → open the definition the
 assistant named → **Mappings** tab.
 
 ![Custom context definitions](img/lab1-context-definitions-custom.png)

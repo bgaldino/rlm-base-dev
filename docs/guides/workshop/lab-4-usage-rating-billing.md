@@ -92,7 +92,7 @@ Proof: cite files, tag claims, mark inferred.
 
 - **Success:** one schedule per billable line, and you can say where the quote's
   payment terms (Lab 3, Net 60) do and do not connect to billing. Schedules are created
-  asynchronously: wait a few minutes and query again.
+  asynchronously: wait a few minutes and query again. Record each schedule ID for 4.2.
 - **What to notice:** the order may hold more than one line: bundle components each have
   a line and a schedule. Compare the sum of the schedules with the quote total.
 - **Stretch:** run the "Decide how lines are billed" prompt in
@@ -100,7 +100,8 @@ Proof: cite files, tag claims, mark inferred.
 - **Stretch for experienced attendees:** ask billing-setup and asset-lifecycle-changes
   what happens to these schedules when you amend the asset by +2 units (Lab 3.3): a new
   schedule for the delta, a change to the first, or both? Predict, then query the
-  schedules of the amendment order.
+  schedules only if the facilitator supplies an activated amendment order ID for a
+  read-only comparison. Otherwise defer the measurement to Lab 6.4.
 
 ## 4.2 Generate and read an invoice (15 min)
 
@@ -117,24 +118,30 @@ Proof: cite files, tag claims, mark inferred.
 
 - **Paste:** `.cursor/skills/billing-operations/SKILL.md` and `invoicing.md`.
 - **Do it:** Infinitech → **Generate Invoices** quick action → target date today. Open
-  the invoice from the account's Invoices related list. **Do not Post** unless your
-  facilitator says so: posted invoices cannot be deleted.
+  the draft created by this run from the account's Invoices related list. If the action
+  is unavailable, ask the facilitator for a prepared order/schedule/draft set. Do not
+  choose a draft just because it is the latest one on the account. **Never post.**
 - **Verify:**
 
   ```sql
-  SELECT Id, Status, Balance, TotalAmount, InvoiceBatchRunId FROM Invoice
-    WHERE BillingAccount.Name = 'Infinitech Billing Account' ORDER BY CreatedDate DESC
-  SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax WHERE InvoiceLine.InvoiceId = '<inv>'
+  SELECT Id, InvoiceId, BillingScheduleId
+  FROM InvoiceLine WHERE BillingScheduleId IN ('<scheduleId>')
+  SELECT Id, Status, Balance, TotalAmount, InvoiceBatchRunId FROM Invoice WHERE Id = '<invoiceId>'
+  SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax WHERE InvoiceLine.InvoiceId = '<invoiceId>'
   SELECT BillingSchedulerName, Status, JobType FROM BillingBatchScheduler
   ```
 
-- **Success:** a Draft invoice whose lines match your order; the batch schedulers read
+- **Match the records:** replace `<scheduleId>` with a schedule ID from 4.1 (add more
+  quoted IDs to the list if needed). Use the matching line’s `InvoiceId` for
+  `<invoiceId>` and confirm it is the draft from this run. Other lines on the same
+  invoice may be for other orders. If there is no match, do not claim a pass.
+- **Success:** a Draft invoice with line evidence tied to your order; the batch schedulers read
   Inactive (no bill run starts in a build).
 - **What to notice:** one invoice per billing account and target date: lines from the
   original order and from an amendment can land on the same invoice. Which schedule's
   amount is the amendment's?
-- **Stretch:** after your facilitator approves a Post, use the "Read back collections"
-  prompt and explain "unreadable is not zero".
+- **Stretch (read only):** compare draft tax with a facilitator-provided posted
+  example. Use the "Read back collections" prompt and explain "unreadable is not zero".
 
 ## 4.3 Usage and rating design, read only (15 min)
 
@@ -179,13 +186,14 @@ Proof: cite files, tag claims, mark inferred.
 - **What to notice:** a product with a resource but no overage policy has nothing to
   charge when usage exceeds the grant. Which product in a customer's catalog would that
   silently affect?
-- **Stretch (facilitator approval only):** Account → Usage → Add Usage → single entry.
-  Never against a commitment asset.
+- **Stretch (read only):** ask the facilitator for a prepared rated-usage record.
+  Trace it back to the usage resource and rate card without recording or rating usage.
 
 ## Going further: billing across the lifecycle
 
 Ask with the named skills, read only, and predict before you look. None of these needs
-new data; the first two use the Lab 3 amendment.
+new data; use the Lab 3 amendment quote to reason about the first two, not as evidence
+of an activated amendment.
 
 1. **Amend down versus cancel.** Quick Rule 6 of asset-lifecycle-changes says credits
    depend on the selling model. For a Term Defined line and an Evergreen line, what does
@@ -203,7 +211,7 @@ new data; the first two use the Lab 3 amendment.
 ## Day 1 wrap
 
 1. **What we did:** catalog and pricing this morning; quote to cash this afternoon: a
-   ramp, an approval, an amendment and an invoice, all on your own org.
+   ramp prediction, an approval, an amendment quote and a draft invoice.
 2. **The pattern:** pick the task, ask with a skill, verify in the org. Who caught the
    assistant making an `[inferred]` claim that the org contradicted?
 3. **Three traps to remember:** finish ramps with Reprice All. Never reprice a lifecycle
