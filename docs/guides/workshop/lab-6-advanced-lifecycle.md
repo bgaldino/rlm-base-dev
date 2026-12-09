@@ -3,10 +3,10 @@
 [Workshop index](README.md) · [Example prompts](../example-prompts.md) · [Prep page](../partner-workshop-prep.md) · [Cheat sheet](attendee-cheat-sheet.md)
 
 In this lab you reason about what happens to a sold asset after day one. You start with
-an active subscription asset in the Lab 6 training org and change it: add quantity,
-remove quantity, cancel and renew it. For each change, predict the result with a skill,
-make the change in the org, compare the quote, order, asset and billing records with
-your prediction, and explain any gap.
+an active subscription asset in the Lab 6 org or an isolated training account the
+facilitator assigns and change it: add quantity, remove quantity, cancel and renew it.
+For each change, predict the result with a skill, make the change in the org, compare
+the quote, order, asset and billing records with your prediction, and explain any gap.
 This lab changes your org: it creates quotes, orders and draft invoices. It never posts
 an invoice.
 
@@ -46,10 +46,10 @@ where the org differs, you can answer with confidence rather than hope.
 - **Start with a one-year `QB-API-PROD` asset and a separate active term asset for
   cancellation.** Use the assigned Lab 6 org or a facilitator-designated isolated
   training account. **Manual path:** order and activate Additional API Prod
-  (`QB-API-PROD`) and, on a separate line, Additional API (`QB-API`), quantity 1,
-  USD, Term Annual. The Amsterdam source order produced two distinct assets this way.
-  If not preparing the records yourself, obtain the order, order item and asset IDs
-  from the facilitator.
+  (`QB-API-PROD`) and, on a separate line, Additional API (`QB-API`), quantity 1, USD,
+  Term Annual. Leave QB-API's Type at Flex (the default) and record its price. The
+  Amsterdam source order produced two distinct assets this way. If not preparing the
+  records yourself, obtain the order, order item and asset IDs from the facilitator.
 - **Connected fixture path:** use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md)
   and the [workshop plan/run recipe](README.md#plan-and-run-a-harness-fixture).
   For the primary fixture use `QB-API-PROD`, USD / Term Annual, one annual term,
@@ -58,9 +58,10 @@ where the org differs, you can answer with confidence rather than hope.
   run only after the attendee approves that scope. Locate the resulting asset and
   source order item in Salesforce. Use a separately approved one-asset fixture for
   cancellation, not the asset you will renew: `QB-API`, quantity 1, USD / Term Annual,
-  `target_stage: order_activated`. Its price comes from an attribute-based override (USD: Flex
-  10,000, Pre-Prod 12,000, Prod 15,000, Gov 8,500), so record which value it has. This recipe prepares fixtures; it does
-  not claim to execute the amendment, cancellation, or renewal. Use the named UI
+  `discount: 0`, `count: 1`, `target_stage: order_activated`. Its price comes from an
+  attribute-based override (USD: Flex 10,000, Pre-Prod 12,000, Prod 15,000, Gov 8,500;
+  Flex is the default), so record which value it has. This recipe prepares fixtures; it
+  does not claim to execute the amendment, cancellation, or renewal. Use the named UI
   actions for those in both tracks.
 - Write down the asset ID and its original activated order ID. Lab 3.1 is a ramp
   prediction, and [Lab 3.3](lab-3-quote-to-order.md#33-order-activate-amend-19-min) ends
@@ -183,8 +184,9 @@ and the action recorded an upsell. The future change was visible in the period
 before the asset's current-quantity field changed; verify dates and quantities from
 the periods.
 
-**Stretch:** if your asset is a ramp, amend in year 1 and then look at the year 2 and year
-3 state periods. Predict first whether the extra quantity carries into them.
+**Stretch:** on the seeded `TEST-SUB` ramp asset (if your facilitator has one), amend in
+year 1 and then look at the year 2 and year 3 state periods. Predict first whether the
+extra quantity carries into them.
 
 ## 6.2 Remove quantity and cancel (15 min)
 
@@ -248,8 +250,9 @@ asset's end date takes.
 **What to notice:** what happens on the asset when the effective date is in the future,
 and whether any negative billing schedule exists. Compare with what the skill says.
 
-**Stretch:** cancel an evergreen asset with a date in a period that already has a draft
-invoice. Predict what the invoice does, then check (6.4 shows how).
+**Stretch:** if your facilitator supplies an evergreen asset, cancel it with a date in a
+period that already has a draft invoice. Predict what the invoice does, then check (6.4
+shows how).
 
 ## 6.3 Renew, and where uplift comes from (10 min)
 
@@ -283,7 +286,7 @@ sits so you can look for it.
    policy on the record or with this query:
 
    ```sql
-   SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<sourceOrderItemId>'
+   SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<retainedSourceOrderItemId>'
    ```
 
 2. In **Managed Assets** select the retained asset and choose **Renew**. Use

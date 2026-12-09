@@ -91,7 +91,7 @@ Do not reprice a lifecycle quote after its order is activated: it reprices to 0.
 
 ```sql
 -- Lab 4.1: join on ReferenceEntityItemId (ReferenceEntityId points at the Order) (measured)
-SELECT Id, ReferenceEntityItemId, BilledAmount, Status FROM BillingSchedule
+SELECT Id, ReferenceEntityItemId, TotalAmount, BilledAmount, Status FROM BillingSchedule
 WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')
 
 -- measured: 'Default Payment Term' (default) and 'Net 45'; there is no Net 60 record
@@ -136,9 +136,10 @@ WHERE DependentStepId IN
 
 ## Advanced lifecycle (Lab 6)
 
-Use the Lab 6 training org. Copy the asset ID from its record in 6.1, the **cancellation**
-order ID from 6.2 (not the +1 order), and the relevant source order **item** ID
-for cancellation or renewal. Copy the +1 order and schedule IDs for 6.4.
+Use the Lab 6 org or an isolated training account the facilitator assigns. Copy the
+asset ID from its record in 6.1, the **cancellation** order ID from 6.2 (not the +1
+order), and the relevant source order **item** ID for cancellation or renewal. For 6.4,
+copy the +1 order and schedule IDs.
 
 ```sql
 -- 6.1: record the amended asset’s periods and actions
@@ -156,10 +157,10 @@ WHERE ReferenceEntityItemId IN
 
 -- 6.2: if no new schedule exists, check the cancelled asset's original order item
 SELECT Id, Status, CancellationDate, TotalAmount FROM BillingSchedule
-WHERE ReferenceEntityItemId = '<sourceOrderItemId>'
+WHERE ReferenceEntityItemId = '<cancelSourceOrderItemId>'
 
 -- 6.3: policy on the retained asset's ORIGINAL source order item (not an amendment line) and renewal quote line
-SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<sourceOrderItemId>'
+SELECT Id, PriceRevisionPolicyId FROM OrderItem WHERE Id = '<retainedSourceOrderItemId>'
 SELECT Quantity, StartDate, EndDate, NetUnitPrice, PriceRevisionPolicyId, NetTotalPrice
 FROM QuoteLineItem WHERE QuoteId = '<renewalQuoteId>'
 
@@ -167,7 +168,7 @@ FROM QuoteLineItem WHERE QuoteId = '<renewalQuoteId>'
 SELECT Id, Category, Status, TotalAmount, OriginalBillingScheduleId
 FROM BillingSchedule WHERE ReferenceEntityItemId IN
   (SELECT Id FROM OrderItem WHERE OrderId = '<amendmentOrderId>')
-SELECT InvoiceId, BillingScheduleId, ChargeAmount, LineAmount, TaxAmount
+SELECT InvoiceId, Invoice.Status, BillingScheduleId, ChargeAmount, LineAmount, TaxAmount
 FROM InvoiceLine WHERE BillingScheduleId = '<amendmentScheduleId>'
 ```
 

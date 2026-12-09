@@ -86,7 +86,7 @@ Proof: cite files, tag claims, mark inferred.
   to ask the skill about). Then:
 
   ```sql
-  SELECT Id, ReferenceEntityItemId, BilledAmount, Status FROM BillingSchedule
+  SELECT Id, ReferenceEntityItemId, TotalAmount, BilledAmount, Status FROM BillingSchedule
     WHERE ReferenceEntityItemId IN (SELECT Id FROM OrderItem WHERE OrderId = '<order>')
   SELECT Name, IsDefault FROM PaymentTerm
   ```

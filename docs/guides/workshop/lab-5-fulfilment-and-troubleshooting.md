@@ -220,8 +220,9 @@ Cite the files.
 ## Going further: fulfilment through the lifecycle
 
 These are the questions that matter once the first order works. Ask with the named
-skills, read only, and predict before you look. [Lab 6](lab-6-advanced-lifecycle.md)
-(if your facilitator runs it) tests several of them on a second org.
+skills, read only, and predict before you look. [Lab 6](lab-6-advanced-lifecycle.md) (if
+your facilitator runs it) tests several of them in the Lab 6 org or an isolated training
+account the facilitator assigns.
 
 1. **Amendment of an order that is still in flight.** A customer adds units while the
    plan waits at Provision. Does the amendment create a second plan, change the first or
