@@ -93,8 +93,8 @@ its child lines.
    a facilitator-provided activated order and record its actual composition.
 
 ```text
-Use the dro-plans skill. My order <order number> contains Additional Messages - QB Starter
-(QB-MSG-STRT), quantity 8. Predict the fulfillment plan DRO should create: for each
+Use the dro-plans skill. My order <order number> contains QuantumBit Complete (QB-COMPLETE) with Additional
+Messages - QB Starter (QB-MSG-STRT), quantity 8, and these order products: <list them>. Predict the fulfillment plan DRO should create: for each
 product, which technical products it decomposes to, which step group and steps apply, the step types, and the
 dependency edges, with a count of lines, steps and edges. Say which records are
 configuration and which DRO generates at runtime, and which steps you expect to
@@ -185,7 +185,7 @@ retry or edit any step. Mark which conclusions come from a measurement on one or
 ```
 
 - **Verify:** use [troubleshooting](../../../.cursor/skills/troubleshooting/SKILL.md)
-  to rank explanations, then run the step query from 5A. Compare `State`,
+  to rank explanations, then run the step query in the [query pack](query-pack.md#fulfilment). Compare `State`,
   `ExecutionMessage` and `RetryAttempts` on every candidate blocker. Do not retry
   a step when the evidence says a manual task is waiting.
 - **Success:** you can name the blocking step and say whether it is waiting for a person
@@ -206,8 +206,8 @@ Check the claim against the repo and tell me how to verify it on a quote. Read o
 Cite the files.
 ```
 
-- **Verify:** price QB-MSG-STRT at quantities 2, 8 and 13 on a quote (standalone if Browse
-  Catalogs lists it, otherwise as a QB-COMPLETE Add-Ons component). Compare
+- **Verify:** price QB-MSG-STRT at quantities 2, 8 and 13 on a quote, as a QB-COMPLETE Add-Ons
+  component (it has no standalone catalog entry). Compare
   with `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. **Do not activate the schedule.**
 - **What to notice:** in Amsterdam, the same bundle showed USD 30,000, 27,000 and
   25,500 net per unit at quantities 2, 8 and 13 respectively, with the schedule's

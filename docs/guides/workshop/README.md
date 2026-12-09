@@ -23,7 +23,7 @@ install, how to use the skills without a checkout, and how to keep your data saf
 
 ## The deal you will follow
 
-Infinitech wants to sell a configurable QuantumBit solution and explain how a buyer's
+You sell a configurable QuantumBit solution to Infinitech and explain how the buyer's
 choices affect price, approval, fulfilment and billing. The large bundle is the catalog
 and fulfilment case; a smaller 10-license quote makes the approval and billing chain
 easy to trace. Do not mix the record IDs for those two cases.
@@ -111,10 +111,12 @@ Use [txn-data-harness](../../../.cursor/skills/txn-data-harness/SKILL.md) and it
 [AI tools guide](../../../scripts/txn_data_harness/AI_TOOLS.md). From a full checkout,
 confirm the connected `sf` alias and org ID match the facilitator's assignment
 before running any command. The target must be an assigned, disposable workshop org
-and a facilitator-approved training account with a unique name. The harness does
-not create or set up that account. For activation and billing, the account also
-needs billing-ready setup; the plan will report when it cannot reach the requested
-stage. Do not use a customer org or a shared example with other active runs.
+and a facilitator-approved, billing-ready training account with a unique name: in
+your own org that is Infinitech, unless the facilitator assigns another billing-ready
+account. The harness does not create or set up that account. Billing-ready matters
+even though this fixture stops at `quote_placed`: Lab 3.3 orders and activates the same
+quote, and Labs 4 and 5 bill and fulfil that order. The plan cannot warn you about a
+later lab, so check the account before you run. Do not use a customer org or a shared example with other active runs.
 
 For the Lab 3 approval fixture, save this as a temporary local YAML file outside the
 repository. Replace the account placeholder. The **one** scenario pins the count and

@@ -72,7 +72,8 @@ where the org differs, you can answer with confidence rather than hope.
   that part as `[inferred]` and paste the file.
 - **Coding-agent users:** keep the full repository open. If your agent is connected to the
   org, add "on my org `<alias>`, read-only SOQL only" to the Ask, and make the changes
-  yourself in the UI.
+  yourself in the UI. The one exception is the approved fixture run in **Before you
+  start**.
 - Name every quote, opportunity or note you create with the prefix `WS-LC`. Do not delete
   anything and do not post an invoice.
 - Write your prediction down **before** you look at the org. Keep a note of each gap
@@ -215,8 +216,8 @@ period for an evergreen one, and the whole price for a one-time sale), and separ
    (for example a month later). Set the new draft quote line's **Quantity** to
    **-1**, save, and record its priced amount before activation.
 2. Create and activate the order, as in 6.1. Check the state periods and the asset action.
-3. On a separate cancellation fixture supplied by the facilitator (keep the amended
-   asset for 6.3), choose
+3. On the separate cancellation asset from [Before you start](#before-you-start) (or
+   one the facilitator supplies; keep the amended asset for 6.3), choose
    **Cancel** with the effective date you predicted. Output a quote. Let it price and save the quote
    total and line quantity **before activation**.
 4. Create and activate the cancellation order. Record its ID. Compare the asset’s
@@ -336,7 +337,7 @@ schedule’s cadence, and activation can create a separate fulfilment plan.
 3. Match the draft line by the exact amendment schedule ID. Record charge, draft
    tax and line amount separately; **do not** use the account invoice total as the
    amendment amount. Do not post.
-4. Use the fulfilment-plan query from Lab 5 with both original and amendment order IDs.
+4. Use the fulfilment-plan query in the [query pack](query-pack.md#fulfilment) with both original and amendment order IDs.
    Compare plan state and source identity. The lab tests independent evidence, not
    whether every amendment enqueues manual fulfilment.
 

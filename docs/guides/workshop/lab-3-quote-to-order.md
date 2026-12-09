@@ -28,7 +28,7 @@ its asset: Lab 4 builds on them.
 | 36–55 | 3.3 Order, activate, amend |
 | 55–60 | Debrief. Confirm you have an activated Infinitech order |
 
-If you are behind at minute 36, skip the stretch. Start 3.3 only after approval,
+If you are behind at minute 36, skip the stretch in 3.2. Start 3.3 only after approval,
 or use a facilitator’s approved training quote or prepared order for a walkthrough.
 
 ## Background
@@ -133,8 +133,8 @@ files, tag claims, mark inferred.
 
 **Create the starting quote one of two ways:**
 
-- **Browser/UI:** On your assigned training account, create a new opportunity and
-  quote. Add *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10,
+- **Browser/UI:** On the Infinitech account (or the billing-ready account your
+  facilitator assigned), create a new opportunity and quote. Add *QuantumBit Generative AI License* (`QB-GEN-AI-LIC`), quantity 10,
   Term Annual in USD. Set a 20% line discount and save.
 - **Connected agent:** Use the [planned one-quote harness fixture](README.md#plan-and-run-a-harness-fixture).
   Open the manifest's quote ID in Salesforce. Confirm the SKU, selling model,
@@ -209,7 +209,7 @@ only. Cite files, tag claims, mark inferred.
    Choose **Create Single Order**, finish, and record the original order ID.
 2. Open the draft order and choose **Activate**; confirm when prompted. Wait until
    the order shows **Activated**.
-3. Open the same training account → **Assets** → **Managed Assets**. Record the asset
+3. Open the same account → **Assets** → **Managed Assets**. Record the asset
    ID and confirm the license row is selected. Choose **Amend**, enter the amendment
    date, and submit. This opened a draft amendment quote with quantity 0 in Amsterdam.
 4. In that draft's line editor, change the existing line's **Quantity** from 0 to 2

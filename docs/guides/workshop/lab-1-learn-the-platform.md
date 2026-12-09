@@ -38,7 +38,7 @@ an assistant's answer stops being something you trust and becomes something you 
 ## Before you start
 
 - You have finished the [environment check](block-0-environment-check.md): you are
-  logged in as the admin, and your decision tables and catalog index are refreshed.
+  logged in with your assigned workshop login, and your decision tables and catalog index are refreshed.
 - **Chat assistant users:** paste the `SKILL.md` each exercise names, then paste any
   sub-file the assistant asks for. If the answer cites a file you did not paste, treat
   that part as `[inferred]` and paste the file.

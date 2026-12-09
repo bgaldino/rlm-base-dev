@@ -4,11 +4,12 @@
 
 ## Run a query
 
-- In orgs with **Web Console** (verified in the Amsterdam workshop org), open
-  gear → **Web Console**, open the command palette with `Ctrl+Shift+P`, choose
-  **SFDX: Create SOQL Query**, and use a scratch file such as `WorkshopQuery` in the
-  default folder. Replace the editor contents with one statement and choose
-  **Run Query** → **REST API**. Read the rows and count in **Output → SOQL**.
+- In orgs with **Web Console** (verified in the Amsterdam workshop org), open gear →
+  **Web Console**, open the command palette with `Ctrl+Shift+P` (Windows/Linux) or
+  `Cmd+Shift+P` (macOS), choose **SFDX: Create SOQL Query**, and use a scratch file
+  such as `WorkshopQuery` in the default folder. Replace the editor contents with one
+  statement and choose **Run Query** → **REST API**. Read the rows and count in
+  **Output → SOQL**.
 - If the gear menu instead shows **Developer Console**, use
   **Query Editor** → **Execute**. If neither console is available to your training
   user, ask the facilitator to run it and share the result.
