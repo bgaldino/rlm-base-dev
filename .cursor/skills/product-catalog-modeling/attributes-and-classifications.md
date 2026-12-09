@@ -104,6 +104,23 @@ deactivation, value add/remove and default changes, but **not** attributes under
 class, or newly added attributes. [Help: ind.product_configurator_sync_cml_and_pcm.htm]
 Adding an attribute a rule must read is therefore a CML change too (`constraint-models`).
 
+## Adding attributes to an existing product
+
+A product with `BasedOnId` null has no classification, so it cannot carry attributes. Order
+for giving such a product picklist attributes (sf CLI `data create record` or any API):
+
+1. `AttributePicklist` as `Draft`. **`Code` is required.**
+2. `AttributePicklistValue` rows (`Name`, `Code`, `DisplayValue`, `Value`, `Sequence`, `IsDefault`, `Status = Active`, `PicklistId`).
+3. Activate the picklist (`Status = Active`).
+4. `AttributeDefinition` with `DataType = Picklist` and `PicklistId`.
+5. `ProductClassification` (`Name`, `Code`), then activate it.
+6. `ProductClassificationAttr` per attribute. **`Name` is required.** Set `DefaultValue` to the
+   default picklist value's `Value`, `IsPriceImpacting`, `Sequence` and `Status = Active`.
+7. Set `Product2.BasedOnId` to the classification.
+
+Use a Number picklist for numeric choices. No `ProductAttributeDefinition` row is needed: the
+product inherits from its classification, so add one only to override a value for that product.
+
 ## Loading attributes
 
 Measured on a 264 build of one PCM plan (the QuantumBit plan does not need a second pass; see [`SKILL.md`](SKILL.md#loading-the-model)): after the **first** SFDMU insert on a fresh org,
