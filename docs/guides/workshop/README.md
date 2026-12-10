@@ -6,7 +6,8 @@ deal, then prove what happened in a training org built from this repository. The
 help you predict, create a repeatable fixture, trace what the platform did and explain
 where the evidence disagrees. Prediction-only exercises stop before any writes. Day 1
 covers the platform from catalog to invoice. Day 2 starts with fulfilment; its
-implementation-planning sessions use materials your facilitator shares separately.
+implementation-planning sessions use a workbook your facilitator shares separately; set
+up the folder the plan is written to with [planning-setup.md](planning-setup.md) first.
 
 Read the [prep page](../partner-workshop-prep.md) before you come. It covers what to
 install, how to use the skills without a checkout, and how to keep your data safe.
@@ -80,6 +81,7 @@ Every exercise follows this pattern:
 | Lab 4: Usage, rating and billing | [lab-4-usage-rating-billing.md](lab-4-usage-rating-billing.md) | Draft invoice (optional demo: quote, order and draft on Infinitech) |
 | Lab 5: Fulfilment and troubleshooting | [lab-5-fulfilment-and-troubleshooting.md](lab-5-fulfilment-and-troubleshooting.md) | Core: one new order; optional T1 edits and restores an isolated price book entry |
 | Lab 6 (optional): Advanced lifecycle | [lab-6-advanced-lifecycle.md](lab-6-advanced-lifecycle.md) | Quotes, orders and draft invoices (your own training org) |
+| Day 2 planning: set up your pack | [planning-setup.md](planning-setup.md) | No (creates a local folder beside your clone) |
 
 **Already working with Revenue Cloud?** The labs are written for you: each one predicts a
 result from the skills, then measures it, and ends with stretches that go into amendments,
@@ -221,7 +223,7 @@ step instead of switching to unreviewed API calls.
 | Time | Session |
 |---|---|
 | 08:30 | Recap and Lab 5: Fulfilment and troubleshooting |
-| 09:30 onward | Implementation planning, train-the-trainer and roadmap input, partner feedback (materials shared separately) |
+| 09:30 onward | Implementation planning ([set up your pack](planning-setup.md) first; workbook shared separately), train-the-trainer and roadmap input, partner feedback |
 
 Lab 6 is optional: a self-paced extension after Lab 5 for attendees who finish early or
 already know quote to order. It runs in your own training org, changes it (quotes,
