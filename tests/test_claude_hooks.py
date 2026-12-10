@@ -116,7 +116,7 @@ class PushGuard(unittest.TestCase):
     def test_a_tag_only_push_from_a_protected_branch_is_allowed(self):
         # `--tags` with no other refspec pushes only tags, whatever branch is checked out.
         for command in ("git push --tags origin", "git push origin --tags", "git push --tags",
-                        "git push --ta origin", "git -c push.default=matching push --tags"):
+                        "git -c push.default=matching push --tags"):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command, branch="main"), "allow")
         sh(self.work, "git", "config", "remote.origin.push", "HEAD:refs/heads/main")
@@ -170,8 +170,7 @@ class PushGuard(unittest.TestCase):
     def test_the_artifacts_repo_takes_direct_pushes_to_main(self):
         art = self.artifacts_clone()
         for command in (f"git -C {art} push", f"git -C {art} push origin main",
-                        f"cd {art} && git push", f"cd {art} && git add -A && git push -q 2>&1",
-                        f"env -C {art} git push"):
+                        f"cd {art} && git push", f"cd {art} && git add -A && git push -q 2>&1"):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "allow")
         # A force push there still asks; this repository's main is still refused.
@@ -190,7 +189,7 @@ class PushGuard(unittest.TestCase):
         # So does deleting a protected-looking branch there.
         for command in (f"git -C {art} push origin :release/foo",
                         f"git -C {art} push --delete origin release/foo",
-                        f"git -C {art} push -d origin main", f"git -C {art} push --del origin main",
+                        f"git -C {art} push -d origin main",
                         f"git -C {art} push --delete origin heads/main",
                         f"git -C {art} push origin :refs/heads/release/x"):
             with self.subTest(command=command):
@@ -249,6 +248,13 @@ class PushGuard(unittest.TestCase):
                 self.assertEqual(self.decision(command, branch="main"), "deny")
         self.assertEqual(self.decision(f"cd {art} && git push", branch="main"), "allow")
         self.assertEqual(self.decision(f"(cd {art} && git push)", branch="main"), "allow")
+        # A push after a newline runs in either directory, so both are checked: allowed when
+        # both are safe, and a newline straight after `&&` continues the list.
+        for command in (f"cd {art} && git commit -q -F - <<'EOF'\nmsg\nEOF\ngit push",
+                        f"cd {art} &&\n  git push"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+        self.assertEqual(self.decision(f"cd {art} &&\n  git push", branch="main"), "allow")
         # After the subshell's `)`, commands run back in the starting directory.
         for command in (f"(cd {art} && true) && git push", f"(cd {art} && (true)) && git push",
                         f"(cd {art} && echo '(') && git push",
@@ -309,7 +315,7 @@ class PushGuard(unittest.TestCase):
         self.assertEqual(self.decision(f"cd -L {art}/{art_link.name}/.. && git push"), "allow")
         self.assertEqual(self.decision(f"cd {art}/{art_link.name}/.. && git push"), "deny")
         # A redirection's operand named cd is not a change of directory.
-        for command in ("cat < cd && git push origin feature", "echo x > cd && git push origin feature",
+        for command in ("cat < cd && git push origin feature", "grep x < cd && git push origin feature",
                         "cat <<< cd && git push origin feature",
                         "git add cd-notes.md && git push origin feature"):
             with self.subTest(command=command):
@@ -382,21 +388,19 @@ class PushGuard(unittest.TestCase):
                         "git push --force-with-lease origin feature", "git push origin +feature",
                         "git push -uf origin feature", "git push -fu origin feature",
                         "git push --force-with-lease=feature origin feature",
-                        "git push --forc origin feature", "git push --force-with origin feature",
-                        "git push --force-w origin feature",
                         "git push -fo ci.skip origin feature"):
             with self.subTest(command=command):
                 self.assertEqual(self.decision(command), "ask")
 
     def test_ordinary_commands_are_allowed(self):
         for command in ("git push origin feature", "git push -u origin feature",
-                        "echo git push origin main", "git log main", "git pushx origin main",
+                        "git log main", "git pushx origin main",
                         "git -c user.name=x push origin feature", "sudo ls", "time make",
-                        "env -u HOME git push origin feature", "git push --follow-tags origin feature",
+                        "git push --follow-tags origin feature",
                         "command -v git", "git push -oforce origin feature",
                         "timeout 60 git fetch origin", "git push -o ci.skip origin feature",
                         "git push --no-force origin feature", "git push --push-option=x origin feature",
-                        "git push --dry origin feature",
+                        "git push --dry-run origin feature",
                         "cat > x.md <<'EOF'\ngit push origin main\nEOF",
                         "cat <<-EOF > x.md\n\tgit push origin main\n\tEOF",
                         "grep -c x <<< 'git push origin main'"):
@@ -455,18 +459,282 @@ class PushGuard(unittest.TestCase):
         sh(self.work, "git", "config", "alias.cp", "-c remote.origin.push=HEAD:main push")
         sh(self.work, "git", "config", "alias.pf", "p -f")
         sh(self.work, "git", "config", "alias.loop", "loop")
+        # A shell alias whose push is inside a string another shell runs.
+        sh(self.work, "git", "config", "alias.ship2", "!sh -c 'git push origin HEAD:main'")
         try:
             self.assertEqual(self.decision("git p origin HEAD:main"), "deny")
             self.assertEqual(self.decision("git ship"), "deny")
+            self.assertEqual(self.decision("git ship2"), "deny")
+            # An alias is still looked up beside a `case` that isn't a statement.
+            self.assertEqual(self.decision("echo case; git p origin main"), "deny")
             self.assertEqual(self.decision("git cp origin"), "deny")
             self.assertEqual(self.decision("git pf origin HEAD:main"), "deny")
-            self.assertEqual(self.decision("git pf origin feature"), "ask")
+            # An alias that pushes is refused wherever it points: spell it `git push`.
+            self.assertEqual(self.decision("git pf origin feature"), "deny")
+            self.assertEqual(self.decision("git p origin feature"), "deny")
+            self.assertEqual(self.decision("git -c alias.q=push q origin feature"), "deny")
+            self.assertEqual(self.decision("git -c 'alias.q=!git push' q origin feature"), "deny")
+            self.assertEqual(self.decision("env -i git p origin feature"), "deny")
             self.assertEqual(self.decision("git loop"), "allow")
-            self.assertEqual(self.decision("git p origin feature"), "allow")
             self.assertEqual(self.decision("git lg"), "allow")
+            self.assertEqual(self.decision("git -c alias.q=status q"), "allow")
         finally:
-            for name in ("p", "ship", "lg", "cp", "pf", "loop"):
+            for name in ("p", "ship", "ship2", "lg", "cp", "pf", "loop"):
                 sh(self.work, "git", "config", "--unset", f"alias.{name}")
+
+    def test_spellings_outside_the_accepted_form_are_refused_by_design(self):
+        # The guard accepts one push shape (pre_tool_guard.ACCEPTED). Each spelling below was
+        # allowed, or asked, under the old denylist; it is now refused whatever it targets, and
+        # the comment names the accepted spelling.
+        art = self.artifacts_clone()
+        for command in (
+                "git push --dry origin feature",  # options in full: --dry-run
+                "git push --forc origin feature",  # --force
+                "git push --force-w origin feature",  # --force-with-lease
+                "git push --ta origin",  # --tags
+                f"git -C {art} push --del origin main",  # --delete
+                "git push --push-option x origin feature",  # --push-option=x or -o x
+                "git push --repo=origin feature",  # a positional remote
+                "env -u HOME git push origin feature",  # no wrapper: git push …
+                f"env -C {art} git push",  # git -C <dir> push
+                "sudo git push origin feature", "time git push origin feature",
+                "FOO=1 git push origin feature",  # no assignment before git
+                "/usr/bin/git push origin feature",  # `git` itself, from PATH
+                "echo git push origin main",  # a push mentioned as words is refused
+                "git --git-dir=.git push origin feature",  # only -C and -c
+                "git push origin ~/feature", "git push origin \"$BRANCH\"",  # literal refspecs
+                "git push origin 'feat*'", "git -C ~ push origin feature",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        # A subcommand that is no alias at all is just a git command that fails: allowed.
+        self.assertEqual(self.decision("git p origin feature"), "allow")
+
+    def test_the_ordinary_workflows_stay_allowed(self):
+        art = self.artifacts_clone()
+        for command, branch in (
+                ("git push -q origin feature 2>&1 | tail -1", "feature"),
+                ("git push -u origin feature", "feature"),
+                ("git add -A && git commit -q -F - <<'EOF'\nfix: push the fix\n\nbody: git push "
+                 "origin main\nEOF\ngit push -q origin feature 2>&1 | tail -1", "feature"),
+                ("git commit -m \"$(cat <<'EOF'\nfix: a (push) guard\n\nEOF\n)\" && "
+                 "git push origin feature", "feature"),
+                (f"git -C {art} push", "main"),
+                (f"cd {art} && git add -A && git commit -q -m 'claim: x' && git push", "main"),
+                (f"(cd {art} && git add -A && git commit -q -m x && git push -q) 2>&1 | tail -2",
+                 "main"),
+                ("gh pr create --title 'git push guard' --body \"$(cat <<'EOF'\nrun git push "
+                 "origin main\nEOF\n)\"", "main"),
+                ("docker push example/image", "main"),
+                ("git log --oneline -3 && git status -sb", "main"),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command, branch=branch), "allow")
+
+    def test_a_push_inside_a_substitution_or_computed_subcommand_is_refused(self):
+        for command in ('git commit -m "$(git push origin feature)"',
+                        "echo `git push origin feature`", "x=$(git push origin feature)",
+                        "cat <<EOF\n$(git push origin main)\nEOF",
+                        "git $'\\x70ush' origin main", "git $SUB origin main",
+                        "git pu?h origin main", 'git "$(echo push)" origin main',
+                        "X=push; git $X origin main",
+                        "git send-pack origin main", "git subtree push --prefix=x origin main",
+                        "git-send-pack origin main", "git lfs push origin main",
+                        # A substitution inside `${…}`, and an unterminated heredoc's last line.
+                        "echo ${x:-$(git push origin main)}", "echo ${a:-${b:-`git push`}}",
+                        "cat <<EOF\n$(git push origin main)",
+                        # A program the shell computes may be git.
+                        "$(which git) push origin main", '"$GIT" push origin main'):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        self.assertEqual(self.decision("docker push $IMAGE && echo ${HOME:-x}"), "allow")
+        # Quoted digits before `>` are an argument, not a descriptor.
+        self.assertEqual(self.decision('git push origin feature "2">/dev/null'), "allow")
+        self.assertEqual(self.decision('git push origin feature "1">/dev/null', branch="main"),
+                         "allow")
+        # A quoted heredoc's body is data, even when it has a substitution in it.
+        self.assertEqual(self.decision("cat <<'EOF'\n$(git push origin main)\nEOF"), "allow")
+        self.assertEqual(self.decision("cat <<EOF\n\\$(git push origin main)\nEOF"), "allow")
+
+    def test_an_unparsable_command_that_mentions_a_push_is_refused(self):
+        self.assertEqual(self.decision("git push origin feature 'unterminated"), "deny")
+        self.assertEqual(self.decision("echo 'unterminated"), "allow")
+
+    def test_syntax_the_lexer_does_not_read_is_refused_when_it_spells_a_push(self):
+        on_main = self.main_clone()
+        for command in ("{git,push} origin main", "command {git,push} origin main",
+                        "git -c {x.y=1,push} origin main", "git -C {.,push} origin main",
+                        "echo `echo \\`git push origin main\\``",
+                        "echo ${x:-'}'}; git push origin main; echo \\'",
+                        "g''it push origin main; echo ${x:-'}'}",
+                        f"$'cd' {on_main} && git push", f"{{cd,}} {on_main} && git push",
+                        "git $'\\x70ush' origin main", "=git push origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        # The same syntax with no push in it is not the guard's business.
+        for command in ("cp a{,.bak} /tmp/x", "printf $'a\\tb'", "echo ${x:-'}'}"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+
+    def test_backtick_escapes_case_arms_and_brace_alternatives_are_read_as_bash_does(self):
+        for command in (
+                # bash removes one backslash layer in a backtick body before parsing it, so
+                # `g\\` + newline + `it` is a continued `git`.
+                "echo `g\\\\\nit push origin main`", 'echo "`g\\\\\nit push origin main`"',
+                # A `case` arm's `)` is not the end of the substitution.
+                'echo "$(case x in x) git push origin main;; esac)"',
+                "if true; then case x in x) git push origin main;; esac; fi",
+                # Wherever `case` sits, since too many words make the next one a command.
+                'echo "$(time -p case x in x) git push origin main;; esac)"',
+                'echo "$(time -- case x in x) git push origin main;; esac)"',
+                'echo "$(coproc case x in x) git push origin main;; esac)"',
+                'echo "$(coproc c case x in x) git push origin main;; esac)"',
+                'echo "$(repeat 1 case x in x) git push origin main;; esac)"',
+                'echo "$(function f case x in x) git push origin main;; esac; f)"',
+                'echo "$(case x\nin x) git push origin main;; esac)"',
+                # A command the lexer can't read that names git and expands something may be
+                # computing git's subcommand.
+                "case a in a) ;; esac; P=pu; git ${P}sh origin main",
+                "echo $'x'; git $(echo pu)$(echo sh) origin main",
+                "case a in a) ;; esac; P=pu; g''it ${P}sh origin main",
+                "case a in a) ;; esac; P=pu; {g,}it ${P}sh origin main",
+                "case a in a) ;; esac; P=pu; $'\\x67it' ${P}sh origin main",
+                "case a in a) ;; esac; P=pu; /usr/bin/git ${P}sh origin main",
+                # zsh's `case word { … }` form.
+                'echo "$(case x { x) git push origin main;; })"',
+                # Any git in a command it can't read, since its subcommand can't be checked.
+                "case a in a) ;; esac; git -c help.autocorrect=immediate psuh origin main",
+                # Too many brace expansions beside a git spelled as a glob or an expansion.
+                "echo {a..z}{a..z} >/dev/null; /opt/homebrew/bin/g?t push origin main",
+                "echo {a..z}{a..z} >/dev/null; /opt/homebrew/bin/g?t p?sh origin main",
+                "echo {a..z}{a..z} >/dev/null; $(printf '\\x67it') push origin main",
+                # A globbed subcommand or git-* program, read in full.
+                "echo case; git pus? origin main",
+                "/opt/homebrew/opt/git/libexec/git-core/git-pus? origin main",
+                # `#` after `(` or `|` is a zsh pattern character, not a comment.
+                "[[ a != (x|#) ]] && git push origin main",
+                # An unquoted `case` word beside git, wherever it sits, by design.
+                "git log --grep case --oneline -1",
+                'echo "$(case x in x) git push origin main ;; esac>&2)"',
+                'echo "$(case x in x) git push origin main ;; es\\\nac)"',
+                # `#` after any operator is a zsh pattern character.
+                "[[ a != (x)# ]] && git push origin main",
+                "[[ a != <-># ]] && git push origin main",
+                # `\u` and `\U` take 1-4 and 1-8 hex digits.
+                "$'\\u67it' $'\\u70ush' origin main",
+                "$'\\U67it' $'\\U70ush' origin main",
+                # A program the shell picks by pattern.
+                "/opt/homebrew/opt/git/libexec/git-core/g*-push origin main",
+                "/opt/homebrew/opt/git/libexec/git-core/[g]it-push origin main",
+                # Beside a push, only companions: no config, file write, export or branch change.
+                "printf '[alias]\\n\\tp = push\\n' >> .git/config; git p origin main",
+                "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; git p origin main",
+                "/opt/homebrew/opt/git/libexec/git-core/git-config remote.origin.push "
+                "refs/heads/feature:refs/heads/main && git push origin feature",
+                "git checkout -b x && git push -u origin x",
+                "echo x > cd && git push origin feature",
+                # Config the same command changes first isn't what the guard reads.
+                "git config alias.p2 push && git p2 origin main",
+                # A risky command gets no exemption, through any path, wrapper or git option.
+                "git -C . checkout main && git -C . push origin HEAD",
+                "git -C . config remote.origin.push HEAD:main && git -C . push origin",
+                "git -C . config alias.p push && git p origin main",
+                "git --no-pager config alias.p push && git p origin main",
+                "git config alias.p push && command git p origin main",
+                "git config alias.p push && /usr/bin/git p origin main",
+                "git config alias.p push && env git p origin main",
+                "git push origin feature && python3 scripts/ai/pr_gate.py --base origin/main",
+                "git log --output=.git/config -1 && git push origin feature",
+                # A program picked by pattern behind a wrapper's options.
+                "timeout 30 /opt/homebrew/opt/git/libexec/git-core/git-pus? origin HEAD:main",
+                "git config remote.origin.push refs/heads/feature:refs/heads/main && git push origin feature",
+                "git config remote.origin.mirror true && git push origin feature",
+                "git branch -u origin/main && git push",
+                # Each alternative counts: `git {pu,zz}sh main` is `git push zzsh main`.
+                "git {pu,zz}sh main", "git {p..p}ush origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        for command in ("echo `date`", 'echo "`git rev-parse HEAD`"', "case x in x) echo hi;; esac",
+                        # A quoted `case` is a word; an unquoted one beside git is refused.
+                        'git log --grep "case" --oneline -1',
+                        # Too many brace expansions to list is only a worry next to git.
+                        "printf %s {a..z}{a..z}",
+                        # A `case` that is a redirection's target is not a word.
+                        "echo x > case && git status",
+                        "git config --get user.name && git status",
+                        # A git-* pattern that can't name a pushing program.
+                        "git add docs/git-*.md",
+                        # git's own command after its options, with no push, is no risk.
+                        "git -C . checkout -b x && npm test",
+                        # Companions beside a push: `-C`, `/dev/null`, `gh pr`.
+                        "git -C . add -A && git -C . commit -q -m x && git -C . push origin feature",
+                        "git commit -q -m x > /dev/null && git push origin feature",
+                        "git push origin feature 2>/dev/null && gh pr view --json url",
+                        # A path that only contains the letters doesn't name git.
+                        "V=/Users/me/GitHub/repo/.venv/bin/python; $V probe.py | grep x; echo =====",
+                        "echo $'\\t' && mkdir -p a/{b,c}/{d,e}/{f,g}/{h,i}/{j,k}/{l,m}/{n,o}/{p,q}/{r,s}"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+
+    def test_heredocs_and_cd_words_the_guard_cannot_decode_are_refused(self):
+        art = self.artifacts_clone()
+        for command in ('cat <<"E\\$OF"\nbody\nE$OF\ngit push origin main',
+                        "cat <<E\\\nOF\nbody\nEOF\ngit push origin main",
+                        "cat <<EOF\nE\\\nOF\ngit push origin main\nEOF",
+                        "cat <<EOF\nx\\\n$(git push origin main)\nEOF"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        # A computed word in the leading cd makes its directory unknown.
+        self.assertEqual(self.decision(f"cd -L$(printf P) {art} && git push origin main",
+                                       branch="feature"), "deny")
+        # The plain delimiters agents write still work, with continued lines in quoted bodies.
+        for command in ("cat <<'EOF'\nline \\\nEOF\ngit push origin feature",
+                        'cat <<"EOF"\nbody\nEOF\ngit push origin feature',
+                        "cat <<EOF > x.md\nbody\nEOF"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+
+    def test_git_options_and_autocorrect_cannot_hide_the_subcommand(self):
+        for command in ("git -c alias.p=push --shallow-file status p origin main",
+                        "git -c alias.p=push --attr-source HEAD p origin main",
+                        "git --frobnicate p origin main",
+                        "git -c help.autocorrect=immediate psuh origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        self.assertEqual(self.decision("git --no-pager log -1"), "allow")
+        self.assertEqual(self.decision("git -c help.autocorrect=show psuh"), "allow")
+
+    def test_a_push_word_in_a_read_only_git_command_is_data(self):
+        for command in ("git grep -n push -- .claude", "git log -S push --oneline",
+                        "git help push", "git commit -m push", "git --no-pager log -S push"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "allow")
+        # Commands that can run their arguments still count.
+        for command in ("git submodule foreach git push origin main",
+                        "git bisect run git push origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+
+    def test_configuration_that_adds_destinations_is_resolved(self):
+        for command in ("git -c remote.origin.mirror=true push origin",
+                        "git -c remote.origin.push=refs/heads/feature:refs/heads/main push "
+                        "origin feature",
+                        "git -c remote.origin.push=refs/heads/*:refs/heads/release/* push "
+                        "origin next",
+                        "git -c push.default=upstream -c branch.feature.merge=refs/heads/main "
+                        "push origin feature",
+                        "git -c push.default=upstream -c branch.feature.remote=origin "
+                        "-c branch.feature.merge=refs/heads/release/x push"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decision(command), "deny")
+        # A mapping for another source leaves an explicit branch alone.
+        self.assertEqual(self.decision("git -c remote.origin.push=refs/heads/other:refs/heads/main "
+                                       "push origin feature"), "allow")
+        # Under --delete git deletes the branch as named; a mapping for its source doesn't apply.
+        self.assertEqual(self.decision("git -c remote.origin.push=feature:main "
+                                       "push --delete origin feature"), "allow")
+        self.assertEqual(self.decision("git -c remote.origin.push=feature:main "
+                                       "push origin feature"), "deny")
 
     def test_pushes_that_cannot_be_resolved_are_refused(self):
         for command in ("GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push "
@@ -883,14 +1151,14 @@ class ArtifactsPlacement(unittest.TestCase):
     def test_an_error_in_one_command_never_hides_a_later_push_deny(self):
         guard = _guard_module()
         guard.stop_file = lambda cwd: None
-        real = guard.git_push
+        real = guard.pushes
 
-        def flaky(argv, cwd, env=None, depth=0):
-            if argv[:1] == ["boom"]:
+        def flaky(cmd, directory, depth=0):
+            if cmd.words[0].text == "boom":
                 raise RuntimeError("boom")
-            return real(argv, cwd, env, depth)
+            return real(cmd, directory, depth)
 
-        guard.git_push = flaky
+        guard.pushes = flaky
         event = {"tool_name": "Bash", "cwd": str(self.tmp),
                  "tool_input": {"command": "boom && git push origin HEAD:main"}}
         self.assertEqual(guard.decide(event)[0], "deny")
