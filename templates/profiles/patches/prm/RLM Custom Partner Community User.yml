@@ -13,6 +13,9 @@ patches:
     layout: "AssetAction-RLM Asset Action Layout"
 
   - type: add_layout_assignment
+    layout: "AssetStatePeriod-RLM Asset State Period Layout"
+
+  - type: add_layout_assignment
     layout: "AttributePicklist-RLM Attribute Picklist Layout"
 
   - type: add_layout_assignment
