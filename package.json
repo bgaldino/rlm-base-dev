@@ -18,7 +18,7 @@
   },
   "devDependencies": {
     "@salesforce/eslint-config-lwc": "^4.1.2",
-    "@salesforce/sfdx-lwc-jest": "^7.1.2",
+    "@salesforce/sfdx-lwc-jest": "^8.0.0",
     "eslint": "^9.39.4",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
