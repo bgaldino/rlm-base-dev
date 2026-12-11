@@ -192,6 +192,24 @@ shown from your own org instead, because attendees never post invoices or rate u
 a posted invoice for the Lab 4.2 tax stretch and a rated-usage record for the Lab 4.3
 stretch.
 
+**What the org build does not create for Labs 5 and 6.** The training org has the
+catalog, pricing, DRO and billing setup and the Infinitech account with its billing
+account and Bill To contact. It has no orders, assets or invoices. Everything below has
+to be made per attendee org, and only the rows marked *harness* have a recipe today.
+
+| Lab | Needed | How to make it |
+|---|---|---|
+| 5A fallback | Activated license control order (QB-GEN-AI-LIC) | harness, `order_activated` |
+| 5A fallback, T2 | Activated QB-COMPLETE order with QB-MSG-STRT ×8 | UI only (the harness cannot pick bundle lines) |
+| 5A stretch, T2 | Manual DRO steps the attendee can see and complete | The build assigns them to the template's default user, not the attendee login: reassign the step definitions, or give the attendee that user's access |
+| 5B T1 | A Stale price book decision table and a throwaway price book entry | UI only, after Lab 4 and shortly before Lab 5; no steps written yet |
+| 5 demo | The connected-agent demo | No script yet |
+| 6 | `QB-API-PROD` and `QB-API` assets with order and order item IDs | harness, `order_activated` (or the attendee's manual path) |
+| 6.4 fallback | Activated +1 amendment order and its draft | UI only, in class |
+| 6.3 | A renewal line with an uplift policy | The seed loads *QB Flat Uplift* but attaches it to nothing; 6.3 step 4 sets it on the renewal line |
+| 6 stretches | A `TEST-SUB` ramp asset | No recipe; the harness builds no ramps |
+| 6 stretches | An Evergreen asset with a draft invoice in its current period | No recipe |
+
 Timing: build the Lab 3 and Lab 4 fallbacks before class (Lab 4's account-wide
 **Generate Invoices** run may draft them too; the labs match by schedule ID). Build
 the Lab 5 and Lab 6 orders after that run, and make the T1 stale state after Lab 4,

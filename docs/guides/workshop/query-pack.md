@@ -37,7 +37,7 @@ WHERE Product2.StockKeepingUnit = 'QB-API' AND CurrencyIsoCode = 'USD'
 -- Lab 1.2: the procedures in the org
 SELECT DeveloperName, MasterLabel FROM ExpressionSetDefinition
 
--- Lab 5 T3: verify the flag independently from measured quote tier prices
+-- Lab 1.3 and 2.2: verify the flag independently from measured quote tier prices
 SELECT Name, IsActive FROM PriceAdjustmentSchedule WHERE Name = 'Standard Price Adjustment Tier'
 ```
 
@@ -128,6 +128,12 @@ ORDER BY Product2.StockKeepingUnit
 SELECT Id, Name, State, SourceType FROM FulfillmentPlan WHERE SourceIdentifier = '<orderId>'
 SELECT Name, State, StepType, ExecutionMessage, RetryAttempts, NextEarliestRunTime
 FROM FulfillmentStep WHERE FulfillmentPlan.SourceIdentifier = '<orderId>'
+
+-- Lab 5 T3: which decomposition rules match each product
+SELECT Name, SourceProduct.StockKeepingUnit, SourceProductClassification.Name,
+       DestinationProduct.StockKeepingUnit
+FROM ProductFulfillmentDecompRule
+WHERE SourceProduct.StockKeepingUnit IN ('QB-API', 'QB-API-PROD')
 
 -- Copy planId from the plan query, not from the source Order
 SELECT COUNT(Id) edgeCount FROM FulfillmentStepDependency
