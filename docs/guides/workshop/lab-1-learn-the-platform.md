@@ -121,11 +121,11 @@ product's SKU.
 
 **Verify in the org:**
 
-1. App Launcher → **Products**, search for *Additional API*, open it. Check the SKU is
-   `QB-API`. (An assistant that calls QB-API "API Management" is wrong: that is
-   `QB-API-MGMT`, a different product.)
-2. Open the **Price Book Entries** related list. You should see one row per selling model
-   and currency.
+1. App Launcher → **Products**, search for *Additional API*, open it. Check the
+   **Product Code** is `QB-API` (the SKU in the queries). (An assistant that calls QB-API
+   "API Management" is wrong: that is `QB-API-MGMT`, a different product.)
+2. Open the **Price Books** related list (also under **Configure → Pricing** on the
+   product). You should see one row per selling model and currency.
 3. For the precise answer, open the [SOQL editor](query-pack.md#run-a-query) and run:
 
    ```sql
@@ -196,8 +196,8 @@ to price revision if a procedure plan also runs it?)
 **Stretch for experienced attendees:** the procedure has a second path for lifecycle lines.
 Ask the pricing-procedures and asset-lifecycle-changes skills (`change-policy-mapping.md`,
 first row) which lines take the last-transaction branch, which steps that branch skips,
-and what that means for a volume tier or a manual discount on an amendment. You test it in
-Lab 3.3.
+and what that means for a volume tier or a manual discount on an amendment (a preview of
+Lab 3.3).
 
 **Skill handoff (read only):** Ask the agent to use the pricing-procedures and
 context-service skills to propose the smallest read that would distinguish the
@@ -287,11 +287,9 @@ assistant named → **Mappings** tab.
 **What to notice:** the repository extends the standard definition rather than editing it.
 Extending keeps the standard nodes intact and adds what this build needs.
 
-**Stretch for experienced attendees:** the shipped approval writes each line's approval
-level from pricing. Ask the context-service and advanced-approvals skills which context
-fields carry it, how they got into the definition (`datasets/context_plans/Approvals`),
-and what you would add, and where, to let pricing compute a margin-based level. Why can
-you add a node to an active context version in place, but not modify one?
+**Stretch for experienced attendees:** why can you add a node to an active context
+version in place, but not modify one? (How pricing writes the approval level, and what a
+margin dimension would need, is Lab 3.2's question.)
 
 ## Debrief (5 min)
 

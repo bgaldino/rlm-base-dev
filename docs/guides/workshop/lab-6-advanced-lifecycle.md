@@ -307,7 +307,11 @@ sits so you can look for it.
    [renewal-line query](query-pack.md#advanced-lifecycle-lab-6). Inspect pricing
    details if available. A populated policy alone does not prove uplift, and a
    blank unit-price display is not zero; read the priced line total as well.
-4. Optional: activate the renewal and check the asset's lifecycle end date and the last
+4. To see the uplift case, on the same draft renewal quote line set **Price Revision
+   Policy** to *QB Flat Uplift* and **Unit Price Uplift** to 5, save and reprice, then
+   record the line total again. The seed loads this policy but attaches it to no line,
+   so without this step every renewal shows the no-uplift case. (Not yet run live.)
+5. Optional: activate the renewal and check the asset's lifecycle end date and the last
    state period.
 
 <!-- shot: lab6 renewal quote line with uplift fields -->
@@ -358,6 +362,8 @@ schedule’s cadence, and activation can create a separate fulfilment plan.
    tax and line amount separately; **do not** use the account invoice total as the
    amendment amount. Do not post.
 4. Use the fulfilment-plan query in the [query pack](query-pack.md#fulfilment) with both original and amendment order IDs.
+   QB-API-PROD has no decomposition rule in the seed, so expect no fulfilment steps for its
+   lines on either order; QB-API lines decompose (see Lab 5 T3).
    Compare plan state and source identity. The lab tests independent evidence, not
    whether every amendment enqueues manual fulfilment.
 
@@ -377,6 +383,16 @@ amendment date.
 
 **Stretch:** try to generate a second invoice for a schedule that is already invoiced, and
 record the message.
+
+## Going further
+
+- **Approval on an amendment.** If a rep adds units at a 30 % discount on an amendment
+  quote, does the shipped approval fire? Predict with advanced-approvals, then try it on a
+  second amendment of your 6.1 asset. Not yet run live.
+- **How a ramp or a bundle is assetized.** Ask asset-lifecycle-changes and ramped-quotes
+  whether a three-year ramp gives one asset per product or one per segment, and whether
+  each bundle component gets its own asset or only the root. Check on the `TEST-SUB` ramp
+  asset if your facilitator prepared one.
 
 ## Debrief (5 min)
 
