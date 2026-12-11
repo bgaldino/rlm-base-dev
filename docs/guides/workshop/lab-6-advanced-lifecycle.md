@@ -384,6 +384,16 @@ amendment date.
 **Stretch:** try to generate a second invoice for a schedule that is already invoiced, and
 record the message.
 
+## Going further
+
+- **Approval on an amendment.** If a rep adds units at a 30 % discount on an amendment
+  quote, does the shipped approval fire? Predict with advanced-approvals, then try it on a
+  second amendment of your 6.1 asset. Not yet run live.
+- **How a ramp or a bundle is assetized.** Ask asset-lifecycle-changes and ramped-quotes
+  whether a three-year ramp gives one asset per product or one per segment, and whether
+  each bundle component gets its own asset or only the root. Check on the `TEST-SUB` ramp
+  asset if your facilitator prepared one.
+
 ## Debrief (5 min)
 
 Bring your notes. Each pair names:
