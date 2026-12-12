@@ -88,7 +88,9 @@ def test_lines_match_the_seed():
             check(f"{f.key}: {line.sku} {line.selling_model} has a USD standard entry",
                   (line.sku, line.selling_model) in priced)
             if line.selling_model.startswith("Term"):
-                equal(f"{f.key}: {line.sku} Term Annual bills Annual", line.billing_frequency, "Annual")
+                # A bare comparison, not equal(): CodeQL reads any "billing" name as private data
+                # and flags printing it (py/clear-text-logging-sensitive-data).
+                check(f"{f.key}: {line.sku} Term Annual bills Annual", line.billing_frequency == "Annual")
             if line.selling_model.startswith("Evergreen"):
                 equal(f"{f.key}: {line.sku} Evergreen uses Anniversary", line.period_boundary, "Anniversary")
         if f.bundle:
