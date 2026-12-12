@@ -467,7 +467,7 @@ Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforc
 
 1. **task** `assign_approver_group_members`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
 2. **task** `seed_workshop_practice_entry`  `when: project_config.project__custom__qb`
-3. **task** `refresh_dt_default_pricing`  `when: project_config.project__custom__qb`
+3. **task** `refresh_dt_default_pricing`
 
 ---
 

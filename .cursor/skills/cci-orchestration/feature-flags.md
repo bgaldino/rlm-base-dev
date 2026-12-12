@@ -47,7 +47,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 14 flow step(s) |
-| `qb` | `True` | 47 flow step(s) |
+| `qb` | `True` | 46 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 31 flow step(s) |
 | `quote_est_tax` | `False` | — |
@@ -424,7 +424,6 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
 - `prepare_partner_workshop` step 1 → `assign_approver_group_members`
 - `prepare_partner_workshop` step 2 → `seed_workshop_practice_entry`
-- `prepare_partner_workshop` step 3 → `refresh_dt_default_pricing`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_search_index`

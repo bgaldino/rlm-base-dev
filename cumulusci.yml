@@ -5054,8 +5054,9 @@ flows:
         task: seed_workshop_practice_entry
         when: project_config.project__custom__qb
       3:
+        # Unconditional, like every other refresh_dt_default_pricing step: the
+        # default-pricing list carries no flag (tests/test_decision_table_tasks.py).
         task: refresh_dt_default_pricing
-        when: project_config.project__custom__qb
 
   prepare_guidedselling:
     group: Revenue Lifecycle Management
