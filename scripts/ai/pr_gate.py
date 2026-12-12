@@ -1273,6 +1273,7 @@ STDLIB_SUITES = [
     "tests/test_validate_setup_chrome.py",
     "tests/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
+    "tests/test_workshop_lab_fixtures.py",
 ]
 
 # Offline like the list above, but they reach a `tasks/` module that imports `requests`, so the

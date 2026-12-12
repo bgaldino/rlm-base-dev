@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**281 tasks** across **9 groups**.
+**285 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*191 task(s)*
+*195 task(s)*
 
 ### `activate_agents`
 
@@ -1201,6 +1201,18 @@
 - `developerName`: `RLM_Quote_Pricing_Procedure_Plan`
 - `verify`: `True`
 - `activate_after_apply`: `False`
+
+---
+
+### `assign_approver_group_members`
+
+**Description:** Make the running user (and, with -o param1, each comma-separated username) a member of the Advanced Approvals groups Manager, Director and VP. RLM_Quote_Smart_Approval assigns its steps to those groups, which ship with no members, so on a training org the approvals in partner workshop Lab 3 wait on empty groups. Idempotent; removes nobody. An unknown username stops the run before anything is inserted. Run by prepare_partner_workshop. See scripts/apex/assignApproverGroupMembers.apex.
+
+**Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/assignApproverGroupMembers.apex`
 
 ---
 
@@ -3172,6 +3184,26 @@
 
 ---
 
+### `seed_workshop_lab_fixtures`
+
+**Description:** Create the partner workshop's Lab 5 and Lab 6 fixtures and exercise-bank orders on Infinitech: activated license and QB-COMPLETE orders, QB-API-PROD and QB-API assets, a TEST-SUB group ramp asset, an Evergreen asset with a Draft invoice, and a mixed bundle. Skips fixtures already in place. Writes records, so it is in no flow: run per org after Lab 4's Generate Invoices. -o dry_run true plans only; -o only picks fixtures. Runs scripts/partner_workshop/seed_lab_fixtures.py; guide: docs/guides/workshop/lab-fixtures.md.
+
+**Class:** `tasks.rlm_workshop_fixtures.SeedWorkshopLabFixtures`
+
+---
+
+### `seed_workshop_practice_entry`
+
+**Description:** Create the partner workshop's throwaway product Workshop Practice Item (WS-T1-PRACTICE), copied from QB-SRV-OG-PSH, with a USD One-Time Standard Price Book entry at 100, for Lab 5 ticket T1. Find-or-create; never changes an existing price. Refresh the default pricing decision tables afterwards (prepare_partner_workshop does). See scripts/apex/seedWorkshopPracticeEntry.apex.
+
+**Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/seedWorkshopPracticeEntry.apex`
+
+---
+
 ### `set_personas_org_wide_defaults`
 
 **Description:** Sets Organization-Wide Defaults for the Sales Rep persona. Sales Cloud objects Account/Asset/Contract/Order → internal Read/Write (all internal users can see and edit); Opportunity stays Private (reps own their pipeline). The product / configuration model (ProductCatalog plus the catalog/config objects below) → Read/Read so the salesrep can browse catalogs and run the Set Up Quote configurator — the PST configuration-rule engine reads those records in the running user's context. UnitOfMeasure → Read/Read and UsageSummary / UsageBillingPeriodItem → internal Read, for the Account page's usage uploader and View Usage tables, which query in user mode. Restores the OWD the deleted post_sharing object-meta bundle used to set.
@@ -3193,6 +3225,18 @@
 **Options:**
 
 - `path`: `scripts/apex/setScratchOrgPassword.apex`
+
+---
+
+### `stale_workshop_practice_entry`
+
+**Description:** Lab 5 T1 fixture: move the WS-T1-PRACTICE price book entry between 100 and 101 without a decision table refresh, so Price_Book_Entry_Decision_Table_v2 reads Stale. Run per org after Lab 4, shortly before Lab 5; in no flow, because a later refresh undoes it. Needs seed_workshop_practice_entry. See scripts/apex/staleWorkshopPracticeEntry.apex.
+
+**Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
+
+**Options:**
+
+- `path`: `scripts/apex/staleWorkshopPracticeEntry.apex`
 
 ---
 

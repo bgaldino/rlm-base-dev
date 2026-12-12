@@ -2722,6 +2722,53 @@ tasks:
     options:
       path: scripts/apex/seedBillingArrangementSample.apex
 
+  assign_approver_group_members:
+    group: Revenue Lifecycle Management
+    description: >
+      Make the running user (and, with -o param1, each comma-separated username) a member of
+      the Advanced Approvals groups Manager, Director and VP. RLM_Quote_Smart_Approval assigns
+      its steps to those groups, which ship with no members, so on a training org the
+      approvals in partner workshop Lab 3 wait on empty groups. Idempotent; removes nobody.
+      An unknown username stops the run before anything is inserted. Run by
+      prepare_partner_workshop. See scripts/apex/assignApproverGroupMembers.apex.
+    class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
+    options:
+      path: scripts/apex/assignApproverGroupMembers.apex
+
+  seed_workshop_practice_entry:
+    group: Revenue Lifecycle Management
+    description: >
+      Create the partner workshop's throwaway product Workshop Practice Item (WS-T1-PRACTICE),
+      copied from QB-SRV-OG-PSH, with a USD One-Time Standard Price Book entry at 100, for
+      Lab 5 ticket T1. Find-or-create; never changes an existing price. Refresh the default
+      pricing decision tables afterwards (prepare_partner_workshop does). See
+      scripts/apex/seedWorkshopPracticeEntry.apex.
+    class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
+    options:
+      path: scripts/apex/seedWorkshopPracticeEntry.apex
+
+  stale_workshop_practice_entry:
+    group: Revenue Lifecycle Management
+    description: >
+      Lab 5 T1 fixture: move the WS-T1-PRACTICE price book entry between 100 and 101 without a
+      decision table refresh, so Price_Book_Entry_Decision_Table_v2 reads Stale. Run per org
+      after Lab 4, shortly before Lab 5; in no flow, because a later refresh undoes it. Needs
+      seed_workshop_practice_entry. See scripts/apex/staleWorkshopPracticeEntry.apex.
+    class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
+    options:
+      path: scripts/apex/staleWorkshopPracticeEntry.apex
+
+  seed_workshop_lab_fixtures:
+    group: Revenue Lifecycle Management
+    description: >
+      Create the partner workshop's Lab 5 and Lab 6 fixtures and exercise-bank orders on
+      Infinitech: activated license and QB-COMPLETE orders, QB-API-PROD and QB-API assets, a
+      TEST-SUB group ramp asset, an Evergreen asset with a Draft invoice, and a mixed bundle.
+      Skips fixtures already in place. Writes records, so it is in no flow: run per org after
+      Lab 4's Generate Invoices. -o dry_run true plans only; -o only picks fixtures. Runs
+      scripts/partner_workshop/seed_lab_fixtures.py; guide: docs/guides/workshop/lab-fixtures.md.
+    class_path: tasks.rlm_workshop_fixtures.SeedWorkshopLabFixtures
+
   update_currency_rates_csv:
     group: Data Management - Currency
     description: >
@@ -4990,6 +5037,32 @@ flows:
       2:
         task: apply_approval_flags_overlay
         when: project_config.project__custom__quantumbit and project_config.project__custom__approvals
+
+  prepare_partner_workshop:
+    group: Revenue Lifecycle Management
+    description: >
+      Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce
+      template before capture (or on any built QB org): approver group members for Lab 3 and
+      the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so
+      the entry prices and a search index rebuild so it shows in Product Discovery. The per-org fixtures (stale_workshop_practice_entry,
+      seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
+    steps:
+      1:
+        task: assign_approver_group_members
+        when: project_config.project__custom__qb and project_config.project__custom__approvals
+      2:
+        task: seed_workshop_practice_entry
+        when: project_config.project__custom__qb
+      3:
+        # Unconditional, like every other refresh_dt_default_pricing step: the
+        # default-pricing list carries no flag (tests/test_decision_table_tasks.py).
+        task: refresh_dt_default_pricing
+      4:
+        # The practice product lands after the build's step 34 index rebuild, so it is
+        # not in the catalog snapshot until the index is rebuilt. Asynchronous: run
+        # check_search_index_readiness before capture.
+        task: rebuild_search_index
+        when: project_config.project__custom__qb
 
   prepare_guidedselling:
     group: Revenue Lifecycle Management
