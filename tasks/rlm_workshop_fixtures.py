@@ -13,6 +13,8 @@ no flow: run it per org after Lab 4 (docs/guides/workshop/lab-fixtures.md).
 import subprocess
 import sys
 
+from tasks.soql_utils import option_flag
+
 try:
     from cumulusci.core.exceptions import CommandException
     from cumulusci.core.tasks import BaseTask
@@ -23,16 +25,14 @@ except ImportError:  # importable for offline tests without CumulusCI
 SCRIPT = "scripts/partner_workshop/seed_lab_fixtures.py"
 
 
-def _truthy(value) -> bool:
-    return str(value).strip().lower() in ("1", "true", "yes", "y")
-
-
 def fixtures_command(python: str, username: str, only=None, dry_run=False) -> list:
     """The command line the task runs."""
     cmd = [python, SCRIPT, "--org", username]
     if only:
         cmd += ["--only", str(only)]
-    if _truthy(dry_run):
+    # CumulusCI's own true/false words (on/off, yes/no, ...); anything else is refused here,
+    # before the script runs, so a mistyped dry run never writes.
+    if option_flag(dry_run, "dry_run"):
         cmd.append("--dry-run")
     return cmd
 
@@ -65,6 +65,6 @@ class SeedWorkshopLabFixtures(BaseTask):
         returncode = subprocess.run(cmd, cwd=self.project_config.repo_root).returncode
         if returncode:
             raise CommandException(
-                f"workshop fixtures failed (exit {returncode}); the FAILED lines above "
-                "say which fixture and why."
+                f"workshop fixtures failed (exit {returncode}); the FAILED and SKIPPED lines "
+                "above say which fixture and why."
             )

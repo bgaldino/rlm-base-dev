@@ -59,7 +59,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -236,19 +236,32 @@ def fixture_state(client, fixture: Fixture) -> tuple[str, Optional[str]]:
     return "partial", quotes[0]["Id"]
 
 
-def ramp_state(client, account_id: str) -> Optional[str]:
-    """The id of an activated order from a ramp schedule quote with TEST-SUB, if any."""
+def ramp_state(client, account_id: str) -> Tuple[str, Optional[str]]:
+    """("done", order id), ("partial", quote id) or ("absent", None) for the ramp fixture.
+
+    Done: an activated order with TEST-SUB from a ramp schedule quote on the account.
+    Partial: a ramp schedule quote with a TEST-SUB line but no such order, which an
+    interrupted run leaves behind. build_quote_to_asset.py always makes a new quote, so a
+    partial ramp is reported rather than built again.
+    """
     groups = client.query(
         "SELECT QuoteId FROM QuoteLineGroup WHERE Type = 'RampScheduleGroup' "
         f"AND Quote.QuoteAccountId = {_quote(account_id)}")
     quote_ids = sorted({g["QuoteId"] for g in groups if g.get("QuoteId")})
     if not quote_ids:
-        return None
+        return "absent", None
     ids = ", ".join(_quote(i) for i in quote_ids)
     rows = client.query(
         "SELECT OrderId FROM OrderItem WHERE Order.Status = 'Activated' "
         f"AND Order.QuoteId IN ({ids}) AND Product2.StockKeepingUnit = {_quote(RAMP_SKU)} LIMIT 1")
-    return rows[0]["OrderId"] if rows else None
+    if rows:
+        return "done", rows[0]["OrderId"]
+    lines = client.query(
+        f"SELECT QuoteId FROM QuoteLineItem WHERE QuoteId IN ({ids}) "
+        f"AND Product2.StockKeepingUnit = {_quote(RAMP_SKU)} ORDER BY QuoteId LIMIT 1")
+    if lines:
+        return "partial", lines[0]["QuoteId"]
+    return "absent", None
 
 
 def build_lines(client, fixture: Fixture, currency: Optional[str]):
@@ -339,9 +352,12 @@ def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
 
 
 def run_ramp_fixture(client, account, org: str) -> str:
-    existing = ramp_state(client, account.id)
-    if existing:
-        return f"already in place (order {existing})"
+    state, record_id = ramp_state(client, account.id)
+    if state == "done":
+        return f"already in place (order {record_id})"
+    if state == "partial":
+        return (f"SKIPPED: ramp quote {record_id} has no activated order. "
+                "Finish it in the UI or delete it, then rerun.")
     cmd = ramp_command(sys.executable, org, dt.date.today())
     returncode = subprocess.run(cmd, cwd=REPO_ROOT).returncode
     if returncode:
@@ -394,13 +410,17 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
 
     failures = 0
+    unfinished = 0
     for fixture in fixtures:
         print(f"\n== {fixture.key}: {fixture.purpose}\n   {describe(fixture)}")
         try:
             if args.dry_run:
                 if fixture.ramp:
-                    existing = ramp_state(client, account.id)
-                    print(f"   would {'skip, order ' + existing if existing else 'run'}: "
+                    state, record_id = ramp_state(client, account.id)
+                    plan = {"done": f"skip, order {record_id}",
+                            "partial": f"report the unfinished ramp quote {record_id}",
+                            "absent": "run"}[state]
+                    print(f"   would {plan}: "
                           + " ".join(ramp_command("python", args.org, dt.date.today())[1:]))
                     continue
                 state, record_id = fixture_state(client, fixture)
@@ -409,15 +429,32 @@ def main(argv: Optional[list[str]] = None) -> int:
                       + ("; would create it" if state == "absent" else ""))
                 continue
             if fixture.ramp:
-                print("   " + run_ramp_fixture(client, account, args.org))
+                note = run_ramp_fixture(client, account, args.org)
             else:
-                print("   " + run_lines_fixture(client, ctx, account, fixture))
+                note = run_lines_fixture(client, ctx, account, fixture)
+            print("   " + note)
+            if note.startswith("SKIPPED"):
+                unfinished += 1
         except Exception as exc:  # noqa: BLE001 - report and carry on with the next fixture
             failures += 1
             print(f"   FAILED: {exc}")
-    print(f"\n{len(fixtures) - failures} of {len(fixtures)} fixture(s) ok"
-          + (" (dry run, nothing written)" if args.dry_run else ""))
-    return 1 if failures else 0
+    return summarize(len(fixtures), failures, unfinished, args.dry_run)
+
+
+def summarize(total: int, failures: int, unfinished: int, dry_run: bool = False) -> int:
+    """Print the closing line and return the exit status: 1 unless every fixture is in place.
+
+    An unfinished fixture (a quote an interrupted run left without an activated order) is
+    not in place, so it fails the run like an error does; the CCI task then fails too.
+    """
+    ok = total - failures - unfinished
+    parts = [f"{ok} of {total} fixture(s) ok"]
+    if unfinished:
+        parts.append(f"{unfinished} unfinished (SKIPPED)")
+    if failures:
+        parts.append(f"{failures} failed")
+    print("\n" + ", ".join(parts) + (" (dry run, nothing written)" if dry_run else ""))
+    return 1 if failures or unfinished else 0
 
 
 if __name__ == "__main__":

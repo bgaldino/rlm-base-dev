@@ -11,7 +11,7 @@ Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun.
 
 | Part | Run it | Creates |
 |---|---|---|
-| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2); the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices |
+| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2); the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: run `cci task run check_search_index_readiness --org <alias> -o strict true` before capture |
 | `cci task run seed_workshop_lab_fixtures --org <alias>` | On each attendee org after Lab 4's **Generate Invoices** run, which would otherwise draft these fixtures' schedules | The Lab 5 and 6 and exercise-bank fixtures on Infinitech (table below) |
 | `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last |
 
@@ -42,7 +42,9 @@ From a checkout without CumulusCI, run the script with an `sf` alias:
 Each quote is named `WS-FIX-<KEY> Quote`. A fixture whose quote already has an activated
 order is skipped; a quote that an interrupted run left without one is reported (`SKIPPED`)
 and left for you to finish or delete, never placed twice. The ramp is skipped when Infinitech
-already has an activated order from a ramp schedule quote with TEST-SUB. A fixture whose order
+already has an activated order from a ramp schedule quote with TEST-SUB, and a ramp schedule
+quote with TEST-SUB but no activated order is reported the same way. A `SKIPPED` fixture is not
+in place, so the run exits 1 and the CCI task fails until you finish or delete it. A fixture whose order
 has no assets once polling settles, or whose poll times out, is reported as `FAILED`, on the first
 run and on reruns, because the labs amend, renew and cancel those assets. Record the order,
 order item and asset IDs the labs ask for from these orders.

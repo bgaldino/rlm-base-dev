@@ -5044,7 +5044,7 @@ flows:
       Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce
       template before capture (or on any built QB org): approver group members for Lab 3 and
       the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so
-      the entry prices. The per-org fixtures (stale_workshop_practice_entry,
+      the entry prices and a search index rebuild so it shows in Product Discovery. The per-org fixtures (stale_workshop_practice_entry,
       seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
     steps:
       1:
@@ -5057,6 +5057,12 @@ flows:
         # Unconditional, like every other refresh_dt_default_pricing step: the
         # default-pricing list carries no flag (tests/test_decision_table_tasks.py).
         task: refresh_dt_default_pricing
+      4:
+        # The practice product lands after the build's step 34 index rebuild, so it is
+        # not in the catalog snapshot until the index is rebuilt. Asynchronous: run
+        # check_search_index_readiness before capture.
+        task: rebuild_search_index
+        when: project_config.project__custom__qb
 
   prepare_guidedselling:
     group: Revenue Lifecycle Management

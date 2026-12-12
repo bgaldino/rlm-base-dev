@@ -7,7 +7,8 @@ No org: a fake client answers the state queries, and the seed CSVs stand in for 
      Standard Price Book, every bundle child is a component of its root, and Term Annual
      lines carry the Annual billing the build needs.
   2. Reruns are safe: a fixture whose quote has an activated order is "done", a quote with
-     no activated order is "partial" and is reported, never placed again.
+     no activated order (the ramp's too) is "partial" and is reported, never placed again,
+     and fails the run; so do assets that never arrive.
   3. The ramp's dates pass build_quote_to_asset.py's own argument rules on any day,
      29 February years included.
   4. The CCI wrapper builds the command the task runs.
@@ -153,11 +154,28 @@ def test_incomplete_assets_fail_the_fixture():
 
 
 def test_ramp_state():
-    equal("no ramp schedule quote: none", fx.ramp_state(FakeClient([]), "001A"), None)
+    equal("no ramp schedule quote: absent", fx.ramp_state(FakeClient([]), "001A"), ("absent", None))
     client = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
                          ("FROM OrderItem", [{"OrderId": "801R"}])])
-    equal("activated order from a ramp quote with TEST-SUB", fx.ramp_state(client, "001A"), "801R")
+    equal("activated order from a ramp quote with TEST-SUB: done", fx.ramp_state(client, "001A"), ("done", "801R"))
     check("the line check names TEST-SUB", "'TEST-SUB'" in client.queries[1])
+    partial = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
+                          ("FROM QuoteLineItem", [{"QuoteId": "0Q0R"}])])
+    equal("ramp quote with TEST-SUB and no activated order: partial",
+          fx.ramp_state(partial, "001A"), ("partial", "0Q0R"))
+    other = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0X"}])])
+    equal("another product's ramp quote: absent", fx.ramp_state(other, "001A"), ("absent", None))
+    note = fx.run_ramp_fixture(partial, type("Account", (), {"id": "001A"})(), "org")
+    check("a partial ramp is reported, not built again", note.startswith("SKIPPED"), note)
+
+
+def test_unfinished_fixtures_fail_the_run():
+    import io
+    from contextlib import redirect_stdout
+    with redirect_stdout(io.StringIO()):
+        equal("all in place: exit 0", fx.summarize(7, 0, 0), 0)
+        equal("one unfinished: exit 1", fx.summarize(1, 0, 1), 1)
+        equal("one failed: exit 1", fx.summarize(7, 1, 0), 1)
 
 
 def _ramp_args_refused(cmd):
@@ -205,6 +223,13 @@ def test_task_command():
           ["py", "scripts/partner_workshop/seed_lab_fixtures.py", "--org", "u@x",
            "--only", "lab6-ramp", "--dry-run"])
     equal("dry_run false writes", "--dry-run" in task.fixtures_command("py", "u@x", None, "false"), False)
+    for word in ("on", "yes", "Y", "1", True):
+        check(f"dry_run {word!r} stays read-only", "--dry-run" in task.fixtures_command("py", "u@x", None, word))
+    try:
+        task.fixtures_command("py", "u@x", None, "maybe")
+        check("an unknown dry_run value is refused", False)
+    except ValueError:
+        check("an unknown dry_run value is refused", True)
 
 
 def test_list_needs_no_org():
