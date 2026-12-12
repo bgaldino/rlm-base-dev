@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""Seed the partner workshop's Lab 5 and Lab 6 fixtures and the exercise-bank orders.
+
+The org build seeds the catalog, but none of the activated orders, assets and draft
+invoices that Labs 5 and 6 and the advanced exercise bank start from. Without them an
+attendee who could not finish an earlier lab has nothing to work on, and several
+stretches say "skip if your facilitator has none". This script creates them on the
+Infinitech account through the Transaction Data Harness lifecycle (the same API calls
+the harness scenarios make) and, for the ramp, through ``build_quote_to_asset.py``.
+
+Fixtures (``--list`` prints them):
+
+  lab5-license    QB-GEN-AI-LIC Term Annual x10, no discount, activated: the Lab 5A
+                  warm-up's license control order.
+  lab5-bundle     QB-COMPLETE Term Annual with Additional Messages (QB-MSG-STRT) x8 and
+                  the four default components, activated: the Lab 5A / T2 order an
+                  attendee falls back on. Also serves the exercise bank's "QB-COMPLETE
+                  asset with API Access Requests and a database".
+  lab6-renewal    QB-API-PROD Term Annual x1, activated: the Lab 6 asset to amend and renew.
+  lab6-cancel     QB-API Term Annual x1 (Flex, the default), activated: the Lab 6.2 asset
+                  to cancel.
+  lab6-ramp       TEST-SUB 3-year Annual group ramp, quantities 1, 2 and 3, activated:
+                  the Lab 6 ramp stretches.
+  lab6-evergreen  TEST-SUB Evergreen Monthly x1, activated, with a Draft invoice for
+                  its current period: the Lab 6.2 stretch and exercise-bank cancellation.
+  bank-mixed      QB-COMPLETE Term Annual with a QB-MSG-STRT Evergreen Monthly child, a
+                  QB-TRN-FUND one-time child and the default components, activated: the
+                  exercise bank's bundle renewal question.
+
+Every run is safe to repeat. Each fixture's quote is named ``WS-FIX-<KEY> Quote``; a
+fixture whose quote already has an activated order is skipped (the Draft invoice is
+still created for ``lab6-evergreen`` if it is missing), and a quote left without an
+activated order by an interrupted run is reported and left for you to finish or delete,
+never duplicated. The ramp is skipped when Infinitech already has an activated order
+from a ramp schedule quote with TEST-SUB on it.
+
+When to run: on each attendee org after Lab 4's account-wide Generate Invoices run (it
+would otherwise draft these fixtures' billing schedules), or on the Trialforce template
+before capture if Lab 4 is not run account-wide. Writes records in the org, so plan
+with ``--dry-run`` first. See docs/guides/workshop/lab-fixtures.md.
+
+    python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --dry-run
+    python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias>
+    python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --only lab6-ramp
+
+``--org`` is an sf CLI alias or username (not a CCI alias). Status of each shape:
+the single-line orders use the harness path that 03-activated-orders.yaml runs; bundles
+use ``resolve_bundle_links`` (live-verified on 264 for a saved composition); the ramp
+uses ``build_quote_to_asset.py --ramp-kind group`` (measured on QB-API-PROD). The exact
+fixture shapes here, the mixed Evergreen/one-time bundle above all, have not been run
+on a live org yet.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+ACCOUNT = "Infinitech"
+RUN_PREFIX = "WS-FIX"
+RAMP_SKU = "TEST-SUB"
+RAMP_QUANTITIES = (1, 2, 3)
+POLL_TIMEOUT = 300
+
+
+@dataclass(frozen=True)
+class LineSpec:
+    """One quote line: product by SKU and the selling model it is sold under."""
+
+    sku: str
+    selling_model: str
+    quantity: int = 1
+    billing_frequency: Optional[str] = None
+    period_boundary: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Fixture:
+    key: str
+    purpose: str
+    # Empty for the ramp, which build_quote_to_asset.py places itself.
+    lines: tuple[LineSpec, ...] = ()
+    # lines[0] is a bundle root and every later line one of its components.
+    bundle: bool = False
+    draft_invoice: bool = False
+    ramp: bool = False
+    labs: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def run_id(self) -> str:
+        return f"{RUN_PREFIX}-{self.key.upper()}"
+
+    @property
+    def quote_name(self) -> str:
+        # lifecycle.place_sales_transaction names the quote "<run_id> Quote".
+        return f"{self.run_id} Quote"
+
+
+def _term_annual(sku: str, quantity: int = 1) -> LineSpec:
+    # Term Annual lines in the workshop recipe and in a bundle need Annual billing:
+    # a Monthly frequency on a Term Annual bundle child has no billing treatment.
+    return LineSpec(sku, "Term Annual", quantity, "Annual", "Anniversary")
+
+
+# QB-COMPLETE's default components (ProductRelatedComponent IsDefaultComponent = true),
+# at their default quantities: what the configurator adds before the attendee picks.
+BUNDLE_DEFAULTS = (
+    _term_annual("QB-API-MGMT", 1),
+    _term_annual("QB-API-REQT", 100),
+    _term_annual("QB-DB", 1),
+    LineSpec("QB-SRV-OG-PSH", "One-Time", 250),
+)
+
+FIXTURES: tuple[Fixture, ...] = (
+    Fixture(
+        "lab5-license", "Lab 5A warm-up license control order",
+        lines=(_term_annual("QB-GEN-AI-LIC", 10),), labs=("Lab 5A",),
+    ),
+    Fixture(
+        "lab5-bundle", "QB-COMPLETE order with Additional Messages x8 (Lab 5A, T2)",
+        lines=(_term_annual("QB-COMPLETE"), _term_annual("QB-MSG-STRT", 8)) + BUNDLE_DEFAULTS,
+        bundle=True, labs=("Lab 5A", "Lab 5 T2", "exercise bank"),
+    ),
+    Fixture(
+        "lab6-renewal", "QB-API-PROD asset to amend and renew (Lab 6.1, 6.3)",
+        lines=(_term_annual("QB-API-PROD"),), labs=("Lab 6",),
+    ),
+    Fixture(
+        "lab6-cancel", "QB-API asset to cancel (Lab 6.2)",
+        lines=(_term_annual("QB-API"),), labs=("Lab 6.2",),
+    ),
+    Fixture(
+        "lab6-ramp", "TEST-SUB 3-year group ramp asset (Lab 6 ramp stretches)",
+        ramp=True, labs=("Lab 6 stretches",),
+    ),
+    Fixture(
+        "lab6-evergreen", "Evergreen asset with a Draft invoice (Lab 6.2 stretch)",
+        lines=(LineSpec("TEST-SUB", "Evergreen Monthly", 1, "Monthly", "Anniversary"),),
+        draft_invoice=True, labs=("Lab 6.2 stretch", "exercise bank"),
+    ),
+    Fixture(
+        "bank-mixed", "QB-COMPLETE with Evergreen and one-time children (exercise bank)",
+        lines=(
+            _term_annual("QB-COMPLETE"),
+            LineSpec("QB-MSG-STRT", "Evergreen Monthly", 1, "Monthly", "Anniversary"),
+            LineSpec("QB-TRN-FUND", "One-Time", 1),
+        ) + BUNDLE_DEFAULTS,
+        bundle=True, labs=("exercise bank",),
+    ),
+)
+
+FIXTURES_BY_KEY = {f.key: f for f in FIXTURES}
+
+
+def select_fixtures(only: Optional[list[str]]) -> list[Fixture]:
+    """The fixtures to run, in the declared order; unknown keys are an error."""
+    if not only:
+        return list(FIXTURES)
+    keys = [k.strip() for item in only for k in item.split(",") if k.strip()]
+    unknown = [k for k in keys if k not in FIXTURES_BY_KEY]
+    if unknown:
+        raise ValueError(f"unknown fixture(s): {', '.join(unknown)}; "
+                         f"choose from {', '.join(FIXTURES_BY_KEY)}")
+    return [f for f in FIXTURES if f.key in keys]
+
+
+def ramp_start(today: dt.date) -> dt.date:
+    """Start date for a Yearly group ramp: today, unless year 1 crosses 29 February.
+
+    A group ramp's segment 1 is exactly 365 days, so its first year must also be 365
+    days to the anniversary; build_quote_to_asset.py refuses a start whose year runs
+    through 29 February. Then the start moves back to the latest earlier day that works
+    (at most a year back, usually 28 February). The asset starts in the past, which
+    the lab stretches don't mind.
+    """
+    def year_is_365_days(start: dt.date) -> bool:
+        try:
+            anniversary = start.replace(year=start.year + 1)
+        except ValueError:  # 29 February
+            return False
+        return (anniversary - start).days == 365
+
+    start = today
+    while not year_is_365_days(start):
+        start -= dt.timedelta(days=1)
+    return start
+
+
+def ramp_end(start: dt.date, years: int) -> dt.date:
+    """The day before the Nth anniversary (build_quote_to_asset.py's --end rule)."""
+    return start.replace(year=start.year + years) - dt.timedelta(days=1)
+
+
+def ramp_command(python: str, org: str, today: dt.date) -> list[str]:
+    """The build_quote_to_asset.py command line for the lab6-ramp fixture."""
+    start = ramp_start(today)
+    years = len(RAMP_QUANTITIES)
+    return [
+        python, str(REPO_ROOT / "scripts" / "build_quote_to_asset.py"),
+        "--org", org, "--accounts", ACCOUNT, "--sku", RAMP_SKU,
+        "--selling-model", "Term Annual",
+        "--start", start.isoformat(), "--end", ramp_end(start, years).isoformat(),
+        "--ramp-years", str(years),
+        "--ramp-quantities", ",".join(str(q) for q in RAMP_QUANTITIES),
+        "--ramp-kind", "group",
+        # A TEST-SUB asset from lab6-evergreen may already exist; require a new one.
+        "--allow-existing-asset",
+        # A plain subscription has no usage buckets to verify.
+        "--skip-usage-verify",
+    ]
+
+
+def _quote(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def fixture_state(client, fixture: Fixture) -> tuple[str, Optional[str]]:
+    """('absent' | 'partial' | 'done', order or quote id) for a lines fixture."""
+    quotes = client.query(f"SELECT Id FROM Quote WHERE Name = {_quote(fixture.quote_name)}")
+    if not quotes:
+        return "absent", None
+    ids = ", ".join(_quote(q["Id"]) for q in quotes)
+    orders = client.query(
+        f"SELECT Id FROM Order WHERE QuoteId IN ({ids}) AND Status = 'Activated' LIMIT 1")
+    if orders:
+        return "done", orders[0]["Id"]
+    return "partial", quotes[0]["Id"]
+
+
+def ramp_state(client, account_id: str) -> Optional[str]:
+    """The id of an activated order from a ramp schedule quote with TEST-SUB, if any."""
+    groups = client.query(
+        "SELECT QuoteId FROM QuoteLineGroup WHERE Type = 'RampScheduleGroup' "
+        f"AND Quote.QuoteAccountId = {_quote(account_id)}")
+    quote_ids = sorted({g["QuoteId"] for g in groups if g.get("QuoteId")})
+    if not quote_ids:
+        return None
+    ids = ", ".join(_quote(i) for i in quote_ids)
+    rows = client.query(
+        "SELECT OrderId FROM OrderItem WHERE Order.Status = 'Activated' "
+        f"AND Order.QuoteId IN ({ids}) AND Product2.StockKeepingUnit = {_quote(RAMP_SKU)} LIMIT 1")
+    return rows[0]["OrderId"] if rows else None
+
+
+def build_lines(client, fixture: Fixture, currency: Optional[str]):
+    """Resolve the fixture's lines to harness LineItems (one PBE each)."""
+    from scripts.txn_data_harness import discovery
+    from scripts.txn_data_harness.models import LineItem
+
+    lines = []
+    for spec in fixture.lines:
+        product = discovery.resolve_product(
+            client, spec.sku, selling_model=spec.selling_model, currency=currency)
+        term = product.default_term if product.needs_end_date else None
+        lines.append(LineItem(
+            product=product, quantity=spec.quantity, discount_percent=None,
+            period_boundary=spec.period_boundary, billing_frequency=spec.billing_frequency,
+            term=term,
+        ))
+    return lines
+
+
+def ensure_draft_invoice(client, fixture: Fixture, order_id: str) -> str:
+    """Draft-invoice the order's billing schedules unless an invoice already has them."""
+    from scripts.txn_data_harness import lifecycle
+
+    expected = lifecycle.count_order_items(client, order_id)
+    schedule_ids = lifecycle.poll_billing_schedules(
+        client, order_id, expected_count=expected, timeout=POLL_TIMEOUT)
+    # generate_invoice checks the schedules' invoice lines first, so a rerun returns
+    # the existing invoice instead of drafting a second one.
+    invoice_id, number = lifecycle.generate_invoice(
+        client, schedule_ids, fixture.run_id, timeout=POLL_TIMEOUT)
+    lifecycle.tag_invoice(client, invoice_id, fixture.run_id)
+    return f"draft invoice {number or invoice_id}"
+
+
+def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
+    from scripts.txn_data_harness import lifecycle
+
+    state, record_id = fixture_state(client, fixture)
+    if state == "partial":
+        return (f"SKIPPED: quote {record_id} ({fixture.quote_name}) has no activated order. "
+                "Finish it in the UI or delete it, then rerun.")
+    if state == "done":
+        note = f"already in place (order {record_id})"
+        if fixture.draft_invoice:
+            note += "; " + ensure_draft_invoice(client, fixture, record_id)
+        return note
+
+    lines = build_lines(client, fixture, account.currency_iso_code)
+    links = lifecycle.resolve_bundle_links(client, lines) if fixture.bundle else None
+    opportunity_id = None
+    if ctx.opportunity_stage:
+        opportunity_id = lifecycle.create_opportunity(
+            client, account, ctx.opportunity_stage, fixture.run_id)
+    quote_id = lifecycle.place_sales_transaction(
+        client, account, lines, ctx.pricebook_id, fixture.run_id,
+        opportunity_id=opportunity_id, bundle_links=links)
+    order_id, order_number = lifecycle.create_order_from_quote(client, quote_id)
+    lifecycle.set_shipping_address(client, order_id, account)
+    expected = lifecycle.count_order_items(client, order_id)
+    lifecycle.activate_order(client, order_id)
+    lifecycle.poll_billing_schedules(client, order_id, expected_count=expected, timeout=POLL_TIMEOUT)
+    assets = lifecycle.poll_assets(client, order_id, timeout=POLL_TIMEOUT)
+    note = f"order {order_number} activated, {len(assets.asset_ids)} asset(s)"
+    if fixture.draft_invoice:
+        note += "; " + ensure_draft_invoice(client, fixture, order_id)
+    return note
+
+
+def run_ramp_fixture(client, account, org: str) -> str:
+    existing = ramp_state(client, account.id)
+    if existing:
+        return f"already in place (order {existing})"
+    cmd = ramp_command(sys.executable, org, dt.date.today())
+    returncode = subprocess.run(cmd, cwd=REPO_ROOT).returncode
+    if returncode:
+        raise RuntimeError(f"build_quote_to_asset.py exited {returncode}; see its output above")
+    return "ramp quote ordered and activated"
+
+
+def describe(fixture: Fixture) -> str:
+    if fixture.ramp:
+        start = ramp_start(dt.date.today())
+        return (f"{RAMP_SKU} Term Annual group ramp from {start}, "
+                f"{len(RAMP_QUANTITIES)} years, quantities {list(RAMP_QUANTITIES)}")
+    parts = [f"{l.sku} {l.selling_model} x{l.quantity}" for l in fixture.lines]
+    shape = ("bundle " + parts[0] + " with " + ", ".join(parts[1:])) if fixture.bundle \
+        else ", ".join(parts)
+    stop = "Draft invoice" if fixture.draft_invoice else "activated"
+    return f"{shape} -> {stop}"
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--org", help="sf CLI alias or username of the target org")
+    ap.add_argument("--only", action="append", metavar="KEY[,KEY]",
+                    help="run only these fixtures (repeatable or comma-separated)")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="resolve products and report each fixture's state; write nothing")
+    ap.add_argument("--list", action="store_true", help="print the fixtures and exit")
+    args = ap.parse_args(argv)
+
+    try:
+        fixtures = select_fixtures(args.only)
+    except ValueError as exc:
+        ap.error(str(exc))
+    if args.list:
+        for f in fixtures:
+            print(f"{f.key:15} {f.purpose}\n{'':15} {describe(f)}")
+        return 0
+    if not args.org:
+        ap.error("--org is required (an sf CLI alias or username)")
+
+    from scripts.txn_data_harness import discovery
+    from scripts.txn_data_harness.auth import SfRestClient
+
+    client = SfRestClient.from_alias(args.org)
+    ctx = discovery.discover(client, account_name=ACCOUNT)
+    account = discovery.resolve_account(client, ACCOUNT)
+    if not account.is_billing_ready:
+        print(f"{ACCOUNT} has no BillingAccount; the fixtures need a billing-ready account.")
+        return 2
+
+    failures = 0
+    for fixture in fixtures:
+        print(f"\n== {fixture.key}: {fixture.purpose}\n   {describe(fixture)}")
+        try:
+            if args.dry_run:
+                if fixture.ramp:
+                    existing = ramp_state(client, account.id)
+                    print(f"   would {'skip, order ' + existing if existing else 'run'}: "
+                          + " ".join(ramp_command("python", args.org, dt.date.today())[1:]))
+                    continue
+                state, record_id = fixture_state(client, fixture)
+                build_lines(client, fixture, account.currency_iso_code)  # proves the PBEs resolve
+                print(f"   state: {state}" + (f" ({record_id})" if record_id else "")
+                      + ("; would create it" if state == "absent" else ""))
+                continue
+            if fixture.ramp:
+                print("   " + run_ramp_fixture(client, account, args.org))
+            else:
+                print("   " + run_lines_fixture(client, ctx, account, fixture))
+        except Exception as exc:  # noqa: BLE001 - report and carry on with the next fixture
+            failures += 1
+            print(f"   FAILED: {exc}")
+    print(f"\n{len(fixtures) - failures} of {len(fixtures)} fixture(s) ok"
+          + (" (dry run, nothing written)" if args.dry_run else ""))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

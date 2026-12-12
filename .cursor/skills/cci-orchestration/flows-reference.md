@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**48 flows** across **5 groups**.
+**49 flows** across **5 groups**.
 
 ---
 
@@ -456,6 +456,18 @@ Stand up the org-side MCP surface: deploy the ECA, then (with the mcp_custom_ser
 3. **task** `assign_permission_sets`  `when: project_config.project__custom__mcp and project_config.project__custom__mcp_custom_server`
    - `api_names`: `['RLM_McpSalesTransactions']`
 4. **task** `configure_mcp_servers`  `when: project_config.project__custom__mcp`
+
+---
+
+### `prepare_partner_workshop`
+
+Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce template before capture (or on any built QB org): approver group members for Lab 3 and the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so the entry prices. The per-org fixtures (stale_workshop_practice_entry, seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
+
+**Steps:**
+
+1. **task** `assign_approver_group_members`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
+2. **task** `seed_workshop_practice_entry`  `when: project_config.project__custom__qb`
+3. **task** `refresh_dt_default_pricing`  `when: project_config.project__custom__qb`
 
 ---
 

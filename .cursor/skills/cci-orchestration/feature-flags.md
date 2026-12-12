@@ -15,7 +15,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 |------|---------|------------------------|
 | `agents` | `True` | 10 flow step(s) |
 | `analytics` | `True` | 2 flow step(s) |
-| `approvals` | `True` | 9 flow step(s) |
+| `approvals` | `True` | 10 flow step(s) |
 | `asset_lifecycle_actions` | `False` | 2 flow step(s) |
 | `billing` | `True` | 29 flow step(s) |
 | `billing_portal` | `False` | 8 flow step(s) |
@@ -47,7 +47,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `procedureplans` | `True` | 6 flow step(s) |
 | `procedureplans_active` | `False` | 1 flow step(s) |
 | `q3` | `False` | 14 flow step(s) |
-| `qb` | `True` | 44 flow step(s) |
+| `qb` | `True` | 47 flow step(s) |
 | `qbrix` | `False` | — |
 | `quantumbit` | `True` | 31 flow step(s) |
 | `quote_est_tax` | `False` | — |
@@ -90,6 +90,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
 - `prepare_approvals_pricing` step 1 → `apply_context_approvals`
 - `prepare_approvals_pricing` step 2 → `apply_approval_flags_overlay`
+- `prepare_partner_workshop` step 1 → `assign_approver_group_members`
 - `prepare_personas` step 11 → `assign_permission_sets`
 - `run_qb_extracts` step 13 → `extract_qb_approvals_data`
 - `run_qb_idempotency_tests` step 14 → `test_qb_approvals_idempotency`
@@ -421,6 +422,9 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_constraints` step 9 → `manage_expression_sets`
 - `prepare_constraints` step 10 → `manage_expression_sets`
 - `prepare_approvals` step 4 → `insert_qb_approvals_data`
+- `prepare_partner_workshop` step 1 → `assign_approver_group_members`
+- `prepare_partner_workshop` step 2 → `seed_workshop_practice_entry`
+- `prepare_partner_workshop` step 3 → `refresh_dt_default_pricing`
 - `prepare_guidedselling` step 4 → `insert_qb_guidedselling_products_data`
 - `prepare_pricing_discovery` step 2 → `configure_product_discovery_settings`
 - `prepare_pricing_discovery` step 3 → `configure_search_index`
