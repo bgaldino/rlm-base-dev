@@ -284,15 +284,35 @@ def ensure_draft_invoice(client, fixture: Fixture, order_id: str) -> str:
     return f"draft invoice {number or invoice_id}"
 
 
-def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
-    from scripts.txn_data_harness import lifecycle
+def require_assets(order_label: str, result) -> int:
+    """The asset count of a converged poll; raise when the order's assets are incomplete.
 
+    poll_assets soft-fails on timeout (it returns a status rather than raising), but the
+    Lab 5 and 6 exercises amend, renew and cancel these assets, so a fixture without them
+    is not done.
+    """
+    if result.status != "converged" or not result.asset_ids:
+        raise RuntimeError(
+            f"order {order_label} has incomplete assets ({result.status}, "
+            f"{len(result.asset_ids)} found); the labs need them. Check the order's "
+            "assets in the org, then rerun.")
+    return len(result.asset_ids)
+
+
+def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
     state, record_id = fixture_state(client, fixture)
     if state == "partial":
         return (f"SKIPPED: quote {record_id} ({fixture.quote_name}) has no activated order. "
                 "Finish it in the UI or delete it, then rerun.")
+
+    # Imported after the read-only checks: lifecycle pulls in requests, and the partial
+    # path stays stdlib-only for tests/test_workshop_lab_fixtures.py.
+    from scripts.txn_data_harness import lifecycle
+
     if state == "done":
-        note = f"already in place (order {record_id})"
+        # An activated order is not enough on a rerun: check its assets too.
+        count = require_assets(record_id, lifecycle.poll_assets(client, record_id, timeout=POLL_TIMEOUT))
+        note = f"already in place (order {record_id}, {count} asset(s))"
         if fixture.draft_invoice:
             note += "; " + ensure_draft_invoice(client, fixture, record_id)
         return note
@@ -311,8 +331,8 @@ def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
     expected = lifecycle.count_order_items(client, order_id)
     lifecycle.activate_order(client, order_id)
     lifecycle.poll_billing_schedules(client, order_id, expected_count=expected, timeout=POLL_TIMEOUT)
-    assets = lifecycle.poll_assets(client, order_id, timeout=POLL_TIMEOUT)
-    note = f"order {order_number} activated, {len(assets.asset_ids)} asset(s)"
+    count = require_assets(order_number, lifecycle.poll_assets(client, order_id, timeout=POLL_TIMEOUT))
+    note = f"order {order_number} activated, {count} asset(s)"
     if fixture.draft_invoice:
         note += "; " + ensure_draft_invoice(client, fixture, order_id)
     return note

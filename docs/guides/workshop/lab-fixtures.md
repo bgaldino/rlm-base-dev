@@ -42,7 +42,9 @@ From a checkout without CumulusCI, run the script with an `sf` alias:
 Each quote is named `WS-FIX-<KEY> Quote`. A fixture whose quote already has an activated
 order is skipped; a quote that an interrupted run left without one is reported (`SKIPPED`)
 and left for you to finish or delete, never placed twice. The ramp is skipped when Infinitech
-already has an activated order from a ramp schedule quote with TEST-SUB. Record the order,
+already has an activated order from a ramp schedule quote with TEST-SUB. A fixture whose order
+has no assets once polling settles, or whose poll times out, is reported as `FAILED`, on the first
+run and on reruns, because the labs amend, renew and cancel those assets. Record the order,
 order item and asset IDs the labs ask for from these orders.
 
 ## What the setup can't create

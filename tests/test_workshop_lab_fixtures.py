@@ -138,6 +138,20 @@ def test_partial_fixture_writes_nothing():
     equal("and only read", len(client.queries), 2)
 
 
+def test_incomplete_assets_fail_the_fixture():
+    from collections import namedtuple
+    Poll = namedtuple("Poll", "asset_ids status")
+    equal("a converged poll gives its asset count", fx.require_assets("1", Poll(["02iA", "02iB"], "converged")), 2)
+    for label, poll in (("a timeout with no assets", Poll([], "timeout_empty")),
+                        ("a timeout with some assets", Poll(["02iA"], "timeout_partial")),
+                        ("a converged poll with no assets", Poll([], "converged"))):
+        try:
+            fx.require_assets("1", poll)
+            check(f"{label} fails the fixture", False)
+        except RuntimeError:
+            check(f"{label} fails the fixture", True)
+
+
 def test_ramp_state():
     equal("no ramp schedule quote: none", fx.ramp_state(FakeClient([]), "001A"), None)
     client = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
