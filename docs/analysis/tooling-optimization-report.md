@@ -10,7 +10,7 @@
 - Required files: **6/6** present
 - Skills inventoried: **259** Markdown files under `.cursor/skills/`
 - Cursor rules inventoried: **12** `.mdc` files under `.cursor/rules/`
-- AGENTS.md skill references: **7** checked, **0** missing
+- AGENTS.md skill references: **8** checked, **0** missing
 - Generated CCI references: **3/3** present
 - Errors: **0**
 - Warnings: **0**
@@ -305,6 +305,7 @@
 
 - ✅ `.cursor/skills/README.md`
 - ✅ `.cursor/skills/audit-review/SKILL.md`
+- ✅ `.cursor/skills/build-harness/SKILL.md`
 - ✅ `.cursor/skills/cci-orchestration/custom-task-authoring.md`
 - ✅ `.cursor/skills/doc-consistency/SKILL.md`
 - ✅ `.cursor/skills/repo-integration/ux-assembly-retrieve.md`
@@ -330,9 +331,9 @@ Each `.cursor/rules/*.mdc` is checked against the `.cursor/skills/README.md` Fil
 
 ## Generated CCI Reference Files
 
-- ✅ `.cursor/skills/cci-orchestration/tasks-reference.md` — Found .cursor/skills/cci-orchestration/tasks-reference.md
-- ✅ `.cursor/skills/cci-orchestration/flows-reference.md` — Found .cursor/skills/cci-orchestration/flows-reference.md
 - ✅ `.cursor/skills/cci-orchestration/feature-flags.md` — Found .cursor/skills/cci-orchestration/feature-flags.md
+- ✅ `.cursor/skills/cci-orchestration/flows-reference.md` — Found .cursor/skills/cci-orchestration/flows-reference.md
+- ✅ `.cursor/skills/cci-orchestration/tasks-reference.md` — Found .cursor/skills/cci-orchestration/tasks-reference.md
 
 ## Skill Manifest Snapshot
 

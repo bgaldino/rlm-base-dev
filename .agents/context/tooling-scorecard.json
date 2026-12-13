@@ -3,6 +3,7 @@
     "checked": [
       ".cursor/skills/README.md",
       ".cursor/skills/audit-review/SKILL.md",
+      ".cursor/skills/build-harness/SKILL.md",
       ".cursor/skills/cci-orchestration/custom-task-authoring.md",
       ".cursor/skills/doc-consistency/SKILL.md",
       ".cursor/skills/repo-integration/ux-assembly-retrieve.md",
@@ -12,7 +13,7 @@
     "missing": []
   },
   "counts": {
-    "agents_skill_references": 7,
+    "agents_skill_references": 8,
     "cursor_rules": 12,
     "errors": 0,
     "generated_cci_reference_files_present": 3,
