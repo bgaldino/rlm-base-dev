@@ -356,3 +356,68 @@ if __name__ == "__main__":
     # Hand the file to pytest so `python tests/test_docgen_helpers.py` runs it like the gate does.
     import pytest
     sys.exit(pytest.main(["-q", __file__]))
+
+
+# ─── fix_document_template_binaries: template_names selection ───────────────
+
+import importlib.util
+
+
+def _load_rlm_docgen():
+    root = Path(__file__).resolve().parent.parent
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    path = root / "tasks" / "rlm_docgen.py"
+    spec = importlib.util.spec_from_file_location("_rlm_test_rlm_docgen", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestSelectTemplates:
+    ENTRIES = [("a.dt", "RLM_A"), ("b.dt", "RLM_B"), ("c.dt", "RLM_C")]
+
+    def test_empty_wanted_selects_all(self):
+        selected, missing = _load_rlm_docgen().select_templates(self.ENTRIES, set())
+        assert selected == self.ENTRIES and missing == []
+
+    def test_filters_to_wanted(self):
+        selected, missing = _load_rlm_docgen().select_templates(self.ENTRIES, {"RLM_B"})
+        assert selected == [("b.dt", "RLM_B")] and missing == []
+
+    def test_unknown_name_is_reported_not_silently_dropped(self):
+        selected, missing = _load_rlm_docgen().select_templates(
+            self.ENTRIES, {"RLM_B", "Nope", "Also_Nope"})
+        assert selected == [("b.dt", "RLM_B")]
+        assert missing == ["Also_Nope", "Nope"]
+
+
+# ─── docgen_template_manage: --context-definition / --context-mapping ───────
+
+class TestCheckContextArgs:
+    @staticmethod
+    def _args(method=None, definition=None, mapping=None):
+        from types import SimpleNamespace
+        return SimpleNamespace(mapping_method=method, context_definition=definition,
+                               context_mapping=mapping)
+
+    def test_context_service_with_both_is_accepted(self):
+        import docgen_template_manage as m
+        m._check_context_args(self._args("ContextService", "Def", "Map"))
+
+    def test_odt_template_without_context_flags_is_accepted(self):
+        import docgen_template_manage as m
+        m._check_context_args(self._args(None))
+        m._check_context_args(self._args("OmniDataTransform"))
+
+    @pytest.mark.parametrize("args", [
+        ("ContextService", None, None),
+        ("ContextService", "Def", None),
+        ("ContextService", None, "Map"),
+        (None, "Def", "Map"),
+        ("OmniDataTransform", "Def", None),
+    ])
+    def test_inconsistent_combinations_exit(self, args):
+        import docgen_template_manage as m
+        with pytest.raises(SystemExit):
+            m._check_context_args(self._args(*args))

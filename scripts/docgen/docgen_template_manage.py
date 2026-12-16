@@ -347,7 +347,13 @@ def cmd_upload(args):
 
 
 def _check_context_args(args):
-    """A Context Service template needs a definition and a mapping, and only then."""
+    """
+    A Context Service template needs a definition and a mapping, and only then.
+
+    Checked before anything is uploaded: the platform rejects a ContextService
+    DocumentTemplate without both names (400 INVALID_INPUT), so omitting them
+    never worked, and failing late left an orphaned library file behind.
+    """
     ctx = [args.context_definition, args.context_mapping]
     if any(ctx) and args.mapping_method != "ContextService":
         print("ERROR: --context-definition/--context-mapping require "
@@ -361,10 +367,9 @@ def _check_context_args(args):
 
 def cmd_create(args):
     """Create a new DocumentTemplate and upload the .docx to the library."""
+    _check_context_args(args)
     file_size = _validate_file(args.file)
     library_id = _find_library(args.org)
-
-    _check_context_args(args)
 
     existing = _sf_query(
         f"SELECT Id, Name FROM DocumentTemplate WHERE Name = '{soql_escape(args.name)}'",

@@ -132,15 +132,16 @@ document tool). Each item is a trap that fails silently or late.
    a one-off or experiment, `docgen_template_manage.py create <name> <file>
    --mapping-method ContextService --context-definition <def> --context-mapping
    <map>` creates it directly (both context flags are required with
-   `ContextService`, and rejected without it); `update` takes the same two flags
+   `ContextService`, and rejected without it; the platform refuses a Context
+   Service template without them); `update` takes the same two flags
    to re-point an existing template. Use `replace` for later binary-only
    iterations, and copy the final docx back over the repo `.dt` so the two stay
    identical.
 5. **Changing an attribute on an active definition is blocked** (a `DataType`
    PATCH fails with `Cannot modify/delete an active context definition`; see the
    active-version matrix in
-   [context-service authoring-and-lifecycle](../context-service/authoring-and-lifecycle.md)). To change an
-   attribute's type or mapping on a definition you own: deactivate and delete it
+   [context-service authoring-and-lifecycle](../context-service/authoring-and-lifecycle.md)).
+   To change an attribute's type on a definition you own, deactivate and delete it
    with `scripts/context_service/definition/delete_context.py --developer-name
    <name> --deactivate-first --delete-definition --confirm-delete`, then rerun
    `apply_context_docgen`. The template binds by definition/mapping name, so it

@@ -327,7 +327,6 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
   definition via `TokenMappingMethodType: ContextService`; it owns the `.docx`,
   `DocumentTemplate` wiring and generation. The OmniDataTransform alternative is
   `.cursor/skills/odt-authoring/SKILL.md`.
-
 - `data-model-and-api.md` — object model, canonical enums, Connect + SObject-REST
   endpoints, three mapping types, repo plan-file format, guardrail limits, MDAPI.
 - `authoring-and-lifecycle.md` — three definition types, extend-vs-clone,

@@ -208,8 +208,8 @@ For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 | `OmniDataTransform` | Extract + Transform ODTs (DataMappers) | [odt-authoring](../odt-authoring/SKILL.md) |
 | `ContextService` | A Context Definition + mapping | [context-service](../context-service/SKILL.md), plus the [Context Service authoring checklist](template-lifecycle-and-testing.md#authoring-a-context-service-template) |
 
-The two do not mix: a Context Service template has no ODTs, and an ODT-backed
-template ignores context definitions. Template lifecycle (`docgen_template_*`
+The two do not mix: a Context Service template has no ODTs, and an
+OmniDataTransform template does not use a context definition. Template lifecycle (`docgen_template_*`
 scripts, activation, binary fix) is the same for both.
 
 ### Retrieve an ODT from a scratch org:
