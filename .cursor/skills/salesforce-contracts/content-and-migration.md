@@ -56,6 +56,18 @@ before building a plan. Do not treat a clause as ordinary mutable text:
   document shows the terms through a template with repeating tokens mapped to them
   [Help: `ind.qocal_add_a_special_term_to_a_quote`].
 
+### Quote clauses (Special Terms) setup
+
+[Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
+- A QuoteClause needs a DocumentClauseId and is unique per quote.
+- One main clause per clause set per language, so each clause that must appear separately needs its own set.
+- A clause category configuration must exist for the clause's category.
+- A rep needs the Clause User permission set, the Clause Management User license, and Read sharing on the clauses
+  and sets.
+- Editing clause content on the quote: open the QuoteClause edit form by URL (`/edit`).
+- Contracts AI Risk Analysis is a Word add-in redline review; it does not review supplier PDFs.
+  [Help: release 264 Contracts AI guide, checked 2026-12-16]
+
 ## Data True-Up
 
 Data True-Up (DT) compares token values in a generated contract document with the record and updates either

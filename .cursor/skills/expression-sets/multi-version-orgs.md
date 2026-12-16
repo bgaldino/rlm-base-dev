@@ -90,3 +90,22 @@ edit, list the versions:
   activate_and_deploy_expression_sets__version_check warn` on `cci flow run
   prepare_rlm_org`. The read-back is not a way to audit a built org. Toolkit detail:
   `scripts/expression_sets/README.md` → *Multi-version expression sets*.
+
+## Zero-downtime cutover
+
+`[Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]`
+
+- Deploy version N+1 of the same expression set with a unique Rank higher than every active
+  version in the target, either Active (takes over at deploy) or Inactive (activate at cutover).
+  The plan and settings reference the set, so nothing is repointed; the old version stays active
+  as a fallback (deactivate N+1 to fall back).
+- The source copy of the current version must stay Active and unchanged. A whole-definition
+  package carrying that version Inactive, or edited, is refused as a whole ("You can't update the
+  expression set version ... because it's active").
+- Deploying only the new version component works (Active, higher Rank, took over at once). An
+  edited active version alone, or a new version whose Rank is already in use, is refused with a
+  misleading "couldn't update the value in the Usage Subtype because the expression set has one or
+  more active versions" message. Read it as a Rank or active-version conflict, not a Usage Subtype
+  problem.
+- `[Open: effective-dated cutover (future StartDateTime plus higher Rank) and the active-plan
+  route were not run.]`

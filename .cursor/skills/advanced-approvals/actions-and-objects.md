@@ -56,3 +56,23 @@ asynchronously. Expected results on the shipped flow [Measured: 2026-11-10, 264]
 
 Test with a sales user as well as an admin before relying on permissions: the measured
 runs used an admin.
+
+## Run as another user, headlessly
+
+To test what a reviewer without Approval Admin can do, the action must run as that user, not as the admin driving the CLI. A pattern that was measured [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]: publish a platform event, with one trigger per test user and a `PlatformEventSubscriberConfig` that sets the trigger's running user; the trigger runs the action (user-mode DML or the approval invocable) and writes the running user's name to a log object. Log rows prove the run-as. Grant the test users FLS on the log object, and toggle a trigger by deactivating its config. Mode matters: a user-mode `Database.delete` and a system-mode one gave different results (see Deleting approval records).
+
+## Deleting approval records
+
+Deleting `ApprovalSubmission` (children cascade: work items, details and criteria) is allowed on 264, with these measured rules [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]:
+- Terminal state only (Approved, Rejected, Recalled, Canceled). An in-progress submission is refused with "We couldn't delete this approval submission because it's active. Cancel the submission or wait until it reaches a completed status". Recall or cancel first, then delete. The same rule holds over REST and in user-mode Apex.
+- In a user context the user needs Approval Admin and object Edit and Delete on `ApprovalSubmission` (Delete requires Edit). Approval Admin alone, or object Delete without Approval Admin, is refused (`DELETE_FAILED`, "DML operation DELETE not allowed"). `UserRecordAccess.HasDeleteAccess` can read true while the delete is still refused, so test the delete.
+- System-context automation (Apex in system mode, a schedule-triggered flow with Get Records then Delete Records) deletes terminal submissions whatever the running user holds. A schedule-triggered flow ran as the deploying admin and swept an Approved submission at its scheduled minute.
+- After a delete, the work item, detail and criteria rows are gone, but the `FlowOrchestrationInstance` remains (`IsDeleted` false).
+- The record page and list view offer Delete only on completed submissions (the in-progress row offers Recall, Cancel, Debug and Suspend). `[Open: UI Delete as a non-admin; ApprovalWorkItemCondition cascade (the test rows had none).]`
+- The developer guide's supported-calls list and the Help design page omit delete; they lag the platform.
+
+## Preview and access notes
+
+- Preview request details (Content-Type, defaults ignored, typed `inputParameters`): [limitations.md](limitations.md) → Preview.
+- Access follows the related record: a user-context component over `ApprovalSubmission` or `ApprovalWorkItem` (the object default is Private) showed full data to a rep who owned or could read the quote, and was empty on a quote the rep could not open. Object Read on both approval objects is needed; system context is not [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].
+- The Lightning page related-list component refuses `ApprovalSubmissions` and `ApprovalWorkItems` on Quote (`related-list-info` returns INVALID_TYPE although `related-list-records` returns the rows), and no report type links a quote to its work items: `ApprovalWorkItem` as primary refused `RelatedRecordId`, and `Quote` with an `ApprovalWorkItems` child was refused ("No such relationship"). Read work items through GraphQL (`uiapi`, `ApprovalWorkItem` filtered on `ApprovalSubmission.RelatedRecordId`) or SOQL; to scope to the current round filter `ApprovalSubmission.Status = InProgress` [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build].

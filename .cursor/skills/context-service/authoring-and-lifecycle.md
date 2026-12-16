@@ -463,3 +463,26 @@ binding using exactly this table — `->` hydrate, `<-` persist, `<->` both.
 - `SKILL.md` — Quick Rules, DO NOT, task/script routing.
 - `docs/references/context-service-utility.md` — `manage_context_definition`
   options.
+
+## Measured behaviors from VOC rounds (264)
+
+`[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]` unless noted.
+
+- **FLS-withheld fields are invisible to the data API.** Before binding a field, check it with a
+  Tooling API `FieldDefinition` query (the data API describe omits fields the user cannot see).
+  A script for this does not exist yet.
+- **Stale binding after a late field.** Adding the field after the mapping existed: a redeploy
+  fixes the Connect GET but not runtime. Deactivate then activate the definition. SOQL on
+  `ContextAttrHydrationDetail` is unreliable; read it by Id.
+- **Source needs API 68.0** for a `ContextDefinition` that sets `localizationDisabled`.
+- **PICKLIST attributes are insert-only**, and a many-to-one mapping (several attributes bound to
+  one field) is refused.
+- **Extended attributes carry the `__c` suffix.** In traversal hydration the parent
+  `QueryAttribute` is the relationship name (`Account`, not `AccountId`).
+- **A procedure that writes a context attribute with no field binding on the mapping in use fails
+  the whole pricing call** with the generic "couldn't fetch the data for <context> context
+  definition" `UNKNOWN_EXCEPTION`. Bind the attribute on every mapping the procedure runs on.
+- **Browse Catalogs writes no catalog or category** into the context; the place-sales-transaction
+  call is the extension point.
+- **LMS `valueChanged`** takes a list payload built from `ContextFields` plus `fieldName`; the key
+  must be the `productKey` array.

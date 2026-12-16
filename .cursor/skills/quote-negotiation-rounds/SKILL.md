@@ -219,6 +219,10 @@ rule doesn't explain that [Measured: 2026-11-12, 264, scratch; one quote].
    `syncQuoteOpportunity` action's access check is that same setting. This repo's `post_utils`
    settings bundle turns it on (`enableAsynchronousQuoteOpportunitySync`); on an org built
    another way, read that setting.
+   Sync carries term-defined lines and bundle children to the opportunity as flat OpportunityLineItems
+   [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]; the Product List Page accepts only Quote,
+   Order or None as its target object, so products are chosen on the quote, then synced. A `SyncedQuoteId`
+   write alone copies no lines.
 2. Create Order [Help: `ind.qocal_create_orders_from_a_quote`], or
    `createOrdersFromQuote` with `quoteId` [Dev guide: `actions-obj-create-orders-from-quote`].
    `createOrderFromQuote` is deprecated from API 65.0 [Dev guide: `actions-obj-create-order-from-quote`].

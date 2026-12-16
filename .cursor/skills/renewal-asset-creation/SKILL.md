@@ -162,6 +162,14 @@ was refused ("already renewed") [Measured: 2026-11-26, 264, ent-sb0 harness buil
 linking and credits are in `asset-lifecycle-changes`. [Open: the shipped auto-renew flow templates and what they pass to
 `initiateRenewal` (including a one-month extension through `renewEndDate`) were desk-researched only.]
 
+**Auto-renew template, measured.** Scheduled copies of the auto-renew template selected only assets whose quote line
+carried the auto-renew flag and created one Draft renewal order each (an unflagged control got none). In a billing org
+that order does not activate on its own: activation is refused without the account's billing and shipping address and a
+bill-to contact, so the flow needs a step that stamps them after the renewal action, and in the measured org the
+template's own activation step still faulted, so a separate pass set the order Activated. Activation then produced the
+renewed state period and a "Change / Renewals" action. A copied flow runs as the user who deployed it, so the default
+workflow user's permission prerequisite is not exercised by a copy [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
+
 Re-running? `reset_augment.apex` (scoped to `ASSET_IDS`) first — augment is additive.
 
 ## Examples

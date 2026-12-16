@@ -220,6 +220,19 @@ python scripts/ai/query_erd.py stats                      # domain counts summar
 
 For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
 
+## Measured Query and Report Gotchas
+
+[Measured: 2026-12-15 to 2026-12-16, 264.15.3 and 264.15.4 (USA1016), ent-r1 harness build]; these are schema behaviours, not counts.
+
+- **Attribute value filters read the text value only.** On `QuoteLineItemAttribute`, `OrderItemAttribute` and `AssetStatePeriodAttribute`, `AttributeValue = null` matches Number, Date, Checkbox and Picklist rows that have values (picklist rows store no text; filter them by `AttributePicklistValueId`). Filter non-text values by `AttributeDefinitionId` plus the right column, not by `AttributeValue`. A Text value cleared with a JSON null, or an empty Text row, filters correctly.
+- **Parent-filtered attribute queries cap at 2,000 rows silently.** `WHERE OrderItem.OrderId = :id` over 2,105 attribute rows returned 2,000 with no error, in SOQL and Apex; `OrderItemId IN (...)` returned all 2,105. Filter on the line Ids, not through the parent. Insert line-attribute rows with `Database.insertImmediate` and read them with SOQL for loops (virtual entities).
+- **Depth rule.** A query that reaches a line-attribute entity at a third level (`Quote > QuoteLineItem > QuoteLineItemAttribute`) fails with `MALFORMED_QUERY` "External Objects not allowed in queries having more than 2 levels". Root the query at the line (`QuoteLineItem` with the attribute subquery, two levels), then group by quote in the consumer. A subquery over many parents can silently drop child rows: verify counts against a flat query.
+- **Limits.** `AttributeValue` is 255 characters on these objects; the Text attribute design validator caps Maximum Character Count at 1-255, and a direct insert of 256 characters is refused (`DataTruncated`). `DefaultValue` on `AttributeDefinition` and `ProductClassificationAttr` is also 255.
+- **Attribute definitions are rigid.** `AttributeDefinition.DataType` and `DeveloperName` cannot be updated once set; `AttributeDefinitionId` is createable but not updateable on `ProductClassificationAttr` and `ProductAttributeDefinition` (recreate the assignment), updateable on `AttributeAdjustmentCondition`. An active attribute picklist's `DataType` changes only in Draft, and Active returns only to Inactive.
+- **History and change events.** No history entity exists for `QuoteLineItemAttribute`, `OrderItemAttribute`, `AssetStatePeriodAttribute`, `AssetAction`, `AssetActionSource` or `AssetStatePeriod`; no change event exists for the attribute objects. `QuoteLineItemHistory`, `OrderItemHistory`, `AssetActionSrcPriceAdjustmentHistory` and the `QuoteLineItem`/`OrderItem` change events do exist.
+- **Custom report types.** `ProductSellingModelOption` can be a related object under `ProductSellingModel` but not the outermost table. `QuoteLineItem` is not offered as a primary object; use `QuoteLineItemHistory` as root, or `Quote > Quote Line Items > history`. `QuoteAction` can be root or sit under `Quote`; `QuoteAction > QuoteLineItems` fails ("No such relationship"), so use `Quote > Quote Line Items` with the line's QuoteAction lookup columns. On reports over attribute values, `contains` and `starts with` filters on `Value` fail with a missing-label error; `equals` works.
+- **Quote app usage assignment.** A quote placed through PST carries a `RevenueLifecycleManagement` app usage assignment (AUA). Deleting it demotes the quote: RLM Create Order then refuses it ("Can't create an order from this type of quote."). Re-insert the AUA to restore. A quote-derived order always gets an RLM AUA.
+
 ## Validation Checks
 
 This skill is read-only reference; it writes nothing to an org.

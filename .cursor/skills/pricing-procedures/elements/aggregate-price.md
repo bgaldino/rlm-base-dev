@@ -95,6 +95,22 @@ satisfying it do; others keep their current output-tag value. Ignored for Roll U
 3. For each node, output = function over (own value of the aggregated tag + each direct child's value of the aggregated tag), nulls skipped. Children run first, but the parent reads the children's aggregated tag, not their output tag, so grandchildren do not flow up unless the output tag is the same tag as the aggregated tag.
 4. A node with no non-null values is left unset. Lines whose parent is not found and that are not roots are never rolled up.
 
+## Roll-up recipes (bundle totals)
+
+Both measured in copies of the default procedure, placed after the line total step and before the header discount groups [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build].
+
+**Descendant total on each parent (a summary variable).** A plain `SUM(net total)` into another tag loses grandchildren on a three-level bundle (right for one level). Use a custom Currency tag X mapped to a custom quote line field:
+1. List group on root lines (parent tag null): Formula sets X to 0. Without it the root's persisted X is read back and summed again, doubling on every reprice.
+2. List group on child lines (parent tag not null): assign the line net total to X.
+3. Roll Up SUM(X) into X, Parent Product = the parent-line tag. Every parent then holds its full descendant total, stable across reprices.
+Caveats: X is blank after a one-call API place until the first reprice; unpriced and fully discounted children price as 0, not null, so they reach the roll-up (no effect on SUM, but MIN, AVG and COUNT change); a second Roll Up reading X compounds its values, so nest deliberately; Where is ignored in Roll Up mode. Reports: the parent-line field is refused in custom report types, so add a formula checkbox on the line (parent line blank) and filter on it to return root lines only.
+
+**Move child prices onto the parent.** Three steps; do not flag the children "Price includes component", price them normally:
+1. Roll Up Price on, Parent Product = the parent-line tag, `SUM(ItemNetTotalPrice)` into `ItemNetTotalPrice` (input = output, so grandchildren pass through intermediate parents).
+2. List group on root lines: Formula `NetUnitPrice = ItemNetTotalPrice / LineItemQuantity`. Required before DDS, which spreads on `NetUnitPrice` and writes back both; without it a header discount rebuilds the parent from its own unit price.
+3. List group on child lines: Formula sets `NetUnitPrice` and `ItemNetTotalPrice` to 0.
+Result: parent = own + all descendants, children 0, quote total equal to the shipped procedure, correct under a percentage header discount, order items carry the same net values. Risks: an Equal spread of an amount header discount gives zeroed children a negative share (use Proportionate); order items keep each child's pre-discount `TotalLineAmount` while net is 0; on a one-call API place the bundle links are not in context, so the move happens on the first reprice; zero-amount child lines reach the order and need hiding in templates.
+
 ## Placement and ordering
 
 - Place after Derived Price, with a Where condition that targets only contributing lines. Shipped steps use `DerivedPricingAttribute isNotNull` + `DerivedPricingAttribute isFalse` plus `<aggregated tag> isNotNull` (and `SalesTransactionItemGroup isNotNull` for GroupBy). [Help][Repo] When Pricing Setting maps `IsDerived`, the engine also drops derived lines from every element but Derived Price in the calculation phase [Core]. Keep the two conditions anyway: Help recommends a Where condition that targets only the contributing lines, and these guard a procedure whose Pricing Setting does not map `IsDerived`.

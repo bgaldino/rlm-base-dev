@@ -123,6 +123,35 @@ them. The mapped fields on the 2026-11-12 org held their defaults, so that run d
 mapping. After each clone, compare every header field a round depends on with the source and
 write back the ones that differ ([SKILL.md](SKILL.md) → Validation Checks).
 
+## Flow, Apex and ARC clones
+
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] unless tagged otherwise.
+
+- **Invocable and Flow.** The documented names differ from the code: the Flow action takes `cloneOptions` and
+  returns `clonedRecordId` (plus `trackerId`, `trackerUrl`), not `options` and `newRecordId`. A flow using it
+  must be saved at API 67.0 or later (66.0 is refused at deploy). It needs `enableCoreCPQ` and
+  `enableTransactionCloning`, but the action can be absent from `/actions/standard` even with both on, so
+  check the list on the target org before building on it. REST and Apex invocation of this standard invocable
+  action are blocked [Platform behaviour, traced: invocable blocklist]; only the Flow route is open for it. The
+  Connect clone endpoint is a separate surface (`../rlm-business-apis/measured-api-recipes.md`).
+- **Ramp segments.** The Flow action's `cloneOptions` exposes only `recordTypeId`; without `lineScope` the
+  processor fails (`CloneLineOptionsNotProvided`; open defect W-25219327). Use the Apex route below.
+- **Apex route.** `ConnectApi.CloneSalesTransactionConnect.cloneSalesTransaction` clones a whole quote or a
+  ramp segment in process (no callout, no credentials), and an Apex class starting a flow through
+  `Flow.Interview` also works. The ConnectApi class is undocumented in Help. A thin `@InvocableMethod` wrapper
+  (record id, sales transaction id, `lineScope` as text) lets a flow clone ramp segments; the repo's
+  `RLM_CloneSalesTransaction` is the same pattern. Both settings above must be on.
+- **ARC matrix.** Amendment, renewal and ramped renewal quotes clone with quote actions, asset links and
+  ramp ids kept; an ordered amendment clone acts on the original asset. Ramp preservation depends on a ramp
+  hardening gate that was open on the measured pod; the all-org default is not established. A large-deal
+  source of those kinds is blocked [Platform behaviour, traced].
+- **Recipients.** Quote line item recipients are copied as new, clone-owned rows (components inherit the root's
+  recipient); the old `FIELD_INTEGRITY_EXCEPTION` was fixed in 262.
+- **Inactive products.** A line whose product or price book entry is inactive fails the clone and leaves a
+  header named "... Copy" with no lines [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].
+  A product added after the last decision table refresh gives `ProductDetailsNotFound` until the price book
+  entry table is refreshed (`decision-tables`).
+
 ## Relating a clone to its source
 
 - No documented field records "cloned from". `Quote.RelatedQuoteId` exists but is neither

@@ -1,0 +1,94 @@
+# Measured API Recipes: Place, Discovery, Order Creation and Configurator
+
+Sub-file of [SKILL.md](SKILL.md). Each item is a call shape or limit measured live; treat
+the tag as the scope. Dev-guide text is cited only where a measurement contradicts it.
+Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] unless noted.
+
+## Product Discovery and PCM listing
+
+- A parent `categoryId` on Products List and Search returns only products assigned to that
+  category, not those of child categories. The 264 developer guide says otherwise on several
+  pages and is wrong. The public input refuses `includeCategoryNestedLevels` and
+  `includeNestedLevels` (`JSON_PARSER_ERROR`). Assign a product to each level it must list under.
+- The list API is cursor-paged only; there is no total. Filters apply only to facetable
+  index fields. With indexed data on, `name` and free-text filters are ignored: use keyword
+  search. Indexed data off: `name eq` and `name contains` filters work (29 products unfiltered,
+  1 by exact name, 8 by contains on one catalog). The documented 600-row cap on indexed
+  listing is [GUS], not re-measured: compare with a SOQL count before trusting a full listing.
+- The Get Products filter takes a single `FilterInputRepresentation`; build it in Apex.
+- The listing endpoint is `POST /connect/cpq/products`. A `PricebookEntry` key in
+  `additionalFields` is silently ignored and a dotted `PricebookEntry.<field>` path under
+  Product2 returns `UnknownError`; a Product2 copy of the field reaches Product List and Global
+  Search through `additionalFields`, read live (no index rebuild). Neither a record-triggered flow
+  nor an Apex trigger can be placed on `PricebookEntry` in this org shape.
+- A request-level `pricingProcedure` override returned `ProductPricingFailed` for both a copy and the
+  shipped discovery procedure on this build; change the org default discovery procedure to
+  test one. See `../pricing-procedures/discovery-procedures.md`.
+- A new product reaches a priced list only after the index build and a Price Book Entry V2
+  decision table refresh; before it, Place with Force returns `ProductDetailsNotFound`
+  ("Could not find product"), a label that also covers other not-found cases.
+- Language: `Accept-Language` on Discovery and Place Sales Transaction switches product,
+  category and catalog names, search by translated name (indexed data) and platform validation
+  messages, but only for a language enabled for translation on the org [Measured: 2026-12-16,
+  264.15.4 (USA1016), ent-r1 harness build]. The PCM `language` parameter takes the full
+  language name (case-insensitive; needs data translation on). A label-bound CML rule message
+  follows the calling user's Language field, not the header.
+
+## Place Sales Transaction (PST)
+
+- PST takes record IDs only. A graph line with only `ProductCode` is refused
+  (`INVALID_FIELD No such column 'ProductCode'`) and no quote is created. Resolve codes with
+  `SELECT Id, Product2Id, ProductCode FROM PricebookEntry WHERE ProductCode IN (...) AND
+  Pricebook2Id = <book> AND IsActive = true AND CurrencyIsoCode = '<ccy>' AND
+  ProductSellingModel.Name = '<model>'`; code alone returns one row per currency and selling
+  model.
+- In-process Apex form, no callout (809 ms, 2 SOQL for two lines): build `RevSalesTrxn.GraphRequest`,
+  then `RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graph, FORCE, SKIP, new
+  ConfigurationOptionsInput(), null)`.
+- The PATCH graph must include the Quote record. Quote line `SortOrder` is kept when sent and
+  clones keep it; without it the stored order is scrambled and a clone reshuffles. Line recipient
+  `RecipientType` is Location, Subscriber or Site; bundle components take the root line's recipient
+  on clone.
+- v68 refuses top-level `configurationInput` and the method `RunAndAllowErrors`
+  (unrecognized field). The switch is `configurationPref.configurationMethod` = `Skip`
+  [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]. Skip disables rules and
+  bundle checks for the whole call; use it for new products.
+- Limits: 199 children per placed bundle (200 refused: "A bundle can't contain more than 200
+  bundle components"); 1,000 order lines per call accepted, 1,001 refused. Place Order is
+  deprecated since v63. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]
+- A caller-sent bundle child is kept as the only add-on under the root only when sent as a
+  relationship node with `MainItem` = root and `ProductRelatedComponent` = the component id;
+  otherwise it stays a separate line and the engine adds its own. Without the component id the
+  call fails (`PRODUCT_NOT_FOUND`). Under a CML model, `AttributeName` is the developer name.
+- A StandardConfigurator `TransactionProcessingType` refuses a placement that has lines
+  (`INVALID_PERIOD_BOUNDARY`, "Enter a start proration period with one of these values..."); a
+  header-only place succeeds. Workaround: place with AdvancedConfigurator, then PATCH
+  `TransactionType`. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]
+- Config rules execute: `POST /revenue/product-configurator/rules/actions/execute`, body
+  `{"transactionId": "<id>"}`. The documented `ruleOptions` field gives `JSON_PARSER_ERROR`.
+  [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]
+
+## Standard actions and order creation
+
+- `deepCloneSalesTransaction` is blocked from Apex and REST (`createStandardAction` creates, then
+  `invoke()` throws "isn't a valid action type"; REST returns `NOT_FOUND Invalid Action Type`),
+  allowed from Flow. In Apex use `ConnectApi.CloneSalesTransactionConnect.cloneSalesTransaction`
+  (in-process, no callout; undocumented) or REST `POST /connect/rev/sales-transaction/actions/clone`.
+  `createOrderFromQuote` takes REST input `quoteRecordId`; `createOrdersFromQuote` (plural) takes
+  `quoteId` as `{"inputs":[{"quoteId":"<id>"}]}`.
+- A group-ramp quote needs `createOrdersFromQuote`; the singular action fails ("Order Product
+  Group ID: id value of incorrect type") and leaves no order.
+- A quote with a Warning line is refused by order creation ("config warnings in the quote") until the line's
+  `ValidationResult` is cleared, and one with ConfiguratorAPI RTEL rows is refused ("existing Revenue
+  Transaction Error Logs"); Place Quote API `RunAndAllowErrors` wrote no RTEL row.
+- Order activation needs: the account's billing and shipping addresses, a bill-to contact
+  (`BillToContactId`) and, for assetizable lines, the lifecycle usage row. A sObject order load
+  with no order action activates as a plain order with no assets; with an order action, period
+  boundary, a Force reprice and the usage row it produces assets. Evergreen order items need
+  `PeriodBoundary` Anniversary. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]
+
+## Open
+
+- [Open: indexed-on name filter behaviour and the 600-row cap were not measured; the
+  `PCM_RUNTIME_SNAPSHOT_DEPLOY_013` index deploy failure on a non-default org language has no
+  evidence file yet.]

@@ -286,3 +286,16 @@ This runbook builds the API shape (root and term child stamped, the one-time or 
    AssetRelationships to the bundle: one for the term child, plus one per child Asset. Check that each order line's
    dates match a segment. API-built children get no ramp ids (lines present before EditGroup, then cloned, were stamped; that
    shape's amend was not measured); see [Assetization shape](#assetization-shape).
+
+## Single-segment recipes and stamping (measured 2026-12)
+
+- A root plus one non-editable Constant One-Time child was stamped in every segment, the Year 2 untick carried to Year 3,
+  and the child assetized to one asset with one period (still documented unsupported). A non-editable Proportional child
+  left root and child unstamped, each segment its own assets, and an untick stayed in that segment. The unstamped result
+  may depend on bundle shape (term children present).
+- For a stamped bundle with an optional, editable One-Time child (scale None, or Constant with Allow Quantity Edit; group
+  minimum 0): first segment only = untick in segment 2; segment N onward = untick in segment 1, tick in segment N; a
+  middle segment only = also untick in segment N+1. Confirm a `RampIdentifier` on every bundle line first.
+- Cumulative ASP quantity 1, 2, 3 on a One-Time child is by design.
+
+[Measured: 2026-12-15, 264.15.3, ent-r1 harness build]

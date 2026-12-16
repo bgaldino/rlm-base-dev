@@ -238,6 +238,8 @@ Read the one your decision needs:
   selling models and options, component selling models, `IsAssetizable`,
   `IsSoldOnlyWithOtherProds`, ramps and their lifecycle effects, and product images
   (`DisplayUrl`).
+- [`catalog-measured-behavior.md`](catalog-measured-behavior.md) — read when a new product will not list, configure or place, category listings omit products, search facets or index types misbehave, or you set up variation parents, category disqualification or deep clone.
+- [`attribute-measured-behavior.md`](attribute-measured-behavior.md) — read when an attribute default is too long, Number values show `x.0`, picklist exclusions or display order do not behave, or labels differ between configurator and line editor.
 - [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs, or testing a partner user's bundle configure.
 - [`catalogs-and-loading.md`](catalogs-and-loading.md) — read when organizing catalogs and
   categories, coding them, using `Family`, or turning the model into a plan.

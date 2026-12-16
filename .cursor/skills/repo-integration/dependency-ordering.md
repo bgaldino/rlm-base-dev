@@ -143,3 +143,12 @@ A build activates qb-billing's treatments, and Active billing treatments can nev
 | 35 | empty_recycle_bin | Recycle Bin purge (scratch orgs only) |
 | 36 | prepare_mcp | MCP surface: ECA + server config (when `mcp`); clone invocable + custom server (when `mcp_custom_server`) |
 | 37 | stamp_git_commit | Always last |
+
+### Partial object deploys and retrieved pages
+
+- A partial `CustomObject` deploy (a few fields only) resets that object's
+  `compactLayoutAssignment`; redeploy the full object metadata or restore the
+  assignment afterwards [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].
+- A shipped page retrieved from an org (for example `RLM_Quote_Record_Page`) may
+  not redeploy elsewhere when it names fields the target lacks (ramp uplift
+  fields were rejected); deploy a copy without them [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].

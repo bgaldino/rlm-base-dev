@@ -104,6 +104,16 @@ After a formula builds an array, map it to the template:
 
 ## DocumentTemplate Record
 
+**Supported types.** `DocumentTemplate.Type` is a restricted picklist: `Web`, `MicrosoftWord`,
+`MicrosoftPowerpoint`, `Microsoft365Word` (plus HTML archive per the dev guide); there is no
+spreadsheet value, so an Excel template or workbook output is not supported
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. Fallback for quote lines in a
+workbook: a report on the standard Quote with Quote Line Items and Quote PDFs type, filtered on Quote
+ID, exported through the Analytics API with `Accept: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
+Scope it per quote from a quote custom link `/lightning/r/Report/<reportId>/view?fv0={!Quote.Id}`
+(the `fv0` parameter overrides the first saved filter). `POST /analytics/reports` returns error 113
+("Parameter shouldn't be defined") on 264; deploy the Report as metadata instead.
+
 | Field | Value | Notes |
 |-------|-------|-------|
 | `Name` | Template name | No underscores in API Name |

@@ -287,6 +287,9 @@ from the Release 264 developer guide, are listed in
 [`docs/api/README.md`](../../../docs/api/README.md). While the active release (see
 `.claude/skill-manifest.yml`) is pre-GA, treat a live org as ground truth over the guide.
 
+Measured call shapes, limits and traps for Discovery listing, Place Sales Transaction, standard
+actions and order creation: [measured-api-recipes.md](measured-api-recipes.md).
+
 ## Interactive Viewer
 
 Open `docs/api/index.html` in a browser for a searchable, collapsible API reference with
