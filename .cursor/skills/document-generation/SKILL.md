@@ -35,6 +35,11 @@ For ODT mapper architecture and deep ODT troubleshooting, use
    to `ContextService` and pass the root entity ID as the plain
    `DocGenAdditionalInput` value. The runtime `{"inputData": ...}` shape does
    not belong in that DGP field.
+6a. **Context Service formats in the data, not the template.** Inline format
+   switches (`\# Currency`, `\@ date`, `:currency`) render blank; map formatted
+   STRING formula fields instead. Authoring checklist (FLS, formula limits,
+   `.dt` deploy path, attribute-change rebuild):
+   [template-lifecycle-and-testing.md](template-lifecycle-and-testing.md#authoring-a-context-service-template).
 7. **Keep template and mapper changes in sync** — if token structure changes,
    confirm Extract/Transform output alignment before reactivation.
 8. **Route ODT deep work to ODT skill** — hierarchy design, mapper structure,
@@ -81,7 +86,7 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 
 | Task | Read |
 |---|---|
-| List, replace, create or download a template; execute an Extract or Transform; lint or diff ODTs; generate end to end; helper scripts; Context Service DGP fields | [template-lifecycle-and-testing.md](template-lifecycle-and-testing.md) |
+| List, replace, create or download a template; execute an Extract or Transform; lint or diff ODTs; generate end to end; helper scripts; Context Service DGP fields; authoring a Context Service template | [template-lifecycle-and-testing.md](template-lifecycle-and-testing.md) |
 | Stage-by-stage data flow; token syntax (scalar, section, IF_, IMG_, HYP_, RTB_); page-break rules | [architecture-and-tokens.md](architecture-and-tokens.md) |
 | Extract and Transform item fields; the DocumentTemplate record | [item-types-and-template-record.md](item-types-and-template-record.md) |
 | Blank or wrong output, engine errors, Extract architecture pitfalls | [troubleshooting.md](troubleshooting.md) |
@@ -193,6 +198,19 @@ For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
 - **Feature gate**: All steps gated by `project_config.project__custom__docgen`.
 - **Context Service alternative**: `RLM_QuoteProposal_CS` uses Context Service
   instead of ODTs — see the setup guide for that path.
+
+### Pick the mapping method first
+
+`TokenMappingMethodType` decides which skill owns the data side of a template:
+
+| Method | Token data comes from | Author the data side with |
+|--------|----------------------|---------------------------|
+| `OmniDataTransform` | Extract + Transform ODTs (DataMappers) | [odt-authoring](../odt-authoring/SKILL.md) |
+| `ContextService` | A Context Definition + mapping | [context-service](../context-service/SKILL.md), plus the [Context Service authoring checklist](template-lifecycle-and-testing.md#authoring-a-context-service-template) |
+
+The two do not mix: a Context Service template has no ODTs, and an ODT-backed
+template ignores context definitions. Template lifecycle (`docgen_template_*`
+scripts, activation, binary fix) is the same for both.
 
 ### Retrieve an ODT from a scratch org:
 

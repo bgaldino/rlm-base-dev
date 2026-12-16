@@ -346,10 +346,25 @@ def cmd_upload(args):
         sys.exit(1)
 
 
+def _check_context_args(args):
+    """A Context Service template needs a definition and a mapping, and only then."""
+    ctx = [args.context_definition, args.context_mapping]
+    if any(ctx) and args.mapping_method != "ContextService":
+        print("ERROR: --context-definition/--context-mapping require "
+              "--mapping-method ContextService.", file=sys.stderr)
+        sys.exit(1)
+    if args.mapping_method == "ContextService" and not all(ctx):
+        print("ERROR: --mapping-method ContextService requires both "
+              "--context-definition and --context-mapping.", file=sys.stderr)
+        sys.exit(1)
+
+
 def cmd_create(args):
     """Create a new DocumentTemplate and upload the .docx to the library."""
     file_size = _validate_file(args.file)
     library_id = _find_library(args.org)
+
+    _check_context_args(args)
 
     existing = _sf_query(
         f"SELECT Id, Name FROM DocumentTemplate WHERE Name = '{soql_escape(args.name)}'",
@@ -401,6 +416,10 @@ def cmd_create(args):
         dt_body["MapperOmniDataTransformName"] = args.transform_odt
     if args.usage_type:
         dt_body["UsageType"] = args.usage_type
+    if args.context_definition:
+        dt_body["ContextDefinitionName"] = args.context_definition
+    if args.context_mapping:
+        dt_body["ContextMappingName"] = args.context_mapping
 
     dt_resp = requests.post(
         f"{instance_url}/services/data/v68.0/sobjects/DocumentTemplate",
@@ -445,10 +464,15 @@ def cmd_update(args):
         updates.append(f"DocumentGenerationMechanism={args.mechanism}")
     if args.mapping_method is not None:
         updates.append(f"TokenMappingMethodType={args.mapping_method}")
+    if args.context_definition is not None:
+        updates.append(f"ContextDefinitionName={args.context_definition}")
+    if args.context_mapping is not None:
+        updates.append(f"ContextMappingName={args.context_mapping}")
 
     if not updates:
         print("ERROR: No fields to update. Use --extract-odt, --transform-odt, "
-              "--usage-type, --mechanism, or --mapping-method.", file=sys.stderr)
+              "--usage-type, --mechanism, --mapping-method, --context-definition "
+              "or --context-mapping.", file=sys.stderr)
         sys.exit(1)
 
     values_str = " ".join(updates)
@@ -628,6 +652,8 @@ def main():
     cr_p.add_argument("--usage-type", help="Usage type (Revenue_Lifecycle_Management, Invoice, etc.)")
     cr_p.add_argument("--mechanism", help="ServerSide or ClientSide (default: ServerSide)")
     cr_p.add_argument("--mapping-method", help="OmniDataTransform or ContextService")
+    cr_p.add_argument("--context-definition", help="Context definition DeveloperName (ContextService only)")
+    cr_p.add_argument("--context-mapping", help="Context mapping DeveloperName (ContextService only)")
     cr_p.add_argument("--activate", action="store_true", help="Activate immediately after creation")
 
     # update
@@ -640,6 +666,8 @@ def main():
     upd_p.add_argument("--usage-type", help="Usage type")
     upd_p.add_argument("--mechanism", help="ServerSide or ClientSide")
     upd_p.add_argument("--mapping-method", help="OmniDataTransform or ContextService")
+    upd_p.add_argument("--context-definition", help="Context definition DeveloperName")
+    upd_p.add_argument("--context-mapping", help="Context mapping DeveloperName")
 
     # replace
     rep_p = subparsers.add_parser("replace", help="Full lifecycle: deactivate -> upload -> reactivate")

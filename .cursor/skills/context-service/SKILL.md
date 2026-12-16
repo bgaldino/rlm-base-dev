@@ -167,6 +167,7 @@ expression-set steps that consume it. This skill is consumable by any AI agent
 | Extend a standard context (add a custom layer) | `extend_context_*` task (or `extend_standard_context` with `name`/`baseReference`); see `authoring-and-lifecycle.md` → extend-vs-clone |
 | Add a new custom attribute a procedure will read (field, attribute, Quote and Order rows, tag) | `authoring-and-lifecycle.md` → *Procedure: add a new custom attribute* |
 | Apply an additive attribute/tag/mapping plan | `apply_context_*` task, or `manage_context_definition -o plan_file <manifest>`; preflight first (Quick Rule 6) |
+| Back a DocGen template (`TokenMappingMethodType: ContextService`) | Plan + `apply_context_docgen`; template wiring and token rules in [document-generation](../document-generation/template-lifecycle-and-testing.md#authoring-a-context-service-template) (formatted STRING attributes, FLS, child `ParentReference`) |
 | Create a brand-new custom definition | Plan with `"create": true` + `developerName`/`label` (e.g. DocGen); `manage_context_definition` |
 | Understand an org's mapping / hydration | `python scripts/context_service/definition/describe_context.py --target-org <sf_alias> --developer-name <name>` |
 | Trace how an SObject field links to a tag/attribute (hydration) or back (persistence), or find unmapped attributes | `python scripts/context_service/definition/trace_context.py --target-org <sf_alias> --developer-name <name> --field <field> \| --tag <tag> \| --unmapped` |
@@ -321,6 +322,11 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
   `python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>`.
 
 ## Related Skills / references
+
+- `.cursor/skills/document-generation/SKILL.md` — DocGen templates consume a
+  definition via `TokenMappingMethodType: ContextService`; it owns the `.docx`,
+  `DocumentTemplate` wiring and generation. The OmniDataTransform alternative is
+  `.cursor/skills/odt-authoring/SKILL.md`.
 
 - `data-model-and-api.md` — object model, canonical enums, Connect + SObject-REST
   endpoints, three mapping types, repo plan-file format, guardrail limits, MDAPI.

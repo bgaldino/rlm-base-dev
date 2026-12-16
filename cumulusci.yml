@@ -1605,6 +1605,8 @@ tasks:
       receive the same ContentDocument binary (first alphabetically). This task uploads
       the correct .dt binary from the repo for each RLM_ template, replacing the wrong
       ContentDocument content. Run after deploy_post_docgen + activate_docgen_templates.
+      Pass -o template_names Name1,Name2 to fix only those templates and leave the rest
+      of the repo templates untouched.
     class_path: tasks.rlm_docgen.FixDocumentTemplateBinaries
 
   enable_change_data_capture:

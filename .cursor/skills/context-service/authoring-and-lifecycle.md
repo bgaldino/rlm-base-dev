@@ -218,6 +218,7 @@ The typical order when standing up context configuration on an org:
   | Op | Endpoint | On active |
   |---|---|---|
   | Insert new node/attr/tag/mapping-shell | Connect POST children of definition | **Allowed** |
+  | `ContextAttribute` `DataType` PATCH | SObject REST PATCH `ContextAttribute` | **Blocked** — `Cannot modify/delete an active context definition` (live-verified; rebuild a definition you own via `delete_context.py --deactivate-first --delete-definition --confirm-delete`, then re-apply the plan) |
   | `IsTransient` PATCH | SObject REST PATCH `ContextAttribute` | **Blocked** — `RECORD_UPDATE_FAILED` |
   | `isDefault` / mapping metadata PATCH | Connect PATCH `context-definitions/{id}/context-mappings` | **Blocked** — `RECORD_UPDATE_FAILED` |
   | Node-mappings PATCH (with partial children) | Connect PATCH `context-mappings/{id}/context-node-mappings` | **⚠ Silently destructive** — returns `isSuccess:true` + empty body, wipes sibling `ContextAttributeMapping` rows not re-emitted |

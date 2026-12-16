@@ -27,6 +27,10 @@ Use this skill for OmniDataTransform design and troubleshooting independent of
 6. Commit ODT metadata via `.rpt-meta.xml`; use REST writes only in scratch-org
    experimentation.
 
+> A template whose `TokenMappingMethodType` is `ContextService` has no ODTs;
+> its data side is a Context Definition. Use
+> [context-service](../context-service/SKILL.md) for that, not this skill.
+
 ## Entry Conditions
 
 Use this skill when you need to:

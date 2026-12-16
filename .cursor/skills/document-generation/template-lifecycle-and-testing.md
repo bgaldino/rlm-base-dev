@@ -103,6 +103,69 @@ Do not put the Context Service runtime API's `{"inputData": ...}` request body i
 `ParentReference` to the child SObject's lookup to its parent (for example,
 `QuoteLineItem.QuoteId`) so repeating template sections hydrate correctly.
 
+### Authoring a Context Service template
+
+Checklist for a new `ContextService` template (or one ported from another
+document tool). Each item is a trap that fails silently or late.
+
+1. **No inline format switches.** Format modifiers such as `\# Currency`,
+   `\@ date`, `:currency` or `| currency` render **blank** under Context
+   Service. Formatting must arrive in the data: map a STRING attribute to a
+   Text formula field that formats the value (`TEXT()`, `"$" & TEXT(...)`,
+   date part concatenation). Decide this per token before building the plan,
+   because changing an attribute's type later means rebuilding the definition
+   (item 5).
+2. **Attributes map to fields on the node's own SObject.** `sObjectField` cannot
+   traverse relationships, so surface parent/related values (account name,
+   contact name, partner address, product family) as formula fields on that
+   SObject, and grant them read FLS in the permission set the generating user
+   holds. A missing FLS grant yields a blank, not an error.
+3. **Check formula limits before relying on a field.** Some standard rollups
+   (for example `Quote.GrandTotal`, `QuoteLineItem.TotalPrice`) and long text
+   areas cannot be referenced in formulas; derive from fields that can
+   (`Subtotal`, `UnitPrice * Quantity`) and record the approximation (such as
+   header-level discounts not being reflected) in the template's doc section.
+4. **Creating the DocumentTemplate.** For a repo-shipped template, add a `.dt` +
+   `.dt-meta.xml` pair under `unpackaged/post_docgen/documentTemplates/` (deploys
+   as Draft), then let `activate_docgen_templates` and
+   `fix_document_template_binaries` activate it and upload the real binary. For
+   a one-off or experiment, `docgen_template_manage.py create <name> <file>
+   --mapping-method ContextService --context-definition <def> --context-mapping
+   <map>` creates it directly (both context flags are required with
+   `ContextService`, and rejected without it); `update` takes the same two flags
+   to re-point an existing template. Use `replace` for later binary-only
+   iterations, and copy the final docx back over the repo `.dt` so the two stay
+   identical.
+5. **Changing an attribute on an active definition is blocked** (a `DataType`
+   PATCH fails with `Cannot modify/delete an active context definition`; see the
+   active-version matrix in
+   [context-service authoring-and-lifecycle](../context-service/authoring-and-lifecycle.md)). To change an
+   attribute's type or mapping on a definition you own: deactivate and delete it
+   with `scripts/context_service/definition/delete_context.py --developer-name
+   <name> --deactivate-first --delete-definition --confirm-delete`, then rerun
+   `apply_context_docgen`. The template binds by definition/mapping name, so it
+   keeps working once the definition is recreated. Never do this to a
+   definition other templates or customers depend on.
+6. **Optional blocks use section-as-conditional** keyed on a scalar token
+   (`{{#AgencyName}}...{{/AgencyName}}`), not an inline format switch.
+7. **Blank output usually means an unset source field, not a token bug.**
+   When a token renders empty, query the source record first (for example an
+   unset lookup behind a formula) before editing the template or plan. Seed
+   demo records with every field the template reads.
+8. **Binary-fix scope.** `fix_document_template_binaries` re-uploads a new
+   ContentVersion for *every* repo template by default. While iterating on one
+   template, pass `-o template_names <Name>[,<Name>...]` (the `.dt-meta.xml`
+   `<name>`) to touch only those; an unknown name fails the task. Run it
+   unfiltered only after a batch deploy, where the wrong-binary bug applies.
+9. **Porting from another tool's template.** Map each source token to a
+   context attribute, drop columns/fields that have no source rather than
+   inventing custom fields, and edit the docx with a run-preserving tool (keep
+   the formatting of the existing run) rather than retyping paragraphs.
+   Preserve headers/footers and images; `docgen_template_build.py replace`
+   does not search headers/footers. Generated PDFs may use a fallback font if
+   the template's fonts are not on the renderer; check output, not just the
+   docx.
+
 ### OmniStudio REST API (Execution & Testing)
 
 The OmniStudio REST endpoint executes ODTs with standard OAuth (no

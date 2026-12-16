@@ -21,9 +21,15 @@ from tasks.soql_utils import soql_quote
 try:
     from cumulusci.tasks.salesforce import BaseSalesforceApiTask
     from cumulusci.core.exceptions import TaskOptionsError
+    from cumulusci.core.utils import process_list_arg
 except ImportError:
     BaseSalesforceApiTask = object
     TaskOptionsError = Exception
+
+    def process_list_arg(value):
+        if isinstance(value, str):
+            return [v.strip() for v in value.split(",") if v.strip()]
+        return value
 
 METADATA_NS = "http://soap.sforce.com/2006/04/metadata"
 
@@ -42,6 +48,14 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
     """
 
     task_options = {
+        "template_names": {
+            "description": (
+                "Comma-separated template <name> values to fix. When set, only "
+                "these templates get a new binary; every other .dt is left "
+                "untouched. Defaults to all templates in templates_dir."
+            ),
+            "required": False,
+        },
         "templates_dir": {
             "description": (
                 "Directory containing .dt and .dt-meta.xml files. "
@@ -68,6 +82,12 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
             "library_developer_name", "DocgenDocumentTemplateLibrary"
         )
 
+        wanted = {
+            str(n).strip()
+            for n in (process_list_arg(self.options.get("template_names")) or [])
+            if str(n).strip()
+        }
+
         # Find the DocGen library
         result = self.sf.query(
             f"SELECT Id FROM ContentWorkspace "
@@ -92,6 +112,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
 
         fixed = 0
         eligible = 0
+        matched = set()
         for dt_path in dt_files:
             meta_path = dt_path + "-meta.xml"
             if not os.path.exists(meta_path):
@@ -102,6 +123,10 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
             if not template_name:
                 self.logger.warning(f"Could not read <name> from {meta_path}, skipping")
                 continue
+
+            if wanted and template_name not in wanted:
+                continue
+            matched.add(template_name)
 
             self.logger.info(f"Fixing binary for template: {template_name}")
 
@@ -117,6 +142,11 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
             self._upload_correct_binary(content_doc_id, template_name, dt_path)
             fixed += 1
 
+        if wanted and wanted - matched:
+            raise TaskOptionsError(
+                f"template_names not found in {templates_dir}: "
+                f"{', '.join(sorted(wanted - matched))}"
+            )
         self.logger.info(
             f"Fixed {fixed}/{eligible} DocumentTemplate binaries "
             f"({len(dt_files)} .dt files found, {len(dt_files) - eligible} skipped)."
