@@ -111,9 +111,16 @@ totals. T15
   T15
 - **Gross for the invoiced period** = `InvoiceLine.ChargeAmount` x `BillingSchedule.UnitPrice` /
   `BillingSchedule.NetUnitPrice` (scales to any period; `UnitPrice` x quantity equals gross only
-  when the billing period equals the term). The promotion amount is gross minus `ChargeAmount`. T15
+  when the billing period equals the pricing term, the unit `UnitPrice` is quoted per). The
+  promotion amount is gross minus `ChargeAmount`. Use the ratio only when `NetUnitPrice` is
+  nonzero. T15
+- **Fully discounted line** (`NetUnitPrice` 0, `ChargeAmount` 0, a zero-total posted invoice; see
+  [billing-setup](../billing-setup/measured-264.md)): the ratio divides by zero. Take gross as
+  `BillingSchedule.UnitPrice` x billed quantity x the period's share of the pricing term; the
+  whole gross is the discount. [inferred] [Open: measure gross on a 100% discount line's invoice
+  period]
 - **Billing Term** accepts 1 to 1200; an 18-month term bills as periods plus a stub; see
-  [billing-setup](../billing-setup/measured-264.md).
+  [billing-setup](../billing-setup/measured-264.md). T15
 
 ## Ingestion (debit memo to invoice)
 
