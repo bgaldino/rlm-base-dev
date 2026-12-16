@@ -506,7 +506,9 @@ these conditions; rerun the amendment and cancel checks there.
 
 ### Loading conditions and scenario rules
 - Decomposition-rule and step-definition conditions load through the Data API or Bulk API 2.0 (insert, and upsert
-  on Id) at any API version; the RuleSet is generated at insert and an upsert updates it in place. `ConditionData`
+  on Id) at API v66.0 and later (the documented minimum for both condition fields
+  [Dev guide: `sforce-api-objects-productfulfillmentdecomprule`, `sforce-api-objects-fulfillmentstepdefinition`];
+  older versions were not run); the RuleSet is generated at insert and an upsert updates it in place. `ConditionData`
   is selectable but cannot be filtered in SOQL (refused), so find rules by reading them and filtering client-side.
   [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
 - A scenario loaded with `ConditionData` through the API keeps the text but creates no ScenarioRule in a Revenue
@@ -537,8 +539,10 @@ these conditions; rerun the amendment and cancel checks there.
 - Step conditions on FOLI tags work. Conditions on Sales Transaction Item (STI) tags on a step bound to a decomposed
   technical item read false; on a commercial-line step they evaluate true (action Add, quantity above zero).
   Route per technical product through decomposition-rule conditions on the action. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
-- API-built order lines have no order action, so action-conditioned decomposition yields nothing until one is
-  added. A Pause on a mapped order-product tag re-evaluated on a plain update of that record with no event
+- API-built order lines placed without an order action have none, so action-conditioned decomposition yields nothing
+  until one is added. A direct Place with an `OrderAction` in the graph links it to the lines even when
+  `OrderItem.OrderActionId` is omitted ([rlm-business-apis](../rlm-business-apis/SKILL.md)); do not add a second action to
+  those orders. A Pause on a mapped order-product tag re-evaluated on a plain update of that record with no event
   published. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
 
 ### Custom Date lead and grace
@@ -577,7 +581,9 @@ these conditions; rerun the amendment and cancel checks there.
 - No public retry API on 264: a record update of `FulfillmentStep.State` to Ready re-ran the step (same as the
   list-view Retry) and to Completed closed it, also as a non-admin with a fulfillment manager permission set. With
   History tracking on for State, each writes a State row naming the user. [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]
-  The update bypasses the step's own flow and fallout handling: use it on test orgs, not as a production retry route.
+  Setting Ready replays the step (its flow runs again, with any callout or other side effect); forcing Completed
+  closes it without running the step's flow or fallout handling. Use either on test orgs only, not as a production
+  retry route.
 
 ### Time-aware builds
 - Harness builds are not time-aware and time-awareness cannot be turned off once on; test TimeChainOrder

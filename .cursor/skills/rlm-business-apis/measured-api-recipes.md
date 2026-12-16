@@ -11,8 +11,9 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   pages and is wrong. The public input refuses `includeCategoryNestedLevels` and
   `includeNestedLevels` (`JSON_PARSER_ERROR`). Assign a product to each level it must list under.
 - The list API is cursor-paged only; there is no total. Filters apply only to facetable
-  index fields. With indexed data on, `name` and free-text filters are ignored: use keyword
-  search. Indexed data off: `name eq` and `name contains` filters work (29 products unfiltered,
+  index fields. With indexed data on, `name` and string filters are documented as unsupported
+  [GUS: W-19670012], not measured here; use keyword search instead [inferred]
+  [Open: indexed-on name filter behaviour, below]. Indexed data off: `name eq` and `name contains` filters work (29 products unfiltered,
   1 by exact name, 8 by contains on one catalog). The documented 600-row cap on indexed
   listing is [GUS], not re-measured: compare with a SOQL count before trusting a full listing.
 - The Get Products filter takes a single `FilterInputRepresentation`; build it in Apex.
@@ -39,12 +40,15 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
 - PST takes record IDs only. A graph line with only `ProductCode` is refused
   (`INVALID_FIELD No such column 'ProductCode'`) and no quote is created. Resolve codes with
   `SELECT Id, Product2Id, ProductCode FROM PricebookEntry WHERE ProductCode IN (...) AND
-  Pricebook2Id = <book> AND IsActive = true AND CurrencyIsoCode = '<ccy>' AND
-  ProductSellingModel.Name = '<model>'`; code alone returns one row per currency and selling
-  model.
+  Pricebook2Id = <book> AND IsActive = true AND ProductSellingModel.Name = '<model>'` and, in a multi-currency org only,
+  `AND CurrencyIsoCode = '<ccy>'` (the field is absent on a single-currency org and the query
+  fails with `INVALID_FIELD`; [Repo: scripts/txn_data_harness/discovery.py] retries without it);
+  code alone returns one row per selling model, and per currency in a multi-currency org.
 - In-process Apex form, no callout (809 ms, 2 SOQL for two lines): build `RevSalesTrxn.GraphRequest`,
-  then `RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graph, FORCE, SKIP, new
-  ConfigurationOptionsInput(), null)`.
+  then `RevSalesTrxn.PlaceSalesTransactionExecutor.execute(graph,
+  RevSalesTrxn.PricingPreferenceEnum.FORCE, RevSalesTrxn.ConfigurationExecutionEnum.SKIP, new
+  RevSalesTrxn.ConfigurationOptionsInput(), null)` [Repo:
+  unpackaged/post_asset_lifecycle_actions/classes/RLM_ApplyRenewalQuantity.cls].
 - The PATCH graph must include the Quote record. Quote line `SortOrder` is kept when sent and
   clones keep it; without it the stored order is scrambled and a clone reshuffles. Line recipient
   `RecipientType` is Location, Subscriber or Site; bundle components take the root line's recipient
@@ -52,7 +56,10 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
 - v68 refuses top-level `configurationInput` and the method `RunAndAllowErrors`
   (unrecognized field). The switch is `configurationPref.configurationMethod` = `Skip`
   [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]. Skip disables rules and
-  bundle checks for the whole call; use it for new products.
+  bundle checks for the whole call, so reserve it for intentionally unvalidated calls. It does not
+  make a new product resolvable (refresh the price book entry table, above), and lines placed with
+  Skip and then loaded under aggregate rules can be recolored or dropped; place those with `System`
+  (`../constraint-models/measured-cml-behavior.md`).
 - Limits: 199 children per placed bundle (200 refused: "A bundle can't contain more than 200
   bundle components"); 1,000 order lines per call accepted, 1,001 refused. Place Order is
   deprecated since v63. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]

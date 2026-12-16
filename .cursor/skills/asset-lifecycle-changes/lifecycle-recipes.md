@@ -8,9 +8,14 @@ dates. Tags: `[Measured: <date>, <release>, <org shape>]`.
 - **Invocable date format.** `initiateAmendment` takes `amendStartDate` as `yyyy-MM-dd'T'HH:mm:ss`; a plain date is
   refused with `INVALID_DATE_FORMAT` [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Lifecycle invocables
   need the same format.
-- **A ramped renewal must start inside the asset lifecycle.** A start after the asset end is refused ("Select a
-  renewal start date between the asset's lifecycle start and end date") [Measured: 2026-12-15, 264.15.3, ent-r1
-  harness build].
+- **A renewal with a new ramp schedule must start inside the asset lifecycle.** `initiateRenewal` with
+  `rampOptionsDetails` and a start after the asset end is refused ("Select a renewal start date between the asset's
+  lifecycle start and end date") [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Ramp options on renew are supported only for an early
+  renewal [GUS: W-24139649]; a plain renewal of an expired asset is documented
+  [Help: ind.qocal_renew_expired_assets.htm], and a plain Connect `renew` of a ramped bundle with a one-time child,
+  starting after the asset end, worked [Measured: 264, scratch, one org; date not recorded]
+  ([bundle-children-lifecycle.md](../ramped-quotes/bundle-children-lifecycle.md#runbook-group-ramped-bundle-with-a-one-time-or-evergreen-child)),
+  so the restriction is not for every renewal.
 - **Amendment dated before the asset start** is refused ("Specify an amendment date on or after the Lifecycle Start
   Date and before the Lifecycle End Date"); a backdated amendment inside the term splits the state periods at that
   date [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. A backdated amend after a future cancellation is
@@ -34,12 +39,16 @@ dates. Tags: `[Measured: <date>, <release>, <org shape>]`.
 
 ## Auto-activation on order creation
 
-A record-triggered flow on `QuoteToOrderCompletedEvent` that activates the order runs as the calling user and fires once
+A platform-event-triggered flow on `QuoteToOrderCompletedEvent` that activates the order fired once
 per order in both sync (`CreateSingleOrder`) and split (`CreateOrderByField`) modes. `CreateSingleOrder` creates no
 `QuoteToOrderJob` tracker (split creates a parent tracker that references the quote, child trackers reference orders), so
 key automation on the event, not a tracker lookup. A record-triggered flow on `AsyncOperationTracker` also fires. Activation
 still needs the account's billing and shipping address and a bill-to contact; without them the order stays Draft with a
-FAILED_ACTIVATION task [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. An order with no assetizable lines can end
+FAILED_ACTIVATION task [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. The flow ran as the user who called
+the action [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. The event can report failure: activate only when
+`HasErrors` is false and `OrderId` is set (null when the process failed)
+[Dev guide: sforce_api_objects_quotetoordercompletedevent], and check the subscriber's running user in your own org rather than assuming it inherits the caller
+[Open: event with `HasErrors` true; running user under a different publisher or async mode]. An order with no assetizable lines can end
 Completed after a transient AssetizationFailed ([dro-plans](../dro-plans/updates-and-runtime.md)).
 
 ## Guard flow for future-dated changes

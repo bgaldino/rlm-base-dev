@@ -16,7 +16,7 @@
 
 ## Replace and migrate
 
-Attribute assignments are create-only, conditions can be repointed, `Code` is the stable key, and a
+An attribute assignment's `AttributeDefinitionId` cannot be repointed (delete and recreate to change which attribute it carries) [M]. `AttributeCategoryId` is create-only too; a classification attribute's overrides such as `AttributeNameOverride` and `IsRequired` update in place (both in [`attributes-and-classifications.md`](attributes-and-classifications.md#loading-attributes)). Conditions can be repointed, `Code` is the stable key, and a
 picklist's `DataType` is editable only in Draft. [M]
 
 ## Picklist exclusions

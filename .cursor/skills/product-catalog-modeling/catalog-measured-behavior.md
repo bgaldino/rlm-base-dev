@@ -11,9 +11,12 @@
   rows. [M]
 - Browse Catalogs and Quick Add list inactive price book entries, and Save then fails. Search
   responses carry `pricingModel` for each price. [M]
-- A new product is not listable, configurable or placeable until its price book entry decision table
-  (`Price_Book_Entry_Decision_Table_v2`) and the product and category qualification tables are
-  refreshed, plus an incremental index build for search. Include that in any new-product scaffold. [M]
+- A new product is not placeable until its price book entry decision table
+  (`Price_Book_Entry_Decision_Table_v2`) is refreshed. A category is not needed to place it: a
+  product with no category placed by API was accepted [Measured: 2026-11-11, 264, scratch]
+  ([`discovery-and-clone.md`](discovery-and-clone.md)). It is not listable or configurable until the product and category qualification
+  tables are refreshed too, plus an incremental index build for search. Include all of that in any
+  new-product scaffold. [M]
 - `IsHidden` changes reach the line editor side panel on the next load with no decision-table
   refresh. [M]
 - Browse Catalogs and Quick Add search only on Enter (Quick Add needs 3 or more characters).

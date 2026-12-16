@@ -88,8 +88,13 @@ Voiding an invoice reverts its schedule to Ready For Invoicing. T15
 ## Invoice-on-activation pattern
 
 The 264 billing flow actions include no invoice action. To invoice when an order activates:
-Apex trigger on `BillingScheduleCreatedEvent` (`CorrelationIdentifier` = order id; the detail
-carries `BillingScheduleId`) enqueues `ConnectApi.Billing.generateInvoices`. It needs a
+Apex trigger on `BillingScheduleCreatedEvent` (`CorrelationIdentifier` = order id in this run; the detail
+carries `BillingScheduleId`) enqueues `ConnectApi.Billing.generateInvoices`. The event contract marks
+`CorrelationIdentifier` reserved for future use and nillable
+[Dev guide: sforce-api-objects-billingschedulecreatedevent], so enqueue only details with `IsSuccess` true and a
+`BillingScheduleId`, pass those schedule ids rather than the order id (an order-wide run would also pick up schedules
+whose details failed or that another run handles), and report failed details separately [Open: event with a failed detail; null
+`CorrelationIdentifier`]. It needs a
 `PlatformEventSubscriberConfig` (folder `PlatformEventSubscriberConfigs`) naming a run-as billing
 user, and the trigger must be set Inactive then Active before the config takes effect. As Automated
 Process the call fails with "Connect API is not enabled for this user type". T15
@@ -112,8 +117,9 @@ totals. T15
 - **Gross for the invoiced period** = `InvoiceLine.ChargeAmount` x `BillingSchedule.UnitPrice` /
   `BillingSchedule.NetUnitPrice` (scales to any period; `UnitPrice` x quantity equals gross only
   when the billing period equals the pricing term, the unit `UnitPrice` is quoted per). The
-  promotion amount is gross minus `ChargeAmount`. Use the ratio only when `NetUnitPrice` is
-  nonzero. T15
+  reduction is gross minus `ChargeAmount`: the promotion amount only when the promotion is the
+  line's only adjustment, otherwise the combined reduction. Use the ratio only when `NetUnitPrice`
+  is nonzero. T15
 - **Fully discounted line** (`NetUnitPrice` 0, `ChargeAmount` 0, a zero-total posted invoice; see
   [billing-setup](../billing-setup/measured-264.md)): the ratio divides by zero. Take gross as
   `BillingSchedule.UnitPrice` x billed quantity x the period's share of the pricing term; the

@@ -36,5 +36,5 @@ disposable org, not a shared one.
   eligible for this line item.") although the coupon was active; the toggle was the working path. [Open: cause.]
 - Removing an automatic promotion: deactivate the promotion, then toggle off the manual one (or otherwise
   reprice) and save; the automatic row is dropped and the line returns to list. Until the save the panel still
-  shows it as Applied. No non-removable flag exists, so deactivation (and, untested, deleting the adjustment row)
-  is not blocked.
+  shows it as Applied. No non-removable flag exists, so deactivation is not blocked. [Open: whether deleting the adjustment row
+  directly is permitted and removes the promotion.]

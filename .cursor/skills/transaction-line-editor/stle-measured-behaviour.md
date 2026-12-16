@@ -94,8 +94,9 @@
   lines but not bundle children [T15].
 - **ARC badges** (Amend, Cancel, Add only; no Renew badge) appear on amendment lines only; Hide Badges is
   per view; the first column clips them. A `QuoteAction` formula column shows the action for other lines [T15] [T16].
-- **Row menu.** Cancel Line Item is gated on Communications; the non-Comms row menu lacks it. On 266 a custom
-  action fills the slot [T16].
+- **Row menu.** Cancel Line Item is gated on Communications; the non-Comms row menu lacks it. 266 adds admin custom
+  actions (GUS epic "Custom Actions for Header, Group, Lines"; stories W-23846656 and W-23846663 Closed 266)
+  [Open: whether a line-level custom action fills the row-menu slot on a 266 org].
 - **Bulk edit** is columns only (no attribute columns). Add Assets does not create covered-asset lines on an
   initial-sale quote [T16].
 - **Export.** There is none. Use a quote-lines report: a custom report type (Quotes with Quote Line Items),
@@ -123,8 +124,10 @@
 ## 6. Auto-refresh and commit user
 
 The summary and grid auto-refresh only for changes committed by the viewing user. A PE-triggered flow commits
-as Automated Process and does not refresh. The rule needs View All on Quote and Opportunity, filters on the
-commit user and uses event allocation. To refresh from automation, call PST from an Apex invocable (the standard flow action is for Agentforce quoting flows only) in the viewing user's context, or use Refresh. A change-data-capture logger shows the commit user [T15] [T16]
+as Automated Process and does not refresh. The rule filters on the commit user and uses event allocation. In the measured run a rep with Read and
+Edit on Quote and no View All got no refresh, and the same rep refreshed once View All on Quote (which
+needs View All on Opportunity) was added; that grant bypasses record sharing, so add it only for users who
+need the refresh, and the setup guide lists no such requirement [Open: whether sharing-based access suffices]. To refresh from automation, call PST from an Apex invocable (the standard flow action is for Agentforce quoting flows only) in the viewing user's context, or use Refresh. A change-data-capture logger shows the commit user [T15] [T16]
 (`page-configuration.md` section 7).
 
 ## 7. Configurator flow per product

@@ -157,7 +157,7 @@ Measured on the preview API [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 ha
 - `approvalConditionName` is the step's Label (entry conditions have no name); renaming the label changes it, and the work item's `ApprovalConditionName` takes the same value at runtime.
 - Cross-chain dependencies inside a stage are returned (`dependencies`), and levels stagger dependent steps later. An OR entry condition is treated as AND, so its step previews later than it starts at runtime.
 - Chains are ordered by their minimum level, not by name; chains with the same minimum level come back in hash order of the chain name, so do not rely on their order.
-- Preview does not merge with a live run: after a real submission the same call still lists every step as Not Submitted (join to work items on `ApprovalConditionName` and `ApprovalWorkItemCriteria.ApprovalStepApiName`, which equal the preview's step name). Steps not yet reached have no work item.
+- Preview does not merge with a live run: after a real submission the same call still lists every step as Not Submitted (join to work items on the preview's `stepApiName` = `ApprovalWorkItemCriteria.ApprovalStepApiName`; do not join on the label `approvalConditionName` / `ApprovalConditionName`, which two steps can share). Steps not yet reached have no work item.
 
 To see the values a background data flow passes, run that flow on its own
 ([actions-and-objects.md](actions-and-objects.md) → Read the approval data)

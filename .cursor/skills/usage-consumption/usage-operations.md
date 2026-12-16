@@ -3,7 +3,8 @@
 Day-2 facts for people running a metered build: who may reset an account, what blocks a delete,
 what the usage dashboard shows, and what is still unconfirmed. Build steps are in
 [building-usage-assets.md](building-usage-assets.md); checks are in [verification.md](verification.md).
-Tag meaning: Measured is a run on an org; Help is a captured article; Open is unconfirmed.
+Tag meaning: Measured is a run on an org; Help is a captured article; Platform behaviour, traced is read
+from platform source; Open is unconfirmed.
 
 ## Who may reset an account
 
@@ -68,9 +69,9 @@ a binding rate create no commitment-rate rows, so read the rate from the commitm
 ## Reading Transaction Journals without View All
 
 A non-admin sees `TransactionJournal` rows only with View All Records on the object, or through an
-explicit `AccountShare` row on the journal's `AccountId` (usage-only org, Account default Private or
-Public Read Only). With Account default Public Read/Write the org has no `AccountShare` rows, so
-the share path grants nothing and an account owner sees no journals; View All raised a test user
+explicit `AccountShare` row on the journal's `AccountId` (Account default Private or
+Public Read Only) [Platform behaviour, traced]. With Account default Public Read/Write the org has no `AccountShare` rows, so
+the share path grants nothing (a manual share insert was refused) and an account owner sees no journals; View All raised a test user
 from 0 to every journal [Measured: 2026-12-16, 264 (USA1016), ent-r1 harness build]. Journals
 without an `AccountId` (accounting journals) are reachable only with View All. Billing finance
 users get View All through the Accounts Receivable Admin set (documented). [Open: the positive

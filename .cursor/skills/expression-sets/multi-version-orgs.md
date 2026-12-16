@@ -97,8 +97,12 @@ edit, list the versions:
 
 - Deploy version N+1 of the same expression set with a unique Rank higher than every active
   version in the target, either Active (takes over at deploy) or Inactive (activate at cutover).
-  The plan and settings reference the set, so nothing is repointed; the old version stays active
-  as a fallback (deactivate N+1 to fall back).
+  Measured with versions that set no start or end date; the executing version is the highest
+  Rank among those whose windows cover the call's date (see the top), so a version with a future
+  start does not take over at deploy and deactivating N+1 does not restore a version whose end
+  has passed [inferred]. The plan and settings reference the set, so nothing is repointed; the
+  old version stays active as a fallback (deactivate N+1 to fall back, if N's window still
+  covers the date).
 - The source copy of the current version must stay Active and unchanged. A whole-definition
   package carrying that version Inactive, or edited, is refused as a whole ("You can't update the
   expression set version ... because it's active").

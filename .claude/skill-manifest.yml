@@ -109,6 +109,7 @@ foundations:
         - expression-sets
         - revenue-cloud-data-model
         - revenue-cloud-docs
+        - rlm-business-apis
         - sfdmu-data-plans
         - skill-authoring
 
@@ -292,6 +293,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
+        - ramped-quotes
         - revenue-cloud-data-model
         - rlm-business-apis
         - transaction-line-editor
@@ -644,6 +646,7 @@ foundations:
         - docs/references/decision-table-api-reference.md
       related_skills:
         - pricing-procedures
+        - product-catalog-modeling
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.

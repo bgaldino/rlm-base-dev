@@ -145,8 +145,10 @@ otherwise. Re-measure on the patch in hand.
   creates a zero-total posted invoice for a fully discounted line. Suppress delivery instead (see
   [billing-operations](../billing-operations/scheduler-and-invoice-measured.md#post-run-hooks-and-zero-invoice-delivery)).
 - **One active treatment** per billing policy and legal entity; a second is refused.
-- **Billing arrangements.** A billing schedule group is one order line (one per asset), so an
-  arrangement attaches per line. Lines split by percentage only; `BillingPercentage` has two
+- **Billing arrangements.** An arrangement attaches to a billing schedule group, not a line.
+  In the measured orders each group held one order line's schedules (one per asset), so the split read per line; a
+  group holding schedules from several lines would split all of them [inferred]. Check a group's schedules before
+  re-pointing it or editing its arrangement. Arrangement lines split by percentage only; `BillingPercentage` has two
   decimals (33.333 is refused) and there is no amount field. At most 4 lines on the measured org
   (the fifth is refused with "you can have only up to 4 lines"; Help's default is five). Editing an
   active line creates a new arrangement version (header `VersionNumber` 2; v1 lines kept). One

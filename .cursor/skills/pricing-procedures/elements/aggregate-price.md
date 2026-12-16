@@ -99,10 +99,10 @@ satisfying it do; others keep their current output-tag value. Ignored for Roll U
 
 Both measured in copies of the default procedure, placed after the line total step and before the header discount groups [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build].
 
-**Descendant total on each parent (a summary variable).** A plain `SUM(net total)` into another tag loses grandchildren on a three-level bundle (right for one level). Use a custom Currency tag X mapped to a custom quote line field:
-1. List group on root lines (parent tag null): Formula sets X to 0. Without it the root's persisted X is read back and summed again, doubling on every reprice.
+**Subtree total on each parent, descendants only on the root (a summary variable).** A plain `SUM(net total)` into another tag loses grandchildren on a three-level bundle (right for one level). Use a custom Currency tag X mapped to a custom quote line field:
+1. List group on root lines (parent tag null): Formula sets X to 0. Without it the root's persisted X is read back and summed again, adding the descendant total again on every reprice.
 2. List group on child lines (parent tag not null): assign the line net total to X.
-3. Roll Up SUM(X) into X, Parent Product = the parent-line tag. Every parent then holds its full descendant total, stable across reprices.
+3. Roll Up SUM(X) into X, Parent Product = the parent-line tag. The root holds the descendants-only total (its X was reset to 0); a nested parent also holds its own net total, because the roll-up adds each node's own value [Platform behaviour, traced]. Stable across reprices.
 Caveats: X is blank after a one-call API place until the first reprice; unpriced and fully discounted children price as 0, not null, so they reach the roll-up (no effect on SUM, but MIN, AVG and COUNT change); a second Roll Up reading X compounds its values, so nest deliberately; Where is ignored in Roll Up mode. Reports: the parent-line field is refused in custom report types, so add a formula checkbox on the line (parent line blank) and filter on it to return root lines only.
 
 **Move child prices onto the parent.** Three steps; do not flag the children "Price includes component", price them normally:

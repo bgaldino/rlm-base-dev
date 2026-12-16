@@ -61,8 +61,12 @@ not know read that object.
 `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`
 
 - A refresh does not add a `CurrencyIsoCode` column to the table.
-- After new products or price book entries, refresh `Price_Book_Entry_Decision_Table_v2` (and the
-  product and category qualification tables) before the first configurator open or Place. Symptoms
+- After new products or price book entries, refresh `Price_Book_Entry_Decision_Table_v2` before the
+  first configurator open or Place. A category is not needed to place: a product with no category placed by API was
+  accepted [Measured: 2026-11-11, 264, scratch]
+  ([discovery-and-clone.md](../product-catalog-modeling/discovery-and-clone.md)). The product and category
+  qualification tables serve discovery and configuration [inferred]
+  [Open: Place a new product while its qualification tables are stale]. Symptoms
   when stale: "couldn't retrieve product and price", "Could not find product", a Copy header with
   `ProductDetailsNotFound`, and the Workspace Lines grid popover "validating the configured
   bundle ... refresh Decision Tables" (it misleads when nothing was configured).
