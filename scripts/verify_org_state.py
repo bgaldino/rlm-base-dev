@@ -46,7 +46,8 @@ Expected-state file (JSON):
 
 The receipt goes to `.readback/<UTC time>-<label>.json` under the repo root (gitignored), or
 `--receipt-dir`. It records the expected file's sha256, the queries, the org Id the queries ran
-against, what each record held, each difference and the verdict.
+against, what each record held, each difference and the verdict. An untrusted run keeps the checks
+that finished before it stopped and `failed_check`, the number (from 1) of the one that did not.
 
 Limits. The expected values come from the writer's own intent; the receipt makes that intent and
 the comparison auditable, it does not prove the intent was right; an expected value equal to the
@@ -126,11 +127,22 @@ def _literal(value) -> str:
         value = _number(value, "match value", read_back=False)
         return str(value) if isinstance(value, int) else format(Decimal(repr(value)), "f")
     if isinstance(value, str):
-        return soql_quote(value)
+        return soql_quote(_encodable(value, "match value"))
     raise Untrusted(f"match value {value!r} is not text, a number, a boolean or null")
 
 
+def _encodable(value: str, where: str) -> str:
+    """No org stores a lone surrogate (JSON `\\ud800`), and one would reach sf as other bytes."""
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise Untrusted(f"{where}: text holds a lone surrogate, which no org can store") from exc
+    return value
+
+
 def _scalar(value, where: str):
+    if isinstance(value, str):
+        _encodable(value, where)
     if value is not None and not isinstance(value, (str, int, float, bool)):
         raise Untrusted(f"{where}: {value!r} is not text, a number, a boolean or null")
     return _number(value, where, read_back=True)
@@ -270,14 +282,25 @@ def org_id(target: str) -> str:
     return records[0]["Id"]
 
 
-def verify(target: str, spec: dict, *, sleep=time.sleep, clock=time.monotonic) -> tuple[list, int]:
+def verify(target: str, spec: dict, *, sleep=time.sleep, clock=time.monotonic,
+           sink: dict | None = None) -> tuple[list, int]:
     """Run every check, polling per `wait` until all pass or the timeout passes.
-    Returns (the last results, attempts)."""
+    Returns (the last results, attempts). `sink`, when given, holds `attempts` and the checks
+    finished in the current attempt as they finish, and `failed_check` (its number, from 1) if one
+    raises, so a run that ends untrusted still leaves what it read."""
+    sink = {} if sink is None else sink
     deadline = clock() + spec["wait"]["timeout_seconds"]
     attempts = 0
     while True:
         attempts += 1
-        results = [run_check(target, c) for c in spec["checks"]]
+        sink.update(attempts=attempts, checks=[])
+        results = sink["checks"]
+        for i, c in enumerate(spec["checks"]):
+            try:
+                results.append(run_check(target, c))
+            except (Exception, KeyboardInterrupt):
+                sink["failed_check"] = i + 1
+                raise
         left = deadline - clock()
         if all(r["passed"] for r in results) or left <= 0:
             return results, attempts
@@ -293,7 +316,7 @@ def write_receipt(receipt_dir: Path, label: str, receipt: dict) -> Path:
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", label).strip("-.")[:60] or "readback"
     receipt_dir.mkdir(parents=True, exist_ok=True)
     path = receipt_dir / f"{stamp}-{safe}.json"
-    path.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return path
 
 
@@ -303,6 +326,8 @@ def main(argv=None) -> int:
     ap.add_argument("--expect", required=True, type=Path, help="expected-state JSON file")
     ap.add_argument("--receipt-dir", type=Path, default=REPO / ".readback")
     args = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):  # a value the console can't encode must not change the verdict
+        sys.stdout.reconfigure(errors="backslashreplace")
 
     receipt = {"tool": "scripts/verify_org_state.py", "target_org": args.target_org,
                "expected_file": str(args.expect), "expected_sha256": None, "org_id": None,
@@ -323,8 +348,7 @@ def main(argv=None) -> int:
         if "org_id" in spec and spec["org_id"][:15] != receipt["org_id"][:15]:
             raise Untrusted(f"{args.target_org} is org {receipt['org_id']}, "
                             f"not the expected {spec['org_id']}")
-        results, attempts = verify(args.target_org, spec)
-        receipt.update(attempts=attempts, checks=results)
+        results, _ = verify(args.target_org, spec, sink=receipt)
         code = 0 if all(r["passed"] for r in results) else 1
         receipt["verdict"] = "verified" if code == 0 else "mismatch"
         for r in results:
@@ -334,7 +358,7 @@ def main(argv=None) -> int:
             for m in r["mismatches"]:
                 print(f"      {m['Id']} {m['field']}: expected {m['expected']!r}, "
                       f"observed {m['observed']!r}")
-    except Exception as exc:  # noqa: BLE001  anything unexpected is "unverified", never "mismatch"
+    except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001  anything unexpected, or an interrupt, is "unverified", never "mismatch"
         code = 2
         reason = str(exc) if isinstance(exc, Untrusted) else f"unexpected error: {exc!r}"
         receipt.update(verdict=UNVERIFIED, reason=reason)

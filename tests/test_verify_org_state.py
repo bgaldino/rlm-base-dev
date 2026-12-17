@@ -13,6 +13,8 @@
   `sf`, a failed query, non-JSON output, a row count that disagrees with totalSize, an unexpected
   exception. Text around sf's JSON is tolerated. Every run writes a receipt with the verdict, the
   expected file's sha256 and the org Id when read; `--target-org` reaches every sf call.
+- Lone surrogates in expected text are untrusted with a readable receipt; an untrusted run keeps the
+  checks that finished and the number of the one that failed.
 - verify: polls until a match, takes its last read at the timeout, and caps a sleep at the time left.
 
 The real read_org runs against a patched subprocess.run. Run: `python tests/test_verify_org_state.py`.
@@ -243,6 +245,36 @@ with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.St
 M.subprocess.run = saved
 check("unwritable receipt dir exits 2", blocked, 2)
 
+
+sur = write("sur.json", dict(GOOD, checks=[dict(GOOD["checks"][0], fields={"Description": "\ud800"})]))
+code, rec, _o, _f = run(sur, match)
+check("a lone surrogate in an expected value is untrusted, with a readable receipt", (code, rec["verdict"]), (2, M.UNVERIFIED))
+mat = write("sur-match.json", {"checks": [{"sobject": "Product2", "match": {"Name": "\udc80"}, "fields": {"Description": "x"}}]})
+check("a lone surrogate in a match value is untrusted", run(mat, match)[0], 2)
+
+two = write("two.json", {"checks": [GOOD["checks"][0], dict(GOOD["checks"][0], fields={"description": None})]})
+code, rec, _o, _f = run(two, match)
+check("an untrusted later check keeps the earlier one's result in the receipt",
+      (code, rec["verdict"], len(rec["checks"]), rec["checks"][0]["passed"], rec["failed_check"]),
+      (2, M.UNVERIFIED, 1, True, 2))
+
+
+class Interrupt(Result):
+    """A fake sf answer that raises when the check query is read, after the org Id was."""
+    def __init__(self):
+        super().__init__("")
+    def __getattribute__(self, name):
+        raise KeyboardInterrupt()
+
+
+_run_org = M.org_id
+M.org_id = lambda _t: "00D000000000001EAA"
+try:
+    code, rec, _o, _f = run(good, sf=Interrupt())
+finally:
+    M.org_id = _run_org
+check("an interrupt leaves an unverified receipt naming the check", (code, rec["verdict"], rec["failed_check"]),
+      (2, M.UNVERIFIED, 1))
 
 # verify polling
 def poll(answers, timeout, poll_s=10):
