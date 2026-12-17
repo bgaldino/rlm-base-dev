@@ -90,6 +90,7 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 | Formula catalog, filter mechanics, hierarchy and array semantics, Preview API | [extract-engine-reference.md](extract-engine-reference.md) |
 | Dynamic images (`IMG_` tokens) | [dynamic-images.md](dynamic-images.md) |
 | Print configurator attributes on a quote; a rep's generation fails or prints blanks | [quote-line-attributes-and-rep-access.md](quote-line-attributes-and-rep-access.md) |
+| What the Salesforce Help says about server-side DocGen: Context Service mapping, context filters (one per template, AND only, up to 5 conditions), context transformations (DPE), transform plug-ins | `docs/salesforce/264/help/articles/ind.sf_docgen_*` (the `docgen` preset); DPE itself is `ind.dpe_*` |
 
 ---
 
