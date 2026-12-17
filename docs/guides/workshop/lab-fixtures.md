@@ -1,0 +1,75 @@
+# Workshop lab fixtures: what the setup creates and when to run it
+
+The org build seeds the QuantumBit catalog, but not the approver group members, orders,
+assets and invoices that Labs 3 to 6 and the [advanced exercise bank](advanced-exercise-bank.md)
+start from. This page is for facilitators: it lists what the opt-in workshop setup creates,
+when to run each part, and what still has to be prepared by hand.
+
+Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun.
+
+## The three parts
+
+| Part | Run it | Creates |
+|---|---|---|
+| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2); the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: run `cci task run check_search_index_readiness --org <alias> -o strict true` before capture |
+| `cci task run seed_workshop_lab_fixtures --org <alias>` | On each attendee org after Lab 4's **Generate Invoices** run, which would otherwise draft these fixtures' schedules | The Lab 5 and 6 and exercise-bank fixtures on Infinitech (table below) |
+| `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last |
+
+To add more approvers, name them: `cci task run assign_approver_group_members --org <alias>
+-o param1 "user1@example.com,user2@example.com"`. A member who is not an admin also needs
+the reviewer grants in the advanced-approvals skill
+([matrix-modeling.md](../../../.cursor/skills/advanced-approvals/matrix-modeling.md) §4),
+which this task does not give.
+
+## The fixtures
+
+`seed_workshop_lab_fixtures` runs
+[`scripts/partner_workshop/seed_lab_fixtures.py`](../../../scripts/partner_workshop/seed_lab_fixtures.py).
+Plan first with `-o dry_run true`; pick fixtures with `-o only lab6-ramp,lab6-evergreen`.
+From a checkout without CumulusCI, run the script with an `sf` alias:
+`python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --dry-run`.
+
+| Key | What it is | Used by |
+|---|---|---|
+| `lab5-license` | QB-GEN-AI-LIC, Term Annual, quantity 10, no discount, activated | Lab 5A warm-up, if the attendee's Lab 3 order is missing |
+| `lab5-bundle` | QB-COMPLETE, Term Annual, with Additional Messages (QB-MSG-STRT) ×8 and the four default components (QB-API-MGMT, QB-API-REQT ×100, QB-DB, QB-SRV-OG-PSH ×250), activated | Lab 5A and T2 fallback order; the exercise bank's QB-COMPLETE asset with API Access Requests and a database |
+| `lab6-renewal` | QB-API-PROD, Term Annual, quantity 1, activated | Lab 6.1 and 6.3 |
+| `lab6-cancel` | QB-API, Term Annual, quantity 1, Flex (the default), activated | Lab 6.2 |
+| `lab6-ramp` | TEST-SUB 3-year group ramp, quantities 1, 2 and 3, activated | Lab 6 ramp stretches |
+| `lab6-evergreen` | TEST-SUB, Evergreen Monthly, quantity 1, activated, with a Draft invoice for its current period | Lab 6.2 stretch; the exercise bank's evergreen cancellation |
+| `bank-mixed` | QB-COMPLETE, Term Annual, with a QB-MSG-STRT Evergreen Monthly child, a QB-TRN-FUND one-time child and the default components, activated | The exercise bank's bundle renewal question |
+
+Each quote is named `WS-FIX-<KEY> Quote`. A fixture whose quote already has an activated
+order is skipped; a quote that an interrupted run left without one is reported (`SKIPPED`)
+and left for you to finish or delete, never placed twice. The ramp is skipped when Infinitech
+already has an activated order from a ramp schedule quote with TEST-SUB, and a ramp schedule
+quote with TEST-SUB but no activated order is reported the same way. A `SKIPPED` fixture is not
+in place, so the run exits 1 and the CCI task fails until you finish or delete it. A fixture whose order
+has no assets once polling settles, or whose poll times out, is reported as `FAILED`, on the first
+run and on reruns, because the labs amend, renew and cancel those assets. Record the order,
+order item and asset IDs the labs ask for from these orders.
+
+## What the setup can't create
+
+| Lab need | Why it stays manual |
+|---|---|
+| Lab 3 approved quote or order fallback | It needs an approval decision on a work item, which this setup leaves to a person. Build it in the UI |
+| Lab 4.2 and 4.3 posted invoice and rated usage | Attendees never post invoices or rate usage; show these from the facilitator org |
+| Lab 5 connected-agent demo | A facilitator demo, not org data |
+| Lab 6.4 +1 amendment order and its draft | Made in class in 6.1; make the 6.4 fallback in class, only when an attendee reaches it |
+| Exercise bank static kit and fully locked bundle | Catalog design: the seed has neither, and adding one changes the catalog every lab uses |
+| Exercise bank rated-usage questions | Need rated usage, which the attendee orgs don't have |
+
+## What has been checked
+
+The fixture definitions are tested offline (`tests/test_workshop_lab_fixtures.py`): every
+line's product and selling model has a USD Standard Price Book entry in the seed, every bundle
+child is a QB-COMPLETE component, the defaults match the seed, reruns don't place twice, and the
+ramp dates pass `build_quote_to_asset.py`'s own argument rules on every day of 2027 and 2028.
+The building blocks have run live before: single-line orders through the harness
+(`03-activated-orders.yaml`), a saved bundle composition through `resolve_bundle_links`, and a
+3-year 1, 2, 3 group ramp on QB-API-PROD through `build_quote_to_asset.py --ramp-kind group`.
+None of this page's setup has been run on an org yet: run `prepare_partner_workshop` and
+`seed_workshop_lab_fixtures` once on a scratch or template org before the workshop, and check
+the mixed Evergreen and one-time bundle (`bank-mixed`) and the practice item's quote price
+above all.

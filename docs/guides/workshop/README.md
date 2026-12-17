@@ -119,6 +119,10 @@ create or set up an account. That matters even though this fixture stops at
 `quote_placed`: Lab 3.3 orders and activates the same quote, and Labs 4 and 5 bill and
 fulfil that order. Do not use a customer org.
 
+The opt-in workshop setup creates the approver group members, the Lab 5 and 6 fixtures
+and the exercise-bank orders for you, and lists what stays manual:
+[Workshop lab fixtures](lab-fixtures.md).
+
 For the Lab 3 approval fixture, save this as a temporary local YAML file outside the
 repository. The **one** scenario pins the count and stop stage; do not use the packaged
 smoke config, which targets a Posted invoice.
