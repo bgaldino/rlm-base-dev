@@ -153,6 +153,11 @@ python scripts/ai/analyze_agent_tooling.py check
 Jest runs in jsdom and proves logic and rendered markup, not platform behaviour. A behavioural change that
 only shows in a browser needs a live run; `robot-testing` owns that rule.
 
+For coverage run `npm run test:coverage`. It passes `--no-cache` because the cache key of `@lwc/jest-transformer`
+ignores coverage: after a plain `npm test`, a cached coverage run leaves out every tested component and can report
+0%. Add Jest arguments after one `--`, such as `npm run test:coverage -- rlmDateOnly`.
+[Repo: package.json] [Measured: 2026-12-17, sfdx-lwc-jest 8.0.2]
+
 ## Related
 
 `apex-authoring`, `robot-testing`, `repo-integration`, `apex-security-hardening`.
