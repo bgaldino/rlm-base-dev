@@ -775,6 +775,7 @@ foundations:
         - .cursor/skills/context-service/authoring-and-lifecycle.md
         - .cursor/skills/context-service/runtime-and-persistence.md
       related_skills:
+        - document-generation
         - expression-sets
         - pricing-wiring
         - rlm-business-apis
@@ -953,6 +954,8 @@ foundations:
       path: .cursor/skills/odt-authoring/SKILL.md
       purpose: "OmniDataTransform authoring, validation, hierarchy analysis, and execution patterns"
       consumed_by_pmos: []
+      related_skills:
+        - context-service
       tooling:
         - scripts/docgen/docgen_odt_validate.py
         - scripts/docgen/docgen_odt_compare.py
@@ -974,6 +977,8 @@ foundations:
         - .cursor/skills/document-generation/dynamic-images.md
         - .cursor/skills/document-generation/quote-line-attributes-and-rep-access.md
       related_skills:
+        - context-service
+        - odt-authoring
         - salesforce-contracts
       tooling:
         - scripts/docgen/docgen_template_extract_tokens.py
