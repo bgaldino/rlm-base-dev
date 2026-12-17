@@ -226,11 +226,11 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
 
 ## Verification Status
 
-**`RLM_CloneSalesTransaction` passes its tests, 6/6, on storm-LATEST (264, 2026-10-17).**
+**`RLM_CloneSalesTransaction` passes its tests, 6/6, on a 264 demo org (2026-10-17).**
 `RunSpecifiedTests` on the deploy ran 0 tests there, so they were run separately with
 `sf apex run test`.
 
-- `configure_mcp_servers` on storm-LATEST created the `RLMSalesTransactions` server, both
+- `configure_mcp_servers` on that org created the `RLMSalesTransactions` server, both
   tools, both bindings and the access row, and the gateway's `tools/list` on
   `.../d/<prefix>/custom/RLMSalesTransactions` returned both tools. `tools/call` on
   `placeSalesTransaction` was not run (it writes a transaction).
@@ -269,7 +269,7 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   registered one the org is not entitled to (`FUNCTIONALITY_NOT_ENABLED`, "isn't available
   to your org") and reads a `McpServerAccess` name it does not register as a custom server
   (`McpServerId is required for custom server access records`), which fails the task.
-  [Repo: tasks/rlm_mcp.py] [Core: McpServerAccessFunctions, McpServiceImpl, ServerKey, core-264-public]
+  [Repo: tasks/rlm_mcp.py] [Core: McpServerAccessFunctions, McpServiceImpl, ServerKey, 264]
   `configure_mcp_servers` lists the not-entitled ones under "NOT OFFERED on this org", configures the
   others and exits 0; any other rejection still fails. Reactivating a disabled record
   treats the same marks the same way. [Repo: tasks/rlm_mcp.py] Whether the platform refuses
@@ -286,7 +286,7 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   [Measured: 2026-11-28, 264, fresh scratch org] The rejection text does not show which check
   fired. [Measured: 2026-11-28, 264, fresh scratch org] The rejection is read to come from
   org-access gates, for example `orgHasRevMCP` and `orgHasBillingMCP`.
-  [Core: McpServerAccessFunctions, core-264-public] The 264 Help, developer-guide and
+  [Core: McpServerAccessFunctions, 264] The 264 Help, developer-guide and
   release-note snapshots carry no MCP content. [Measured: 2026-11-28, case-insensitive
   `rg "mcp|model context protocol" docs/salesforce/264/`, 0 matches] [Open: which org permission or preference opens `orgHasRevMCP` and
   `orgHasBillingMCP`; settle by reading those checks in core and enabling it on a scratch org]

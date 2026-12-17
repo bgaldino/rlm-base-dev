@@ -6,7 +6,7 @@
 #
 # This file is meant to ship IDENTICALLY in both Foundations (rlm-base-dev)
 # and PMOS (pmos-revenue-cloud) once Phase 6.3 lands. Today it lives only
-# in Foundations as the v0 reference; Sandy will mirror to PMOS.
+# in Foundations as the v0 reference.
 #
 # Resolution mechanism:
 #   1. Consumers call load_manifest() from scripts/ai/skill_manifest.py to read
@@ -446,7 +446,7 @@ foundations:
       version: "1.0.0"
       purpose: "Per-release enablement exercise authoring (technical hands-on)"
       consumed_by_pmos: [demo-script, sales-enablement]
-      provenance: hand-authored from Help PDF + Solution Overview + qb-scenario-reference
+      provenance: hand-authored from Help PDF + release notes + qb-scenario-reference
       sub_skills:
         - .cursor/skills/release-enablement/authoring-patterns.md
         - .cursor/skills/release-enablement/resume-enablement-work.md
@@ -926,7 +926,7 @@ foundations:
     - id: pmos-integration
       path: .cursor/skills/pmos-integration/SKILL.md
       purpose: "Cross-repo skill-manifest pattern connecting Foundations and PMOS; explains the temporal split (PMOS = future state, Foundations = current state), resolver mechanics, and per-skill opt-in"
-      consumed_by_pmos: []  # PMOS-side mirror authored by Sandy when PMOS adopts the manifest (Phase 6.3+)
+      consumed_by_pmos: []  # PMOS-side mirror comes when PMOS adopts the manifest (Phase 6.3+)
       tooling:
         - scripts/ai/skill_manifest.py
       governs: .claude/skill-manifest.yml
@@ -1171,11 +1171,12 @@ foundations:
 # repo containing it can't be located).
 pmos:
   name: pmos-revenue-cloud
-  # Endpoint = Brian's fork (interim, per the reconciled federation plan Track A).
-  # The prior endpoint (s-varadharajan) is a departed maintainer's repo; his local
-  # clone still LENIENT-matches discovery, so keep it OUT of the hints below —
-  # a stale clone that resolves silently is the exact P0 failure this fixes.
-  repo_url: https://git.soma.salesforce.com/bgaldino/pmos-revenue-cloud
+  # PMOS is internal, so its URL stays out of this public file: set
+  # RLM_PMOS_REPO_URL to the clone's remote URL to verify discovery by remote.
+  # Unset, a clone that matches the hints is accepted as "unverified". Keep
+  # retired PMOS clones OUT of the hints below: a stale clone that resolves
+  # silently supplies outdated grounding.
+  repo_url_env: RLM_PMOS_REPO_URL
   role: author
   maintainer: Brian Galdino
   optional: true   # discovery may legitimately fail on Foundations-only clones
@@ -1197,7 +1198,6 @@ pmos:
       path: .claude/skills/prd/SKILL.md
       purpose: "Author a PRD with grounded frontmatter"
       consumed_by_foundations: []  # Foundations doesn't author PRDs
-      stakeholder_review: [engineering-lead, ux-designer, csm, product-strategist, technical-architect]
 
     - id: sales-enablement
       path: .claude/skills/sales-enablement/SKILL.md
@@ -1208,15 +1208,11 @@ pmos:
       path: .claude/skills/demo-script/SKILL.md
       purpose: "Per-feature demo walkthrough narrative"
       consumed_by_foundations: [release-enablement]
-      caveats:
-        - "Currently invents fictional records; needs re-grounding on qb-scenario-reference (Tier 0 hygiene)"
 
     - id: demo-data
       path: .claude/skills/demo-data/SKILL.md
       purpose: "Demo data personas"
       consumed_by_foundations: []
-      caveats:
-        - "TIER 0 HYGIENE BLOCKER: contains healthcare residue (patient flow, care plans). Do NOT consume until Sandy resolves."
 
     - id: demo-flow
       path: .claude/skills/demo-flow/SKILL.md
@@ -1248,83 +1244,8 @@ pmos:
   context_files:
     capabilities:
       path: context/CAPABILITIES.md
-      purpose: "Capability roadmap: 218 rows organized by area"
-      line_count: 375
+      purpose: "Capability roadmap"
       consumed_by_foundations: [release-enablement]
-      caveats:
-        - "Header says 'Winter 26 (Current)' — Tier 0 hygiene release-version inconsistency"
-
-  knowledge_corpus:
-    base_path: knowledge/                # repo root, NOT under .claude/
-    total_lines: 25430
-    areas:
-      - id: lenny-podcast
-        path: knowledge/lenny-podcast/
-        purpose: "PM thought leadership"
-      - id: revenue-cloud
-        path: knowledge/revenue-cloud/
-        purpose: "Two tiers: 10 AI-synthesized *-comprehensive.md guides (~5,822 lines, commit 4cb95e6 2026-05-08, Claude Sonnet 4.5) + ancillary per-area files. The 17-area subset totals 9,683 lines."
-      - id: billing
-        path: knowledge/billing/
-      - id: books
-        path: knowledge/books/
-      - id: courses
-        path: knowledge/courses/
-      - id: internal-docs
-        path: knowledge/internal-docs/
-      - id: research-papers
-        path: knowledge/research-papers/
-      - id: articles
-        path: knowledge/articles/
-        purpose: "EMPTY placeholder — Salesforce Help mirror is in Foundations"
-
-  packaged_knowledge:
-    base_path: packages/available/      # repo root, NOT under .claude/
-    total_lines: 3842                   # verified 2026-05-24
-    package_count: 11
-    knowledge_file_count: 112           # ~112 deck-extracted per-feature files across all packages
-    release_headers:                    # the per-feature files carry these Release: headers
-      "Winter '25": 45
-      "Spring '25 (254)": 55
-      "Summer '25": 1
-    note: "Content is roughly 7 releases stale as of the active 264 baseline. PMOS-canonical for PM-framing layer; product-fact freshness should be sourced from Foundations Help mirror via the manifest."
-    packages:
-      - id: revenue-cloud-billing
-        knowledge_files: 21
-      - id: revenue-cloud-pcm
-        knowledge_files: 22
-      - id: revenue-cloud-transaction-mgmt
-        knowledge_files: 18
-      - id: revenue-cloud-pricing
-        knowledge_files: 17
-      - id: revenue-cloud-usage
-        knowledge_files: 9
-      - id: revenue-cloud-ui-ux
-        knowledge_files: 6
-      - id: revenue-cloud-performance
-        knowledge_files: 5
-      - id: revenue-cloud-approvals
-        knowledge_files: 1
-      - id: revenue-cloud-configurator
-        knowledge_files: 1
-      - id: revenue-cloud-integrations
-        knowledge_files: 1
-      - id: revenue-cloud-contracts
-        knowledge_files: 0              # README + package.json only
-
-  prd_corpus:
-    base_path: docs/Releases/
-    release_dirs:
-      - "260/"                          # 1 PRD: DRO Enhancements
-      - "Spring '26 (262)/"             # 2 PRDs — directory wrongly named per Tier 0 H10
-      - "264/"                          # 1 PRD: Agentforce
-
-  workflows:
-    base_path: .claude/skills/workflows/definitions/
-    workflows:
-      - feature-development
-      - release-preparation             # status → release-notes → launch → demo-script
-      - problem-exploration
 
 # ─── Studio-wide concerns (neither repo owns alone) ─────────────────────────
 studio:
@@ -1336,9 +1257,3 @@ studio:
     - id: ssot_per_domain
       see: .agents/artifacts/topics/pmos-integration/ssot-comparison.md
       summary: "Foundations is canonical for Help mirror, APIs, schema. PMOS is canonical for PRDs, capability roadmap, PM frameworks. Cross-repo manifest is the wire."
-
-  sibling_repos_known:
-    - distill: not_modeled_in_manifest
-    - aegis: not_modeled_in_manifest
-    # See revenue-cloud-platform.md for the 4-component picture. This manifest
-    # covers the Foundations × PMOS bridge only.

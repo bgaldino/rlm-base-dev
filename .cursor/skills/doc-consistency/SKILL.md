@@ -84,7 +84,6 @@ release is diffed against.
 | Frozen | Why |
 |---|---|
 | `docs/salesforce/**` | per-release Help/dev-guide snapshot corpora |
-| `docs/enablement/260/`, `docs/enablement/262/` | released per-release enablement extracts |
 | `postman/` | version-branded end to end; re-export from Postman, do not `sed` |
 
 **`.agents/context/**` — excluded, and nothing in it needs retargeting.** The agent

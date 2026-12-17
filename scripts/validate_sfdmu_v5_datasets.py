@@ -336,7 +336,7 @@ class SFDMUValidator:
         """Initialize the validator.
 
         Args:
-            base_dir: Base directory of the project (e.g., /Users/scheck/Code/rlm-base-dev)
+            base_dir: Base directory of the project (e.g., /path/to/rlm-base-dev)
             strict: If True, treat warnings (Medium severity) as errors
             verbose: If True, print detailed validation steps
             fix_headers: If True, add missing headers to empty CSVs

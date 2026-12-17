@@ -15,7 +15,7 @@ metadata:
 
 Use this skill when generating or refreshing the **QuantumBit demo script** that
 SEs and partners consume as the canonical Revenue Cloud walkthrough. The
-artifact today lives as a Slack canvas (`F09Q04HEC8Y` for the FY27/260 version);
+artifact today lives as an internal Slack canvas (the FY27/260 version);
 this skill generates the Markdown source so future versions can be regenerated
 mechanically per Salesforce release rather than hand-edited.
 
@@ -79,8 +79,8 @@ Foundations-internal artifacts. The skill works without any PMOS clone present
 and without the cross-repo manifest being live in PMOS.
 
 > PMOS narrative-polish consumption (mentioned in the "Cross-repo consumption"
-> section below) is purely opt-in / future. It depends on Sandy shipping his
-> half of the cross-repo manifest first. Until then, this skill ignores PMOS.
+> section below) is purely opt-in / future. It depends on the PMOS maintainer shipping
+> PMOS's half of the cross-repo manifest first. Until then, this skill ignores PMOS.
 
 | Input | Path | Resolved via | Required? |
 |---|---|---|---|
@@ -100,7 +100,7 @@ docs/enablement/{release}/qb-demo-script.md
 ```
 
 The Markdown follows the Slack canvas conventions used in the existing FY27/260
-canvas (`F09Q04HEC8Y`). Specifically:
+canvas. Specifically:
 
 - `# :quantumbit:` h1 with release identifier
 - `### How do I get my own copy of QuantumBit?` (Solutions Workspace + TFID)
@@ -218,9 +218,9 @@ backs up the prior file to `.bak.{timestamp}` first).
 
 > **Today (2026-05-24):** This skill does NOT invoke PMOS. PMOS is read-only
 > from the Foundations side and the cross-repo manifest exists only in
-> Foundations. PMOS adoption is Sandy's call (see
+> Foundations. PMOS adoption is the PMOS maintainer's call (see
 > `.agents/artifacts/topics/pmos-integration/pmos-side-manifest-draft.md` for the proposal handed to
-> Sandy). When/if PMOS ships its manifest half AND completes Tier 0 hygiene
+> the PMOS maintainer). When/if PMOS ships its manifest half AND completes Tier 0 hygiene
 > (see `pmos-tier-0-hygiene-ask.md`), the patterns below become viable.
 
 When the manifest pattern is fully wired, this skill could optionally

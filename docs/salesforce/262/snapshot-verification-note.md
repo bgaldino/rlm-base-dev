@@ -67,6 +67,6 @@ The recapture moved help 932→935 / collections 94→97 / errored 3→0. Every 
 the old numbers was updated: `revenue-cloud-docs/SKILL.md` (4 spots incl. a wrong BRE
 errored-page claim), `cumulusci.yml` (area-snapshot comment block), `docs/enablement/README.md`,
 `docs/enablement/coverage-matrix.md`, `datasets/sfdmu/inapp/convert_from_legacy.py`,
-`docs/salesforce/262/feature-index.md` (3 spots), `datasets/sfdmu/inapp/README.md`,
+`datasets/sfdmu/inapp/README.md`,
 `docs/enablement/262/qb-demo-script.md`, and `.cursor/skills/pmos-integration/SKILL.md`.
 The sweep covers both bare ("932 articles") and hyphenated ("932-article") phrasings.

@@ -140,7 +140,7 @@ MUST_EXCLUDE = [
     "docs/erds/erd-data.json.bak2",
     "docs/erds/orphan-candidates.md",
     "docs/salesforce/262/revenue-cloud-summer-26.pdf",
-    "docs/salesforce/262/solution-overview-summer-26-rca.pdf",
+    "docs/salesforce/262/area/source-notes.pdf",
     "logs/build.log",
     # Slashless .gitignore entries match at any depth, so their mirrors have to as well.
     "docker/.env",
@@ -236,10 +236,6 @@ NOT_MIRRORED = {
     ".env.local": [".env.local", "docker/.env.local"],                          # **/.env.*
     "datasets/bre/exports/**": ["datasets/bre/exports/a.json"],                 # datasets/bre
     "datasets/sfdmu/**/*.csv.bak": ["datasets/sfdmu/qb/en-US/x/Product2.csv.bak"],  # **/*.bak
-    "docs/salesforce/260/revenue-cloud-spring-26-2026-01-15.pdf":               # revenue-cloud-*.pdf
-        ["docs/salesforce/260/revenue-cloud-spring-26-2026-01-15.pdf"],
-    "docs/salesforce/262/salesforce-release-notes-summer-26-2026-05-07.pdf":    # ...-notes-*.pdf
-        ["docs/salesforce/262/salesforce-release-notes-summer-26-2026-05-07.pdf"],
 }
 
 

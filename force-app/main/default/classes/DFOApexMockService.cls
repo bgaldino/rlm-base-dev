@@ -1,8 +1,3 @@
-/*
- * Copyright 2023 salesforce.com, inc.
- * All Rights Reserved
- * Company Confidential
- */
 // Mock Apex provider for Dynamic Revenue Orchestrator callout steps. It posts to the BillingSystemNC mock
 // endpoint's /delay/3 path only to add latency and does not read the reply. It returns success (response
 // code 200) unless the provider attribute Simulate_Failure is true, when it returns failure (response code
