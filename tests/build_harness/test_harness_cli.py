@@ -32,6 +32,7 @@ def _run_args(run_id: str | None, fmt: str = "json") -> argparse.Namespace:
         skip_validate=True,
         keep_orgs=False,
         prune_older_than=None,
+        snapshot=None,
         format=fmt,
     )
 
@@ -81,7 +82,7 @@ def test_cmd_resume_blocks_when_checkpoint_flags_drift_from_empty_dict(tmp_path,
     monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
     monkeypatch.setattr(harness, "load_cci", lambda _path: {})
     monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {"commerce": True})
-    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci: [])
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci, _flow: [])
     monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default", "flag_overrides": {}}])
     monkeypatch.setattr(harness, "select_scenarios", lambda items, _selected: items)
     monkeypatch.setattr(harness, "compose_flags", lambda _defaults, _overrides: {"commerce": False})
@@ -107,7 +108,7 @@ def test_cmd_resume_allows_missing_checkpoint_flags(tmp_path, monkeypatch) -> No
     monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
     monkeypatch.setattr(harness, "load_cci", lambda _path: {})
     monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {"commerce": True})
-    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci: [])
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci, _flow: [])
     monkeypatch.setattr(harness, "load_scenarios_from_file", lambda _path: [{"scenario_id": "ent-default", "flag_overrides": {}}])
     monkeypatch.setattr(harness, "select_scenarios", lambda items, _selected: items)
     monkeypatch.setattr(harness, "compose_flags", lambda _defaults, _overrides: {"commerce": False})
@@ -143,7 +144,7 @@ def test_cmd_resume_blocks_when_org_shape_drifted_from_checkpoint(tmp_path, monk
     monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
     monkeypatch.setattr(harness, "load_cci", lambda _path: {})
     monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {"commerce": True})
-    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci: [])
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci, _flow: [])
     monkeypatch.setattr(
         harness,
         "load_scenarios_from_file",
@@ -190,7 +191,7 @@ def test_cmd_resume_blocks_when_prepare_steps_signature_drifted(tmp_path, monkey
     monkeypatch.setattr(harness, "DEFAULT_OUTPUT_ROOT", output_root)
     monkeypatch.setattr(harness, "load_cci", lambda _path: {})
     monkeypatch.setattr(harness, "load_default_flags", lambda _cci: {"commerce": True})
-    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci: [_Step(1, "prepare_different")])
+    monkeypatch.setattr(harness, "load_prepare_steps", lambda _cci, _flow: [_Step(1, "prepare_different")])
     monkeypatch.setattr(
         harness,
         "load_scenarios_from_file",

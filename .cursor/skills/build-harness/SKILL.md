@@ -1,6 +1,6 @@
 ---
 name: build-harness
-description: Run, resume, report, test, or update the local build harness for prepare_rlm_org profiling and the CCI Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, or build-harness tests.
+description: Run, resume, report, test, or update the local build harness for prepare_rlm_org profiling and the CCI Build Manager TUI. Use when working with scripts/build_harness, .harness run artifacts, harness scenarios, checkpoint resume behavior, TUI scratch org creation, scratch orgs created from a snapshot, or build-harness tests.
 metadata:
   area: builds
   title: "Build Harness"
@@ -28,6 +28,7 @@ Use this skill when the request includes any of the following:
 - modify `scripts/build_harness/`, `scripts/build_harness/tui/`, or `tests/build_harness/`
 - explain or change harness scenario flags, checkpointing, failure classification, or TUI behavior
 - create a scratch org for a user using the harness TUI
+- get a working org fast for a demo, a test run or an A/B comparison, from a snapshot of a built org
 
 ## Non-Trigger Conditions
 
@@ -149,6 +150,46 @@ python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <
 Distinct prefixes keep the aliases apart even when two run ids share their last 12 characters. Each run gets a predictable alias and run folder, and `resume` takes the same `--scenarios-file`, `--scenario` and `--run-id`, plus `--keep-orgs`. A rebuild after a failed run needs a new id, such as `<scenario_id>-r2`.
 
 Other build steps still write into folders the workspace links to the shared repo, so overlapping runs can still collide there. Not isolated yet: SFDMU loads (`tasks/rlm_sfdmu.py` rewrites the plan's `export.json` with the target org and restores it), the `.forceignore` edit in `tasks/rlm_cleanup_settings.py`, the network and payments site XML patch/revert in `tasks/rlm_community.py`, and UX assembly output in `unpackaged/post_ux/` (`tasks/rlm_ux_assembly.py`).
+
+### Start an org from a snapshot
+
+A scratch org snapshot is a point-in-time copy of a built org. `run --snapshot` creates an org from
+one and runs `prepare_snapshot_org` (repairs only) instead of `prepare_rlm_org`. Use it for demos,
+test runs and A/B comparisons. **It is never evidence that a build works**: no build step runs, and
+the org holds what the snapshot's commit built, not the current checkout. For that, run a full build.
+
+1. Take the snapshot once, from a kept, finished build on the same dev hub. Confirm with the user
+   first: a dev hub has few snapshot slots (check `ActiveOrgSnapshots` and `DailyOrgSnapshots` with
+   `sf org list limits --target-org <dev hub>`).
+
+   ```bash
+   sf org create snapshot --source-org rlm-base__<alias> --name <Name> --description "commit <sha>, release <n>"
+   sf org get snapshot --snapshot <Name>    # usable once Status is Active
+   ```
+
+2. Create an org from it. Pass one scenario, with the org shape and flags the snapshot was built with:
+
+   ```bash
+   python scripts/build_harness/harness.py run --scenario ent-default --snapshot <Name> --keep-orgs
+   ```
+
+`resume` needs no `--snapshot`: it reads it from the run's `run_manifest.json`. The TUI has no
+snapshot option. How long the org lasts still comes from the scenario's `days`.
+
+What a snapshot does not carry, and what restores it [Measured: @@MEASURED@@]:
+
+| Lost | Symptom | Restored by |
+|------|---------|-------------|
+| Decision table contents | Place fails with "Could not find product with ID", though every table still reads `Completed` with the source org's sync date | `refresh_all_decision_tables`, `refresh_dt_activation` |
+| Product Catalog search index | "No active snapshot has an index build on record" | `rebuild_search_index` |
+| Einstein platform, Agent platform, Copilot and ExperienceBundle metadata settings | Agents unavailable | the shape's `settings`, sent with the snapshot definition, and `prepare_agents` |
+| Scheduled jobs of schedule-triggered flows | the flows are Active but never run | `deploy_scheduled_flows` |
+
+Record Ids all change; settings that hold a record Id (billing defaults, the default catalog) are
+remapped by the platform. Named and external credential definitions are copied, but whether their
+stored secrets work was not tested. The org keeps the snapshot's release, even when the dev hub has
+moved to a newer one. `RLM_Build_Info__mdt` still names the source build's commit, on purpose.
+Snapshots expire after 90 days (`ExpirationDate`).
 
 ### Resume a failed scenario
 
@@ -435,6 +476,12 @@ harness's own record, not the org's state, so read the org after a build or resu
   `cci task run check_search_index_readiness --org <cci_alias>` for the search index. Do not run
   tasks or verification on the org before that. A kept org's sf alias is `rlm-base__<alias>`;
   `sf org display --target-org rlm-base__<alias>` must show it connected.
+- **After a `run --snapshot`.** The same wait and poll apply, and `LastSyncDate` is the field to read:
+  `RefreshStatus` alone proves nothing, because the snapshot copies it as `Completed`. Every table
+  `prepare_snapshot_org` refreshes must have a `LastSyncDate` after the run's `started_at`. Then run
+  `sf data query -q "SELECT CronJobDetail.Name, State, NextFireTime FROM CronTrigger WHERE CronJobDetail.Name LIKE 'RLM_%'" --target-org <sf_alias_or_username>`
+  and expect one `WAITING` row each for `RLM_Auto_Renew` and `RLM_OrchestrateUsageManagement`
+  (the name carries a `-<version>` suffix), with a future `NextFireTime`.
 - **Resume.** The harness's `step_results.jsonl` and `checkpoint.json` (`last_successful_step`) record
   progress, not org state. After a resume that layered onto a half-applied step, query the objects
   that step owns with the owning skill's read-back (for example `sfdmu-data-plans`, `decision-tables`).

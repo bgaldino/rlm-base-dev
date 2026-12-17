@@ -2529,6 +2529,19 @@ tasks:
 # Each task references a script in the scripts/apex directory.
 # These are typically used for post-deployment configuration, data activation, or custom logic.
 
+  deploy_scheduled_flows:
+    group: Revenue Lifecycle Management
+    description: >
+      Redeploy the Active schedule-triggered flows so the platform schedules them again. An org
+      created from a scratch org snapshot has these flows Active but with no scheduled job
+      (CronTrigger), so they never run. Scratch orgs only.
+    class_path: cumulusci.tasks.sfdx.SFDXOrgTask
+    options:
+      command: >-
+        project deploy start --ignore-conflicts --wait 30
+        --source-dir force-app/main/default/flows/RLM_Auto_Renew.flow-meta.xml
+        --source-dir force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml
+
   set_scratch_org_password:
     group: Revenue Lifecycle Management
     description: >
@@ -3383,6 +3396,13 @@ tasks:
     options:
       developerNames: *dt_rating_discovery_decision_tables
 
+  refresh_dt_activation:
+    group: Revenue Lifecycle Management
+    description: Refresh the qualification and cost book decision tables that activate_decision_tables activates. No refresh_all_decision_tables step names the two qualification tables, so an org created from a snapshot needs this to build them.
+    class_path: tasks.rlm_refresh_decision_table.RefreshDecisionTable
+    options:
+      developerNames: *dt_activation_decision_tables
+
   refresh_dt_default_pricing:
     group: Revenue Lifecycle Management
     description: Refresh Default Pricing Decision Tables
@@ -3955,6 +3975,37 @@ flows:
         # the longest head start: a build that reports success can be transacted against.
         # Gated like deploy_post_utils (prepare_quantumbit, prepare_tso): the wait reads
         # RLM_DecisionTableManagerController, which that bundle deploys.
+        task: wait_for_org_readiness
+        when: project_config.project__custom__quantumbit or project_config.project__custom__tso
+
+  prepare_snapshot_org:
+    group: Revenue Lifecycle Management
+    description: >
+      Repair a scratch org created from a snapshot of a prepare_rlm_org build. The build harness
+      runs it for `run --snapshot`. A snapshot carries the data and metadata, but not the decision
+      table contents (the tables still say Completed), the search index, the agents or the
+      scheduled flow jobs. Not a build: it loads no data and proves nothing about prepare_rlm_org.
+    steps:
+      1:
+        task: fix_scratch_org_identity
+        when: org_config.scratch
+      2:
+        task: set_scratch_org_password
+        when: org_config.scratch
+      3:
+        flow: prepare_agents
+      4:
+        task: deploy_scheduled_flows
+        when: org_config.scratch
+      5:
+        flow: refresh_all_decision_tables
+      6:
+        task: refresh_dt_activation
+      7:
+        task: rebuild_search_index
+      8:
+        # No stamp_git_commit before this: RLM_Build_Info__mdt keeps naming the commit the
+        # snapshot's org was built from, which is what this org contains.
         task: wait_for_org_readiness
         when: project_config.project__custom__quantumbit or project_config.project__custom__tso
 

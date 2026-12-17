@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**281 tasks** across **9 groups**.
+**283 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*191 task(s)*
+*193 task(s)*
 
 ### `activate_agents`
 
@@ -2029,6 +2029,18 @@
 
 ---
 
+### `deploy_scheduled_flows`
+
+**Description:** Redeploy the Active schedule-triggered flows so the platform schedules them again. An org created from a scratch org snapshot has these flows Active but with no scheduled job (CronTrigger), so they never run. Scratch orgs only.
+
+**Class:** `cumulusci.tasks.sfdx.SFDXOrgTask`
+
+**Options:**
+
+- `command`: `project deploy start --ignore-conflicts --wait 30 --source-dir force-app/main/default/flows/RLM_Auto_Renew.flow-meta....`
+
+---
+
 ### `enable_change_data_capture`
 
 **Description:** Select Quote and Order for Change Data Capture (264 STLE and Transaction Summary auto-refresh), adding only what's missing and warning instead of failing if the CDC allocation is used up
@@ -3029,6 +3041,18 @@
 - `rank`: `1`
 - `start_date`: `2020-01-01T00:00:00.000Z`
 - `fallback_expression_set_name`: `RLM_DefaultPricingDiscoveryProcedure`
+
+---
+
+### `refresh_dt_activation`
+
+**Description:** Refresh the qualification and cost book decision tables that activate_decision_tables activates. No refresh_all_decision_tables step names the two qualification tables, so an org created from a snapshot needs this to build them.
+
+**Class:** `tasks.rlm_refresh_decision_table.RefreshDecisionTable`
+
+**Options:**
+
+- `developerNames`: `['RLM_ProductCategoryQualification', 'RLM_ProductQualification', 'RLM_CostBookEntries']`
 
 ---
 
