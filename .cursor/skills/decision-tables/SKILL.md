@@ -272,7 +272,10 @@ Before pricing:
 2. Poll them with the query in [Org read-back](#org-read-back) until each one's later sync stamp is
    after the refresh started and `RefreshStatus` is `Completed`, with the same stamp, on two polls in
    a row about 30 seconds apart: the flow requests some tables twice, and whether a queued second
-   refresh already shows in `RefreshStatus` is not established. Stop and report on a missing or
+   refresh already shows in `RefreshStatus` is not established. The second poll lowers that risk; it
+   does not rule out a second refresh that starts later `[inferred]`. [Open: after the flow returns, poll
+   a twice-requested table every few seconds and record whether, and how long after the first
+   `Completed`, its stamp moves again.] Stop and report on a missing or
    inactive table, on `Failed` or `CompletedWithWarnings` once that table's stamp is after the
    refresh started (before that, the status can be left over from an earlier refresh), and on any
    table that has not met both conditions about 10 minutes after the last refresh request (measured
