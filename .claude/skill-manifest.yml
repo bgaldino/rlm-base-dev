@@ -237,7 +237,7 @@ foundations:
 
     - id: transaction-line-editor
       path: .cursor/skills/transaction-line-editor/SKILL.md
-      version: "1.0.0"
+      version: "1.0.1"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
       sub_skills:
@@ -246,6 +246,7 @@ foundations:
         - .cursor/skills/transaction-line-editor/runtime-behavior.md
         - .cursor/skills/transaction-line-editor/quoting-agent.md
         - .cursor/skills/transaction-line-editor/stle-measured-behaviour.md
+        - .cursor/skills/transaction-line-editor/ui-checks.md
       related_skills:
         - asset-lifecycle-changes
         - constraint-models
