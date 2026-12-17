@@ -171,11 +171,12 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
   `SELECT Name, DependencyScope, FulfillmentStepDefinition.Name, DependsOnStepDefinition.Name FROM FulfillmentStepDependencyDef`,
   likewise `FulfillmentStepDefinitionGroup`, `ProductFulfillmentScenario`, `ProductFulfillmentDecompRule`
   and `FulfillmentWorkspaceItem`. Add `ExecuteOn` (a date basis, such as
-  `SourceLineStartDate`, not a condition) and `ResumeOnRule.Name` (qb-dro loads it) to the step-definition query and compare both with the CSV.
-  `ResumeOnRule` is a lookup the CSV sets by the rule's name, so compare it straight after the load. `ExecuteOnRuleId`
-  is different: the platform generates that rule from a condition on save, and not on insert
-  (`scripts/apex/updateProductFulfillmentDecompRules.apex` names the bug). Check it only for a plan whose CSV
-  carries an `ExecuteOnRule` column (qb-dro's does not, so expect null), and the condition on
+  `SourceLineStartDate`, not a condition) and `ResumeOnRule.Name` to the step-definition query and compare both with the CSV.
+  `ResumeOnRule` is a lookup the CSV sets by the rule's name, so compare it straight after the load. qb-dro's
+  `ResumeOnRule.Name` column is blank in every row, so expect null; a non-blank value needs its ExpressionSet or
+  Ruleset in the org first. `ExecuteOnRuleId` is different: the platform generates that rule from a condition on
+  save, and not on insert (`scripts/apex/updateProductFulfillmentDecompRules.apex` names the bug). Check it only for
+  a plan whose CSV carries an execute-on condition (`ExecuteOnConditionData`; qb-dro's does not, so expect null), and the condition on
   `ProductFulfillmentDecompRule` only when its CSV carries one, reading it after the re-save.
   `update_product_fulfillment_decomp_rules` re-saves decomp rules only. No repo task re-saves step definitions, so a
   step definition with a condition reads null until someone re-saves it by hand: report that as the known gap, not as a

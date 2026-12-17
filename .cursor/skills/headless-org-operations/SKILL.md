@@ -204,8 +204,8 @@ async work. Record `T0` (UTC) before the write; each snippet's own verify is in
   show `RefreshStatus` (a table can still be running), so query
   `SELECT DeveloperName, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE Status = 'Active' AND DataSourceType IN ('SingleSobject', 'MultipleSobjects')`
   (the tables `DTREFRESH` requests; CSV-upload and context tables never refresh). Read only the names
-  `DTREFRESH` has requested so far: past `maxTables` a table waits for the next run and reads blank
-  until then. Expect `Completed`
+  `DTREFRESH` has requested so far: past `maxTables` a table waits for the next run and shows only its
+  previous refresh status (blank if never refreshed) until then. Expect `Completed`
   (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`; `Initiated`, `In Progress`,
   `Queued` and `Processing` are still running; `Failed` is a failure). It checks refresh, not the lookup's stored values: that is
   `decision-tables` → **Org read-back**.

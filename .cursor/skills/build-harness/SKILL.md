@@ -427,8 +427,9 @@ harness's own record, not the org's state, so read the org after a build or resu
   for the tables the `refresh_all_decision_tables` steps refresh under the build's flags (not every table in the org).
   A table is done when `Status` is `Active`, `RefreshStatus` is `Completed`, and the later of its two sync stamps is
   after the run's `started_at` (UTC, in `run_summary.json`). A blank `RefreshStatus` or a stamp before `started_at`
-  means the build never refreshed it, which is a failure (the readiness task skips blank tables as idle, so its pass
-  does not prove the refresh). `CompletedWithWarnings` is finished but not a pass (report its `RefreshFailureReason`); `Failed` (or a
+  means the build never refreshed it, which is a failure. (The readiness task counts a table as refreshed when its
+  `LastSyncDate` is after the org's creation, which proves nothing for a build on an existing org or a refresh that
+  moved only `LastIncrementalSyncDate`.) `CompletedWithWarnings` is finished but not a pass (report its `RefreshFailureReason`); `Failed` (or a
   non-empty `RefreshFailureReason`) is a failure; `Initiated`, `In Progress`, `Queued` and `Processing` are still running. Stop
   waiting after about 10 minutes and treat it as a failure. Then run
   `cci task run check_search_index_readiness --org <cci_alias>` for the search index. Do not run
