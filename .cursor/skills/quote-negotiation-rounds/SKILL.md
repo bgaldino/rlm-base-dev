@@ -15,6 +15,7 @@ metadata:
   area: transactions
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order"
+  writes_org: "true"
 ---
 
 # Quote Negotiation Rounds — Rounds as Quote Versions
@@ -286,7 +287,7 @@ After each clone, on the new quote:
 SELECT Name, Status, CalculationStatus, OpportunityId, IsSyncing, ExpirationDate, Description
   FROM Quote WHERE Id = '<NEW>'
 SELECT Id, Name FROM QuoteLineGroup WHERE QuoteId = '<NEW>'
-SELECT LineNumber, QuoteLineGroupId, Quantity, Discount, NetUnitPrice, TotalPrice
+SELECT Id, LineNumber, Product2Id, QuoteLineGroupId, Quantity, Discount, NetUnitPrice, TotalPrice
   FROM QuoteLineItem WHERE QuoteId = '<NEW>' ORDER BY LineNumber
 SELECT QuoteLineItemId, AttributeDefinition.Name, AttributeValue
   FROM QuoteLineItemAttribute
@@ -296,11 +297,36 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
 
 - Run the same queries on the source and compare: line counts, discounts, totals, groups,
   attributes, and every header field the round depends on.
-- `CalculationStatus` is settled (not a clone, saving or queued state) before any edit.
+- `CalculationStatus` is `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs) before any edit;
+  any value containing `Failed`, `QuoteRequestPartiallySaved` or `PartialSaveSuccess` is a stop (settled values: `ramped-quotes` -> `verify-and-discover.md`).
 - Only one round has `IsSyncing = true`, and it is the current customer-facing round; the
   opportunity has `OpportunityLineItem` rows from it (none means the sync didn't finish).
 - The internal round has its marker and no Presented or Accepted status.
 - For skill edits: `python scripts/ai/analyze_agent_tooling.py check`.
+
+### Org read-back
+
+The queries above are the read-back for a clone; run them on the source too and compare. Per write:
+
+- **Clone (and edits to the clone):** wait (poll up to about 5 minutes) until `Quote.CalculationStatus` is
+  `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs); any value containing `Failed` (such as
+  `CloneFailed`), `QuoteRequestPartiallySaved`, `PartialSaveSuccess`, or still pending at the timeout is a failed clone ([deep-clone.md](deep-clone.md)). Then run
+  the Validation Checks queries on `<NEW>` and the source with `--target-org <sf_alias_or_username>`.
+  Match each clone line to its source line by `Product2Id` (and `LineNumber` where a product repeats), and
+  each attribute row to its line by `QuoteLineItemId`. Compare line count (missing or extra lines),
+  `Discount`, `Quantity`, `TotalPrice`, group names and attribute rows against the source, and write back any header field that differs (Description,
+  ExpirationDate and unmapped custom fields come over blank or default). Record `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` before and read it after: one new
+  quote per clone, so a retry that made two shows.
+- **Sync and create order:** `syncQuoteOpportunity` is inline for a standard quote and a tracked job for a
+  large one; when the action returns an `aotId`, poll `AsyncOperationTracker WHERE Id = '<aotId>'` until `Completed` (`Failure`, `CompletedWithFailures` or no end state in
+  about 5 minutes is a stop; `Submitted` and `InProgress` are still running; with no `aotId` the sync ran
+  inline), then read `Opportunity.SyncedQuoteId` and the OpportunityLineItem rows, comparing `Product2Id`, `Quantity` and `TotalPrice` per line with the quote's (bundles may flatten), and read `SELECT Id, IsSyncing, OpportunityId FROM Quote WHERE OpportunityId = '<OppId>'` and
+  `SELECT COUNT() FROM OpportunityLineItem WHERE OpportunityId = '<OppId>'` (zero means the sync did not
+  land; it does not prove the lines match the quote). After `createOrdersFromQuote`:
+  `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly one Draft
+  order (more means a duplicate), with `EffectiveDate` equal to the date the final section predicts.
+- **Round name, status and internal flag:** read the same Quote row back; Name, Status and the flag must
+  equal what you set, and a clone of a flagged round must be re-flagged (it comes back `false`).
 
 ## Open questions
 

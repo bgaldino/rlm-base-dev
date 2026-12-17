@@ -420,6 +420,20 @@ feature-gated or cross-cloud fields). Findings persisted at:
 - `.agents/artifacts/topics/audit-262/262-vs-260-core-schema-research.md` — the 262 release schema research from Core source
 - `.agents/artifacts/topics/audit-262/262-org-vs-core-cross-validation.md` — cross-validation between Core source and org introspection
 
+## Validation Checks
+
+The org-facing tools here only read an org (describe and metadata queries); they write the ERD
+files in the repo, never the org.
+
+- Offline gate against the committed snapshot: `python scripts/erd/validate_erd_against_org.py --snapshot scripts/erd/schema_diff/264-schema.json`
+  (no `--patch`) reports fields and relationships missing from the ERD as 0, objects with gaps 0
+  and casing differences 0. The remaining "ERD fields not in org" are the documented feature-gated
+  baseline in `docs/erds/validation-report.md`: compare, do not zero them.
+- `python tests/test_erd_field_gate.py` and `python tests/test_erd_doc_counts.py` pass.
+- After any `--patch` or `--apply`, `git diff --stat docs/erds/` shows only the files you meant to
+  change, and the candidates report was read before `--apply --safe-only`.
+- A field removal is backed by Core source (Workflow B) or a live describe, not by one org's list alone.
+
 ## Related
 
 - [`release-data-plan-audit.md`](release-data-plan-audit.md) — read at the start of a release, or before calling a data plan audited for it: snapshot, audit, triage

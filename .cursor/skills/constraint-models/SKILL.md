@@ -9,6 +9,7 @@ metadata:
   area: configuration
   title: "Constraint Models"
   router: "Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob`"
+  writes_org: "true"
 ---
 
 # Constraint Models (CML)
@@ -309,11 +310,14 @@ Before calling a constraint-model change done:
    one model be masked by another model's row:
    ```bash
    sf data query --target-org <sf_alias_or_username> -q "
-     SELECT ConstraintModelTag, ConstraintModelTagType
+     SELECT ReferenceObjectId, ConstraintModelTag, ConstraintModelTagType
      FROM ExpressionSetConstraintObj
      WHERE ExpressionSet.ApiName = '<Model>'"
    ```
-   then assert every product you expect has **both** a `Type` and a `Port` row.
+   then diff against the expected set (`ReferenceObjectId` or product code, tag, tag type). A shipped plan
+   (`datasets/constraints/`) holds a `Type` row per product and a `Port` row per bundle-member relation (cart-level types have none);
+   a model from `cml_tool.py scaffold`
+   holds `Type` rows only, so do not expect `Port` rows there.
 7. **Exercise the configuration rules.** This is what proves the runtime model was
    rebuilt — nothing above distinguishes a deployed model from a stored one. It does
    **not** require the UI: POSTing the Product Configurator `configure` action with
@@ -327,6 +331,29 @@ Before calling a constraint-model change done:
    in the error log: read both, as in
    [quantities-from-attributes.md → Reading a result](quantities-from-attributes.md#reading-a-result).
    Full recipe: [Runtime verification](../../../datasets/constraints/README.md#runtime-verification).
+
+### Org read-back
+
+Checks 1 and 2 are offline; checks 3 to 7 above read the org. Together they are the read-back for
+these writes (`import_cml`, `cml_tool.py push`, `prepare_constraints`, activation, scaffolded products):
+
+- **Import into a model** (`import_cml`, `cml_tool.py push`, `prepare_constraints` steps 7-8). Wait for:
+  none (synchronous). Run the `ConstraintModel` read in
+  [Read the deployed model back out of an org](#read-the-deployed-model-back-out-of-an-org) and
+  save the output (`curl ... > $TMPDIR/deployed.cml`, without the `grep`) and `diff` it against the shipped
+  `.ffxblob`; the `grep` in that recipe only finds a marker. Equal text shows stored only. It does not show the model is running (check 7).
+- **Deactivate and activate** (`manage_expression_sets`, `prepare_constraints` steps 9-10). Wait for:
+  none documented. Query
+  `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId IN (SELECT Id FROM ExpressionSet WHERE ApiName = '<Model>')`
+  with `--use-tooling-api` if refused, and expect the version you changed to be the one with
+  `IsActive` true. This shows the flag, not a deployed model: run check 7 for that.
+- **Bundle member rows** (`ExpressionSetConstraintObj` from a data plan or `cml_tool.py scaffold`).
+  Run the scoped query in check 6 and diff against the CSV or spec: compare the `Type` and `Port` sets
+  separately, as check 6 describes: one `Type` row per expected product, and for a shipped plan one `Port` row per
+  bundle-member relation (cart-level types have none; a scaffolded model has no `Port` rows), with no missing, no
+  duplicate for the same tag and type, and none for a product you did not add, with the composite key from [import-and-deploy.md](import-and-deploy.md).
+- **Runtime**: check 7 is the only proof the solver has the new rule. If you cannot run it, label
+  the change "unverified: human must read back".
 
 ---
 

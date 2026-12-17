@@ -8,6 +8,7 @@ metadata:
   area: enablement
   title: "DF Workshop Setup"
   router: "Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating)"
+  writes_org: "true"
 ---
 
 # DF Hands-On Workshop Setup — capture, replay & template org drift
@@ -131,7 +132,7 @@ python scripts/df_workshop/insert_workshop_quotes.py --org <clone> \
 ### 3. Verify by query (the template gate)
 Confirm, with SOQL against the clone (see **Validation Checks**): each quote's
 line count / `CalculationStatus` / `GrandTotal` matches source, ramp segments
-carry the right qty/discount under one minted RampIdentifier, configured-attribute
+carry the right quantity and SKU under one minted RampIdentifier, configured-attribute
 count matches, all anchor accounts/contacts/opps exist with expected amounts, and
 bucket-B state is correct.
 
@@ -157,24 +158,49 @@ Live end-to-end validation, if wanted, runs on a **separate disposable clone**.
 
 ## Validation Checks
 
-Before templating (run against the clone; compare to the working org):
+Offline: confirm the extract/insert scripts still compile
+(`python -m py_compile scripts/df_workshop/*.py`), re-run the extractor idempotently
+if the spec changed, and follow `doc-consistency/SKILL.md` before the PR.
+`insert_workshop_quotes.py --dry-run` prints the actions and mutates nothing.
+
+### Org read-back
+
+Before templating, run these against the clone (SF CLI alias, `<sf_alias_or_username>`) and compare
+with `datasets/df_workshop/workshop_quotes.json` and the working org. The replay's own printed
+`placed <quote>: lines= calc= total=` line is the script's report, not the check. Wait for: pricing
+and save to settle (the Place and Create Ramp Deal responses are synchronous, but pricing and save settle afterwards): poll
+`Quote.CalculationStatus` until it equals the spec's settled value (list in
+`ramped-quotes` skill, `verify-and-discover.md`); any value containing `Failed`, `QuoteRequestPartiallySaved` or `PartialSaveSuccess` is a stop, and give up
+after about 5 minutes.
 
 ```bash
 # quotes: lines / calc / total
-sf data query --target-org <clone> -q "SELECT Name, LineItemCount, CalculationStatus, GrandTotal FROM Quote WHERE Name IN ('<q1>','<q2>','<q3>')"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, LineItemCount, CalculationStatus, GrandTotal FROM Quote WHERE Name IN ('<q1>','<q2>','<q3>')"
 # ramp segments per ramp quote
-sf data query --target-org <clone> -q "SELECT SegmentName, IsPrimarySegment, Quantity, Discount, TotalPrice, RampIdentifier FROM QuoteLineItem WHERE Quote.Name='<ramp quote>' ORDER BY StartDate"
+sf data query --target-org <sf_alias_or_username> -q "SELECT SegmentName, IsPrimarySegment, Product2.StockKeepingUnit, Quantity, Discount, TotalPrice, RampIdentifier FROM QuoteLineItem WHERE Quote.Name='<ramp quote>' ORDER BY StartDate"
 # configured attributes on the attribute-bearing quote
-sf data query --target-org <clone> -q "SELECT COUNT() FROM QuoteLineItemAttribute WHERE QuoteLineItemId IN (SELECT Id FROM QuoteLineItem WHERE Quote.Name='<quote>')"
+sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT() FROM QuoteLineItemAttribute WHERE QuoteLineItemId IN (SELECT Id FROM QuoteLineItem WHERE Quote.Name='<quote>')"
 # anchors (include Pricebook2 — opps must carry their pricebook lookup for quoting/Coworker context)
-sf data query --target-org <clone> -q "SELECT Name, Account.Name, Amount, StageName, Pricebook2.Name FROM Opportunity WHERE Name IN (...)"
-# bucket B: perm-set assignment + no active DefaultPricing procedure that breaks orders
-sf data query --target-org <clone> -q "SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name='<coworker-admin PSet>' AND Assignee.Username='<running user>'"
-sf data query --target-org <clone> -q "SELECT ExpressionSet.ApiName, VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.UsageType='DefaultPricing' AND IsActive=true"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Account.Name, Amount, StageName, Pricebook2.Name FROM Opportunity WHERE Name IN (...)"
+# bucket B: perm-set assignment + no active version of the DISTI pricing procedure (the one the script checks)
+sf data query --target-org <sf_alias_or_username> -q "SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name='<coworker-admin PSet>' AND Assignee.Username='<running user>'"
+sf data query --target-org <sf_alias_or_username> -q "SELECT ExpressionSet.ApiName, VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.ApiName='RLM_PRM_DISTI_Pricing_Procedure' AND IsActive=true"
 ```
+
 (`IsActive` is on `ExpressionSetVersion`, not `ExpressionSet` — query the active
 version through its `ExpressionSet` relationship.)
 
-Also confirm the extract/insert scripts still compile
-(`python -m py_compile scripts/df_workshop/*.py`), re-run the extractor idempotently
-if the spec changed, and follow `doc-consistency/SKILL.md` before the PR.
+- **Quotes.** Each named quote returns exactly one row (zero is a missing quote; two is a
+  `--replace` miss or a duplicate replay). `LineItemCount` equals the length of the spec's
+  `lineItems` for that quote, `CalculationStatus` equals the spec's `quote.CalculationStatus` (`CompletedWithTax` in the recorded spec), and `GrandTotal` equals the spec's
+  `quote.GrandTotal` (and the working org's).
+- **Ramps.** The segment rows equal the spec's `rampSummary` segments in quantity and SKU (the spec's `rampSummary` holds no discount, so discount is not compared), under one
+  `RampIdentifier` per ramp group; a segment missing or priced as the primary only is a failed replay.
+- **Attributes.** The `QuoteLineItemAttribute` count equals the spec's configured-attribute count.
+- **Anchors.** Every account, contact and opportunity in the spec's `anchors` exists once: count the
+  `Account`, `Contact` and `Opportunity` rows by `anchors.accounts[].Name`, `anchors.contacts[].Name` and
+  `anchors.opportunities[].Name` (4, 1 and 4 in the recorded spec). Each opportunity has the spec's `Amount` (null where the
+  spec has none) and `StageName` and a populated `Pricebook2`. Rows the spec does not list are not checked.
+- **Bucket B.** The Coworker-admin assignment exists for the running user, and the second query
+  returns zero rows; any active version of `RLM_PRM_DISTI_Pricing_Procedure` fails the setup (other
+  DefaultPricing procedures are not what the script checks).

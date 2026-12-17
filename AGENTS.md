@@ -122,6 +122,9 @@ of these. Wait for any asynchronous work the write starts (flows, queued jobs, d
 table refreshes, context persists), then query the stored values and compare them with what
 you intended. The write's success response, and your own report of it, are not the check.
 If you cannot read it back, say so and label the result "unverified: human must read back".
+For a flow or batch of writes, one read-back of the end state after the last write is enough.
+When the owner says to skip read-back for a run (a dev org where speed matters), skip it,
+but report the result as "unverified: human must read back", never as done. There is no setting that turns the rule off.
 A skill that guides writes must name the query, what to wait for and the comparison under
 **Validation Checks → Org read-back** (see `skill-authoring`).
 

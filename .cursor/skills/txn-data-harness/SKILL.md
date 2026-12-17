@@ -10,6 +10,7 @@ metadata:
   title: "Transaction Data Harness"
   router: "Generate, inspect, continue, or verify transaction demo data"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Transaction Data Harness — Sales Demo Data Workflows
@@ -345,6 +346,65 @@ python -m scripts.txn_data_harness.cli verify --help
 
 For behavioral lifecycle changes, also run a live smoke scenario against a
 scratch/sandbox org and verify the manifest ids in Salesforce. For settlement
-changes, run `python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run_id>` and read its checked and skipped counts; use SOQL only
-for what it does not check (the credit memo's `Status` and
-`TotalAmountWithTax`, by `credit_memo_ids`).
+changes, run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
+what it does not require (that the credit memo is `Posted`, and its `TotalAmountWithTax` against the
+scenario, by `credit_memo_ids`).
+
+### Org read-back
+
+Read by the manifest's ids (`inspect --json`), never by a name filter. The harness's own
+success line and `reached_stage` are not the check.
+
+- **Lifecycle run or step** (`run`, `step`, `quote-to-cash`). Wait for: the harness polls
+  assets and the invoice itself; proceed once the manifest has no `error` and, when the run
+  activated an order, `asset_poll_status` is `converged` (only activation sets it, so quote-only, Draft-order and
+  `invoice_ingestion` runs leave it empty). Query
+  `sf data query -q "SELECT Id, OrderNumber, Status FROM Order WHERE Id = '<order_id>'" --target-org <sf_alias_or_username>`,
+  the same for `Invoice` (`Id, InvoiceNumber, Status, TotalAmount`) and
+  `SELECT COUNT() FROM Asset WHERE Id IN (<asset_ids>)` (also `BillingSchedule` with
+  `billing_schedule_ids`). Expect Order `Activated` from `order_activated` on, Invoice
+  `Draft` or `Posted` to match `reached_stage`, and each COUNT equal to the manifest list's
+  length. This catches missing and wrong-status records; records a run made that are not in
+  the manifest are not covered.
+- **Usage upload and `cli rate`.** Wait for: the rating flow (~15 minutes, org-wide); it is done
+  when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')`
+  returns no rows on two reads about 60 seconds apart with today's `BatchJob` count unchanged (`cli rate` only starts the
+  chain, and between steps no job is briefly running; this is the double look in `rating_settled()` in
+  `scripts/qb_usage.py`. Repeat the queries by hand: running `qb_usage.py orchestrate` would start a second chain).
+  Give it about 30 minutes; rows still listed then are a failure. Any `BatchJob` in `Failed`, `Canceled` or
+  `CompletedWithFailures` created after `T0` (UTC, recorded before the run) is a stop: the rating failed. Run
+  `SELECT Status, COUNT(Id) FROM TransactionJournal WHERE Id IN (<usage_journal_ids>) GROUP BY Status`
+  with the ids from the manifests you uploaded: the total must equal the number of ids, and none may stay
+  `Pending` after the jobs end (a stranded journal never rates; `usage-consumption`).
+- **Settlement (a `run` or `step` through the settlement stages).** Wait for: none (synchronous). Run
+  `cli verify --manifest <run_id> --json` and read its checked and skipped counts (a skip is unmeasured,
+  not passed). It checks the records against each other, not against the scenario, so also query
+  `Invoice` (`Balance, NetCreditsApplied, NetPaymentsApplied`), `Payment` (`Amount, Balance, NetApplied`)
+  and `CreditMemo` (`Status, TotalAmountWithTax`) by the manifest's `invoice_id`, `payment_ids` and
+  `credit_memo_ids`. Expect `Payment.NetApplied` equal to `payment_amount_applied`, the memo's
+  `TotalAmountWithTax` to the manifest's `credit_amount_applied` and `Invoice.Balance` to
+  `invoice_balance`. These totals are the settlement's own; a later command does not update them.
+  Duplicate payments or memos outside the manifest are not covered.
+- **`unapply`.** Wait for: none. It records only `unapplied_row_ids` on the manifest and leaves the
+  totals above as they were, so do not compare with them. First record `Invoice`
+  (`Balance, NetCreditsApplied, NetPaymentsApplied`), `Payment` (`Balance, NetApplied`) and `CreditMemo`
+  (`Balance, NetCreditsApplied`). Afterwards, for what was unapplied (both by default; `--only payment`
+  or `--only credit` limits it): `Payment.NetApplied` and the invoice's `NetPaymentsApplied` drop by the
+  reversed payment amount and `Payment.Balance` rises by it; the memo's `NetCreditsApplied` and the
+  invoice's `NetCreditsApplied` drop by the reversed credit amount and `CreditMemo.Balance` rises by it;
+  `Invoice.Balance` rises by the total reversed. Then run
+  `cli verify --manifest <run_id> --json` as above.
+- **`apply-rules`, `credit-memo`, `write-off`, `refund`.** Wait for: none. They write no manifest, so an
+  older `<run_id>` does not list what they made. Each runs its own check and exits 1 on a failed check
+  or apply, 2 when nothing was written, a call got no answer or the check could not report; also
+  run `cli verify --json` with the Ids the command printed (`--invoice-ids`, `--payment-ids`,
+  `--credit-memo-ids`) and query those records as above: a memo from `credit-memo` or `write-off` `Posted` and applied for its amount,
+  the written-off invoice's `WriteOffStatus` `Completed`, and the invoice and payment balances moved by
+  what was applied. For a refund, pass its source payment or memo Id (verify finds refunds through their
+  rows), query the `Refund` by the Id it printed (`Status, Amount, NetApplied, Balance`) and expect `Amount`
+  equal to the `--amount` you passed or, without it, the source's `Balance` recorded before the refund
+  (the printed `REFUND:` line shows the amount used).
+- **Cleanup.** Wait for: none. Run `SELECT COUNT() FROM <Object> WHERE Id IN (<ids>)` per object you
+  deleted, with the manifest ids plus any Ids `apply-rules`, `credit-memo`, `write-off` or `refund`
+  printed (no manifest lists those); expect 0. Posted invoices and BillingSchedules are not cleanly
+  deletable, and settlement records have no probed delete path (**Cleanup** above), so they remain.

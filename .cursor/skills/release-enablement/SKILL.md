@@ -243,6 +243,21 @@ The project already establishes a two-workstation pattern (personal + Salesforce
 | [`docs/enablement/master/qb-scenario-reference.md`](../../../docs/enablement/master/qb-scenario-reference.md) | Canonical reference for what's in QB orgs by default — bundles (QB-COMPLETE / QB-QRack-750), CML constraint models (2 imported, 2 active — QuantumBitBundle + Server2 — with Type/Port semantics), pricing-feature wiring (Bundle / Attribute / Volume), customer accounts (Infinitech / Global Media via `scratch_data`), partner channel (Robot Resellers via `qb-prm`), 4 Legal Entities, 9 selling models, 10 usage products, multi-currency setup. The workshop scenario lives here. |
 | [`authoring-patterns.md`](authoring-patterns.md) | Conventions for edge cases. |
 
+## Validation Checks
+
+This skill edits Markdown under `docs/` only; it makes no org writes.
+
+- Each exercise file carries the frontmatter fields in Authoring Conventions, and `status:` agrees
+  with its row in `docs/enablement/coverage-matrix.md`.
+- Every section has `introduced` and `available`; a section in a per-release extract is also in
+  `docs/enablement/master/` (the master is the source).
+- Record and product names come from `docs/enablement/master/qb-scenario-reference.md`.
+- After any capture or index change: `python scripts/doc_snapshot/check.py --release {version}`
+  passes, and `docs/salesforce/{version}/feature-index.md` lists each feature once per area.
+- Relative links resolve: `rg -n '\]\(' docs/enablement/{version}` and open any new target.
+- A walkthrough step that depends on org behavior is unverified until run in a live org; say so.
+- Skill edits: `python scripts/ai/skill_manifest.py --check`.
+
 ## Related Skills
 
 - [`revenue-cloud-data-model`](../revenue-cloud-data-model/SKILL.md) — for object/field references in exercise step-by-step instructions

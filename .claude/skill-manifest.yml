@@ -290,6 +290,7 @@ foundations:
         - pricing-setup
         - product-catalog-modeling
         - revenue-cloud-data-model
+        - rlm-business-apis
         - transaction-line-editor
 
     - id: billing-setup

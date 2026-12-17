@@ -230,7 +230,8 @@ metadata:
   then needs an `### Org read-back` under Validation Checks (see
   [Validation Checks and the org read-back](#validation-checks-and-the-org-read-back)).
   Omit it for a skill that only reads, plans or edits local files; there is no
-  `"false"`. The generator does not copy it into the indexes or the manifest.
+  `"false"`. The generator checks it (see the section linked above) but does not copy
+  it into the indexes or the manifest.
 - Quote `title`, `router`, `index_note`, `version` and `writes_org` with double
   quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
   be plain.
@@ -331,6 +332,12 @@ both gives one bullet for each.
 
 A skill that only reads, plans or edits local files omits `writes_org` and has no
 `### Org read-back`.
+
+`python scripts/ai/generate_skill_manifest.py` (and `skill_manifest.py --check` in the PR
+gate) enforces the structure, not the content: it fails a top-level skill with no
+`## Validation Checks`, a `writes_org: "true"` skill with no `### Org read-back` under it,
+and an `### Org read-back` without `writes_org`. Headings inside code fences or HTML
+comments do not count. Whether the query, wait and comparison are right is the reviewer's check.
 
 ### Source tags and open items
 
