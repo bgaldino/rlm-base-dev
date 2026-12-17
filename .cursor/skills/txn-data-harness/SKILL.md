@@ -10,6 +10,7 @@ metadata:
   title: "Transaction Data Harness"
   router: "Generate, inspect, continue, or verify transaction demo data"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Transaction Data Harness — Sales Demo Data Workflows
@@ -348,3 +349,37 @@ scratch/sandbox org and verify the manifest ids in Salesforce. For settlement
 changes, run `python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run_id>` and read its checked and skipped counts; use SOQL only
 for what it does not check (the credit memo's `Status` and
 `TotalAmountWithTax`, by `credit_memo_ids`).
+
+### Org read-back
+
+Read by the manifest's ids (`inspect --json`), never by a name filter. The harness's own
+success line and `reached_stage` are not the check.
+
+- **Lifecycle run or step** (`run`, `step`, `quote-to-cash`). Wait for: the harness polls
+  assets and the invoice itself; proceed once the manifest has no `error` and
+  `asset_poll_status` is `converged`. Query
+  `sf data query -q "SELECT Id, OrderNumber, Status FROM Order WHERE Id = '<order_id>'" --target-org <sf_alias_or_username>`,
+  the same for `Invoice` (`Id, InvoiceNumber, Status, TotalAmount`) and
+  `SELECT COUNT() FROM Asset WHERE Id IN (<asset_ids>)` (also `BillingSchedule` with
+  `billing_schedule_ids`). Expect Order `Activated` from `order_activated` on, Invoice
+  `Draft` or `Posted` to match `reached_stage`, and each COUNT equal to the manifest list's
+  length. This catches missing and wrong-status records; records a run made that are not in
+  the manifest are not covered.
+- **Usage upload and `cli rate`.** Wait for: the rating flow (~15 minutes, org-wide); it is done
+  when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'`
+  returns no rows. Compare `SELECT COUNT(Id), Status FROM TransactionJournal WHERE UniqueIdentifier LIKE 'txn-harness-%' GROUP BY Status`
+  (the Examples query) with the batch: the total must equal the sum of the manifests'
+  `usage_journal_ids`, plus earlier runs' rows (record the count before the run), and none may stay
+  `Pending` after the jobs end (a stranded journal never rates; `usage-consumption`).
+- **Settlement, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund`.** Wait for: none
+  (synchronous). Run `cli verify --manifest <run_id> --json` and read its checked and skipped
+  counts (a skip is unmeasured, not passed). It checks the records against each other, not against the
+  scenario, so also query `Invoice` (`Balance, NetCreditsApplied, NetPaymentsApplied`), `Payment`
+  (`Amount, Balance, NetApplied`) and `CreditMemo` (`Status, TotalAmountWithTax`) by the manifest's
+  `invoice_id`, `payment_ids` and `credit_memo_ids`. Expect `Payment.NetApplied` equal to
+  `payment_amount_applied`, the memo's `TotalAmountWithTax` to the manifest's `credit_amount_applied`
+  and `Invoice.Balance` to `invoice_balance` (the manifest's final read, so it is stale after a later
+  `unapply`). Duplicate payments or memos outside the manifest are not covered.
+- **Cleanup.** Wait for: none. Run `SELECT COUNT() FROM <Object> WHERE Id IN (<manifest ids>)` per
+  object you deleted; expect 0. Posted invoices, BillingSchedules and settlement records stay by
+  design and are expected to remain.

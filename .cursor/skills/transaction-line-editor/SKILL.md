@@ -16,6 +16,7 @@ metadata:
   title: "Transaction Line Editor"
   router: "Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines)"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Transaction Line Editor — Configure and Use the Quote and Order Line Editor
@@ -276,3 +277,24 @@ Also check:
 
 For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
 `python scripts/ai/skill_manifest.py --check`.
+
+### Org read-back
+
+- **Page deploy** (`assemble_and_deploy_ux` with deploy on, `ux_tool.py deploy`). Wait for: none
+  (the deploy is synchronous; Lightning may still serve the old layout from its cache, see
+  `page-configuration.md` Cache trap). Retrieve into a scratch directory so the assembled output
+  is not overwritten:
+  `python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias_or_username> --output-path <scratch_dir> --fail-on-drift`.
+  Exit 0 means every retrieved flexipage equals its template assembled at the recorded flags; exit
+  1 means drift, and the report names the pages and properties. Expect none on the pages you
+  changed. A builder save adds properties such as `isAutoAdvanceToNextWorkItem`, which show as
+  drift. A column or button that is in the XML but does not render is not covered: open a quote and
+  an order.
+- **Context mapping for a group column** (insert-only, `page-configuration.md` section 8). Wait for:
+  none. Run `python scripts/context_service/definition/describe_context.py --target-org <sf_alias_or_username> --developer-name <definition>`
+  and expect the new mapping present and every existing mapping unchanged.
+- **Place PATCH or record edits** made while debugging (`runtime-behavior.md`). Wait for: none with
+  `pricingPref` `Force`; under System pricing the lines are not repriced until Reprice All, so a
+  stale price is not a failed write. Query
+  `SELECT Id, Quantity, NetUnitPrice FROM QuoteLineItem WHERE QuoteId = '<id>'` and compare with the
+  request body: the line count unchanged, and each PATCHed field equal to the value sent.

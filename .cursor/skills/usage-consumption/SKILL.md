@@ -9,6 +9,7 @@ metadata:
   title: "Usage & Consumption"
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Usage & Consumption — Building, Rating, and Verifying Metered Demos
@@ -319,6 +320,32 @@ Before a PR that touches usage data or behaviour:
 - If a product was added surgically, the owed full-build verification is recorded
 - Any newly established runtime rule is written into
   `revenue-cloud-data-model/domains/usage.md`, not left in the PR description
+
+### Org read-back
+
+Record `SELECT COUNT() FROM TransactionJournal WHERE UsageType = 'UsageManagement'` before each
+write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
+
+- **Asset build** (`build_quote_to_asset.py`). Wait for: none; the script polls for the asset
+  itself. Query `SELECT Account.Name, Product2.StockKeepingUnit, Status FROM Asset WHERE Product2.StockKeepingUnit IN ('QB-DB','QB-DB-TOKEN')`
+  and run `python scripts/qb_usage.py report --org <sf_alias_or_username>` (it lists the entitlement buckets).
+  Expect exactly one anchor asset per requested account and SKU (a second means a leftover
+  asset) and the report listing buckets for each; commitment links need the `UsageCmtAssetRelatedObj` check
+  in [verification.md](verification.md).
+- **Record usage** (`consumeUsageProfile.apex`). Wait for: none (synchronous). Read the script's
+  `CONSUME: <n> journal(s)` debug line and re-run the count: it must equal `N0 + n` with the same rows
+  `Pending`. The script's per-journal quantities and `USAGE_DATE` are not read back here; the arithmetic
+  is checked by the rated results below.
+- **Orchestrate** (`qb_usage.py orchestrate`). Wait for: exit `0` plus the `BatchJob` query in step 3
+  returning no rows. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
+  to the period you recorded. It throws on any failure, so a clean run means no journal is left `Pending`
+  and every `TotalAmount` equals `OverageQuantity x NetUnitRate`. It is scoped to the QuantumBit SKUs and
+  that window; rows outside both are not checked.
+- **Reset** (`clearUsageData.apex`, `RLM_AccountUtilities`). Wait for: none, but re-run until done. Read
+  the `CLEAR: remaining` debug line, or `SELECT COUNT()` on `TransactionJournal`, `UsageSummary` and
+  `UsageRatableSummary` (scope to the account when the reset was per-account). Expect 0 for each;
+  `AssetRateCardEntry` is preserved by default, so it is not expected to reach 0. After a per-account
+  reset also expect no `Asset` for that account before rebuilding.
 
 ## Related Skills
 
