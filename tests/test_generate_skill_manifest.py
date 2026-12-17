@@ -930,6 +930,19 @@ def test_section_gate():
             (writes, CHECKS + "\nText.\n\n    ## Other\n\n### Org read-back\n", None),
         "a heading indented four spaces in a list item is not seen":
             (writes, CHECKS + "\n    ## Other\n\n### Org read-back\n", None),
+        "a one-line ```code span``` opens no fence":
+            (writes, CHECKS + "\nText.\n\n```literal```\n\n### Org read-back\n", None),
+        "a four-space ``` after a paragraph is indented code, not a fence":
+            (writes, CHECKS + "\nText.\n\n    ```\n\n### Org read-back\n", None),
+        "a four-space ``` continuing a paragraph opens no fence":
+            (writes, CHECKS + "\nText.\n    ```\n\n### Org read-back\n", None),
+        "a four-space ``` inside a top-level fence does not close it":
+            (writes, CHECKS + "\n```md\n    ```\n## Other\n```\n\n### Org read-back\n", None),
+        "an indented closer ends a fence opened on a nested item's marker line":
+            (writes, CHECKS + "\n- a\n  - ```bash\n    ```\n\n## Other\n\n### Org read-back\n",
+             "move its `### Org read-back`"),
+        "a tilde fence may carry backticks in its info string":
+            (writes, CHECKS + "\n~~~ `x`\n## Other\n~~~\n\n### Org read-back\n", None),
         "a non-writing skill's stray read-back also asks for writes_org":
             (base, "\n## Usage\n\n### Org read-back\n" + CHECKS, 'set writes_org: "true"'),
         "an unclosed comment inside a fence hides nothing":
@@ -978,6 +991,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=196)
+    harness = Harness("generate_skill_manifest", expected=202)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

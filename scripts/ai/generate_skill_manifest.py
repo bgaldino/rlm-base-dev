@@ -835,11 +835,14 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
     heading ends the section an `### Org read-back` must sit in. ATX headings may be
     indented up to three spaces and carry closing hashes; setext (`===` / `---` under a
     paragraph line) count as level 1 and 2. An underline under a list item, block quote
-    or table row, or with no paragraph above it, is not a heading.
+    or table row, or with no paragraph above it, is not a heading. A backtick run with
+    another backtick after it on the line is a code span, not a fence; outside a list
+    item, a fence opener or closer indented four spaces is text, not a fence line.
     """
     lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
     close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
     fence, comment, paragraph, container, after_blank = None, False, None, False, False
+    fence_in_item = False
     section, checks, read_back, stray_read_back = None, False, False, False
     for line in lines[close + 1:]:
         if comment:  # inside an HTML comment opened outside a fence
@@ -848,13 +851,20 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
             comment, line = False, " " * (line.index("-->") + 3) + line[line.index("-->") + 3:]
         if fence:
             match = _FENCE_CLOSE.match(line)
+            if match and not fence_in_item and _CODE.match(line):
+                match = None  # indented four spaces at top level: content, not a closer
             if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
                 fence = None
             continue
         match = _FENCE.match(line)
+        if match and match.group(1)[0] == "`" and "`" in line[match.end():]:
+            match = None  # a backtick after the opener makes a code span, not a fence
+        if match and not container and _CODE.match(line):
+            match = None  # indented four spaces outside a list item: code or paragraph text
         if match:  # an indented fence stays inside its list item
             fence, paragraph = match.group(1), None
             container, after_blank = container and line[:1] in " \t", False
+            fence_in_item = container or line.lstrip()[:1] not in "`~"  # indented or on a marker line
             continue
         line = _blank_closed_comments(line)
         if re.match(r" {0,3}<!--", line):  # only a line that starts an HTML block opens one
