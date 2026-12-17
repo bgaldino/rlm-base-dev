@@ -6,7 +6,7 @@
 #
 # This file is meant to ship IDENTICALLY in both Foundations (rlm-base-dev)
 # and PMOS (pmos-revenue-cloud) once Phase 6.3 lands. Today it lives only
-# in Foundations as the v0 reference; Sandy will mirror to PMOS.
+# in Foundations as the v0 reference.
 #
 # Resolution mechanism:
 #   1. Consumers call load_manifest() from scripts/ai/skill_manifest.py to read
@@ -109,6 +109,7 @@ foundations:
         - expression-sets
         - revenue-cloud-data-model
         - revenue-cloud-docs
+        - rlm-business-apis
         - sfdmu-data-plans
         - skill-authoring
 
@@ -207,6 +208,7 @@ foundations:
       consumed_by_pmos: [spec, technical-review, prd]
       sub_skills:
         - .cursor/skills/rlm-business-apis/backdated-asset-lifecycle.md
+        - .cursor/skills/rlm-business-apis/measured-api-recipes.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
@@ -235,7 +237,7 @@ foundations:
 
     - id: transaction-line-editor
       path: .cursor/skills/transaction-line-editor/SKILL.md
-      version: "1.0.0"
+      version: "1.0.1"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
       sub_skills:
@@ -243,6 +245,8 @@ foundations:
         - .cursor/skills/transaction-line-editor/page-configuration.md
         - .cursor/skills/transaction-line-editor/runtime-behavior.md
         - .cursor/skills/transaction-line-editor/quoting-agent.md
+        - .cursor/skills/transaction-line-editor/stle-measured-behaviour.md
+        - .cursor/skills/transaction-line-editor/ui-checks.md
       related_skills:
         - asset-lifecycle-changes
         - constraint-models
@@ -282,14 +286,18 @@ foundations:
         - .cursor/skills/asset-lifecycle-changes/amendments-and-attributes.md
         - .cursor/skills/asset-lifecycle-changes/cancel-swap-and-linking.md
         - .cursor/skills/asset-lifecycle-changes/prices-renewals-credits.md
+        - .cursor/skills/asset-lifecycle-changes/lifecycle-recipes.md
       related_skills:
         - billing-setup
         - constraint-models
+        - decision-tables
         - dro-plans
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
+        - ramped-quotes
         - revenue-cloud-data-model
+        - rlm-business-apis
         - transaction-line-editor
 
     - id: billing-setup
@@ -361,6 +369,7 @@ foundations:
         - .cursor/skills/billing-operations/accounting.md
         - .cursor/skills/billing-operations/verification.md
         - .cursor/skills/billing-operations/open-questions.md
+        - .cursor/skills/billing-operations/scheduler-and-invoice-measured.md
       related_skills:
         - billing-setup
         - collections
@@ -398,10 +407,12 @@ foundations:
         - .cursor/skills/ramped-quotes/pitfalls.md
         - .cursor/skills/ramped-quotes/ui-group-ramp.md
         - .cursor/skills/ramped-quotes/verify-and-discover.md
+        - .cursor/skills/ramped-quotes/segment-editing-and-recipes.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
         - constraint-models
+        - decision-tables
         - pricing-procedures
         - product-catalog-modeling
         - quote-negotiation-rounds
@@ -446,7 +457,7 @@ foundations:
       version: "1.0.0"
       purpose: "Per-release enablement exercise authoring (technical hands-on)"
       consumed_by_pmos: [demo-script, sales-enablement]
-      provenance: hand-authored from Help PDF + Solution Overview + qb-scenario-reference
+      provenance: hand-authored from Help PDF + release notes + qb-scenario-reference
       sub_skills:
         - .cursor/skills/release-enablement/authoring-patterns.md
         - .cursor/skills/release-enablement/resume-enablement-work.md
@@ -498,6 +509,7 @@ foundations:
         - .cursor/skills/expression-sets/toolkit-quick-start-and-examples.md
       related_skills:
         - constraint-models
+        - context-service
         - pricing-procedures
         - ramped-quotes
       caveats:
@@ -570,6 +582,7 @@ foundations:
         - .cursor/skills/promotions/create-apply-verify.md
         - .cursor/skills/promotions/matching-and-tie-rules.md
         - .cursor/skills/promotions/post-spin-runbook.md
+        - .cursor/skills/promotions/promotion-execution-and-side-panel.md
       related_skills:
         - pricing-procedures
         - pricing-setup
@@ -621,7 +634,7 @@ foundations:
 
     - id: decision-tables
       path: .cursor/skills/decision-tables/SKILL.md
-      version: "1.0.0"
+      version: "1.0.2"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + Salesforce documentation + org validation
@@ -635,6 +648,8 @@ foundations:
         - docs/references/decision-table-api-reference.md
       related_skills:
         - pricing-procedures
+        - pricing-setup
+        - product-catalog-modeling
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
@@ -671,6 +686,8 @@ foundations:
         - .cursor/skills/product-catalog-modeling/verified-behavior.md
         - .cursor/skills/product-catalog-modeling/commercial-patterns.md
         - .cursor/skills/product-catalog-modeling/discovery-and-clone.md
+        - .cursor/skills/product-catalog-modeling/attribute-measured-behavior.md
+        - .cursor/skills/product-catalog-modeling/catalog-measured-behavior.md
       related_skills:
         - advanced-approvals
         - asset-lifecycle-changes
@@ -699,8 +716,12 @@ foundations:
         - .cursor/skills/constraint-models/ramp-groups.md
         - .cursor/skills/constraint-models/size-and-limits.md
         - .cursor/skills/constraint-models/tooling.md
+        - .cursor/skills/constraint-models/configurator-ui-and-flows.md
+        - .cursor/skills/constraint-models/measured-cml-behavior.md
+        - .cursor/skills/constraint-models/tables-and-domains.md
       related_skills:
         - advanced-approvals
+        - decision-tables
         - product-catalog-modeling
         - ramped-quotes
         - troubleshooting
@@ -825,6 +846,7 @@ foundations:
       purpose: "Overlay pack format and loader contract: the pack.yml manifest and its step kinds, staging, resume, the post-deploy component check, rerun idempotency and gate reruns for loading a private build onto a Foundations base build"
       consumed_by_pmos: []
       related_skills:
+        - decision-tables
         - implementation-planning
       provenance: written from one private customer build's manifest and loader, proved by a fresh-org load and a second load on 264 (2026-11-17/18); the repo ships no loader code
 
@@ -927,7 +949,7 @@ foundations:
     - id: pmos-integration
       path: .cursor/skills/pmos-integration/SKILL.md
       purpose: "Cross-repo skill-manifest pattern connecting Foundations and PMOS; explains the temporal split (PMOS = future state, Foundations = current state), resolver mechanics, and per-skill opt-in"
-      consumed_by_pmos: []  # PMOS-side mirror authored by Sandy when PMOS adopts the manifest (Phase 6.3+)
+      consumed_by_pmos: []  # PMOS-side mirror comes when PMOS adopts the manifest (Phase 6.3+)
       tooling:
         - scripts/ai/skill_manifest.py
       governs: .claude/skill-manifest.yml
@@ -1176,11 +1198,12 @@ foundations:
 # repo containing it can't be located).
 pmos:
   name: pmos-revenue-cloud
-  # Endpoint = Brian's fork (interim, per the reconciled federation plan Track A).
-  # The prior endpoint (s-varadharajan) is a departed maintainer's repo; his local
-  # clone still LENIENT-matches discovery, so keep it OUT of the hints below —
-  # a stale clone that resolves silently is the exact P0 failure this fixes.
-  repo_url: https://git.soma.salesforce.com/bgaldino/pmos-revenue-cloud
+  # PMOS is internal, so its URL stays out of this public file: set
+  # RLM_PMOS_REPO_URL to the clone's remote URL to verify discovery by remote.
+  # Unset, a clone that matches the hints is accepted as "unverified". Keep
+  # retired PMOS clones OUT of the hints below: a stale clone that resolves
+  # silently supplies outdated grounding.
+  repo_url_env: RLM_PMOS_REPO_URL
   role: author
   maintainer: Brian Galdino
   optional: true   # discovery may legitimately fail on Foundations-only clones
@@ -1202,7 +1225,6 @@ pmos:
       path: .claude/skills/prd/SKILL.md
       purpose: "Author a PRD with grounded frontmatter"
       consumed_by_foundations: []  # Foundations doesn't author PRDs
-      stakeholder_review: [engineering-lead, ux-designer, csm, product-strategist, technical-architect]
 
     - id: sales-enablement
       path: .claude/skills/sales-enablement/SKILL.md
@@ -1213,15 +1235,11 @@ pmos:
       path: .claude/skills/demo-script/SKILL.md
       purpose: "Per-feature demo walkthrough narrative"
       consumed_by_foundations: [release-enablement]
-      caveats:
-        - "Currently invents fictional records; needs re-grounding on qb-scenario-reference (Tier 0 hygiene)"
 
     - id: demo-data
       path: .claude/skills/demo-data/SKILL.md
       purpose: "Demo data personas"
       consumed_by_foundations: []
-      caveats:
-        - "TIER 0 HYGIENE BLOCKER: contains healthcare residue (patient flow, care plans). Do NOT consume until Sandy resolves."
 
     - id: demo-flow
       path: .claude/skills/demo-flow/SKILL.md
@@ -1253,83 +1271,8 @@ pmos:
   context_files:
     capabilities:
       path: context/CAPABILITIES.md
-      purpose: "Capability roadmap: 218 rows organized by area"
-      line_count: 375
+      purpose: "Capability roadmap"
       consumed_by_foundations: [release-enablement]
-      caveats:
-        - "Header says 'Winter 26 (Current)' — Tier 0 hygiene release-version inconsistency"
-
-  knowledge_corpus:
-    base_path: knowledge/                # repo root, NOT under .claude/
-    total_lines: 25430
-    areas:
-      - id: lenny-podcast
-        path: knowledge/lenny-podcast/
-        purpose: "PM thought leadership"
-      - id: revenue-cloud
-        path: knowledge/revenue-cloud/
-        purpose: "Two tiers: 10 AI-synthesized *-comprehensive.md guides (~5,822 lines, commit 4cb95e6 2026-05-08, Claude Sonnet 4.5) + ancillary per-area files. The 17-area subset totals 9,683 lines."
-      - id: billing
-        path: knowledge/billing/
-      - id: books
-        path: knowledge/books/
-      - id: courses
-        path: knowledge/courses/
-      - id: internal-docs
-        path: knowledge/internal-docs/
-      - id: research-papers
-        path: knowledge/research-papers/
-      - id: articles
-        path: knowledge/articles/
-        purpose: "EMPTY placeholder — Salesforce Help mirror is in Foundations"
-
-  packaged_knowledge:
-    base_path: packages/available/      # repo root, NOT under .claude/
-    total_lines: 3842                   # verified 2026-05-24
-    package_count: 11
-    knowledge_file_count: 112           # ~112 deck-extracted per-feature files across all packages
-    release_headers:                    # the per-feature files carry these Release: headers
-      "Winter '25": 45
-      "Spring '25 (254)": 55
-      "Summer '25": 1
-    note: "Content is roughly 7 releases stale as of the active 264 baseline. PMOS-canonical for PM-framing layer; product-fact freshness should be sourced from Foundations Help mirror via the manifest."
-    packages:
-      - id: revenue-cloud-billing
-        knowledge_files: 21
-      - id: revenue-cloud-pcm
-        knowledge_files: 22
-      - id: revenue-cloud-transaction-mgmt
-        knowledge_files: 18
-      - id: revenue-cloud-pricing
-        knowledge_files: 17
-      - id: revenue-cloud-usage
-        knowledge_files: 9
-      - id: revenue-cloud-ui-ux
-        knowledge_files: 6
-      - id: revenue-cloud-performance
-        knowledge_files: 5
-      - id: revenue-cloud-approvals
-        knowledge_files: 1
-      - id: revenue-cloud-configurator
-        knowledge_files: 1
-      - id: revenue-cloud-integrations
-        knowledge_files: 1
-      - id: revenue-cloud-contracts
-        knowledge_files: 0              # README + package.json only
-
-  prd_corpus:
-    base_path: docs/Releases/
-    release_dirs:
-      - "260/"                          # 1 PRD: DRO Enhancements
-      - "Spring '26 (262)/"             # 2 PRDs — directory wrongly named per Tier 0 H10
-      - "264/"                          # 1 PRD: Agentforce
-
-  workflows:
-    base_path: .claude/skills/workflows/definitions/
-    workflows:
-      - feature-development
-      - release-preparation             # status → release-notes → launch → demo-script
-      - problem-exploration
 
 # ─── Studio-wide concerns (neither repo owns alone) ─────────────────────────
 studio:
@@ -1341,9 +1284,3 @@ studio:
     - id: ssot_per_domain
       see: .agents/artifacts/topics/pmos-integration/ssot-comparison.md
       summary: "Foundations is canonical for Help mirror, APIs, schema. PMOS is canonical for PRDs, capability roadmap, PM frameworks. Cross-repo manifest is the wire."
-
-  sibling_repos_known:
-    - distill: not_modeled_in_manifest
-    - aegis: not_modeled_in_manifest
-    # See revenue-cloud-platform.md for the 4-component picture. This manifest
-    # covers the Foundations × PMOS bridge only.

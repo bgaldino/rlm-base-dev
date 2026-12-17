@@ -66,7 +66,7 @@ page in each target org.
 |---|---|---|
 | Selling Model Type | `ProductSellingModel.SellingModelType` | One Time, Term-Defined (end date), Evergreen (until cancelled). [Help] |
 | Pricing Term / Unit | `PricingTerm`, `PricingTermUnit` | Required for term-defined and evergreen. [Help] |
-| Auto-renew | `DoesAutoRenewAssetByDefault` | Term-defined only. |
+| Auto-renew | `DoesAutoRenewAssetByDefault` | Term-defined only. On the product selling model; the selling model option has no such field. A selling model is unique per type, term and unit, so the default applies to every product on that model; the quote line's `DoesAutomaticallyRenew` is the per-line override [Help] [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build; describe]. |
 | Status | `Status` | Draft, Active, Inactive; no return to Draft. |
 | Proration Policy Type | `ProrationPolicy.ProrationPolicyType` | `StandardTimePeriods`. |
 | Remainder Strategy | `ProrationPolicy.RemainderStrategy` | First or last period; sums to the original amount ($100/3 = 33.34/33.33/33.33 or 33.33/33.33/33.34). [Help] |

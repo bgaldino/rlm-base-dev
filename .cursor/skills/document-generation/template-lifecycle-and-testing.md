@@ -50,6 +50,12 @@ The `docgen_template_manage.py` script manages the full DocumentTemplate
 lifecycle: list, inspect, activate/deactivate, upload/replace binary,
 create new templates, and download source or generated files.
 
+An API-created template needs a `DocumentTemplateContentDoc` link to its `ContentDocument` before any
+generation will run, and its clause tokens stay blank until the token list is saved (see
+[architecture-and-tokens.md](architecture-and-tokens.md#clause-tokens-document-clause-library))
+[Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]. `docgen_template_manage.py create`
+makes no content link; check for one after create.
+
 ```bash
 # List all templates in an org
 python scripts/docgen/docgen_template_manage.py list --org dev-scratch
@@ -66,11 +72,15 @@ python scripts/docgen/docgen_template_manage.py download --template RLM_QuotePro
 # Download generated output by ContentVersion ID (from DGP ResponseText)
 python scripts/docgen/docgen_template_manage.py download --version-id 068XXXXXXXXXXXXAAA --org dev-scratch -o out.pdf
 
-# Create new template with ODT wiring
+# Create new template with ODT wiring (creates a Draft; no content link is made)
 python scripts/docgen/docgen_template_manage.py create RLM_NewProposal template.docx --org dev-scratch \
   --extract-odt RLMQuoteProposalExtract --transform-odt RLMQuoteProposalTransform \
-  --usage-type Revenue_Lifecycle_Management --activate
+  --usage-type Revenue_Lifecycle_Management
+# then link the file (DocumentTemplateContentDoc), save the clause token list if used, and only then:
+python scripts/docgen/docgen_template_manage.py activate RLM_NewProposal --org dev-scratch
 ```
+
+`create --activate` reports "Status: Active" without a content link, so it does not prove the template can generate.
 
 Use `--template-id <2dt...>` or `--content-doc-id <069...>` on mutating
 commands when disambiguation is needed.

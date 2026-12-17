@@ -95,7 +95,7 @@ On demand only; no other flow, default flag or build-harness step calls it. Five
    several complete libraries and none so named, this step fails (as `manage_promotions` would) instead of
    guessing; name one with `ruleLibraryName` and run `manage_promotions` on its own.
 5. `manage_promotions` takes its options by task name, as the flow description in `cumulusci.yml` shows:
-   `cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
+   `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
    [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here;
    run the standalone task afterwards only for later promotions or a revert.
 

@@ -9,7 +9,7 @@ automation that clones. Parent: [quote-negotiation-rounds](SKILL.md).
 |---|---|---|
 | UI | **Deep Clone** action on the quote or order record page [Help: `ind.qocal_clone_quotes_and_orders`] | Needs **Clone Quotes and Orders** on in Revenue Settings and the action on the page. The setting controls only the UI action [Help: `ind.qocal_clone_quotes_and_orders`]. This repo's base quote page lists `DeepCloneAction` in its highlights-panel actions [Repo: `templates/flexipages/base/RLM_Quote_Record_Page.flexipage-meta.xml`], and the build sets `enableTransactionCloning` [Repo: `unpackaged/pre/1_settings/RevenueManagement.settings-meta.xml`] |
 | Connect API | `POST /services/data/v68.0/connect/rev/sales-transaction/actions/clone` with `recordIds` (exactly one id) and `salesTransactionId` [Dev guide: `connect-resources-clone-sales-transaction`] | Clones a Quote, Order, QuoteLineItem, OrderItem, QuoteLineGroup or OrderItemGroup. Optional `options` (v65+): `recordTypeId` and `lineScope` [Dev guide: `connect-requests-clone-options-input`]. Works with the Revenue Settings toggle off [Help: `ind.qocal_clone_quotes_and_orders`] |
-| Invocable action | `deepCloneSalesTransaction` (`/actions/standard/deepCloneSalesTransaction`), API 67.0+, output `newRecordId` [Dev guide: `actions-obj-deep-clone-sales-transaction`] | On one 264 scratch org with `enableTransactionCloning` on, REST answered `Invalid Action Type: deepCloneSalesTransaction` and `/actions/standard` did not list it [Measured: 2026-11-10, 264]. Use the Connect API until it resolves on your org |
+| Invocable action | `deepCloneSalesTransaction`, API 67.0+; documented input `options`, output `newRecordId` [Dev guide: `actions-obj-deep-clone-sales-transaction`] | Flow only: REST and Apex invocation are blocked by design, so a REST `Invalid Action Type: deepCloneSalesTransaction` and an absent `/actions/standard` entry (seen on a 264 scratch org [Measured: 2026-11-10, 264]) do not show that Flow lacks it. In a flow (API 67.0+) the measured input is `cloneOptions` and the outputs are `clonedRecordId`, `trackerId`, `trackerUrl` [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]; see Flow, Apex and ARC clones below. Use the Connect API from REST or Apex |
 | Line or group in the editor | Select a line and **Clone**, or a group and **Clone Group** [Help: `ind.qocal_clone_quotes_and_orders`] | Copies inside the same quote; not a new round |
 | Repo Apex | `RLM_CloneSalesTransaction` (invocable Apex behind the MCP `cloneSalesTransaction` tool) [Repo: `unpackaged/post_mcp_custom/`] | Deployed by `deploy_post_mcp_custom`, part of the `prepare_mcp` flow; see `mcp-integration`. In Apex, `ConnectApi.CloneSalesTransactionConnect` is not visible unless `enableCoreCPQ` and `enableTransactionCloning` are on (`mcp-integration`), so the toggle is not UI-only for Apex callers: keep it on |
 
@@ -122,6 +122,35 @@ editable standard fields; the traced rule above explains these when the definiti
 them. The mapped fields on the 2026-11-12 org held their defaults, so that run doesn't test
 mapping. After each clone, compare every header field a round depends on with the source and
 write back the ones that differ ([SKILL.md](SKILL.md) → Validation Checks).
+
+## Flow, Apex and ARC clones
+
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] unless tagged otherwise.
+
+- **Invocable and Flow.** The documented names differ from the code: the Flow action takes `cloneOptions` and
+  returns `clonedRecordId` (plus `trackerId`, `trackerUrl`), not `options` and `newRecordId`. A flow using it
+  must be saved at API 67.0 or later (66.0 is refused at deploy). It needs `enableCoreCPQ` and
+  `enableTransactionCloning`, but the action can be absent from `/actions/standard` even with both on, and that list cannot
+  tell you whether Flow supports it. Check in Flow Builder on the target org, or deploy a minimal flow at API 67.0+, before building on it. REST and Apex invocation of this standard invocable
+  action are blocked [Platform behaviour, traced: invocable blocklist]; only the Flow route is open for it. The
+  Connect clone endpoint is a separate surface (`../rlm-business-apis/measured-api-recipes.md`).
+- **Ramp segments.** The Flow action's `cloneOptions` exposes only `recordTypeId`; without `lineScope` the
+  processor fails (`CloneLineOptionsNotProvided`; open defect W-25219327). Use the Apex route below.
+- **Apex route.** `ConnectApi.CloneSalesTransactionConnect.cloneSalesTransaction` clones a whole quote or a
+  ramp segment in process (no callout, no credentials), and an Apex class starting a flow through
+  `Flow.Interview` also works. The ConnectApi class is undocumented in Help. A thin `@InvocableMethod` wrapper
+  (record id, sales transaction id, `lineScope` as text) lets a flow clone ramp segments; the repo's
+  `RLM_CloneSalesTransaction` is the same pattern. Both settings above must be on.
+- **ARC matrix.** Amendment, renewal and ramped renewal quotes clone with quote actions, asset links and
+  ramp ids kept; an ordered amendment clone acts on the original asset. Ramp preservation depends on a ramp
+  hardening gate that was open on the measured pod; the all-org default is not established. A large-deal
+  source of those kinds is blocked [Platform behaviour, traced].
+- **Recipients.** Quote line item recipients are copied as new, clone-owned rows (components inherit the root's
+  recipient); the old `FIELD_INTEGRITY_EXCEPTION` was fixed in 262.
+- **Inactive products.** A line whose product or price book entry is inactive fails the clone and leaves a
+  header named "... Copy" with no lines [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].
+  A product added after the last decision table refresh gives `ProductDetailsNotFound` until the price book
+  entry table is refreshed (`decision-tables`).
 
 ## Relating a clone to its source
 

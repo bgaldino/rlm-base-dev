@@ -1,18 +1,12 @@
 ---
 name: revenue-cloud-docs
 description: >-
-  Ground product claims about Salesforce Revenue Cloud (Agentforce Revenue
-  Management) — Billing, Pricing, Quoting, Orders, Contracts, Assets, Usage,
-  DRO — against the captured Salesforce Help portal and Developer Guide
-  snapshots under `docs/salesforce/{release}/`. Use before authoring or
-  accepting any Trailhead module passage, enablement exercise, internal doc,
-  or SME review response that asserts how a Revenue Cloud feature works. Use
-  when verifying object names, field labels, feature behavior, or terminology
-  against the current release's docs. Use when refreshing the snapshot for a
-  new Salesforce release with the standalone `python -m scripts.doc_snapshot`
-  tool. The snapshot replaces the per-release PDF compendiums with
-  grep-friendly, diffable per-article markdown that AI agents can read
-  surgically.
+  Verify how a product feature works or is named, against captured Salesforce Help and
+  Developer Guide snapshots for Revenue Cloud (Agentforce Revenue Management). Use
+  before writing or accepting any passage, exercise, doc or review response that asserts
+  product behavior, when checking object names, field labels or terminology for a
+  release, or when refreshing the snapshot for a new release with `python -m
+  scripts.doc_snapshot`. Snapshots live under `docs/salesforce/{release}/`.
 metadata:
   area: knowledge
   title: "Revenue Cloud Docs"
@@ -256,6 +250,20 @@ To add an area, follow **Add an area** in the [snapshot tool README](../../../sc
 - **Some articles span multiple Help "tabs"** (notes, considerations, examples). The capture reads only the main article tab, so secondary tabs may be missing. If an article seems incomplete, open it in a browser.
 - **Rare glued-link / duplicated-label text artifacts are upstream Salesforce content typos, not extraction bugs.** Confirmed by inspecting the live page: Salesforce's own source HTML sometimes omits the space before a link (`See<a>Create a Constant Resource</a>` renders as "SeeCreate a Constant Resource") or has a callout badge whose label happens to duplicate the paragraph's own leading word ("NOTE Note: ..."). `innerText`-based capture is verbatim by design, so it faithfully reproduces these. Recapturing does not fix them — verify the hit against the live DOM first, then hand-edit the affected article, and only in the active release's corpus; frozen corpora of past releases are left as they are. `python -m scripts.doc_snapshot check [--release {release}]` is a spot-check for the glued-link class (it flags a pattern, not a confirmed defect, and never fails the run) and, with `--release`/`--active`, a gate that fails when an article lacks the source-attribution footer (fix with `backfill-attribution --release {release}`) and on an unreadable file, a BOM before the frontmatter, or frontmatter that never closes (the tool README's `check` row lists the reasons and fixes); run it after any capture/refresh. Hits are rare.
 - **`X, formerly X` in release-note `Where:` lines ("Revenue Cloud, formerly Revenue Cloud") is upstream text.** The tool does no brand substitution (inferred from its source; not re-checked against the live page), so a recapture will not change it. `check` lists every instance; do not hand-edit captured files.
+
+## Validation Checks
+
+This skill reads and refreshes repository files only; it writes nothing to an org.
+
+- `python -m scripts.doc_snapshot check --active` exits 0 on the active release: every article has its
+  source-attribution footer, no unreadable file, no BOM, no unclosed frontmatter. Glued-link
+  hits are a spot-check, not a failure.
+- After a capture, `python -m scripts.doc_snapshot check --release <release>` and the snapshot tests
+  (`python -m pytest -q tests/test_snapshot_guard.py tests/test_snapshot_help.py tests/test_snapshot_site_guide.py`)
+  pass; install `scripts/doc_snapshot/requirements.txt` first.
+- A claim cites an article path under `docs/salesforce/<release>/` for the release it describes
+  and says so when the article is thin or the corpus is a different release.
+- Do not hand-edit a captured article except the upstream-typo case in **DO NOT**.
 
 ## Cross-reference with related skills
 

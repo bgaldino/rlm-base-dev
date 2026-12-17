@@ -706,7 +706,7 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 
 ### `dt_default_pricing_decision_tables`
 
-*10 items:*
+*11 items:*
 
 - `Attribute_Based_Adjustment_Decision_Table`
 - `Bundle_Based_Adjustment_Decision_Table`
@@ -718,6 +718,7 @@ These `project.custom` entries are YAML anchors (lists or maps) reused throughou
 - `Tiered_Adjustment_Tier_Decision_Table`
 - `StandardTax`
 - `Index_Rate_Decision_Table`
+- `RLM_CostBookEntries`
 
 ### `dt_dro_decision_tables`
 

@@ -45,7 +45,7 @@ pricing and rule rows with the source].
 
 ## After-load refresh rule
 
-Any change to source records (`PricebookEntry`, `CostBookEntry`, `PriceAdjustmentTier`, adjustment and condition rows, contract item prices) does not reach pricing until the decision tables that read them are refreshed. After every load or bulk job: run Sync Pricing Data or refresh the specific tables, then confirm Fresh. Mechanics, per-table refresh, staleness checks and CLI tasks: [decision-tables](../decision-tables/SKILL.md) (`lifecycle-and-refresh.md`). Never run verification on an org while refreshes are still queued.
+Any change to source records (`PricebookEntry`, `CostBookEntry`, `PriceAdjustmentTier`, adjustment and condition rows, contract item prices) does not reach pricing until the decision tables that read them are refreshed. After every load or bulk job: run Sync Pricing Data or refresh the specific tables, then wait for them ([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing); reading Fresh alone isn't proof). Mechanics, per-table refresh, staleness checks and CLI tasks: [decision-tables](../decision-tables/SKILL.md) (`lifecycle-and-refresh.md`). Never run verification on an org while refreshes are still queued.
 
 Predefined-table maintenance: adding maximum-price tracking requires editing Product Price Range Entries (deactivate, add result `MaxRecordedPrice`, finish, activate); otherwise the procedure fails once the max setting is on. New orgs can use Product Price Range Entries V2. [Help: ind.pricing_update_your_product_price_range_entries_decision_table.htm] See [price-tracking](../pricing-procedures/elements/price-tracking.md).
 

@@ -10,6 +10,7 @@ metadata:
   area: configuration
   title: "Pricing Wiring"
   router: "Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order"
+  writes_org: "true"
 ---
 
 # Pricing Dependency and Layering Skill
@@ -224,7 +225,9 @@ shapes of `refreshDecisionTable`; the per-table staleness query) is in
 
 When introducing a new pricing patch/feature:
 
-1. Create a feature payload under `datasets/tooling/PricingRecipeTableMappings/`.
+1. Create a feature payload under `datasets/tooling/PricingRecipeTableMappings/`, and name each
+   mapped table in the list of a `refresh_dt_*` step that the same flags run: `wait_for_org_readiness`
+   does not wait on a table only `sync_pricing_data` refreshes (`tests/test_wait_for_org_readiness.py` checks this).
 2. Add a dedicated `configure_*_pricing_recipe_table_mappings` task in `cumulusci.yml`.
 3. Wire the task in the feature subflow before the feature's expression set deploy.
 4. Keep core mapping task unchanged unless the prerequisite is universally required.
@@ -234,9 +237,20 @@ This avoids coupling and prevents cross-feature regressions.
 
 ---
 
-## Validation Playbook
+## Validation Checks
 
-Use these checks after wiring changes:
+Offline, before touching an org:
+
+```bash
+python scripts/ai/generate_cci_reference.py      # after cumulusci.yml edits; commit the result
+python tests/test_qb_multicurrency_data.py       # after a currency or qb pricing-data change
+python scripts/validate_sfdmu_v5_datasets.py     # after a pricing data plan change
+```
+
+Review: each new mapping payload under `datasets/tooling/PricingRecipeTableMappings/` has a
+`configure_*` task wired before the feature's procedure deploy (*Where to Wire in Flows*).
+
+On an org, use these checks after wiring changes:
 
 ```bash
 # Core path
@@ -257,6 +271,54 @@ sf project deploy start --metadata ExpressionSetDefinition:RLM_DefaultPricingPro
 
 Expected idempotency: the mapping task reports `No change` for existing rows, and the procedure
 deploy path remains successful on rerun.
+
+### Org read-back
+
+A task or flow reporting success, `No change` or exit 0 is not the check. Query what each write
+stored. The Tooling and REST queries below are synchronous, so there is nothing to wait for
+except as noted.
+
+- **Recipe table mappings** (`configure_core_pricing_recipe_table_mappings`,
+  `configure_pricing_recipe_table_mappings`). Wait for: none (synchronous). Run
+  `sf data query --use-tooling-api -q "SELECT Id, PricingRecipeId, PricingComponentType, LookupTableId FROM PricingRecipeTableMapping WHERE PricingRecipeId IN (SELECT Id FROM PricingRecipe WHERE DeveloperName = '<recipe>')" --target-org <sf_alias_or_username>`.
+  Compare with the payload under `datasets/tooling/PricingRecipeTableMappings/`: exactly one row
+  per payload entry (`pricingComponentType` equals `PricingComponentType`, `LookupTableId` is the
+  Id of that `decisionTableDeveloperName`), and no second row for the same recipe and table
+  (`LookupTableId`; the task's own `-o operation list` keys rows by recipe and table, so it collapses
+  such a duplicate; read this query instead). Two rows of one type on different tables are not
+  duplicates: activation maps the recipe's predefined tables, and a payload can add a second
+  table of the same type. Rows for other
+  mappings of the recipe are not extra.
+- **Pricing procedure deploy** (`deploy_expression_sets`, `prepare_expression_sets`, the
+  `sf project deploy` of an `ExpressionSetDefinition`). Wait for: none; the deploy is synchronous.
+  Run `sf data query -q "SELECT Id, ApiName, VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<procedure>' ORDER BY VersionNumber" --target-org <sf_alias_or_username>`
+  (the repo reads `IsActive`, not a Tooling `Status`). The version you meant to ship exists and the one
+  meant to run has `IsActive` true. Its steps
+  and parameters are not in this query: run
+  `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`
+  and compare the step order and lookup parameters with the metadata you deployed.
+- **Procedure plan overlay** (`apply_procedure_plan_overlay`). Wait for: none; the task reactivates
+  the version in its `finally` block, so read after it exits. Query
+  `SELECT Id, DeveloperName, IsActive FROM ProcedurePlanDefinitionVersion WHERE DeveloperName = '<version developer name>'`
+  (the task picks the version by `DeveloperName`; the `developerName` option or the task's default), then
+  `SELECT SubSectionType, Sequence FROM ProcedurePlanSection WHERE ProcedurePlanVersionId = '<version Id>' ORDER BY Sequence`
+  and `SELECT Priority, ExpressionSetDefinitionId, ProcedurePlanSectionId FROM ProcedurePlanOption WHERE ProcedurePlanSectionId IN (<section ids>)`
+  with `sf data query --target-org <sf_alias_or_username>`. Compare with the overlay JSON in
+  `datasets/procedure_plan_overlays/`: one section per declared `subSectionType`, each placed
+  directly after its anchor, one option per section and `priority` with the declared expression set,
+  and `IsActive` equal to its state before the apply, unless you passed `-o activate_after_apply true`
+  (the python default is true, but the `apply_procedure_plan_overlay` task in `cumulusci.yml` sets false), so
+  record the state before the write. The task's own
+  verify covers the same invariants; this repeats them independently.
+- **Context plan applied for a pricing feature** (`apply_context_*`, `manage_context_definition`).
+  Read it back as `context-service` prescribes: the required attributes and tags exist in the
+  definition's active version.
+- **Pricing data and currency loads** (`insert_qb_price_revision_data`, the CurrencyType and
+  PricebookEntry reloads). Read the loaded rows back as `sfdmu-data-plans` → **Org read-back**
+  prescribes. The decision tables that read them are a separate write: read the refresh back as
+  `decision-tables` → **Org read-back** prescribes (`check_decision_table_freshness` alone is not
+  enough). A price or renewal result is then read from a quote line with the queries in
+  [`price-revision-cpi.md`](price-revision-cpi.md#verify).
 
 ---
 

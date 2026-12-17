@@ -287,6 +287,11 @@ a posted debit memo can become a draft invoice through the Invoice Ingestion API
 [Help: ind.billing_debit_memo_explain] [Help: ind.billing_debit_memo_create] [Help: ind.billing_invoice_creation]. Orgs created before Winter '26 need the Debit Memos and
 Debit Memo Lines tabs set to Default On [Help: ind.billing_debit_memo_create].
 
+Batch merge of debit memos into an invoice needs the same tax engine on the lines (taken from each
+line's tax treatment); a no-match error does not say so. For the ingestion header and lines see
+[scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md#ingestion-debit-memo-to-invoice)
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build].
+
 ## Refunds
 
 - **Referenced refund**: triggered by an amendment or cancellation of a fully settled

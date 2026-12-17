@@ -1,10 +1,10 @@
 ---
 name: skill-authoring
 description: >-
-  Create, update, split, register, and validate AI-agent skills in Revenue Cloud
-  Foundations. Use when editing skill entry points or sub-files, authoring discovery
-  metadata, maintaining skill indexes, or checking tool-agnostic consumption and Cursor
-  rule parity.
+  AI-agent skills in this repository (SKILL.md files): create, update, split, register
+  and validate them. Use when editing skill entry points or sub-files, authoring
+  discovery metadata, maintaining skill indexes, or checking tool-agnostic consumption
+  and Cursor rule parity.
 metadata:
   area: maintenance
   title: "Skill Authoring"
@@ -27,10 +27,12 @@ agent that can read repository files.
 2. **Keep `AGENTS.md` for universal routing and safety** — update `AGENTS.md`
    when every agent must see the rule before selecting a skill, or when adding a
    skill/sub-file to the repository-wide index.
-3. **New top-level skills should include** Quick Rules, DO NOT, Entry Conditions,
-   Examples, and Validation Checks sections. Quick Rules is present in every
-   skill today and DO NOT in most; existing skills are migrated to add Entry
-   Conditions, Examples, and Validation Checks (and any missing DO NOT) incrementally.
+3. **Every top-level skill needs** Quick Rules and Validation Checks. A skill that
+   guides writes to an org also sets `writes_org: "true"` in its metadata and gives
+   an `### Org read-back` under Validation Checks (see
+   [Validation Checks and the org read-back](#validation-checks-and-the-org-read-back)).
+   New skills also need DO NOT, Entry Conditions and Examples; existing skills
+   gain any they lack incrementally.
 4. **Use progressive disclosure** — split sub-files when a skill is approaching
    context bloat, has variant-specific detail, or contains references that only
    some tasks need.
@@ -183,6 +185,11 @@ description: >-
 - **`description`**: a non-empty string of at most 1,024 characters. Describe
   both the capability and concrete task triggers. Distinguish adjacent skills
   where their scopes overlap; keep detailed procedures in the body.
+  **Put what sets the skill apart in the first 90 characters**, in the words a user
+  would use: a client with many skills installed may cut the rest, "Use when" included.
+  Don't spend them on "Revenue Cloud" or a list of verbs. Keep the other trigger words
+  after them: where the full text is shown, dropping them sends requests to the wrong skill.
+  Apply this when you write or edit a description; older ones need no sweep.
 - The stdlib-only repository gate accepts plain or quoted single-line strings
   and folded/literal blocks (`>`, `>-`, `|`, `|-`, with `+` also accepted).
   Use JSON-compatible double quotes or YAML single quotes; use a block for
@@ -209,6 +216,7 @@ metadata:
   router: "Model **negotiation or bid rounds** as quote versions: ..."
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
   version: "1.0.0"
+  writes_org: "true"
 ```
 
 - **`area`**: the router section: `knowledge`, `configuration`, `transactions`,
@@ -223,8 +231,15 @@ metadata:
   entry. Bump MINOR when the guidance changes in substance, MAJOR when you remove
   or rename something a consumer may rely on, PATCH for fixes. The bump is your
   call; no check enforces it.
-- Quote `title`, `router`, `index_note` and `version` with double quotes, each on
-  one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may be plain.
+- **`writes_org`** (optional): `"true"` when the skill guides writes to an org; it
+  then needs an `### Org read-back` under Validation Checks (see
+  [Validation Checks and the org read-back](#validation-checks-and-the-org-read-back)).
+  Omit it for a skill that only reads, plans or edits local files; there is no
+  `"false"`. The generator checks it (see the section linked above) but does not copy
+  it into the indexes or the manifest.
+- Quote `title`, `router`, `index_note`, `version` and `writes_org` with double
+  quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
+  be plain.
 
 `python scripts/ai/generate_skill_manifest.py` rewrites both indexes and the
 manifest; `--check`, and `skill_manifest.py --check` in the PR gate, fail when
@@ -275,9 +290,59 @@ order where practical:
    - Small, concrete examples that demonstrate routing and expected edits.
 8. `## Validation Checks`
    - Commands and review checks agents should run before commit/PR.
+   - `### Org read-back` when the skill guides writes to an org (below).
 
 Use imperative wording. Prefer concise tables and short examples over long
 narrative. Keep detailed reference material in linked sub-files.
+
+### Validation Checks and the org read-back
+
+Validation Checks hold two kinds of check, and a reader must be able to tell them apart:
+
+- **Offline checks** need no org: unit tests, validators, generators in `--check` mode,
+  `git diff` review. List them first.
+- **Org read-backs** prove that a write landed. `AGENTS.md` → **Writes to an Org** makes
+  one mandatory after every write. A skill that guides writes (DML, `sf data`, deploys,
+  SFDMU loads, Connect API calls, anonymous Apex, CCI tasks or flows that do any of
+  these) sets `writes_org: "true"` in its metadata and puts them under
+  `### Org read-back`.
+
+Each org read-back states three things:
+
+1. **The query**: a runnable `sf data query`, Tooling API or `GET` call, or a CCI task that
+   only reads, with the fields that matter.
+2. **What to wait for**: the asynchronous work the write starts (a flow, a queued job, a
+   decision table refresh, a context persist, an activation) and how to tell it has
+   finished. Write "none" when the write is synchronous.
+3. **The comparison**: which stored values must equal what, so a mismatch is visible.
+
+The write's own success response is never the read-back. Where no query can read the
+value back, say so in the skill and tell the agent to label the result "unverified:
+human must read back", as `AGENTS.md` requires. For example:
+
+```markdown
+### Org read-back
+
+- After `insert_quantumbit_pricing_data` (wait for: none; the load is synchronous), run
+  `sf data query -q "SELECT CurrencyIsoCode, ProductSellingModel.Name, UnitPrice FROM PricebookEntry WHERE Product2.StockKeepingUnit = 'QB-API' AND Pricebook2.IsStandard = true" --target-org <sf_alias_or_username>`
+  and compare with `datasets/sfdmu/qb/en-US/qb-pricing/PricebookEntry.csv`: its first
+  column is the key `<SKU>;<ProductSellingModel.Name>;<CurrencyIsoCode>`. Expect exactly
+  one org row for each CSV row whose key starts with `QB-API;`, none extra, and each
+  `UnitPrice` equal to its CSV row's.
+```
+
+This load does not refresh the decision tables that read these prices. That refresh is
+a separate write with its own read-back (see `decision-tables`); a skill that guides
+both gives one bullet for each.
+
+A skill that only reads, plans or edits local files omits `writes_org` and has no
+`### Org read-back`.
+
+`python scripts/ai/generate_skill_manifest.py` (and `skill_manifest.py --check` in the PR
+gate) enforces the structure, not the content: it fails a top-level skill with no
+`## Validation Checks`, a `writes_org: "true"` skill with no `### Org read-back` under it,
+and an `### Org read-back` without `writes_org`. Headings inside code fences or HTML
+comments do not count. Whether the query, wait and comparison are right is the reviewer's check.
 
 ### Source tags and open items
 
@@ -478,6 +543,8 @@ Also review:
   mark older pins `not re-verified`, fix Help ids; `<!-- staleness: allow -->` (one line) only
   for a deliberate older-release citation.
 - `git diff --stat` for unintended generated or runtime files.
+- A skill whose guidance writes to an org sets `writes_org: "true"`, and its
+  `### Org read-back` gives the query, what to wait for and the comparison.
 - `AGENTS.md` Script Reference table (the Skill Index list is generated), plus `wc -c AGENTS.md`
   against the 25,000-byte repository ceiling; check a fresh client session for
   truncation after changing root instructions.

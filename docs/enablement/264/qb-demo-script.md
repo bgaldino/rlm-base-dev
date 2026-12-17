@@ -15,7 +15,6 @@
 > - `docs/enablement/master/qb-scenario-reference.md` (canonical demo data — Infinitech / Global Media accounts, QB-COMPLETE / QB-QRack-750 SKUs, QB Q-Rack 750 / QB Complete Solution / QB Services Project bundles)
 > - Prior-release (260) Slack canvas, held in a private maintainer notes repo (source of the 6 persona names + bios; personas are stable release-to-release and **not yet** in `qb-scenario-reference.md` — migration tracked separately so future regenerations don't depend on that private source)
 > - `docs/salesforce/264/help/articles/` (1,703-article Help portal mirror; current grounding for 264 checks)
-> - `docs/salesforce/262/feature-index.md` (262 feature inventory; 262 draft provenance)
 > - `docs/salesforce/262/help/articles/` (935-article Help portal mirror; 262 draft grounding, provenance)
 > - `cumulusci.yml` `project.custom` (39 active feature flags)
 
@@ -97,7 +96,7 @@ Please provide feedback on demo errors, issues, and missing functionality in the
 
 ## What's New in 262 (Summer '26)
 
-> Distilled from `docs/salesforce/262/feature-index.md`. SME pass required to confirm GA vs Beta vs Preview status before publishing to consumer-facing canvas.
+> SME pass required to confirm each item against the 262 Help snapshot (`docs/salesforce/262/help/`) and its GA vs Beta vs Preview status before publishing to consumer-facing canvas.
 
 **Headline highlights (RCA):**
 - Accelerated Deal Approvals in Slack
@@ -120,13 +119,13 @@ Please provide feedback on demo errors, issues, and missing functionality in the
 - Collections Agent
 - OOB Dunning Template
 
-**Branding note:** Solution Overview decks for 262 still use "Revenue Cloud Advanced" / "Revenue Cloud Billing". The 264 Help and release notes call the product "Revenue Cloud"; use that name.
+**Branding note:** some 262-era material still uses "Revenue Cloud Advanced" / "Revenue Cloud Billing". The 264 Help and release notes call the product "Revenue Cloud"; use that name.
 
 ---
 
 ## Demo Setup [required]
 
-> Verified against `cumulusci.yml` `project.custom` and `docs/salesforce/262/feature-index.md` "Cross-Area: Salesforce Go (Setup Automation)" section. SME pass required to capture Setup UI changes; verify against a live 264 org (Salesforce Go was heavily updated in 262).
+> Verified against `cumulusci.yml` `project.custom`. SME pass required to capture Setup UI changes; verify against a live 264 org (Salesforce Go was heavily updated in 262).
 
 ::: {.layout}
 ::: {.column}
@@ -145,7 +144,7 @@ This will kickoff the process which will take roughly 2-10 minutes.
 ### Refresh Decision Tables
 In the meantime, navigate back to the Revenue Cloud App Homepage and find the **Decision Table Manager** section.
 It lists every decision table with a freshness verdict. Click **Refresh all shown** — that is the direct replacement for the old refresh-all flow, and it is enabled straight away. (**Refresh selected** stays disabled until you tick rows, and **Refresh stale only** until something is actually stale.) The component then polls until they finish.
-**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See `feature-index.md` Pricing section. **264 caveat:** rows loaded with the repo's decision-table scripts before 2026-11-30 were posted without a file-import version, so the lookup didn't match them; the uploader now loads into the version and its rows match in the lookup, but a Price Adjustment Matrix over them hasn't been re-run (see the [decision-tables skill](../../../.cursor/skills/decision-tables/examples-and-platform-facts.md)).
+**262 NOTE:** with CSV-Based Decision Tables now GA, you can also upload custom CSV-sourced DTs (max 100K rows per CSV DT, 500 CSV DTs per org). See the 262 Help snapshot (`docs/salesforce/262/help/`). **264 caveat:** rows loaded with the repo's decision-table scripts before 2026-11-30 were posted without a file-import version, so the lookup didn't match them; the uploader now loads into the version and its rows match in the lookup, but a Price Adjustment Matrix over them hasn't been re-run (see the [decision-tables skill](../../../.cursor/skills/decision-tables/examples-and-platform-facts.md)).
 ![placeholder][img-PLACEHOLDER-refresh-decision-tables]
 :::
 ::: {.column}
@@ -224,7 +223,7 @@ View Usage once workflow services confirm completion.
 Navigate to an empty quote → Create Ramp Schedule.
 Edit *Ramp Schedule Name*, *Type*, and *Start Date* (*as needed*) → add Discount/Uplifts (*as needed*) → Create.
 Add Products to first ramp segment (*will be displayed option upon save to add to current & subsequent segments or only first segment*) → Reprice All.
-**262 NEW:** Trial segments and prorated stub periods are now supported (was preview in 260, GA in 262). See `feature-index.md` Transaction Management → "Guided Ramp Schedule Generation with Trial and Prorated Segments".
+**262 NEW:** Trial segments and prorated stub periods are now supported (was preview in 260, GA in 262). See the 262 Help snapshot (`docs/salesforce/262/help/`).
 ![placeholder][img-PLACEHOLDER-create-ramp-schedule]
 :::
 :::
@@ -360,7 +359,7 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 |Scroll down to the **Processor Group** → Show that **Gold Level Processors** are **Constrained**|And just like that, you can see the rules engine at work. Notice two things happened automatically: the processor list is now filtered to show only the compatible Platinum-level options. And second, the quantity has been set to 2, because the system knows this is a Dual Socket Configuration. There's no need to cross-reference a manual or worry about mistakes; the system ensures the configuration is valid.|![placeholder][img-PLACEHOLDER-qrack-processor-constrained]|
 |*(rest of QB Q-Rack 750 click-path verbatim from 260 — verify against 262 for any UI changes; the constraint engine behavior is unchanged at the model level)*|*(continued — Memory, Storage, PCIe, Power Supply sections from 260 carry over)*|*(image markers continue)*|
 |## :solution-needed: Product Configuration - QuantumBit Professional Services Project|||
-|*(verbatim from 260 — Services Project configuration is unchanged in 262 unless `feature-index.md` shows otherwise; SME pass to confirm)*|||
+|*(verbatim from 260 — Services Project configuration is unchanged in 262 unless the 262 Help snapshot (`docs/salesforce/262/help/`) shows otherwise; SME pass to confirm)*|||
 |## :price-tag: Pricing|||
 |- Find the quote line dropdown to explore more detail about each product||![placeholder][img-PLACEHOLDER-pricing-explore]|
 |- Highlight the **DERIVED PRICE** on the '**Software Maintenance**' product||![placeholder][img-PLACEHOLDER-pricing-software-maint-derived]|
@@ -521,7 +520,7 @@ Jean Claude manages billing processes to ensure accurate invoicing, revenue reco
 :::
 :::
 
-> **What's new in 262:** *(Verify against `feature-index.md` and `salesforce-release-notes-summer-26-2026-05-07.pdf` Revenue Management Intelligence section. SME pass required.)*
+> **What's new in 262:** *(Verify against the 262 Help snapshot (`docs/salesforce/262/help/`) and the Summer '26 release notes Revenue Management Intelligence section. SME pass required.)*
 
 |**Click Path/Action**|**Talk Track**|**Screenshot**|
 |  ---  |  ---  |  ---  |
@@ -665,7 +664,7 @@ img-PLACEHOLDER-contracts-advanced-approvals
 
 ## Generation Notes
 
-**Source canvas:** prior-release Slack canvas ("FY27 Revenue Cloud QuantumBit Script", 260 / Spring '26 / v66.0), used as the structural template; saved verbatim in a private maintainer notes repo (650 lines).
+**Source canvas:** prior-release Slack canvas (260 / Spring '26 / v66.0), used as the structural template; saved verbatim in a private maintainer notes repo (650 lines).
 
 **262 deltas applied:**
 - Updated release identifier in title and "How do I get my own copy" section (264 TFID placeholder pending; see the TFID line above)
@@ -693,7 +692,7 @@ img-PLACEHOLDER-contracts-advanced-approvals
 - Product Discovery Constraint Rules toggle label (verify against a live 264 org)
 - DRO Templates Beta enablement (verify Beta is gated correctly in demo org)
 - DRO & OMS Interop Beta enablement (verify both apps available)
-- All `(TBD)` entries in `feature-index.md` (Approval Preview Enhancements, Responsive & Maximized Quoting UX, Increased Display Count of Attributes, Deep Clone Enhancements, Quote Extensibility Enhancements, Future-Dated/Backdated Amendments, RCB-cross-listed items)
+- The 262 features whose tier is still unconfirmed (Approval Preview Enhancements, Responsive & Maximized Quoting UX, Increased Display Count of Attributes, Deep Clone Enhancements, Quote Extensibility Enhancements, Future-Dated/Backdated Amendments, RCB-cross-listed items)
 - Verbatim 260 sections marked "carry over — verify": Q-Rack 750 detail, Services Project, RMI dashboards, Standard Payments & Collections flow
 
 **Image substitution:** All `[img-PLACEHOLDER-*]` markers must be replaced with real Slack file IDs at canvas-publish time. Recommended: capture screenshots against a 264 demo org spun up via `cci flow run prepare_rlm_org --org beta` with full feature flags, upload via Slack file upload API, substitute the markers via search-replace.

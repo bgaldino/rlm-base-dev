@@ -306,7 +306,12 @@ detail-sourced; then the same for the after-insert direct link.]
   Settings page [Help: `ind.qocal_set_up_flow_for_managing_assets`], in the section named Set Up Flow for
   Managing Assets [Help: `ind.qocal_backdate_asset_transactions`]. The viewer properties the Help lists are
   the side panel and display columns [Help: `ind.qocal_set_up_asset_lifecycle_viewer`]; that those are all, so
-  the button labels are fixed and no admin setting hides one, is [inferred]. A button shows only when the user
+  the button labels are fixed and no admin setting hides one, is [inferred]. Permission matrix: only Amend, Renew and
+  Cancel have their own permission; Swap, Rollback and Transfer follow Amend. Withholding Cancel hides only Cancel;
+  withholding Amend hides Amend and the actions menu; withholding all three empties the viewer with error toasts
+  [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]. A muting permission set in the role's group works like removing the set. Test non-admin roles with a
+  copy of the role's permission-set group, not by editing the shared one. Repointing the Revenue Settings flow at a
+  clone changes the modal's wording and screens, not the button label [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]. A button shows only when the user
   has the matching permission, so withholding it hides the button per user [Platform behaviour, traced]. For
   cancel the viewer's check is the Cancel Assets permission [Platform behaviour, traced]; that the API and the
   invocable action are gated the same way, and that the other actions follow the same pattern, is [inferred]
@@ -332,6 +337,6 @@ detail-sourced; then the same for the after-insert direct link.]
   `connect-requests-swap-group`]; the example swaps one for one, as does the Help example [Help:
   `ind.qocal_asset_swap_example`]. In the 264 schema `ReplacementGroupId` is on QuoteLineItem and OrderItem, a
   lookup to `QuoteLineGroup` or `OrderItemGroup` that is neither createable nor updateable [Repo:
-  `scripts/erd/schema_diff/264-schema.json`], so the platform sets it [inferred]. Whether the API accepts many
-  out or many in, and how `ReplacementGroupId` links a swap's lines, are [Open: send a 2-out, 1-in and a
-  1-out, 2-in swap; read the result, each line's `ReplacementGroupId`, then the asset relationship rows].
+  `scripts/erd/schema_diff/264-schema.json`], so the platform sets it: a one-for-one swap put the same value on both lines
+  ([cancel-swap-and-linking.md](cancel-swap-and-linking.md#swaps)). Whether the API accepts many out or many in is
+  [Open: send a 2-out, 1-in and a 1-out, 2-in swap; read the result and the asset relationship rows].

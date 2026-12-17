@@ -172,9 +172,4 @@ robot/rlm-base/results
 **/selenium-screenshot*.png
 
 # Vendor reference PDFs kept on disk only (snapshots under docs/salesforce/ replace them)
-docs/salesforce/*/revenue-cloud-*.pdf
-docs/salesforce/*/salesforce-release-notes-*.pdf
-docs/salesforce/260/solution-overview-spring-26-billing.pdf
-docs/salesforce/260/solution-overview-spring-26.pdf
-docs/salesforce/262/solution-overview-summer-26-billing.pdf
-docs/salesforce/262/solution-overview-summer-26-rca.pdf
+docs/salesforce/**/*.pdf

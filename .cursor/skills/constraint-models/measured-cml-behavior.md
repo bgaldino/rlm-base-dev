@@ -1,0 +1,108 @@
+# Measured CML and solver behavior (264)
+
+Depth behind the parent [SKILL.md](SKILL.md). Each line was measured on a live 264 org unless
+tagged otherwise. Tag used below: `[M]` = `[Measured: 2026-12-15 to 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`.
+Re-measure on a different release before relying on a line.
+
+## Quantities and numbers
+
+- Quantities in (0,1) are promoted to 1 and larger decimals are truncated before the solver. A
+  decimal line needs a unit of measure with a scale. [M]
+- `message()` comparing an `int` to a `decimal` never fires. `decimal(n)` rounds half up into the
+  context, and a save rounds number attributes to 2 decimal places. [M]
+- `maxRelationSize` caps at 1073741823 (the dev guide is off by one). A line above the declared
+  bound is silently clamped to 1; a line above the int max fails configuration even when the
+  relation is unmodelled. [M]
+- Pricing values in CML use the tag form `@(tagName="ItemNetTotalPrice") decimal(2) x;`, not `extern`. [M]
+
+## Syntax and declaration traps
+
+- Declare `boolean x = strcontain(a, b);` inside the type body, never inline in `constraint()`.
+  No trailing `;` after a type body. `total` is a reserved word. [M]
+- A relation with more than one type is rejected. [M]
+- The dev guide's `split = false` merge wording contradicts the solver, which throws. A
+  bundle-child option is a single tick box, so a duplicate add is unreachable in the configurator. [M]
+- `noneLeafCardVar`: declare it to exclude intermediate abstract types; without it activation
+  throws a null-pointer error. [M]
+- An unknown `contextPath` or line tag activates and silently defaults; there is no design-time
+  check. [M]
+- An undeclared child breaks the model (Save is disabled). The 4-argument relation-only `hide`
+  does nothing. [M]
+- A model that omits a relation activates but fails at configure. Use `allowMissingRelations` for a
+  shared component that some bundles omit. [M]
+- Pair-column ranges for numeric bands are written `"[Min__c,Max__c]"` in a table filter. [M]
+
+## Rules and what they do
+
+- On 264, `hide`, `disable` and the relation-only `hide` have no visible effect on a class-based
+  relation; only `exclude` and constraints act. A class-type `hide` errors with `domainType null`. [M]
+- `exclude` renders as hide. `exclude` plus `disable` still hides. `exclude()` drops silently. A
+  max-1 group does not auto-clear. A disabled-and-selected option cannot be deselected by the rep. [M]
+- A hidden-but-ticked child stays selected under hide rules. Summary keeps a hidden item, and
+  `hide` does not filter API adds. [M]
+- Header-extern hide: `SalesTransactionName` works with no mapping change. A header-only extern
+  change applies only on a line change or a configurator save. [M]
+- The `filterExpression` annotation narrows static product relations over a `productField`, not
+  classification relations. [M]
+- An expression constraint flags only one child instance. [M]
+- `this.isChanged` / `isUserConfigured(attr)` is true only in the changing call; rule consequences
+  revert. `getPreviousAttributeValue` is refused. [M]
+- Attribute default is soft: the solver moves it silently and refuses it on a pick. A PCM default
+  on the configurator-only path needs CML `@(defaultValue)`. [M]
+- Per-value require pattern: sum or count a relation attribute into an `int` variable; the
+  `require` quantity must be a plain identifier. [M]
+- Lines placed with configuration method `Skip` and then loaded under aggregate rules can be
+  recolored or dropped. Place with `System`, or add through the configurator. [M]
+- Do not edit lines a `require` added on 264 (a `require`-added line edited in the line editor
+  loses the rule-set attribute and `require` adds a duplicate; W-24562901, scheduled 268). [M]
+- To remove B when A is deselected, use guardrails. [M]
+- Two-pass pipeline (configure, price, configure) is the workaround when a rule reads a stale
+  price. [M]
+- Update-nodes on a picklist attribute needs the `AttributePicklistValue` id. [M]
+
+## Dates
+
+- Derive dates first; date values cannot be message arguments. `workdays` is off by one on a
+  Sunday. Unassigned dates default to 2020-01-01. [M]
+
+## productField
+
+- Works on classification-associated types. Needs the engine integration user to have Product2
+  Read and field-level read; otherwise a 500 ("could not validate and filter product fields").
+  Name FLS and View All on Product2 are refused. A blank value is unbound. Reactivate the model
+  after changing the field set. [M]
+
+## Models, versions and association
+
+- An active model does not pick up a product association added after activation until the version
+  is cycled. [M]
+- A product can be in only one active model; deactivate your previous model before testing variants.
+  `Product2.StockKeepingUnit` is unique; carry a test key in `ProductCode`. [M]
+- Header tags that exist only on the Quote mapping (for example `QuoteAccount`, `GrandTotal__std`)
+  activate cleanly but break the Order call for every model in the library. Keep a model's tags on
+  both mappings. [M]
+- The constraint version activate path is `industries/constraints/...`, not `connect/industries/...`. [M]
+- Inline attribute columns work up to 8 or 12, and inline attributes honour `IsReadOnly` and CML
+  `disable`. [M]
+
+## Static versus dynamic split
+
+- A static split shows 1 instance and does not copy undeclared attributes. For N instances use a
+  dynamic split. A child cannot be cloned in the configurator (refused). [M]
+
+## Place and gate behaviour
+
+- A `RunAndAllowErrors` Warning still sets line `ValidationResult = Warning`, which blocks
+  `createOrdersFromQuote` ("config warnings in the quote"). `RunAndAllow` and `RunAndBlock` are
+  Place values that PST rejects. PST `Force` and `System` write the RTEL row. [M]
+- The order gate relies on validation rows. PST without `validateProductCatalog`, and plain DML
+  header edits, bypass it. A Place Quote API fix leaves a stale RTEL row. [M]
+- `ProductConfigurationRule` is UI-only (not creatable through the API); activate it from the list
+  row menu, Edit Rule, Status. [M]
+- Computed-attribute recipes: an async flow that updates the QLI makes order creation fail with
+  "prices aren't updated"; write to a separate audit object. An attribute-only Place with pricing
+  `Skip` does not save the line, so line flows do not fire. For async-path flows use an
+  `IsChanged` operator in the entry condition (a start `filterFormula` fails to deploy); a
+  checkbox formula field plus `LastModifiedDate` `IsChanged` works. [M]
+- Saved configurations are per user: the REST resource acts for the running user, the entity cannot
+  be queried with SOQL, and the cap is 80 per product. [M]

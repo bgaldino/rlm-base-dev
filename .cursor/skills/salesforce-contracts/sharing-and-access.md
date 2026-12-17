@@ -73,6 +73,12 @@ needs that field's access first; a plain text field such as `CustomerSignedTitle
 To check what one user sees or can edit (a rule, a permission set, sharing) without logging in as them, run
 `scripts/run_as_probe.py` as that user; see `apex-security-hardening` → **Run-as probe**.
 
+### Asset as a restriction-rule target
+
+Creating a restriction rule on Asset is refused ("You can't create restriction rules with this target entity");
+a rule on Contract deployed (inactive). Asset sharing in the org was ReadWrite, so Asset has no rule-based
+narrowing. [Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
+
 ## When none of these fits
 
 - Confidential contract data that must be private per user: either enforce a Restriction Rule on Contract (above), or keep

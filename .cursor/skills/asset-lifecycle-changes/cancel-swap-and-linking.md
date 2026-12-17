@@ -34,6 +34,18 @@ and the invoice credit separately** in any plan; billing detail: `rlm-business-a
   priced -3,195.62 / +44.38, which is each price x 360/365).
 - **A swap of a bundle component asset is refused:** "We couldn't process the swap request because the asset is a
   bundle child. Provide the bundle's parent-level asset." Swap the top-level asset.
+- **Swap lines share a replacement group.** A swap through `assets/actions/swap` (Quote output) gave a swap-out line
+  (Amend, negative, source asset) and a swap-in line (Add), both dated the swap date, co-termed, and carrying the same
+  `ReplacementGroupId`; the order items carried a shared one too. After activation the old asset had a "Change / Swaps"
+  action and a state period at 0 from the swap date, and the new asset a "Generate / Swaps" action. The control
+  amendment got "Upsells", no replacement group [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. A 2-out/1-in or 1-out/2-in swap was not driven.
+- **Same-product selling-model swap works** (no same-product refusal): swap the asset to the same product's entry on
+  another selling model, setting the swap-in line `EndDate` and `BillingTreatmentId` (and `BillingFrequency`) on the
+  request. Values matched day-prorated expectations; the new asset carries the new selling model and the old asset
+  ends at quantity 0 on the swap date. A swap dated on the asset's last day books a one-day credit and a full new
+  term as a Swaps amendment, not a renewal. Renewing the swapped-in asset prices off its own price. The new asset can
+  appear after a lag: a manual `createOrUpdateAssetFromOrder` was refused ("another request ... is in progress") and
+  the asset then appeared without a retry [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
 - **Usage-based assets cannot be swapped** ("You can't swap usage-based assets."), so a rule that needs a usage product
   cannot be exercised through a swap.
 - **Constraints on a bundle-less swap quote are silent.** A rule "product A requires product B" did not message: it
@@ -94,7 +106,11 @@ for users with core CPQ access [Platform behaviour, traced]. A standard Revenue 
 neither on standard columns of the Account-page viewer
 [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build], so a custom column would not
 filter either [inferred]. [Open: give a test user each Revenue Cloud license in
-turn and check the Account viewer for a filter row; add a custom column and check its filter]
+turn and check the Account viewer for a filter row]. A custom column added to the viewer's display fields did not
+get sort or filter either: the header menu offered only "Freeze up to This Column", on standard columns too
+[Measured: 2026-12-16, 264.15.x, ent-r1 harness build]. A custom lookup column on Asset is written `Asset.<Lookup>__r.Name[Asset]`; the plain `__c` form is
+refused at deploy [Measured: 2026-12-16, 264.15.x, ent-r1 harness build]. The viewer's select-all covers only loaded rows (pages of 10); for a bulk change call the
+lifecycle invocable once with every asset id rather than ticking rows [Help: `ind.qocal_view_and_manage_assets`].
 
 ## One renewal opportunity per account and end date
 

@@ -149,8 +149,8 @@ Pattern:
    variable. `LookupPartnerProgramDiscount` maps the column to `PartnerDiscountPercent`;
    `LookupDistributorProgramDiscount` maps the same column to `RLM_Transient_Distributor_Discount_Percent__c`
    [Repo: unpackaged/post_prm_pricing/expressionSetDefinition/RLM_PRM_DISTI_Pricing_Procedure.expressionSetDefinition-meta.xml]. The table's adjustment columns are what the matrix reads; the extra column is just another output [inferred].
-3. **Refresh the table** after loading rows and confirm Fresh before pricing
-   (`../../decision-tables/SKILL.md`).
+3. **Refresh the table** after loading rows and wait for it before pricing
+   ([the wait rule](../../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)).
 
 Use it when the price must stay as the earlier steps left it but a downstream step needs a rate, tier code or flag
 keyed on the same attributes the matrix matches on.

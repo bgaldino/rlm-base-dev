@@ -1,11 +1,11 @@
 ---
 name: schema-validation
 description: >-
-  Validate, refresh, and certify the Revenue Cloud ERD against live Salesforce orgs
-  and the Core UDD source. Use when refreshing erd-data.json after a release,
-  certifying a new release upgrade (e.g. 260 → 262), diffing schemas across releases,
-  removing orphan/artifact fields, or investigating whether a field is a real RC
-  platform field vs a custom or other-cloud field.
+  Refresh and certify the ERD, diff schemas across releases, and tell real platform
+  fields from custom ones. Use when refreshing erd-data.json after a release, certifying
+  a release upgrade, removing orphan or artifact fields, or checking whether a field
+  belongs to Revenue Cloud or another cloud; sources are live orgs and the Core UDD
+  source. Looking up objects or writing SOQL: revenue-cloud-data-model.
 metadata:
   area: builds
   title: "Schema Validation"
@@ -20,7 +20,7 @@ End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical R
 
 1. **The ERD reflects PLATFORM schema only.** Custom fields (any `__c` suffix, including project `RLM_*__c` and managed-package fields) are excluded by every validator and extraction script. Don't override this.
 2. **Always cross-validate against TWO orgs** when classifying orphan fields — a field present in one org but absent in another is feature-gated, not removed. Hold the **release** constant and let the **shapes differ**: `find_orphans` keeps a field present in *any* queried org, so a second org can only rescue fields from deletion, never accuse one. That makes complementary shapes (`ent` + `pde`, feature on + off) the only pairing that can actually disprove an orphan, and a same-shape pair worthless — it cannot disagree, so "two orgs agreed" is not corroboration. Absence is never positive evidence of removal either way; see DO NOT #1.
-3. **Verify against Core source** before bulk-removing fields. The validators surface candidates; codesearch confirms ground truth. When a release has no Core UDD branch yet (pre-GA), a live org is the only ground truth, and the previous release's UDD verification carries forward unchanged rather than being re-run. For 264: no UDD branch existed at the 2026-08 refresh; a `core-264-public` `p4/264-patch` branch was listed in code search on 2026-11-24, and no 264 UDD verification pass has been run against it.
+3. **Verify against Core source** before bulk-removing fields. The validators surface candidates; codesearch confirms ground truth. When a release has no Core UDD branch yet (pre-GA), a live org is the only ground truth, and the previous release's UDD verification carries forward unchanged rather than being re-run. For 264: no UDD branch existed at the 2026-08 refresh; a 264 patch branch of core source was listed in code search on 2026-11-24, and no 264 UDD verification pass has been run against it.
 4. **Use `prepare_rlm_org`-built scratch orgs.** The 2026-08-15 264 refresh used two of them — `<merged-org-alias>` and `<fresh-org-alias>`; the committed `264-schema.json` is a later capture of one fresh 264 default build (2026-11-29) — and each diffed against the *committed* `scripts/erd/schema_diff/262-schema.json` rather than a live 262 org, so the baseline is byte-identical to what the previous refresh was built from.
 5. **All schema diff scripts default to skipping custom fields**. Pass `--include-custom` only for project-internal tooling that needs to see deployed `RLM_*__c` fields.
 
@@ -306,15 +306,13 @@ assuming:
 When you need to know whether a field is real RC, real other-cloud, or a PDF artifact:
 
 ```text
-# 1. Search code for <EntityName>.entity.xml in core-<release>-public
-#    (e.g. core-264-public) at p4/<release>-patch.
-# 2. Read the file at
-#    core-<release>-public, ref p4/<release>-patch (internal code search),
-#    path core/<module>-udd/java/resources/udd/<EntityName>.entity.xml
+# 1. In internal code search, find the entity's UDD definition
+#    (<EntityName>.entity.xml) on the release's patch branch of core source.
+# 2. Read that file.
 # 3. Look for <flexField name="..."> elements with apiAccess/orgAccess gates
 ```
 
-The release's `-patch` source (for example `p4/264-patch` in `core-264-public`) is the canonical truth for what fields exist on a Revenue Cloud entity.
+The release's patch branch of core source is the canonical truth for what fields exist on a Revenue Cloud entity.
 
 ### C. Batch-process a long orphan list
 
@@ -389,8 +387,8 @@ golden file; those rows are not describe-verified.
 **264 (2026-08-15).** `erd-data.json` is a 264 capture: 263 objects and 4,252 fields
 (674 relationships) at that refresh. Cross-validated across two 264 `ent` scratch orgs, which
 agreed field-for-field — 254 describable objects, 3,913 platform fields each. 264 had no Core
-UDD branch or Metadata Coverage Report at this refresh (a `core-264-public` `p4/264-patch`
-branch was listed in code search on 2026-11-24; its UDD pass is pending), so the Core
+UDD branch or Metadata Coverage Report at this refresh (a 264 patch branch
+of core source was listed in code search on 2026-11-24; its UDD pass is pending), so the Core
 verification below carries forward from 262 rather than being re-run, and a live org is ground
 truth for this release. The refresh added 70 fields and 12 relationships, removed the 8 fields
 264 retired, and left the previous release's documented orphan set untouched. The delta file,
@@ -413,7 +411,7 @@ references are typed `reference`, and fields it types otherwise lost the `refere
 and `refersTo` they had carried from the docs. The relationship count above is after both.
 
 **262 (2026-05-27).** 127 entities individually verified against canonical Core UDD
-source in `core-262-public` at `p4/262-patch` (internal code search).
+source on the 262 patch branch of core source (internal code search).
 Outcome: 498 PDF artifacts removed, 38 orphans remain (all explicitly-documented
 feature-gated or cross-cloud fields). Findings persisted at:
 
@@ -421,6 +419,20 @@ feature-gated or cross-cloud fields). Findings persisted at:
 - `.agents/artifacts/topics/orphan-fields/orphan-field-ownership.md` — narrative research findings
 - `.agents/artifacts/topics/audit-262/262-vs-260-core-schema-research.md` — the 262 release schema research from Core source
 - `.agents/artifacts/topics/audit-262/262-org-vs-core-cross-validation.md` — cross-validation between Core source and org introspection
+
+## Validation Checks
+
+The org-facing tools here only read an org (describe and metadata queries); they write the ERD
+files in the repo, never the org.
+
+- Offline gate against the committed snapshot: `python scripts/erd/validate_erd_against_org.py --snapshot scripts/erd/schema_diff/264-schema.json`
+  (no `--patch`) reports fields and relationships missing from the ERD as 0, objects with gaps 0
+  and casing differences 0. The remaining "ERD fields not in org" are the documented feature-gated
+  baseline in `docs/erds/validation-report.md`: compare, do not zero them.
+- `python tests/test_erd_field_gate.py` and `python tests/test_erd_doc_counts.py` pass.
+- After any `--patch` or `--apply`, `git diff --stat docs/erds/` shows only the files you meant to
+  change, and the candidates report was read before `--apply --safe-only`.
+- A field removal is backed by Core source (Workflow B) or a live describe, not by one org's list alone.
 
 ## Related
 

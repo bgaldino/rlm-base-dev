@@ -9,8 +9,8 @@ the user, not as the admin.
 sf data query -o <sf-alias> -q "SELECT COUNT() FROM CollectionPlan"
 sf data query -o <sf-alias> -q "SELECT Name FROM CollectionPlanReason"
 sf data query -o <sf-alias> -q "SELECT Id, Status, Duedate, DaysPastDue, InitialDueAmount, TotalInvoiceBalance, PromiseToPayCount, IsClosed FROM CollectionPlan"
-sf data query -o <sf-alias> -q "SELECT CollectionPlanId, InvoiceId FROM CollectionPlanItem"
-sf data query -o <sf-alias> -q "SELECT Id, Type, Status, UsageType, ReferenceEntityId FROM PaymentSchedule WHERE Type = 'PromiseToPay'"
+sf data query -o <sf-alias> -q "SELECT CollectionPlanId, InvoiceId, InvoiceBalance FROM CollectionPlanItem"
+sf data query -o <sf-alias> -q "SELECT Id, Type, Status, UsageType, ReferenceEntityId, TotalRequestedAmount FROM PaymentSchedule WHERE Type = 'PromiseToPay'"
 sf data query -o <sf-alias> -q "SELECT PaymentScheduleId, RequestedAmount, TargetPaymentProcessingDate, Status FROM PaymentScheduleItem"
 sf data query -o <sf-alias> -q "SELECT ApiName, ActiveVersionId FROM FlowDefinitionView WHERE ApiName LIKE 'RLM_%Collection%'"
 sf sobject describe -s CollectionPlan -o <sf-alias>   # picklist values for Status and CollectionPlanSegment

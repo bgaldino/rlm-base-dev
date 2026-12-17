@@ -2,8 +2,8 @@
 
 Toolkit that captures the **workshop-specific drift** on the DF working org
 (`df26-ws`, TSO source `sb0-264upgrade`) and reinserts it into any fresh clone,
-until the OrgFarm template process absorbs it. Source of truth is the Slack
-canvas *"DF Hands On Working/Dev Org"* (`F0BU8CSKNU8`).
+until the OrgFarm template process absorbs it. Source of truth is an internal
+Slack canvas.
 
 > **This is a stopgap.** The canvas asks for this data to live in the OrgFarm
 > **template**. This toolkit exists so a clone is usable *today*; it is not the
