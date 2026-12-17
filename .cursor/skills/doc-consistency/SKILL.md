@@ -201,7 +201,9 @@ Understanding where truth lives prevents duplication drift.
 
 ---
 
-## Verification Commands
+## Validation Checks
+
+All checks are offline; this skill edits local docs and guides no org write, so it has no org read-back.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/<base>          # all of the below, selected by your diff
