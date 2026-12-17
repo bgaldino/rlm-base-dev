@@ -33,9 +33,12 @@ Expected-state file (JSON):
   sharing also finds none, so check a delete by the `Id` captured before it.
 - `fields`: the value every matched record must hold, keyed by API name in its API case (a key
   the result does not carry is reported as untrusted, never read as null). Text compares exactly
-  (no trimming; dates and datetimes in the form the API returns them), numbers numerically,
-  booleans as booleans. Use `null` for a blank field: the API returns blank text as null, so `""`
-  never matches.
+  (no trimming; dates and datetimes in the form the API returns them), numbers numerically
+  (`5` matches `5.0`), booleans as booleans. `sf --json` returns every number as a double, so
+  numbers compare at double precision (about 15 significant digits): a stored value that differs
+  from the expected one only past that is not told apart. An expected value of 2^53 or more, a
+  decimal with more digits than a double holds, NaN or Infinity is untrusted (exit 2). Use `null`
+  for a blank field: the API returns blank text as null, so `""` never matches.
 - `wait` (optional): poll until every check matches or the timeout passes, for a write whose
   effect lands asynchronously. The last read is at the timeout. With no `wait` the org is read once.
 - `org_id` (optional): the org the checks must run against. A different org (a clone with the
@@ -69,6 +72,7 @@ import re
 import subprocess
 import sys
 import time
+from decimal import Decimal
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -77,6 +81,7 @@ from scripts.soql_literal import soql_quote  # noqa: E402
 from scripts.sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
 
 UNVERIFIED = "unverified: human must read back"
+_MAX_EXACT = 2 ** 53
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _PATH = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*")
 _MAX_COUNT = 200
@@ -88,6 +93,29 @@ class Untrusted(Exception):
     """The result can't be trusted: exit 2, verdict "unverified: human must read back"."""
 
 
+def _number(value, where: str, read_back: bool):
+    """A finite number; for a value read back (`read_back`), one `sf --json` can return exactly.
+    Its output is Node JSON, so every number arrives as a double: from 2^53 up, distinct values
+    collapse, and NaN or Infinity never arrives. A match value goes into the SOQL as text."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return value
+    if isinstance(value, float) and not math.isfinite(value):
+        raise Untrusted(f"{where}: {value!r} is not a finite number")
+    if read_back and abs(value) >= _MAX_EXACT:
+        raise Untrusted(f"{where}: {value!r} is 2^53 or more; sf --json returns it as a double, "
+                        f"so it cannot be read back exactly")
+    return value
+
+
+def _float_literal(text: str) -> float:
+    """`parse_float` for the expected file: a decimal with more digits than a double holds would
+    compare equal to a different value, so it is untrusted."""
+    value = float(text)
+    if math.isfinite(value) and Decimal(text) != Decimal(repr(value)):
+        raise Untrusted(f"{text} has more digits than a double holds; it cannot be compared exactly")
+    return value
+
+
 def _literal(value) -> str:
     """`value` as a SOQL literal for an equality filter."""
     if value is None:
@@ -95,7 +123,8 @@ def _literal(value) -> str:
     if isinstance(value, bool):
         return "TRUE" if value else "FALSE"
     if isinstance(value, (int, float)):
-        return repr(value)
+        value = _number(value, "match value", read_back=False)
+        return str(value) if isinstance(value, int) else format(Decimal(repr(value)), "f")
     if isinstance(value, str):
         return soql_quote(value)
     raise Untrusted(f"match value {value!r} is not text, a number, a boolean or null")
@@ -104,13 +133,13 @@ def _literal(value) -> str:
 def _scalar(value, where: str):
     if value is not None and not isinstance(value, (str, int, float, bool)):
         raise Untrusted(f"{where}: {value!r} is not text, a number, a boolean or null")
-    return value
+    return _number(value, where, read_back=True)
 
 
 def parse_spec(raw: bytes) -> dict:
     """The expected-state file's bytes, parsed and validated. Raises Untrusted on any problem."""
     try:
-        spec = json.loads(raw.decode("utf-8"))
+        spec = json.loads(raw.decode("utf-8"), parse_float=_float_literal)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise Untrusted(f"the expected file is not UTF-8 JSON: {exc}") from exc
     if not isinstance(spec, dict) or not isinstance(spec.get("checks"), list) or not spec["checks"]:

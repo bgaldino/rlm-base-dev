@@ -41,6 +41,10 @@ check = harness.equal
 # same
 check("text exact", (M.same("a", "a"), M.same("a", "a "), M.same("1", 1)), (True, False, False))
 check("numbers numerically", (M.same(5, 5.0), M.same(5, "5"), M.same(1, True)), (True, False, False))
+check("integers below 2^53 exact", (M.same(9007199254740991, 9007199254740991), M.same(9007199254740990, 9007199254740991)), (True, False))
+check("match literals", (M._literal(1e16), M._literal(1e-05), M._literal(9007199254740993), M._literal(12.5)),
+      ("10000000000000000", "0.00001", "9007199254740993", "12.5"))
+check("decimals by value", (M.same(12.5, 12.50), M.same(0.1, 0.1), M.same(0.3, 0.1 + 0.2), M.same(100, 100.0)), (True, True, False, True))
 check("booleans", (M.same(True, True), M.same(False, 0), M.same(True, "true")), (True, False, False))
 check("null", (M.same(None, None), M.same(None, ""), M.same("", None)), (True, False, False))
 
@@ -96,9 +100,17 @@ bad = {
     "infinite timeout": '{"checks": [{"sobject": "Product2", "match": {"Name": "a"}, "fields": {"A": "b"}}], '
                         '"wait": {"timeout_seconds": Infinity}}',
     "malformed org_id": dict(GOOD, org_id="00Dxyz"),
+    "field integer 2^53": {"checks": [{"sobject": "Product2", "match": {"Name": "a"}, "fields": {"A": 9007199254740992}}]},
+    "field float 2^53": {"checks": [{"sobject": "Product2", "match": {"Name": "a"}, "fields": {"A": -9.007199254740992e15}}]},
+    "decimal past double digits": '{"checks": [{"sobject": "Product2", "match": {"Name": "a"}, "fields": {"A": 1234567890123456.78}}]}',
+    "NaN field": '{"checks": [{"sobject": "Product2", "match": {"Name": "a"}, "fields": {"A": NaN}}]}',
+    "Infinity match": '{"checks": [{"sobject": "Product2", "match": {"N": Infinity}, "fields": {"A": "b"}}]}',
 }
 for label, data in bad.items():
     check(f"rejects {label}", spec_error(data), True)
+check("large match values and short decimals load",
+      spec_error('{"checks": [{"sobject": "Product2", "match": {"N": 9007199254740993, "M": 1e16},'
+                 ' "fields": {"A": 9007199254740991, "B": 12.50, "C": 0.1}}]}'), False)
 check("count 0 without fields loads",
       spec_error({"checks": [{"sobject": "Product2", "match": {"Name": "a"}, "count": 0}]}), False)
 
