@@ -171,12 +171,12 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
   `SELECT Name, DependencyScope, FulfillmentStepDefinition.Name, DependsOnStepDefinition.Name FROM FulfillmentStepDependencyDef`,
   likewise `FulfillmentStepDefinitionGroup`, `ProductFulfillmentScenario`, `ProductFulfillmentDecompRule`
   and `FulfillmentWorkspaceItem`. Add `ExecuteOn` (a date basis, such as
-  `SourceLineStartDate`, not a condition) to the step-definition query and compare it with the CSV.
+  `SourceLineStartDate`, not a condition) and `ResumeOnRule.Name` (qb-dro loads it) to the step-definition query and compare both with the CSV.
   Conditions are rule lookups (`ExecuteOnRule`, `ResumeOnRule`): check `ExecuteOnRuleId` only for a plan
   whose CSV carries an `ExecuteOnRule` column (qb-dro's does not, so expect null), and the condition on
   `ProductFulfillmentDecompRule` only when its CSV carries one. Such a rule is not created on insert, so
-  read it after the re-save (`update_product_fulfillment_decomp_rules` re-saves decomp rules only; a step
-  definition with a rule needs its own re-save).
+  read it after the re-save (`update_product_fulfillment_decomp_rules` re-saves decomp rules only; no repo task re-saves step
+  definitions).
   Compare with the CSV rows: one org row per CSV row (none missing, no Name twice, which a rerun that
   inserted would cause), and every loaded field and relationship equal. Rows the dataset does not carry
   are not extra. An explicit clear is read back as null on that ID.
@@ -185,7 +185,7 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
 - **Decision tables behind fallout and jeopardy rules.** Wait for the queued refresh: poll
   `SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('FulfillmentFalloutRules','Fulfillment_Step_Jeopardy_Rule_Decision_Table')`
   (the names `cumulusci.yml` uses). Record `T0` (UTC) before the load; wait until the later sync stamp is after
-  `T0` and `RefreshStatus` is `Completed` with an empty `RefreshFailureReason`, as in `decision-tables` →
+  `T0` and `RefreshStatus` is `Completed` (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`) with an empty `RefreshFailureReason`, as in `decision-tables` →
   **Org read-back**. Poll up to about 3 minutes: `Failed`, a stamp still before `T0`, or a `RefreshStatus` still
   running (`Initiated`, `In Progress`, `Queued`, `Processing`) by then is a failure.
 - **Runtime composition** is a separate read, not implied by the configuration read-back

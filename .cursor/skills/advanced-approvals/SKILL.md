@@ -272,11 +272,11 @@ items:
   file (a rerun that adds a version is not idempotent). The overlay and context plan are written by
   `prepare_approvals_pricing`; read those back under `expression-sets` and `context-service`.
   `prepare_approvals` also writes email templates, a permission set and the `qb-approvals` plan; read them back:
-  `SELECT Name, DeveloperName, Subject, UiType FROM EmailTemplate WHERE Name LIKE 'RLM%'` (two rows; compare
-  `EmailTemplate.csv`), `SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef`
+  `SELECT Name, DeveloperName, Subject, UiType FROM EmailTemplate WHERE Name IN ('RLM Quote Discount Approval Template','RLM Quote Payment Terms Approval Template')` (two rows; compare
+  `EmailTemplate.csv`), `SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef WHERE Name IN ('RLM Quote Discount Approval Alert','RLM Quote Payment Term Approval Alert')`
   (two rows; compare `ApprovalAlertContentDef.csv`, each linked to its template), and
-  `SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_Approvals' AND Assignee.Username = '<sf_alias_or_username>'`
-  (use the build user's username). A rerun must leave the same counts (no duplicates).
+  `SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_Approvals' AND Assignee.Username = '<build_user_username>'`
+  (the username `sf org display --target-org <sf_alias_or_username>` prints). A rerun must leave the same counts (no duplicates).
 - **Submit, review, recall or cancel** (the actions in [actions-and-objects.md](actions-and-objects.md),
   including a headless test run). The orchestration is asynchronous: wait a few seconds, then poll the
   queries under *Headless test* until the `ApprovalSubmission` is terminal (Approved, Rejected,

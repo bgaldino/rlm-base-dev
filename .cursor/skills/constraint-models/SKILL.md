@@ -315,7 +315,8 @@ Before calling a constraint-model change done:
      WHERE ExpressionSet.ApiName = '<Model>'"
    ```
    then diff against the expected set (`ReferenceObjectId` or product code, tag, tag type). A shipped plan
-   (`datasets/constraints/`) holds a `Type` and a `Port` row per product; a model from `cml_tool.py scaffold`
+   (`datasets/constraints/`) holds a `Type` row per product and a `Port` row per bundle-member relation (cart-level types have none);
+   a model from `cml_tool.py scaffold`
    holds `Type` rows only, so do not expect `Port` rows there.
 7. **Exercise the configuration rules.** This is what proves the runtime model was
    rebuilt — nothing above distinguishes a deployed model from a stored one. It does

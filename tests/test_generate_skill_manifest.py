@@ -892,6 +892,10 @@ def test_section_gate():
             (base, "\n## Usage\n\n### Org read-back\n" + CHECKS, 'set writes_org: "true"'),
         "an unclosed comment inside a fence hides nothing":
             (base, "\n```html\n<!-- open\n```\n" + CHECKS + "\n<!-- note -->\n", None),
+        "a multi-line comment, then a real heading, counts":
+            (base, "\n<!--\n## X\n-->\n" + CHECKS, None),
+        "an inline <!-- in prose opens no comment":
+            (base, "\nSee `<!--` for comments.\n" + CHECKS, None),
         "a heading after a closed comment counts":
             (base, "\n<!-- note -->\n" + CHECKS, None),
     }
@@ -928,6 +932,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=172)
+    harness = Harness("generate_skill_manifest", expected=174)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

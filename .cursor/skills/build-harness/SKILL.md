@@ -424,8 +424,9 @@ harness's own record, not the org's state, so read the org after a build or resu
   both when `quantumbit` or `tso` is on; confirm in `scenario.log` that it ran and passed. Without it
   (flags off, or a resume that stopped earlier), poll
   `sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE DeveloperName IN ('<table1>','<table2>')" --target-org <sf_alias_or_username>`
-  for the tables the build's flags create (not every table in the org). A table is done when `RefreshStatus` is
-  `Completed` or `CompletedWithWarnings`; `Failed` (or a `RefreshFailureReason`) is a failure; null, `Initiated`, `InProgress`, `Queued` and `Processing` are still running. Stop
+  for the tables the build's flags create (not every table in the org). A table is done when `Status` is `Active` and `RefreshStatus` is
+  `Completed` or blank (never refreshed: the readiness task counts blank as idle), or `CompletedWithWarnings` finished but not a pass (report its `RefreshFailureReason`); `Failed` (or a
+  non-empty `RefreshFailureReason`) is a failure; `Initiated`, `In Progress`, `Queued` and `Processing` are still running. Stop
   waiting after about 10 minutes and treat it as a failure. Then run
   `cci task run check_search_index_readiness --org <cci_alias>` for the search index. Do not run
   tasks or verification on the org before that. A kept org's sf alias is `rlm-base__<alias>`;

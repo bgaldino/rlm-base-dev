@@ -198,10 +198,12 @@ independently of the browser session.
   not from the grid.
 - **`line_editor_helpers`** does not reset the account and makes no Order or Asset. Each test adds one
   Opportunity and Quote. Record `SELECT COUNT() FROM Quote WHERE AccountId = '<acct>'` before; it must rise
-  by exactly one per test run. Then `SELECT Id, LineNumber, QuoteLineGroupId, Quantity FROM QuoteLineItem WHERE QuoteId = '<new quote>'`
-  (the id is in the test log): two lines for Quick Add. For Group Ramp, also query
-  `SELECT Id, Name, Type, ParentQuoteLineGroupId FROM QuoteLineGroup WHERE QuoteId = '<new quote>'` and expect one
-  group parent and three yearly segments (`ui-group-ramp.md` in `ramped-quotes` shows the segment fields to read).
+  by exactly one per test run. For Quick Add (the id is in the test log) read
+  `SELECT Id, LineNumber, QuoteLineGroupId, Quantity FROM QuoteLineItem WHERE QuoteId = '<new quote>'`: two lines.
+  Group Ramp adds no products, so that query returns 0 rows; read
+  `SELECT Id, Name, Type, IsRamped, SegmentType, ParentQuoteLineGroupId FROM QuoteLineGroup WHERE QuoteId = '<new quote>'`
+  (`ramped-quotes` `verify-and-discover.md`): one row with a null `ParentQuoteLineGroupId` and three with
+  `SegmentType = 'Yearly'` pointing at it (`E2ECommon.robot` asserts the same).
 - **Live UI checks** (`live-ui-checks.md`): test user, password, test app deploy, assignment.
   Wait for: none (synchronous). Query `SELECT Id, Username, ProfileId, IsActive FROM User WHERE Username = '<u>'`,
   `SELECT PermissionSetId, AssigneeId FROM PermissionSetAssignment WHERE AssigneeId = '<id>'`,

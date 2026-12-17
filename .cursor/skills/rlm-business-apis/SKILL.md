@@ -243,9 +243,10 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   `SELECT Id, Quantity, UnitPrice, NetUnitPrice, TotalPrice, SubscriptionTerm, BillingFrequency, DiscountAmount, Discount, StartDate, EndDate FROM QuoteLineItem WHERE QuoteId = '<quote>'`
   (an `OrderItem` takes `ServiceDate`, `BillingFrequency2`, `OrderId`). Compare: the line
   count equals the lines sent for a create, the source's count for a clone, and the count before
-  plus the lines added minus those deleted for a PATCH; each sent line matches a stored line by `Id`
-  (map each request `referenceId` to the `Id` the response returns; no stored field holds it), with no
-  missing line from a failed record and no duplicate on a rerun,
+  plus the lines added minus those deleted for a PATCH; each sent line matches a stored line: by its existing `Id`
+  for a PATCH, by `Product2Id` plus the fields you sent for a create or clone (the response returns no
+  per-line map and no stored field holds `referenceId`), with no missing line from a failed record and
+  no duplicate on a rerun,
   and each field you sent equals the stored value. A silently ignored field (a picklist
   attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
   only here. On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or

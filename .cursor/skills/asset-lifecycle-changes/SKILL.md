@@ -210,5 +210,5 @@ holds both.
   and the same command with `SELECT Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`.
   Expect the prior count plus exactly the rows the change should add (no missing, no duplicate), the new
   period's `Quantity`, `Amount` and `Mrr` equal to the order lines' values, and the action's `Type`,
-  `CategoryEnum` and `Amount` equal to the quote line's and order line's amounts (`QuoteLineItem`/`OrderItem` `TotalPrice`, and the quote and order totals' change in `TotalAmount`; name the field you compare). Attributes: `AssetStatePeriodAttribute`
+  `CategoryEnum` and `Amount` equal to the quote line's and order line's amounts (`QuoteLineItem`/`OrderItem` `TotalPrice`, and the change in `Quote.TotalPrice` and `Order.TotalAmount`; name the field you compare). Attributes: `AssetStatePeriodAttribute`
   against the quote's `QuoteLineItemAttribute` (compare numbers as numbers).

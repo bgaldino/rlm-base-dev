@@ -203,8 +203,9 @@ async work. Record `T0` (UTC) before the write; each snippet's own verify is in
   `LastSyncDate` and `LastIncrementalSyncDate`, so it catches a table that never queued; it does not
   show `RefreshStatus` (a table can still be running), so query
   `SELECT DeveloperName, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE Status = 'Active'`
-  and expect every row `Completed` or `CompletedWithWarnings` (`Initiated`, `In Progress`, `Queued` and
-  `Processing` are still running; `Failed` is a failure). It checks refresh, not the lookup's stored values: that is
+  limited to the tables DTVERIFY refreshed (a table never refreshed is blank), and expect `Completed`
+  (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`; `Initiated`, `In Progress`,
+  `Queued` and `Processing` are still running; `Failed` is a failure). It checks refresh, not the lookup's stored values: that is
   `decision-tables` → **Org read-back**.
 - **Default app.** Wait for: none (synchronous). Profile: retrieve `Profile:Admin` with
   `sf project retrieve start` and read its `applicationVisibilities`: the app has `default` and

@@ -827,8 +827,8 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
             fence = match.group(1)
             continue
         line = re.sub(r"<!--.*?-->", lambda m: " " * len(m[0]), line)
-        if "<!--" in line:
-            comment, line = True, line[:line.index("<!--")]
+        if re.match(r" {0,3}<!--", line):  # only a line that starts an HTML block opens one
+            comment, line = True, ""
         heading = line.rstrip()
         if heading.startswith("# "):
             section = heading[2:].strip()

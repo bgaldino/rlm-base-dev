@@ -319,7 +319,7 @@ The diagnostic queries above (Live-Org Evidence Capture, Diagnostic Commands) ar
   the response body, which can say failed under HTTP 200). Query
   `SELECT Id, ApiName, IsActive, VersionNumber FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<name>'`
   and `SELECT Id, DeveloperName, ProcedurePlanDefinition.DeveloperName, Rank, IsActive FROM ProcedurePlanDefinitionVersion WHERE ProcedurePlanDefinition.DeveloperName = '<plan>'`
-  (the plan that references the set; the same fields `tasks/rlm_create_procedure_plan_def.py` queries; `set_step_formula.py` `read_plan_states` reads the versions by Id from `ProcedurePlanSection`); expect exactly the versions you
+  (the plan that references the set; the same `ProcedurePlanDefinition.DeveloperName` filter `tasks/rlm_create_procedure_plan_def.py` uses; `set_step_formula.py` `read_plan_states` reads the versions by Id from `ProcedurePlanSection`); expect exactly the versions you
   meant active to be `IsActive = true` and every other version of that set `false`. Then run a
   constant-control transaction; a plausible number alone is not the check (see the plan section).
 - **Metadata deploy fixes** (the sharing-rule deploy, the destructive-manifest deploy).

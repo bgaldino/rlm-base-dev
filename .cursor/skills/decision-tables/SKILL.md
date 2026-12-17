@@ -329,7 +329,8 @@ actually wrote, and record the time `T0` (UTC) before the write.
   missing row means the name does not exist in this org, an inactive one was skipped);
   `Status` is `Active`; the later of `LastSyncDate` and `LastIncrementalSyncDate` is after
   `T0` (judge by the later stamp, not `LastSyncDate` alone, per *Refreshing*);
-  `RefreshStatus` is `Completed` and `RefreshFailureReason` is empty. Any table that fails
+  `RefreshStatus` is `Completed` and `RefreshFailureReason` is empty (`CompletedWithWarnings` is finished but
+  not a pass: report its `RefreshFailureReason`). Any table that fails
   one of these is not refreshed, whatever the flow reported. Then run
   `cci task run check_decision_table_freshness --org <cci_alias> -o param1 json` and
   confirm the tables you refreshed read Fresh; ignore tables outside your set. A table that
