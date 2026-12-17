@@ -113,7 +113,7 @@ only `Name`, `RatingDelayDuration` and `RatingPeriod`. Full diff at
 | **Approvals** | 3 | ApprovalSubmission, ApprovalAlertContentDef, EmailTemplate | Approval workflow submissions and alert content |
 
 Counts are every object in `erd-data.json` carrying that domain, **including** the
-`(Core Object)` variants — the only reading under which they sum to the 263 above
+`(Core Object)` variants — the only reading under which they sum to the 265 above
 (excluding those variants gives 239). `Advanced Approvals` folds into Approvals, as
 it does in `DOMAIN_MAP` (`scripts/erd/build_erds.py`), which is what makes 9 domains
 out of 14 raw labels. `python tests/test_erd_doc_counts.py` enforces both, here and

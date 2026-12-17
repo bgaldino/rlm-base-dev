@@ -176,9 +176,9 @@ platform moves the unit price to the child **`QuoteLineDetail`** / **`OrderItemD
 - Advanced Detail Line Pricing does not change any of it.
 
 ```bash
-sf data query -o <sf-alias> -q "SELECT QuoteLineItemId, Quantity, UnitPrice, NetUnitPrice, \
+sf data query --target-org <sf_alias_or_username> -q "SELECT QuoteLineItemId, Quantity, UnitPrice, NetUnitPrice, \
     TotalPrice FROM QuoteLineDetail WHERE QuoteLineItem.QuoteId = '<quote>'"
-sf data query -o <sf-alias> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnitPrice, \
+sf data query --target-org <sf_alias_or_username> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnitPrice, \
     TotalPrice FROM OrderItemDetail WHERE OrderItem.OrderId = '<order>'"
 ```
 
@@ -235,10 +235,16 @@ A write through these APIs is not done when the call returns, and `isSuccess` is
 check. Read the stored rows with `sf data query` and compare them with the request body.
 
 - **Place Sales Transaction** (`POST /connect/rev/sales-transaction/actions/place`, create or
-  PATCH of a quote or order graph, clone). Wait for: none (synchronous). Query
+  PATCH of a quote or order graph, clone). Record the line count before the write (0 for a create;
+  the source's count for a clone). Wait for: the request's `AsyncOperationTracker` rows
+  (`WHERE ReferenceEntityId = '<quote or order Id>'`) to reach a terminal `Completed*` status, a
+  `Failure` status being a stop, and give up after about 10 minutes
+  (`ramped-quotes` verify-and-discover.md lists the statuses). Query
   `SELECT Id, Quantity, UnitPrice, NetUnitPrice, TotalPrice, SubscriptionTerm, BillingFrequency, DiscountAmount, Discount, StartDate, EndDate FROM QuoteLineItem WHERE QuoteId = '<quote>'`
   (an `OrderItem` takes `ServiceDate`, `BillingFrequency2`, `OrderId`). Compare: the line
-  count equals the lines you sent (no missing line from a failed record, no duplicate on a rerun),
+  count equals the count before plus the lines created (a PATCH of an existing quote changes it
+  only by the lines you added or deleted), each sent line matches a stored line by `Id` or
+  `referenceId` (no missing line from a failed record, no duplicate on a rerun),
   and each field you sent equals the stored value. A silently ignored field (a picklist
   attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
   only here. On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
@@ -249,10 +255,13 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   or order lines with the request, then after activation the asset: the queries under *Verify the
   asset* in [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (`AssetStatePeriod`
   periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
-  equal the amount and effective date you sent, and no period overlaps another.
+  equal the amount and effective date you sent, and no period overlaps another. Take the
+  `AssetStatePeriod` covering the effective date as the authority for quantity; a stale
+  `CurrentQuantity` after an Evergreen reduction is a known lag, so report it as such.
 - **Invoice generate and post** (`.../invoices/collection/actions/generate`, `post`). Wait for:
-  the credit memo to appear and the invoice `Balance` to settle (it lags a moment after a
-  negative post). Run the `Invoice` and `CreditMemo` queries in
+  the invoice `Status` to read Posted; for an invoice with `TotalAmount` below 0 only, also
+  the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the
+  post; a positive invoice gets no memo). Stop and report if neither appears in about 5 minutes. Run the `Invoice` and `CreditMemo` queries in
   [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
   `TotalAmount` equals the schedules you invoiced. This does not prove the price is right.
 - **Other POST, PATCH, PUT or DELETE** (PCM, Rate Management and the rest). Query the object by
