@@ -167,8 +167,10 @@ carried the auto-renew flag and created one Draft renewal order each (an unflagg
 that order does not activate on its own: activation is refused without the account's billing and shipping address and a
 bill-to contact, so the flow needs a step that stamps them after the renewal action, and in the measured org the
 template's own activation step still faulted, so a separate pass set the order Activated. Activation then produced the
-renewed state period and a "Change / Renewals" action. A copied flow runs as the user who deployed it, so the default
-workflow user's permission prerequisite is not exercised by a copy [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
+renewed state period and a "Change / Renewals" action. In this run the scheduled copy ran as the user who deployed it, so
+it did not exercise the auto-renew prerequisite that the default workflow user has the InitiateRenewal API permission set
+[Help: `ind.qocal_flow_templates_automate_renewal_opportunity_creation_and_asset_renewal`]. Before enabling auto-renew,
+verify the configured default workflow user and that permission set [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
 
 Re-running? `reset_augment.apex` (scoped to `ASSET_IDS`) first — augment is additive.
 

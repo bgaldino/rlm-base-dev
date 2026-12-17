@@ -58,7 +58,7 @@ To refuse an amendment, cancel or order dated before an existing future state pe
 from `QuoteAction.SourceAssetId` / `OrderAction.SourceAssetId`, that raises a custom validation error when a later state
 period exists. Exclude ramp segments by filtering on `RampIdentifier` being null, or a mid-ramp change would match the
 next ramp period. The flows refused quote and order output and `CreateSingleOrder`; a later-dated control passed. The
-action ids were populated before save on every path tried [Measured: 2026-12-15, 264.15.3, ent-r1 harness build].
+action ids were populated before save on every path tried [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. A guard that skips a line while the lookup is empty fails open: [change-policy-mapping.md](change-policy-mapping.md) records an amendment where create-only automation could not see `QuoteActionId`. Run the guard on create and update, and check that the lookup is visible before the write for each path it must block.
 
 ## True cancel versus amend to 0
 

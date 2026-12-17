@@ -113,8 +113,11 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
       configurator. Without it Place fails `ProductDetailsNotFound` ("Could not
       find product"), or the line prices 0 and a Force reprice does not fix it
       [Measured: 2026-12-16, 264.15.4 (USA1016), ent-r1 harness build].
-    - A direct-placed order needs a bill-to contact and billing/shipping
-      addresses before activation, plus the `AppUsageAssignment` row (rule 11);
+    - A direct-placed order needs the account's addresses and a contact before
+      activation (account data: a 264 direct order activated with only the
+      shipping address written to the order [Measured: 2026-11-30, 264,
+      fresh default scratch build], so do not require
+      `Order.BillToContactId`), plus the `AppUsageAssignment` row (rule 11);
       the sold root's configured answers are on `AssetStatePeriodAttribute`
       [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].
     - The org's Account/Contact duplicate rule blocks `sf data create record`

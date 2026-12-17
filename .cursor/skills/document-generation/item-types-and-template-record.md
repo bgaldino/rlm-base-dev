@@ -110,8 +110,10 @@ spreadsheet value, so an Excel template or workbook output is not supported
 [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. Fallback for quote lines in a
 workbook: a report on the standard Quote with Quote Line Items and Quote PDFs type, filtered on Quote
 ID, exported through the Analytics API with `Accept: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
-Scope it per quote from a quote custom link `/lightning/r/Report/<reportId>/view?fv0={!Quote.Id}`
-(the `fv0` parameter overrides the first saved filter). `POST /analytics/reports` returns error 113
+Scope it per quote in the API by passing the quote filter in `reportMetadata.reportFilters` when
+executing the saved report [inferred]. A quote custom link `/lightning/r/Report/<reportId>/view?fv0={!Quote.Id}`
+(the `fv0` parameter overrides the first saved filter) filters the Lightning report page, and is not
+expected to filter an Analytics API export [inferred]. [Open: a per-quote filtered xlsx export was not measured.] `POST /analytics/reports` returns error 113
 ("Parameter shouldn't be defined") on 264; deploy the Report as metadata instead.
 
 | Field | Value | Notes |

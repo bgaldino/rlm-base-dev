@@ -73,8 +73,13 @@
 
 ## 4. Custom fields on lines (survive save, Place and copy to order)
 
-- A custom QuoteLineItem field survives STLE save and Place only with: a context attribute, a tag, Quote and
+- A custom QuoteLineItem field survived STLE save and Place with: a context attribute, a tag, Quote and
   Order mappings (`QuoteEntitiesMapping`, `OrderEntitiesMapping`), hydration rows, and an `OrderItem` field.
+  The Quote binding is presumably what a quote-only save needs [inferred]; the Order mapping with an `sObjectField` and the
+  `OrderItem` field are what carry the value into an order (a shipped Order mapping with no
+  `sObjectField` makes the attribute resolvable but leaves its value empty on Order output; see
+  [context-service](../context-service/SKILL.md)). [Open: whether a quote-only save works without the Order
+  half was not isolated.]
   Unmapped fields are silently dropped by PST and not copied quote-to-order; a value set by DML survives
   [T15] (`../context-service/SKILL.md`).
 - A QuoteLineItem validation rule that reads the account must use `Quote.QuoteAccount` (`Quote.Account` does not

@@ -8,8 +8,8 @@ Tags: `[Measured: <date>, <release>, <org shape>]`. Read [ui-group-ramp.md](ui-g
 
 - **Order.** Segment row, Browse Catalogs: catalog picker, Next, scope (Current Segment Only / Current and Subsequent
   Segments), Next, product list. The scope comes before the configurator opens, so Configure plus Save & Exit cannot skip
-  it. Current and Subsequent stamps a configured bundle in every segment; Current Segment Only adds non-ramped lines in
-  that segment only. Later quantity edits stay in the segment they are made in. A custom Discover Products flow without the
+  it. Current and Subsequent starts at the selected segment, which need not be the first, and adds the configured bundle to it and every later segment; Current Segment Only adds non-ramped lines in
+  that segment only. Adding a line to a segment is not the same as assigning ramp identifiers: depending on its shape, a bundle can land in every segment with no line stamped (see [ui-group-ramp.md](ui-group-ramp.md) step 4). Later quantity edits stay in the segment they are made in. A custom Discover Products flow without the
   Help flow update for ramped segments keeps the old order (segment screen after the list) [Measured: 2026-12-15, 264.15.3,
   ent-r1 harness build].
 - **A new test catalog shows no products** in Browse Catalogs until `Price_Book_Entry_Decision_Table_v2`,

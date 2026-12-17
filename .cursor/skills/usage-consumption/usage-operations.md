@@ -61,8 +61,11 @@ or grant is completed without rating: overage 0, `NetUnitRate` 0, `TotalAmount` 
 [Measured: 2026-12-16, 264 (USA1016), ent-r1 harness build]. No value is stored for covered usage.
 To derive it, read covered quantity from the traceabilities response or from the
 `UsageEntitlementEntry` debits on the commitment bucket (linked by `UsageSummaryId`) and multiply by
-the rate the commitment implies (for a token commitment, the anchor's token-to-currency rate); the
-same rate times overage reproduces the engine's overage amount [Measured: same tag]. Commitments on
+the rate the commitment implies (for a token commitment, the anchor's token-to-currency rate). In the
+measured setup the same rate times overage reproduced the engine's overage amount [Measured: same tag];
+a Bounded Object Rate policy bills overage at the rate on the object bound to the line item
+[Help: `ind.um_create_usage_commitment_policy`], which can differ, so reconcile against the rated
+overage amount, not the commitment rate. Commitments on
 a binding rate create no commitment-rate rows, so read the rate from the commitment asset
 [Open: not measured].
 

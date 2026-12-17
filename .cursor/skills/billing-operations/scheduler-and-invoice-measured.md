@@ -29,8 +29,9 @@ Re-measure on the release patch in hand.
   `BatchJob.RunByUser`. Query `BatchJob` by `Id` taken from `InvoiceBatchRun.BatchJobId`
   (`ORDER BY` or `CreatedDate` queries return nothing). Run records carry the initiator. T15 T16
 - **Isolating a test scheduler.** `InvoiceRunMatchingValue` is a dynamic enum that can have no
-  values; filter by a BillingAccount (an account with no schedules) to keep a test run from
-  billing the rest of the org. T15
+  values; filter on `BillingSchedule.BillingAccount` with an **Account** id (an account with no
+  schedules; a BillingAccount id is refused, see above) to keep a test run from billing the rest of
+  the org, and confirm the filter was accepted so a rejected one does not leave an unfiltered run. T15
 
 ### Permissions for schedulers
 
@@ -103,8 +104,10 @@ Process the call fails with "Connect API is not enabled for this user type". T15
 
 `InvoiceBatchRun` supports record-triggered flows on `Status` and `DocGenStatus` (use the
 asynchronous path, which has no label) as the hook after a run. To skip delivery of zero-total
-invoices: turn built-in delivery off, trigger on `DocGenStatus`, and send from Apex that skips zero
-totals. T15
+invoices: turn built-in delivery off, trigger only on the `DocGenStatus` change that marks generation
+finished (not on any change: it can change before the PDF exists, and a retry can fire it again),
+check that each invoice has its PDF, and send from Apex that skips zero totals and deduplicates
+delivery by invoice. [Open: the exact finished value and retry behaviour were not measured.] T15
 
 ## Invoice values
 
@@ -119,7 +122,9 @@ totals. T15
   when the billing period equals the pricing term, the unit `UnitPrice` is quoted per). The
   reduction is gross minus `ChargeAmount`: the promotion amount only when the promotion is the
   line's only adjustment, otherwise the combined reduction. Use the ratio only when `NetUnitPrice`
-  is nonzero. T15
+  is nonzero, and only on a single-schedule line: a merged invoice line has no `BillingScheduleId`
+  (see above), so identify each contributing schedule through `BillingPeriodItem` and compute per
+  schedule. T15
 - **Fully discounted line** (`NetUnitPrice` 0, `ChargeAmount` 0, a zero-total posted invoice; see
   [billing-setup](../billing-setup/measured-264.md)): the ratio divides by zero. Take gross as
   `BillingSchedule.UnitPrice` x billed quantity x the period's share of the pricing term; the

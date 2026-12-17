@@ -77,7 +77,11 @@ category (no parent cascade) and effective dates are required. Get Categories
 
 ## Deep clone
 
-There is no standard deep-clone action; the legacy `/connect/pcm/deep-clone` works. Same-org OAuth
-for it needs PKCE plus an Auth Provider secret. An inactive entry fails the clone and leaves an
-empty Copy header; new entries give a missing-label `ProductDetailsNotFound` until the price book
-entry decision table is refreshed. [M]
+Two routes; do not apply one's prerequisites to the other.
+
+- **Product clone.** `/connect/pcm/deep-clone` is documented [Dev guide: `connect-resources-deep-clone`]
+  and worked; no standard invocable route is documented. Same-org OAuth for it needs PKCE plus an
+  Auth Provider secret. [M]
+- **Quote clone** ([quote-negotiation-rounds](../quote-negotiation-rounds/deep-clone.md)). An
+  inactive entry fails the clone and leaves an empty Copy header; new entries give a missing-label
+  `ProductDetailsNotFound` until the price book entry decision table is refreshed. [M]

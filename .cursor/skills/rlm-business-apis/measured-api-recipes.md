@@ -90,8 +90,12 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
 - A quote with a Warning line is refused by order creation ("config warnings in the quote") until the line's
   `ValidationResult` is cleared, and one with ConfiguratorAPI RTEL rows is refused ("existing Revenue
   Transaction Error Logs"); Place Quote API `RunAndAllowErrors` wrote no RTEL row.
-- Order activation needs: the account's billing and shipping addresses, a bill-to contact
-  (`BillToContactId`) and, for assetizable lines, the lifecycle usage row. A sObject order load
+- Order activation needs the account's billing and shipping addresses and a contact on the account, and,
+  for assetizable lines, the lifecycle usage row. These are account data, not necessarily fields
+  written to `Order`: the backdated asset-action path also needed them copied onto the order
+  (`BillToContactId` and the address fields), while a direct-Place new-sale order on 264 activated with
+  only the shipping address written to the order ([backdated-asset-lifecycle.md](backdated-asset-lifecycle.md)
+  → Activating the order; [Measured: 2026-11-30, 264, fresh default scratch build]). A sObject order load
   with no order action activates as a plain order with no assets; with an order action, period
   boundary, a Force reprice and the usage row it produces assets. Evergreen order items need
   `PeriodBoundary` Anniversary. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]
