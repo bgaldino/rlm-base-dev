@@ -132,7 +132,8 @@ def _flow_for(snapshot: Optional[str]) -> str:
 def cmd_run(args: argparse.Namespace) -> int:
     json_output = args.format == "json"
     if args.snapshot is not None:
-        if not args.snapshot.strip():
+        args.snapshot = args.snapshot.strip()
+        if not args.snapshot:
             raise ValueError("--snapshot needs a snapshot name")
         # A snapshot is one built org of one shape, so it cannot stand in for a matrix.
         if len(args.scenario or []) != 1:

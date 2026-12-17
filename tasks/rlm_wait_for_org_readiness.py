@@ -164,7 +164,7 @@ System.assert(false, '{TABLES_PREFIX}' + JSON.serialize(rows));
 """
 
 
-def decision_table_state(result, expected):
+def decision_table_state(result, expected, flow=REFRESH_FLOW):
     """(state, detail, notes) from a Tooling ``executeAnonymous`` result for the probe.
 
     ``expected`` is the list of DeveloperNames from ``refreshed_tables``. ``notes`` has ``skipped``
@@ -186,14 +186,14 @@ def decision_table_state(result, expected):
         return FAILED, f"The decision table check returned unreadable output: {message[:500]}", notes
     if not rows:
         # Not a pass: nothing deployed, or the running user sees none of the tables.
-        return FAILED, (f"None of the {len(expected)} decision tables {REFRESH_FLOW} names was readable, "
+        return FAILED, (f"None of the {len(expected)} decision tables {flow} names was readable, "
                         "so their refreshes cannot be confirmed."), notes
     found = {str(r.get("name") or "").lower(): r for r in rows}
     notes["skipped"] = [f"{n} (not in this org)" for n in expected if n.lower() not in found]
     notes["skipped"] += [f"{r.get('name')} (not Active)" for r in rows if not r.get("active")]
     tables = [r for r in rows if r.get("active")]
     if not tables:
-        return FAILED, (f"None of the {len(expected)} decision tables {REFRESH_FLOW} names is Active, "
+        return FAILED, (f"None of the {len(expected)} decision tables {flow} names is Active, "
                         "so their refreshes cannot be confirmed."), notes
 
     def reason(t):
@@ -214,7 +214,7 @@ def decision_table_state(result, expected):
     if parts:
         # WAITING, not FAILED: a refresh queued moments ago may not show as running yet.
         return WAITING, f"{IDLE_PREFIX} ({'; '.join(parts)}).", notes
-    return DONE, (f"All {len(tables)} active tables {REFRESH_FLOW} names are built in this org, with no refresh "
+    return DONE, (f"All {len(tables)} active tables {flow} names are built in this org, with no refresh "
                   "running and none Stale or Failed."), notes
 
 
@@ -307,6 +307,10 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             "description": "Seconds between checks. Default: 30.",
             "required": False,
         },
+        "refresh_flow": {
+            "description": "The flow whose RefreshDecisionTable steps, nested flows included, name the tables to wait on. Default: refresh_all_decision_tables.",
+            "required": False,
+        },
     }
 
     def _run_task(self):
@@ -314,17 +318,18 @@ class WaitForOrgReadiness(BaseSalesforceTask):
 
         timeout = _option_seconds(self.options.get("timeout_seconds"), "timeout_seconds", 1200)
         poll = _option_seconds(self.options.get("poll_seconds"), "poll_seconds", 30)
+        flow = option_text(self.options.get("refresh_flow"), "refresh_flow", TaskOptionsError) or REFRESH_FLOW
         api_version = project_api_version(self.project_config, CumulusCIException)
         base = f"{self.org_config.instance_url}/services/data/v{api_version}"
         headers = {"Authorization": f"Bearer {self.org_config.access_token}"}
         try:
-            expected = refreshed_tables(self.project_config, self.org_config)
+            expected = refreshed_tables(self.project_config, self.org_config, flow)
         except Exception as e:
-            raise CumulusCIException(f"Could not read the decision tables {REFRESH_FLOW} names: {e}")
+            raise CumulusCIException(f"Could not read the decision tables {flow} names: {e}")
         if not expected:
-            raise CumulusCIException(f"{REFRESH_FLOW} names no decision table for these flags, so there is "
+            raise CumulusCIException(f"{flow} names no decision table for these flags, so there is "
                                      "nothing to wait on; check the flow in cumulusci.yml.")
-        self.logger.info(f"Waiting on the {len(expected)} decision tables {REFRESH_FLOW} names for these "
+        self.logger.info(f"Waiting on the {len(expected)} decision tables {flow} names for these "
                          f"flags: {', '.join(expected)}")
         probe = decision_table_probe(expected)
         # Saved by rebuild_search_index (step 34) in the org config, so it reaches this task in the
@@ -365,7 +370,7 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                 # Both are rechecked every poll, so done means both done in the same check: an index
                 # read done early (an earlier build) still sees a rebuild that shows up later.
                 result = get("tooling/executeAnonymous", anonymousBody=probe)
-                state, detail, notes = decision_table_state(result, expected)
+                state, detail, notes = decision_table_state(result, expected, flow)
                 message = result.get("exceptionMessage") or ""
                 thrown = bool(result.get("compiled") and message and TABLES_PREFIX not in message)
                 if state == FAILED and thrown and probe_failures < PROBE_FAILURES_TOLERATED:

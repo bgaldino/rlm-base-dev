@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**283 tasks** across **9 groups**.
+**284 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*193 task(s)*
+*194 task(s)*
 
 ### `activate_agents`
 
@@ -3044,18 +3044,6 @@
 
 ---
 
-### `refresh_dt_activation`
-
-**Description:** Refresh the qualification and cost book decision tables that activate_decision_tables activates. No refresh_all_decision_tables step names the two qualification tables, so an org created from a snapshot needs this to build them.
-
-**Class:** `tasks.rlm_refresh_decision_table.RefreshDecisionTable`
-
-**Options:**
-
-- `developerNames`: `['RLM_ProductCategoryQualification', 'RLM_ProductQualification', 'RLM_CostBookEntries']`
-
----
-
 ### `refresh_dt_asset`
 
 **Description:** Refresh Asset Decision Tables
@@ -3125,6 +3113,18 @@
 **Options:**
 
 - `developerNames`: `['RLM_Channel_Program_Level_Partner']`
+
+---
+
+### `refresh_dt_qualification`
+
+**Description:** Refresh the product and category qualification decision tables. No refresh_all_decision_tables step names them, so an org created from a snapshot needs this to build them.
+
+**Class:** `tasks.rlm_refresh_decision_table.RefreshDecisionTable`
+
+**Options:**
+
+- `developerNames`: `['RLM_ProductCategoryQualification', 'RLM_ProductQualification']`
 
 ---
 
@@ -3362,6 +3362,18 @@
 **Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on the tables named in the refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the flow and its when: conditions). Its sync_pricing_data step names no tables, so a table only that step refreshes (one you mapped to a pricing recipe yourself) is not waited on until you add it to the list of a refresh_dt_* step that runs for your flags. A table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys only under those flags.
 
 **Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+---
+
+### `wait_for_snapshot_org_readiness`
+
+**Description:** wait_for_org_readiness for an org created from a snapshot: waits on every table prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own, because the build harness runs each step by name and would drop options set on the step.
+
+**Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+**Options:**
+
+- `refresh_flow`: `prepare_snapshot_org`
 
 ---
 

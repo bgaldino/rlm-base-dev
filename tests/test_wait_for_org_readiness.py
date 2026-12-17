@@ -525,6 +525,22 @@ class Polling(unittest.TestCase):
             result = task._run_task()
         return result, calls
 
+    def test_refresh_flow_names_the_flow_whose_tables_are_waited_on(self):
+        flows = {mod.REFRESH_FLOW: {1: {"task": "main"}},
+                 "repairs": {1: {"flow": mod.REFRESH_FLOW}, 2: {"task": "extra"}}}
+        tasks = {"main": (mod.REFRESH_TASK_CLASS, {"developerNames": ["Asset Rate"]}),
+                 "extra": (mod.REFRESH_TASK_CLASS, {"developerNames": ["Extra Table"]})}
+        built = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"))
+        for options, waited in (({"refresh_flow": "repairs"}, True), ({"refresh_flow": ""}, False), ({}, False)):
+            rows = probe(table("Asset Rate"), table("Extra Table", built=False)) if waited else probe(table("Asset Rate"))
+            _, calls = self.run_task([rows, probe(table("Asset Rate"), table("Extra Table"))], [built],
+                                     project=FakeProject(flows, tasks), **options)
+            probes = [c for c in calls if c.endswith("/executeAnonymous")]
+            self.assertEqual(len(probes), 2 if waited else 1, options)
+            first = self.logger.info.call_args_list[0].args[0]
+            self.assertEqual("Extra Table" in first, waited, options)
+            self.assertIn("repairs names" if waited else mod.REFRESH_FLOW, first)
+
     def test_waits_until_both_finish_in_the_same_check(self):
         building = snapshots(log("COMPLETED", "2026-10-20T10:00:00.000Z"), log("IN_PROGRESS", None))
         result, calls = self.run_task(

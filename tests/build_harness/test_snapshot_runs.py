@@ -29,14 +29,14 @@ from scripts.build_harness.harness.config import (
     snapshot_scratch_definition,
 )
 from scripts.build_harness.harness.io import write_json
-from scripts.build_harness.harness.reporting import render_report
+from scripts.build_harness.harness.reporting import render_report, write_agent_summary
 from tests.build_harness.test_harness_cli import harness
 
 
-def _cci(config_file: str = "orgs/ent.json", **shape) -> dict:
+def _cci(config_file: str = "orgs/shape_a.json", **shape) -> dict:
     return {
         "project": {"name": "rlm-base", "custom": {}},
-        "orgs": {"scratch": {"ent": {"config_file": config_file, "days": 30, **shape}, "dev": {"config_file": "orgs/dev.json"}}},
+        "orgs": {"scratch": {"ent": {"config_file": config_file, "days": 30, **shape}, "dev": {"config_file": "orgs/shape_b.json"}}},
         "flows": {
             BUILD_FLOW: {"steps": {1: {"flow": "prepare_core"}}},
             SNAPSHOT_FLOW: {"steps": {1: {"task": "wait_for_org_readiness"}}},
@@ -49,7 +49,7 @@ def repo(tmp_path) -> Path:
     root = tmp_path / "repo"
     (root / "orgs").mkdir(parents=True)
     write_json(
-        root / "orgs" / "ent.json",
+        root / "orgs" / "shape_a.json",
         {
             "orgName": "Org",
             "edition": "enterprise",
@@ -87,16 +87,16 @@ class TestSnapshotWorkspace:
         )
         shapes = yaml.safe_load((project_root / "cumulusci.yml").read_text())["orgs"]["scratch"]
         assert shapes["ent"] == {"config_file": SNAPSHOT_DEFINITION_FILENAME, "days": 30}
-        assert shapes["dev"] == {"config_file": "orgs/dev.json"}
+        assert shapes["dev"] == {"config_file": "orgs/shape_b.json"}
         assert json.loads((project_root / SNAPSHOT_DEFINITION_FILENAME).read_text())["snapshot"] == "Snap1"
         # The caller's dict and the repo's own files stay as they were.
-        assert cci["orgs"]["scratch"]["ent"]["config_file"] == "orgs/ent.json"
+        assert cci["orgs"]["scratch"]["ent"]["config_file"] == "orgs/shape_a.json"
         assert not (repo / SNAPSHOT_DEFINITION_FILENAME).exists()
 
     def test_a_normal_run_keeps_the_shape_and_writes_no_definition(self, repo, tmp_path) -> None:
         project_root = prepare_scenario_project_root(repo, tmp_path / "scenario", _cci(), {}, org_shape="ent")
         shapes = yaml.safe_load((project_root / "cumulusci.yml").read_text())["orgs"]["scratch"]
-        assert shapes["ent"]["config_file"] == "orgs/ent.json"
+        assert shapes["ent"]["config_file"] == "orgs/shape_a.json"
         assert not (project_root / SNAPSHOT_DEFINITION_FILENAME).exists()
 
 
@@ -149,6 +149,15 @@ def cli(tmp_path, monkeypatch):
 
 
 class TestCli:
+    def test_the_option_parses_and_defaults_to_none(self) -> None:
+        parser = harness.build_parser()
+        assert parser.parse_args(["run", "--scenario", "x", "--snapshot", "Snap1"]).snapshot == "Snap1"
+        assert parser.parse_args(["run"]).snapshot is None
+
+    def test_spaces_around_the_name_are_dropped(self, cli) -> None:
+        assert harness.cmd_run(_run_args(snapshot=" Snap1 ")) == harness.EXIT_SUCCESS
+        assert cli.calls[0]["snapshot"] == "Snap1"
+
     @pytest.mark.parametrize(
         "overrides",
         [{"scenario": None}, {"scenario": ["ent-default", "dev-default"]}, {"snapshot": ""}, {"snapshot": "  "}],
@@ -188,6 +197,7 @@ class TestCli:
 def test_scenario_creates_the_org_from_the_snapshot_and_reports_it(repo, tmp_path, monkeypatch) -> None:
     run_dir = tmp_path / "runs" / "run-1"
     run_dir.mkdir(parents=True)
+    write_json(run_dir / "run_manifest.json", {"snapshot": "Snap1"})
     commands = []
 
     def _run_command(_root, command, *_args, cwd=None, **_kwargs):
@@ -215,6 +225,11 @@ def test_scenario_creates_the_org_from_the_snapshot_and_reports_it(repo, tmp_pat
     assert commands == ["Snap1", f"cci org info {alias}", f"cci task run wait_for_org_readiness --org {alias}"]
     assert "does not verify a full build" in result["policy"]["operator_message"]
     assert "from snapshot `Snap1`" in render_report(run_dir, {"scenario_results": [result]})
+    write_agent_summary(run_dir, {"run_id": "run-1", "status": "success", "scenario_results": [result]})
+    assert "- snapshot: `Snap1`" in (run_dir / "agent_summary.md").read_text()
+    scenario_dir = run_dir / "scenarios" / "ent-default"
+    assert json.loads((scenario_dir / "scenario_manifest.json").read_text())["snapshot"] == "Snap1"
+    assert '"snapshot": "Snap1"' in (scenario_dir / "build_provenance.json").read_text()
 
 
 class TestRepairFlow:
@@ -227,11 +242,31 @@ class TestRepairFlow:
     def test_order(self, cci) -> None:
         names = [step.target_name for step in load_prepare_steps(cci, SNAPSHOT_FLOW)]
         # The wait judges the refreshes and the index build, so it has to come last.
-        assert names[-1] == "wait_for_org_readiness"
+        assert names[-1] == "wait_for_snapshot_org_readiness"
         assert names.index("refresh_all_decision_tables") < names.index("rebuild_search_index")
-        assert {"prepare_agents", "deploy_scheduled_flows", "refresh_dt_activation"} <= set(names)
+        assert {"prepare_agents", "deploy_scheduled_flows", "refresh_dt_qualification"} <= set(names)
         # The stamp must keep naming the commit the snapshot's org was built from.
         assert "stamp_git_commit" not in names
+
+    def test_no_step_sets_options(self, cci) -> None:
+        # The harness runs `cci task run <name>`, so options on a step would be dropped.
+        assert not [s for s in cci["flows"][SNAPSHOT_FLOW]["steps"].values() if "options" in s]
+
+    def test_guards(self, cci) -> None:
+        when = {step.target_name: step.when for step in load_prepare_steps(cci, SNAPSHOT_FLOW)}
+        for task in ("fix_scratch_org_identity", "set_scratch_org_password", "deploy_scheduled_flows"):
+            assert when[task] == "org_config.scratch"
+        assert when["deploy_post_large_stx_settings"] == "project_config.project__custom__large_stx"
+
+    def test_the_wait_covers_every_activated_table(self, cci) -> None:
+        # The tables the build activates and refreshes nowhere else are the ones a snapshot
+        # run can lose without anything failing.
+        assert cci["tasks"]["wait_for_snapshot_org_readiness"]["options"] == {"refresh_flow": SNAPSHOT_FLOW}
+        refreshed = set()
+        for flow in (SNAPSHOT_FLOW, "refresh_all_decision_tables"):
+            for step in cci["flows"][flow]["steps"].values():
+                refreshed.update((cci["tasks"].get(step.get("task"), {}).get("options") or {}).get("developerNames", []))
+        assert set(cci["tasks"]["activate_decision_tables"]["options"]["developer_names"]) <= refreshed
 
     def test_every_active_scheduled_flow_is_redeployed(self, cci) -> None:
         command = cci["tasks"]["deploy_scheduled_flows"]["options"]["command"]

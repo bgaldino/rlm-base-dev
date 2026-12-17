@@ -155,8 +155,10 @@ Other build steps still write into folders the workspace links to the shared rep
 
 A scratch org snapshot is a point-in-time copy of a built org. `run --snapshot` creates an org from
 one and runs `prepare_snapshot_org` (repairs only) instead of `prepare_rlm_org`. Use it for demos,
-test runs and A/B comparisons. **It is never evidence that a build works**: no build step runs, and
-the org holds what the snapshot's commit built, not the current checkout. For that, run a full build.
+test runs and A/B comparisons. **It is never evidence that a build works**: no data or metadata load
+runs except the repairs. The org's data and most of its metadata are what the snapshot's commit built,
+but the agents (`prepare_agents`) and the two scheduled flows are deployed from the current checkout.
+When that mix matters, as in an A/B comparison, run from the snapshot's commit.
 
 1. Take the snapshot once, from a kept, finished build on the same dev hub. Confirm with the user
    first: a dev hub has few snapshot slots (check `ActiveOrgSnapshots` and `DailyOrgSnapshots` with
@@ -173,17 +175,27 @@ the org holds what the snapshot's commit built, not the current checkout. For th
    python scripts/build_harness/harness.py run --scenario ent-default --snapshot <Name> --keep-orgs
    ```
 
+The run takes about 12 minutes: 5 to create the org and 7 to repair it, half of that waiting for the
+index build (same measurement; one run).
+
 `resume` needs no `--snapshot`: it reads it from the run's `run_manifest.json`. The TUI has no
 snapshot option. How long the org lasts still comes from the scenario's `days`.
 
-What a snapshot does not carry, and what restores it [Measured: @@MEASURED@@]:
+What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264, an `ent` snapshot of a full build]:
 
 | Lost | Symptom | Restored by |
 |------|---------|-------------|
-| Decision table contents | Place fails with "Could not find product with ID", though every table still reads `Completed` with the source org's sync date | `refresh_all_decision_tables`, `refresh_dt_activation` |
+| Decision table contents | Place fails with "Could not find product with ID", though every table still reads `Completed` with the source org's sync date | `refresh_all_decision_tables`, `refresh_dt_qualification` |
 | Product Catalog search index | "No active snapshot has an index build on record" | `rebuild_search_index` |
 | Einstein platform, Agent platform, Copilot and ExperienceBundle metadata settings | Agents unavailable | the shape's `settings`, sent with the snapshot definition, and `prepare_agents` |
 | Scheduled jobs of schedule-triggered flows | the flows are Active but never run | `deploy_scheduled_flows` |
+
+The shape's `settings` are sent again as a block, so a setting the build changed after org creation
+goes back to the shape's value. The repo has one such case, Large Transaction, and
+`prepare_snapshot_org` turns it on again when `large_stx` is on. A setting changed by hand in the
+source org is not protected. A few settings no step restores came back different: guest access to the
+GraphQL API on, `enableNameFieldsUserPIIEnabled` on, Lightning preview off, and the default forecast
+categories. The repo sets none of them.
 
 Record Ids all change; settings that hold a record Id (billing defaults, the default catalog) are
 remapped by the platform. Named and external credential definitions are copied, but whether their
