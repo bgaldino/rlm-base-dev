@@ -316,6 +316,16 @@ Each org read-back states three things:
    finished. Write "none" when the write is synchronous.
 3. **The comparison**: which stored values must equal what, so a mismatch is visible.
 
+Where the comparison is field values on records found by equality filters, and the values
+are known before the write, give the bullet an expected-state check: the agent writes the
+values into a JSON file before the write, and after the wait runs
+`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`.
+The script makes the comparison, not the agent: exit 0 is verified, 1 a mismatch, 2
+unverified, and each run leaves a receipt under `.readback/`. The file format and the limits
+are in the script's docstring: the expected values are still the writer's intent, and a value
+equal to the one before the write passes even if the write did nothing. Comparisons it cannot express (counts across related records, values
+computed from a CSV, Tooling API or `GET` reads) stay as a query and a written comparison.
+
 The write's own success response is never the read-back. Where no query can read the
 value back, say so in the skill and tell the agent to label the result "unverified:
 human must read back", as `AGENTS.md` requires. For example:

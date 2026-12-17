@@ -167,6 +167,9 @@ docs/analysis/*-core-code-*.md
 # Build harness artifacts
 .harness/
 
+# Read-back receipts from scripts/verify_org_state.py (they hold org record values)
+.readback/
+
 # Agent loop run folders, builder worktrees and the kill switch (.loop/STOP);
 # see .claude/hooks/
 .loop/

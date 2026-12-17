@@ -351,9 +351,14 @@ the time `T0` (UTC) before the write.
   description in `cumulusci.yml`), so it does not prove this load's refresh ran. Then read the tables as `decision-tables` -> **Org read-back**
   prescribes. That a given product now appears in catalog search is not covered by a query here:
   "unverified: human must read back" (Place says "Could not find product" until then).
-- **A hand edit of a record** (for example `DisplayUrl` on one product). Wait for: none. Run
-  `sf data query -q "SELECT StockKeepingUnit, DisplayUrl FROM Product2 WHERE StockKeepingUnit = '<SKU>'" --target-org <sf_alias_or_username>`;
-  the value equals what you set and no other product's changed.
+- **A hand edit of a record** (for example `DisplayUrl` on one product). Wait for: none. Before
+  the edit, write the expected state to a file, for example
+  `{"checks": [{"sobject": "Product2", "match": {"StockKeepingUnit": "<SKU>"}, "fields": {"DisplayUrl": "<value>"}}]}`;
+  after it, run
+  `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`.
+  Exit 0 is verified (exactly one product with that SKU holds the value); report 1 as the
+  mismatch it prints and 2 as "unverified: human must read back". That no other product
+  changed is not in the check; review the edit itself for that.
 - **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
   Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
   exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then
