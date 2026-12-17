@@ -333,8 +333,8 @@ order's `PaymentTermId` when the order is created from the quote.
   here (`BillingSettings` is not queryable through the Tooling API): label them "unverified: human must read back",
   or retrieve `Settings:Billing` into a scratch directory and compare each element with the file.
 - **A test quote, order and activation** ([measured-264.md](measured-264.md) → Test). The Place response is synchronous but pricing and save settle afterwards: poll `SELECT CalculationStatus FROM Quote WHERE Id = '<quote>'`
-  until the expected value (`CompletedWithPricing` on the default build, where tax is off; `CompletedWithTax` when estimated tax runs; list in `ramped-quotes` skill, `verify-and-discover.md`); any `...Failed` value is a
-  stop, and give up after about 5 minutes. Then read
+  until the expected value (`CompletedWithPricing` on the default build, where tax is off; `CompletedWithTax` when estimated tax runs; list in `ramped-quotes` skill, `verify-and-discover.md`); any value containing `Failed`, `QuoteRequestPartiallySaved` or
+  `PartialSaveSuccess` is a stop, and give up after about 5 minutes. Then read
   `sf data query -q "SELECT BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
   and compare each line with the request body (one line per line sent; a refused placement can leave an empty
   quote). After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously

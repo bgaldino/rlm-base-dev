@@ -171,7 +171,8 @@ objects and make them asynchronous; recovery of stranded invoices is in the same
   - Generate: `POST /services/data/v68.0/revenue/billing/document/actions/generate` with
     `recordId` (the invoice) and `shouldForceRegenerate`. The template resolved on its own. The
     response carried the `InvoiceDocument` id and the `DocumentGenerationProcess` id.
-  - Poll `DocumentGenerationProcess.Status` until `Success`, then read
+  - Poll `DocumentGenerationProcess.Status` until `Success` or `Completed` (`Failed` or `Error` is a stop;
+    limit about 5 minutes), then read
     `InvoiceDocument.ContentDocumentId` for the file.
   - Download the `ContentVersion` `VersionData` with
     `sf api request rest <path> --stream-to-file <file>`. Without `--stream-to-file` the bytes were

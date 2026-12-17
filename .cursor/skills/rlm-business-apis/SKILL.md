@@ -239,7 +239,8 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   response returns synchronously, but pricing and save settle afterwards, so poll
   `Quote.CalculationStatus` (or `Order.CalculationStatus`) until it is a settled value (`ramped-quotes`
   verify-and-discover.md lists them; `CompletedWithPricing` is still in flight when tax runs); any
-  `...Failed` value is a stop, and still unsettled after about 5 minutes is a failure. Query
+  value containing `Failed`, `QuoteRequestPartiallySaved` (`OrderRequestPartiallySaved`) or `PartialSaveSuccess` is a
+  stop, and still unsettled after about 5 minutes is a failure. Query
   `SELECT Id, Quantity, UnitPrice, NetUnitPrice, TotalPrice, SubscriptionTerm, BillingFrequency, DiscountAmount, Discount, StartDate, EndDate FROM QuoteLineItem WHERE QuoteId = '<quote>'`
   (an `OrderItem` takes `ServiceDate`, `BillingFrequency2`, `OrderId`). Compare: the line
   count equals the lines sent for a create, the source's count for a clone, and the count before
@@ -254,7 +255,8 @@ check. Read the stored rows with `sf data query` and compare them with the reque
 - **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
   and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be
   turned into an order and activated (you do both, and the activation update is synchronous), since the asset changes only then.
-  A refused activation, or an order `CalculationStatus` ending in `Failed`, is a stop. Then poll `AssetStatePeriod`
+  A refused activation, or an order `CalculationStatus` containing `Failed` (`SaveFailedOrIncomplete` too),
+  `OrderRequestPartiallySaved` or `PartialSaveSuccess`, is a stop. Then poll `AssetStatePeriod`
   and `Asset` for the change; still absent after about 5 minutes is a failure to investigate. Compare the returned quote
   or order lines with the request, then after activation the asset: the queries under *Verify the
   asset* in [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (`AssetStatePeriod`
@@ -266,7 +268,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   the invoice `Status` to read Posted; for an invoice with `TotalAmount` below 0 only, also
   the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the
   post; a positive invoice gets no memo). Stop and report if neither appears in about 5 minutes. Stop at once on an
-  `InvoiceBatchRun` that reads `Failed`, or a credit memo `Status` of `Error` or `Canceled`. Run the `Invoice` and `CreditMemo` queries in
+  `InvoiceBatchRun` created after `T0` (UTC, recorded before the call) that reads `Failed`, `Stopped` or `Canceled`, or a credit memo `Status` of `Error` or `Canceled`. Run the `Invoice` and `CreditMemo` queries in
   [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
   `TotalAmount` equals the schedules you invoiced. This does not prove the price is right.
 - **Other POST, PATCH, PUT or DELETE** (PCM, Rate Management and the rest). Query the object by

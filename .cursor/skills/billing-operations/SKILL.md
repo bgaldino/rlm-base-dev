@@ -306,7 +306,7 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   schedule's amount, and forecast schedules read `Forecasted`. A 0-line `Completed` run is not success.
 - **Invoice document** (`.../document/actions/generate`). Wait for: `DocumentGenerationProcess.Status`
   `Success` or `Completed` (poll `SELECT Id, Status FROM DocumentGenerationProcess WHERE Id = '<id from the response>'`).
-  `Failed`, `Error`, `Failure` or `Canceled` is a stop. Only `New` or an in-progress status is waited out, and still
+  `Failed` or `Error` is a stop (`scripts/docgen/docgen_template_generate.py`). Only `New` or `Waiting` is waited out, and still
   in progress after about 5 minutes is a failure to investigate. Then read
   `InvoiceDocument.ContentDocumentId`, download the `ContentVersion` file and apply the PDF checks in
   [invoicing.md](invoicing.md) (magic bytes, size equal to `ContentSize`, title equal to the document number).

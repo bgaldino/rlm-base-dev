@@ -170,7 +170,7 @@ with `datasets/df_workshop/workshop_quotes.json` and the working org. The replay
 `placed <quote>: lines= calc= total=` line is the script's report, not the check. Wait for: none
 (the Place and Create Ramp Deal responses are synchronous, but pricing and save settle afterwards): poll
 `Quote.CalculationStatus` until it equals the spec's settled value (list in
-`ramped-quotes` skill, `verify-and-discover.md`); any `...Failed` value is a stop, and give up
+`ramped-quotes` skill, `verify-and-discover.md`); any value containing `Failed`, `QuoteRequestPartiallySaved` or `PartialSaveSuccess` is a stop, and give up
 after about 5 minutes.
 
 ```bash

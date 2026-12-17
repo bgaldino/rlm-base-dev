@@ -368,7 +368,8 @@ success line and `reached_stage` are not the check.
 - **Usage upload and `cli rate`.** Wait for: the rating flow (~15 minutes, org-wide); it is done
   when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')`
   returns no rows on two reads about 60 seconds apart with today's `BatchJob` count unchanged (`cli rate` only starts the
-  chain, and between steps no job is briefly running; `python scripts/qb_usage.py orchestrate` does this double look).
+  chain, and between steps no job is briefly running; this is the double look in `rating_settled()` in
+  `scripts/qb_usage.py`. Repeat the queries by hand: running `qb_usage.py orchestrate` would start a second chain).
   Give it about 30 minutes; rows still listed then are a failure. Any `BatchJob` in `Failed`, `Canceled` or
   `CompletedWithFailures` created after `T0` (UTC, recorded before the run) is a stop: the rating failed. Compare `SELECT COUNT(Id), Status FROM TransactionJournal WHERE UniqueIdentifier LIKE 'txn-harness-%' GROUP BY Status`
   (the Examples query) with the batch: the total must equal the sum of the manifests'

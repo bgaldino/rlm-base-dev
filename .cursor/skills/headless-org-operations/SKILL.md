@@ -199,8 +199,9 @@ async work. Record `T0` (UTC) before the write; each snippet's own verify is in
 [operations.md](operations.md).
 
 - **Decision table refresh.** Wait for: the queued refresh. Run the `DTVERIFY` snippet with `since` = `T0`
-  until `notYet` is empty and `withFailureReason=0`, for up to about 3 minutes. `withFailureReason` above 0, any `Failed`
-  table, or `notYet` still listing tables at the limit is a failure. It reads the later of
+  until `notYet` is empty and `withFailureReason=0`, for up to about 3 minutes. `withFailureReason` above 0, a `Failed`
+  table in the `RefreshStatus` query below, or `notYet` still listing tables at the limit when all are requested is a
+  failure (between batched runs, `notYet` that stops shrinking is the cue for the next run). It reads the later of
   `LastSyncDate` and `LastIncrementalSyncDate`, so it catches a table that never queued; it does not
   show `RefreshStatus` (a table can still be running), so query
   `SELECT DeveloperName, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE Status = 'Active' AND DataSourceType IN ('SingleSobject', 'MultipleSobjects')`

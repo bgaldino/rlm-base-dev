@@ -234,7 +234,7 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
 
 - **Create, EditGroup, clone, compound PATCH, reprice:** wait until `Quote.CalculationStatus` is a
   terminal value for the org (`CompletedWithPricing` where estimated tax is off, `taxPref` is `Skip` or a line has a negative quantity;
-  `CompletedWithTax` where tax runs; any `...Failed`, `QuoteRequestPartiallySaved`, `PartialSaveSuccess` or an unlisted value is a stop, `Status` section of that file); still unsettled after about
+  `CompletedWithTax` where tax runs; any value containing `Failed`, `QuoteRequestPartiallySaved`, `PartialSaveSuccess` or an unlisted value is a stop, `Status` section of that file); still unsettled after about
   5 minutes is a failure. Then read the
   `QuoteLineGroup` and `QuoteLineItem` queries there. For Create, record
   `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` (or `AccountId`) before and read it after: one

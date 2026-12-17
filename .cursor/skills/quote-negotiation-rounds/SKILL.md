@@ -298,7 +298,7 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
 - Run the same queries on the source and compare: line counts, discounts, totals, groups,
   attributes, and every header field the round depends on.
 - `CalculationStatus` is `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs) before any edit;
-  any `...Failed` value is a stop (settled values: `ramped-quotes` -> `verify-and-discover.md`).
+  any value containing `Failed`, `QuoteRequestPartiallySaved` or `PartialSaveSuccess` is a stop (settled values: `ramped-quotes` -> `verify-and-discover.md`).
 - Only one round has `IsSyncing = true`, and it is the current customer-facing round; the
   opportunity has `OpportunityLineItem` rows from it (none means the sync didn't finish).
 - The internal round has its marker and no Presented or Accepted status.
@@ -309,8 +309,8 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
 The queries above are the read-back for a clone; run them on the source too and compare. Per write:
 
 - **Clone (and edits to the clone):** wait (poll up to about 5 minutes) until `Quote.CalculationStatus` is
-  `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs); any `...Failed` value, such as
-  `CloneFailed`, or still pending at the timeout is a failed clone ([deep-clone.md](deep-clone.md)). Then run
+  `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs); any value containing `Failed` (such as
+  `CloneFailed`), `QuoteRequestPartiallySaved`, `PartialSaveSuccess`, or still pending at the timeout is a failed clone ([deep-clone.md](deep-clone.md)). Then run
   the Validation Checks queries on `<NEW>` and the source with `--target-org <sf_alias_or_username>`.
   Compare line count (missing or extra lines), `Discount`, `Quantity`, `TotalPrice`, group names and
   attribute rows against the source, and write back any header field that differs (Description,
