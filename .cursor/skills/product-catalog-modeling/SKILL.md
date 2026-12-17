@@ -345,7 +345,7 @@ the time `T0` (UTC) before the write.
   not list org rows the CSV lacks (it counts them as org-only); use the plan read-back above for those.
 - **Decision-table refresh and search index** after the load. Wait for
   `cci task run wait_for_org_readiness --org <cci_alias>` to exit 0: it waits until the tables
-  the flow refreshes are built with none Stale or Failed and the newest search index build is
+  the flow's `refresh_dt_*` steps name are built with none Stale or Failed and the newest search index build is
   complete on the active snapshot. It counts a table as built when it last synced after the org was
   created (`build-harness` -> **Org read-back**) and skips missing or inactive tables (the task's
   description in `cumulusci.yml`), so it does not prove this load's refresh ran. Then read the tables as `decision-tables` -> **Org read-back**

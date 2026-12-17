@@ -9,10 +9,15 @@ reports success is usable. It is step 38, run when ``quantumbit`` or ``tso`` is 
 decision table check reads ``RLM_DecisionTableManagerController``, which ``deploy_post_utils``
 deploys only under those flags.
 
-- Decision tables: the task waits on exactly the tables step 33 refreshes. It reads them
-  from ``refresh_all_decision_tables`` in the project config, evaluating each step's
-  ``when:`` the way CumulusCI does, so the set follows the same feature flags and cannot
-  drift from the flow. They are done when every one is built in this org (a full sync after
+- Decision tables: the task waits on the tables named in step 33's refresh steps (the
+  ``RefreshDecisionTable`` tasks). It reads them from ``refresh_all_decision_tables`` in the
+  project config, evaluating each step's ``when:`` the way CumulusCI does, so the set follows
+  the same feature flags and cannot drift from those steps. The flow's first step,
+  ``sync_pricing_data``, also refreshes tables (the active ones mapped to an active pricing
+  recipe, plus a few more) but names none, so a table only that step refreshes is not waited
+  on. Every table this repo maps to a recipe is therefore also named in one of the refresh
+  steps (the test suite checks this); name any table you map yourself there too.
+  They are done when every one is built in this org (a full sync after
   the org was created), no refresh is running, and none reads Stale or Failed. A refresh
   counts as running unless its ``RefreshStatus`` is a finished one (Completed,
   CompletedWithWarnings, Failed) or blank, so Initiated, InProgress or any unrecognised
@@ -93,13 +98,14 @@ def refresh_running(status):
 
 
 def refreshed_tables(project_config, org_config, flow=REFRESH_FLOW):
-    """DeveloperNames the flow refreshes for this project's flags and this org, in order.
+    """DeveloperNames the flow's refresh steps name for this project's flags and this org, in order.
 
     Walks the flow's steps (and any nested flows), skips a task step whose ``when:`` is
     false, evaluated as CumulusCI's flow runner does (it does not evaluate ``when`` on a
     flow step), and collects ``developerNames`` from every step whose task is a
     ``RefreshDecisionTable``, with step options over task options, read by the refresh
     task's own parser. Duplicates are dropped case-insensitively, as it drops them.
+    ``sync_pricing_data`` names no tables, so those only it refreshes are not returned.
     Options a parent flow or ``cci flow run -o`` passes to these steps are not seen;
     prepare_rlm_org passes none.
     """
@@ -161,7 +167,7 @@ System.assert(false, '{TABLES_PREFIX}' + JSON.serialize(rows));
 def decision_table_state(result, expected):
     """(state, detail, notes) from a Tooling ``executeAnonymous`` result for the probe.
 
-    ``expected`` is the list of DeveloperNames step 33 refreshes. ``notes`` has ``skipped``
+    ``expected`` is the list of DeveloperNames from ``refreshed_tables``. ``notes`` has ``skipped``
     (expected tables missing from the org or not Active, not waited on) and ``warned``
     (tables whose refresh finished with warnings, with the reason). With no refresh running
     and something still pending (not built in this org, Stale, or Failed), the WAITING detail
@@ -180,14 +186,14 @@ def decision_table_state(result, expected):
         return FAILED, f"The decision table check returned unreadable output: {message[:500]}", notes
     if not rows:
         # Not a pass: nothing deployed, or the running user sees none of the tables.
-        return FAILED, (f"None of the {len(expected)} decision tables {REFRESH_FLOW} refreshes was readable, "
+        return FAILED, (f"None of the {len(expected)} decision tables {REFRESH_FLOW} names was readable, "
                         "so their refreshes cannot be confirmed."), notes
     found = {str(r.get("name") or "").lower(): r for r in rows}
     notes["skipped"] = [f"{n} (not in this org)" for n in expected if n.lower() not in found]
     notes["skipped"] += [f"{r.get('name')} (not Active)" for r in rows if not r.get("active")]
     tables = [r for r in rows if r.get("active")]
     if not tables:
-        return FAILED, (f"None of the {len(expected)} decision tables {REFRESH_FLOW} refreshes is Active, "
+        return FAILED, (f"None of the {len(expected)} decision tables {REFRESH_FLOW} names is Active, "
                         "so their refreshes cannot be confirmed."), notes
 
     def reason(t):
@@ -208,7 +214,7 @@ def decision_table_state(result, expected):
     if parts:
         # WAITING, not FAILED: a refresh queued moments ago may not show as running yet.
         return WAITING, f"{IDLE_PREFIX} ({'; '.join(parts)}).", notes
-    return DONE, (f"All {len(tables)} tables {REFRESH_FLOW} refreshes are built in this org, with no refresh "
+    return DONE, (f"All {len(tables)} active tables {REFRESH_FLOW} names are built in this org, with no refresh "
                   "running and none Stale or Failed."), notes
 
 
@@ -314,11 +320,11 @@ class WaitForOrgReadiness(BaseSalesforceTask):
         try:
             expected = refreshed_tables(self.project_config, self.org_config)
         except Exception as e:
-            raise CumulusCIException(f"Could not read the decision tables {REFRESH_FLOW} refreshes: {e}")
+            raise CumulusCIException(f"Could not read the decision tables {REFRESH_FLOW} names: {e}")
         if not expected:
-            raise CumulusCIException(f"{REFRESH_FLOW} refreshes no decision table for these flags, so there is "
+            raise CumulusCIException(f"{REFRESH_FLOW} names no decision table for these flags, so there is "
                                      "nothing to wait on; check the flow in cumulusci.yml.")
-        self.logger.info(f"Waiting on the {len(expected)} decision tables {REFRESH_FLOW} refreshes for these "
+        self.logger.info(f"Waiting on the {len(expected)} decision tables {REFRESH_FLOW} names for these "
                          f"flags: {', '.join(expected)}")
         probe = decision_table_probe(expected)
         # Saved by rebuild_search_index (step 34) in the org config, so it reaches this task in the

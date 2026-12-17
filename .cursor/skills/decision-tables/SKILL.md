@@ -10,7 +10,7 @@ metadata:
   area: configuration
   title: "Decision Tables"
   router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
-  version: "1.0.1"
+  version: "1.0.2"
   writes_org: "true"
 ---
 
@@ -247,8 +247,9 @@ refresh type*.
 
 `refresh_all_decision_tables` returns before the tables are fresh. The table refreshes it
 queues finish later (`lifecycle-and-refresh.md` → *Queued is not refreshed*), and so did the
-cost book table, which no `refresh_dt_*` list names: the flow's first step, `sync_pricing_data`,
-refreshes it ([what Sync covers](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)).
+cost book table, which only the flow's first step, `sync_pricing_data`, refreshed then
+([what Sync covers](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)). It is now
+also in `refresh_dt_default_pricing`, so `wait_for_org_readiness` waits on it.
 Measured on two fresh 264 `ent-sb0` scratch orgs on 2026-11-11:
 
 - On one, the tier, bundle-adjustment and cost tables stayed Stale for about three minutes after

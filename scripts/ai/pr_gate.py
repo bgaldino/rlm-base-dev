@@ -731,9 +731,11 @@ CHECKS = [
         # and the suite stubs it today, so a future test that reaches the real import needs it.
         # Declared here, not inherited from whichever other check a selection happens to
         # include. cumulusci.yml: the refresh flow and its when: gates are what the suite reads.
+        # The recipe mapping payloads: every table they map must be in a refresh list.
         triggers=["tasks/rlm_wait_for_org_readiness.py", "tests/test_wait_for_org_readiness.py",
                   "tasks/rlm_rebuild_search_index.py", "tasks/soql_utils.py",
-                  "tasks/rlm_refresh_decision_table.py", "cumulusci.yml"],
+                  "tasks/rlm_refresh_decision_table.py", "cumulusci.yml",
+                  "datasets/tooling/PricingRecipeTableMappings/"],
         deps=["cumulusci", "requests"], gating=True,
     ),
     dict(
