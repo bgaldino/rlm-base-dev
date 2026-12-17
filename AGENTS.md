@@ -121,7 +121,9 @@ deploys, SFDMU loads, Connect API calls, anonymous Apex, and CCI tasks or flows 
 of these. Wait for any asynchronous work the write starts (flows, queued jobs, decision
 table refreshes, context persists), then query the stored values and compare them with what
 you intended. The write's success response, and your own report of it, are not the check.
-If you cannot read it back, say so and label the result "unverified: human must read back".
+When you know the values before the write, write them to an expected-state file first and,
+after the wait, run `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`;
+its exit code and receipt under `.readback/` are the check. If you cannot read it back, say so and label the result "unverified: human must read back".
 For a flow or batch of writes, one read-back of the end state after the last write is enough.
 When the owner says to skip read-back for a run (a dev org where speed matters), skip it,
 but report the result as "unverified: human must read back", never as done. There is no setting that turns the rule off.
@@ -338,6 +340,7 @@ Read it rather than guessing flags:
 | `scripts/txn_data_harness/*` | `txn-data-harness` |
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
+| `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |
