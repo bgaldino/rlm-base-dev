@@ -1,9 +1,10 @@
 ---
 name: df-workshop-setup
 description: >-
-  Capture seeded quotes and configuration, replay them onto workshop clone orgs, and
-  verify each clone. Use when making a Revenue Cloud clone ready for a Dreamforce
-  hands-on workshop before TrialForce or OrgFarm templating.
+  Capture seeded quotes and configuration changes, replay them onto workshop clone orgs,
+  and verify each clone. Use when making a Revenue Cloud clone ready for a Dreamforce
+  hands-on workshop before TrialForce or OrgFarm templating, or reapplying quotes or
+  settings to a spun clone.
 metadata:
   area: enablement
   title: "DF Workshop Setup"

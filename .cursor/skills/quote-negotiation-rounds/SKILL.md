@@ -4,9 +4,11 @@ description: >-
   Clone a quote for a new bid round, revised offer or internal what-if, and pick the
   round that becomes the order. Use when a deal has several pricing rounds, when cloning
   quotes in Revenue Cloud (UI action, Clone Sales Transaction API,
-  deepCloneSalesTransaction), or when asking what a clone carries over, what happens to
-  its discounts and approval status, or which version syncs to the opportunity. Line
-  editing: transaction-line-editor. Approval design: advanced-approvals. Ramp segments:
+  deepCloneSalesTransaction), or when asking what a clone carries over, how to name and
+  relate rounds, how discounts and approvals work per round (what a clone does to
+  approval status, resubmission vs Smart Approvals), how to keep an internal round from
+  being presented or ordered, or which version syncs to the opportunity. Line editing:
+  transaction-line-editor. Approval design: advanced-approvals. Ramp segments:
   ramped-quotes.
 metadata:
   area: transactions

@@ -5,10 +5,11 @@ description: >-
   including on amendments, renewals and cancellations, and how to set up columns
   (Adjustment Type), line groups, header buttons (Reprice All, Create Ramp Schedule),
   Browse Catalogs, Instant Pricing, auto-refresh and configuring a bundle from a line.
-  Use when changing the line editor on a page in this repo, preparing a demo in it, or
-  explaining blank prices, reset attributes or a doubled header discount on a line.
-  Building group ramps: ramped-quotes. Pricing elements: pricing-procedures. The UX
-  assembler: repo-integration.
+  Use when changing the line editor on a page in this repo, preparing or debugging a
+  demo in it or in the configurator opened from a line, or explaining blank prices,
+  reset attributes or a doubled header discount on a line. Building group ramps:
+  ramped-quotes. Pricing elements: pricing-procedures. The UX assembler:
+  repo-integration.
 metadata:
   area: transactions
   title: "Transaction Line Editor"

@@ -187,8 +187,8 @@ description: >-
   where their scopes overlap; keep detailed procedures in the body.
   **Put what sets the skill apart in the first 90 characters**, in the words a user
   would use: a client with many skills installed may cut the rest, "Use when" included.
-  Don't spend them on "Revenue Cloud" or a list of verbs. Prefer under 400 characters
-  in total.
+  Don't spend them on "Revenue Cloud" or a list of verbs. Keep the other trigger words
+  after them: where the full text is shown, dropping them sends requests to the wrong skill.
 - The stdlib-only repository gate accepts plain or quoted single-line strings
   and folded/literal blocks (`>`, `>-`, `|`, `|-`, with `+` also accepted).
   Use JSON-compatible double quotes or YAML single quotes; use a block for
