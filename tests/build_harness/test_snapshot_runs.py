@@ -256,7 +256,6 @@ class TestRepairFlow:
         when = {step.target_name: step.when for step in load_prepare_steps(cci, SNAPSHOT_FLOW)}
         for task in ("fix_scratch_org_identity", "set_scratch_org_password", "deploy_scheduled_flows"):
             assert when[task] == "org_config.scratch"
-        assert when["deploy_quantumbit_settings"] == "project_config.project__custom__quantumbit"
         assert when["deploy_post_large_stx_settings"] == "project_config.project__custom__large_stx"
 
     def test_the_wait_covers_every_activated_table(self, cci) -> None:

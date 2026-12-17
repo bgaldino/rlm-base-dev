@@ -1645,13 +1645,6 @@ tasks:
     options:
       path: unpackaged/post_setup_guide
 
-  deploy_quantumbit_settings:
-    group: Revenue Lifecycle Management
-    description: Redeploy only the settings of the post_quantumbit bundle. deploy_quantumbit already includes them; an org created from a snapshot comes back with the Lightning preview setting off.
-    class_path: cumulusci.tasks.salesforce.Deploy
-    options:
-      path: unpackaged/post_quantumbit/settings
-
   deploy_post_large_stx_settings:
     group: Revenue Lifecycle Management
     description: Turn on Large Transaction Processing and the other large-deal Revenue Settings before deploy_post_large_stx; its Apex needs the setting on to compile
@@ -4004,7 +3997,8 @@ flows:
       runs it for `run --snapshot`. A snapshot carries the data and metadata, but not the decision
       table contents (the tables still say Completed), the search index, the agents or the
       scheduled flow jobs. Not a build: it loads no data and proves nothing about prepare_rlm_org.
-      What it deploys (two settings files, the agents, the scheduled flows) comes from the current checkout.
+      What it deploys (the agents, the scheduled flows, the Large Transaction settings) comes from the
+      current checkout.
     steps:
       1:
         task: fix_scratch_org_identity
@@ -4018,20 +4012,17 @@ flows:
         task: deploy_post_large_stx_settings
         when: project_config.project__custom__large_stx
       4:
-        task: deploy_quantumbit_settings
-        when: project_config.project__custom__quantumbit
-      5:
         flow: prepare_agents
-      6:
+      5:
         task: deploy_scheduled_flows
         when: org_config.scratch
-      7:
+      6:
         flow: refresh_all_decision_tables
-      8:
+      7:
         task: refresh_dt_qualification
-      9:
+      8:
         task: rebuild_search_index
-      10:
+      9:
         # No stamp_git_commit before this: RLM_Build_Info__mdt keeps naming the commit the
         # snapshot's org was built from, which is where its data and most metadata come from.
         task: wait_for_snapshot_org_readiness

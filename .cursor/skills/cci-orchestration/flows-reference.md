@@ -737,20 +737,19 @@ ON DEMAND ONLY. Never referenced by prepare_rlm_org or any other flow, and gated
 
 ### `prepare_snapshot_org`
 
-Repair a scratch org created from a snapshot of a prepare_rlm_org build. The build harness runs it for `run --snapshot`. A snapshot carries the data and metadata, but not the decision table contents (the tables still say Completed), the search index, the agents or the scheduled flow jobs. Not a build: it loads no data and proves nothing about prepare_rlm_org. What it deploys (two settings files, the agents, the scheduled flows) comes from the current checkout.
+Repair a scratch org created from a snapshot of a prepare_rlm_org build. The build harness runs it for `run --snapshot`. A snapshot carries the data and metadata, but not the decision table contents (the tables still say Completed), the search index, the agents or the scheduled flow jobs. Not a build: it loads no data and proves nothing about prepare_rlm_org. What it deploys (the agents, the scheduled flows, the Large Transaction settings) comes from the current checkout.
 
 **Steps:**
 
 1. **task** `fix_scratch_org_identity`  `when: org_config.scratch`
 2. **task** `set_scratch_org_password`  `when: org_config.scratch`
 3. **task** `deploy_post_large_stx_settings`  `when: project_config.project__custom__large_stx`
-4. **task** `deploy_quantumbit_settings`  `when: project_config.project__custom__quantumbit`
-5. **flow** `prepare_agents`
-6. **task** `deploy_scheduled_flows`  `when: org_config.scratch`
-7. **flow** `refresh_all_decision_tables`
-8. **task** `refresh_dt_qualification`
-9. **task** `rebuild_search_index`
-10. **task** `wait_for_snapshot_org_readiness`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
+4. **flow** `prepare_agents`
+5. **task** `deploy_scheduled_flows`  `when: org_config.scratch`
+6. **flow** `refresh_all_decision_tables`
+7. **task** `refresh_dt_qualification`
+8. **task** `rebuild_search_index`
+9. **task** `wait_for_snapshot_org_readiness`  `when: project_config.project__custom__quantumbit or project_config.project__custom__tso`
 
 ---
 
