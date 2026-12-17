@@ -243,7 +243,8 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
   `SegmentType`, exactly one `RampScheduleGroup` parent in multi-schedule mode and each segment's
   `ParentQuoteLineGroupId` is its Id, `RampUpliftType` on the group equals the value sent (`Compound` or `Standard`), each segment-1 `RampIdentifier` has one line in every segment (lines = products x periods), and each line's
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape (for example 360, 378,
-  389.34); sum `NetTotalPrice`, not `TotalPrice`, for TCV.
+  389.34) to within half a unit of the currency's precision, since the expected values are rounded and the
+  engine's uplift is not; sum `NetTotalPrice`, not `TotalPrice`, for TCV.
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
   still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,
   say "unverified: human must read back".

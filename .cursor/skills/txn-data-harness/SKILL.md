@@ -346,9 +346,9 @@ python -m scripts.txn_data_harness.cli verify --help
 
 For behavioral lifecycle changes, also run a live smoke scenario against a
 scratch/sandbox org and verify the manifest ids in Salesforce. For settlement
-changes, run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL only
-for what it does not check (the credit memo's `Status` and
-`TotalAmountWithTax`, by `credit_memo_ids`).
+changes, run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL for
+what it does not require (that the credit memo is `Posted`, and its `TotalAmountWithTax` against the
+scenario, by `credit_memo_ids`).
 
 ### Org read-back
 
@@ -372,19 +372,39 @@ success line and `reached_stage` are not the check.
   chain, and between steps no job is briefly running; this is the double look in `rating_settled()` in
   `scripts/qb_usage.py`. Repeat the queries by hand: running `qb_usage.py orchestrate` would start a second chain).
   Give it about 30 minutes; rows still listed then are a failure. Any `BatchJob` in `Failed`, `Canceled` or
-  `CompletedWithFailures` created after `T0` (UTC, recorded before the run) is a stop: the rating failed. Compare `SELECT COUNT(Id), Status FROM TransactionJournal WHERE UniqueIdentifier LIKE 'txn-harness-%' GROUP BY Status`
-  (the Examples query) with the batch: the total must equal the sum of the manifests'
-  `usage_journal_ids`, plus earlier runs' rows (record the count before the run), and none may stay
+  `CompletedWithFailures` created after `T0` (UTC, recorded before the run) is a stop: the rating failed. Run
+  `SELECT Status, COUNT(Id) FROM TransactionJournal WHERE Id IN (<usage_journal_ids>) GROUP BY Status`
+  with the ids from the manifests you uploaded: the total must equal the number of ids, and none may stay
   `Pending` after the jobs end (a stranded journal never rates; `usage-consumption`).
-- **Settlement, `unapply`, `apply-rules`, `credit-memo`, `write-off`, `refund`.** Wait for: none
-  (synchronous). Run `cli verify --manifest <run_id> --json` and read its checked and skipped
-  counts (a skip is unmeasured, not passed). It checks the records against each other, not against the
-  scenario, so also query `Invoice` (`Balance, NetCreditsApplied, NetPaymentsApplied`), `Payment`
-  (`Amount, Balance, NetApplied`) and `CreditMemo` (`Status, TotalAmountWithTax`) by the manifest's
-  `invoice_id`, `payment_ids` and `credit_memo_ids`. Expect `Payment.NetApplied` equal to
-  `payment_amount_applied`, the memo's `TotalAmountWithTax` to the manifest's `credit_amount_applied`
-  and `Invoice.Balance` to `invoice_balance` (the manifest's final read, so it is stale after a later
-  `unapply`). Duplicate payments or memos outside the manifest are not covered.
-- **Cleanup.** Wait for: none. Run `SELECT COUNT() FROM <Object> WHERE Id IN (<manifest ids>)` per
-  object you deleted; expect 0. Posted invoices, BillingSchedules and settlement records stay by
-  design and are expected to remain.
+- **Settlement (a `run` or `step` through the settlement stages).** Wait for: none (synchronous). Run
+  `cli verify --manifest <run_id> --json` and read its checked and skipped counts (a skip is unmeasured,
+  not passed). It checks the records against each other, not against the scenario, so also query
+  `Invoice` (`Balance, NetCreditsApplied, NetPaymentsApplied`), `Payment` (`Amount, Balance, NetApplied`)
+  and `CreditMemo` (`Status, TotalAmountWithTax`) by the manifest's `invoice_id`, `payment_ids` and
+  `credit_memo_ids`. Expect `Payment.NetApplied` equal to `payment_amount_applied`, the memo's
+  `TotalAmountWithTax` to the manifest's `credit_amount_applied` and `Invoice.Balance` to
+  `invoice_balance`. These totals are the settlement's own; a later command does not update them.
+  Duplicate payments or memos outside the manifest are not covered.
+- **`unapply`.** Wait for: none. It records only `unapplied_row_ids` on the manifest and leaves the
+  totals above as they were, so do not compare with them. First record `Invoice`
+  (`Balance, NetCreditsApplied, NetPaymentsApplied`), `Payment` (`Balance, NetApplied`) and `CreditMemo`
+  (`Balance, NetCreditsApplied`). Afterwards, for what was unapplied (both by default; `--only payment`
+  or `--only credit` limits it): `Payment.NetApplied` and the invoice's `NetPaymentsApplied` drop by the
+  reversed payment amount and `Payment.Balance` rises by it; the memo's `NetCreditsApplied` and the
+  invoice's `NetCreditsApplied` drop by the reversed credit amount and `CreditMemo.Balance` rises by it;
+  `Invoice.Balance` rises by the total reversed. Then run
+  `cli verify --manifest <run_id> --json` as above.
+- **`apply-rules`, `credit-memo`, `write-off`, `refund`.** Wait for: none. They write no manifest, so an
+  older `<run_id>` does not list what they made. Each runs its own check and exits 1 on a failed check
+  or apply, 2 when nothing was written, a call got no answer or the check could not report; also
+  run `cli verify --json` with the Ids the command printed (`--invoice-ids`, `--payment-ids`,
+  `--credit-memo-ids`) and query those records as above: a memo from `credit-memo` or `write-off` `Posted` and applied for its amount,
+  the written-off invoice's `WriteOffStatus` `Completed`, and the invoice and payment balances moved by
+  what was applied. For a refund, pass its source payment or memo Id (verify finds refunds through their
+  rows), query the `Refund` by the Id it printed (`Status, Amount, NetApplied, Balance`) and expect `Amount`
+  equal to the `--amount` you passed or, without it, the source's `Balance` recorded before the refund
+  (the printed `REFUND:` line shows the amount used).
+- **Cleanup.** Wait for: none. Run `SELECT COUNT() FROM <Object> WHERE Id IN (<ids>)` per object you
+  deleted, with the manifest ids plus any Ids `apply-rules`, `credit-memo`, `write-off` or `refund`
+  printed (no manifest lists those); expect 0. Posted invoices and BillingSchedules are not cleanly
+  deletable, and settlement records have no probed delete path (**Cleanup** above), so they remain.

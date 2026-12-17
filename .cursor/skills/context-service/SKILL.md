@@ -332,11 +332,19 @@ The "After applying" check above is the start of this; the rest is the compariso
   `<manifest.json>` is `datasets/context_plans/<Name>/manifest.json`. The report prints `- <key> (only in plan)`,
   `+ <key> (only in org:<alias>)` and `~ <key>` (present in both, value differs). It must show no `-` rows
   and no unexplained `~` rows for nodes, attributes, mappings, hydration and tags: those are the plan not
-  landed or landed with a wrong value. `+` rows are usually inherited and are not a failure. It does not detect a changed
+  landed or landed with a wrong value. A `+` row is usually inherited from the parent definition;
+  one the parent does not have is unexplained, so check it like a `~` row. It does not detect a changed
   CONTEXT-to-CONTEXT source (presence only): confirm those with `describe_context.py`.
-- **Activation or version change.** Wait for: none known. `list_contexts.py --target-org <sf_alias_or_username>`
-  must show the active version and upgrade state you intended: compare `isActive` and the version number of
-  each version you changed with what you intended (a version left inactive or an older one still active is the failure).
+- **Activation or version change.** Wait for: none known. A definition has exactly one version record;
+  an edit or a deactivate/reactivate bumps its `VersionNumber` in place
+  ([authoring-and-lifecycle.md](authoring-and-lifecycle.md) -> **Versioning**). Record `VersionNumber` first (a new definition has none), then run
+  `SELECT VersionNumber, IsActive FROM ContextDefinitionVersion WHERE ContextDefinition.DeveloperName = '<definition>'`
+  (the query [data-model-and-api.md](data-model-and-api.md) runs; standard `__stdctx` definitions return no rows)
+  and expect one row whose `IsActive` is the state you set. After an edit or a full deactivate/reactivate
+  cycle, `VersionNumber` must also be higher than the value you recorded; what a lone activation or
+  deactivation does to it is not measured, so for those check `IsActive` only.
+  `list_contexts.py --target-org <sf_alias_or_username>` prints the same version with its `isActive` flag and
+  upgrade availability: expect the upgrade state you intended.
 - **Runtime persist** (`context_session.py --persist`, `persist_context_instance.py`). Wait for: the
   persist is asynchronous, so poll `SELECT Id, Status, Response FROM AsyncOperationTracker WHERE Id = '<referenceId>'`
   until `Status` is a terminal value (`Completed`, `CompletedWithFailures` or `Failure`; `Submitted`

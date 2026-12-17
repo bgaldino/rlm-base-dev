@@ -312,12 +312,22 @@ A Connect mutation (import, overlay, formula change, activate, delete) is not do
 tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI task takes
 `--org <cci_alias>`).
 
-- **Import, overlay, formula change.** Wait for: the reactivation, which can be submitted
-  with `--no-wait`: `activate_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> --version <apiName> --wait`
-  polls until `IsActive=true` (exit 1 on timeout), and the cascaded procedure plans reactivate
-  after it. The CCI task and CLI re-read the version and compare its step graph with the merged
-  payload (missing, unexpected, duplicate or changed steps and sequence numbers fail); do not pass
-  `--no-verify`. That does not cover step labels, activation state or execution results. Then:
+- **Import, overlay, formula change.** Wait for: the reactivation. The CCI tasks poll it themselves;
+  a CLI run with `--no-wait` submits it (and reactivates the cascaded procedure plans at once) and
+  returns, so finish it with
+  `activate_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> --version <apiName> --wait`,
+  which polls until `IsActive=true` (exit 1 on timeout) and writes nothing. The overlay tools re-read
+  the version and compare its step graph with the merged payload (missing, unexpected, duplicate or
+  changed steps and sequence numbers fail); do not turn that off (`--no-verify` on the CLI,
+  `-o verify False` on the CCI task). `relabel_expression_set.py` re-reads the labels it set (do not pass
+  `--no-verify`). `set_step_formula.py` re-reads the stored formula only when it waited; after
+  `--no-wait` and the wait command, read it with `--show`. An import (`import_expression_set`, `import_expression_set.py`) does not
+  re-read, so diff the org against the file you imported:
+  `diff_expression_set.py --developer-name <name> --target-org <sf_alias_or_username> --left-version <apiName> --right-file <imported.json>`
+  (`--right-version <apiName>` is required when the file holds more than one version; without it the
+  tool exits 1). It exits 0 whether or not they differ, so read the report and expect it to list no
+  added, removed, changed or reordered steps and no added, removed or changed variables. The overlay and import checks do not cover step labels; none cover
+  activation state or execution results. Then:
   `describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --labels`
   (labels missing or equal to the name are flagged), and
   `sf data query -q "SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'" --target-org <sf_alias_or_username>`:

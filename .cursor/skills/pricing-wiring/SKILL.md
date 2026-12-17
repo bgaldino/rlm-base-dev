@@ -281,8 +281,11 @@ except as noted.
   `sf data query --use-tooling-api -q "SELECT Id, PricingRecipeId, PricingComponentType, LookupTableId FROM PricingRecipeTableMapping WHERE PricingRecipeId IN (SELECT Id FROM PricingRecipe WHERE DeveloperName = '<recipe>')" --target-org <sf_alias_or_username>`.
   Compare with the payload under `datasets/tooling/PricingRecipeTableMappings/`: exactly one row
   per payload entry (`pricingComponentType` equals `PricingComponentType`, `LookupTableId` is the
-  Id of that `decisionTableDeveloperName`), and no second row for the same recipe and type (the
-  task's own `-o operation list` collapses duplicates, so it cannot show them). Rows for other
+  Id of that `decisionTableDeveloperName`), and no second row for the same recipe and table
+  (`LookupTableId`; the task's own `-o operation list` keys rows by recipe and table, so it collapses
+  such a duplicate; read this query instead). Two rows of one type on different tables are not
+  duplicates: activation maps the recipe's predefined tables, and a payload can add a second
+  table of the same type. Rows for other
   mappings of the recipe are not extra.
 - **Pricing procedure deploy** (`deploy_expression_sets`, `prepare_expression_sets`, the
   `sf project deploy` of an `ExpressionSetDefinition`). Wait for: none; the deploy is synchronous.

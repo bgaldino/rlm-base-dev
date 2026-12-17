@@ -209,8 +209,8 @@ holds both.
   `Asset.LifecycleEndDate`, so wait on that rather than on a period change (what a renewal does to the periods was not recorded; read them and report it); give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
   decision table to read Fresh (up to about 3 minutes; read it under `decision-tables` → Org read-back)
   before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset (for a bundle, list the root and each component asset in the `IN (...)` below and compare per asset) first:
-  `sf data query -q "SELECT StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
-  and the same command with `SELECT Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
+  `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
+  and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
   for a renewal also record `SELECT Id, LifecycleEndDate FROM Asset WHERE Id IN ('<asset>')` and expect a later date: the
   date part of the `renewEndDate` passed to `initiateRenewal` (optional; sent as a datetime), or without one the
   renewal order line's `OrderItem.EndDate`. Expect exactly the rows and end dates that operation changes (no missing, no duplicate), a new
@@ -218,5 +218,5 @@ holds both.
   quantity 1 gives a period of 2), its `Mrr` for the whole asset rather than the line delta, by the measured rule for
   that change in [verification.md](verification.md) (an add on a `LastTransaction` asset: the new total at the last price;
   with the re-band overlay: existing units at their old price plus added units at the new band), the action's `QuantityChange` equal to the line's `Quantity`, and its `Type`,
-  `CategoryEnum` and `Amount` equal to the quote line's and order line's amounts (`QuoteLineItem`/`OrderItem` `TotalPrice`, and the change in `Quote.TotalPrice` and `Order.TotalAmount`; name the field you compare). Attributes: `AssetStatePeriodAttribute`
+  `CategoryEnum` and `Amount` equal to the quote line's and order line's amounts (`QuoteLineItem`/`OrderItem` `TotalPrice`, and the change in `Quote.TotalPrice` and `Order.TotalAmount`; name the field you compare). Compare money, `Mrr` included, to within half a unit of the currency's precision per line, since prices and the monthly division round. Attributes: `AssetStatePeriodAttribute`
   against the quote's `QuoteLineItemAttribute` (compare numbers as numbers).

@@ -888,6 +888,48 @@ def test_section_gate():
             (writes, CHECKS + "\n## Other\n\n### Org read-back\n", "move its `### Org read-back`"),
         "a read-back after an H1 is outside Validation Checks":
             (writes, CHECKS + "\n# Appendix\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a read-back after an indented ## section is outside Validation Checks":
+            (writes, CHECKS + "\n   ## Other\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a read-back after a setext H2 is outside Validation Checks":
+            (writes, CHECKS + "\nOther\n-----\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a read-back after a setext H1 is outside Validation Checks":
+            (writes, CHECKS + "\nAppendix\n========\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a setext Validation Checks heading counts":
+            (base, "\nValidation Checks\n-----------------\n\n- run it\n", None),
+        "an indented read-back with closing hashes counts":
+            (writes, CHECKS + "\n  ### Org read-back ###\n\n- query\n", None),
+        "a --- after a list item is a rule, not a heading":
+            (writes, CHECKS + "\n- item\n---\n\n### Org read-back\n", None),
+        "a --- after a blank line is a rule, not a heading":
+            (writes, CHECKS + "\n\n---\n\n### Org read-back\n", None),
+        "a --- under a list item's lazy continuation is a rule":
+            (writes, CHECKS + "\n- item\n  wrapped\n---\n\n### Org read-back\n", None),
+        "a --- under a block quote's lazy continuation is a rule":
+            (writes, CHECKS + "\n> quote\ncontinued\n---\n\n### Org read-back\n", None),
+        "a --- after a block quote is a rule":
+            (writes, CHECKS + "\n> quote\n---\n\n### Org read-back\n", None),
+        "a --- after a table is a rule":
+            (writes, CHECKS + "\n| a | b |\n|---|---|\n| 1 | 2 |\n---\n\n### Org read-back\n", None),
+        "a --- under an indented paragraph in a list item, past a blank line, is a rule":
+            (writes, CHECKS + "\n1. Step\n\n   More detail.\n---\n\n### Org read-back\n", None),
+        "a fence on a list item's marker line hides its content and closes":
+            (writes, CHECKS + "\n- ```bash\n  ## Other\n  ```\n\n### Org read-back\n", None),
+        "a fence indented four spaces in a list item hides its content and closes":
+            (writes, CHECKS + "\n1. Step\n\n    ```md\n    # Other\n    ```\n\n### Org read-back\n", None),
+        "a --- after a *** break is a rule":
+            (writes, CHECKS + "\n\n***\n---\n\n### Org read-back\n", None),
+        "a --- after a ___ break is a rule":
+            (writes, CHECKS + "\n\n___\n---\n\n### Org read-back\n", None),
+        "a paragraph after a list, past a blank line, can be a setext heading":
+            (writes, CHECKS + "\n- item\n\nOther\n---\n\n### Org read-back\n",
+             "move its `### Org read-back`"),
+        "a wrapped paragraph's setext heading still counts":
+            (writes, CHECKS + "\nOther\nwrapped\n---\n\n### Org read-back\n",
+             "move its `### Org read-back`"),
+        "four-space indented ## after a paragraph is code, not a heading":
+            (writes, CHECKS + "\nText.\n\n    ## Other\n\n### Org read-back\n", None),
+        "a heading indented four spaces in a list item is not seen":
+            (writes, CHECKS + "\n    ## Other\n\n### Org read-back\n", None),
         "a non-writing skill's stray read-back also asks for writes_org":
             (base, "\n## Usage\n\n### Org read-back\n" + CHECKS, 'set writes_org: "true"'),
         "an unclosed comment inside a fence hides nothing":
@@ -936,6 +978,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=176)
+    harness = Harness("generate_skill_manifest", expected=196)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

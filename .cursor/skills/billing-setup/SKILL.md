@@ -335,12 +335,13 @@ order's `PaymentTermId` when the order is created from the quote.
 - **A test quote, order and activation** ([measured-264.md](measured-264.md) → Test). The Place response is synchronous but pricing and save settle afterwards: poll `SELECT CalculationStatus FROM Quote WHERE Id = '<quote>'`
   until the expected value (`CompletedWithPricing` on the default build, where tax is off; `CompletedWithTax` when estimated tax runs; list in `ramped-quotes` skill, `verify-and-discover.md`); any value containing `Failed`, `QuoteRequestPartiallySaved` or
   `PartialSaveSuccess` is a stop, and give up after about 5 minutes. Then read
-  `sf data query -q "SELECT BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
-  and compare each line with the request body (one line per line sent; a refused placement can leave an empty
+  `sf data query -q "SELECT Id, Product2Id, BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
+  and compare each line with the request body, matched by `Product2Id` (one line per line sent; a refused placement can leave an empty
   quote). After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
   ([order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md)): poll
-  `SELECT BillingScheduleNumber, BillingTermUnit, BilledAmount, BillingScheduleGroup.BillingTreatmentId, BillingScheduleGroup.PaymentTermId FROM BillingSchedule WHERE ReferenceEntityId = '<order>'`
+  `SELECT BillingScheduleNumber, ReferenceEntityItemId, BillingTerm, BillingTermUnit, BilledAmount, BillingScheduleGroup.BillingTreatmentId, BillingScheduleGroup.PaymentTermId FROM BillingSchedule WHERE ReferenceEntityId = '<order>'`
   until the order's `Status` is `Activated` and the row count equals the expected count (one schedule per billable order line is the
   measured case; where the plan differs, record the observed count as the baseline). If the count is short after about three minutes, or none appear after the order's other work finishes, treat it as a billing gate failure, not
-  slowness. Compare the schedule count with the order lines that bill, and each frequency, treatment and payment
+  slowness. Compare the schedule count with the order lines that bill, and, matching each schedule to its order line
+  by `ReferenceEntityItemId`, each frequency (`BillingTermUnit`, `BillingTerm`), treatment and payment
   term with the promise. Delete the test quote and order afterwards and confirm they no longer query.

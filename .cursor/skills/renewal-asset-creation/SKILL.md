@@ -209,7 +209,7 @@ python scripts/renewal_assets/build_renewal_buckets.py --org dummy \
 After a build (read-only, against the org):
 ```bash
 # assets landed in their windows (LifecycleEndDate ordering)
-sf data query --target-org <sf_alias_or_username> -q "SELECT Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name, Product2.StockKeepingUnit FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name, Product2.StockKeepingUnit FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
 # per-window count (repeat per window; ≤30 shown — use the driver's printed dates)
 sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT(Id) cnt, SUM(CurrentMrr) mrr FROM Asset WHERE Account.Name = 'Infinitech' AND LifecycleEndDate >= 2026-09-11T00:00:00Z AND LifecycleEndDate <= 2026-10-10T23:59:59Z"
 ```
@@ -242,14 +242,19 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   appends, so after it the count must be before plus `4 x --per-bucket` split across the accounts (a
   smaller delta is a failed asset, a larger one a leftover or a second build; the bucket driver passes `--allow-existing-asset` on every run, so this count is
   the only duplicate check). Each asset's
-  `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.StockKeepingUnit` must be the planned SKU and
-  `CurrentMrr` must equal the Initial-Sale `AssetStatePeriod.Mrr` (monthly: a `Term Annual` price of 12000
-  gives 1000), i.e. the quote line's net total over the term in months; `AssetStatePeriod.Amount` must equal the line net total. A quote or order left Draft by a failed asset is
+  `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.StockKeepingUnit` must be the planned SKU.
+  Read `SELECT AssetId, StartDate, EndDate, Mrr, Amount FROM AssetStatePeriod WHERE AssetId IN (<asset Ids>) ORDER BY AssetId, StartDate`
+  (the first period per asset is the Initial Sale) and match it to the Asset by `AssetId`: `CurrentMrr` must
+  equal that period's `Mrr` (monthly: a `Term Annual` price of 12000 gives 1000), i.e. the quote line's
+  net total over the term in months, within half a unit of the currency's precision where the division
+  leaves a remainder; `Amount` must
+  equal the line net total. A quote or order left Draft by a failed asset is
   also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
 - **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
   above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);
-  an asset missing from the result or with a smaller count was skipped (see the Apex log), and after
-  reset each asset must be back to one Initial Sale action and one state period whose `EndDate` equals
+  an asset missing from the result or with a smaller count was skipped (see the Apex log). After
+  reset, group by asset (`SELECT AssetId, CategoryEnum, COUNT(Id) FROM AssetAction WHERE Asset.Account.Name LIKE '<Account>%' GROUP BY AssetId, CategoryEnum`)
+  and expect each asset back to one Initial Sale action and one state period whose `EndDate` equals
   `Asset.LifecycleEndDate`, with `Asset.CurrentQuantity`, `CurrentAmount` and `CurrentMrr` equal to that period's
   values (0 when it is not current now). Augment is
   additive, so compare against counts taken before the run.

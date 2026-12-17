@@ -288,16 +288,21 @@ For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
   Copy the deploy's `assembly_manifest.json` (from its output path, default `unpackaged/post_ux/`) into
   `<scratch_dir>` first, or pass the same `--flag NAME=VALUE`s: the tool reads the flags only from
   `<output-path>/assembly_manifest.json`, and without it uses the defaults, so a non-default build
-  reports false drift or a false pass. Exit 0 means every retrieved flexipage equals its template assembled at those flags; exit
-  1 means drift, and the report names the pages and properties. Expect none on the pages you
-  changed. A builder save adds properties such as `isAutoAdvanceToNextWorkItem`, which show as
-  drift. A column or button that is in the XML but does not render is not covered: open a quote and
+  reports false drift or a false pass. It compares each page's `flexiPageRegions` with its template
+  assembled at those flags, and a page on only one side is drift. Exit 0 means no drift, 1 drift, 2 an
+  error; `<scratch_dir>/drift_report.json` names each page and region as added, removed, changed or
+  moved. Expect none on the pages you changed. A builder save adds properties such as
+  `isAutoAdvanceToNextWorkItem`, which show as a changed region. A column or button that is in the XML but does not render is not covered: open a quote and
   an order.
 - **Context mapping for a group column** (insert-only, `page-configuration.md` section 8). Wait for:
   none. Run `python scripts/context_service/definition/describe_context.py --target-org <sf_alias_or_username> --developer-name <definition>`
   and expect the new mapping present and every existing mapping unchanged.
-- **Place PATCH or record edits** made while debugging (`runtime-behavior.md`). Wait for: none with
-  `pricingPref` `Force`; under System pricing the lines are not repriced until Reprice All, so a
-  stale price is not a failed write. Query
+- **Place PATCH or record edits** made while debugging (`runtime-behavior.md`). Wait for: pricing and
+  save settle after the response, so poll `Quote.CalculationStatus` as `rlm-business-apis` -> **Org
+  read-back** (Place) prescribes, with its stop values. Under System pricing a header-only graph PATCH
+  does not reprice the lines until Reprice All, so a stale price after one is not a failed write. A
+  request that carries a line or line attribute record is priced, but where Delta Pricing applies which
+  lines it moves is not traced (a measured ramp PATCH of one line re-applied the uplift to every line),
+  so reprice with `Force` or Reprice All before judging a price on a line you did not send. Query
   `SELECT Id, Quantity, NetUnitPrice FROM QuoteLineItem WHERE QuoteId = '<id>'` and compare with the
   request body: the line count unchanged, and each PATCHed field equal to the value sent.

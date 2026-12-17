@@ -287,7 +287,7 @@ After each clone, on the new quote:
 SELECT Name, Status, CalculationStatus, OpportunityId, IsSyncing, ExpirationDate, Description
   FROM Quote WHERE Id = '<NEW>'
 SELECT Id, Name FROM QuoteLineGroup WHERE QuoteId = '<NEW>'
-SELECT LineNumber, QuoteLineGroupId, Quantity, Discount, NetUnitPrice, TotalPrice
+SELECT Id, LineNumber, Product2Id, QuoteLineGroupId, Quantity, Discount, NetUnitPrice, TotalPrice
   FROM QuoteLineItem WHERE QuoteId = '<NEW>' ORDER BY LineNumber
 SELECT QuoteLineItemId, AttributeDefinition.Name, AttributeValue
   FROM QuoteLineItemAttribute
@@ -312,13 +312,15 @@ The queries above are the read-back for a clone; run them on the source too and 
   `CompletedWithPricing` (`CompletedWithTax`, which some describes list as `TaxCalculationSuccess`, when estimated tax runs); any value containing `Failed` (such as
   `CloneFailed`), `QuoteRequestPartiallySaved`, `PartialSaveSuccess`, or still pending at the timeout is a failed clone ([deep-clone.md](deep-clone.md)). Then run
   the Validation Checks queries on `<NEW>` and the source with `--target-org <sf_alias_or_username>`.
-  Compare line count (missing or extra lines), `Discount`, `Quantity`, `TotalPrice`, group names and
-  attribute rows against the source, and write back any header field that differs (Description,
+  Match each clone line to its source line by `Product2Id` (and `LineNumber` where a product repeats), and
+  each attribute row to its line by `QuoteLineItemId`. Compare line count (missing or extra lines),
+  `Discount`, `Quantity`, `TotalPrice`, group names and attribute rows against the source, and write back any header field that differs (Description,
   ExpirationDate and unmapped custom fields come over blank or default). Record `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` before and read it after: one new
   quote per clone, so a retry that made two shows.
 - **Sync and create order:** `syncQuoteOpportunity` is inline for a standard quote and a tracked job for a
-  large one; poll `AsyncOperationTracker WHERE Id = '<aotId>'` (the id the action returns) until `Completed` (`Failure`, `CompletedWithFailures` or no end state in
-  about 5 minutes is a stop; `Submitted` and `InProgress` are still running), then read `Opportunity.SyncedQuoteId` and the OpportunityLineItem rows, comparing `Product2Id`, `Quantity` and `TotalPrice` per line with the quote's (bundles may flatten), and read `SELECT Id, IsSyncing, OpportunityId FROM Quote WHERE OpportunityId = '<OppId>'` and
+  large one; when the action returns an `aotId`, poll `AsyncOperationTracker WHERE Id = '<aotId>'` until `Completed` (`Failure`, `CompletedWithFailures` or no end state in
+  about 5 minutes is a stop; `Submitted` and `InProgress` are still running; with no `aotId` the sync ran
+  inline), then read `Opportunity.SyncedQuoteId` and the OpportunityLineItem rows, comparing `Product2Id`, `Quantity` and `TotalPrice` per line with the quote's (bundles may flatten), and read `SELECT Id, IsSyncing, OpportunityId FROM Quote WHERE OpportunityId = '<OppId>'` and
   `SELECT COUNT() FROM OpportunityLineItem WHERE OpportunityId = '<OppId>'` (zero means the sync did not
   land; it does not prove the lines match the quote). After `createOrdersFromQuote`:
   `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly one Draft

@@ -241,7 +241,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   verify-and-discover.md lists them; `CompletedWithPricing` is still in flight when tax runs); any
   value containing `Failed`, `QuoteRequestPartiallySaved` (`OrderRequestPartiallySaved`) or `PartialSaveSuccess` is a
   stop, and still unsettled after about 5 minutes is a failure. Query
-  `SELECT Id, Quantity, UnitPrice, NetUnitPrice, TotalPrice, SubscriptionTerm, BillingFrequency, DiscountAmount, Discount, StartDate, EndDate FROM QuoteLineItem WHERE QuoteId = '<quote>'`
+  `SELECT Id, Product2Id, Quantity, UnitPrice, NetUnitPrice, TotalPrice, SubscriptionTerm, BillingFrequency, DiscountAmount, Discount, StartDate, EndDate FROM QuoteLineItem WHERE QuoteId = '<quote>'`
   (an `OrderItem` takes `ServiceDate`, `BillingFrequency2`, `OrderId`). Compare: the line
   count equals the lines sent for a create, the source's count for a clone, and the count before
   plus the lines added minus those deleted for a PATCH; each sent line matches a stored line: by its existing `Id`
@@ -270,7 +270,9 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   post; a positive invoice gets no memo). Stop and report if `Posted` (and, for a negative invoice, the memo) has not appeared in about 5 minutes. Stop at once on an
   `InvoiceBatchRun` created after `T0` (UTC, recorded before the call) that reads `Failed`, `Stopped` or `Canceled`, or a credit memo `Status` of `Error` or `Canceled`. Run the `Invoice` and `CreditMemo` queries in
   [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
-  `TotalAmount` equals the schedules you invoiced. This does not prove the price is right.
+  `TotalAmount` equals the sum of the invoiced schedules' `BillingPeriodAmount`, allowing half a
+  currency unit per line because each line rounds to the currency's precision (JPY: a 44,033.42 period
+  bills 44,033). This does not prove the price is right.
 - **Other POST, PATCH, PUT or DELETE** (PCM, Rate Management and the rest). Query the object by
   the key you sent: one row per request record, each sent field equal, and zero rows after a DELETE.
   If the object is not queryable by SOQL, label the result "unverified: human must read back".

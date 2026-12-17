@@ -344,7 +344,9 @@ the time `T0` (UTC) before the write.
 - **Decision-table refresh and search index** after the load. Wait for
   `cci task run wait_for_org_readiness --org <cci_alias>` to exit 0: it waits until the tables
   the flow refreshes are built with none Stale or Failed and the newest search index build is
-  complete on the active snapshot. Then read the tables as `decision-tables` -> **Org read-back**
+  complete on the active snapshot. It counts a table as built when it last synced after the org was
+  created (`build-harness` -> **Org read-back**) and skips missing or inactive tables (the task's
+  description in `cumulusci.yml`), so it does not prove this load's refresh ran. Then read the tables as `decision-tables` -> **Org read-back**
   prescribes. That a given product now appears in catalog search is not covered by a query here:
   "unverified: human must read back" (Place says "Could not find product" until then).
 - **A hand edit of a record** (for example `DisplayUrl` on one product). Wait for: none. Run

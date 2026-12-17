@@ -798,7 +798,17 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
     return out
 
 
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+# A fence may sit in a list item: indented, or on the item's marker line.
+_FENCE = re.compile(r"^[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})")
+_FENCE_CLOSE = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*$")
+_ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+_SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+_BREAK = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+_CODE = re.compile(r"^(?: {4}|\t)")
+# A list item, block quote or table row. The lines after it continue it (unindented ones
+# only until a blank line), so an underline under them is a thematic break, not a setext
+# heading.
+_CONTAINER = re.compile(r"^ {0,3}(?:[-+*>|]|\d{1,9}[.)])(?:[ \t]|$)")
 
 
 def _blank_closed_comments(line: str) -> str:
@@ -822,36 +832,55 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
     `### Org read-back` inside it exactly when its metadata sets writes_org: "true".
 
     Headings inside fenced code blocks or HTML comments do not count, and a `#` or `##`
-    heading ends the section an `### Org read-back` must sit in.
+    heading ends the section an `### Org read-back` must sit in. ATX headings may be
+    indented up to three spaces and carry closing hashes; setext (`===` / `---` under a
+    paragraph line) count as level 1 and 2. An underline under a list item, block quote
+    or table row, or with no paragraph above it, is not a heading.
     """
     lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
     close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
-    fence, comment = None, False
+    fence, comment, paragraph, container, after_blank = None, False, None, False, False
     section, checks, read_back, stray_read_back = None, False, False, False
     for line in lines[close + 1:]:
         if comment:  # inside an HTML comment opened outside a fence
             if "-->" not in line:
                 continue
             comment, line = False, " " * (line.index("-->") + 3) + line[line.index("-->") + 3:]
-        match = _FENCE.match(line)
         if fence:
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) \
-                    and not line.strip()[len(match.group(1)):].strip():
+            match = _FENCE_CLOSE.match(line)
+            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
                 fence = None
             continue
-        if match:
-            fence = match.group(1)
+        match = _FENCE.match(line)
+        if match:  # an indented fence stays inside its list item
+            fence, paragraph = match.group(1), None
+            container, after_blank = container and line[:1] in " \t", False
             continue
         line = _blank_closed_comments(line)
         if re.match(r" {0,3}<!--", line):  # only a line that starts an HTML block opens one
             comment, line = True, ""
-        heading = line.rstrip()
-        if heading.startswith("# "):
-            section = heading[2:].strip()
-        elif heading.startswith("## "):
-            section = heading[3:].strip()
-            checks = checks or section == "Validation Checks"
-        elif heading.startswith("### ") and heading[4:].strip() == "Org read-back":
+        level, text = 0, ""
+        atx, setext = _ATX.match(line), _SETEXT.match(line)
+        if atx:
+            level, text = len(atx.group(1)), (atx.group(2) or "").strip()
+        elif setext and paragraph is not None:  # the paragraph line above is the heading
+            level, text = (1 if setext.group(1)[0] == "=" else 2), paragraph
+        blank = not line.strip()
+        if level or _BREAK.match(line):
+            paragraph, container = None, False
+        elif blank:
+            paragraph = None
+        elif _CONTAINER.match(line):
+            paragraph, container = None, True
+        elif container and (not after_blank or line[:1] in " \t"):
+            pass  # continues the list item, quote or table
+        elif paragraph is None and not _CODE.match(line):
+            paragraph, container = line.strip(), False  # other lines continue the paragraph
+        after_blank = blank
+        if level in (1, 2):
+            section = text
+            checks = checks or (level == 2 and text == "Validation Checks")
+        elif level == 3 and text == "Org read-back":
             if section == "Validation Checks":
                 read_back = True
             else:

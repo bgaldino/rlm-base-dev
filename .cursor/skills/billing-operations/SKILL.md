@@ -256,9 +256,10 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FR
 - Each billing promise has an activated test order whose first invoice has the expected
   period, amount, tax and due date (billing-setup's check; tax and cash have no tested read-back, see *Org read-back*).
 - Posted and draft invoices carry the tax status the customer expects (estimated vs actual).
-- A payment or credit applied to an invoice changes its balance as measured at Line Level;
-  `cli verify` checks this by id at line level only, and skips the balance checks at
-  header level, which is unmeasured ([verification.md](verification.md)).
+- A payment or credit applied to an invoice changes its balance as measured;
+  `cli verify` checks this by id at either level (both measured on 264), and at Header Level
+  skips the invoice line balances, write-offs and credit-memo refunds, which are unmeasured there
+  (`scripts/txn_data_harness/verify.py` docstring).
 - `python3 scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
 
 ### Org read-back
@@ -276,7 +277,9 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `TaxProcessingStatus`) as in the *Read-backs* query block of [invoicing.md](invoicing.md). Compare: the invoices with
   that run's `InvoiceBatchRunId` number what the run's filters should select (none missing, none doubled; the total is
   the prior count plus those), `Status` is Draft or Posted as the Post invoices switch was set, and each line's
-  `ChargeAmount` equals its schedule's `BillingPeriodAmount` (joined on `BillingScheduleId`). That is measured only for
+  `ChargeAmount` equals its schedule's `BillingPeriodAmount` (joined on `BillingScheduleId`) rounded to the currency's
+  precision, so allow half a unit of it per line (JPY has no decimals: a 44,033.42 period bills 44,033;
+  [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md)). That is measured only for
   one full period per line; for a partial period or a run that bills several periods, record the lines without
   comparing them (not measured). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
   posting, not on a draft.
@@ -303,7 +306,7 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured; a `Failed` run, or any other final status, is a stop; still in progress after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
-  schedule's amount, and forecast schedules read `Forecasted`. Count the target schedules in `PendingForecast` before the
+  schedule's `BillingPeriodAmount` within half a currency unit (rounding as above), and forecast schedules read `Forecasted`. Count the target schedules in `PendingForecast` before the
   run: with any pending, a 0-line `Completed` run is not success; with none pending and `shouldRecalculateAllForecastLn`
   false, 0 lines is the expected no-op ([invoicing.md](invoicing.md) → *Billing Forecast*).
 - **Invoice document** (`.../document/actions/generate`). Wait for: `DocumentGenerationProcess.Status`
@@ -317,11 +320,12 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   [payments-and-credits.md](payments-and-credits.md)). Wait for: none (the measured calls are synchronous).
   Run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
   and read `checked` and `skipped`, not just the exit code. It compares `Balance` with the amounts and application
-  rows for the ids you pass and skips anything outside the measured Line Level cases, so a skip is not a pass. It
-  does not find rows you did not name, so also compare the line-level junction row count (`PaymentLineInvoiceLine`,
-  `CreditMemoLineInvoiceLine`) with the count before: prior plus the rows the call should add, and the
-  header-level junction empty. After an unapply, the original row stays Applied with `UnappliedStatus` Yes
-  and a new Unapplied row exists.
+  rows for the ids you pass and skips anything outside the measured cases (Line and Header Level, 264;
+  at Header Level the invoice line balances, write-offs and credit-memo refunds), so a skip is not a pass. It does not find rows you did not name, so also compare the junction row count at the
+  org's settlement level (Line Level: `PaymentLineInvoiceLine`, `CreditMemoLineInvoiceLine`; Header Level:
+  `PaymentLineInvoice`, `CreditMemoInvApplication`) with the count before: prior plus the rows the call should
+  add, and the other level's junction empty. After an unapply, the original row stays Applied with its unapplied flag Yes
+  (`UnappliedStatus` on line rows, `HasBeenUnapplied` on header rows) and a new Unapplied row exists.
 - **Tax, write-offs, refunds, debit memos, accounting-period and ledger writes.** The skill gives no
   tested read-back for these: label the result "unverified: human must read back" unless you query the stored
   records (`InvoiceLineTax`, `TransactionJournal` and the like) and compare them with what you intended.
