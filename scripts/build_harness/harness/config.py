@@ -336,7 +336,8 @@ def prepare_scenario_project_root(
     ensure_dir(project_root)
 
     for item in root.iterdir():
-        if item.name in {"cumulusci.yml", ".harness"}:
+        # Files the workspace writes itself: a link here would make that write land in the checkout.
+        if item.name in {"cumulusci.yml", ".harness", SNAPSHOT_DEFINITION_FILENAME}:
             continue
         destination = project_root / item.name
         if item.name == "scripts" and item.is_dir():

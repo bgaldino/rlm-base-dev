@@ -93,6 +93,17 @@ class TestSnapshotWorkspace:
         assert cci["orgs"]["scratch"]["ent"]["config_file"] == "orgs/shape_a.json"
         assert not (repo / SNAPSHOT_DEFINITION_FILENAME).exists()
 
+    def test_a_file_of_that_name_in_the_checkout_is_not_overwritten(self, repo, tmp_path) -> None:
+        own = repo / SNAPSHOT_DEFINITION_FILENAME
+        own.write_text("mine\n")
+        project_root = prepare_scenario_project_root(
+            repo, tmp_path / "scenario", _cci(), {}, org_shape="ent", snapshot="Snap1"
+        )
+        written = project_root / SNAPSHOT_DEFINITION_FILENAME
+        assert own.read_text() == "mine\n"
+        assert not written.is_symlink()
+        assert json.loads(written.read_text())["snapshot"] == "Snap1"
+
     def test_a_normal_run_keeps_the_shape_and_writes_no_definition(self, repo, tmp_path) -> None:
         project_root = prepare_scenario_project_root(repo, tmp_path / "scenario", _cci(), {}, org_shape="ent")
         shapes = yaml.safe_load((project_root / "cumulusci.yml").read_text())["orgs"]["scratch"]
