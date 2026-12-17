@@ -202,13 +202,13 @@ holds both.
 ### Org read-back
 
 - **A lifecycle change** (initiate, Place edits, `createOrdersFromQuote`, order activation; the steps
-  in [verification.md](verification.md)). Wait for: the asset updates after activation (poll until
-  the new `AssetStatePeriod` and `AssetAction` rows appear), then the *Asset Action Source Entries V2*
+  in [verification.md](verification.md)). Wait for: the asset updates after activation (poll the order's `Status` until `Activated`, then until
+  the new `AssetStatePeriod` and `AssetAction` rows appear; give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
   decision table to read Fresh (up to about 3 minutes; read it under `decision-tables` → Org read-back)
-  before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset first:
-  `sf data query -q "SELECT StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId = '<asset>' ORDER BY StartDate" --target-org <sf_alias_or_username>`
-  and the same command with `SELECT Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId = '<asset>' ORDER BY ActionDate`.
+  before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset (for a bundle, list the root and each component asset in the `IN (...)` below and compare per asset) first:
+  `sf data query -q "SELECT StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
+  and the same command with `SELECT Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`.
   Expect the prior count plus exactly the rows the change should add (no missing, no duplicate), the new
   period's `Quantity`, `Amount` and `Mrr` equal to the order lines' values, and the action's `Type`,
-  `CategoryEnum` and `Amount` equal to the quote and order totals. Attributes: `AssetStatePeriodAttribute`
+  `CategoryEnum` and `Amount` equal to the quote line's and order line's amounts (`QuoteLineItem`/`OrderItem` `TotalPrice`, and the quote and order totals' change in `TotalAmount`; name the field you compare). Attributes: `AssetStatePeriodAttribute`
   against the quote's `QuoteLineItemAttribute` (compare numbers as numbers).

@@ -265,7 +265,8 @@ python scripts/run_as_probe.py --target-org <sf_alias> --username <user> \
   (synchronous). Run the two queries in step 6 with `--target-org <sf_alias_or_username>`
   (`ObjectPermissions` and `FieldPermissions` for `ParentId IN (SELECT Id FROM PermissionSet WHERE Name='<PermSet>')`).
   Compare with the file: one org row per `objectPermissions` and `fieldPermissions` entry, each
-  `PermissionsRead`/`Create`/`Edit`/`Delete` equal to the file's flags, and no org row the file lacks.
+  `PermissionsRead`/`Create`/`Edit`/`Delete` equal to the file's flags (add `PermissionsViewAllRecords` and
+  `PermissionsModifyAllRecords` to the `ObjectPermissions` query when the file sets `viewAllRecords` or `modifyAllRecords`), and no org row the file lacks.
   A missing row is a silent drop (a master-detail child's CRUD is parent-controlled; see the gotchas table).
   A deploy that reports success is not the check.
 - **Run-as probe** (`scripts/run_as_probe.py`). It creates a temporary Tooling API test class and rolls

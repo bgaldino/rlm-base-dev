@@ -168,8 +168,10 @@ if the spec changed, and follow `doc-consistency/SKILL.md` before the PR.
 Before templating, run these against the clone (SF CLI alias, `<sf_alias_or_username>`) and compare
 with `datasets/df_workshop/workshop_quotes.json` and the working org. The replay's own printed
 `placed <quote>: lines= calc= total=` line is the script's report, not the check. Wait for: none
-(Place and Create Ramp Deal are synchronous), but pricing must have finished: a quote whose
-`CalculationStatus` differs from the spec's is not done.
+(the Place and Create Ramp Deal responses are synchronous, but pricing and save settle afterwards): poll
+`Quote.CalculationStatus` until it equals the spec's settled value (list in
+`ramped-quotes` skill, `verify-and-discover.md`); any `...Failed` value is a stop, and give up
+after about 5 minutes.
 
 ```bash
 # quotes: lines / calc / total
@@ -180,9 +182,9 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT SegmentName, IsPrim
 sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT() FROM QuoteLineItemAttribute WHERE QuoteLineItemId IN (SELECT Id FROM QuoteLineItem WHERE Quote.Name='<quote>')"
 # anchors (include Pricebook2 — opps must carry their pricebook lookup for quoting/Coworker context)
 sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Account.Name, Amount, StageName, Pricebook2.Name FROM Opportunity WHERE Name IN (...)"
-# bucket B: perm-set assignment + no active DefaultPricing procedure that breaks orders
+# bucket B: perm-set assignment + no active version of the DISTI pricing procedure (the one the script checks)
 sf data query --target-org <sf_alias_or_username> -q "SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name='<coworker-admin PSet>' AND Assignee.Username='<running user>'"
-sf data query --target-org <sf_alias_or_username> -q "SELECT ExpressionSet.ApiName, VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.UsageType='DefaultPricing' AND IsActive=true"
+sf data query --target-org <sf_alias_or_username> -q "SELECT ExpressionSet.ApiName, VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.ApiName='RLM_PRM_DISTI_Pricing_Procedure' AND IsActive=true"
 ```
 
 (`IsActive` is on `ExpressionSetVersion`, not `ExpressionSet` — query the active
@@ -192,10 +194,12 @@ version through its `ExpressionSet` relationship.)
   `--replace` miss or a duplicate replay). `LineItemCount` equals the length of the spec's
   `lineItems` for that quote, `CalculationStatus` equals the spec's `quote.CalculationStatus` (`CompletedWithTax` in the recorded spec), and `GrandTotal` equals the spec's
   `quote.GrandTotal` (and the working org's).
-- **Ramps.** The segment rows equal the spec's `rampSummary` segments in quantity and SKU (and the source's discount), under one
+- **Ramps.** The segment rows equal the spec's `rampSummary` segments in quantity and SKU (the spec's `rampSummary` holds no discount, so discount is not compared), under one
   `RampIdentifier` per ramp group; a segment missing or priced as the primary only is a failed replay.
 - **Attributes.** The `QuoteLineItemAttribute` count equals the spec's configured-attribute count.
-- **Anchors.** Every account, contact and opportunity in the spec's `anchors` exists once, with the
+- **Anchors.** Every account, contact and opportunity in the spec's `anchors` exists once (count the
+  `Account` and `Contact` rows by the spec's names against the spec's counts), with the
   spec's `Amount` and `StageName` and a populated `Pricebook2`. Rows the spec does not list are not checked.
 - **Bucket B.** The Coworker-admin assignment exists for the running user, and the second query
-  returns no row; any active DefaultPricing version fails the setup.
+  returns zero rows; any active version of `RLM_PRM_DISTI_Pricing_Procedure` fails the setup (other
+  DefaultPricing procedures are not what the script checks).

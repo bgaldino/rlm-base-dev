@@ -423,8 +423,11 @@ harness's own record, not the org's state, so read the org after a build or resu
   search index build that `prepare_rlm_org` queues. Its last step, `wait_for_org_readiness`, waits for
   both when `quantumbit` or `tso` is on; confirm in `scenario.log` that it ran and passed. Without it
   (flags off, or a resume that stopped earlier), poll
-  `sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason FROM DecisionTable" --target-org <sf_alias_or_username>`
-  until every table is `Active` with `RefreshStatus` not `Initiated` and `RefreshFailureReason` empty. Do not run
+  `sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE DeveloperName IN ('<table1>','<table2>')" --target-org <sf_alias_or_username>`
+  for the tables the build's flags create (not every table in the org). A table is done when `RefreshStatus` is
+  `Completed` or `CompletedWithWarnings`; `Failed` (or a `RefreshFailureReason`) is a failure; null, `Initiated`, `InProgress`, `Queued` and `Processing` are still running. Stop
+  waiting after about 10 minutes and treat it as a failure. Then run
+  `cci task run check_search_index_readiness --org <cci_alias>` for the search index. Do not run
   tasks or verification on the org before that. A kept org's sf alias is `rlm-base__<alias>`;
   `sf org display --target-org rlm-base__<alias>` must show it connected.
 - **Resume.** The harness's `step_results.jsonl` and `checkpoint.json` (`last_successful_step`) record

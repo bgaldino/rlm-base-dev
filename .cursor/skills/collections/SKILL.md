@@ -172,14 +172,14 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Type, Status, U
 
 - **`prepare_collections`** (deploy, Apex seed, permission set assignment). Wait for: none; the seed
   is synchronous and throws if its own self-check fails. Query
-  `SELECT Code, Name, IsActive FROM CollectionPlanReason` and expect exactly five rows, CPR01 to
-  CPR05, active, with the names in `scripts/apex/seedCollectionsCaseMatrix.apex`. Read the matrix:
+  `SELECT Code, Name, IsActive FROM CollectionPlanReason WHERE Code IN ('CPR01','CPR02','CPR03','CPR04','CPR05')` and expect exactly five rows, active, with the names in `scripts/apex/seedCollectionsCaseMatrix.apex`. Read the matrix:
   `SELECT Id, IsEnabled, Rank FROM CalculationMatrixVersion WHERE CalculationMatrixId IN (SELECT Id FROM CalculationMatrix WHERE UniqueName = 'DetermineCaseReasonAndRelatedAttributes')`
   must show one enabled version at Rank 1. With its Id, `SELECT Name, InputData, OutputData FROM CalculationMatrixRow WHERE CalculationMatrixVersionId = '<id>'`
   must return exactly five rows, equal to `datasets/collections/decision_matrix_case_rows.csv` (Code,
-  Reason, Priority, Type). Flows: `SELECT ApiName, ActiveVersionId FROM FlowDefinitionView WHERE ApiName LIKE 'RLM_%Collection%'`
-  (add `--use-tooling-api` if refused) shows an active version for each flow file whose status is Active
-  and none for `RLM_Close_Collection_Plan_and_Associated_Cases` (Draft). Assignment:
+  Reason, Priority, Type). Flows: `SELECT ApiName, ActiveVersionId FROM FlowDefinitionView WHERE ApiName IN ('RLM_Apply_Payment_To_Invoice_Lines','RLM_Apply_Payments_on_Invoice','RLM_Close_Collection_Plan_and_Associated_Cases','RLM_Create_Late_Fee','RLM_Create_Promise_to_Pay','RLM_WriteOffInvoices')`
+  (add `--use-tooling-api` if refused) must return all six, each with an active version where its file in
+  `unpackaged/post_collections/flows/` has `<status>Active</status>`, and none for
+  `RLM_Close_Collection_Plan_and_Associated_Cases` (Draft). Assignment:
   `SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_CollectionsUI'`
   lists the intended users. A rerun must leave the same five reasons and five rows (duplicates are the failure).
 - **Plans, items, promises, picklist values** you create by hand or DML. Wait for: none, except a

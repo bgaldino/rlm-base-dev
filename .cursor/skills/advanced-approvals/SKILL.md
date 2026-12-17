@@ -271,10 +271,17 @@ items:
   Repeat per flow. Expect one Active version, and no new version for an unchanged
   file (a rerun that adds a version is not idempotent). The overlay and context plan are written by
   `prepare_approvals_pricing`; read those back under `expression-sets` and `context-service`.
+  `prepare_approvals` also writes email templates, a permission set and the `qb-approvals` plan; read them back:
+  `SELECT Name, DeveloperName, Subject, UiType FROM EmailTemplate WHERE Name LIKE 'RLM%'` (two rows; compare
+  `EmailTemplate.csv`), `SELECT Name, ApprovalFlowApiName, ApprovalStepApiName, NotificationReason, EmailTemplate.Name FROM ApprovalAlertContentDef`
+  (two rows; compare `ApprovalAlertContentDef.csv`, each linked to its template), and
+  `SELECT PermissionSet.Name FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_Approvals' AND Assignee.Username = '<sf_alias_or_username>'`
+  (use the build user's username). A rerun must leave the same counts (no duplicates).
 - **Submit, review, recall or cancel** (the actions in [actions-and-objects.md](actions-and-objects.md),
   including a headless test run). The orchestration is asynchronous: wait a few seconds, then poll the
   queries under *Headless test* until the `ApprovalSubmission` is terminal (Approved, Rejected,
-  Recalled, Canceled; Errored is a failure) or sits `InProgress` with the `Assigned` item you expect.
+  Recalled, Canceled; Errored is a failure; Suspended is not terminal) or sits `InProgress` with the `Assigned` item you
+  expect. If none of these within about two minutes, treat it as a failure and read the flow orchestration error.
   Compare the submission `Status`, each `ApprovalWorkItem` `Status` and `ApprovalChainName`, and the
   quote's `RLM_Approval_Status__c` with that section's expected-results table: no item missing, no
   extra item, no second submission you did not make. The action's own response is not the check.

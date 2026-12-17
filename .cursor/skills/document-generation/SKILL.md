@@ -129,13 +129,17 @@ success line is not the check.
   must return one row each with `IsActive` true, then `python scripts/docgen/docgen_odt_validate.py <odt> --org <sf_alias_or_username>`
   reports no null or duplicate items. The lint reads the org only and does not compare items with
   the repo file: for a deploy, retrieve the ODT (*Deployment & Repo Integration* below) and diff it with the file under
-  `unpackaged/post_docgen/omniDataTransforms/`; for a clone use `docgen_odt_compare.py`.
+  `unpackaged/post_docgen/omniDataTransforms/`; to compare two ODTs in the same org use `docgen_odt_compare.py` (it takes one `--org`, not two).
 - **`prepare_docgen`** (deploy, ODT seed, template activation, binary fix, context apply). Wait for:
-  none. Run the template and ODT checks above for each template and ODT the flow ships; the
+  none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
+  `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user. Run the template and ODT checks above for each template and ODT the flow ships; the
   `fix_document_template_binaries` step is read back by the `download` comparison above, since a
   Metadata deploy drops the binary.
 - **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
-  Generation Process; wait for its terminal result. Download the output `.docx` (`download --version-id`)
+  Generation Process, but only treats `Completed`/`Success` and `Failed`/`Error` as terminal while the real failure
+  status is `Failure`, so a failed run times out at 120 s and returns nothing. Timeout is not a result: query
+  `SELECT Id, Status, ResponseText FROM DocumentGenerationProcess WHERE Id = '<id>'` until `Success` (or `Failure`, a failure) and read
+  `ResponseText`. Download the output `.docx` (`download --version-id`)
   and confirm the filled token values equal the quote or record data, not blank: an empty PDF can come
   back as Success (*Runtime permissions*).
 

@@ -153,15 +153,15 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
 
 ## Discovery
 
-Find what an org has before you design against it (`<sf-alias>` is the SF CLI alias):
+Find what an org has before you design against it (`<sf_alias_or_username>` is the SF CLI alias or username):
 
 ```bash
-sf data query -o <sf-alias> -q "SELECT Name, Status, BillingTreatmentSelection, DefaultBillingTreatment.Name FROM BillingPolicy"
-sf data query -o <sf-alias> -q "SELECT Name, Status, BillingPolicy.Name, LegalEntity.Name, IsMilestoneBilling, CanChangeBillingFrequency, ExcludeFromBilling FROM BillingTreatment"
-sf data query -o <sf-alias> -q "SELECT BillingTreatment.Name, Name, BillingType, MilestoneType, Percentage, ProcessingOrder, Status FROM BillingTreatmentItem ORDER BY BillingTreatment.Name, ProcessingOrder"
-sf data query -o <sf-alias> -q "SELECT Name, Status, IsDefault, (SELECT Type, Period, PeriodUnit FROM PaymentTermItems) FROM PaymentTerm"
-sf data query -o <sf-alias> -q "SELECT BillingPolicy.Name, COUNT(Id) n FROM Product2 GROUP BY BillingPolicy.Name"
-sf data query -o <sf-alias> -q "SELECT ApiName, IsActive FROM FlowDefinitionView WHERE Label LIKE '%Billing Schedule%'"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Status, BillingTreatmentSelection, DefaultBillingTreatment.Name FROM BillingPolicy"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Status, BillingPolicy.Name, LegalEntity.Name, IsMilestoneBilling, CanChangeBillingFrequency, ExcludeFromBilling FROM BillingTreatment"
+sf data query --target-org <sf_alias_or_username> -q "SELECT BillingTreatment.Name, Name, BillingType, MilestoneType, Percentage, ProcessingOrder, Status FROM BillingTreatmentItem ORDER BY BillingTreatment.Name, ProcessingOrder"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Status, IsDefault, (SELECT Type, Period, PeriodUnit FROM PaymentTermItems) FROM PaymentTerm"
+sf data query --target-org <sf_alias_or_username> -q "SELECT BillingPolicy.Name, COUNT(Id) n FROM Product2 GROUP BY BillingPolicy.Name"
+sf data query --target-org <sf_alias_or_username> -q "SELECT ApiName, IsActive FROM FlowDefinitionView WHERE Label LIKE '%Billing Schedule%'"
 ```
 
 ## Billing frequency
@@ -324,18 +324,23 @@ order's `PaymentTermId` when the order is created from the quote.
   (synchronous), but the plan loads records Draft and later tasks activate them, so read after the
   activation steps. Run the Discovery queries above with `--target-org <sf_alias_or_username>`. Compare
   with `datasets/sfdmu/qb/en-US/qb-billing/` (`BillingPolicy.csv`, `BillingTreatment.csv`, `BillingTreatmentItem.csv`,
-  `PaymentTerm.csv`): one org row per CSV `Name`, none missing, none twice (a rerun must not add rows), `Status`
+  `PaymentTerm.csv`): one org row per CSV `Name`, none missing, none twice (a rerun must not add rows; the other
+  `qb-billing` CSVs, legal entities, ledger and accounting periods, and `insert_q3_billing_data` rows are not compared
+  here: this check does not detect missing or extra rows in them), `Status`
   `Active` where the CSV says Draft, and exactly one `PaymentTerm` with `IsDefault` true (the CSV holds false; the
   activation script sets it). Exactly one active order-to-billing-schedule flow. The default treatment, legal
   entity and settings from `deploy_billing_id_settings` and `Billing.settings-meta.xml` are not queryable
   here (`BillingSettings` is not queryable through the Tooling API): label them "unverified: human must read back",
   or retrieve `Settings:Billing` into a scratch directory and compare each element with the file.
-- **A test quote, order and activation** ([measured-264.md](measured-264.md) → Test). Place is synchronous: read
+- **A test quote, order and activation** ([measured-264.md](measured-264.md) → Test). The Place response is synchronous but pricing and save settle afterwards: poll `SELECT CalculationStatus FROM Quote WHERE Id = '<quote>'`
+  until a settled value (list in `ramped-quotes` skill, `verify-and-discover.md`); any `...Failed` value is a
+  stop, and give up after about 5 minutes. Then read
   `sf data query -q "SELECT BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
   and compare each line with the request body (one line per line sent; a refused placement can leave an empty
   quote). After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
   ([order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md)): poll
   `SELECT BillingScheduleNumber, BillingTermUnit, BilledAmount, BillingScheduleGroup.BillingTreatmentId, BillingScheduleGroup.PaymentTermId FROM BillingSchedule WHERE ReferenceEntityId = '<order>'`
-  until rows appear. If none appear after the order's other work finishes, treat it as a billing gate failure, not
+  until the order's `Status` is `Activated` and the row count equals the expected count (billing order lines times
+  schedules each). If the count is short after about three minutes, or none appear after the order's other work finishes, treat it as a billing gate failure, not
   slowness. Compare the schedule count with the order lines that bill, and each frequency, treatment and payment
   term with the promise. Delete the test quote and order afterwards and confirm they no longer query.

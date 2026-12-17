@@ -185,12 +185,12 @@ change behavior* in [payments-and-credits.md](payments-and-credits.md); *Fetchin
 Find what an org has before designing (`<sf-alias>` is the SF CLI alias):
 
 ```bash
-sf data query -o <sf-alias> -q "SELECT Id, Name, Status FROM LegalEntity"
-sf data query -o <sf-alias> -q "SELECT TaxEngineName, Status FROM TaxEngine"
-sf data query -o <sf-alias> -q "SELECT Name, Status FROM TaxPolicy"
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, Status FROM LegalEntity"
+sf data query --target-org <sf_alias_or_username> -q "SELECT TaxEngineName, Status FROM TaxEngine"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Status FROM TaxPolicy"
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT BillingSchedulerName, Status, JobType FROM BillingBatchScheduler"
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT ApiName, IsActive FROM FlowDefinitionView WHERE Label LIKE '%Billing Schedule%'"
 ```
 
@@ -236,24 +236,25 @@ the other ([tax.md](tax.md)). Not measured here.
 
 ## Validation Checks
 
-Run per stage; each is a read-back, not a measurement of timing or volume:
+Run per stage; each is a read-back, not a measurement of timing or volume. Each query is capped
+at `LIMIT 20` (add a `WHERE` on the order or run you own, or use `SELECT COUNT()`, to prove a count):
 
 ```bash
 # schedules exist after activation (one flow active)
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, ReferenceEntityId, BilledAmount FROM BillingSchedule LIMIT 20"
 # invoices from a run
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Status, Balance, InvoiceBatchRunId FROM Invoice ORDER BY CreatedDate DESC LIMIT 20"
 # tax lines on those invoices
-sf data query -o <sf-alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT InvoiceLineId, TaxAmount, TaxCode FROM InvoiceLineTax LIMIT 20"
 # journals, when ledger rules are on
-sf data query -o <sf-alias> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, ActivityDate FROM TransactionJournal LIMIT 20"
 ```
 
 - Each billing promise has an activated test order whose first invoice has the expected
-  period, amount, tax and due date (billing-setup's check, extended to tax and cash).
+  period, amount, tax and due date (billing-setup's check; tax and cash have no tested read-back, see *Org read-back*).
 - Posted and draft invoices carry the tax status the customer expects (estimated vs actual).
 - A payment or credit applied to an invoice changes its balance as measured at Line Level;
   `cli verify` checks this by id at line level only, and skips the balance checks at
@@ -266,15 +267,19 @@ Record the time `T0` (UTC) and the row counts you will compare (`SELECT COUNT() 
 and the same for `BillingSchedule`, `Payment` or `CreditMemo` as the write needs) before the write.
 Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes it as `--org`.
 
-- **Invoice generation** (a batch run, on-demand generation, a catch-up, or a posted run). Wait for:
-  the run. Poll
+- **Invoice generation, scheduled batch or catch-up.** Wait for: the run. Poll
   `sf data query -q "SELECT Id, Status, JobType, CreatedDate, BillingBatchSchedulerId FROM InvoiceBatchRun ORDER BY CreatedDate DESC" --target-org <sf_alias_or_username>`
-  until the run you started has `Status` `Completed`; any other final status is a failed run to
-  investigate, not to wait out. Then query `Invoice` (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine`
-  (`ChargeAmount`, `TaxProcessingStatus`) as in the *Read-backs* query block of [invoicing.md](invoicing.md). Compare:
-  the invoices with that run's `InvoiceBatchRunId` number what the run's filters should select (none
-  missing, none doubled; the total is the prior count plus those), `Status` is Draft or Posted as the Post invoices switch was set, and line amounts equal
-  the schedules' `BilledAmount`.
+  until the run you started (newer than `T0`) has `Status` `Completed`; any other final status is a failed run to
+  investigate, not to wait out; no new run after about two minutes is also a failure. Then query `Invoice`
+  (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine` (`ChargeAmount`, `TaxProcessingStatus`) as in the
+  *Read-backs* query block of [invoicing.md](invoicing.md). Compare: the invoices with that run's `InvoiceBatchRunId`
+  number what the run's filters should select (none missing, none doubled; the total is the prior count plus those),
+  `Status` is Draft or Posted as the Post invoices switch was set, and line amounts equal the schedules' `BilledAmount`.
+- **On-demand generation and draft-to-posted.** An on-demand run is not measured to create an `InvoiceBatchRun`
+  ([invoicing.md](invoicing.md) → *On demand*), and posting drafts later runs as an `InvBatchDraftToPostedRun` record,
+  so do not poll `InvoiceBatchRun` for them. Compare `SELECT COUNT() FROM Invoice` with the count before (prior plus the
+  invoices the schedules due should add), and the `Status` (Draft, then Posted) of the invoices you name by Id, with their
+  `Balance` and line amounts as above. Unchanged counts after about two minutes are a failure to investigate.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its

@@ -72,9 +72,9 @@ expression-set steps that consume it. This skill is consumable by any AI agent
    `manage_context_definition -o validate_only true` (or `-o dry_run true`), then
    run with `verify` on.
 7. **Plans live in `datasets/context_plans/<Name>/manifest.json`** →
-   `contexts/<plan>.json`. The 7 active plans (`Approvals`, `Billing`,
-   `ConstraintEngineNodeStatus`, `DocGen`, `mfg`, `PartnerAccount`,
-   `PrmPricing`) are known-good; `archive/` is legacy — do not apply it.
+   `contexts/<plan>.json`. The 9 active plans (`Approvals`, `Billing`,
+   `ConstraintEngineNodeStatus`, `ContractPricing`, `DocGen`, `mfg`, `PartnerAccount`,
+   `PrmPricing`, `Promotions`) are known-good; `archive/` is legacy — do not apply it.
 8. **Hierarchical DocGen needs an explicit child FK mapping.** A child node
    creates `ParentReference`; map it to the child SObject's lookup to its parent
    (for example, `QuoteLineItem.QuoteId`). For a Context Service DGP, pass the
@@ -306,7 +306,7 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
 ## Validation Checks
 
 - **Offline, always:** `python scripts/context_service/definition/validate_context_plan.py` — must
-  report 0 errors on the 7 active plans before you apply any of them.
+  report 0 errors on the 9 active plans before you apply any of them.
 - **Before mutating an org:** `manage_context_definition -o validate_only true`
   (or `-o dry_run true`), then run with `-o verify true`.
 - **After applying:** `describe_context.py --target-org <alias>
@@ -329,11 +329,14 @@ The "After applying" check above is the start of this; the rest is the compariso
 - **Plan apply** (`manage_context_definition`, `apply_context_*`, `extend_context_*`, the scripts under
   `definition/`). Wait for: none; the Connect calls are synchronous. Run
   `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file <manifest.json>`.
-  "In plan, not in org" must be empty for nodes, attributes, mappings, hydration and tags; those rows are the plan not landed.
-  "In org, not in plan" is usually inherited and is not a failure. It does not detect a changed
+  `<manifest.json>` is `datasets/context_plans/<Name>/manifest.json`. The report prints `- <key> (only in plan)`,
+  `+ <key> (only in org:<alias>)` and `~ <key>` (present in both, value differs). It must show no `-` rows
+  and no unexplained `~` rows for nodes, attributes, mappings, hydration and tags: those are the plan not
+  landed or landed with a wrong value. `+` rows are usually inherited and are not a failure. It does not detect a changed
   CONTEXT-to-CONTEXT source (presence only): confirm those with `describe_context.py`.
 - **Activation or version change.** Wait for: none known. `list_contexts.py --target-org <sf_alias_or_username>`
-  must show the active version and upgrade state you intended.
+  must show the active version and upgrade state you intended: compare `isActive` and the version number of
+  each version you changed with what you intended (a version left inactive or an older one still active is the failure).
 - **Runtime persist** (`context_session.py --persist`, `persist_context_instance.py`). Wait for: the
   persist is asynchronous, so poll `SELECT Id, Status, Response FROM AsyncOperationTracker WHERE Id = '<referenceId>'`
   until `Status` is a terminal value (`Completed`, `CompletedWithFailures` or `Failure`; `Submitted`
