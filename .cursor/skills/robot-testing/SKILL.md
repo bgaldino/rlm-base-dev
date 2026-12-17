@@ -8,6 +8,7 @@ metadata:
   area: builds
   title: "Robot Testing"
   router: "Write Robot Framework tests"
+  writes_org: "true"
 ---
 
 # Robot Framework Testing
@@ -156,6 +157,45 @@ frontdoor login, screenshot, shadow-DOM text, REST test-user password, test-app 
 assignment). A sandboxed agent also needs `toolchain/sandboxed-agents.md`.
 
 ---
+
+## Validation Checks
+
+- `robot --dryrun robot/rlm-base/tests/setup/<suite>.robot` resolves keywords and syntax only;
+  it is never verification of a behavioral change (see **Verification**).
+- `python scripts/ai/check_robot_session_urls.py` exits 0 on the Robot results of a live run
+  (no session URL in `output.xml` or `log.html`).
+- `python -m pytest -q tests/test_validate_setup_chrome.py` passes, and `cci task run validate_setup`
+  (no org) reports the Chrome and driver pair.
+- Review: no `//` in Robot JavaScript, no authenticated URL in a variable or argument, and a
+  new browser-open keyword calls `Allow Synthetic Shadow Element References`.
+- A behavioral change names the live suite run that passed, or carries the
+  `blocked: needs-live-verification` label.
+
+### Org read-back
+
+A suite that returns PASS has only asserted its own control. Read the stored result
+independently of the browser session.
+
+- **Setup suites** (`configure_revenue_settings`, `configure_core_pricing_setup`,
+  `configure_product_discovery_settings`, `enable_*`, `reorder_app_launcher`). These set
+  Setup-page controls that have no API, so no `sf data query` returns the stored value.
+  Label the result "unverified: human must read back": reopen the Setup page in a new
+  session and compare each control with the suite's variables (procedure name, catalog,
+  toggles), or probe the behavior it enables (a quote prices through the chosen procedure).
+  The App Launcher order (`reorder_app_launcher`) is also stored outside SOQL: `AppMenuItem.SortOrder`
+  is platform read-only, so reopen the App Launcher and compare. A rerun must not change a value.
+- **E2E suites** (`quote_to_order`, `setup_quote`, `order_from_quote`, `reset_account`,
+  `line_editor_helpers`). Wait for: the suite's own `Wait For ... Via API` steps, and the
+  asset creation after order activation. Then query `SELECT Id, Status FROM Quote WHERE AccountId = '<acct>'`,
+  the `Order` (`QuoteId`, `Status`) and `Asset` (`AccountId`, `Status`) rows the suite is
+  meant to leave: one row per step it ran, none left over from an earlier run (the suite resets
+  the account first), and `reset_account` must leave none. Read line values by SOQL, not from the grid.
+- **Live UI checks** (`live-ui-checks.md`): test user, password, test app deploy, assignment.
+  Wait for: none (synchronous). Query `SELECT Id, Username, ProfileId, IsActive FROM User WHERE Username = '<u>'`,
+  `SELECT PermissionSetId, AssigneeId FROM PermissionSetAssignment WHERE AssigneeId = '<id>'`,
+  and with `--use-tooling-api` the deployed `CustomApplication` and `FlexiPage` by `DeveloperName`.
+  Each must exist exactly once and match the values you set. A password cannot be read back:
+  a successful `user-shot` login is the check. After cleanup, the same queries return no rows.
 
 ## Related Skills
 

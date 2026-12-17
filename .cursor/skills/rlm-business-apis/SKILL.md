@@ -11,6 +11,7 @@ metadata:
   title: "Business APIs"
   router: "Use Revenue Cloud REST APIs"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Revenue Cloud Business APIs
@@ -217,6 +218,46 @@ Line Level]
 
 ### Context Service
 Context definitions store session state and configuration across API calls. Used by Product Discovery, Pricing, and Configuration APIs to maintain buyer context.
+
+## Validation Checks
+
+- Every endpoint you cite exists in the matching `docs/api/` reference (`rg -n '<path>' docs/api/`)
+  or the Postman collection under `postman/`, with the v68.0 path prefix for its family.
+- Request bodies match the reference's shape; a measured claim carries its
+  `[Measured: date, release, org]` tag and one that was not run says so.
+- Read the response body, not the HTTP status: a Place can return 200 with `isSuccess` false
+  on a line, and the header may still be committed with no lines.
+- `python scripts/ai/skill_manifest.py --check` resolves this skill and its sub-files.
+
+### Org read-back
+
+A write through these APIs is not done when the call returns, and `isSuccess` is not the
+check. Read the stored rows with `sf data query` and compare them with the request body.
+
+- **Place Sales Transaction** (`POST /connect/rev/sales-transaction/actions/place`, create or
+  PATCH of a quote or order graph, clone). Wait for: none (synchronous). Query
+  `SELECT Id, Quantity, UnitPrice, NetUnitPrice, TotalPrice, SubscriptionTerm, BillingFrequency, DiscountAmount, Discount, StartDate, EndDate FROM QuoteLineItem WHERE QuoteId = '<quote>'`
+  (an `OrderItem` takes `ServiceDate`, `BillingFrequency2`, `OrderId`). Compare: the line
+  count equals the lines you sent (no missing line from a failed record, no duplicate on a rerun),
+  and each field you sent equals the stored value. A silently ignored field (a picklist
+  attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
+  only here. On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
+  `OrderItemDetail` price rows queried under *Where an ARC line's price lives*, not the parent's null `NetUnitPrice`.
+- **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
+  and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be
+  turned into an order and activated, since the asset changes only then. Compare the returned quote
+  or order lines with the request, then after activation the asset: the queries under *Verify the
+  asset* in [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (`AssetStatePeriod`
+  periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
+  equal the amount and effective date you sent, and no period overlaps another.
+- **Invoice generate and post** (`.../invoices/collection/actions/generate`, `post`). Wait for:
+  the credit memo to appear and the invoice `Balance` to settle (it lags a moment after a
+  negative post). Run the `Invoice` and `CreditMemo` queries in
+  [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
+  `TotalAmount` equals the schedules you invoiced. This does not prove the price is right.
+- **Other POST, PATCH, PUT or DELETE** (PCM, Rate Management and the rest). Query the object by
+  the key you sent: one row per request record, each sent field equal, and zero rows after a DELETE.
+  If the object is not queryable by SOQL, label the result "unverified: human must read back".
 
 ## Reference
 

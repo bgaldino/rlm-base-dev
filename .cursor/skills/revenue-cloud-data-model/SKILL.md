@@ -220,6 +220,19 @@ python scripts/ai/query_erd.py stats                      # domain counts summar
 
 For live org introspection, use the Salesforce DX MCP `run_soql_query` tool.
 
+## Validation Checks
+
+This skill is read-only reference; it writes nothing to an org.
+
+- `python tests/test_erd_doc_counts.py` passes: the headline counts and every per-domain count in this
+  skill and `domains/*.md` equal `docs/erds/erd-data.json`.
+- A named object or field resolves: `python scripts/ai/query_erd.py describe <Object>` lists it. A custom
+  `__c` field is never in the ERD; check it with `sf sobject describe --sobject <Object> --target-org <sf_alias_or_username>`.
+- Before writing SOQL or a data plan from this skill, describe the object in the target org: the
+  ERD is the platform schema of one release and a feature-gated object may be absent.
+- A claim about a relationship cites the domain file or `cross-domain-relationships.md`, and a
+  count quoted in prose matches `python scripts/ai/query_erd.py stats` for the same scope.
+
 ## Source Data
 
 - `docs/erds/erd-data.json` — canonical machine-readable schema (265 objects, 4,290 fields, 1,111 relationships, custom fields excluded)

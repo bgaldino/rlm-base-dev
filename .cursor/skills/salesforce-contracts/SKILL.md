@@ -10,6 +10,7 @@ metadata:
   area: knowledge
   title: "Salesforce Contracts"
   router: "Set up, query, author, or troubleshoot Salesforce Contracts CLM"
+  writes_org: "true"
 ---
 
 # Salesforce Contracts — Setup and Content Workflows
@@ -136,6 +137,40 @@ The `clm_data` flag is separate from the `clm` feature flag.
   the permission-set group shipped in this repo.
 - For repository changes, follow `doc-consistency` and the relevant document,
   Context Service, or SFDMU skill.
+
+### Org read-back
+
+Run these only for a write the user asked for (see DO NOT). Record the row counts you
+need before the write.
+
+- **CLM sample data** (`insert_clm_data`, `insert_clm_clause_sets`, `load_clm_data_prod`).
+  Wait for: none (synchronous), but the platform creates the `Legal` state definition
+  inactive, so a second `insert_clm_data` run is needed to activate it. For each object of
+  the `qb-clm` plan run `sf data query --target-org <sf_alias_or_username> --query "SELECT Name, IsActive FROM ObjectStateDefinition"`
+  (and `SELECT Name, ObjectStateDefinition.Name FROM ObjectStateValue`, the same for
+  `ObjectStateTransition`, `ObjectStateTransitionAction`, `ObjectStateActionDefinition`, and
+  `SELECT DeveloperName FROM ClauseCatgConfiguration`) and diff the names with the `Name` column of the
+  plan CSV: a name missing from the org is a missing row, a name twice is a duplicate, an
+  extra name (the platform also seeds some) is not a failure by itself. The three
+  `skipExistingRecords` objects keep the org's values, so only their names are compared.
+  For `insert_clm_clause_sets` query `SELECT Name, Status, CategoryReference.DeveloperName FROM DocumentClauseSet`
+  (add `LIMIT` above the CSV's 20 rows): each CSV row appears once with its category, and
+  `Status` is Draft whatever the CSV says.
+- **Restriction Rule** (Tooling `POST .../tooling/sobjects/RestrictionRule` or a deployed
+  `.rule`). Wait for: none (synchronous). Query
+  `SELECT Id, DeveloperName, IsActive FROM RestrictionRule WHERE DeveloperName = '<name>'`
+  with `--use-tooling-api`: one row, `IsActive` as intended. Then `sf api request rest`
+  GET of `/services/data/v68.0/tooling/sobjects/RestrictionRule/<Id>` and compare
+  `Metadata` (`recordFilter`, `userCriteria`, `targetEntity`, `enforcementType`, `active`) with the body sent.
+  Enforcement is a separate result: run `scripts/run_as_probe.py` as a user inside and one
+  outside the criteria and compare the user-mode and system-mode counts with the intended
+  filter (`apex-security-hardening`). After deleting a rule, the query returns no row.
+- **Context Service for contracts** (`enable_clm_context_service`). The toggle has no API
+  (`setup-and-diagnostics.md`): label it "unverified: human must read back" on the
+  General Settings page. Its effect is readable: after `extend_context_contracts`,
+  `SELECT DeveloperName FROM ContextDefinition WHERE DeveloperName LIKE '%ContractsContext%'`
+  lists the base and `RLM_ContractsContext` definitions, and
+  `SELECT ContextDefinitionId, IsActive FROM ContextDefinitionVersion` shows the latter's version active.
 
 ## Sub-files
 
