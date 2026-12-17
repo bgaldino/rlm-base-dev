@@ -191,19 +191,19 @@ Full toolkit detail:
 
 | I need to… | Use |
 |---|---|
-| List every ES in an org by type / active version | `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias>` (read-only) |
-| Pretty-print one procedure's steps in execution order | `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias> --developer-name <name>` (read-only) |
-| Export a definition to JSON (snapshot, or `--for-import`) | `python scripts/expression_sets/export_expression_set.py --target-org <sf_alias> --developer-name <name> --out <path>` (read-only) |
-| **Trace** who produces/consumes a variable; classify a step's dependency scopes; find orphans | `python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias> --developer-name <name> --variable <v> \| --step <s> \| --field <f> \| --orphans` (read-only) |
-| **Visualize** a procedure as a Mermaid diagram — data-dependency (nodes shaped & colored by kind: step / version constant / version variable / custom / `__std` field / context tag) or execution-flow (top-down; ListGroups drawn as subgraph boxes containing their children in sequence order); `--labels` titles steps with their readable Tooling label | `python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias> --developer-name <name> --mermaid deps\|flow [--step <s>] [--labels] [--out <path.mmd>]` (read-only) |
-| Diff a procedure org-vs-org or org-vs-JSON | `python scripts/expression_sets/diff_expression_set.py --target-org <sf_alias> --developer-name <name> --right-org <sf_alias2> \| --right-file <path>` (read-only) |
-| Slice step(s) into a validated overlay with scoped deps | `python scripts/expression_sets/export_expression_set_overlay.py --target-org <sf_alias> --developer-name <name> --step <s> --out <path>` (read-only; writes a local file) |
-| Create/replace a whole ES from JSON | `import_expression_set` (CCI, build) **or** `python scripts/expression_sets/import_expression_set.py --target-org <sf_alias> --input-file <path>` (preview; `--confirm` to write) |
-| Apply a declarative overlay | `apply_expression_set_overlay` (CCI, build) **or** `python scripts/expression_sets/apply_expression_set_overlay.py --target-org <sf_alias> --expression-set <name> --overlay <path>` (preview; `--confirm`) |
-| Change one step's formula on one version (the executing one by default), with read-back | `python scripts/expression_sets/set_step_formula.py --target-org <sf_alias> --expression-set <name> --step <s> \| --parent-step <p> --formula '<text>'` (preview; `--confirm`; `--show` reads only) — see [Multi-version orgs](#multi-version-orgs) |
-| Activate / deactivate a version (+ procedure-plan cascade) | `python scripts/expression_sets/activate_expression_set.py --target-org <sf_alias> --expression-set <name> --activate \| --deactivate` (preview; `--confirm`). `--wait [--timeout <s>]` confirms a `--no-wait` submit from the import, formula and overlay tools |
-| Delete a whole ES or one version | `delete_expression_set` (CCI) **or** `python scripts/expression_sets/delete_expression_set.py --target-org <sf_alias> --expression-set <name> [--version <v>] --confirm` (destructive) |
-| Price lines through one procedure with no quote (headless; golden numbers for a clone) | `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias> --procedure <name> --request <file> --pricebook <id>` (read-only; adds the Pricebook, currency and end-date inputs pricing needs; see [`../pricing-procedures/runtime-and-observability.md`](../pricing-procedures/runtime-and-observability.md)) |
+| List every ES in an org by type / active version | `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias_or_username>` (read-only) |
+| Pretty-print one procedure's steps in execution order | `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <name>` (read-only) |
+| Export a definition to JSON (snapshot, or `--for-import`) | `python scripts/expression_sets/export_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --out <path>` (read-only) |
+| **Trace** who produces/consumes a variable; classify a step's dependency scopes; find orphans | `python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --variable <v> \| --step <s> \| --field <f> \| --orphans` (read-only) |
+| **Visualize** a procedure as a Mermaid diagram — data-dependency (nodes shaped & colored by kind: step / version constant / version variable / custom / `__std` field / context tag) or execution-flow (top-down; ListGroups drawn as subgraph boxes containing their children in sequence order); `--labels` titles steps with their readable Tooling label | `python scripts/expression_sets/trace_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --mermaid deps\|flow [--step <s>] [--labels] [--out <path.mmd>]` (read-only) |
+| Diff a procedure org-vs-org or org-vs-JSON | `python scripts/expression_sets/diff_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --right-org <sf_alias2> \| --right-file <path>` (read-only) |
+| Slice step(s) into a validated overlay with scoped deps | `python scripts/expression_sets/export_expression_set_overlay.py --target-org <sf_alias_or_username> --developer-name <name> --step <s> --out <path>` (read-only; writes a local file) |
+| Create/replace a whole ES from JSON | `import_expression_set` (CCI, build) **or** `python scripts/expression_sets/import_expression_set.py --target-org <sf_alias_or_username> --input-file <path>` (preview; `--confirm` to write) |
+| Apply a declarative overlay | `apply_expression_set_overlay` (CCI, build) **or** `python scripts/expression_sets/apply_expression_set_overlay.py --target-org <sf_alias_or_username> --expression-set <name> --overlay <path>` (preview; `--confirm`) |
+| Change one step's formula on one version (the executing one by default), with read-back | `python scripts/expression_sets/set_step_formula.py --target-org <sf_alias_or_username> --expression-set <name> --step <s> \| --parent-step <p> --formula '<text>'` (preview; `--confirm`; `--show` reads only) — see [Multi-version orgs](#multi-version-orgs) |
+| Activate / deactivate a version (+ procedure-plan cascade) | `python scripts/expression_sets/activate_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> --activate \| --deactivate` (preview; `--confirm`). `--wait [--timeout <s>]` confirms a `--no-wait` submit from the import, formula and overlay tools |
+| Delete a whole ES or one version | `delete_expression_set` (CCI) **or** `python scripts/expression_sets/delete_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> [--version <v>] --confirm` (destructive) |
+| Price lines through one procedure with no quote (headless; golden numbers for a clone) | `python scripts/expression_sets/run_headless_pricing.py --target-org <sf_alias_or_username> --procedure <name> --request <file> --pricebook <id>` (read-only; adds the Pricebook, currency and end-date inputs pricing needs; see [`../pricing-procedures/runtime-and-observability.md`](../pricing-procedures/runtime-and-observability.md)) |
 | Pre-flight a JSON file offline (no org) | `python scripts/ai/validate_expression_set.py <path> [--definition\|--overlay]` |
 
 ---
@@ -285,7 +285,7 @@ python scripts/ai/validate_expression_set.py <path> --overlay   # CLI form
 python tests/test_expression_set_schema.py        # expect: all pass
 
 # Token for manual API checks
-yes | sf org auth show-access-token --target-org <sf_alias>
+yes | sf org auth show-access-token --target-org <sf_alias_or_username>
 ```
 
 Checklist:
@@ -313,7 +313,7 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
 `--org <cci_alias>`).
 
 - **Import, overlay, formula change.** Wait for: the reactivation, which can be submitted
-  with `--no-wait`: `activate_expression_set.py --expression-set <name> --version <apiName> --wait`
+  with `--no-wait`: `activate_expression_set.py --target-org <sf_alias_or_username> --expression-set <name> --version <apiName> --wait`
   polls until `IsActive=true` (exit 1 on timeout), and the cascaded procedure plans reactivate
   after it. The CCI task and CLI re-read the version and compare its step graph with the merged
   payload (missing, unexpected, duplicate or changed steps and sequence numbers fail); do not pass
@@ -325,7 +325,9 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   (*Multi-version orgs*). For a formula or variable change, also price through the procedure
   (`run_headless_pricing.py`) and compare with the expected golden number.
 - **Delete** (`delete_expression_set`). Wait for: none (synchronous). `list_expression_sets.py` must
-  no longer show the set, or that version, and no other set vanished.
+  no longer show the set, or that version, and no other set vanished
+  (`list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <name> --versions`, plus an unfiltered
+  run for the other sets).
 
 ---
 

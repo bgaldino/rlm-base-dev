@@ -143,7 +143,7 @@ cci task run configure_mcp_servers --org <cci-alias> -o platform_servers True
 cci flow run prepare_mcp --org <cci-alias>
 
 # Custom server only: the flow assigns the clone permission set to the running user. Each other MCP user:
-sf org assign permset --name RLM_McpSalesTransactions --on-behalf-of <username> --target-org <sf-alias>
+sf org assign permset --name RLM_McpSalesTransactions --on-behalf-of <username> --target-org <sf_alias_or_username>
 
 # Client side, from this repo:
 eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"   # RLM_MCP_ORG / RLM_MCP_ECA / ...
@@ -209,17 +209,17 @@ callbacks. Add others only for clients actually used.
 
 ```bash
 # Audit an org without changing it. Flags servers activated by hand.
-cci task run configure_mcp_servers --org <cci-alias> -o operation list
+cci task run configure_mcp_servers --org <cci_alias> -o operation list
 
 # Raw org state
 sf data query -q "SELECT DeveloperName, MasterLabel, Active FROM McpServerAccess" \
-  --target-org <sf-alias> --use-tooling-api
+  --target-org <sf_alias_or_username> --use-tooling-api
 sf data query -q "SELECT ToolName, McpServerId FROM McpServerToolDefinition" \
-  --target-org <sf-alias> --use-tooling-api
+  --target-org <sf_alias_or_username> --use-tooling-api
 
-# ECA OAuth scopes — mcp_api and refresh_token are the ones that matter
-sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_TOKEN \
-  FROM ExtlClntAppOauthSettings" --target-org <sf-alias>
+# ECA OAuth scopes: retrieve the settings and read commaSeparatedOauthScopes
+sf project retrieve start --metadata ExtlClntAppOauthSettings:RLM_McpClient_oauth \
+  --target-org <sf_alias_or_username>
 ```
 
 `configure_mcp_servers` fails fast with a legible message when the org has no
@@ -235,7 +235,9 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   `cci task run configure_mcp_servers --org <cci_alias> -o operation list` with the same
   `-o platform_servers` and `-o custom_server` values as the write (it writes nothing). Expect every
   server you meant to activate listed `active=True`, none `UNMANAGED`, no "Missing ... expected
-  server" warning (a server logged `NOT OFFERED` is absent by design), and under the custom server both
+  server" warning (the `list` run warns "Missing ... expected server" for an absent hosted server
+  and cannot say whether the org refuses it: only a write run logs `NOT OFFERED`, so a hosted server
+  that stays missing is "unverified" until the ensure run reports it), and under the custom server both
   tools, none `NO BINDING`. The list omits `Operation`, so also query
   `sf data query --use-tooling-api -q "SELECT ToolId, ApiSource, ApiIdentifier, Operation FROM McpServerToolApiDefinition" --target-org <sf_alias_or_username>`
   and compare with `CUSTOM_TOOLS` in `tasks/rlm_mcp.py`: exactly `CONNECT revenue-transactionmanagement
@@ -244,9 +246,10 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   other than the two tools. A tool the task dropped for an unresolved identifier logged a warning:
   read it.
 - **Deploys and assignments** (`deploy_post_mcp`, `deploy_post_mcp_custom`, `sf org assign permset`).
-  `SELECT Id, DeveloperName FROM McpServerDefinition` (Tooling API) and
+  `SELECT Id, DeveloperName FROM McpServerDefinition WHERE DeveloperName = 'RLMSalesTransactions'` (Tooling API) and
   `SELECT Id, Name FROM ApexClass WHERE Name = 'RLM_CloneSalesTransaction'` return one row each, the
-  second only for the custom server; the ECA query above shows `mcp_api` and `refresh_token`;
+  second only for the custom server; the retrieved `RLM_McpClient_oauth.ecaOauth` lists `commaSeparatedOauthScopes` equal to the shipped
+  file (`Api, RefreshToken, SFApiPlatform, MCP`), or label the scopes "unverified: human must read back";
   `SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_McpSalesTransactions'`
   lists each user you assigned.
 - **Gateway behaviour** (`tools/list` returns the tools, a call succeeds): not readable from the task

@@ -61,11 +61,11 @@ DocumentTemplate lifecycle, token rendering, or final output verification.
 
 After creating or editing an ODT:
 
-1. `python scripts/docgen/docgen_odt_validate.py <name> --org <alias>` — catches
+1. `python scripts/docgen/docgen_odt_validate.py <name> --org <sf_alias_or_username>` — catches
    null fields, duplicate sequences, dot-notation misuse
-2. `python scripts/docgen/docgen_odt_inspect_hierarchy.py <name> --org <alias>` —
+2. `python scripts/docgen/docgen_odt_inspect_hierarchy.py <name> --org <sf_alias_or_username>` —
    visualizes hierarchy tree, validates depth uniformity
-3. `python scripts/docgen/docgen_odt_execute.py <name> --record-id <id> --org <alias>` —
+3. `python scripts/docgen/docgen_odt_execute.py <name> --record-id <id> --org <sf_alias_or_username>` —
    runs Extract against live data; confirms output shape
 
 ### Org read-back
@@ -79,8 +79,11 @@ edit, re-toggle `IsActive` first (`document-generation/data-mapper-authoring.md`
   returns exactly one row (a rerun of create makes a second ODT of the same Name), with the spec's
   `Type` and `IsActive`. `SELECT COUNT() FROM OmniDataTransformItem WHERE OmniDataTransformationId = '<odt id>'`
   equals the number of spec `items` (fewer is a failed item; more is a rerun duplicate). Then
-  `SELECT InputFieldName, OutputFieldName, InputObjectName, OutputObjectName, FilterGroup, FormulaExpression, FormulaConverted FROM OmniDataTransformItem WHERE OmniDataTransformationId = '<odt id>'`
-  and compare each row with its spec item; a formula row with a null `FormulaConverted` used an
+  `SELECT InputFieldName, OutputFieldName, InputObjectName, OutputObjectName, FilterGroup, FilterOperator, FilterValue, InputObjectQuerySequence, OutputCreationSequence, OutputFieldFormat, FormulaExpression, FormulaConverted FROM OmniDataTransformItem WHERE OmniDataTransformationId = '<odt id>'`
+  and compare each row with the effective spec, not the file as written: `docgen_odt_create.py` forces
+  `OutputCreationSequence` to 1 on field-mapping items and warns that a bare-literal `FilterValue` (no
+  single quotes) is silently ignored, so a stored value that differs from the file may be the tool's doing
+  and an ignored filter shows as no WHERE condition. A formula row with a null `FormulaConverted` used an
   unsupported function. `docgen_odt_validate.py` reads the same stored items but checks them against
   the rules above, not against the spec, so it does not replace this comparison.
 - **Output shape.** `docgen_odt_execute.py` against a real record is the only check that the stored ODT

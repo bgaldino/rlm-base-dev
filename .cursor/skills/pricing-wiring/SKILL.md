@@ -286,20 +286,24 @@ except as noted.
   mappings of the recipe are not extra.
 - **Pricing procedure deploy** (`deploy_expression_sets`, `prepare_expression_sets`, the
   `sf project deploy` of an `ExpressionSetDefinition`). Wait for: none; the deploy is synchronous.
-  Run `sf data query --use-tooling-api -q "SELECT FullName, VersionNumber, Status FROM ExpressionSetDefinitionVersion WHERE ExpressionSetDefinitionId IN (SELECT Id FROM ExpressionSetDefinition WHERE DeveloperName = '<procedure>') ORDER BY VersionNumber" --target-org <sf_alias_or_username>`.
-  The version you meant to ship exists and the one meant to run has `Status` Active. Its steps
+  Run `sf data query -q "SELECT Id, ApiName, VersionNumber, IsActive FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<procedure>' ORDER BY VersionNumber" --target-org <sf_alias_or_username>`
+  (the repo reads `IsActive`, not a Tooling `Status`). The version you meant to ship exists and the one
+  meant to run has `IsActive` true. Its steps
   and parameters are not in this query: run
   `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`
   and compare the step order and lookup parameters with the metadata you deployed.
 - **Procedure plan overlay** (`apply_procedure_plan_overlay`). Wait for: none; the task reactivates
   the version in its `finally` block, so read after it exits. Query
-  `SELECT Id, IsActive FROM ProcedurePlanDefinitionVersion`, then
+  `SELECT Id, DeveloperName, IsActive FROM ProcedurePlanDefinitionVersion WHERE DeveloperName = '<version>'`
+  (the task picks the version by `DeveloperName`; the `developerName` option or the task's default), then
   `SELECT SubSectionType, Sequence FROM ProcedurePlanSection WHERE ProcedurePlanVersionId = '<version>' ORDER BY Sequence`
   and `SELECT Priority, ExpressionSetDefinitionId, ProcedurePlanSectionId FROM ProcedurePlanOption WHERE ProcedurePlanSectionId IN (<section ids>)`
   with `sf data query --target-org <sf_alias_or_username>`. Compare with the overlay JSON in
   `datasets/procedure_plan_overlays/`: one section per declared `subSectionType`, each placed
   directly after its anchor, one option per section and `priority` with the declared expression set,
-  and `IsActive` true (the default `activate_after_apply`), or as it was before when that option is false. The task's own
+  and `IsActive` equal to its state before the apply, unless you passed `-o activate_after_apply true`
+  (the python default is true, but the `apply_procedure_plan_overlay` task in `cumulusci.yml` sets false), so
+  record the state before the write. The task's own
   verify covers the same invariants; this repeats them independently.
 - **Context plan applied for a pricing feature** (`apply_context_*`, `manage_context_definition`).
   Read it back as `context-service` prescribes: the required attributes and tags exist in the

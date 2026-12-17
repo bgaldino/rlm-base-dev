@@ -300,13 +300,14 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
   Setup pill, or price one line and confirm the new step in its waterfall; otherwise label it
   "unverified: human must read back".
 - **Procedure plan version cycled** (activate or deactivate). Wait for: none. Query
-  `SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion`
+  `SELECT Id, IsActive, Rank, ProcedurePlanDefinition.DeveloperName FROM ProcedurePlanDefinitionVersion WHERE ProcedurePlanDefinition.DeveloperName = '<plan>'`
   with `sf data query --target-org <sf_alias_or_username>`; `IsActive` must equal what you
   intended (this repo leaves the plan inactive).
 - **A reprice after the change.** Refresh the decision tables the procedure reads first and
   wait for them to settle (`decision-tables` -> **Org read-back**), then reprice a real quote
   (pricing itself is synchronous). Query the persisted fields, for example
-  `SELECT Product2.StockKeepingUnit, UnitPrice, NetUnitPrice, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'`,
+  `SELECT Product2.StockKeepingUnit, UnitPrice, NetUnitPrice, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'`
+  (for an order reprice, the same fields from `OrderItem WHERE OrderId = '<order>'`),
   plus the element's own fields from its file in `elements/`, and compare each with the
   Simulate output and a hand-computed value. Check every line you meant to change and one
   you did not.

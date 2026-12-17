@@ -332,13 +332,15 @@ the time `T0` (UTC) before the write.
 - **A PCM plan load** (`load_sfdmu_data`, `insert_quantumbit_pcm_data`). Wait for: none; SFDMU is
   synchronous. Read the plan's objects back as `sfdmu-data-plans` -> **Org read-back** prescribes:
   query by each object's `externalId` and compare with its CSV (missing rows, duplicates, wrong
-  values). For a catalog, `python scripts/sfdmu_product_view.py capture` before and after, then
-  `compare`, shows what the configurator sees.
+  values). For a catalog, capture before the load and after it:
+  `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3> --out <file>.json`,
+  then `compare <baseline>.json <candidate>.json` (exit 1 on any difference), shows what the configurator sees.
 - **Classification attribute values.** `python scripts/check_classification_attrs.py --target-org <sf_alias_or_username> --plan <plan_dir>`
-  (read-only) exits 0 only when every CSV row exists and its `AttributeNameOverride`, `IsRequired`,
-  `DefaultValue`, `Description` and `HelpText` match. It does not list org rows the CSV lacks (it
-  counts them as org-only) and it does not check any other field, so use the plan read-back above
-  for those.
+  (read-only; `--plan` defaults to `datasets/sfdmu/qb/en-US/qb-pcm`, so pass it for any other plan) exits
+  0 only when every CSV row exists and its `AttributeNameOverride`, `IsRequired`, `DefaultValue`,
+  `Description` and `HelpText` match. It also compares 18 other fields and `UnitOfMeasure.UnitCode`, but a
+  difference there prints as INFO and still exits 0, so read the output, not just the exit code. It does
+  not list org rows the CSV lacks (it counts them as org-only); use the plan read-back above for those.
 - **Decision-table refresh and search index** after the load. Wait for
   `cci task run wait_for_org_readiness --org <cci_alias>` to exit 0: it waits until the tables
   the flow refreshes are built with none Stale or Failed and the newest search index build is

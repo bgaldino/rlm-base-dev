@@ -146,7 +146,9 @@ this skill does not repeat. What belongs to this build:
   `sf data query -q "SELECT Name, OrganizationType, IsSandbox, InstanceName FROM Organization" --target-org <sf_alias_or_username>`
   and compare `OrganizationType` with the shape's edition: `edition: developer` in
   `orgs/internal/dev-r1.json` (`dev-r1`), a Partner Developer Edition for `tfid-pde`
-  (`orgs/tfid/README.md`); `IsSandbox` is false. `InstanceName` is the pod the shape lives on
+  (`orgs/tfid/README.md`). The exact `OrganizationType` string for a PDE is not recorded in this repo
+  (it may read "Developer Edition"): accept "Developer Edition" or "Partner Developer Edition", and
+  record what the org returns; `IsSandbox` is false. `InstanceName` is the pod the shape lives on
   (README table). If you cannot map the value, label it "unverified: human must read back".
 - **Decision tables have drained.** The flow queues refreshes that finish after it exits. Wait
   until `cci task run wait_for_org_readiness --org <cci_alias>` exits 0, then run
