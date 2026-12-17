@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Sample a Decision Table's materialized data layer (read-only).
+"""Sample the rows behind a Decision Table (read-only).
 
-SObject-backed tables are queried through REST, CSV tables through Connect, and
-runtime-hydrated ContextDefinition tables are reported without a static sample.
+SObject-backed tables return live source-object rows through REST, not the materialized
+lookup, so they never prove a refresh landed. CSV tables return uploaded rows through
+Connect, and runtime-hydrated ContextDefinition tables are reported without a static sample.
 """
 
 import argparse
@@ -202,7 +203,8 @@ def _print_dump(dump, limit):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description="Sample the data layer of a Decision Table (branches on dataSourceType). Read-only.",
+        description="Sample the rows behind a Decision Table: live source rows for sObject tables, "
+                    "uploaded rows for CSV tables. Read-only.",
     )
     parser.add_argument(
         "--target-org", required=True,

@@ -50,9 +50,10 @@ is ground truth over the docs.
    [Help: ind.rm_clone_the_default_rating_procedure].
 6. **Rating Setting is always the first element** of a rating procedure
    [Help: ind.rm_element_rating_setting].
-7. **Rating reads decision tables.** After any rate-data change, refresh them and wait
-   until they are no longer Stale (a refresh only queues); see
-   [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) and the refresh section below.
+7. **Rating reads decision tables.** After any rate-data change, refresh them and wait until each
+   one's later sync stamp is after the refresh started and `RefreshStatus` is `Completed` (a refresh
+   only queues, and "not Stale" alone can pass too early); see
+   [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) rule 1 and the refresh section below.
 8. **Avoid attribute-based rate cards for usage.** Help says they are not supported in
    Usage Selling and Consumption Management [Help: ind.rm_rate_mngmnt_limits].
 
@@ -233,8 +234,7 @@ time the `refresh_all_decision_tables` flow (run by
 `refresh_dt_rating_discovery` when the `rating` flag is on (the flow runs
 `refresh_dt_asset` first, but all eight of that task's tables are also in the rating list);
 `prepare_rating` itself does not. After that, use the
-Decision Table Manager's stale-only refresh, and
-`cci task run check_decision_table_freshness --org <cci_alias>` to confirm. See
+Decision Table Manager's stale-only refresh, and confirm it as in **Org read-back** below. See
 [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) (`RateCardEntry` feeds
 several tables; refresh after adding a rate).
 
@@ -271,14 +271,13 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
 2. Bands: a Tier card, one entry for the resource and product, tiers with inclusive,
    non-overlapping bounds and a Percentage adjustment. Threshold: Volume adjustment.
 3. Map the price book with a Price Book Rate Card; activate the entry.
-4. Refresh decision tables and wait until `check_decision_table_freshness` shows no Stale
-   rating table; then simulate the rating procedure with a known quantity and compare with
-   the arithmetic above.
+4. Refresh decision tables and wait as in rule 7; then simulate the rating procedure with a
+   known quantity and compare with the arithmetic above.
 
 ### Example 2 — "Rated amount ignores the new rate"
 
 1. Is the entry Active and in its date range, on a card mapped to the price book?
-2. `check_decision_table_freshness`: is a rating table Stale? Refresh and wait.
+2. `check_decision_table_freshness`: is a rating table Stale? Refresh and wait (rule 7).
 3. Simulate and read the waterfall to find the step that picked the old rate.
 4. Still wrong: follow `usage-consumption` Example 1 (ordering) before blaming rates.
 
@@ -324,10 +323,11 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
   must be 0 after `activate_rates` (nonzero is a partial or failed activation). An org-wide count also
   includes unrelated Draft entries; use it only if it matches the Draft count recorded before the write.
 - **Decision table refresh after a rate change:** asynchronous; the flow or `refresh_all_decision_tables` /
-  `manage_decision_tables` triggers it, not the check. Wait (up to about 3 minutes) until
-  `cci task run check_decision_table_freshness --org <cci_alias>` lists no rating table Stale. A rating table with `RefreshStatus` `Failed` is a stop. A table
-  reading Not comparable has no verdict: stop and read it as `decision-tables` -> **Org read-back**, else
-  label it unverified. Fresh proves a
+  `manage_decision_tables` triggers it, not the check. Wait (up to about 3 minutes) until each refreshed
+  rating table passes the `DecisionTable` query in `decision-tables` -> **Org read-back**: later sync stamp
+  after the refresh started, `RefreshStatus` `Completed`. `Failed`, or still running then, is a stop. Then
+  `cci task run check_decision_table_freshness --org <cci_alias>` must list no rating table Stale; a table
+  reading Not comparable has no verdict, so the stamp and `RefreshStatus` are its whole read-back. Fresh proves a
   refresh ran, not that the stored rate equals the intended one. Then simulate the rating procedure with a
   known quantity and compare with the hand-computed rate. A rating procedure clone or activation made in
   Setup has no query here: unverified, human must read back (Setup, Expression Set status).
