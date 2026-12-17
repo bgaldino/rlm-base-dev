@@ -158,8 +158,9 @@ need before the write.
   A key missing from the org is a missing row, a key twice is a duplicate, an extra row (the platform also
   seeds some) is not a failure by itself. The three `skipExistingRecords` objects keep the org's values, so
   for them compare keys and lookups, not edited values.
-  For `insert_clm_clause_sets` query `SELECT Name, Status, CategoryReference.DeveloperName FROM DocumentClauseSet`
-  (no `LIMIT`; `sf data query` has no row cap below 50,000): each CSV row appears once with its category, and
+  For `insert_clm_clause_sets` query `SELECT Name, Status, Category FROM DocumentClauseSet`
+  (the task writes the `Category` picklist, not `CategoryReference`; map it via `ClauseCatgConfiguration`;
+  no `LIMIT`): each CSV row appears once with its category, and
   `Status` is Draft whatever the CSV says.
 - **Restriction Rule** (Tooling `POST .../tooling/sobjects/RestrictionRule` or a deployed
   `.rule`). Wait for: none (synchronous). Query
@@ -176,7 +177,7 @@ need before the write.
   `SELECT DeveloperName FROM ContextDefinition WHERE DeveloperName LIKE '%ContractsContext%'`
   lists the base and `RLM_ContractsContext` definitions, and
   `SELECT ContextDefinitionId, ContextDefinition.DeveloperName, IsActive FROM ContextDefinitionVersion WHERE ContextDefinition.DeveloperName = 'RLM_ContractsContext'`
-  shows its version active.
+  shows exactly one active row; the `__stdctx` definitions have no version rows, so for those existence is the check.
 
 ## Sub-files
 

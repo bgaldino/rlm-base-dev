@@ -177,13 +177,16 @@ A suite that returns PASS has only asserted its own control. Read the stored res
 independently of the browser session.
 
 - **Setup suites** (`configure_revenue_settings`, `configure_core_pricing_setup`,
-  `configure_product_discovery_settings`, `enable_*`, `reorder_app_launcher`). These set
-  Setup-page controls that have no API, so no `sf data query` returns the stored value.
-  Label the result "unverified: human must read back": reopen the Setup page in a new
+  `configure_product_discovery_settings`, `enable_*`, `reorder_app_launcher`). Some set
+  Setup-page controls with no API (for example the CLM toggle): label those "unverified: human must read
+  back": reopen the Setup page in a new
   session and compare each control with the suite's variables (procedure name, catalog,
   toggles), or probe the behavior it enables (a quote prices through the chosen procedure).
-  The App Launcher order (`reorder_app_launcher`) is also stored outside SOQL: `AppMenuItem.SortOrder`
-  is platform read-only, so reopen the App Launcher and compare. A rerun must not change a value.
+  Controls with a metadata field are readable: `enable_timeline` sets `enableTimelinePref` in
+  `Industries.settings`, so run `sf project retrieve start -m Settings:Industries --target-org <sf_alias_or_username>`
+  and read it. The App Launcher order (`reorder_app_launcher`) is readable with the task's own query,
+  `SELECT ApplicationId, Label, SortOrder FROM AppMenuItem WHERE IsVisible = true ORDER BY SortOrder`
+  (`tasks/rlm_reorder_app_launcher.py`); compare the order. A rerun must not change a value.
 - **E2E suites** (`quote_to_order`, `setup_quote`, `order_from_quote`, `reset_account`). Wait for: the
   suite's own `Wait For ... Via API` steps, and the asset creation after order activation (give it a few
   minutes; a missing asset then is a failure). Then query `SELECT Id, Status FROM Quote WHERE AccountId = '<acct>'`,
@@ -201,8 +204,9 @@ independently of the browser session.
   Wait for: none (synchronous). Query `SELECT Id, Username, ProfileId, IsActive FROM User WHERE Username = '<u>'`,
   `SELECT PermissionSetId, AssigneeId FROM PermissionSetAssignment WHERE AssigneeId = '<id>'`,
   and with `--use-tooling-api` the deployed `CustomApplication` and `FlexiPage` by `DeveloperName`.
-  The write that makes the test app visible is separate: `SELECT ParentId, SetupEntityId FROM SetupEntityAccess WHERE ParentId = '<psId>'`
-  must return the CustomApplication Id (for the profile variant, retrieve the profile and read its
+  Also query the `PermissionSet` by `Name`. The write that makes the test app visible is separate:
+  `SELECT ParentId, SetupEntityId FROM SetupEntityAccess WHERE ParentId = '<psId>' AND SetupEntityId = '<appId>'`
+  must return one row (for the profile variant, retrieve the profile and read its
   `applicationVisibilities` for the app). Each must exist exactly once and match the values you set.
   A password cannot be read back: a successful `user-shot` login is the check. After cleanup the app,
   page, permission set, assignment and `SetupEntityAccess` queries return no rows; the `User` cannot be

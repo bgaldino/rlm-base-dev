@@ -134,7 +134,7 @@ model, not the product, dictates which line fields are legal.
 
 ### 2. Dry-run the plan (no org writes)
 ```bash
-python scripts/renewal_assets/build_renewal_buckets.py --org <alias> \
+python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_username> \
     --accounts "Infinitech" --skus QB-DB --per-bucket 1 \
     --term-months 12 --selling-model "Term Annual" --billing-frequency Annual --dry-run
 ```
@@ -145,7 +145,7 @@ Drop `--dry-run`. Each asset is built by `build_quote_to_asset.py`; results are
 logged to a unique per-run CSV in the OS temp dir (the path is printed in the
 final summary). Total assets = `4 × --per-bucket`.
 ```bash
-python scripts/renewal_assets/build_renewal_buckets.py --org <alias> \
+python scripts/renewal_assets/build_renewal_buckets.py --org <sf_alias_or_username> \
     --accounts "Infinitech,Kingsbridge Digital" --skus QB-DB \
     --per-bucket 1 --term-months 12 --selling-model "Term Annual" --billing-frequency Annual
 ```
@@ -243,13 +243,15 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   smaller delta is a failed asset, a larger one a leftover or a second build; the driver itself refuses an
   account that already has an asset for the SKU unless `--allow-existing-asset`). Each asset's
   `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.StockKeepingUnit` must be the planned SKU and
-  `CurrentMrr` must equal the quote line's `NetTotalPrice` divided by the term in months (for `Term Annual`
-  that is the annual price over 12, not the net price itself). A quote or order left Draft by a failed asset is
+  `CurrentMrr` must equal the Initial-Sale `AssetStatePeriod.Mrr` (monthly: a `Term Annual` price of 12000
+  gives 1000), i.e. the quote line's net total over the term in months; `AssetStatePeriod.Amount` must equal the line net total. A quote or order left Draft by a failed asset is
   also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
 - **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
   above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);
   an asset missing from the result or with a smaller count was skipped (see the Apex log), and after
-  reset each asset must be back to one Initial Sale action and one state period. Augment is
+  reset each asset must be back to one Initial Sale action and one state period whose `EndDate` equals
+  `Asset.LifecycleEndDate`, with `Asset.CurrentQuantity`, `CurrentAmount` and `CurrentMrr` equal to that period's
+  values (0 when it is not current now). Augment is
   additive, so compare against counts taken before the run.
 
 Before the PR: `python -m py_compile scripts/renewal_assets/*.py`, run

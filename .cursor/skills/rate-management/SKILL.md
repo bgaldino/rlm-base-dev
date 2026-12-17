@@ -313,8 +313,9 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
   Join on the plan's full key (entry: SKU, rate card, usage resource, unit code; tier: those plus
   `LowerBound` and `UpperBound`) and compare `Rate`, bounds, type and value to the CSV.
   `Status` differs by design: the CSV holds Draft and
-  `activate_rates` sets Active, so compare Status to Active after activation. Skip-existing rows keep the
-  org's values, so a changed CSV rate does not show on an existing entry. SOQL returns at most 50,000
+  `activate_rates` sets Active, so compare Status to Active after activation. Order both queries by the key and diff row by row (one rate card can hold many entries with different
+  `Rate`). An existing Active entry keeps its org values, so a changed CSV rate does not show on it; the
+  pass-2 `Update` does overwrite `Rate` on Draft entries. SOQL returns at most 50,000
   rows, so a count above that needs a split query.
 - **Activation:** `SELECT COUNT() FROM RateCardEntry WHERE Status = 'Draft' AND Product.StockKeepingUnit IN (<the plan's SKUs>)`
   must be 0 after `activate_rates` (nonzero is a partial or failed activation). An org-wide count also

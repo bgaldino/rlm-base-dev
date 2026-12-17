@@ -43,9 +43,9 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
    discount is a non-deterministic tie. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 5. **Pass the org prerequisites before creating anything.** The feature objects can be absent; the task
    reports which. Facts and open checks: [post-spin-runbook.md](post-spin-runbook.md#org-prerequisites).
-6. **Run `cci flow run prepare_promotions --org <alias> -o manage_promotions__definition <file>
+6. **Run `cci flow run prepare_promotions --org <cci_alias> -o manage_promotions__definition <file>
    [-o manage_promotions__quote_id <id>]`.** Its last step is `manage_promotions`, so the flow applies the
-   promotion once; use the standalone `cci task run manage_promotions --org <alias> -o definition <file>`
+   promotion once; use the standalone `cci task run manage_promotions --org <cci_alias> -o definition <file>`
    only for later promotions or `-o operation revert`. The library step reuses a complete library, creates
    `GlobalPromotionsManagement` when none is complete (finishing a Draft it left), and never edits an Active
    library, never deletes one, and never touches a promotion; the cases that stop it (several complete
@@ -114,7 +114,7 @@ Example 1 — apply a promotion to one quote line and prove it.
 
 1. Copy `scripts/promotions/promotion.example.json` to a working file outside the repo; fill the product
    code, selling model name, coupon and discount.
-2. `cci task run manage_promotions --org <alias> -o definition <file> -o quote_id <QuoteId>`.
+2. `cci task run manage_promotions --org <cci_alias> -o definition <file> -o quote_id <QuoteId>`.
 3. Pass: the log ends with "Applied: line <id>"; the task fails with a plain message otherwise.
    Run live without a quote: create, activate, rerun, revert and a second revert behave as described.
    With `quote_id` on an org that has Revenue Insights on, apply, rerun and revert were run live: apply
@@ -165,7 +165,8 @@ Run each query after the write and compare; the task's own "Applied" log line is
 
 - **Promotion create, activate, revert:** synchronous, nothing to wait for.
   `sf data query -q "SELECT Id, Name, IsActive FROM Promotion WHERE Name = '<Name>'" --target-org <sf_alias_or_username>`.
-  Expect exactly one row (a second means a duplicate), `IsActive` true after apply and false after revert.
+  Expect exactly one row (a second means a duplicate), `IsActive` true after apply; after revert false if apply activated it, else the value it had before apply
+  (the task deactivates only what it activated).
   Query each incumbent named in `deactivateOnApply` before apply and after revert; `IsActive` must equal
   its pre-apply value. The compiled rule is not readable here; the Applied row below is its only check.
 - **Refresh and apply to a quote:** the refresh is synchronous; a success status is not a match, so read
@@ -175,8 +176,10 @@ Run each query after the write and compare; the task's own "Applied" log line is
 - **Rule library setup (`prepare_promotions`):** synchronous.
   `sf data query -q "SELECT Id, ApiName, Name FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'" --target-org <sf_alias_or_username>`
   must return the one expected library, then
-  `SELECT VersionNumber, Status FROM RuleLibraryVersion WHERE RuleLibraryId = '<Id>' ORDER BY VersionNumber DESC`
+  `sf data query -q "SELECT VersionNumber, Status FROM RuleLibraryVersion WHERE RuleLibraryId = '<Id>' ORDER BY VersionNumber DESC" --target-org <sf_alias_or_username>`
   must show the latest version `Active`. Tag mappings are read through the Connect GET
   `/connect/context-rules/context-tag-mappings/rule-library-api-name/<ApiName>/version-number/<n>`
-  (`sf api request rest`); `mappingName` must list `accountId`, `contactId` and `productSellingModel`.
-  The context definition itself is unverified: human must read back.
+  (`sf api request rest`; `<n>` is the integer form of `VersionNumber`); `mappingName` must list `accountId`, `contactId` and `productSellingModel`.
+  The context definition itself is unverified: human must read back. `QuoteLineItemRecommendation`,
+  `RuleLibrary` and `RuleLibraryVersion` are not in the tracked 264 schema, so confirm each field with
+  `sf sobject describe` on the org before relying on the queries; treat an unknown field as unconfirmed.

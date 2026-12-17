@@ -240,7 +240,7 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
   new quote, so a retry that made two shows (the read by `QuoteId` alone cannot). Compare against the request: segment count equals
   the periods (extra groups are duplicate clones), every segment has `IsRamped`, `SortOrder` and
   `SegmentType`, exactly one `RampScheduleGroup` parent in multi-schedule mode and each segment's
-  `ParentQuoteLineGroupId` is its Id, `RampUpliftType` is `Compound` on the group, and each line's
+  `ParentQuoteLineGroupId` is its Id, `RampUpliftType` on the group equals the value sent (`Compound` or `Standard`), each segment-1 `RampIdentifier` has one line in every segment (lines = products x periods), and each line's
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape (for example 360, 378,
   389.34); sum `NetTotalPrice`, not `TotalPrice`, for TCV.
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can

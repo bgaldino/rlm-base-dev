@@ -317,7 +317,8 @@ The queries above are the read-back for a clone; run them on the source too and 
   ExpirationDate and unmapped custom fields come over blank or default). Record `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` before and read it after: one new
   quote per clone, so a retry that made two shows.
 - **Sync and create order:** `syncQuoteOpportunity` is inline for a standard quote and a tracked job for a
-  large one; wait for the `AsyncOperationTracker` row to finish (`Status` `Completed`; `Failed` is a failed sync), then read `SELECT Id, IsSyncing, OpportunityId FROM Quote` and
+  large one; poll `AsyncOperationTracker WHERE Id = '<aotId>'` (the id the action returns) until `Completed` (`Failed` or no end state in
+  about 5 minutes is a stop), then read `Opportunity.SyncedQuoteId` and the OpportunityLineItem rows, comparing `Product2Id`, `Quantity` and `TotalPrice` per line with the quote's (bundles may flatten), and read `SELECT Id, IsSyncing, OpportunityId FROM Quote` and
   `SELECT COUNT() FROM OpportunityLineItem WHERE OpportunityId = '<OppId>'` (zero means the sync did not
   land; it does not prove the lines match the quote). After `createOrdersFromQuote`:
   `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly one Draft
