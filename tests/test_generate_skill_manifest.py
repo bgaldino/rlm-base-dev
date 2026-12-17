@@ -888,6 +888,12 @@ def test_section_gate():
             (writes, CHECKS + "\n## Other\n\n### Org read-back\n", "move its `### Org read-back`"),
         "a read-back after an H1 is outside Validation Checks":
             (writes, CHECKS + "\n# Appendix\n\n### Org read-back\n", "move its `### Org read-back`"),
+        "a non-writing skill's stray read-back also asks for writes_org":
+            (base, "\n## Usage\n\n### Org read-back\n" + CHECKS, 'set writes_org: "true"'),
+        "an unclosed comment inside a fence hides nothing":
+            (base, "\n```html\n<!-- open\n```\n" + CHECKS + "\n<!-- note -->\n", None),
+        "a heading after a closed comment counts":
+            (base, "\n<!-- note -->\n" + CHECKS, None),
     }
     for label, (meta, body, want) in cases.items():
         with TemporaryDirectory() as root:
@@ -922,6 +928,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=169)
+    harness = Harness("generate_skill_manifest", expected=172)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

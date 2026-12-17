@@ -336,8 +336,8 @@ A skill that only reads, plans or edits local files omits `writes_org` and has n
 `python scripts/ai/generate_skill_manifest.py` (and `skill_manifest.py --check` in the PR
 gate) enforces the structure, not the content: it fails a top-level skill with no
 `## Validation Checks`, a `writes_org: "true"` skill with no `### Org read-back` under it,
-and an `### Org read-back` without `writes_org`. Headings inside code fences do not
-count. Whether the query, wait and comparison are right is the reviewer's check.
+and an `### Org read-back` without `writes_org`. Headings inside code fences or HTML
+comments do not count. Whether the query, wait and comparison are right is the reviewer's check.
 
 ### Source tags and open items
 

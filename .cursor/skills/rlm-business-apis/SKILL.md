@@ -235,16 +235,17 @@ A write through these APIs is not done when the call returns, and `isSuccess` is
 check. Read the stored rows with `sf data query` and compare them with the request body.
 
 - **Place Sales Transaction** (`POST /connect/rev/sales-transaction/actions/place`, create or
-  PATCH of a quote or order graph, clone). Record the line count before the write (0 for a create;
-  the source's count for a clone). Wait for: the request's `AsyncOperationTracker` rows
-  (`WHERE ReferenceEntityId = '<quote or order Id>'`) to reach a terminal `Completed*` status, a
-  `Failure` status being a stop, and give up after about 10 minutes
-  (`ramped-quotes` verify-and-discover.md lists the statuses). Query
+  PATCH of a quote or order graph, clone). Record the line count before a PATCH. Wait for: the
+  response returns synchronously, but pricing and save settle afterwards, so poll
+  `Quote.CalculationStatus` (or `Order.CalculationStatus`) until it is a settled value (`ramped-quotes`
+  verify-and-discover.md lists them; `CompletedWithPricing` is still in flight when tax runs); any
+  `...Failed` value is a stop, and still unsettled after about 5 minutes is a failure. Query
   `SELECT Id, Quantity, UnitPrice, NetUnitPrice, TotalPrice, SubscriptionTerm, BillingFrequency, DiscountAmount, Discount, StartDate, EndDate FROM QuoteLineItem WHERE QuoteId = '<quote>'`
   (an `OrderItem` takes `ServiceDate`, `BillingFrequency2`, `OrderId`). Compare: the line
-  count equals the count before plus the lines created (a PATCH of an existing quote changes it
-  only by the lines you added or deleted), each sent line matches a stored line by `Id` or
-  `referenceId` (no missing line from a failed record, no duplicate on a rerun),
+  count equals the lines sent for a create, the source's count for a clone, and the count before
+  plus the lines added minus those deleted for a PATCH; each sent line matches a stored line by `Id`
+  (map each request `referenceId` to the `Id` the response returns; no stored field holds it), with no
+  missing line from a failed record and no duplicate on a rerun,
   and each field you sent equals the stored value. A silently ignored field (a picklist
   attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
   only here. On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or

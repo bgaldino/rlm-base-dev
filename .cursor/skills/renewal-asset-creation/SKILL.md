@@ -209,7 +209,7 @@ python scripts/renewal_assets/build_renewal_buckets.py --org dummy \
 After a build (read-only, against the org):
 ```bash
 # assets landed in their windows (LifecycleEndDate ordering)
-sf data query --target-org <sf_alias_or_username> -q "SELECT Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name, Product2.StockKeepingUnit FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
 # per-window count (repeat per window; ≤30 shown — use the driver's printed dates)
 sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT(Id) cnt, SUM(CurrentMrr) mrr FROM Asset WHERE Account.Name = 'Infinitech' AND LifecycleEndDate >= 2026-09-11T00:00:00Z AND LifecycleEndDate <= 2026-10-10T23:59:59Z"
 ```
@@ -240,8 +240,8 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   `Order.CalculationStatus`, then activates the order; wait for its final summary, then read the Asset
   queries. Record `SELECT COUNT() FROM Asset WHERE Account.Name = '<Account>'` before the run: the build
   appends, so after it the count must be before plus `4 x --per-bucket` split across the accounts (a
-  smaller delta is a failed asset, a larger one a leftover or a second build; the driver itself refuses an
-  account that already has an asset for the SKU unless `--allow-existing-asset`). Each asset's
+  smaller delta is a failed asset, a larger one a leftover or a second build; the bucket driver passes `--allow-existing-asset` on every run, so this count is
+  the only duplicate check). Each asset's
   `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.StockKeepingUnit` must be the planned SKU and
   `CurrentMrr` must equal the Initial-Sale `AssetStatePeriod.Mrr` (monthly: a `Term Annual` price of 12000
   gives 1000), i.e. the quote line's net total over the term in months; `AssetStatePeriod.Amount` must equal the line net total. A quote or order left Draft by a failed asset is

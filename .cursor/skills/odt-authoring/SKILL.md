@@ -81,8 +81,8 @@ edit, re-toggle `IsActive` first (`document-generation/data-mapper-authoring.md`
   equals the number of spec `items` (fewer is a failed item; more is a rerun duplicate). Then
   `SELECT InputFieldName, OutputFieldName, InputObjectName, OutputObjectName, FilterGroup, FilterOperator, FilterValue, InputObjectQuerySequence, OutputCreationSequence, OutputFieldFormat, FormulaExpression, FormulaConverted FROM OmniDataTransformItem WHERE OmniDataTransformationId = '<odt id>'`
   and compare each row with the effective spec, not the file as written: `docgen_odt_create.py` forces
-  `OutputCreationSequence` to 1 on field-mapping items and warns that a bare-literal `FilterValue` (no
-  single quotes) is silently ignored, so a stored value that differs from the file may be the tool's doing
+  `OutputCreationSequence` to 1 on `field_mapping`, `passthrough` and `object_output` items and, on
+  `object_query` items, warns that a bare-literal `FilterValue` (no single quotes) is silently ignored, so a stored value that differs from the file may be the tool's doing
   and an ignored filter shows as no WHERE condition. A formula row with a null `FormulaConverted` used an
   unsupported function. `docgen_odt_validate.py` reads the same stored items but checks them against
   the rules above, not against the spec, so it does not replace this comparison.

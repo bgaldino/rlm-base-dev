@@ -316,8 +316,9 @@ actually wrote, and record the time `T0` (UTC) before the write.
 - **Refresh** (`refresh_all_decision_tables`, `refresh_dt_*`, `manage_decision_tables -o operation refresh`,
   `refresh_decision_table.py`, the Manager, the `refreshDecisionTable` action). Wait for:
   the queued refresh to finish, which `isSuccess` or `Queued` does not show. Poll until each
-  table's later sync stamp passes `T0` and `RefreshStatus` is no longer `Initiated` (up to about
-  3 minutes; still `Initiated` then, or `Failed`, is a failed refresh). Query the standard API,
+  table's later sync stamp passes `T0` and `RefreshStatus` is `Completed`, `CompletedWithWarnings` or
+  `Failed`; `Initiated`, `In Progress`, `Queued` and `Processing` are still running (up to about
+  3 minutes; still running then, or `Failed`, is a failed refresh). Query the standard API,
   not `-t`:
 
   ```bash

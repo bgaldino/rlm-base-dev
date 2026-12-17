@@ -808,12 +808,15 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
     Headings inside fenced code blocks or HTML comments do not count, and a `#` or `##`
     heading ends the section an `### Org read-back` must sit in.
     """
-    text = skill_md.read_text(encoding="utf-8").lstrip("﻿")
-    text = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.S)
-    lines = text.splitlines()
+    lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
     close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
-    fence, section, checks, read_back, stray_read_back = None, None, False, False, False
+    fence, comment = None, False
+    section, checks, read_back, stray_read_back = None, False, False, False
     for line in lines[close + 1:]:
+        if comment:  # inside an HTML comment opened outside a fence
+            if "-->" not in line:
+                continue
+            comment, line = False, " " * (line.index("-->") + 3) + line[line.index("-->") + 3:]
         match = _FENCE.match(line)
         if fence:
             if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) \
@@ -823,6 +826,9 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
         if match:
             fence = match.group(1)
             continue
+        line = re.sub(r"<!--.*?-->", lambda m: " " * len(m[0]), line)
+        if "<!--" in line:
+            comment, line = True, line[:line.index("<!--")]
         heading = line.rstrip()
         if heading.startswith("# "):
             section = heading[2:].strip()
@@ -840,7 +846,7 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
     if writes_org and checks and not read_back and not stray_read_back:
         problems.append('its metadata sets writes_org: "true", so add an `### Org read-back` '
                         "under `## Validation Checks` (query, what to wait for, comparison)")
-    if read_back and not writes_org:
+    if (read_back or stray_read_back) and not writes_org:
         problems.append('it has an `### Org read-back`, so set writes_org: "true" in its '
                         "front-matter `metadata:` map")
     if stray_read_back:

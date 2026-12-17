@@ -182,24 +182,26 @@ independently of the browser session.
   back": reopen the Setup page in a new
   session and compare each control with the suite's variables (procedure name, catalog,
   toggles), or probe the behavior it enables (a quote prices through the chosen procedure).
-  Controls with a metadata field are readable: `enable_timeline` sets `enableTimelinePref` in
-  `Industries.settings`, so run `sf project retrieve start -m Settings:Industries --target-org <sf_alias_or_username>`
-  and read it. The App Launcher order (`reorder_app_launcher`) is readable with the task's own query,
+  `enable_timeline` is one of these: it clicks the Setup toggle, and `enableTimelinePref` in
+  `Industries.settings` is the TSO alternative that `unpackaged/pre/2_settings` deploys on every
+  build, so retrieving that setting reads true even when the suite failed. The App Launcher order (`reorder_app_launcher`) is readable with the task's own query,
   `SELECT ApplicationId, Label, SortOrder FROM AppMenuItem WHERE IsVisible = true ORDER BY SortOrder`
   (`tasks/rlm_reorder_app_launcher.py`); compare the order. A rerun must not change a value.
 - **E2E suites** (`quote_to_order`, `setup_quote`, `order_from_quote`, `reset_account`). Wait for: the
   suite's own `Wait For ... Via API` steps, and the asset creation after order activation (give it a few
   minutes; a missing asset then is a failure). Then query `SELECT Id, Status FROM Quote WHERE AccountId = '<acct>'`,
   the `Order` (`QuoteId`, `Status`) and `Asset` (`AccountId`, `Status`) rows the suite is meant to leave:
-  one row per step it ran. `setup_quote` and `reset_account` reset the account first, so no row from an
-  earlier run remains; `quote_to_order` and `order_from_quote` are not confirmed to reset it, so record
+  one row per step it ran. `setup_quote`, `reset_account` and `quote_to_order` reset the account first,
+  and so does `order_from_quote` when no `QUOTE_ID` is passed, so no row from an earlier run remains and
+  the counts are absolute. Only `order_from_quote` with a passed `QUOTE_ID` keeps earlier rows: record
   the counts before and compare the delta. `reset_account` must leave none. Read line values by SOQL,
   not from the grid.
 - **`line_editor_helpers`** does not reset the account and makes no Order or Asset. Each test adds one
   Opportunity and Quote. Record `SELECT COUNT() FROM Quote WHERE AccountId = '<acct>'` before; it must rise
   by exactly one per test run. Then `SELECT Id, LineNumber, QuoteLineGroupId, Quantity FROM QuoteLineItem WHERE QuoteId = '<new quote>'`
-  (the id is in the test log): two lines for Quick Add; for Group Ramp one group parent and three yearly
-  segments (`ui-group-ramp.md` in `ramped-quotes` shows the segment fields to read).
+  (the id is in the test log): two lines for Quick Add. For Group Ramp, also query
+  `SELECT Id, Name, Type, ParentQuoteLineGroupId FROM QuoteLineGroup WHERE QuoteId = '<new quote>'` and expect one
+  group parent and three yearly segments (`ui-group-ramp.md` in `ramped-quotes` shows the segment fields to read).
 - **Live UI checks** (`live-ui-checks.md`): test user, password, test app deploy, assignment.
   Wait for: none (synchronous). Query `SELECT Id, Username, ProfileId, IsActive FROM User WHERE Username = '<u>'`,
   `SELECT PermissionSetId, AssigneeId FROM PermissionSetAssignment WHERE AssigneeId = '<id>'`,

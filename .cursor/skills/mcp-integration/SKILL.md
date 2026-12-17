@@ -217,9 +217,9 @@ sf data query -q "SELECT DeveloperName, MasterLabel, Active FROM McpServerAccess
 sf data query -q "SELECT ToolName, McpServerId FROM McpServerToolDefinition" \
   --target-org <sf_alias_or_username> --use-tooling-api
 
-# ECA OAuth scopes: retrieve the settings and read commaSeparatedOauthScopes
+# ECA OAuth scopes: retrieve the settings outside the repo and read commaSeparatedOauthScopes
 sf project retrieve start --metadata ExtlClntAppOauthSettings:RLM_McpClient_oauth \
-  --target-org <sf_alias_or_username>
+  --target-org <sf_alias_or_username> --target-metadata-dir <tmp> --unzip
 ```
 
 `configure_mcp_servers` fails fast with a legible message when the org has no
@@ -248,7 +248,7 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
 - **Deploys and assignments** (`deploy_post_mcp`, `deploy_post_mcp_custom`, `sf org assign permset`).
   `SELECT Id, DeveloperName FROM McpServerDefinition WHERE DeveloperName = 'RLMSalesTransactions'` (Tooling API) and
   `SELECT Id, Name FROM ApexClass WHERE Name = 'RLM_CloneSalesTransaction'` return one row each, the
-  second only for the custom server; the retrieved `RLM_McpClient_oauth.ecaOauth` lists `commaSeparatedOauthScopes` equal to the shipped
+  second only for the custom server; the `RLM_McpClient_oauth.ecaOauth` retrieved under `<tmp>` lists `commaSeparatedOauthScopes` equal to the shipped
   file (`Api, RefreshToken, SFApiPlatform, MCP`), or label the scopes "unverified: human must read back";
   `SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_McpSalesTransactions'`
   lists each user you assigned.

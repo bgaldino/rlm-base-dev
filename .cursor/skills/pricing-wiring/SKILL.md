@@ -294,9 +294,9 @@ except as noted.
   and compare the step order and lookup parameters with the metadata you deployed.
 - **Procedure plan overlay** (`apply_procedure_plan_overlay`). Wait for: none; the task reactivates
   the version in its `finally` block, so read after it exits. Query
-  `SELECT Id, DeveloperName, IsActive FROM ProcedurePlanDefinitionVersion WHERE DeveloperName = '<version>'`
+  `SELECT Id, DeveloperName, IsActive FROM ProcedurePlanDefinitionVersion WHERE DeveloperName = '<version developer name>'`
   (the task picks the version by `DeveloperName`; the `developerName` option or the task's default), then
-  `SELECT SubSectionType, Sequence FROM ProcedurePlanSection WHERE ProcedurePlanVersionId = '<version>' ORDER BY Sequence`
+  `SELECT SubSectionType, Sequence FROM ProcedurePlanSection WHERE ProcedurePlanVersionId = '<version Id>' ORDER BY Sequence`
   and `SELECT Priority, ExpressionSetDefinitionId, ProcedurePlanSectionId FROM ProcedurePlanOption WHERE ProcedurePlanSectionId IN (<section ids>)`
   with `sf data query --target-org <sf_alias_or_username>`. Compare with the overlay JSON in
   `datasets/procedure_plan_overlays/`: one section per declared `subSectionType`, each placed

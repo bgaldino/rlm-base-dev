@@ -170,10 +170,13 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
   `SELECT Name, StepType, Scope, StepDefinitionGroup.Name FROM FulfillmentStepDefinition` and
   `SELECT Name, DependencyScope, FulfillmentStepDefinition.Name, DependsOnStepDefinition.Name FROM FulfillmentStepDependencyDef`,
   likewise `FulfillmentStepDefinitionGroup`, `ProductFulfillmentScenario`, `ProductFulfillmentDecompRule`
-  and `FulfillmentWorkspaceItem`. Add `ExecuteOn, ExecuteOnRuleId` to the step-definition query:
-  `ExecuteOnRuleId` must be non-null wherever the CSV `ExecuteOn` is non-empty. Check the same field on
-  `ProductFulfillmentDecompRule` only for a plan whose CSV carries a condition (qb-dro's does not). The
-  rule is not created on insert, so read it after `update_product_fulfillment_decomp_rules` has run.
+  and `FulfillmentWorkspaceItem`. Add `ExecuteOn` (a date basis, such as
+  `SourceLineStartDate`, not a condition) to the step-definition query and compare it with the CSV.
+  Conditions are rule lookups (`ExecuteOnRule`, `ResumeOnRule`): check `ExecuteOnRuleId` only for a plan
+  whose CSV carries an `ExecuteOnRule` column (qb-dro's does not, so expect null), and the condition on
+  `ProductFulfillmentDecompRule` only when its CSV carries one. Such a rule is not created on insert, so
+  read it after the re-save (`update_product_fulfillment_decomp_rules` re-saves decomp rules only; a step
+  definition with a rule needs its own re-save).
   Compare with the CSV rows: one org row per CSV row (none missing, no Name twice, which a rerun that
   inserted would cause), and every loaded field and relationship equal. Rows the dataset does not carry
   are not extra. An explicit clear is read back as null on that ID.
@@ -183,7 +186,8 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
   `SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('FulfillmentFalloutRules','Fulfillment_Step_Jeopardy_Rule_Decision_Table')`
   (the names `cumulusci.yml` uses). Record `T0` (UTC) before the load; wait until the later sync stamp is after
   `T0` and `RefreshStatus` is `Completed` with an empty `RefreshFailureReason`, as in `decision-tables` →
-  **Org read-back**. `Failed` or a stamp still before `T0` after the refresh task ended is a failure.
+  **Org read-back**. Poll up to about 3 minutes: `Failed`, a stamp still before `T0`, or a `RefreshStatus` still
+  running (`Initiated`, `In Progress`, `Queued`, `Processing`) by then is a failure.
 - **Runtime composition** is a separate read, not implied by the configuration read-back
   (authoring-and-deployment.md section 5; the `FulfillmentPlan` and `FulfillmentStep` queries in
   updates-and-runtime.md, Verify a DRO Step on a Fresh Build). Without an authorized test order, report

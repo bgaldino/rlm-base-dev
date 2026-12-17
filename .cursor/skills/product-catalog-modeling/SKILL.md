@@ -338,7 +338,7 @@ the time `T0` (UTC) before the write.
 - **Classification attribute values.** `python scripts/check_classification_attrs.py --target-org <sf_alias_or_username> --plan <plan_dir>`
   (read-only; `--plan` defaults to `datasets/sfdmu/qb/en-US/qb-pcm`, so pass it for any other plan) exits
   0 only when every CSV row exists and its `AttributeNameOverride`, `IsRequired`, `DefaultValue`,
-  `Description` and `HelpText` match. It also compares 18 other fields and `UnitOfMeasure.UnitCode`, but a
+  `Description` and `HelpText` match. It also compares 13 other fields and `UnitOfMeasure.UnitCode`, but a
   difference there prints as INFO and still exits 0, so read the output, not just the exit code. It does
   not list org rows the CSV lacks (it counts them as org-only); use the plan read-back above for those.
 - **Decision-table refresh and search index** after the load. Wait for
