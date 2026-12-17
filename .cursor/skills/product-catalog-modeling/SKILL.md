@@ -12,6 +12,7 @@ metadata:
   area: configuration
   title: "Product Catalog Modeling"
   router: "Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories"
+  writes_org: "true"
 ---
 
 # Product Catalog Modeling — From Offer to PCM Model
@@ -322,6 +323,37 @@ After a load into an org: run `scripts/check_classification_attrs.py` and follow
 the `rebuild_search_index` task, run **Validate Product
 Definition** on each changed bundle in PCM [Help: ind.product_catalog_bundled_product_validations.htm], and
 configure one bundle in the configurator with rules on.
+
+### Org read-back
+
+A plan's exit 0, a flow's success and a Place that works on one product are not the check. Record
+the time `T0` (UTC) before the write.
+
+- **A PCM plan load** (`load_sfdmu_data`, `insert_quantumbit_pcm_data`). Wait for: none; SFDMU is
+  synchronous. Read the plan's objects back as `sfdmu-data-plans` -> **Org read-back** prescribes:
+  query by each object's `externalId` and compare with its CSV (missing rows, duplicates, wrong
+  values). For a catalog, `python scripts/sfdmu_product_view.py capture` before and after, then
+  `compare`, shows what the configurator sees.
+- **Classification attribute values.** `python scripts/check_classification_attrs.py --target-org <sf_alias_or_username> --plan <plan_dir>`
+  (read-only) exits 0 only when every CSV row exists and its `AttributeNameOverride`, `IsRequired`,
+  `DefaultValue`, `Description` and `HelpText` match. It does not list org rows the CSV lacks (it
+  counts them as org-only) and it does not check any other field, so use the plan read-back above
+  for those.
+- **Decision-table refresh and search index** after the load. Wait for
+  `cci task run wait_for_org_readiness --org <cci_alias>` to exit 0: it waits until the tables
+  the flow refreshes are built with none Stale or Failed and the newest search index build is
+  complete on the active snapshot. Then read the tables as `decision-tables` -> **Org read-back**
+  prescribes. That a given product now appears in catalog search is not covered by a query here:
+  "unverified: human must read back" (Place says "Could not find product" until then).
+- **A hand edit of a record** (for example `DisplayUrl` on one product). Wait for: none. Run
+  `sf data query -q "SELECT StockKeepingUnit, DisplayUrl FROM Product2 WHERE StockKeepingUnit = '<SKU>'" --target-org <sf_alias_or_username>`;
+  the value equals what you set and no other product's changed.
+- **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
+  Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
+  exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then
+  compare `SELECT COUNT() FROM ProductRelatedComponent WHERE ParentProductId = '<id>'` for the
+  source and the clone; the counts must be equal. Values the clone copies (attributes, selling
+  model options) are read with the Discovery queries above for both products.
 
 ## Open questions
 

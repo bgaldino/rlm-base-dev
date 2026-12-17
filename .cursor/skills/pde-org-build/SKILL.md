@@ -8,6 +8,7 @@ metadata:
   area: builds
   title: "PDE Org Build"
   router: "Build a PDE (or other org type) via runtime-only feature-flag overrides"
+  writes_org: "true"
 ---
 
 # PDE Org Build — Runtime Flag Overrides + Self-Reverting Build
@@ -133,3 +134,25 @@ git status --porcelain -- cumulusci.yml unpackaged/post_ux datasets/sfdmu
   footer) — not the visible log tail.
 - Before a scheduled/cloud run, confirm the shape registration is committed on
   the branch, not just present in the local working tree.
+
+### Org read-back
+
+The script's exit 0 means `prepare_rlm_org` finished; it is not a read of what the build stored.
+The flow's data and metadata writes each have a read-back in the skill that owns them, which
+this skill does not repeat. What belongs to this build:
+
+- **The org is the one you meant.** The sf alias of the build is `<project>__<cci_alias>`
+  (`pde<datetime><pid>` unless `ORG` is set). Wait for: none. Run
+  `sf data query -q "SELECT Name, OrganizationType, IsSandbox, InstanceName FROM Organization" --target-org <sf_alias_or_username>`
+  and compare `OrganizationType` with the shape's edition: `edition: developer` in
+  `orgs/internal/dev-r1.json` (`dev-r1`), a Partner Developer Edition for `tfid-pde`
+  (`orgs/tfid/README.md`); `IsSandbox` is false. `InstanceName` is the pod the shape lives on
+  (README table). If you cannot map the value, label it "unverified: human must read back".
+- **Decision tables have drained.** The flow queues refreshes that finish after it exits. Wait
+  until `cci task run wait_for_org_readiness --org <cci_alias>` exits 0, then run
+  `cci task run check_decision_table_freshness --org <cci_alias>`: no table Stale. Not
+  comparable is a terminal state with no verdict (see `decision-tables` -> **Org read-back**).
+- **Loaded data and settings.** Read back the data plans, deploys and settings the flow wrote as
+  `sfdmu-data-plans`, `decision-tables` and `pricing-setup` prescribe for the objects you rely
+  on. The `pde` flag's effect on a given PSL or permission set assignment has no read given
+  here: label it "unverified: human must read back" unless you query it.

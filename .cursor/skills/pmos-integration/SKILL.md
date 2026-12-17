@@ -142,6 +142,20 @@ Foundations' `qb-demo-script` skill (shipped in Release 262) auto-generates the 
 - `proposed_data_plan_changes:` PRD frontmatter convention (needs alignment between the two repos' maintainers)
 - CI gate that checks both repos' manifests stay in sync (Phase 6.3.5)
 
+## Validation Checks
+
+This skill reads and writes no org. Offline checks:
+
+```bash
+python scripts/ai/skill_manifest.py --check              # clone discovery; says which env var to set
+python scripts/ai/skill_manifest.py --list-skills foundations
+python scripts/ai/generate_skill_manifest.py --check     # .claude/skill-manifest.yml matches the skill tree
+python tests/test_skill_manifest_audit.py
+```
+
+Review: no PMOS content is copied into this repo, no URL for the private PMOS repo is added
+to the public manifest, and nothing is proposed-but-unbuilt in a Foundations skill (Quick Rules 1, 4).
+
 ## Related Artifacts
 
 - The PMOS skills brief in the private artifacts repo (`topics/skills/`) — briefing on the integration plan
