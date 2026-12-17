@@ -300,5 +300,6 @@ SELECT Id, BillingBatchSchedulerId FROM InvoiceBatchRun
 ```
 
 Confirm each run: invoices exist for the expected schedules only, none stuck in a
-`... In Progress` status, schedules' next billing date moved, and no duplicate schedules per
+`... In Progress` status, schedules' next billing date moved once the invoice is posted (a Draft
+leaves it unchanged), and no duplicate schedules per
 order product (a second active flow). Counts and timings: not measured.

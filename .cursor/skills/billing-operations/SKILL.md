@@ -275,8 +275,9 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `TaxProcessingStatus`) as in the *Read-backs* query block of [invoicing.md](invoicing.md). Compare: the invoices with
   that run's `InvoiceBatchRunId` number what the run's filters should select (none missing, none doubled; the total is
   the prior count plus those), `Status` is Draft or Posted as the Post invoices switch was set, and each line's
-  `ChargeAmount` equals its schedule's `BillingPeriodAmount` (joined on `BillingScheduleId`; a partial period is
-  prorated). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
+  `ChargeAmount` equals its schedule's `BillingPeriodAmount` (joined on `BillingScheduleId`). That is measured only for
+  one full period per line; for a partial period or a run that bills several periods, record the lines without
+  comparing them (not measured). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
   posting, not on a draft.
 - **On-demand generation and draft-to-posted.** An on-demand run is not measured to create an `InvoiceBatchRun`
   ([invoicing.md](invoicing.md) → *On demand* covers only the Generate Invoices action), and posting drafts later may run
