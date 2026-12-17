@@ -166,15 +166,18 @@ used.
   `.cursor/skills/decision-tables/SKILL.md`.
 - **Verify:** Home → Decision Tables shows the table Stale, naming the object. The
   `DecisionTable.Status` field reads Active for every table, fresh or stale, so it cannot
-  show this: use the page for freshness and the query only for the sync dates.
-  Query: `SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName = 'Price_Book_Entry_Decision_Table_v2'`
+  show this: use the page for freshness and the query for the sync dates and `RefreshStatus`.
+  Query: `SELECT DeveloperName, Status, RefreshStatus, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName = 'Price_Book_Entry_Decision_Table_v2'`
 
   ![Decision tables in Setup](img/lab2-decision-tables-setup.png)
   *Setup → Decision Tables lists each table and its status.*
 - **Optional write path: fix, then restore.** Once your assistant has said what the refresh should change,
   refresh only that table: Home → **Decision Tables** → select it → **Refresh 1 selected**.
-  Reprice and confirm the new price. Restore the original entry price, refresh the
-  same table once, wait until its sync stamp is later than your refresh and it reads Fresh, then reprice and confirm the baseline again.
+  Wait until the query above shows the later sync date after your refresh and `RefreshStatus` `Completed`
+  (Fresh alone doesn't show that). [The wait rule](../../../.cursor/skills/decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)
+  says when to stop instead: `Failed`, `CompletedWithWarnings`, or no result after about 10 minutes. Then reprice and
+  confirm the new price. Restore the original entry price, refresh the same table once, wait the same way,
+  then reprice and confirm the baseline again.
 - **What to notice:** only the one table the edit affects goes Stale. A refresh of
   everything would have fixed the price and taught you nothing about which table it was.
 

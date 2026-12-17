@@ -404,7 +404,7 @@ record a new time `T1` just before the second load; `changed --since` takes `T1`
   must return exactly one row. `<user>` is the user the loader assigns (the step names only the
   permission set, so record that user from the loader's log or config; if it is not recorded,
   say "unverified: human must read back").
-- **`fresh` and decision-table refreshes.** Wait for the queue to drain, up to the `fresh` step's limit (about 15 minutes) or about 10 minutes for a refresh you started yourself. A `Failed` `RefreshStatus`, a table still Stale, or the limit reached is a failure. Then read as
+- **`fresh` and decision-table refreshes.** Wait for the queue to drain, up to the `fresh` step's limit (about 15 minutes) or about 10 minutes for a refresh you started yourself. A `Failed` or `CompletedWithWarnings` `RefreshStatus` (report its `RefreshFailureReason`), a table still Stale, or the limit reached is a failure. Then read as
   `decision-tables` -> **Org read-back** prescribes. The step's own pass means "no table Stale",
   which is not a stored-value comparison.
 - **`check` steps.** The step compares a row count only. It cannot show a wrong value or a
