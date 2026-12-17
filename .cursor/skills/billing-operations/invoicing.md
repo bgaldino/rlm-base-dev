@@ -299,7 +299,7 @@ SELECT InvoiceId, BillingScheduleId, ChargeAmount, TaxProcessingStatus FROM Invo
 SELECT Id, BillingBatchSchedulerId FROM InvoiceBatchRun
 ```
 
-Confirm each run: invoices exist for the expected schedules only, none stuck in a
+Confirm each run: invoices exist for the expected schedules only (a catch-up run creates none), none stuck in a
 `... In Progress` status, schedules' next billing date moved once the invoice is posted (a Draft
 leaves it unchanged), and no duplicate schedules per
 order product (a second active flow). Counts and timings: not measured.

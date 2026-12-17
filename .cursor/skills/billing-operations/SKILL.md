@@ -267,7 +267,7 @@ Record the time `T0` (UTC) and the row counts you will compare (`SELECT COUNT() 
 and the same for `BillingSchedule`, `Payment` or `CreditMemo` as the write needs) before the write.
 Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes it as `--org`.
 
-- **Invoice generation, scheduled batch or catch-up.** Wait for: the run. Poll
+- **Invoice generation, scheduled batch.** Wait for: the run. Poll
   `sf data query -q "SELECT Id, Status, JobType, CreatedDate, BillingBatchSchedulerId FROM InvoiceBatchRun ORDER BY CreatedDate DESC" --target-org <sf_alias_or_username>`
   until the run you started (newer than `T0`) has `Status` `Completed`; any other final status is a failed run to
   investigate, not to wait out; no new run after about two minutes is also a failure. Then query `Invoice`
@@ -279,6 +279,12 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   one full period per line; for a partial period or a run that bills several periods, record the lines without
   comparing them (not measured). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
   posting, not on a draft.
+- **Catch-up bill run.** It creates no invoices; it advances the schedules a legacy system already billed
+  ([invoicing.md](invoicing.md) → *Suspend, resume and catch-up*). Whether it writes an `InvoiceBatchRun` is not
+  measured: if one newer than `T0` appears, wait for it as above. Then, against the schedules you targeted, check
+  `SELECT COUNT() FROM InvoiceLine WHERE BillingScheduleId IN ('<id1>','<id2>') AND CreatedDate > <T0>` is 0, and that
+  each schedule's `NextBillingDate` is now after the target date and its `BilledAmount` rose. The exact amounts are not
+  measured. Schedules still unchanged after about two minutes are a failure to investigate.
 - **On-demand generation and draft-to-posted.** An on-demand run is not measured to create an `InvoiceBatchRun`
   ([invoicing.md](invoicing.md) → *On demand* covers only the Generate Invoices action), and posting drafts later may run
   as an `InvBatchDraftToPostedRun` record (named in the data-model billing domain; not measured here), so do not
