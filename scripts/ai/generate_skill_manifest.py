@@ -77,6 +77,12 @@ skill are left out. A skill missing
 missing or repeated is reported, and then nothing is written, so the indexes are never
 left half-regenerated.
 
+Each SKILL.md must also hold a `## Validation Checks` section and, exactly when its
+metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
+Headings in code fences and HTML comments do not count. A missing or misplaced section is
+reported with the metadata problems, and then nothing is written, the manifest included.
+`writes_org` is read and checked here but is not copied into the indexes or the manifest.
+
 Usage:
     python scripts/ai/generate_skill_manifest.py            # rewrite the manifest and indexes
     python scripts/ai/generate_skill_manifest.py --check    # exit 1, with a diff, if any would change
@@ -748,7 +754,8 @@ def _metadata_scalar(value: str) -> str:
 def skill_metadata(skill_md: Path) -> dict[str, str]:
     """The front-matter `metadata:` map of a SKILL.md: two-space keys, one-line values.
 
-    Only the keys the indexes and the manifest's `version` use are decoded; others must
+    Only the keys the indexes, the manifest's `version` and the section check
+    (`writes_org`, whose only value is "true") use are decoded; others must
     still be one-line `  key: value` lines. No map gives {}. Raises ValueError, naming the
     line, for anything else.
     """
@@ -779,17 +786,71 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
             raise ValueError(f"metadata key {key!r} appears twice")
         found[key] = value
     out = {}
-    for key in (*_REQUIRED_METADATA, "index_note", "version"):
+    for key in (*_REQUIRED_METADATA, "index_note", "version", "writes_org"):
         if found.get(key):
             try:
                 out[key] = _metadata_scalar(found[key])
             except ValueError as exc:
                 raise ValueError(f"metadata {key}: {exc}") from None
+    if "writes_org" in found and out.get("writes_org") != "true":
+        raise ValueError('metadata writes_org: the only value is "true"; omit the key '
+                         "for a skill that does not guide writes to an org")
     return out
 
 
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
+    """What a SKILL.md body lacks: a `## Validation Checks` section always, and an
+    `### Org read-back` inside it exactly when its metadata sets writes_org: "true".
+
+    Headings inside fenced code blocks or HTML comments do not count, and a `#` or `##`
+    heading ends the section an `### Org read-back` must sit in.
+    """
+    text = skill_md.read_text(encoding="utf-8").lstrip("﻿")
+    text = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.S)
+    lines = text.splitlines()
+    close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
+    fence, section, checks, read_back, stray_read_back = None, None, False, False, False
+    for line in lines[close + 1:]:
+        match = _FENCE.match(line)
+        if fence:
+            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) \
+                    and not line.strip()[len(match.group(1)):].strip():
+                fence = None
+            continue
+        if match:
+            fence = match.group(1)
+            continue
+        heading = line.rstrip()
+        if heading.startswith("# "):
+            section = heading[2:].strip()
+        elif heading.startswith("## "):
+            section = heading[3:].strip()
+            checks = checks or section == "Validation Checks"
+        elif heading.startswith("### ") and heading[4:].strip() == "Org read-back":
+            if section == "Validation Checks":
+                read_back = True
+            else:
+                stray_read_back = True
+    problems = []
+    if not checks:
+        problems.append("add a `## Validation Checks` section (see skill-authoring)")
+    if writes_org and checks and not read_back and not stray_read_back:
+        problems.append('its metadata sets writes_org: "true", so add an `### Org read-back` '
+                        "under `## Validation Checks` (query, what to wait for, comparison)")
+    if read_back and not writes_org:
+        problems.append('it has an `### Org read-back`, so set writes_org: "true" in its '
+                        "front-matter `metadata:` map")
+    if stray_read_back:
+        problems.append("move its `### Org read-back` under `## Validation Checks`")
+    return problems
+
+
 def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill], list[str]]:
-    """Every skill with its index metadata, and a problem for each that lacks it."""
+    """Every skill with its index metadata, and a problem for each that lacks it or lacks
+    a required section (see section_problems)."""
     skills, problems = [], []
     for skill_id in _skill_ids(root, listed):
         rel = f"{SKILLS_DIR}/{skill_id}/SKILL.md"
@@ -808,6 +869,8 @@ def index_skills(root: Path, listed: set[str] | None = None) -> tuple[list[Skill
             problems.append(f"{rel}: metadata area {meta['area']!r} is not one of "
                             f"{', '.join(AREAS)}")
             continue
+        problems += [f"{rel}: {p}" for p in
+                     section_problems(root / rel, meta.get("writes_org") == "true")]
         skills.append(Skill(skill_id, meta["area"], meta["title"], meta["router"],
                             meta.get("index_note", "")))
     return skills, problems
