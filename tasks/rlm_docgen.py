@@ -165,6 +165,12 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
             f"Fixed {fixed}/{eligible} DocumentTemplate binaries "
             f"({len(dt_files)} .dt files found, {len(dt_files) - eligible} skipped)."
         )
+        if wanted and fixed < len(selected):
+            # A template the caller named explicitly must not be skipped quietly.
+            raise TaskOptionsError(
+                f"{len(selected) - fixed} requested template(s) have no "
+                f"ContentDocument in the library; deploy and activate them first."
+            )
 
     def _parse_template_name(self, meta_path):
         """Return the <name> value from a .dt-meta.xml file."""
