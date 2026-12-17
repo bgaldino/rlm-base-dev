@@ -208,8 +208,8 @@ async work. Record `T0` (UTC) before the write; each snippet's own verify is in
   (the tables `DTREFRESH` requests; CSV-upload and context tables never refresh). Read only the names
   `DTREFRESH` has requested so far: past `maxTables` a table waits for the next run and shows only its
   previous refresh status (blank if never refreshed) until then. Expect `Completed`
-  (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`; `Initiated`, `In Progress`,
-  `Queued` and `Processing` are still running; `Failed` is a failure). It checks refresh, not the lookup's stored values: that is
+  (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`; `Initiated`,
+  `InProgress` or any other non-blank value is still running; `Failed` is a failure). It checks refresh, not the lookup's stored values: that is
   `decision-tables` → **Org read-back**.
 - **Default app.** Wait for: none (synchronous). Profile: retrieve `Profile:Admin` with
   `sf project retrieve start` and read its `applicationVisibilities`: the app has `default` and

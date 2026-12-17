@@ -430,7 +430,7 @@ harness's own record, not the org's state, so read the org after a build or resu
   means the build never refreshed it, which is a failure. (The readiness task counts a table as refreshed when its
   `LastSyncDate` is after the org's creation. On a reused org, or after an incremental-only refresh that follows an
   earlier full sync, its pass does not prove this build refreshed the table; use the poll above.) `CompletedWithWarnings` is finished but not a pass (report its `RefreshFailureReason`); `Failed` (or a
-  non-empty `RefreshFailureReason`) is a failure; `Initiated`, `In Progress`, `Queued` and `Processing` are still running. Stop
+  non-empty `RefreshFailureReason`) is a failure; `Initiated`, `InProgress` or any other non-blank value is still running. Stop
   waiting after about 10 minutes and treat it as a failure. Then run
   `cci task run check_search_index_readiness --org <cci_alias>` for the search index. Do not run
   tasks or verification on the org before that. A kept org's sf alias is `rlm-base__<alias>`;

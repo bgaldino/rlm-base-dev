@@ -317,8 +317,9 @@ actually wrote, and record the time `T0` (UTC) before the write.
   `refresh_decision_table.py`, the Manager, the `refreshDecisionTable` action). Wait for:
   the queued refresh to finish, which `isSuccess` or `Queued` does not show. Poll until each
   table's later sync stamp passes `T0` and `RefreshStatus` is `Completed`, `CompletedWithWarnings` or
-  `Failed`; `Initiated`, `In Progress`, `Queued` and `Processing` are still running (up to about
-  3 minutes; still running then, or `Failed`, is a failed refresh). Query the standard API,
+  `Failed`; `Initiated`, `InProgress` or any other non-blank value is still running, up to about
+  3 minutes; still running then, or `Failed`, is a failed refresh. (The picklist, by describe on a 266 org on
+  2026-12-17, is `Initiated`, `InProgress`, `Completed`, `CompletedWithWarnings`, `Failed`.) Query the standard API,
   not `-t`:
 
   ```bash
