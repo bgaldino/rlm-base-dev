@@ -10,6 +10,7 @@ metadata:
   area: transactions
   title: "DRO Plans"
   router: "Design/create/load CSV/SFDMU DRO plans and maintain existing fulfillment configuration"
+  writes_org: "true"
 ---
 
 # DRO Plans — Author, Load, and Maintain Order Fulfillment
@@ -154,3 +155,44 @@ findings and zero strict README errors/warnings. For a live deployment, verify
 the expected values, cleared fields, references, generated lines/steps/edges,
 and condition outcomes. Repeat-load checks belong in a disposable org. Keep
 missing credentials, operator actions, and unexecuted tests explicit in the report.
+
+### Org read-back
+
+A load or update is not done when the task returns. Read the
+configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `cci` task takes
+`--org <cci_alias>`. Procedures: [authoring-and-deployment.md](authoring-and-deployment.md) section 5 and
+[updates-and-runtime.md](updates-and-runtime.md) (Update Acceptance Scenarios).
+
+- **Dataset load or targeted update** (`insert_qb_dro_data` with `-o pathtoexportjson`, `sf sfdmu run`,
+  a REST PATCH). Wait for: none (SFDMU is synchronous); exit 0 is not the check, so read the task's own
+  row-error check and log (`fail_on_row_errors`, default true) rather than output files, because the task
+  runs the plan in a temp copy. Query each loaded object by the key in its CSV, for example
+  `SELECT Name, StepType, Scope, StepDefinitionGroup.Name FROM FulfillmentStepDefinition` and
+  `SELECT Name, DependencyScope, FulfillmentStepDefinition.Name, DependsOnStepDefinition.Name FROM FulfillmentStepDependencyDef`,
+  likewise `FulfillmentStepDefinitionGroup`, `ProductFulfillmentScenario`, `ProductFulfillmentDecompRule`
+  and `FulfillmentWorkspaceItem`. Add `ExecuteOn` (a date basis, such as
+  `SourceLineStartDate`, not a condition) and `ResumeOnRule.Name` to the step-definition query and compare both with the CSV.
+  `ResumeOnRule` is a lookup the CSV sets by the rule's name, so compare it straight after the load. qb-dro's
+  `ResumeOnRule.Name` column is blank in every row, so expect null; a non-blank value needs its ExpressionSet or
+  Ruleset in the org first. `ExecuteOnRuleId` is different: the platform generates that rule from a condition on
+  save, and not on insert (`scripts/apex/updateProductFulfillmentDecompRules.apex` names the bug). Check it only for
+  a plan whose CSV carries an execute-on condition (`ExecuteOnConditionData`; qb-dro's does not, so expect null), and the condition on
+  `ProductFulfillmentDecompRule` only when its CSV carries one, reading it after the re-save.
+  `update_product_fulfillment_decomp_rules` re-saves decomp rules only. No repo task re-saves step definitions, so a
+  step definition with a condition reads null until someone re-saves it by hand: report that as the known gap, not as a
+  failed load.
+  Compare with the CSV rows: one org row per CSV row (none missing, no Name twice, which a rerun that
+  inserted would cause), and every loaded field and relationship equal. Rows the dataset does not carry
+  are not extra. An explicit clear is read back as null on that ID.
+- **Rerun in a disposable org.** Repeat the queries after the second load: counts and record Ids must
+  equal the first load.
+- **Decision tables behind fallout and jeopardy rules.** Wait for the queued refresh: poll
+  `SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('FulfillmentFalloutRules','Fulfillment_Step_Jeopardy_Rule_Decision_Table')`
+  (the names `cumulusci.yml` uses). Record `T0` (UTC) before the load; wait until the later sync stamp is after
+  `T0` and `RefreshStatus` is `Completed` (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`) with an empty `RefreshFailureReason`, as in `decision-tables` →
+  **Org read-back**. Poll up to about 3 minutes: `Failed`, a stamp still before `T0`, or a `RefreshStatus` still
+  running (`Initiated`, `InProgress` or any other non-blank value) by then is a failure.
+- **Runtime composition** is a separate read, not implied by the configuration read-back
+  (authoring-and-deployment.md section 5; the `FulfillmentPlan` and `FulfillmentStep` queries in
+  updates-and-runtime.md, Verify a DRO Step on a Fresh Build). Without an authorized test order, report
+  it as unverified: human must read back.

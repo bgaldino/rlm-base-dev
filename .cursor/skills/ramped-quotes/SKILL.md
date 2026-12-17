@@ -9,6 +9,7 @@ metadata:
   title: "Ramped Quotes"
   router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps
@@ -226,6 +227,28 @@ only with a rounding step after the ramp uplift, see `compound-uplift.md`).
       prior factor).
 - [ ] Any mutating run executed against a confirmed **writable** live 264 org.
 
+### Org read-back
+
+The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-back; run them with
+`--target-org <sf_alias_or_username>` after every build call, not only the last.
+
+- **Create, EditGroup, clone, compound PATCH, reprice:** wait until `Quote.CalculationStatus` is a
+  terminal value for the org (`CompletedWithPricing` where estimated tax is off, `taxPref` is `Skip` or a line has a negative quantity;
+  `CompletedWithTax` where tax runs, which the describe may list as `TaxCalculationSuccess`; any value containing `Failed`, `QuoteRequestPartiallySaved`, `PartialSaveSuccess` or an unlisted value is a stop, `Status` section of that file); still unsettled after about
+  5 minutes is a failure. Then read the
+  `QuoteLineGroup` and `QuoteLineItem` queries there. For Create, record
+  `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` (or `AccountId`) before and read it after: one
+  new quote, so a retry that made two shows (the read by `QuoteId` alone cannot). Compare against the request: segment count equals
+  the periods (extra groups are duplicate clones), every segment has `IsRamped`, `SortOrder` and
+  `SegmentType`, exactly one `RampScheduleGroup` parent in multi-schedule mode and each segment's
+  `ParentQuoteLineGroupId` is its Id, `RampUpliftType` on the group equals the value sent (`Compound` or `Standard`), each segment-1 `RampIdentifier` has one line in every segment (lines = products x periods), and each line's
+  `UnitPriceUplift` equals the value sent. Line prices equal the expected shape (for example 360, 378,
+  389.34) to within half a unit of the currency's precision, since the expected values are rounded and the
+  engine's uplift is not; sum `NetTotalPrice`, not `TotalPrice`, for TCV.
+- **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
+  still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,
+  say "unverified: human must read back".
+
 
 ## Sub-files
 
@@ -240,6 +263,7 @@ only with a rounding step after the ramp uplift, see `compound-uplift.md`).
 - `bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting the child to
   segment 1, what a UI-built bundle ramp carries per segment, assetization shape, the amend/cancel 500 on API-built bundles, renewal rules and lifecycle-recipe prerequisites. Read it before
   amending, cancelling or renewing a ramped bundle.
+- `segment-editing-and-recipes.md` — Browse Catalogs order and scope from a segment row, gear and cart delete limits, configure-then-clone, per-segment attributes, segment names and date edits, trial segment, Flexible Start Dates, a segment-gated rule recipe, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
 - `ui-group-ramp.md` — building a Standard or Compound group ramp in the 264 quote UI, the
   expected prices and assets, which lines the segment uplift reaches, and how to verify. Read it for
   a UI demo or a UI-built quote.

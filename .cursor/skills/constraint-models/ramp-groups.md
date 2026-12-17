@@ -50,3 +50,21 @@ product to a ramp segment doesn't ramp it or add it to later segments; a rule-ad
 ramped and carried forward. The shipped QuantumBit models have no group-level container. For the ramp side, see
 the [ramped-quotes skill](../ramped-quotes/SKILL.md) and
 [Cloning a segment that holds a bundle](../ramped-quotes/bundle-children-lifecycle.md#cloning-a-segment-that-holds-a-bundle).
+
+Rule-added product setup and ramp identity
+`[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]`:
+
+- A group-container `require` fires once per ramped group and not in an unramped group (stale
+  "rules don't evaluate per group" claim). Container shape: `@(virtual = true, groupBy =
+  SalesTransactionItemGroup)` holding `require(trig[T].IsLineGroupRamped__std, added[A]
+  {SalesTransactionItemGroup = SalesTransactionItemGroup})`, with `relation quotegroup : QuoteGroup;`
+  on the transaction container, run with `Force`.
+- A rule-added product must be resolvable before a clone or EditGroup can place it: put it in a
+  catalog category (with the category-product link), give it a default selling model option, then
+  refresh the price book entry and both product qualification decision tables. Otherwise the call
+  fails with product-details-not-found, then "Required fields are missing: [PricebookEntryId]".
+- Ramp identity per path: rule-added lines had blank ramp identifier, segment identifier and
+  segment type after a forced reprice and after a clone. Only the group-ramp add-products action
+  stamped them, in the trigger's own segment. If the added product must be a ramped asset, add it
+  to each segment with that action. The product itself does reach every segment group where the
+  trigger is present.

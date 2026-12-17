@@ -14,6 +14,7 @@ metadata:
   area: transactions
   title: "Asset Lifecycle Changes"
   router: "Model and verify **amend, swap, cancel and renew** on sold assets: change policies, where prices and attributes land, credits, end-to-end tests"
+  writes_org: "true"
 ---
 
 # Asset Lifecycle Changes — Amend, Swap, Cancel, Renew
@@ -136,6 +137,7 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
   test, the queries, the measured results, and what's still open.
 - [amendments-and-attributes.md](amendments-and-attributes.md): read before an amendment of a configured bundle: attribute and answer resets, bundle components, Force and Skip, constraint behaviour, linking a child's `AssetActionSource` row to its parent's (Quick Rules 2, 3, 7).
 - [prices-renewals-credits.md](prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model (Quick Rules 4, 5, 6); also the amend request's start date and price book, and why the price book can't change once the amendment quote has lines.
+- [lifecycle-recipes.md](lifecycle-recipes.md): read for date formats and start rules, end-date and price amendments, period boundary on amend lines, auto-activation and future-dated guard flows, true cancel versus amend to 0, and per-unit lifecycles.
 - [cancel-swap-and-linking.md](cancel-swap-and-linking.md): read for Term Defined cancellation, evergreen quote vs invoice credit, swaps and their refusals, and linking renewals and amendments to Opportunities, open quotes and contracts; and Managed Asset Viewer filters.
 
 ## Examples
@@ -198,3 +200,24 @@ holds both.
   and attributes.
 - `python scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
 
+### Org read-back
+
+- **A lifecycle change** (initiate, Place edits, `createOrdersFromQuote`, order activation; the steps
+  in [verification.md](verification.md)). Wait for: the asset updates after activation (poll the order's `Status` until `Activated`, then until
+  the change's `AssetAction` row appears and the change shows on the asset: an amendment adds an `AssetStatePeriod` from its
+  date, a cancellation ends the periods at the cancel date (a ramped asset keeps only its first period;
+  [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md)), and a renewal moves
+  `Asset.LifecycleEndDate`, so wait on that rather than on a period change (what a renewal does to the periods was not recorded; read them and report it); give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
+  decision table to read Fresh (up to about 3 minutes; read it under `decision-tables` → Org read-back)
+  before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset (for a bundle, list the root and each component asset in the `IN (...)` below and compare per asset) first:
+  `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
+  and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
+  for a renewal also record `SELECT Id, LifecycleEndDate FROM Asset WHERE Id IN ('<asset>')` and expect a later date: the
+  date part of the `renewEndDate` passed to `initiateRenewal` (optional; sent as a datetime), or without one the
+  renewal order line's `OrderItem.EndDate`. Expect exactly the rows and end dates that operation changes (no missing, no duplicate), a new
+  period's `Quantity` equal to the line's `EndQuantity` (on an amendment the line's `Quantity` is the delta, so +1 on
+  quantity 1 gives a period of 2), its `Mrr` for the whole asset rather than the line delta, by the measured rule for
+  that change in [verification.md](verification.md) (an add on a `LastTransaction` asset: the new total at the last price;
+  with the re-band overlay: existing units at their old price plus added units at the new band), the action's `QuantityChange` equal to the line's `Quantity`, and its `Type`,
+  `CategoryEnum` and `Amount` equal to the quote line's and order line's amounts (`QuoteLineItem`/`OrderItem` `TotalPrice`, and the change in `Quote.TotalPrice` and `Order.TotalAmount`; name the field you compare). Compare money, `Mrr` included, to within half a unit of the currency's precision per line, since prices and the monthly division round. Attributes: `AssetStatePeriodAttribute`
+  against the quote's `QuoteLineItemAttribute` (compare numbers as numbers).

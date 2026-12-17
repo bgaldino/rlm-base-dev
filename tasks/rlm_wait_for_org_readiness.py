@@ -15,8 +15,8 @@ deploys only under those flags.
   drift from the flow. They are done when every one is built in this org (a full sync after
   the org was created), no refresh is running, and none reads Stale or Failed. A refresh
   counts as running unless its ``RefreshStatus`` is a finished one (Completed,
-  CompletedWithWarnings, Failed) or blank, so an unrecognised status such as the sObject's
-  "In Progress" keeps the wait going. A table missing from the org or not Active is logged
+  CompletedWithWarnings, Failed) or blank, so Initiated, InProgress or any unrecognised
+  value keeps the wait going. A table missing from the org or not Active is logged
   and skipped, as the refresh task skips it; if none is left, the task fails, since nothing
   can be confirmed. Tables outside the set are not read. If tables
   are still pending, no refresh is running and the pending set has not changed for a grace

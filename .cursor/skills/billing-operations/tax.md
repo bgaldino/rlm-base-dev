@@ -95,6 +95,20 @@ creates engines, policies and treatments [Help: ind.billing_tax_engine_create] [
   table and mapping fields with a custom metadata type
   [Help: ind.billing_extend_revenue_standard_tax_engine] [Help: ind.billing_standard_tax_custom_metadata_types_configure].
   Refresh and freshness of decision tables: `decision-tables`.
+- **Measured behaviours** [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]:
+  - `TaxRate` country and state text fields are not writable; they derive from the Geo lookups
+    (Geo records need ISO codes to match). Blank state, city and zip on a rate act as wildcards.
+  - Rates stack by priority; a rate with Net basis applies to the line amount plus the tax
+    already computed by earlier rates (1000 at 10% Gross then 5% Net gave 100 + 55).
+  - A negative invoice line gets credit tax (a credit tax document); Place Sales Transaction skips
+    tax on negative-quantity lines by design.
+  - In a multi-currency org the engine sends a `CurrencyIsoCode` condition. If the shipped
+    Revenue Standard Tax Entries table has no `CurrencyIsoCode` column (it was created before
+    multi-currency was enabled), tax fails with "Decision Table lookup failed"
+    (`TAX_INTERNAL_ERROR`) and a refresh does not add the column. Write a spec for a copy of the
+    table with the same parameters plus a `CurrencyIsoCode` input (Equals, `doesConsiderNullValue`
+    false), create it with `scripts/decision_tables/create_decision_table.py --spec` (see the
+    `decision-tables` skill), and point the engine's `DecisionTableId` at the copy.
 
 ## Header tax
 

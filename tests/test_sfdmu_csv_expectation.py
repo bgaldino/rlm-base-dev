@@ -2174,6 +2174,8 @@ _BASELINE_ROOT = "datasets/sfdmu"
 # That is the same shape as the defect, one level up: a guard whose own coverage nobody measured.
 _EXPECTED_BASELINE_SITES = {
     ".cursor/skills/doc-consistency/SKILL.md": 2,
+    ".cursor/skills/sfdmu-data-plans/SKILL.md": 1,
+    ".cursor/skills/troubleshooting/SKILL.md": 1,
     "AGENTS.md": 1,
     "docs/features/composable-quote-approvals.md": 1,
     "scripts/ai/README.md": 1,

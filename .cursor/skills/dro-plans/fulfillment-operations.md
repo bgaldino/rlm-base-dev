@@ -38,14 +38,15 @@ Design consequences:
 | Manual-task activity for the whole order | Setting "Link Task to Source Step" (Setup, Dynamic Revenue Orchestrator Settings) | Shows upcoming and overdue manual-task activities at order level [Help: ind.dro_turn_on_feature_to_link_task_to_step_source] |
 | Analytics | Order Analysis and Order Details dashboards | Need analytics enabled [Help: ind.dro_configure_dynamic_revenue_orchestrator_analytics_dashboards] |
 
-For one table of every line's attributes, or of steps per line, a custom report type is the
-configuration route. The objects join by lookups: `FulfillmentLineAttribute` has
-`FulfillmentOrderLineItemId` and `AttributeDefinitionId`, and `AttributeDefinition` carries `Label`
-and `Code`; `FulfillmentStepSource` has `StepId` and a polymorphic `SourceLineItemId` (OrderItem,
-FulfillmentOrderLineItem or DisputeItem) [Measured: 2026-11-28, 264, scratch (full build), describe]. So the
-label is one hop from the attribute row, while `AttributeName` on the row holds the code
-[Measured: 2026-11-28, 264, scratch (full build), describe]. Whether the report builder accepts these joins
-as a report type is [Open: build the report type on a 264 org and group by order].
+For one table of every line's attributes, two custom report types deploy and return the same rows as SOQL:
+technical (FulfillmentOrder, FulfillmentOrderLineItems, FulfillmentLineAttributes; group by order name) and
+commercial (Order, OrderItems, OrderItemAttributes). A FOLI-based type cannot reach the order because technical
+FOLIs have no OrderItemId, so base on FulfillmentOrder. `AttributeName` on `OrderItemAttribute` and
+`FulfillmentLineAttribute` is a live read of the AttributeDefinition Name (renaming the definition changed
+existing rows), not the Code; the 264 decomposition modal shows the same Name. The Label lookup column is blank in
+reports and custom formula fields are refused on both attribute entities, so keep the Name readable.
+[Measured: 2026-12-15, 264.15.3, ent-r1 harness build] `FulfillmentStepSource` has `StepId` and a polymorphic
+`SourceLineItemId` (OrderItem, FulfillmentOrderLineItem or DisputeItem) [Measured: 2026-11-28, 264, scratch (full build), describe].
 
 ## Manual-step tasks
 

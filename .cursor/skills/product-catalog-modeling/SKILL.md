@@ -12,6 +12,7 @@ metadata:
   area: configuration
   title: "Product Catalog Modeling"
   router: "Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories"
+  writes_org: "true"
 ---
 
 # Product Catalog Modeling — From Offer to PCM Model
@@ -237,6 +238,8 @@ Read the one your decision needs:
   selling models and options, component selling models, `IsAssetizable`,
   `IsSoldOnlyWithOtherProds`, ramps and their lifecycle effects, and product images
   (`DisplayUrl`).
+- [`catalog-measured-behavior.md`](catalog-measured-behavior.md) — read when a new product will not list, configure or place, category listings omit products, search facets or index types misbehave, or you set up variation parents, category disqualification or deep clone.
+- [`attribute-measured-behavior.md`](attribute-measured-behavior.md) — read when an attribute default is too long, Number values show `x.0`, picklist exclusions or display order do not behave, or labels differ between configurator and line editor.
 - [`verified-behavior.md`](verified-behavior.md) — read when searching, sorting or translating catalog data through the APIs, or testing a partner user's bundle configure.
 - [`catalogs-and-loading.md`](catalogs-and-loading.md) — read when organizing catalogs and
   categories, coding them, using `Family`, or turning the model into a plan.
@@ -322,6 +325,41 @@ After a load into an org: run `scripts/check_classification_attrs.py` and follow
 the `rebuild_search_index` task, run **Validate Product
 Definition** on each changed bundle in PCM [Help: ind.product_catalog_bundled_product_validations.htm], and
 configure one bundle in the configurator with rules on.
+
+### Org read-back
+
+A plan's exit 0, a flow's success and a Place that works on one product are not the check. Record
+the time `T0` (UTC) before the write.
+
+- **A PCM plan load** (`load_sfdmu_data`, `insert_quantumbit_pcm_data`). Wait for: none; SFDMU is
+  synchronous. Read the plan's objects back as `sfdmu-data-plans` -> **Org read-back** prescribes:
+  query by each object's `externalId` and compare with its CSV (missing rows, duplicates, wrong
+  values). For a catalog, capture before the load and after it:
+  `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3> --out <file>.json`,
+  then `compare <baseline>.json <candidate>.json` (exit 1 on any difference), shows what the configurator sees.
+- **Classification attribute values.** `python scripts/check_classification_attrs.py --target-org <sf_alias_or_username> --plan <plan_dir>`
+  (read-only; `--plan` defaults to `datasets/sfdmu/qb/en-US/qb-pcm`, so pass it for any other plan) exits
+  0 only when every CSV row exists and its `AttributeNameOverride`, `IsRequired`, `DefaultValue`,
+  `Description` and `HelpText` match. It also compares 13 other fields and `UnitOfMeasure.UnitCode`, but a
+  difference there prints as INFO and still exits 0, so read the output, not just the exit code. It does
+  not list org rows the CSV lacks (it counts them as org-only); use the plan read-back above for those.
+- **Decision-table refresh and search index** after the load. Wait for
+  `cci task run wait_for_org_readiness --org <cci_alias>` to exit 0: it waits until the tables
+  the flow refreshes are built with none Stale or Failed and the newest search index build is
+  complete on the active snapshot. It counts a table as built when it last synced after the org was
+  created (`build-harness` -> **Org read-back**) and skips missing or inactive tables (the task's
+  description in `cumulusci.yml`), so it does not prove this load's refresh ran. Then read the tables as `decision-tables` -> **Org read-back**
+  prescribes. That a given product now appears in catalog search is not covered by a query here:
+  "unverified: human must read back" (Place says "Could not find product" until then).
+- **A hand edit of a record** (for example `DisplayUrl` on one product). Wait for: none. Run
+  `sf data query -q "SELECT StockKeepingUnit, DisplayUrl FROM Product2 WHERE StockKeepingUnit = '<SKU>'" --target-org <sf_alias_or_username>`;
+  the value equals what you set and no other product's changed.
+- **A product deep clone** (`POST /connect/pcm/deep-clone`, one product per call). Wait for: none.
+  Query `SELECT Id, Name, StockKeepingUnit, IsActive FROM Product2 WHERE Name = '<clone name>'`:
+  exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then
+  compare `SELECT COUNT() FROM ProductRelatedComponent WHERE ParentProductId = '<id>'` for the
+  source and the clone; the counts must be equal. Values the clone copies (attributes, selling
+  model options) are read with the Discovery queries above for both products.
 
 ## Open questions
 

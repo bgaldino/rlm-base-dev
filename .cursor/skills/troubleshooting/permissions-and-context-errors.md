@@ -105,3 +105,20 @@ user has the correct PSLs assigned.
 tasks in `prepare_core` (step 1). Ensure `prepare_core` ran successfully
 before the failing step.
 
+
+### Promotions tab shows "Something went wrong"
+
+**Cause:** the build assigns the `RevPromotionsManagement` licence but not the standard permission
+set of that name ("Apply Promotions on Sales Transactions"). Field read on the coupon and
+applied-date fields fixes only the GraphQL query; `getPromotionDetails` still errors.
+
+**Fix:** assign the permission set to the agent. After it, the tab loads [Measured: 2026-12-16,
+264.15.x (USA1016), ent-r1 harness build].
+
+### Custom app cannot be created
+
+**Cause:** the org hit its custom-app limit. A new app also needs a permission set with
+`applicationVisibilities` assigned.
+
+**Fix:** repoint an existing test app to the new page instead of adding one [Measured: 2026-12-16,
+264.15.x (USA1016), ent-r1 harness build].

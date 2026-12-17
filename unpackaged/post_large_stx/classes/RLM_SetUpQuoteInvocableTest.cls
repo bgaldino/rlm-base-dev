@@ -297,7 +297,7 @@ private class RLM_SetUpQuoteInvocableTest {
         System.assertEquals(
             RLM_SetUpQuoteProductSets.PRODUCT_SET_QUANTUMBIT,
             mode,
-            'Quote with no Siemens lines defaults to QuantumBit'
+            'Quote with no sample-catalog lines defaults to QuantumBit'
         );
     }
 

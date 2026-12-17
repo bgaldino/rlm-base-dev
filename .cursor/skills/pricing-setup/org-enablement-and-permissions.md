@@ -72,6 +72,8 @@ Schedules, and limits (`ind.pricing_limits.htm`). [Help] `ind.pricing_salesforce
 
 ### Salesforce Pricing settings, one row each
 
+Setup has two similarly named pages. "Salesforce Pricing Settings" holds only the "Salesforce Pricing" On toggle; every other setting below (Select Pricing Procedure, Sync Pricing Data, price waterfall activation and persistence, Price Tracking History, Proration Settings, Price Logs Capture, Parallel Execution) is on "Salesforce Pricing Setup" [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. Look on Setup for a setting, not Settings.
+
 | Setting (Setup) | Effect | Details |
 |---|---|---|
 | Salesforce Pricing (on/off) | Enables the pricing objects and features | this file |

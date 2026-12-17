@@ -9,6 +9,7 @@ metadata:
   area: builds
   title: "Troubleshooting"
   router: "Debug a build/deploy failure"
+  writes_org: "true"
 ---
 
 # Troubleshooting & Common Errors
@@ -279,3 +280,51 @@ For the large-deal "Prepare for Activation" (reprice → preprocess → activate
 specifically — the `CalculationStatus` enum, the `ValidationResult` gate, async pricing
 behavior, the `PreprocessingStatus` decode, and tax-skip — read
 **`troubleshooting/large-deal-preprocess-reference.md`**.
+
+---
+
+## Validation Checks
+
+Offline, no org needed:
+
+```bash
+cci task run validate_setup                          # local setup; read every Warnings line
+python scripts/validate_sfdmu_v5_datasets.py         # after a data-plan fix: 0 Critical, 0 High
+python scripts/ai/skill_manifest.py --check          # after editing this skill or its sub-files
+python scripts/ai/analyze_agent_tooling.py check
+```
+
+Also review: a new fix recipe names a task or script that exists (`rg` it in `cumulusci.yml` and
+`scripts/`), uses `<sf_alias_or_username>` with `sf` and `<cci_alias>` with `cci`, and links any
+sub-file it adds from **Sub-files by domain**.
+
+### Org read-back
+
+A fix here is a write to the org, so confirm it landed; the task's success line is not the check.
+The diagnostic queries above (Live-Org Evidence Capture, Diagnostic Commands) are reads and need none.
+
+- **Decision table refresh, activate or deactivate** (`manage_decision_tables`, `refresh_all_decision_tables`).
+  Wait for: the queued refresh to finish. Follow the `decision-tables` skill's **Org read-back**: the
+  `DecisionTable` query for `Status`, `RefreshStatus` and the later sync stamp against the time of the
+  write. `check_decision_table_freshness` alone is not enough (it skips inactive tables and reports
+  Not comparable for some).
+- **Data reload** (`delete_qb_rating_data`, `prepare_rating`, `insert_*` and `activate_*` tasks). Wait
+  for: none; the activation tasks run Apex synchronously. Follow the `sfdmu-data-plans` skill's
+  **Org read-back** for the plan's rows against its CSV. After a reload that fixed an overlap, also
+  expect no duplicate Draft rows:
+  `SELECT Product.StockKeepingUnit, UsageResource.Code, Status, COUNT(Id) FROM ProductUsageResource GROUP BY Product.StockKeepingUnit, UsageResource.Code, Status`
+  must give one row per product and resource, each `Active` once `activate_rating_records` has run.
+- **Expression set, constraint or plan activation** (`manage_expression_sets`, the
+  `ProcedurePlanDefinitionVersion` update). Wait for: none (the call is synchronous; for constraints read
+  the response body, which can say failed under HTTP 200). Query
+  `SELECT Id, ApiName, IsActive, VersionNumber FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<name>'`
+  and `SELECT Id, DeveloperName, ProcedurePlanDefinition.DeveloperName, Rank, IsActive FROM ProcedurePlanDefinitionVersion WHERE ProcedurePlanDefinition.DeveloperName = '<plan>'`
+  (the plan that references the set; the same `ProcedurePlanDefinition.DeveloperName` filter `tasks/rlm_create_procedure_plan_def.py` uses; `set_step_formula.py` `read_plan_states` reads the versions by Id from `ProcedurePlanSection`); expect exactly the versions you
+  meant active to be `IsActive = true` and every other version of that set `false`. Then run a
+  constant-control transaction; a plausible number alone is not the check (see the plan section).
+- **Metadata deploy fixes** (the sharing-rule deploy, the destructive-manifest deploy).
+  Wait for: none. Re-run the failing step, or retrieve the component read-only into a scratch
+  directory (`sf project retrieve start --metadata <Type:Name> --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`) and compare it with the source you
+  deployed. A destructive deploy is confirmed by the component being absent from that retrieve.
+  Cannot be read back here: whether another user's access changed. Label that "unverified: human must
+  read back".

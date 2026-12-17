@@ -51,3 +51,24 @@ The repo's table lists put them outside its 13 tables [Repo: .cursor/skills/deci
 measured above did not use Sync Pricing Data [Measured: 2026-11-28, 264, scratch].
 [Open: on a fresh 264 org edit a qualification rule, run Sync Pricing Data and read the two qualification tables; Fresh means Help is
 right, still Stale means the repo list is.]
+
+## Qualification rule behavior
+
+`[Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]`
+
+- **Allow-list per product.** A product with rows but no matching row is disqualified ("do not
+  match the qualification criteria"). A product with no row at all is qualified by default.
+- **A blank-product row never applies**, even beside an anchored row for the same product, and with
+  Consider Null Values on. Every row needs a product.
+- **Optional conditions break the call.** A table whose product conditions are optional (with or
+  without Consider Null) makes the qualification call fail for every product
+  (`ProductQualificationFailed`, undefined row-level column). Consider Null alone works.
+- **Assignment steps are refused** at deploy for the qualification usage type ("AssignmentElement
+  not available"). Other element types were not tried.
+- **Category disqualification** needs a `ProductCategoryDisqual` row, a decision table of usage
+  `ProductCategoryQualification`, and an `EvaluateCategoryDisqualification` element in the
+  procedure (the shipped procedure lacks it). Rows go on every leaf category (no parent cascade)
+  and effective dates are required. A category disqualification is not overridden by a product
+  row.
+- **Get Categories** (`qualificationProcedureName`) takes the procedure label; the API name is
+  refused.

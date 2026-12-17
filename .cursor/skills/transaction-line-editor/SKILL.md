@@ -16,6 +16,7 @@ metadata:
   title: "Transaction Line Editor"
   router: "Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines)"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Transaction Line Editor — Configure and Use the Quote and Order Line Editor
@@ -162,6 +163,7 @@ patch touches the line editor: `patches/approvals/RLM_Quote_Record_Page.yml` add
 | [`page-configuration.md`](page-configuration.md) | Changing columns, custom group-field columns, the Adjustment Type column, side panel or ramp fields, action buttons, the Transaction Summary, the settings the editor depends on, or auto-refresh, in Lightning App Builder or in this repo's templates |
 | [`import-lines-and-refresh.md`](import-lines-and-refresh.md) | Lines arrive outside the editor's save: Import Lines (what it skips), the refresh banner and Hide Price Refresh Notification, defaulting header dates or term to lines, read-only side-panel attributes, summary totals |
 | [`runtime-behavior.md`](runtime-behavior.md) | Using the editor: Browse Catalogs, groups, Instant Pricing, Reprice All, header adjustments, configuring a bundle from a line, amendment, renewal and cancellation lines, filters, bulk edit, a product-line discount inside a bundle, and the measured demo traps |
+| [`stle-measured-behaviour.md`](stle-measured-behaviour.md) | Scripting or debugging the STLE at run time: when Save appears, save errors, Quick Add and Browse Catalogs facts, groups and ordering, custom line fields that must survive Place, row actions, filters, badges, export and import limits, commit-user auto-refresh, per-product configurator flows |
 | [`quoting-agent.md`](quoting-agent.md) | The Agentforce Revenue Quote Management agent: its actions (lifecycle quotes sit in a separate `QuoteLifecycleManagement` subagent), the 10-line request cap, one currency per quote, and a custom action over `PlaceSalesTransactionExecutor` |
 
 ## Open items (UI checks)
@@ -276,3 +278,32 @@ Also check:
 
 For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
 `python scripts/ai/skill_manifest.py --check`.
+
+### Org read-back
+
+- **Page deploy** (`assemble_and_deploy_ux` with deploy on, `ux_tool.py deploy`). Wait for: none
+  (the deploy is synchronous; Lightning may still serve the old layout from its cache, see
+  `page-configuration.md` Cache trap). Retrieve into a scratch directory so the assembled output
+  is not overwritten:
+  `python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias_or_username> --output-path <scratch_dir> --fail-on-drift`.
+  Copy the deploy's `assembly_manifest.json` (from its output path, default `unpackaged/post_ux/`) into
+  `<scratch_dir>` first, or pass the same `--flag NAME=VALUE`s: the tool reads the flags only from
+  `<output-path>/assembly_manifest.json`, and without it uses the defaults, so a non-default build
+  reports false drift or a false pass. It compares each page's `flexiPageRegions` with its template
+  assembled at those flags, and a page on only one side is drift. Exit 0 means no drift, 1 drift, 2 an
+  error; `<scratch_dir>/drift_report.json` names each page and region as added, removed, changed or
+  moved. Expect none on the pages you changed. A builder save adds properties such as
+  `isAutoAdvanceToNextWorkItem`, which show as a changed region. A column or button that is in the XML but does not render is not covered: open a quote and
+  an order.
+- **Context mapping for a group column** (insert-only, `page-configuration.md` section 8). Wait for:
+  none. Run `python scripts/context_service/definition/describe_context.py --target-org <sf_alias_or_username> --developer-name <definition>`
+  and expect the new mapping present and every existing mapping unchanged.
+- **Place PATCH or record edits** made while debugging (`runtime-behavior.md`). Wait for: pricing and
+  save settle after the response, so poll `Quote.CalculationStatus` as `rlm-business-apis` -> **Org
+  read-back** (Place) prescribes, with its stop values. Under System pricing a header-only graph PATCH
+  does not reprice the lines until Reprice All, so a stale price after one is not a failed write. A
+  request that carries a line or line attribute record is priced, but where Delta Pricing applies which
+  lines it moves is not traced (a measured ramp PATCH of one line re-applied the uplift to every line),
+  so reprice with `Force` or Reprice All before judging a price on a line you did not send. Query
+  `SELECT Id, Quantity, NetUnitPrice FROM QuoteLineItem WHERE QuoteId = '<id>'` and compare with the
+  request body: the line count unchanged, and each PATCHed field equal to the value sent.

@@ -17,6 +17,7 @@ metadata:
   area: builds
   title: "Overlay Pack"
   router: "Write or run an overlay pack (`pack.yml` manifest, loader, post-deploy component check) that loads a private build onto a base build"
+  writes_org: "true"
 ---
 
 # Overlay Pack — Manifest Format and Loader Behaviour
@@ -371,9 +372,43 @@ Before calling a pack or loader change done:
   missing on a loaded org.
 - A fresh-org load from the first step exits 0, and the gate runner's `summary` shows
   every golden passing.
-- `changed --since` after a second load reports 0, or each nonzero count is designed and
+- `changed --since <T1>` (the time recorded just before the second load) reports 0, or each nonzero count is designed and
   written down.
 - No command passes an access token; every `cci` call takes `--org <cci alias>` and
   every `sf` call takes `--target-org <sf alias>`.
 - For changes to this skill: `python scripts/ai/analyze_agent_tooling.py check` and
   `python scripts/ai/pr_gate.py --base origin/main`.
+
+### Org read-back
+
+A step's exit 0, a deploy's `Succeeded` and a `summary` of passing gates are not the read-back.
+The loader's `verify` and `changed` and the `check` step are reads, and each covers part of
+this; the rest is below. Record the load's start time `T0` (UTC) first. For a rerun check,
+record a new time `T1` just before the second load; `changed --since` takes `T1`, never `T0`.
+
+- **`deploy` steps.** Wait for: none (the deploy is synchronous). Run `verify`, or for one type
+  `sf org list metadata --metadata-type <type> --target-org <sf_alias_or_username> --json`
+  (a type it cannot list is retrieved by name, see *Post-deploy component check*). Compare each
+  `package.xml` member with the org: every one present, none missing. This proves presence only,
+  not content: for a component whose values matter (a page patch, a flow, a custom field), run
+  `sf project retrieve start --metadata <type>:<member> --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`
+  and diff the retrieved file with the pack's file, or label the values "unverified: human must
+  read back".
+- **Data plan `run` steps** (`load_sfdmu_data`, `insert_*`). Wait for: none; SFDMU is
+  synchronous. Read each plan's rows back as `sfdmu-data-plans` -> **Org read-back** prescribes
+  (query by the plan's `externalId` and compare with the CSV: missing, duplicate and wrong values).
+  `changed --since <T1>` after a second load counts rewritten rows only; it shows none of the
+  three on the first load.
+- **`assign` steps.** Wait for: none. `sf data query -q "SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = '<permset>' AND Assignee.Username = '<user>'" --target-org <sf_alias_or_username>`
+  must return exactly one row. `<user>` is the user the loader assigns (the step names only the
+  permission set, so record that user from the loader's log or config; if it is not recorded,
+  say "unverified: human must read back").
+- **`fresh` and decision-table refreshes.** Wait for the queue to drain, up to the `fresh` step's limit (about 15 minutes) or about 3 minutes for a refresh you started yourself. A `Failed` `RefreshStatus`, a table still Stale, or the limit reached is a failure. Then read as
+  `decision-tables` -> **Org read-back** prescribes. The step's own pass means "no table Stale",
+  which is not a stored-value comparison.
+- **`check` steps.** The step compares a row count only. It cannot show a wrong value or a
+  duplicate that keeps the count; compare the fields the golden tests rely on as the owning
+  skill's read-back says.
+- **Other `run` steps** (build scripts, procedure overlays, CML import, context plans). Each is a
+  write with its own read-back in the owning skill (`pricing-wiring`, `constraint-models`,
+  `context-service`). A step whose skill gives none stays "unverified: human must read back".

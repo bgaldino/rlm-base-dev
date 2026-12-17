@@ -180,6 +180,13 @@ the error persists until both finish; the catalog cannot be browsed before then 
 and `rebuild_search_index`, then `cci task run wait_for_org_readiness --org <cci_alias>`, and retry
 once it passes.
 
+**Variant: `ProductDetailsNotFound`** (shown as `__MISSING LABEL__ ... NearCoreConfiguratorAPIErrorMessages`)
+on Place, a deep clone or the first Configure of a product created after the last sync. The
+Price Book Entry decision table (`Price_Book_Entry_Decision_Table_v2`) predates the product; an
+incremental refresh clears it, while a Force reprice or turning the clone's validation options off
+does not. A clone that fails this way can leave an empty Copy header
+[Measured: 2026-12-16, 264.15.4 (USA1016), ent-r1 harness build].
+
 ### `createOrdersFromQuote` refuses: "currently syncing ... uncommitted changes"
 
 **Cause:** with Asynchronous Opportunity Sync on, order creation refuses a quote that is marked

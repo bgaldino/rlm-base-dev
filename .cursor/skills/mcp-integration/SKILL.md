@@ -13,6 +13,7 @@ metadata:
   area: builds
   title: "MCP Integration"
   router: "Stand up / inspect / debug the MCP surface on an org (hosted + custom servers, ECA, proxy)"
+  writes_org: "true"
 ---
 
 # MCP Integration
@@ -142,7 +143,7 @@ cci task run configure_mcp_servers --org <cci-alias> -o platform_servers True
 cci flow run prepare_mcp --org <cci-alias>
 
 # Custom server only: the flow assigns the clone permission set to the running user. Each other MCP user:
-sf org assign permset --name RLM_McpSalesTransactions --on-behalf-of <username> --target-org <sf-alias>
+sf org assign permset --name RLM_McpSalesTransactions --on-behalf-of <username> --target-org <sf_alias_or_username>
 
 # Client side, from this repo:
 eval "$(python3 scripts/mcp/mcp_org.py env <sf-alias>)"   # RLM_MCP_ORG / RLM_MCP_ECA / ...
@@ -208,29 +209,59 @@ callbacks. Add others only for clients actually used.
 
 ```bash
 # Audit an org without changing it. Flags servers activated by hand.
-cci task run configure_mcp_servers --org <cci-alias> -o operation list
+cci task run configure_mcp_servers --org <cci_alias> -o operation list
 
 # Raw org state
 sf data query -q "SELECT DeveloperName, MasterLabel, Active FROM McpServerAccess" \
-  --target-org <sf-alias> --use-tooling-api
+  --target-org <sf_alias_or_username> --use-tooling-api
 sf data query -q "SELECT ToolName, McpServerId FROM McpServerToolDefinition" \
-  --target-org <sf-alias> --use-tooling-api
+  --target-org <sf_alias_or_username> --use-tooling-api
 
-# ECA OAuth scopes — mcp_api and refresh_token are the ones that matter
-sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_TOKEN \
-  FROM ExtlClntAppOauthSettings" --target-org <sf-alias>
+# ECA OAuth scopes: retrieve the settings outside the repo and read commaSeparatedOauthScopes
+sf project retrieve start --metadata ExtlClntAppOauthSettings:RLM_McpClient_oauth \
+  --target-org <sf_alias_or_username> --target-metadata-dir <tmp> --unzip
 ```
 
 `configure_mcp_servers` fails fast with a legible message when the org has no
 `McpServerDefinition` entity at all, which means it lacks the MCP feature.
 
+### Org read-back
+
+A task that exits 0 is not the check: an identifier the org cannot resolve is a warning, and the
+task then removes that tool and serves the rest. Wait for: none (synchronous). Use the SF alias
+(`--target-org <sf_alias_or_username>`) with `sf`, and the CCI alias (`--org <cci_alias>`) with `cci`.
+
+- **Servers, tools and bindings** (`configure_mcp_servers`, `prepare_mcp`). Run
+  `cci task run configure_mcp_servers --org <cci_alias> -o operation list` with the same
+  `-o platform_servers` and `-o custom_server` values as the write (it writes nothing). Expect every
+  server you meant to activate listed `active=True`, none `UNMANAGED`, no "Missing ... expected
+  server" warning (the `list` run warns "Missing ... expected server" for an absent hosted server
+  and cannot say whether the org refuses it: only a write run logs `NOT OFFERED`, so a hosted server
+  that stays missing is "unverified" until the ensure run reports it), and under the custom server both
+  tools, none `NO BINDING`. The list omits `Operation`, so also query
+  `sf data query --use-tooling-api -q "SELECT ToolId, ApiSource, ApiIdentifier, Operation FROM McpServerToolApiDefinition" --target-org <sf_alias_or_username>`
+  and compare with `CUSTOM_TOOLS` in `tasks/rlm_mcp.py`: exactly `CONNECT revenue-transactionmanagement
+  placeSalesTransaction` and `CLASSIC /actions/custom/apex/RLM_CloneSalesTransaction RLM_CloneSalesTransaction`,
+  one binding per tool and no `industries-revenue` leftover. Missing tools or duplicate rows show as a count
+  other than the two tools. A tool the task dropped for an unresolved identifier logged a warning:
+  read it.
+- **Deploys and assignments** (`deploy_post_mcp`, `deploy_post_mcp_custom`, `sf org assign permset`).
+  `SELECT Id, DeveloperName FROM McpServerDefinition WHERE DeveloperName = 'RLMSalesTransactions'` (Tooling API) and
+  `SELECT Id, Name FROM ApexClass WHERE Name = 'RLM_CloneSalesTransaction'` return one row each, the
+  second only for the custom server; the `RLM_McpClient_oauth.ecaOauth` retrieved under `<tmp>` lists `commaSeparatedOauthScopes` equal to the shipped
+  file (`Api, RefreshToken, SFApiPlatform, MCP`), or label the scopes "unverified: human must read back";
+  `SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_McpSalesTransactions'`
+  lists each user you assigned.
+- **Gateway behaviour** (`tools/list` returns the tools, a call succeeds): not readable from the task
+  or these queries. It needs a signed-in client; report it as unverified: human must read back.
+
 ## Verification Status
 
-**`RLM_CloneSalesTransaction` passes its tests, 6/6, on storm-LATEST (264, 2026-10-17).**
+**`RLM_CloneSalesTransaction` passes its tests, 6/6, on a 264 demo org (2026-10-17).**
 `RunSpecifiedTests` on the deploy ran 0 tests there, so they were run separately with
 `sf apex run test`.
 
-- `configure_mcp_servers` on storm-LATEST created the `RLMSalesTransactions` server, both
+- `configure_mcp_servers` on that org created the `RLMSalesTransactions` server, both
   tools, both bindings and the access row, and the gateway's `tools/list` on
   `.../d/<prefix>/custom/RLMSalesTransactions` returned both tools. `tools/call` on
   `placeSalesTransaction` was not run (it writes a transaction).
@@ -269,7 +300,7 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   registered one the org is not entitled to (`FUNCTIONALITY_NOT_ENABLED`, "isn't available
   to your org") and reads a `McpServerAccess` name it does not register as a custom server
   (`McpServerId is required for custom server access records`), which fails the task.
-  [Repo: tasks/rlm_mcp.py] [Core: McpServerAccessFunctions, McpServiceImpl, ServerKey, core-264-public]
+  [Repo: tasks/rlm_mcp.py] [Core: McpServerAccessFunctions, McpServiceImpl, ServerKey, 264]
   `configure_mcp_servers` lists the not-entitled ones under "NOT OFFERED on this org", configures the
   others and exits 0; any other rejection still fails. Reactivating a disabled record
   treats the same marks the same way. [Repo: tasks/rlm_mcp.py] Whether the platform refuses
@@ -286,7 +317,7 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
   [Measured: 2026-11-28, 264, fresh scratch org] The rejection text does not show which check
   fired. [Measured: 2026-11-28, 264, fresh scratch org] The rejection is read to come from
   org-access gates, for example `orgHasRevMCP` and `orgHasBillingMCP`.
-  [Core: McpServerAccessFunctions, core-264-public] The 264 Help, developer-guide and
+  [Core: McpServerAccessFunctions, 264] The 264 Help, developer-guide and
   release-note snapshots carry no MCP content. [Measured: 2026-11-28, case-insensitive
   `rg "mcp|model context protocol" docs/salesforce/264/`, 0 matches] [Open: which org permission or preference opens `orgHasRevMCP` and
   `orgHasBillingMCP`; settle by reading those checks in core and enabling it on a scratch org]

@@ -11,6 +11,7 @@ metadata:
   title: "Business APIs"
   router: "Use Revenue Cloud REST APIs"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Revenue Cloud Business APIs
@@ -175,9 +176,9 @@ platform moves the unit price to the child **`QuoteLineDetail`** / **`OrderItemD
 - Advanced Detail Line Pricing does not change any of it.
 
 ```bash
-sf data query -o <sf-alias> -q "SELECT QuoteLineItemId, Quantity, UnitPrice, NetUnitPrice, \
+sf data query --target-org <sf_alias_or_username> -q "SELECT QuoteLineItemId, Quantity, UnitPrice, NetUnitPrice, \
     TotalPrice FROM QuoteLineDetail WHERE QuoteLineItem.QuoteId = '<quote>'"
-sf data query -o <sf-alias> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnitPrice, \
+sf data query --target-org <sf_alias_or_username> -q "SELECT OrderItemId, Quantity, UnitPrice, NetUnitPrice, \
     TotalPrice FROM OrderItemDetail WHERE OrderItem.OrderId = '<order>'"
 ```
 
@@ -218,6 +219,64 @@ Line Level]
 ### Context Service
 Context definitions store session state and configuration across API calls. Used by Product Discovery, Pricing, and Configuration APIs to maintain buyer context.
 
+## Validation Checks
+
+- Every endpoint you cite exists in the matching `docs/api/` reference (`rg -n '<path>' docs/api/`)
+  or the Postman collection under `postman/`, with the v68.0 path prefix for its family.
+- Request bodies match the reference's shape; a measured claim carries its
+  `[Measured: date, release, org]` tag and one that was not run says so.
+- Read the response body, not the HTTP status: a Place can return 200 with `isSuccess` false
+  on a line, and the header may still be committed with no lines.
+- `python scripts/ai/skill_manifest.py --check` resolves this skill and its sub-files.
+
+### Org read-back
+
+A write through these APIs is not done when the call returns, and `isSuccess` is not the
+check. Read the stored rows with `sf data query` and compare them with the request body.
+
+- **Place Sales Transaction** (`POST /connect/rev/sales-transaction/actions/place`, create or
+  PATCH of a quote or order graph, clone). Record the line count before a PATCH. Wait for: the
+  response returns synchronously, but pricing and save settle afterwards, so poll
+  `Quote.CalculationStatus` (or `Order.CalculationStatus`) until it is a settled value (`ramped-quotes`
+  verify-and-discover.md lists them; `CompletedWithPricing` is still in flight when tax runs); any
+  value containing `Failed`, `QuoteRequestPartiallySaved` (`OrderRequestPartiallySaved`) or `PartialSaveSuccess` is a
+  stop, and still unsettled after about 5 minutes is a failure. Query
+  `SELECT Id, Product2Id, Quantity, UnitPrice, NetUnitPrice, TotalPrice, SubscriptionTerm, BillingFrequency, DiscountAmount, Discount, StartDate, EndDate FROM QuoteLineItem WHERE QuoteId = '<quote>'`
+  (an `OrderItem` takes `ServiceDate`, `BillingFrequency2`, `OrderId`). Compare: the line
+  count equals the lines sent for a create, the source's count for a clone, and the count before
+  plus the lines added minus those deleted for a PATCH; each sent line matches a stored line: by its existing `Id`
+  for a PATCH, by `Product2Id` plus the fields you sent for a create or clone (the response returns no
+  per-line map and no stored field holds `referenceId`), with no missing line from a failed record and
+  no duplicate on a rerun,
+  and each field you sent equals the stored value. A silently ignored field (a picklist
+  attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
+  only here. On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
+  `OrderItemDetail` price rows queried under *Where an ARC line's price lives*, not the parent's null `NetUnitPrice`.
+- **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
+  and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be
+  turned into an order and activated (you do both, and the activation update is synchronous), since the asset changes only then.
+  A refused activation, or an order `CalculationStatus` containing `Failed` (`SaveFailedOrIncomplete` too),
+  `OrderRequestPartiallySaved` or `PartialSaveSuccess`, is a stop. Then poll `AssetStatePeriod`
+  and `Asset` for the change; still absent after about 5 minutes is a failure to investigate. Compare the returned quote
+  or order lines with the request, then after activation the asset: the queries under *Verify the
+  asset* in [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (`AssetStatePeriod`
+  periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
+  equal the amount and effective date you sent, and no period overlaps another. Take the
+  `AssetStatePeriod` covering the effective date as the authority for quantity; a stale
+  `CurrentQuantity` after an Evergreen reduction is a known lag, so report it as such.
+- **Invoice generate and post** (`.../invoices/collection/actions/generate`, `post`). Wait for:
+  the invoice `Status` to read Posted; for an invoice with `TotalAmount` below 0 only, also
+  the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the
+  post; a positive invoice gets no memo). Stop and report if `Posted` (and, for a negative invoice, the memo) has not appeared in about 5 minutes. Stop at once on an
+  `InvoiceBatchRun` created after `T0` (UTC, recorded before the call) that reads `Failed`, `Stopped` or `Canceled`, or a credit memo `Status` of `Error` or `Canceled`. Run the `Invoice` and `CreditMemo` queries in
+  [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
+  `TotalAmount` equals the sum of the invoiced schedules' `BillingPeriodAmount`, allowing half a
+  currency unit per line because each line rounds to the currency's precision (JPY: a 44,033.42 period
+  bills 44,033). This does not prove the price is right.
+- **Other POST, PATCH, PUT or DELETE** (PCM, Rate Management and the rest). Query the object by
+  the key you sent: one row per request record, each sent field equal, and zero rows after a DELETE.
+  If the object is not queryable by SOQL, label the result "unverified: human must read back".
+
 ## Reference
 
 The cross-domain API reference lives as per-area markdown under
@@ -227,6 +286,9 @@ Service). Endpoint counts, and the entries retained or external rather than re-e
 from the Release 264 developer guide, are listed in
 [`docs/api/README.md`](../../../docs/api/README.md). While the active release (see
 `.claude/skill-manifest.yml`) is pre-GA, treat a live org as ground truth over the guide.
+
+Measured call shapes, limits and traps for Discovery listing, Place Sales Transaction, standard
+actions and order creation: [measured-api-recipes.md](measured-api-recipes.md).
 
 ## Interactive Viewer
 
