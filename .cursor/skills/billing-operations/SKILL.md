@@ -282,7 +282,8 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `SELECT COUNT() FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>`, where `<acct>` is the
   billing account whose due schedules you invoiced: it must equal exactly the invoices those schedules should add (it
   counts only new invoices, so no prior count is added). A count still short after about two minutes is a failure to
-  investigate. Posting drafts creates no invoices, so for draft-to-posted skip the count and compare only by Id. For
+  investigate. Posting drafts creates no invoices, so for draft-to-posted skip the count. Wait for: each invoice you
+  posted to read `Posted`; poll by Id, and any still `Draft` after about two minutes is a failure to investigate. For
   both, compare the `Status` (Draft, then Posted) of the invoices you name by Id, with their `Balance` and line amounts
   as above.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
