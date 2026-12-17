@@ -14,6 +14,7 @@ metadata:
   area: transactions
   title: "Billing Operations"
   router: "Run and verify **billing after setup**: schedules, invoice runs and previews, tax engines and treatments, payments, refunds, credit and debit memos, legal entities, accounting periods and the ledger"
+  writes_org: "true"
 ---
 
 # Billing Operations — Invoicing, Tax, Payments, Credits and Accounting
@@ -258,3 +259,39 @@ sf data query -o <sf-alias> -q "SELECT Id, ActivityDate FROM TransactionJournal 
   `cli verify` checks this by id at line level only, and skips the balance checks at
   header level, which is unmeasured ([verification.md](verification.md)).
 - `python3 scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
+
+### Org read-back
+
+Record the time `T0` (UTC) and the row counts you will compare (`SELECT COUNT() FROM Invoice`,
+and the same for `BillingSchedule`, `Payment` or `CreditMemo` as the write needs) before the write.
+Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes it as `--org`.
+
+- **Invoice generation** (a batch run, on-demand generation, a catch-up, or a posted run). Wait for:
+  the run. Poll
+  `sf data query -q "SELECT Id, Status, JobType, CreatedDate, BillingBatchSchedulerId FROM InvoiceBatchRun ORDER BY CreatedDate DESC" --target-org <sf_alias_or_username>`
+  until the run you started has `Status` `Completed`; any other final status is a failed run to
+  investigate, not to wait out. Then query `Invoice` (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine`
+  (`ChargeAmount`, `TaxProcessingStatus`) as in the *Read-backs* query block of [invoicing.md](invoicing.md). Compare:
+  the invoices with that run's `InvoiceBatchRunId` number what the run's filters should select (none
+  missing, none doubled; the total is the prior count plus those), `Status` is Draft or Posted as the Post invoices switch was set, and line amounts equal
+  the schedules' `BilledAmount`.
+- **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
+  (about a minute measured). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
+  `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
+  schedule's amount, and forecast schedules read `Forecasted`. A 0-line `Completed` run is not success.
+- **Invoice document** (`.../document/actions/generate`). Wait for: `DocumentGenerationProcess.Status`
+  `Success` (poll `SELECT Id, Status FROM DocumentGenerationProcess WHERE Id = '<id from the response>'`). Then read
+  `InvoiceDocument.ContentDocumentId`, download the `ContentVersion` file and apply the PDF checks in
+  [invoicing.md](invoicing.md) (magic bytes, size equal to `ContentSize`, title equal to the document number).
+- **Payment, credit, unapply and rule-based application** (the Connect calls in
+  [payments-and-credits.md](payments-and-credits.md)). Wait for: none (the measured calls are synchronous).
+  Run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --invoice-ids <ids> [--payment-ids <ids>] --json`
+  and read `checked` and `skipped`, not just the exit code. It compares `Balance` with the amounts and application
+  rows for the ids you pass and skips anything outside the measured Line Level cases, so a skip is not a pass. It
+  does not find rows you did not name, so also compare the line-level junction row count (`PaymentLineInvoiceLine`,
+  `CreditMemoLineInvoiceLine`) with the count before: prior plus the rows the call should add, and the
+  header-level junction empty. After an unapply, the original row stays Applied with `UnappliedStatus` Yes
+  and a new Unapplied row exists.
+- **Tax, write-offs, refunds, debit memos, accounting-period and ledger writes.** The skill gives no
+  tested read-back for these: label the result "unverified: human must read back" unless you query the stored
+  records (`InvoiceLineTax`, `TransactionJournal` and the like) and compare them with what you intended.

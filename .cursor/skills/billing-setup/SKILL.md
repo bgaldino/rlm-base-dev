@@ -15,6 +15,7 @@ metadata:
   area: transactions
   title: "Billing Setup"
   router: "Set up **billing**: billing frequency vs selling model, advance or arrears treatments, milestone billing for services, payment terms and the approval, what the repo's billing build ships"
+  writes_org: "true"
 ---
 
 # Billing Setup — Frequency, Treatments, Milestones and Payment Terms
@@ -315,3 +316,26 @@ order's `PaymentTermId` when the order is created from the quote.
   frequency, treatment and payment term, and the first invoice has the expected period,
   amount and due date.
 - `python scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
+
+### Org read-back
+
+- **Billing build or a policy, treatment or payment-term change** (`prepare_billing`, `insert_billing_data`,
+  `activate_*`, `deploy_billing_id_settings`; [shipped-billing.md](shipped-billing.md)). Wait for: none
+  (synchronous), but the plan loads records Draft and later tasks activate them, so read after the
+  activation steps. Run the Discovery queries above with `--target-org <sf_alias_or_username>`. Compare
+  with `datasets/sfdmu/qb/en-US/qb-billing/` (`BillingPolicy.csv`, `BillingTreatment.csv`, `BillingTreatmentItem.csv`,
+  `PaymentTerm.csv`): one org row per CSV `Name`, none missing, none twice (a rerun must not add rows), `Status`
+  `Active` where the CSV says Draft, and exactly one `PaymentTerm` with `IsDefault` true (the CSV holds false; the
+  activation script sets it). Exactly one active order-to-billing-schedule flow. The default treatment, legal
+  entity and settings from `deploy_billing_id_settings` and `Billing.settings-meta.xml` are not queryable
+  here (`BillingSettings` is not queryable through the Tooling API): label them "unverified: human must read back",
+  or retrieve `Settings:Billing` into a scratch directory and compare each element with the file.
+- **A test quote, order and activation** ([measured-264.md](measured-264.md) → Test). Place is synchronous: read
+  `sf data query -q "SELECT BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
+  and compare each line with the request body (one line per line sent; a refused placement can leave an empty
+  quote). After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
+  ([order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md)): poll
+  `SELECT BillingScheduleNumber, BillingTermUnit, BilledAmount, BillingScheduleGroup.BillingTreatmentId, BillingScheduleGroup.PaymentTermId FROM BillingSchedule WHERE ReferenceEntityId = '<order>'`
+  until rows appear. If none appear after the order's other work finishes, treat it as a billing gate failure, not
+  slowness. Compare the schedule count with the order lines that bill, and each frequency, treatment and payment
+  term with the promise. Delete the test quote and order afterwards and confirm they no longer query.
