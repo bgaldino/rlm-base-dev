@@ -2,7 +2,7 @@
 name: cci-orchestration
 description: >-
   CumulusCI tasks, flows and feature flags, CCI versus sf org aliases, and cleanup of
-  expired scratch orgs. Use when editing cumulusci.yml, authoring a Python CCI task,
+  expired or deleted scratch orgs. Use when editing cumulusci.yml, authoring a Python CCI task,
   sequencing build steps, working out why a flow step ran or was skipped, or clearing
   stale aliases and defaults, invalid auth and orphaned .sf/.sfdx state.
 metadata:
