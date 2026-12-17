@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**284 tasks** across **9 groups**.
+**285 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*194 task(s)*
+*195 task(s)*
 
 ### `activate_agents`
 
@@ -2011,6 +2011,18 @@
 **Options:**
 
 - `path`: `unpackaged/post_quantumbit`
+
+---
+
+### `deploy_quantumbit_settings`
+
+**Description:** Redeploy only the settings of the post_quantumbit bundle. deploy_quantumbit already includes them; an org created from a snapshot comes back with the Lightning preview setting off.
+
+**Class:** `cumulusci.tasks.salesforce.Deploy`
+
+**Options:**
+
+- `path`: `unpackaged/post_quantumbit/settings`
 
 ---
 

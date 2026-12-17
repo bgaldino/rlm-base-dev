@@ -157,7 +157,8 @@ A scratch org snapshot is a point-in-time copy of a built org. `run --snapshot` 
 one and runs `prepare_snapshot_org` (repairs only) instead of `prepare_rlm_org`. Use it for demos,
 test runs and A/B comparisons. **It is never evidence that a build works**: no data or metadata load
 runs except the repairs. The org's data and most of its metadata are what the snapshot's commit built,
-but the agents (`prepare_agents`) and the two scheduled flows are deployed from the current checkout.
+but what the repair steps deploy (agents, two scheduled flows, two bundles' settings) comes from the
+current checkout.
 When that mix matters, as in an A/B comparison, run from the snapshot's commit.
 
 1. Take the snapshot once, from a kept, finished build on the same dev hub. Confirm with the user
@@ -188,14 +189,15 @@ What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264,
 | Decision table contents | Place fails with "Could not find product with ID", though every table still reads `Completed` with the source org's sync date | `refresh_all_decision_tables`, `refresh_dt_qualification` |
 | Product Catalog search index | "No active snapshot has an index build on record" | `rebuild_search_index` |
 | Einstein platform, Agent platform, Copilot and ExperienceBundle metadata settings | Agents unavailable | the shape's `settings`, sent with the snapshot definition, and `prepare_agents` |
+| Lightning preview setting | `enableLightningPreviewPref` is off | `deploy_quantumbit_settings` |
 | Scheduled jobs of schedule-triggered flows | the flows are Active but never run | `deploy_scheduled_flows` |
 
 The shape's `settings` are sent again as a block, so a setting the build changed after org creation
 goes back to the shape's value. The repo has one such case, Large Transaction, and
 `prepare_snapshot_org` turns it on again when `large_stx` is on. A setting changed by hand in the
 source org is not protected. A few settings no step restores came back different: guest access to the
-GraphQL API on, `enableNameFieldsUserPIIEnabled` on, Lightning preview off, and the default forecast
-categories. The repo sets none of them.
+GraphQL API on, `enableNameFieldsUserPIIEnabled` on, and the default forecast categories. No settings
+file in the repo sets them; change them in Setup if they matter.
 
 Record Ids all change; settings that hold a record Id (billing defaults, the default catalog) are
 remapped by the platform. Named and external credential definitions are copied, but whether their

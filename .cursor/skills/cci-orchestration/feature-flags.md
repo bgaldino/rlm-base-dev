@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `q3` | `False` | 14 flow step(s) |
 | `qb` | `True` | 44 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 32 flow step(s) |
+| `quantumbit` | `True` | 33 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 14 flow step(s) |
@@ -439,7 +439,8 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `quantumbit` (default: `True`)
 
 - `prepare_rlm_org` step 38 → `wait_for_org_readiness`
-- `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
+- `prepare_snapshot_org` step 4 → `deploy_quantumbit_settings`
+- `prepare_snapshot_org` step 10 → `wait_for_snapshot_org_readiness`
 - `prepare_quantumbit` step 1 → `deploy_post_utils`
 - `prepare_quantumbit` step 3 → `deploy_quantumbit`
 - `prepare_quantumbit` step 4 → `assign_permission_sets`
@@ -543,7 +544,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 ### `tso` (default: `False`)
 
 - `prepare_rlm_org` step 38 → `wait_for_org_readiness`
-- `prepare_snapshot_org` step 9 → `wait_for_snapshot_org_readiness`
+- `prepare_snapshot_org` step 10 → `wait_for_snapshot_org_readiness`
 - `prepare_core` step 11 → `recalculate_permission_set_groups`
 - `prepare_core` step 12 → `assign_permission_set_groups_tolerant`
 - `assign_feature_psls` step 4 → `assign_permission_set_licenses`
@@ -574,7 +575,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_rlm_org` step 35 → `empty_recycle_bin`
 - `prepare_snapshot_org` step 1 → `fix_scratch_org_identity`
 - `prepare_snapshot_org` step 2 → `set_scratch_org_password`
-- `prepare_snapshot_org` step 5 → `deploy_scheduled_flows`
+- `prepare_snapshot_org` step 6 → `deploy_scheduled_flows`
 - `prepare_core` step 1 → `fix_scratch_org_identity`
 - `prepare_core` step 2 → `set_scratch_org_password`
 - `prepare_dro` step 3 → `insert_q3_dro_data_scratch`
