@@ -1,18 +1,12 @@
 ---
 name: revenue-cloud-docs
 description: >-
-  Ground product claims about Salesforce Revenue Cloud (Agentforce Revenue
-  Management) — Billing, Pricing, Quoting, Orders, Contracts, Assets, Usage,
-  DRO — against the captured Salesforce Help portal and Developer Guide
-  snapshots under `docs/salesforce/{release}/`. Use before authoring or
-  accepting any Trailhead module passage, enablement exercise, internal doc,
-  or SME review response that asserts how a Revenue Cloud feature works. Use
-  when verifying object names, field labels, feature behavior, or terminology
-  against the current release's docs. Use when refreshing the snapshot for a
-  new Salesforce release with the standalone `python -m scripts.doc_snapshot`
-  tool. The snapshot replaces the per-release PDF compendiums with
-  grep-friendly, diffable per-article markdown that AI agents can read
-  surgically.
+  Verify how a product feature works or is named, against captured Salesforce Help and
+  Developer Guide snapshots for Revenue Cloud (Agentforce Revenue Management). Use
+  before writing or accepting any passage, exercise, doc or review response that asserts
+  product behavior, when checking object names, field labels or terminology for a
+  release, or when refreshing the snapshot for a new release with `python -m
+  scripts.doc_snapshot`. Snapshots live under `docs/salesforce/{release}/`.
 metadata:
   area: knowledge
   title: "Revenue Cloud Docs"

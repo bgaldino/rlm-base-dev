@@ -1,16 +1,15 @@
 ---
 name: transaction-line-editor
 description: >-
-  Configure and use the Revenue Cloud Transaction Line Editor and Sales Transaction Line
-  Editor (STLE) on quote and order record pages: display columns, the Adjustment Type
-  column, line groups, header action buttons (Reprice All, Create Ramp Schedule, Manage
-  Header Adjustment and the rest), Browse Catalogs, Instant Pricing, Transaction Summary auto-refresh,
-  configuring a bundle from a line, and what amendment, renewal and cancellation lines show.
-  Use when changing the line editor on a page in this repo (templates/flexipages and the UX
-  assembler, never unpackaged/post_ux), preparing or debugging a demo in the line editor or
-  configurator, or explaining why a line shows blank prices, reset attributes or a doubled
-  header discount. Use ramped-quotes for group-ramp builds, pricing-procedures for pricing
-  elements, and repo-integration for the assembler itself.
+  The quote and order line grid (Transaction Line Editor, STLE): what its lines show,
+  including on amendments, renewals and cancellations, and how to set up columns
+  (Adjustment Type), line groups, header buttons (Reprice All, Create Ramp Schedule,
+  Manage Header Adjustment), Browse Catalogs, Instant Pricing, Transaction Summary
+  auto-refresh and configuring a bundle from a line. Use when changing the line editor
+  on a page in this repo, preparing or debugging a demo in it or in the configurator
+  opened from a line, or explaining blank prices, reset attributes or a doubled header
+  discount on a line. Building group ramps: ramped-quotes. Pricing elements:
+  pricing-procedures. The UX assembler: repo-integration.
 metadata:
   area: transactions
   title: "Transaction Line Editor"

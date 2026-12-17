@@ -1,10 +1,10 @@
 ---
 name: txn-data-harness
 description: >-
-  Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo
-  data with the Transaction Data Harness. Use for harness scenarios, run manifests,
-  lifecycle checkpoints, smoke runs, separate usage-upload and rating stages, and
-  crediting and paying Posted invoices (settlement stages).
+  Generate demo quotes, orders and invoices in bulk, continue a run to a later stage,
+  and clean up, with the Transaction Data Harness. Use for harness scenarios, run
+  manifests, lifecycle checkpoints, smoke runs, separate usage-upload and rating stages,
+  and crediting and paying the Posted invoices a run created (settlement stages).
 metadata:
   area: transactions
   title: "Transaction Data Harness"

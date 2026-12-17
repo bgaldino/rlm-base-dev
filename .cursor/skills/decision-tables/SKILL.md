@@ -1,10 +1,11 @@
 ---
 name: decision-tables
 description: >-
-  Inspect, author, deploy, refresh, and verify Revenue Cloud decision tables. Use when
-  lookup data is stale, pricing differs from source data, adding table definitions or
-  CSV uploads, comparing orgs, or wiring refresh after catalog, pricing, rate, or
-  contract changes.
+  Decision tables and lookups: stale data, quotes ignoring newly loaded prices or rates,
+  and how to inspect, author, deploy, refresh and verify them. Use when lookup data is
+  stale, pricing differs from source data, adding table definitions or CSV uploads,
+  comparing orgs, or wiring a refresh after catalog, pricing, rate or contract changes
+  in Revenue Cloud.
 metadata:
   area: configuration
   title: "Decision Tables"
