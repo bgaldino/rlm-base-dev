@@ -178,7 +178,7 @@ the chain busy and the command exited `1` on a healthy org. A step that starts l
 previous one is the case the exit code cannot cover, so confirm before verifying:
 
 ```bash
-sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'" --target-org <alias>
+sf data query -q "SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status NOT IN ('Completed','Failed','Canceled','CompletedWithFailures')" --target-org <alias>
 ```
 
 That query keys on **status, not job name** — deliberately, and so does the script. The
@@ -337,17 +337,19 @@ write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
   `Pending`. The script's per-journal quantities and `USAGE_DATE` are not read back here; the arithmetic
   is checked by the rated results below.
 - **Orchestrate** (`qb_usage.py orchestrate`). Wait for: exit `0` plus the `BatchJob` query in step 3
-  returning no rows. That query also returns failed jobs, so a `Failed` row is a failure to investigate
-  ([verification.md](verification.md)), not one to wait out; rows still running after about 15 minutes (a limit, not
-  a measured duration) are a failure too. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
+  returning no rows (it lists only jobs not yet in a final status; rows still running after about 15 minutes, a limit
+  and not a measured duration, are a failure). Also query
+  `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE Status IN ('Failed','Canceled','CompletedWithFailures') AND CreatedDate >= <T0>`
+  (`T0` is the UTC time before the run): any row is a stop and a failure to investigate
+  ([verification.md](verification.md)), not one to wait out. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
   to the period you recorded. It throws on any failure, so a clean run means no journal is left `Pending`
   and every `TotalAmount` equals `OverageQuantity x NetUnitRate`. It is scoped to the QuantumBit SKUs and
   that window; rows outside both are not checked.
-- **Reset** (`clearUsageData.apex`, `RLM_AccountUtilities`). Wait for: none, but re-run until done. Read
+- **Reset** (`clearUsageData.apex`, `RLM_AccountUtilities`). Wait for: none, but re-run while the log shows `STOPPED EARLY` (the DML row budget was spent), at most about 5 times. Read
   the `CLEAR: remaining` debug line, or `SELECT COUNT()` on `TransactionJournal`, `UsageSummary` and
   `UsageRatableSummary` (scope to the account when the reset was per-account). Expect 0 for each;
   `AssetRateCardEntry` is preserved by default, so it is not expected to reach 0. After a per-account
-  reset also expect no `Asset` for that account before rebuilding.
+  reset also expect no `Asset` for that account before rebuilding. Any `CLEAR blocked` line, or counts that stop falling between runs, is a failure to investigate.
 
 ## Related Skills
 

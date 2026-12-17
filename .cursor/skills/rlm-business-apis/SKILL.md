@@ -253,8 +253,9 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   `OrderItemDetail` price rows queried under *Where an ARC line's price lives*, not the parent's null `NetUnitPrice`.
 - **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
   and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be
-  turned into an order and activated, since the asset changes only then; an order not `Activated` after about
-  5 minutes is a failure to investigate. Compare the returned quote
+  turned into an order and activated (you do both, and the activation update is synchronous), since the asset changes only then.
+  A refused activation, or an order `CalculationStatus` ending in `Failed`, is a stop. Then poll `AssetStatePeriod`
+  and `Asset` for the change; still absent after about 5 minutes is a failure to investigate. Compare the returned quote
   or order lines with the request, then after activation the asset: the queries under *Verify the
   asset* in [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (`AssetStatePeriod`
   periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
@@ -264,7 +265,8 @@ check. Read the stored rows with `sf data query` and compare them with the reque
 - **Invoice generate and post** (`.../invoices/collection/actions/generate`, `post`). Wait for:
   the invoice `Status` to read Posted; for an invoice with `TotalAmount` below 0 only, also
   the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the
-  post; a positive invoice gets no memo). Stop and report if neither appears in about 5 minutes. Run the `Invoice` and `CreditMemo` queries in
+  post; a positive invoice gets no memo). Stop and report if neither appears in about 5 minutes. Stop at once on an
+  `InvoiceBatchRun` that reads `Failed`, or a credit memo `Status` of `Error` or `Canceled`. Run the `Invoice` and `CreditMemo` queries in
   [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
   `TotalAmount` equals the schedules you invoiced. This does not prove the price is right.
 - **Other POST, PATCH, PUT or DELETE** (PCM, Rate Management and the rest). Query the object by

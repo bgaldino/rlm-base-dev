@@ -322,7 +322,7 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
   includes unrelated Draft entries; use it only if it matches the Draft count recorded before the write.
 - **Decision table refresh after a rate change:** asynchronous; the flow or `refresh_all_decision_tables` /
   `manage_decision_tables` triggers it, not the check. Wait (up to about 3 minutes) until
-  `cci task run check_decision_table_freshness --org <cci_alias>` lists no rating table Stale. A table
+  `cci task run check_decision_table_freshness --org <cci_alias>` lists no rating table Stale. A rating table with `RefreshStatus` `Failed` is a stop. A table
   reading Not comparable has no verdict: stop and read it as `decision-tables` -> **Org read-back**, else
   label it unverified. Fresh proves a
   refresh ran, not that the stored rate equals the intended one. Then simulate the rating procedure with a

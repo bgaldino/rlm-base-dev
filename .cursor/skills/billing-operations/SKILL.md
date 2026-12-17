@@ -301,12 +301,13 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   schedule's `BillingPeriodAmount` as above. Record `Balance` without comparing it: tax is estimated on draft and actual on posted
   ([invoicing.md](invoicing.md)), so it can change on posting, and no expected value is measured.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
-  (about a minute measured; not `Completed` after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
+  (about a minute measured; a `Failed` run, or any other final status, is a stop; still in progress after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
   schedule's amount, and forecast schedules read `Forecasted`. A 0-line `Completed` run is not success.
 - **Invoice document** (`.../document/actions/generate`). Wait for: `DocumentGenerationProcess.Status`
-  `Success` (poll `SELECT Id, Status FROM DocumentGenerationProcess WHERE Id = '<id from the response>'`). Any other
-  status after about 5 minutes (still `New`, `Canceled`, or a failure) is a failure to investigate. Then read
+  `Success` or `Completed` (poll `SELECT Id, Status FROM DocumentGenerationProcess WHERE Id = '<id from the response>'`).
+  `Failed`, `Error`, `Failure` or `Canceled` is a stop. Only `New` or an in-progress status is waited out, and still
+  in progress after about 5 minutes is a failure to investigate. Then read
   `InvoiceDocument.ContentDocumentId`, download the `ContentVersion` file and apply the PDF checks in
   [invoicing.md](invoicing.md) (magic bytes, size equal to `ContentSize`, title equal to the document number).
 - **Payment, credit, unapply and rule-based application** (the Connect calls in

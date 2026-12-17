@@ -165,7 +165,7 @@ System.debug(LoggingLevel.ERROR, 'DTVERIFY total=' + total + ' refreshedSince=' 
     + ' withFailureReason=' + failed + ' notYet=' + String.join(notYet, ','));
 ```
 
-Re-run the verify until `notYet` is empty or stops shrinking. `RefreshStatus` and `RefreshFailureReason` only
+Re-run the verify until `notYet` is empty, for up to about 3 minutes after a run (between batched runs, `notYet` that stops shrinking is the cue for the next run); `withFailureReason` above 0, or `notYet` still listing tables at the limit when all are requested, is a failure. `RefreshStatus` and `RefreshFailureReason` only
 speak for a table whose refresh was accepted, so a table that never queued shows only through `notYet` [Repo:
 .cursor/skills/decision-tables/lifecycle-and-refresh.md]. A table that stays in `notYet` after the hourly pool
 resets, after a run that requested it, was probably rejected for the pool: see the pool note in SKILL.md.

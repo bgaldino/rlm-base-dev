@@ -340,7 +340,7 @@ The "After applying" check above is the start of this; the rest is the compariso
 - **Runtime persist** (`context_session.py --persist`, `persist_context_instance.py`). Wait for: the
   persist is asynchronous, so poll `SELECT Id, Status, Response FROM AsyncOperationTracker WHERE Id = '<referenceId>'`
   until `Status` is a terminal value (`Completed`, `CompletedWithFailures` or `Failure`; `Submitted`
-  and `InProgress` are not). A `Completed` persist can still carry `errorNodes`, so `Response.errorNodes`
+  and `InProgress` are not); still not terminal after about 5 minutes is a failure. A `Completed` persist can still carry `errorNodes`, so `Response.errorNodes`
   must be empty and `savedNodes` must list the records you meant. Then re-query the target SObject
   and compare each field with the value you put in the `data` payload; the tracker alone is not the
   read-back ([runtime-and-persistence.md](runtime-and-persistence.md)).

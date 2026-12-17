@@ -183,7 +183,8 @@ sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Type, Status, U
   `SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_CollectionsUI'`
   lists the intended users. A rerun must leave the same five reasons and five rows (duplicates are the failure).
 - **Plans, items, promises, picklist values** you create by hand or DML. Wait for: none, except a
-  flow you triggered; wait until the record it creates is queryable. Use the build read-backs and
+  flow you triggered; wait until the record it creates is queryable, and give up after about 5 minutes (a failure: read the
+  flow's error before retrying). Use the build read-backs and
   stage checks in [verification.md](verification.md): after items, `TotalInvoiceBalance` equals the sum
   of the items' invoice balances; after a promise, one `PaymentSchedule` of Type PromiseToPay whose
   items' `RequestedAmount` sum to `TotalRequestedAmount`. Values you typed (`DaysPastDue`, `Duedate`,

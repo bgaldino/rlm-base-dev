@@ -188,8 +188,8 @@ independently of the browser session.
   `SELECT ApplicationId, Label, SortOrder FROM AppMenuItem WHERE IsVisible = true ORDER BY SortOrder`
   (`tasks/rlm_reorder_app_launcher.py`); compare the order. A rerun must not change a value.
 - **E2E suites** (`quote_to_order`, `setup_quote`, `order_from_quote`, `reset_account`). Wait for: the
-  suite's own `Wait For ... Via API` steps, and the asset creation after order activation (give it a few
-  minutes; a missing asset then is a failure). Then query `SELECT Id, Status FROM Quote WHERE AccountId = '<acct>'`,
+  suite's own `Wait For ... Via API` steps, and the asset creation after order activation (give it about 5
+  minutes; a missing asset then is a failure, and an order `CalculationStatus` ending in `Failed` is a stop). Then query `SELECT Id, Status FROM Quote WHERE AccountId = '<acct>'`,
   the `Order` (`QuoteId`, `Status`) and `Asset` (`AccountId`, `Status`) rows the suite is meant to leave:
   one row per step it ran. `setup_quote`, `reset_account` and `quote_to_order` reset the account first,
   and so does `order_from_quote` when no `QUOTE_ID` is passed, so no row from an earlier run remains and
