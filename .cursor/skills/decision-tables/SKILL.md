@@ -247,7 +247,7 @@ refresh type*.
 `refresh_all_decision_tables` returns before the tables are fresh. The table refreshes it
 queues finish later (`lifecycle-and-refresh.md` → *Queued is not refreshed*), and so did the
 cost book table, which no `refresh_dt_*` list names: the flow's first step, `sync_pricing_data`,
-refreshes it with the other active DefaultPricing tables.
+refreshes it ([what Sync covers](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)).
 Measured on two fresh 264 `ent-sb0` scratch orgs on 2026-11-11:
 
 - On one, the tier, bundle-adjustment and cost tables stayed Stale for about three minutes after
@@ -265,12 +265,16 @@ above as measured only, and do not assume stale-but-complete data while a refres
 Before pricing:
 
 1. List the tables your pricing reads (here the volume tier, bundle adjustment and cost book
-   tables) that the refresh covered. After `refresh_all_decision_tables` that includes every active
-   DefaultPricing and PricingDiscovery table, named in a list or not.
+   tables) that the refresh covered. After `refresh_all_decision_tables` that includes the tables
+   Sync Pricing Data covers (active tables mapped to an active recipe, plus a few more;
+   [scope](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)), not only those in a
+   `refresh_dt_*` list.
 2. Poll them with the query in [Org read-back](#org-read-back) until each one's later sync stamp is
-   after the refresh started and `RefreshStatus` is `Completed`. Stop and report, don't keep
-   polling, on `Failed`, `CompletedWithWarnings`, a missing or inactive table, or after about 3
-   minutes.
+   after the refresh started and `RefreshStatus` is `Completed`, with the same stamp, on two polls in
+   a row about 30 seconds apart: the flow requests some tables twice, and whether a queued second
+   refresh already shows in `RefreshStatus` is not established. Stop and report, don't keep polling,
+   on `Failed`, `CompletedWithWarnings`, a missing or inactive table, or about 10 minutes after the
+   last refresh request (measured refreshes took about three to four minutes).
 3. Then run `check_decision_table_freshness`: none of the tables your pricing reads may be Stale.
 
 Step 3 alone is not enough: it can pass while a refresh is still running, because a deleted source
@@ -333,7 +337,9 @@ actually wrote, and record the time `T0` (UTC) before the write.
   the queued refresh to finish, which `isSuccess` or `Queued` does not show. Poll until each
   table's later sync stamp passes `T0` and `RefreshStatus` is `Completed`, `CompletedWithWarnings` or
   `Failed`; `Initiated`, `InProgress` or any other non-blank value is still running, up to about
-  3 minutes; still running then, or `Failed`, is a failed refresh. (The picklist, by describe on a 266 org on
+  10 minutes after the last request; still running then, or `Failed`, is a failed refresh. After a flow that can request a
+  table twice, such as `refresh_all_decision_tables`, take two matching polls
+  ([the wait rule](#wait-for-fresh-tables-before-pricing)). (The picklist, by describe on a 266 org on
   2026-12-17, is `Initiated`, `InProgress`, `Completed`, `CompletedWithWarnings`, `Failed`.) Query the standard API,
   not `-t`:
 

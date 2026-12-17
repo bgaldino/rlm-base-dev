@@ -323,9 +323,10 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
   must be 0 after `activate_rates` (nonzero is a partial or failed activation). An org-wide count also
   includes unrelated Draft entries; use it only if it matches the Draft count recorded before the write.
 - **Decision table refresh after a rate change:** asynchronous; the flow or `refresh_all_decision_tables` /
-  `manage_decision_tables` triggers it, not the check. Wait (up to about 3 minutes) until each refreshed
+  `manage_decision_tables` triggers it, not the check. Wait (up to about 10 minutes) until each refreshed
   rating table passes the `DecisionTable` query in `decision-tables` -> **Org read-back**: later sync stamp
-  after the refresh started, `RefreshStatus` `Completed`. `Failed`, or still running then, is a stop. Then
+  after the refresh started, `RefreshStatus` `Completed`. `Failed`, or still running then, is a stop, and so is
+  `CompletedWithWarnings` (report its `RefreshFailureReason`). Then
   `cci task run check_decision_table_freshness --org <cci_alias>` must list no rating table Stale; a table
   reading Not comparable has no verdict, so the stamp and `RefreshStatus` are its whole read-back. Fresh proves a
   refresh ran, not that the stored rate equals the intended one. Then simulate the rating procedure with a

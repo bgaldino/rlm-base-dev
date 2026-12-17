@@ -190,7 +190,7 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
   `SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('FulfillmentFalloutRules','Fulfillment_Step_Jeopardy_Rule_Decision_Table')`
   (the names `cumulusci.yml` uses). Record `T0` (UTC) before the load; wait until the later sync stamp is after
   `T0` and `RefreshStatus` is `Completed` (`CompletedWithWarnings` is finished but not a pass: report its `RefreshFailureReason`) with an empty `RefreshFailureReason`, as in `decision-tables` →
-  **Org read-back**. Poll up to about 3 minutes: `Failed`, a stamp still before `T0`, or a `RefreshStatus` still
+  **Org read-back**. Poll up to about 10 minutes: `Failed`, a stamp still before `T0`, or a `RefreshStatus` still
   running (`Initiated`, `InProgress` or any other non-blank value) by then is a failure.
 - **Runtime composition** is a separate read, not implied by the configuration read-back
   (authoring-and-deployment.md section 5; the `FulfillmentPlan` and `FulfillmentStep` queries in

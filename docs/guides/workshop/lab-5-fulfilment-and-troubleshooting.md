@@ -174,7 +174,7 @@ used.
 - **Optional write path: fix, then restore.** Once your assistant has said what the refresh should change,
   refresh only that table: Home → **Decision Tables** → select it → **Refresh 1 selected**.
   Reprice and confirm the new price. Restore the original entry price, refresh the
-  same table once, wait for Fresh, then reprice and confirm the baseline again.
+  same table once, wait until its sync stamp is later than your refresh and it reads Fresh, then reprice and confirm the baseline again.
 - **What to notice:** only the one table the edit affects goes Stale. A refresh of
   everything would have fixed the price and taught you nothing about which table it was.
 

@@ -219,7 +219,7 @@ follows any of them is asynchronous and has its own read-back (`decision-tables`
 - **Recipe mapping and sync.** Query `PricingRecipe` and `PricingRecipeTableMapping` with
   `--use-tooling-api` as in [`pricing-recipes.md`](pricing-recipes.md#verify): exactly one mapping
   per needed component type. A Sync or schedule is asynchronous: wait for the table's
-  later sync stamp (the later of `LastSyncDate` and `LastIncrementalSyncDate`) to pass the time of the write, up to about 3 minutes, as `decision-tables` -> **Org read-back** says. A `Failed` refresh, or one still running at the limit, is a failure.
+  later sync stamp (the later of `LastSyncDate` and `LastIncrementalSyncDate`) to pass the time of the write, up to about 10 minutes, as `decision-tables` -> **Org read-back** says. A `Failed` refresh, or one still running at the limit, is a failure.
 - **Pricing actions.** Query `PricingActionParameters` (Tooling) as in
   [`pricing-actions.md`](pricing-actions.md#data-and-automation); the procedure and effective
   dates equal what you set. Whether a button or LWC placement works is read by a person on the

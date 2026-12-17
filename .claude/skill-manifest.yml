@@ -647,6 +647,7 @@ foundations:
         - docs/references/decision-table-api-reference.md
       related_skills:
         - pricing-procedures
+        - pricing-setup
         - product-catalog-modeling
         - usage-consumption
       tooling:
