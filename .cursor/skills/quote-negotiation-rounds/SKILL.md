@@ -297,7 +297,8 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
 
 - Run the same queries on the source and compare: line counts, discounts, totals, groups,
   attributes, and every header field the round depends on.
-- `CalculationStatus` is settled (not a clone, saving or queued state) before any edit.
+- `CalculationStatus` is `CompletedWithPricing` (`CompletedWithTax` when estimated tax runs) before any edit;
+  any `...Failed` value is a stop (settled values: `ramped-quotes` -> `verify-and-discover.md`).
 - Only one round has `IsSyncing = true`, and it is the current customer-facing round; the
   opportunity has `OpportunityLineItem` rows from it (none means the sync didn't finish).
 - The internal round has its marker and no Presented or Accepted status.
@@ -307,15 +308,16 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
 
 The queries above are the read-back for a clone; run them on the source too and compare. Per write:
 
-- **Clone (and edits to the clone):** wait until `Quote.CalculationStatus` is none of `QueuedForClone`,
-  `CloneInProgress` or `CloneFailed` (a stuck `CloneFailed` is a failed clone) and not saving. Then run
+- **Clone (and edits to the clone):** wait (poll up to about 5 minutes) until `Quote.CalculationStatus` is
+  `CompletedWithPricing` (`CompletedWithTax` when estimated tax runs); any `...Failed` value, such as
+  `CloneFailed`, or still pending at the timeout is a failed clone ([deep-clone.md](deep-clone.md)). Then run
   the Validation Checks queries on `<NEW>` and the source with `--target-org <sf_alias_or_username>`.
   Compare line count (missing or extra lines), `Discount`, `Quantity`, `TotalPrice`, group names and
   attribute rows against the source, and write back any header field that differs (Description,
-  ExpirationDate and unmapped custom fields come over blank or default). Count the quotes on the
-  opportunity before and after: one new quote per clone, so a retry that made two shows.
+  ExpirationDate and unmapped custom fields come over blank or default). Record `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` before and read it after: one new
+  quote per clone, so a retry that made two shows.
 - **Sync and create order:** `syncQuoteOpportunity` is inline for a standard quote and a tracked job for a
-  large one; wait for the tracker, then read `SELECT Id, IsSyncing, OpportunityId FROM Quote` and
+  large one; wait for the `AsyncOperationTracker` row to finish (`Status` `Completed`; `Failed` is a failed sync), then read `SELECT Id, IsSyncing, OpportunityId FROM Quote` and
   `SELECT COUNT() FROM OpportunityLineItem WHERE OpportunityId = '<OppId>'` (zero means the sync did not
   land; it does not prove the lines match the quote). After `createOrdersFromQuote`:
   `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly one Draft

@@ -285,7 +285,10 @@ For this skill: `python scripts/ai/analyze_agent_tooling.py check` and
   `page-configuration.md` Cache trap). Retrieve into a scratch directory so the assembled output
   is not overwritten:
   `python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias_or_username> --output-path <scratch_dir> --fail-on-drift`.
-  Exit 0 means every retrieved flexipage equals its template assembled at the recorded flags; exit
+  Copy the deploy's `assembly_manifest.json` (from its output path, default `unpackaged/post_ux/`) into
+  `<scratch_dir>` first, or pass the same `--flag NAME=VALUE`s: the tool reads the flags only from
+  `<output-path>/assembly_manifest.json`, and without it uses the defaults, so a non-default build
+  reports false drift or a false pass. Exit 0 means every retrieved flexipage equals its template assembled at those flags; exit
   1 means drift, and the report names the pages and properties. Expect none on the pages you
   changed. A builder save adds properties such as `isAutoAdvanceToNextWorkItem`, which show as
   drift. A column or button that is in the XML but does not render is not covered: open a quote and

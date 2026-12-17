@@ -309,8 +309,8 @@ progress.
 python tests/test_qb_multicurrency_data.py                  # the 18 offline invariants, no org
 python scripts/validate_sfdmu_v5_datasets.py                # plan v5 compliance
 python scripts/ai/check_plan_readme_consistency.py --strict  # plan README ↔ CSVs
-cci task run validate_multicurrency_rates --org <cci-alias> # live design+runtime
-sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <sf-alias>
+cci task run validate_multicurrency_rates --org <cci_alias> # live design+runtime
+sf apex run --file scripts/apex/validateRatedUsage.apex --target-org <sf_alias_or_username>
 ```
 
 Before a PR that touches usage data or behaviour:

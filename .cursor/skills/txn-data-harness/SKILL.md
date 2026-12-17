@@ -346,7 +346,7 @@ python -m scripts.txn_data_harness.cli verify --help
 
 For behavioral lifecycle changes, also run a live smoke scenario against a
 scratch/sandbox org and verify the manifest ids in Salesforce. For settlement
-changes, run `python -m scripts.txn_data_harness.cli verify --org <sf-alias> --manifest <run_id>` and read its checked and skipped counts; use SOQL only
+changes, run `python -m scripts.txn_data_harness.cli verify --org <sf_alias_or_username> --manifest <run_id>` and read its checked and skipped counts; use SOQL only
 for what it does not check (the credit memo's `Status` and
 `TotalAmountWithTax`, by `credit_memo_ids`).
 
@@ -367,7 +367,7 @@ success line and `reached_stage` are not the check.
   the manifest are not covered.
 - **Usage upload and `cli rate`.** Wait for: the rating flow (~15 minutes, org-wide); it is done
   when `SELECT BatchJobDefinitionName, Status FROM BatchJob WHERE CreatedDate = TODAY AND Status != 'Completed'`
-  returns no rows. Compare `SELECT COUNT(Id), Status FROM TransactionJournal WHERE UniqueIdentifier LIKE 'txn-harness-%' GROUP BY Status`
+  returns no rows (give it about 30 minutes; rows still listed then, or a `Failed` job, mean the rating failed). Compare `SELECT COUNT(Id), Status FROM TransactionJournal WHERE UniqueIdentifier LIKE 'txn-harness-%' GROUP BY Status`
   (the Examples query) with the batch: the total must equal the sum of the manifests'
   `usage_journal_ids`, plus earlier runs' rows (record the count before the run), and none may stay
   `Pending` after the jobs end (a stranded journal never rates; `usage-consumption`).

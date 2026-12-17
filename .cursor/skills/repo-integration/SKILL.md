@@ -160,7 +160,9 @@ are read back with the owning skill's read-back (`sfdmu-data-plans`, `decision-t
   `python scripts/ux/ux_tool.py capture-drift --target-org <sf_alias_or_username> --fail-on-drift`
   and read `unpackaged/post_ux/drift_report.json`: no drift means the org's flexipages equal
   the templates (a page that is not `in_sync` is `drifted`, `org_only` or `templates_only`; exit 1). It covers flexipages
-  only, not layouts, profiles or applications, and the org normalizes Dynamic Forms
+  only. For the layouts, profiles and applications the same deploy writes, run
+  `sf project retrieve start --metadata <Type:Name> --target-org <sf_alias_or_username> --output-dir <scratch_dir>` and `git diff --no-index`
+  it against the assembled file, or label them "unverified: human must read back". The org also normalizes Dynamic Forms
   `uiBehavior`, so that drift alone is not a failed deploy. For a one-off patch, re-retrieve
   the page and check each patch landed (see `ux-assembly-retrieve.md`). The retrieve
   overwrites `post_ux/flexipages/` with org state: run `assemble` again before the next deploy.

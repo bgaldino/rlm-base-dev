@@ -146,15 +146,20 @@ need before the write.
 - **CLM sample data** (`insert_clm_data`, `insert_clm_clause_sets`, `load_clm_data_prod`).
   Wait for: none (synchronous), but the platform creates the `Legal` state definition
   inactive, so a second `insert_clm_data` run is needed to activate it. For each object of
-  the `qb-clm` plan run `sf data query --target-org <sf_alias_or_username> --query "SELECT Name, IsActive FROM ObjectStateDefinition"`
-  (and `SELECT Name, ObjectStateDefinition.Name FROM ObjectStateValue`, the same for
-  `ObjectStateTransition`, `ObjectStateTransitionAction`, `ObjectStateActionDefinition`, and
-  `SELECT DeveloperName FROM ClauseCatgConfiguration`) and diff the names with the `Name` column of the
-  plan CSV: a name missing from the org is a missing row, a name twice is a duplicate, an
-  extra name (the platform also seeds some) is not a failure by itself. The three
-  `skipExistingRecords` objects keep the org's values, so only their names are compared.
+  the `qb-clm` plan query the org (`sf data query --target-org <sf_alias_or_username> --query "..."`) and compare
+  with the plan CSV on the plan's key, not the name alone (state, transition and action names repeat
+  across the `Legal` and `Contract LifeCycle Management` definitions):
+  - `SELECT Name, IsActive, ReferenceObject, ReferenceField, VersionNumber, AdditionalField, AdditionalFieldValue FROM ObjectStateDefinition`;
+  - `SELECT Name, ObjectStateDefinition.Name, ReferenceRecordAccessType FROM ObjectStateValue`, key (`Name`, definition);
+  - `SELECT Name, ObjectStateDefinition.Name, FromState.Name, ToState.Name FROM ObjectStateTransition`, key (`Name`, definition), and the from and to states must equal the CSV's (a wrong parent lookup loads blank or is rejected);
+  - `SELECT Name, ObjectStateDefinition.Name, ObjectStateTransition.Name, ObjectStateActionDefinition.Name, IsActive, DisplaySequence FROM ObjectStateTransitionAction`, key (`Name`, definition);
+  - `SELECT Name, ActionType, DisplayLabel FROM ObjectStateActionDefinition` and `SELECT DeveloperName, MasterLabel, UsageType FROM ClauseCatgConfiguration` (keyed by `DeveloperName`, the CSV has no `Name`).
+
+  A key missing from the org is a missing row, a key twice is a duplicate, an extra row (the platform also
+  seeds some) is not a failure by itself. The three `skipExistingRecords` objects keep the org's values, so
+  for them compare keys and lookups, not edited values.
   For `insert_clm_clause_sets` query `SELECT Name, Status, CategoryReference.DeveloperName FROM DocumentClauseSet`
-  (add `LIMIT` above the CSV's 20 rows): each CSV row appears once with its category, and
+  (no `LIMIT`; `sf data query` has no row cap below 50,000): each CSV row appears once with its category, and
   `Status` is Draft whatever the CSV says.
 - **Restriction Rule** (Tooling `POST .../tooling/sobjects/RestrictionRule` or a deployed
   `.rule`). Wait for: none (synchronous). Query
@@ -170,7 +175,8 @@ need before the write.
   General Settings page. Its effect is readable: after `extend_context_contracts`,
   `SELECT DeveloperName FROM ContextDefinition WHERE DeveloperName LIKE '%ContractsContext%'`
   lists the base and `RLM_ContractsContext` definitions, and
-  `SELECT ContextDefinitionId, IsActive FROM ContextDefinitionVersion` shows the latter's version active.
+  `SELECT ContextDefinitionId, ContextDefinition.DeveloperName, IsActive FROM ContextDefinitionVersion WHERE ContextDefinition.DeveloperName = 'RLM_ContractsContext'`
+  shows its version active.
 
 ## Sub-files
 

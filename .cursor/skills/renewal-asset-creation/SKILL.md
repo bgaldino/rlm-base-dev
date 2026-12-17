@@ -155,7 +155,7 @@ Edit the target selector at the top of `augment_asset_lifecycle.apex`
 (`ASSET_IDS` for a smoke test, then `ACCOUNT_NAME_LIKE` for the set) and adjust
 `FRACS`/`CATS`/`DELTAS` if the default 6-event series isn't what you want.
 ```bash
-sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <alias>
+sf apex run --file scripts/renewal_assets/augment_asset_lifecycle.apex --target-org <sf_alias_or_username>
 ```
 Test the renewals you will demo against the assets this builds: a second renewal of an asset that already has one
 was refused ("already renewed") [Measured: 2026-11-26, 264, ent-sb0 harness build], and renewal timing, Opportunity
@@ -209,18 +209,19 @@ python scripts/renewal_assets/build_renewal_buckets.py --org dummy \
 After a build (read-only, against the org):
 ```bash
 # assets landed in their windows (LifecycleEndDate ordering)
-sf data query --target-org <alias> -q "SELECT Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
 # per-window count (repeat per window; ≤30 shown — use the driver's printed dates)
-sf data query --target-org <alias> -q "SELECT COUNT(Id) cnt, SUM(CurrentMrr) mrr FROM Asset WHERE Account.Name = 'Infinitech' AND LifecycleEndDate >= 2026-09-11T00:00:00Z AND LifecycleEndDate <= 2026-10-10T23:59:59Z"
+sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT(Id) cnt, SUM(CurrentMrr) mrr FROM Asset WHERE Account.Name = 'Infinitech' AND LifecycleEndDate >= 2026-09-11T00:00:00Z AND LifecycleEndDate <= 2026-10-10T23:59:59Z"
 ```
 
 After augment (doer ≠ checker — every asset should report `N+1` periods, default 7):
 ```bash
-sf data query --target-org <alias> -q "SELECT CategoryEnum, COUNT(Id) FROM AssetAction WHERE Asset.Account.Name LIKE 'Infinitech%' GROUP BY CategoryEnum"
-sf data query --target-org <alias> -q "SELECT AssetId, COUNT(Id) periods FROM AssetStatePeriod WHERE Asset.Account.Name LIKE 'Infinitech%' GROUP BY AssetId"
+sf data query --target-org <sf_alias_or_username> -q "SELECT CategoryEnum, COUNT(Id) FROM AssetAction WHERE Asset.Account.Name LIKE 'Infinitech%' GROUP BY CategoryEnum"
+sf data query --target-org <sf_alias_or_username> -q "SELECT AssetId, COUNT(Id) periods FROM AssetStatePeriod WHERE Asset.Account.Name LIKE 'Infinitech%' GROUP BY AssetId"
 ```
-Expect `Initial Sale` once per asset plus the added `Renewals`/`Upsells`/`Downsells`,
-and a uniform `periods` count. A short count means an asset was skipped — missing
+State the asset count `A` (the `periods` query returns one row per asset). Expect `Initial Sale` = `A`,
+`Renewals` = `4 x A`, `Upsells` = `A`, `Downsells` = `A` for the default events (`CATS` in
+`augment_asset_lifecycle.apex`), and a uniform `periods` count. A short count means an asset was skipped — missing
 Initial-Sale source, null lifecycle dates, or **not pristine** (it already had
 lifecycle history, so augment left it untouched). The Apex logs each skip with the
 reason.
@@ -239,9 +240,11 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   `Order.CalculationStatus`, then activates the order; wait for its final summary, then read the Asset
   queries. Record `SELECT COUNT() FROM Asset WHERE Account.Name = '<Account>'` before the run: the build
   appends, so after it the count must be before plus `4 x --per-bucket` split across the accounts (a
-  smaller delta is a failed asset, a larger one a duplicate from a rerun). Each asset's
-  `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.Name` and `CurrentMrr`
-  must match the planned SKU and the quote's net price. A quote or order left Draft by a failed asset is
+  smaller delta is a failed asset, a larger one a leftover or a second build; the driver itself refuses an
+  account that already has an asset for the SKU unless `--allow-existing-asset`). Each asset's
+  `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.StockKeepingUnit` must be the planned SKU and
+  `CurrentMrr` must equal the quote line's `NetTotalPrice` divided by the term in months (for `Term Annual`
+  that is the annual price over 12, not the net price itself). A quote or order left Draft by a failed asset is
   also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
 - **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
   above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);

@@ -318,12 +318,13 @@ The diagnostic queries above (Live-Org Evidence Capture, Diagnostic Commands) ar
   `ProcedurePlanDefinitionVersion` update). Wait for: none (the call is synchronous; for constraints read
   the response body, which can say failed under HTTP 200). Query
   `SELECT Id, ApiName, IsActive, VersionNumber FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<name>'`
-  and `SELECT Id, IsActive FROM ProcedurePlanDefinitionVersion`; expect exactly the versions you
+  and `SELECT Id, DeveloperName, ProcedurePlanDefinition.DeveloperName, Rank, IsActive FROM ProcedurePlanDefinitionVersion WHERE ProcedurePlanDefinition.DeveloperName = '<plan>'`
+  (the plan that references the set; `scripts/expression_sets/set_step_formula.py` `read_plan_states` finds them); expect exactly the versions you
   meant active to be `IsActive = true` and every other version of that set `false`. Then run a
   constant-control transaction; a plausible number alone is not the check (see the plan section).
 - **Metadata deploy fixes** (the sharing-rule deploy, the destructive-manifest deploy).
   Wait for: none. Re-run the failing step, or retrieve the component read-only into a scratch
-  directory (`sf project retrieve start --metadata <Type:Name> --target-metadata-dir <tmp> --unzip`) and compare it with the source you
+  directory (`sf project retrieve start --metadata <Type:Name> --target-metadata-dir <tmp> --unzip --target-org <sf_alias_or_username>`) and compare it with the source you
   deployed. A destructive deploy is confirmed by the component being absent from that retrieve.
   Cannot be read back here: whether another user's access changed. Label that "unverified: human must
   read back".

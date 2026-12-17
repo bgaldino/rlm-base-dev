@@ -305,7 +305,7 @@ Offline, no org (run these first; details in *Review Checklist* and *Validation 
 ### Org read-back
 
 - **Plan load** (`insert_*`/`prepare_*` CCI tasks, `LoadSFDMUData`, `sf sfdmu run`, a rerun into a
-  used org). Wait for: none; SFDMU is synchronous and exit 0 is not the check (Quick Rule 9). Any
+  used org). Record `T0` (UTC) before the load. Wait for: none; SFDMU is synchronous and exit 0 is not the check (Quick Rule 9). Any
   decision table that reads the loaded objects is refreshed separately: read that back under
   `decision-tables`. Row errors: for a CCI load the task's own row-error check (`fail_on_row_errors`,
   default true) and its log are the check, because a load run in a temp copy leaves no `<plan>/target/`

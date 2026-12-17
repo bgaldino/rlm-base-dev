@@ -184,18 +184,29 @@ independently of the browser session.
   toggles), or probe the behavior it enables (a quote prices through the chosen procedure).
   The App Launcher order (`reorder_app_launcher`) is also stored outside SOQL: `AppMenuItem.SortOrder`
   is platform read-only, so reopen the App Launcher and compare. A rerun must not change a value.
-- **E2E suites** (`quote_to_order`, `setup_quote`, `order_from_quote`, `reset_account`,
-  `line_editor_helpers`). Wait for: the suite's own `Wait For ... Via API` steps, and the
-  asset creation after order activation. Then query `SELECT Id, Status FROM Quote WHERE AccountId = '<acct>'`,
-  the `Order` (`QuoteId`, `Status`) and `Asset` (`AccountId`, `Status`) rows the suite is
-  meant to leave: one row per step it ran, none left over from an earlier run (the suite resets
-  the account first), and `reset_account` must leave none. Read line values by SOQL, not from the grid.
+- **E2E suites** (`quote_to_order`, `setup_quote`, `order_from_quote`, `reset_account`). Wait for: the
+  suite's own `Wait For ... Via API` steps, and the asset creation after order activation (give it a few
+  minutes; a missing asset then is a failure). Then query `SELECT Id, Status FROM Quote WHERE AccountId = '<acct>'`,
+  the `Order` (`QuoteId`, `Status`) and `Asset` (`AccountId`, `Status`) rows the suite is meant to leave:
+  one row per step it ran. `setup_quote` and `reset_account` reset the account first, so no row from an
+  earlier run remains; `quote_to_order` and `order_from_quote` are not confirmed to reset it, so record
+  the counts before and compare the delta. `reset_account` must leave none. Read line values by SOQL,
+  not from the grid.
+- **`line_editor_helpers`** does not reset the account and makes no Order or Asset. Each test adds one
+  Opportunity and Quote. Record `SELECT COUNT() FROM Quote WHERE AccountId = '<acct>'` before; it must rise
+  by exactly one per test run. Then `SELECT Id, LineNumber, QuoteLineGroupId, Quantity FROM QuoteLineItem WHERE QuoteId = '<new quote>'`
+  (the id is in the test log): two lines for Quick Add; for Group Ramp one group parent and three yearly
+  segments (`ui-group-ramp.md` in `ramped-quotes` shows the segment fields to read).
 - **Live UI checks** (`live-ui-checks.md`): test user, password, test app deploy, assignment.
   Wait for: none (synchronous). Query `SELECT Id, Username, ProfileId, IsActive FROM User WHERE Username = '<u>'`,
   `SELECT PermissionSetId, AssigneeId FROM PermissionSetAssignment WHERE AssigneeId = '<id>'`,
   and with `--use-tooling-api` the deployed `CustomApplication` and `FlexiPage` by `DeveloperName`.
-  Each must exist exactly once and match the values you set. A password cannot be read back:
-  a successful `user-shot` login is the check. After cleanup, the same queries return no rows.
+  The write that makes the test app visible is separate: `SELECT ParentId, SetupEntityId FROM SetupEntityAccess WHERE ParentId = '<psId>'`
+  must return the CustomApplication Id (for the profile variant, retrieve the profile and read its
+  `applicationVisibilities` for the app). Each must exist exactly once and match the values you set.
+  A password cannot be read back: a successful `user-shot` login is the check. After cleanup the app,
+  page, permission set, assignment and `SetupEntityAccess` queries return no rows; the `User` cannot be
+  deleted, only deactivated, so expect `IsActive = false`.
 
 ## Related Skills
 
