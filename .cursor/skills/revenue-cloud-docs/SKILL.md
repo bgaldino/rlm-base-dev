@@ -1,12 +1,12 @@
 ---
 name: revenue-cloud-docs
 description: >-
-  Verify how a Revenue Cloud feature works or is named, against captured Salesforce Help
-  and Developer Guide snapshots. Use before writing or accepting any passage, exercise,
-  doc or review response that asserts product behavior, when checking object names,
-  field labels or terminology for a release, or when refreshing the snapshot for a new
-  release with `python -m scripts.doc_snapshot`. Snapshots live under
-  `docs/salesforce/{release}/`.
+  Verify how a product feature works or is named, against captured Salesforce Help and
+  Developer Guide snapshots for Revenue Cloud (Agentforce Revenue Management). Use
+  before writing or accepting any passage, exercise, doc or review response that asserts
+  product behavior, when checking object names, field labels or terminology for a
+  release, or when refreshing the snapshot for a new release with `python -m
+  scripts.doc_snapshot`. Snapshots live under `docs/salesforce/{release}/`.
 metadata:
   area: knowledge
   title: "Revenue Cloud Docs"
