@@ -176,8 +176,8 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
    python scripts/build_harness/harness.py run --scenario ent-default --snapshot <Name> --keep-orgs
    ```
 
-The run takes about 12 minutes: 5 to create the org and 7 to repair it, half of that waiting for the
-index build (same measurement; one run).
+The run takes about 12 minutes: 5 or 6 to create the org and 7 to repair it, about two thirds of that
+waiting for the index build [Measured: 2026-12-17, 264, `ent`].
 
 `resume` needs no `--snapshot`: it reads it from the run's `run_manifest.json`. The TUI has no
 snapshot option. How long the org lasts still comes from the scenario's `days`.

@@ -642,7 +642,7 @@ class Polling(unittest.TestCase):
         with self.assertRaises(Exception) as caught:
             self.run_task([failed] * 100, [BUILT])
         self.assertIn("Source query timed out", str(caught.exception))
-        self.assertIn("refresh_decision_table", str(caught.exception))
+        self.assertIn("manage_decision_tables -o operation refresh", str(caught.exception))
         self.assertNotIn("Still pending", str(caught.exception))
 
     def test_a_connection_error_restarts_the_idle_grace(self):
@@ -710,7 +710,7 @@ class Polling(unittest.TestCase):
             with self.subTest(built=row["built"]):
                 with self.assertRaises(Exception) as caught:
                     self.run_task([probe(table("Price Book Entries"), row)] * 100, [BUILT])
-                self.assertIn("refresh_decision_table", str(caught.exception))
+                self.assertIn("manage_decision_tables -o operation refresh", str(caught.exception))
                 self.assertIn("Asset Rate", str(caught.exception))
                 self.assertNotIn("Still pending", str(caught.exception))
 

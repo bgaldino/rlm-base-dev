@@ -411,13 +411,13 @@ class WaitForOrgReadiness(BaseSalesforceTask):
             if idle_since is not None and elapsed - idle_since >= STALE_IDLE_GRACE_SECONDS:
                 raise CumulusCIException(
                     f"Decision tables: {tables[1]} No refresh has run and nothing has changed for "
-                    f"{elapsed - idle_since}s, so waiting will not clear them. Fix any failure reason, run "
-                    f"refresh_decision_table for them, then rerun wait_for_org_readiness. On a Trialforce-spun "
+                    f"{elapsed - idle_since}s, so waiting will not clear them. Fix any failure reason, refresh "
+                    f"them (manage_decision_tables -o operation refresh -o developer_names <table>), then rerun this task. On a Trialforce-spun "
                     f"org a table can stay not built after an incremental refresh: see check_org_readiness.")
             # Only a check that succeeded this poll can say no build exists: after a failed one, `index`
             # is the last poll's reading and the queued build may have started since.
             if index[1].startswith("No index build") and not transient and elapsed >= NO_INDEX_BUILD_GRACE_SECONDS:
-                raise CumulusCIException(f"Search index: {index[1]} Run rebuild_search_index, then rerun wait_for_org_readiness.")
+                raise CumulusCIException(f"Search index: {index[1]} Run rebuild_search_index, then rerun this task.")
             if elapsed + poll > timeout:
                 pending = [f"{name}: {detail}" for name, (state, detail) in
                            (("Decision tables", tables), ("Search index", index)) if state != DONE]
@@ -427,6 +427,6 @@ class WaitForOrgReadiness(BaseSalesforceTask):
                 raise CumulusCIException(
                     f"Still pending after {elapsed}s; the catalog cannot be transacted against until these "
                     f"finish. {' '.join(pending)} If an index build has shown in progress, or a completed "
-                    f"one has waited for activation, for the whole wait, it may be stuck: run rebuild_search_index. Rerun wait_for_org_readiness, or check with "
+                    f"one has waited for activation, for the whole wait, it may be stuck: run rebuild_search_index. Rerun this task, or check with "
                     f"check_org_readiness.")
             time.sleep(poll)
