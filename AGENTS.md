@@ -114,6 +114,17 @@ CCI alias `beta` maps to an SF CLI alias `rlm-base__beta`. Never mix them.
 In Python tasks: use `self.org_config.username` for CLI calls,
 `self.org_config.access_token` + `.instance_url` for REST API only.
 
+## Writes to an Org
+
+A write to an org is not done until it has been read back. This covers DML, `sf data`,
+deploys, SFDMU loads, Connect API calls, anonymous Apex, and CCI tasks or flows that do any
+of these. Wait for any asynchronous work the write starts (flows, queued jobs, decision
+table refreshes, context persists), then query the stored values and compare them with what
+you intended. The write's success response, and your own report of it, are not the check.
+If you cannot read it back, say so and label the result "unverified: human must read back".
+A skill that guides writes must name the query, what to wait for and the comparison under
+**Validation Checks → Org read-back** (see `skill-authoring`).
+
 ---
 
 ## SFDMU v5 — Critical Rules
@@ -299,10 +310,11 @@ top-level skill, by area:
 
 <!-- END GENERATED: skill index -->
 
-Each skill has **Quick Rules**; new ones also need **DO NOT**, **Entry Conditions**,
-**Examples** and **Validation Checks**, and `metadata` front matter from which
-`python scripts/ai/generate_skill_manifest.py` writes this list, the router and the manifest
-(see `skill-authoring`). Sub-files are listed only in their parent `SKILL.md`.
+Each skill needs **Quick Rules** and **Validation Checks**, with an **Org read-back** when
+it guides writes to an org (and sets `writes_org: "true"` in its `metadata`); new ones
+also need **DO NOT**, **Entry Conditions** and **Examples**, and `metadata` front matter
+from which `python scripts/ai/generate_skill_manifest.py` writes this list, the router
+and the manifest (see `skill-authoring`). Sub-files are listed only in their parent `SKILL.md`.
 
 ### Script Reference
 
