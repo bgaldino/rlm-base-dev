@@ -293,9 +293,9 @@ skill does not cover them yet.
 ## Read-backs
 
 ```sql
-SELECT Id, ReferenceEntityId, BilledAmount FROM BillingSchedule
+SELECT Id, ReferenceEntityId, BillingPeriodAmount, BilledAmount, NextBillingDate FROM BillingSchedule
 SELECT Id, Status, Balance, InvoiceBatchRunId FROM Invoice
-SELECT InvoiceId, ChargeAmount, TaxProcessingStatus FROM InvoiceLine
+SELECT InvoiceId, BillingScheduleId, ChargeAmount, TaxProcessingStatus FROM InvoiceLine
 SELECT Id, BillingBatchSchedulerId FROM InvoiceBatchRun
 ```
 

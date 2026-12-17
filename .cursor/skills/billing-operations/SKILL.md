@@ -271,10 +271,13 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `sf data query -q "SELECT Id, Status, JobType, CreatedDate, BillingBatchSchedulerId FROM InvoiceBatchRun ORDER BY CreatedDate DESC" --target-org <sf_alias_or_username>`
   until the run you started (newer than `T0`) has `Status` `Completed`; any other final status is a failed run to
   investigate, not to wait out; no new run after about two minutes is also a failure. Then query `Invoice`
-  (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine` (`ChargeAmount`, `TaxProcessingStatus`) as in the
-  *Read-backs* query block of [invoicing.md](invoicing.md). Compare: the invoices with that run's `InvoiceBatchRunId`
-  number what the run's filters should select (none missing, none doubled; the total is the prior count plus those),
-  `Status` is Draft or Posted as the Post invoices switch was set, and line amounts equal the schedules' `BilledAmount`.
+  (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine` (`BillingScheduleId`, `ChargeAmount`,
+  `TaxProcessingStatus`) as in the *Read-backs* query block of [invoicing.md](invoicing.md). Compare: the invoices with
+  that run's `InvoiceBatchRunId` number what the run's filters should select (none missing, none doubled; the total is
+  the prior count plus those), `Status` is Draft or Posted as the Post invoices switch was set, and each line's
+  `ChargeAmount` equals its schedule's `BillingPeriodAmount` (joined on `BillingScheduleId`; a partial period is
+  prorated). A schedule's `BilledAmount` and `NextBillingDate` move only when its invoice is posted, so read them after
+  posting, not on a draft.
 - **On-demand generation and draft-to-posted.** An on-demand run is not measured to create an `InvoiceBatchRun`
   ([invoicing.md](invoicing.md) → *On demand* covers only the Generate Invoices action), and posting drafts later may run
   as an `InvBatchDraftToPostedRun` record (named in the data-model billing domain; not measured here), so do not
@@ -286,8 +289,8 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `... In Progress` status still there at two minutes. Posting drafts creates no invoices, so for draft-to-posted skip
   the count. Wait for: each invoice you posted to read `Posted`; poll by Id, and any not `Posted` after about two
   minutes (still `Draft`, in an `... In Progress` status, or any other status) is a failure to investigate. For both,
-  read the `InvoiceLine` rows of those Ids (the new rows, or the ones you posted): line amounts equal the schedules'
-  `BilledAmount`. Record `Balance` without comparing it: tax is estimated on draft and actual on posted
+  read the `InvoiceLine` rows of those Ids (the new rows, or the ones you posted) and compare `ChargeAmount` with the
+  schedule's `BillingPeriodAmount` as above. Record `Balance` without comparing it: tax is estimated on draft and actual on posted
   ([invoicing.md](invoicing.md)), so it can change on posting, and no expected value is measured.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
