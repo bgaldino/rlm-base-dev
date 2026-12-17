@@ -1,16 +1,13 @@
 ---
 name: quote-negotiation-rounds
 description: >-
-  Model bid or negotiation rounds as quote versions in Revenue Cloud: deep clone
-  of a quote (UI action, Clone Sales Transaction Connect API, the
-  deepCloneSalesTransaction invocable) and what carries over, naming and
-  relating rounds, an internal what-if round that must never be presented or
-  ordered, per-round line discounts, per-round approvals (what a clone does to
-  approval status, resubmission vs Smart Approvals), and which round syncs to
-  the opportunity and becomes the order. Use when a source has several pricing
-  rounds per deal, when cloning quotes, or when planning how the winning round
-  reaches an order. Line editing: transaction-line-editor. Approval design:
-  advanced-approvals. Ramp segments: ramped-quotes.
+  Clone a quote for a new bid round, revised offer or internal what-if, and pick the
+  round that becomes the order. Use when a deal has several pricing rounds, when cloning
+  quotes in Revenue Cloud (UI action, Clone Sales Transaction API,
+  deepCloneSalesTransaction), or when asking what a clone carries over, what happens to
+  its discounts and approval status, or which version syncs to the opportunity. Line
+  editing: transaction-line-editor. Approval design: advanced-approvals. Ramp segments:
+  ramped-quotes.
 metadata:
   area: transactions
   title: "Quote Negotiation Rounds"

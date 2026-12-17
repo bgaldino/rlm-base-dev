@@ -1,11 +1,10 @@
 ---
 name: cci-orchestration
 description: >-
-  Configure and run CumulusCI tasks and flows for Revenue Cloud Foundations. Use when
-  editing cumulusci.yml, authoring Python CCI tasks, sequencing build steps, applying
-  feature flags, choosing CCI versus Salesforce CLI org aliases, or cleaning up CCI
-  and sf orgs: expired/deleted scratch orgs, stale aliases/defaults, invalid auth,
-  and orphaned .sf/.sfdx state.
+  CumulusCI tasks, flows and feature flags, CCI versus sf org aliases, and cleanup of
+  expired scratch orgs. Use when editing cumulusci.yml, authoring a Python CCI task,
+  sequencing build steps, working out why a flow step ran or was skipped, or clearing
+  stale aliases and defaults, invalid auth and orphaned .sf/.sfdx state.
 metadata:
   area: builds
   title: "CCI Orchestration"

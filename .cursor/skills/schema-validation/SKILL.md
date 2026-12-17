@@ -1,11 +1,11 @@
 ---
 name: schema-validation
 description: >-
-  Validate, refresh, and certify the Revenue Cloud ERD against live Salesforce orgs
-  and the Core UDD source. Use when refreshing erd-data.json after a release,
-  certifying a new release upgrade (e.g. 260 → 262), diffing schemas across releases,
-  removing orphan/artifact fields, or investigating whether a field is a real RC
-  platform field vs a custom or other-cloud field.
+  Refresh and certify the ERD, diff schemas across releases, and tell real platform
+  fields from custom ones. Use when refreshing erd-data.json after a release, certifying
+  a release upgrade, removing orphan or artifact fields, or checking whether a field
+  belongs to Revenue Cloud or another cloud; sources are live orgs and the Core UDD
+  source. Looking up objects or writing SOQL: revenue-cloud-data-model.
 metadata:
   area: builds
   title: "Schema Validation"

@@ -1,9 +1,11 @@
 ---
 name: renewal-asset-creation
 description: >-
-  Create renewal-ready Revenue Cloud assets through Quote to Order to Activation,
-  distributed across renewal expiry windows. Use when preparing renewal test data or
-  adding multi-year Renewal, Upsell, and Downsell lifecycle event history.
+  Create assets due for renewal in set expiry windows, or give assets years of Renewal,
+  Upsell and Downsell history. Use when preparing renewal test or demo data in Revenue
+  Cloud; assets are built through Quote to Order to Activation. Bulk quotes, orders and
+  invoices: txn-data-harness. What a real renewal does to prices:
+  asset-lifecycle-changes.
 metadata:
   area: transactions
   title: "Renewal Asset Creation"
