@@ -270,7 +270,8 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
 - **Invoice generation, scheduled batch.** Wait for: the run. Poll
   `sf data query -q "SELECT Id, Status, JobType, CreatedDate, BillingBatchSchedulerId FROM InvoiceBatchRun ORDER BY CreatedDate DESC" --target-org <sf_alias_or_username>`
   until the run you started (newer than `T0`) has `Status` `Completed`; any other final status is a failed run to
-  investigate, not to wait out; no new run after about two minutes is also a failure. Then query `Invoice`
+  investigate, not to wait out; no new run after about two minutes, or a run not `Completed` after about 10 minutes,
+  is also a failure. Then query `Invoice`
   (`Status`, `Balance`, `InvoiceBatchRunId`) and `InvoiceLine` (`BillingScheduleId`, `ChargeAmount`,
   `TaxProcessingStatus`) as in the *Read-backs* query block of [invoicing.md](invoicing.md). Compare: the invoices with
   that run's `InvoiceBatchRunId` number what the run's filters should select (none missing, none doubled; the total is
@@ -300,7 +301,7 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   schedule's `BillingPeriodAmount` as above. Record `Balance` without comparing it: tax is estimated on draft and actual on posted
   ([invoicing.md](invoicing.md)), so it can change on posting, and no expected value is measured.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
-  (about a minute measured). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
+  (about a minute measured; not `Completed` after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
   schedule's amount, and forecast schedules read `Forecasted`. A 0-line `Completed` run is not success.
 - **Invoice document** (`.../document/actions/generate`). Wait for: `DocumentGenerationProcess.Status`
