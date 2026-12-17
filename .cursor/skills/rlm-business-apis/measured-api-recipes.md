@@ -90,12 +90,19 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
 - A quote with a Warning line is refused by order creation ("config warnings in the quote") until the line's
   `ValidationResult` is cleared, and one with ConfiguratorAPI RTEL rows is refused ("existing Revenue
   Transaction Error Logs"); Place Quote API `RunAndAllowErrors` wrote no RTEL row.
-- Order activation needs the account's billing and shipping addresses and a contact on the account, and,
-  for assetizable lines, the lifecycle usage row. These are account data, not necessarily fields
+- Order activation needs the account's billing and shipping addresses and a contact on the account; for
+  assetizable lines, assets and billing schedules also need the lifecycle usage row (`AppUsageAssignment`).
+  The addresses and contact are account data, not necessarily fields
   written to `Order`: the backdated asset-action path also needed them copied onto the order
-  (`BillToContactId` and the address fields), while a direct-Place new-sale order on 264 activated with
-  only the shipping address written to the order ([backdated-asset-lifecycle.md](backdated-asset-lifecycle.md)
-  → Activating the order; [Measured: 2026-11-30, 264, fresh default scratch build]). A sObject order load
+  (`BillToContactId` and the address fields), while a direct-Place new-sale order on 264 with no
+  `AppUsageAssignment` activated as a plain order with only the shipping address written to it
+  ([backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) → Activating the order; [Measured:
+  2026-11-30, 264, fresh default scratch build]). That status change is not Revenue Lifecycle Management
+  output: a direct order with no `AppUsageAssignment` can reach Activated with no billing schedule and no
+  error, so add the assignment before activating when you need schedules
+  ([order-to-billing-flow-entry-conditions.md](../billing-setup/order-to-billing-flow-entry-conditions.md);
+  [Measured: 2026-11-28, 264, scratch]). The harness's direct order, written with shipping only and with
+  the assignment, reached a Posted invoice [Measured: 2026-11-25, 264, scratch org, Line Level]. An sObject order load
   with no order action activates as a plain order with no assets; with an order action, period
   boundary, a Force reprice and the usage row it produces assets. Evergreen order items need
   `PeriodBoundary` Anniversary. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]

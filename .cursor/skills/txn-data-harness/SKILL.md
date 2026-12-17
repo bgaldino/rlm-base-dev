@@ -114,11 +114,16 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
       find product"), or the line prices 0 and a Force reprice does not fix it
       [Measured: 2026-12-16, 264.15.4 (USA1016), ent-r1 harness build].
     - A direct-placed order needs the account's addresses and a contact before
-      activation (account data: a 264 direct order activated with only the
-      shipping address written to the order [Measured: 2026-11-30, 264,
-      fresh default scratch build], so do not require
-      `Order.BillToContactId`), plus the `AppUsageAssignment` row (rule 11);
-      the sold root's configured answers are on `AssetStatePeriodAttribute`
+      activation (account data: a 264 direct order with no
+      `AppUsageAssignment` activated as a plain order with only the shipping
+      address written to it [Measured: 2026-11-30, 264, fresh default
+      scratch build], so do not require `Order.BillToContactId`). The
+      `AppUsageAssignment` row (rule 11) is what produces RLM output, not
+      what allows the status change: without it the order can reach
+      Activated with no billing schedule and no error [Measured: 2026-11-28,
+      264, scratch], while the harness's shipping-only direct order with the
+      row reached a Posted invoice [Measured: 2026-11-25, 264, scratch org,
+      Line Level]. The sold root's configured answers are on `AssetStatePeriodAttribute`
       [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build].
     - The org's Account/Contact duplicate rule blocks `sf data create record`
       on generic names. Create through REST with the header
