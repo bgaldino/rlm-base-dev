@@ -433,7 +433,7 @@ Decision table lists are defined in `cumulusci.yml` under `project.custom` as YA
 |--------|---------|
 | `dt_rating_decision_tables` | Rating and rate card decision tables |
 | `dt_rating_discovery_decision_tables` | Rating discovery resolution tables |
-| `dt_default_pricing_decision_tables` | Default pricing and contract pricing tables (includes StandardTax) |
+| `dt_default_pricing_decision_tables` | Default pricing and contract pricing tables (includes StandardTax and the cost book table) |
 | `dt_asset_decision_tables` | Asset-specific rate and adjustment tables |
 | `dt_pricing_discovery_decision_tables` | Pricing discovery and derived pricing tables |
 | `dt_activation_decision_tables` | Tables activated during org prepare (RLM_ProductCategoryQualification, RLM_ProductQualification, RLM_CostBookEntries) |

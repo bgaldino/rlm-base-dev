@@ -243,7 +243,8 @@ refresh type*.
 
 `refresh_all_decision_tables` returns before the tables are fresh. The table refreshes it
 queues finish later (`lifecycle-and-refresh.md` → *Queued is not refreshed*), and so did the
-cost book table, which none of those refreshes names.
+cost book table, which only the flow's `sync_pricing_data` step refreshed then (it is now also in
+`refresh_dt_default_pricing`, so `wait_for_org_readiness` waits on it).
 Measured on two fresh 264 `ent-sb0` scratch orgs on 2026-11-11:
 
 - On one, the tier, bundle-adjustment and cost tables stayed Stale for about three minutes after

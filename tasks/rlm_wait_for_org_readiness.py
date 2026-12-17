@@ -9,10 +9,15 @@ reports success is usable. It is step 38, run when ``quantumbit`` or ``tso`` is 
 decision table check reads ``RLM_DecisionTableManagerController``, which ``deploy_post_utils``
 deploys only under those flags.
 
-- Decision tables: the task waits on exactly the tables step 33 refreshes. It reads them
-  from ``refresh_all_decision_tables`` in the project config, evaluating each step's
-  ``when:`` the way CumulusCI does, so the set follows the same feature flags and cannot
-  drift from the flow. They are done when every one is built in this org (a full sync after
+- Decision tables: the task waits on the tables named in step 33's refresh steps (the
+  ``RefreshDecisionTable`` tasks). It reads them from ``refresh_all_decision_tables`` in the
+  project config, evaluating each step's ``when:`` the way CumulusCI does, so the set follows
+  the same feature flags and cannot drift from those steps. The flow's first step,
+  ``sync_pricing_data``, also refreshes tables (the active ones mapped to an active pricing
+  recipe, plus a few more) but names none, so a table only that step refreshes is not waited
+  on. Every table this repo maps to a recipe is therefore also named in a
+  ``dt_*_decision_tables`` list (the test suite checks this); add any table you map yourself.
+  They are done when every one is built in this org (a full sync after
   the org was created), no refresh is running, and none reads Stale or Failed. A refresh
   counts as running unless its ``RefreshStatus`` is a finished one (Completed,
   CompletedWithWarnings, Failed) or blank, so Initiated, InProgress or any unrecognised
@@ -100,6 +105,7 @@ def refreshed_tables(project_config, org_config, flow=REFRESH_FLOW):
     flow step), and collects ``developerNames`` from every step whose task is a
     ``RefreshDecisionTable``, with step options over task options, read by the refresh
     task's own parser. Duplicates are dropped case-insensitively, as it drops them.
+    ``sync_pricing_data`` names no tables, so those only it refreshes are not returned.
     Options a parent flow or ``cci flow run -o`` passes to these steps are not seen;
     prepare_rlm_org passes none.
     """
@@ -161,7 +167,7 @@ System.assert(false, '{TABLES_PREFIX}' + JSON.serialize(rows));
 def decision_table_state(result, expected):
     """(state, detail, notes) from a Tooling ``executeAnonymous`` result for the probe.
 
-    ``expected`` is the list of DeveloperNames step 33 refreshes. ``notes`` has ``skipped``
+    ``expected`` is the list of DeveloperNames from ``refreshed_tables``. ``notes`` has ``skipped``
     (expected tables missing from the org or not Active, not waited on) and ``warned``
     (tables whose refresh finished with warnings, with the reason). With no refresh running
     and something still pending (not built in this org, Stale, or Failed), the WAITING detail

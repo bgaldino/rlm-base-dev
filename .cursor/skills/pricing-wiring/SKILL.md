@@ -225,7 +225,9 @@ shapes of `refreshDecisionTable`; the per-table staleness query) is in
 
 When introducing a new pricing patch/feature:
 
-1. Create a feature payload under `datasets/tooling/PricingRecipeTableMappings/`.
+1. Create a feature payload under `datasets/tooling/PricingRecipeTableMappings/`, and name each
+   mapped table in a `dt_*_decision_tables` list that the same flags refresh: `wait_for_org_readiness`
+   does not wait on a table only `sync_pricing_data` refreshes (`tests/test_wait_for_org_readiness.py` checks this).
 2. Add a dedicated `configure_*_pricing_recipe_table_mappings` task in `cumulusci.yml`.
 3. Wire the task in the feature subflow before the feature's expression set deploy.
 4. Keep core mapping task unchanged unless the prerequisite is universally required.

@@ -2,7 +2,7 @@
 
 The build is done only when the decision table refreshes and the search index build it
 started have both finished. What matters:
-- the tables waited on are exactly those refresh_all_decision_tables refreshes for the
+- the tables waited on are exactly those the refresh steps of refresh_all_decision_tables name for the
   current flags: when: conditions are evaluated, nested flows followed, step options win
   over task options, and names dedupe case-insensitively as the refresh task does;
 - a rebuild in flight is not done, even when an earlier build completed (the build starts
@@ -155,6 +155,27 @@ class RefreshedTables(unittest.TestCase):
         with unittest.mock.patch.dict(custom, {"rating": True, "dro": True}):
             more = mod.refreshed_tables(project, org)
         self.assertLess(set(fewer), set(more))
+
+    def test_every_table_the_repo_maps_to_a_pricing_recipe_is_waited_on(self):
+        # sync_pricing_data refreshes the recipe's mapped tables but names none, so the walker cannot
+        # see them there: a mapped table missing from the refresh lists is never waited on, as
+        # RLM_CostBookEntries was. Each payload is checked under only the flags that load it.
+        try:
+            from cumulusci.core.config import UniversalConfig, BaseProjectConfig
+        except ImportError:
+            self.skipTest("cumulusci not installed")
+        payload_flags = {"core_ngp_default.json": set(), "prm_ngp_default.json": {"prm", "prm_pricing"}}
+        payloads = {p.name: p for p in (REPO / "datasets/tooling/PricingRecipeTableMappings").glob("*.json")}
+        self.assertEqual(set(payloads), set(payload_flags), "add a new payload here with the flags that load it")
+        project = BaseProjectConfig(UniversalConfig(), repo_info={"root": str(REPO)})
+        gates = ("rating", "commerce", "tso", "prm", "prm_pricing", "dro")
+        for name, on in payload_flags.items():
+            mapped = {row["decisionTableDeveloperName"] for row in json.loads(payloads[name].read_text())}
+            self.assertTrue(mapped)
+            with self.subTest(payload=name), \
+                 unittest.mock.patch.dict(project.config["project"]["custom"], {g: g in on for g in gates}):
+                waited_on = mod.refreshed_tables(project, types.SimpleNamespace(scratch=True))
+                self.assertEqual(mapped - set(waited_on), set())
 
 
 class DecisionTableState(unittest.TestCase):
