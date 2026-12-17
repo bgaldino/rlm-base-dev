@@ -38,7 +38,7 @@ its examples add licenses on May 1 "even though you scheduled 5 more licenses fo
 ([verification.md](verification.md) → Open).
 
 Run the examples in effective-date order, each through activation and a decision-table
-refresh that reads Fresh before the next ([verification.md](verification.md) step 7); that
+refresh that has completed before the next ([verification.md](verification.md) step 7); that
 order is safe under either reading. Any example that can't run in that order (dated before
 a change already applied, or after a cancellation or early renewal of the same asset)
 becomes a decision for the plan: re-date it, give it its own asset, or drop it.

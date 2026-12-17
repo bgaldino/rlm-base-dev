@@ -20,7 +20,7 @@ those tables yourself.
    [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. For a product rule that was measured to be
    `RLM_ProductQualification` alone [Measured: 2026-11-28, 264, scratch]; a category rule is expected to turn
    `RLM_ProductCategoryQualification` Stale [inferred].
-3. If a table reads Not comparable or Unknown, or the edit is outside what the running user can read, clear the other
+3. If you deleted a rule, a table reads Not comparable or Unknown, or the edit is outside what the running user can read, clear the other
    filters, pick `ProductQualification` or `ProductCategoryQualification` in the **Reads object** filter and choose
    **Refresh all shown** [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md].
 4. Wait until each refreshed table's later sync stamp is after the refresh started and `RefreshStatus` is

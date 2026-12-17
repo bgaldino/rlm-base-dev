@@ -1011,7 +1011,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   hourly pools (40 Standard, 60 Advanced); refresh returns before the tables are fresh;
   "Not comparable" is a refusal, not stale; `DecisionTable` is a setup object, so no Apex
   DML; use `DeveloperName` because `MasterLabel` is constant.
-- **Go further:** how to wait until all tables report Fresh.
+- **Go further:** how to wait until a refresh has finished, given that a "Not comparable" table never reports Fresh.
 
 <a name="x3"></a>
 
