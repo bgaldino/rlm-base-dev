@@ -5,11 +5,12 @@ description: >-
   memos, write-offs, accounting periods and the ledger in Revenue Cloud. Covers how
   billing schedules are created at order activation, invoice runs (scheduled, on-demand,
   preview, catch-up, forecast, draft vs posted), invoice documents, tax policies,
-  treatments and engines, estimated vs actual tax, and legal entities. Use when planning
-  or running the operate side of billing, checking why an account was not invoiced, or
-  reading back invoices, tax, payments, credits or journals. Dunning and overdue
-  accounts: collections. Billing frequency, billing policies and treatments, milestones
-  and payment terms: billing-setup. Billing schema: revenue-cloud-data-model.
+  treatments and engines, estimated vs actual tax, applying payments, and legal
+  entities. Use when planning or running the operate side of billing, checking why an
+  account was not invoiced, or reading back invoices, tax, payments, credits or
+  journals. Dunning and overdue accounts: collections. Billing frequency, billing
+  policies and treatments, milestones and payment terms: billing-setup. Billing schema:
+  revenue-cloud-data-model.
 metadata:
   area: transactions
   title: "Billing Operations"

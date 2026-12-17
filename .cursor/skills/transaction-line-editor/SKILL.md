@@ -3,13 +3,13 @@ name: transaction-line-editor
 description: >-
   The quote and order line grid (Transaction Line Editor, STLE): what its lines show,
   including on amendments, renewals and cancellations, and how to set up columns
-  (Adjustment Type), line groups, header buttons (Reprice All, Create Ramp Schedule),
-  Browse Catalogs, Instant Pricing, Transaction Summary auto-refresh and configuring a
-  bundle from a line. Use when changing the line editor on a page in this repo,
-  preparing or debugging a demo in it or in the configurator opened from a line, or
-  explaining blank prices, reset attributes or a doubled header discount on a line.
-  Building group ramps: ramped-quotes. Pricing elements: pricing-procedures. The UX
-  assembler: repo-integration.
+  (Adjustment Type), line groups, header buttons (Reprice All, Create Ramp Schedule,
+  Manage Header Adjustment), Browse Catalogs, Instant Pricing, Transaction Summary
+  auto-refresh and configuring a bundle from a line. Use when changing the line editor
+  on a page in this repo, preparing or debugging a demo in it or in the configurator
+  opened from a line, or explaining blank prices, reset attributes or a doubled header
+  discount on a line. Building group ramps: ramped-quotes. Pricing elements:
+  pricing-procedures. The UX assembler: repo-integration.
 metadata:
   area: transactions
   title: "Transaction Line Editor"

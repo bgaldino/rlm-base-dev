@@ -1,10 +1,10 @@
 ---
 name: skill-authoring
 description: >-
-  Create, update, split, register, and validate AI-agent skills in Revenue Cloud
-  Foundations. Use when editing skill entry points or sub-files, authoring discovery
-  metadata, maintaining skill indexes, or checking tool-agnostic consumption and Cursor
-  rule parity.
+  AI-agent skills in this repository (SKILL.md files): create, update, split, register
+  and validate them. Use when editing skill entry points or sub-files, authoring
+  discovery metadata, maintaining skill indexes, or checking tool-agnostic consumption
+  and Cursor rule parity.
 metadata:
   area: maintenance
   title: "Skill Authoring"
@@ -189,6 +189,7 @@ description: >-
   would use: a client with many skills installed may cut the rest, "Use when" included.
   Don't spend them on "Revenue Cloud" or a list of verbs. Keep the other trigger words
   after them: where the full text is shown, dropping them sends requests to the wrong skill.
+  Apply this when you write or edit a description; older ones need no sweep.
 - The stdlib-only repository gate accepts plain or quoted single-line strings
   and folded/literal blocks (`>`, `>-`, `|`, `|-`, with `+` also accepted).
   Use JSON-compatible double quotes or YAML single quotes; use a block for
