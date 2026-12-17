@@ -98,10 +98,10 @@ For each change, record the state after every step:
       `SELECT Id, ReferenceEntityItemId, RLM_ConstraintEngineNodeStatus__c, AssetAction.ActionDate FROM AssetActionSource WHERE AssetAction.AssetId = '<root asset>' ORDER BY AssetAction.ActionDate DESC`.
 7. **Refresh before the next change.** Lifecycle pricing reads the *Asset Action Source
    Entries V2* decision table, and each activation left it Stale. After a refresh it took up to
-   about 3 minutes to read Fresh, so poll `check_decision_table_freshness` until the tables
-   read Fresh before you initiate the next change; don't re-trigger the refresh
-   [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org]. Refresh detail:
-   `decision-tables`.
+   about 3 minutes to read Fresh, so before you initiate the next change wait for the
+   refresh to complete ([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)),
+   then check the tables are not Stale; don't re-trigger the refresh
+   [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org].
 
 ## Measured results (QuantumBit builds, release 264, 2026-11-05)
 

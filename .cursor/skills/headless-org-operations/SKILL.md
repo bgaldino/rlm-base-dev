@@ -199,7 +199,7 @@ async work. Record `T0` (UTC) before the write; each snippet's own verify is in
 [operations.md](operations.md).
 
 - **Decision table refresh.** Wait for: the queued refresh. Run the `DTVERIFY` snippet with `since` = `T0`
-  until `notYet` is empty, for up to about 3 minutes. Of the names `DTREFRESH` requested, one in `failed` once it
+  until `notYet` is empty, for up to about 10 minutes. Of the names `DTREFRESH` requested, one in `failed` once it
   has left `notYet` or still there at the limit is a failure, and so is `notYet` still listing tables at the limit when
   all are requested (between batched runs, `notYet` that stops shrinking is the cue for the next run). It reads the later of
   `LastSyncDate` and `LastIncrementalSyncDate`, so it catches a table that never queued; it names only

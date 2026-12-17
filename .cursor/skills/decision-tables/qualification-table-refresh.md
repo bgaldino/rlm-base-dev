@@ -20,11 +20,13 @@ those tables yourself.
    [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. For a product rule that was measured to be
    `RLM_ProductQualification` alone [Measured: 2026-11-28, 264, scratch]; a category rule is expected to turn
    `RLM_ProductCategoryQualification` Stale [inferred].
-3. If a table reads Not comparable or Unknown, or the edit is outside what the running user can read, clear the other
+3. If you deleted a rule, a table reads Not comparable or Unknown, or the edit is outside what the running user can read, clear the other
    filters, pick `ProductQualification` or `ProductCategoryQualification` in the **Reads object** filter and choose
    **Refresh all shown** [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md].
-4. Wait until the tables read Fresh; queued refreshes finish later than the action returns
-   (`lifecycle-and-refresh.md`, *Queued is not refreshed*).
+4. Wait until each refreshed table's later sync stamp is after the refresh started and `RefreshStatus` is
+   `Completed` ([the wait rule](SKILL.md#wait-for-fresh-tables-before-pricing)); queued refreshes finish later than
+   the action returns (`lifecycle-and-refresh.md`, *Queued is not refreshed*). Don't wait for Fresh alone: a deleted
+   rule never turns the table Stale, and a Not comparable table never reads Fresh.
 5. Test with the Help pattern: quote for an account that matches the rule's condition and confirm the product is
    unavailable, then one that does not match and confirm it is available. Help also says to Sync Pricing Data and try again if the rule does not seem to work
    [Help: ind.product_catalog_qual_rules_example], but the repo's table lists put the two qualification tables outside
@@ -36,10 +38,11 @@ From the shell, the same recipe is below; replace `<table>` with the table that 
 comma-separated):
 
 ```bash
-sf data query -o <sf_alias> -q "SELECT DeveloperName, Status, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE UsageType IN ('ProductQualification','ProductCategoryQualification')"
+sf data query -o <sf_alias> -q "SELECT DeveloperName, Status, RefreshStatus, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE UsageType IN ('ProductQualification','ProductCategoryQualification')"
 cci task run check_decision_table_freshness --org <cci_alias>
 cci task run manage_decision_tables --org <cci_alias> -o operation refresh -o developer_names <table>
-cci task run check_decision_table_freshness --org <cci_alias>   # again after the refresh; wait until the table reads Fresh
+# rerun the query until the later stamp is after the refresh started and RefreshStatus is Completed, then:
+cci task run check_decision_table_freshness --org <cci_alias>
 ```
 
 Measured on a 264 org built from main: creating a `ProductQualification` record turned `RLM_ProductQualification`

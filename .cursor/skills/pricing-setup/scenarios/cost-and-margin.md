@@ -108,8 +108,8 @@ formula field.
 - **Lines without a cost entry** are skipped by the filter, so they show no margin. They
   aren't zero-margin.
 - **Table freshness:** a cost change without a refresh leaves the old cost. A quote priced
-  while the refresh flow is still running gets empty lookups with no error; wait until
-  the tables read Fresh (`../../decision-tables/SKILL.md`).
+  while the refresh flow is still running gets empty lookups with no error; wait for
+  the refresh to complete ([the wait rule](../../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)).
 
 ## Price from cost and a target margin
 

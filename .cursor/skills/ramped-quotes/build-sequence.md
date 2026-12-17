@@ -150,7 +150,7 @@ line, in one Place graph, then reprice and poll. This step is what actually yiel
 compound result — the three calls above alone do not. Segments
 reparented to the `RampScheduleGroup` by DML priced as Standard until this PATCH sent
 `RampUpliftType` [Measured: 2026-11-16, 264, scratch]. `build_quote_to_asset.py --ramp-kind
-group` sets neither `RampUpliftType` nor `UnitPriceUplift` [Repo: tasks/build_quote_to_asset.py], so send this step yourself.
+group` sets neither `RampUpliftType` nor `UnitPriceUplift` [Repo: scripts/build_quote_to_asset.py], so send this step yourself.
 [Open: whether `RampUpliftType` set on the `RampScheduleGroup` POST takes effect; until tested,
 send it in this PATCH] It also needs the fully-configured
 `PriceRevision` engine ([Compound uplift](compound-uplift.md)).
