@@ -10,6 +10,7 @@ metadata:
   title: "Expression Sets"
   router: "Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Expression Sets — Programmatic CRUD & Overlay Authoring
@@ -304,6 +305,27 @@ Checklist:
 - [ ] After `cumulusci.yml` task/option edits:
       `python scripts/ai/generate_cci_reference.py` and commit the regenerated
       reference.
+
+### Org read-back
+
+A Connect mutation (import, overlay, formula change, activate, delete) is not done when the
+tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI task takes
+`--org <cci_alias>`).
+
+- **Import, overlay, formula change.** Wait for: the reactivation, which can be submitted
+  with `--no-wait`: `activate_expression_set.py --expression-set <name> --version <apiName> --wait`
+  polls until `IsActive=true` (exit 1 on timeout), and the cascaded procedure plans reactivate
+  after it. The CCI task and CLI re-read the version and compare its step graph with the merged
+  payload (missing, unexpected, duplicate or changed steps and sequence numbers fail); do not pass
+  `--no-verify`. That does not cover step labels, activation state or execution results. Then:
+  `describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <name> --labels`
+  (labels missing or equal to the name are flagged), and
+  `sf data query -q "SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'" --target-org <sf_alias_or_username>`:
+  the version you edited is `IsActive=true`, and it is the executing (highest Rank) one
+  (*Multi-version orgs*). For a formula or variable change, also price through the procedure
+  (`run_headless_pricing.py`) and compare with the expected golden number.
+- **Delete** (`delete_expression_set`). Wait for: none (synchronous). `list_expression_sets.py` must
+  no longer show the set, or that version, and no other set vanished.
 
 ---
 

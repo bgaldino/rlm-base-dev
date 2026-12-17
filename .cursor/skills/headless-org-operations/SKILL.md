@@ -12,6 +12,7 @@ metadata:
   area: builds
   title: "Headless Org Operations"
   router: "Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement)"
+  writes_org: "true"
 ---
 
 # Headless Org Operations — Apex snippets for repo-built orgs without the repo
@@ -189,3 +190,34 @@ and continues with the platform settings; the run does not throw.
 - No org URL, username, alias or fleet list appears in anything committed.
 - Run `python scripts/ai/skill_manifest.py --check`, `python scripts/ai/check_skill_staleness.py` and
   `python scripts/ai/analyze_agent_tooling.py check`.
+
+### Org read-back
+
+Each snippet's `System.debug` summary is acceptance, not the stored state: read the state with a
+separate query, from the runner or `sf data query --target-org <sf_alias_or_username>`, after any
+async work. Record `T0` (UTC) before the write; each snippet's own verify is in
+[operations.md](operations.md).
+
+- **Decision table refresh.** Wait for: the queued refresh. Run the `DTVERIFY` snippet with `since` = `T0`
+  until `notYet` is empty (or stops shrinking) and `withFailureReason=0`. It reads the later of
+  `LastSyncDate` and `LastIncrementalSyncDate`, so it catches a table that never queued; it does not
+  show `RefreshStatus` (a table can still read `Initiated`), so query
+  `SELECT DeveloperName, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE Status = 'Active'`
+  and expect none `Initiated`. It checks refresh, not the lookup's stored values: that is
+  `decision-tables` → **Org read-back**.
+- **Default app.** Wait for: none (synchronous). Profile: retrieve `Profile:Admin` with
+  `sf project retrieve start` and read its `applicationVisibilities`: the app has `default` and
+  `visible` true (`DEFAULTAPP profile ok=true` shows acceptance only). Last-used app:
+  `SELECT UserId, AppDefinitionId FROM UserAppInfo WHERE UserId IN (<admin ids>)` must return no row
+  whose `AppDefinitionId` differs from `SELECT DurableId FROM AppDefinition WHERE DeveloperName = '<app>'`.
+  A user with no `UserAppInfo` row, and what a user sees at next login, is unverified: human must
+  read back.
+- **Einstein and Agentforce settings.** Wait for: none (synchronous). Retrieve the three Settings
+  members as for the rollback copy and read `enableEinsteinGptPlatform`, `enableEinsteinGptCopilot` and
+  `enableAgentPlatform`: all true.
+- **Coworker assignments.** Wait for: none (synchronous). For the administrator ids the snippet logged,
+  query `PermissionSetLicenseAssign` (`AssigneeId`, `PermissionSetLicense.DeveloperName`) and
+  `PermissionSetAssignment` (`AssigneeId`, `PermissionSet.Name`, `PermissionSetGroupId`): each admin
+  holds each license and permission set discovered, directly or through the group. A `permFailed`
+  count is not by itself a miss (the *Group-derived access* note), so compare the rows, not the count.
+  That Coworker is turned on (Setup, Turn On and Confirm) is unverified: human must read back.

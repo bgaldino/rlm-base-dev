@@ -13,6 +13,7 @@ metadata:
   area: builds
   title: "MCP Integration"
   router: "Stand up / inspect / debug the MCP surface on an org (hosted + custom servers, ECA, proxy)"
+  writes_org: "true"
 ---
 
 # MCP Integration
@@ -223,6 +224,33 @@ sf data query -q "SELECT DeveloperName, OauthScopesMCP_API, OauthScopesREFRESH_T
 
 `configure_mcp_servers` fails fast with a legible message when the org has no
 `McpServerDefinition` entity at all, which means it lacks the MCP feature.
+
+### Org read-back
+
+A task that exits 0 is not the check: an identifier the org cannot resolve is a warning, and the
+task then removes that tool and serves the rest. Wait for: none (synchronous). Use the SF alias
+(`--target-org <sf_alias_or_username>`) with `sf`, and the CCI alias (`--org <cci_alias>`) with `cci`.
+
+- **Servers, tools and bindings** (`configure_mcp_servers`, `prepare_mcp`). Run
+  `cci task run configure_mcp_servers --org <cci_alias> -o operation list` with the same
+  `-o platform_servers` and `-o custom_server` values as the write (it writes nothing). Expect every
+  server you meant to activate listed `active=True`, none `UNMANAGED`, no "Missing ... expected
+  server" warning (a server logged `NOT OFFERED` is absent by design), and under the custom server both
+  tools, none `NO BINDING`. The list omits `Operation`, so also query
+  `sf data query --use-tooling-api -q "SELECT ToolId, ApiSource, ApiIdentifier, Operation FROM McpServerToolApiDefinition" --target-org <sf_alias_or_username>`
+  and compare with `CUSTOM_TOOLS` in `tasks/rlm_mcp.py`: exactly `CONNECT revenue-transactionmanagement
+  placeSalesTransaction` and `CLASSIC /actions/custom/apex/RLM_CloneSalesTransaction RLM_CloneSalesTransaction`,
+  one binding per tool and no `industries-revenue` leftover. Missing tools or duplicate rows show as a count
+  other than the two tools. A tool the task dropped for an unresolved identifier logged a warning:
+  read it.
+- **Deploys and assignments** (`deploy_post_mcp`, `deploy_post_mcp_custom`, `sf org assign permset`).
+  `SELECT Id, DeveloperName FROM McpServerDefinition` (Tooling API) and
+  `SELECT Id, Name FROM ApexClass WHERE Name = 'RLM_CloneSalesTransaction'` return one row each, the
+  second only for the custom server; the ECA query above shows `mcp_api` and `refresh_token`;
+  `SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_McpSalesTransactions'`
+  lists each user you assigned.
+- **Gateway behaviour** (`tools/list` returns the tools, a call succeeds): not readable from the task
+  or these queries. It needs a signed-in client; report it as unverified: human must read back.
 
 ## Verification Status
 

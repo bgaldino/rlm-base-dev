@@ -9,6 +9,7 @@ metadata:
   area: transactions
   title: "ODT Authoring"
   router: "Author, debug, and validate OmniDataTransform (ODT) mappers"
+  writes_org: "true"
 ---
 
 # OmniDataTransform (ODT) Authoring
@@ -66,6 +67,24 @@ After creating or editing an ODT:
    visualizes hierarchy tree, validates depth uniformity
 3. `python scripts/docgen/docgen_odt_execute.py <name> --record-id <id> --org <alias>` —
    runs Extract against live data; confirms output shape
+
+### Org read-back
+
+`docgen_odt_create.py` and any REST edit write an `OmniDataTransform` and its items one call at a
+time; "Done: N created" and exit 0 are not the check. Wait for: none (synchronous); after an item
+edit, re-toggle `IsActive` first (`document-generation/data-mapper-authoring.md`). Query with
+`sf data query --target-org <sf_alias_or_username>`:
+
+- **ODT and items.** `SELECT Id, Name, Type, IsActive FROM OmniDataTransform WHERE Name = '<name>'`
+  returns exactly one row (a rerun of create makes a second ODT of the same Name), with the spec's
+  `Type` and `IsActive`. `SELECT COUNT() FROM OmniDataTransformItem WHERE OmniDataTransformationId = '<odt id>'`
+  equals the number of spec `items` (fewer is a failed item; more is a rerun duplicate). Then
+  `SELECT InputFieldName, OutputFieldName, InputObjectName, OutputObjectName, FilterGroup, FormulaExpression, FormulaConverted FROM OmniDataTransformItem WHERE OmniDataTransformationId = '<odt id>'`
+  and compare each row with its spec item; a formula row with a null `FormulaConverted` used an
+  unsupported function. `docgen_odt_validate.py` reads the same stored items but checks them against
+  the rules above, not against the spec, so it does not replace this comparison.
+- **Output shape.** `docgen_odt_execute.py` against a real record is the only check that the stored ODT
+  extracts what the template needs; a passing validate does not show it.
 
 ## Canonical ODT Scripts
 
