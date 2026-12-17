@@ -102,7 +102,9 @@ edit, list the versions:
   start does not take over at deploy and deactivating N+1 does not restore a version whose end
   has passed [inferred]. The plan and settings reference the set, so nothing is repointed; the
   old version stays active as a fallback (deactivate N+1 to fall back, if N's window still
-  covers the date).
+  covers the date). While N and N+1 are both active the overlay tools refuse (see above), so
+  deactivate N before `apply_expression_set_overlay`, and read the result back with the Rank
+  query in the skill's **Org read-back**.
 - The source copy of the current version must stay Active and unchanged. A whole-definition
   package carrying that version Inactive, or edited, is refused as a whole ("You can't update the
   expression set version ... because it's active").

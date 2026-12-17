@@ -53,8 +53,10 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   clones keep it; without it the stored order is scrambled and a clone reshuffles. Line recipient
   `RecipientType` is Location, Subscriber or Site; bundle components take the root line's recipient
   on clone.
-- v68 refuses top-level `configurationInput` and the method `RunAndAllowErrors`
-  (unrecognized field). The switch is `configurationPref.configurationMethod` = `Skip`
+- A Place Sales Transaction request on v68 refuses a top-level `configurationInput` and a
+  `RunAndAllowErrors` method (refused as unrecognized or a parse error). `RunAndAllowErrors` is a
+  Place Quote API setting (below; `../constraint-models/measured-cml-behavior.md`), not a PST one.
+  The PST switch is `configurationPref.configurationMethod` = `Skip`
   [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]. Skip disables rules and
   bundle checks for the whole call, so reserve it for intentionally unvalidated calls. It does not
   make a new product resolvable (refresh the price book entry table, above), and lines placed with

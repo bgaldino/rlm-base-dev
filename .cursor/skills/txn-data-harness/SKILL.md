@@ -107,7 +107,7 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
     if it differs (new options = a new run). Contract:
     `scripts/txn_data_harness/docs/contracts-billing-settlement.md`; examples:
     `scenarios/*/17-settlement.yaml`.
-12. **New-product and new-account scaffolds (live-measured traps):**
+13. **New-product and new-account scaffolds (live-measured traps):**
     - After creating Product2/PBE rows, run an incremental refresh of
       `Price_Book_Entry_Decision_Table_v2` before Place, a Force Place or the
       configurator. Without it Place fails `ProductDetailsNotFound` ("Could not

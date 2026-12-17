@@ -113,7 +113,9 @@ SKUs.
 
 ```bash
 # Account — SELECT CurrencyIsoCode: multicurrency is on (repo default), and it drives
-# the Quote/PBE/BillingTreatment currency below.
+# the Quote/PBE/BillingTreatment currency below. The CurrencyIsoCode clauses in this query, the
+# PricebookEntry query and the BillingTreatment query are for multi-currency orgs; a
+# single-currency org has no such field (INVALID_FIELD), so drop them.
 sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Name, CurrencyIsoCode FROM Account WHERE Name = '<name>'"
 # PricebookEntry — a ramp needs BOTH Product2Id and this. Match the SKU on
@@ -123,8 +125,6 @@ sf data query --target-org <sf_alias_or_username> -q \
 # Product2.IsActive = true), and read the selling model: a product can expose several
 # (e.g. Evergreen / Term Monthly / Term Annual) and the model dictates which line
 # fields are legal, so pick a TermDefined one deliberately (not the first row).
-# The CurrencyIsoCode clauses here and in the BillingTreatment query below are for
-# multi-currency orgs; a single-currency org has no such field (INVALID_FIELD), so drop them.
 sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Product2Id, Pricebook2Id, UnitPrice, \
      ProductSellingModel.Name, ProductSellingModel.SellingModelType \
