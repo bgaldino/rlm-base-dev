@@ -172,11 +172,14 @@ configuration with `sf data query ... --target-org <sf_alias_or_username>`; a `c
   likewise `FulfillmentStepDefinitionGroup`, `ProductFulfillmentScenario`, `ProductFulfillmentDecompRule`
   and `FulfillmentWorkspaceItem`. Add `ExecuteOn` (a date basis, such as
   `SourceLineStartDate`, not a condition) and `ResumeOnRule.Name` (qb-dro loads it) to the step-definition query and compare both with the CSV.
-  Conditions are rule lookups (`ExecuteOnRule`, `ResumeOnRule`): check `ExecuteOnRuleId` only for a plan
-  whose CSV carries an `ExecuteOnRule` column (qb-dro's does not, so expect null), and the condition on
-  `ProductFulfillmentDecompRule` only when its CSV carries one. Such a rule is not created on insert, so
-  read it after the re-save (`update_product_fulfillment_decomp_rules` re-saves decomp rules only; no repo task re-saves step
-  definitions).
+  `ResumeOnRule` is a lookup the CSV sets by the rule's name, so compare it straight after the load. `ExecuteOnRuleId`
+  is different: the platform generates that rule from a condition on save, and not on insert
+  (`scripts/apex/updateProductFulfillmentDecompRules.apex` names the bug). Check it only for a plan whose CSV
+  carries an `ExecuteOnRule` column (qb-dro's does not, so expect null), and the condition on
+  `ProductFulfillmentDecompRule` only when its CSV carries one, reading it after the re-save.
+  `update_product_fulfillment_decomp_rules` re-saves decomp rules only. No repo task re-saves step definitions, so a
+  step definition with a condition reads null until someone re-saves it by hand: report that as the known gap, not as a
+  failed load.
   Compare with the CSV rows: one org row per CSV row (none missing, no Name twice, which a rerun that
   inserted would cause), and every loaded field and relationship equal. Rows the dataset does not carry
   are not extra. An explicit clear is read back as null on that ID.

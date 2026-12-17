@@ -278,9 +278,9 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
 - **On-demand generation and draft-to-posted.** An on-demand run is not measured to create an `InvoiceBatchRun`
   ([invoicing.md](invoicing.md) → *On demand* covers only the Generate Invoices action), and posting drafts later may run
   as an `InvBatchDraftToPostedRun` record (named in the data-model billing domain; not measured here), so do not
-  poll `InvoiceBatchRun` for them. Compare `SELECT COUNT() FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>`
-  with the count before (prior plus the
-  invoices the schedules due should add), and the `Status` (Draft, then Posted) of the invoices you name by Id, with their
+  poll `InvoiceBatchRun` for them. Query `SELECT COUNT() FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>`,
+  where `<acct>` is the billing account whose due schedules you invoiced: it must equal exactly the invoices those
+  schedules should add (it counts only new invoices, so no prior count is added). Compare the `Status` (Draft, then Posted) of the invoices you name by Id, with their
   `Balance` and line amounts as above. Unchanged counts after about two minutes are a failure to investigate.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:

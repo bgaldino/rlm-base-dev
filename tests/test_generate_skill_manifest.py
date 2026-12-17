@@ -898,6 +898,10 @@ def test_section_gate():
             (base, "\nSee `<!--` for comments.\n" + CHECKS, None),
         "a heading after a closed comment counts":
             (base, "\n<!-- note -->\n" + CHECKS, None),
+        "an opener indented up to three spaces still hides a heading":
+            (base, "\n   <!--\n## Validation Checks\n-->\n", "add a `## Validation Checks`"),
+        "an opener after a closed comment on the same line opens nothing":
+            (base, "\n<!-- a --> x <!-- b\n" + CHECKS, None),
     }
     for label, (meta, body, want) in cases.items():
         with TemporaryDirectory() as root:
@@ -932,6 +936,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=174)
+    harness = Harness("generate_skill_manifest", expected=176)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

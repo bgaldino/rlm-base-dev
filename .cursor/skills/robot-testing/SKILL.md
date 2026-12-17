@@ -202,8 +202,10 @@ independently of the browser session.
   `SELECT Id, LineNumber, QuoteLineGroupId, Quantity FROM QuoteLineItem WHERE QuoteId = '<new quote>'`: two lines.
   Group Ramp adds no products, so that query returns 0 rows; read
   `SELECT Id, Name, Type, IsRamped, SegmentType, ParentQuoteLineGroupId FROM QuoteLineGroup WHERE QuoteId = '<new quote>'`
-  (`ramped-quotes` `verify-and-discover.md`): one row with a null `ParentQuoteLineGroupId` and three with
-  `SegmentType = 'Yearly'` pointing at it (`E2ECommon.robot` asserts the same).
+  (`ramped-quotes` `verify-and-discover.md`): exactly one row with `Type = 'RampScheduleGroup'`, and three
+  with `IsRamped = true` and `SegmentType = 'Yearly'` whose `ParentQuoteLineGroupId` is that row's Id
+  (`E2ECommon.robot` checks the segments the same way). Another null-parent group can appear: lines
+  already on the quote move to a separate non-ramp group.
 - **Live UI checks** (`live-ui-checks.md`): test user, password, test app deploy, assignment.
   Wait for: none (synchronous). Query `SELECT Id, Username, ProfileId, IsActive FROM User WHERE Username = '<u>'`,
   `SELECT PermissionSetId, AssigneeId FROM PermissionSetAssignment WHERE AssigneeId = '<id>'`,

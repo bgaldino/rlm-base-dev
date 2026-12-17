@@ -197,9 +197,10 @@ version through its `ExpressionSet` relationship.)
 - **Ramps.** The segment rows equal the spec's `rampSummary` segments in quantity and SKU (the spec's `rampSummary` holds no discount, so discount is not compared), under one
   `RampIdentifier` per ramp group; a segment missing or priced as the primary only is a failed replay.
 - **Attributes.** The `QuoteLineItemAttribute` count equals the spec's configured-attribute count.
-- **Anchors.** Every account, contact and opportunity in the spec's `anchors` exists once (count the
-  `Account` and `Contact` rows by the spec's names one row per spec `anchors.accounts[].Name` and `anchors.contacts[]` (4 accounts, 1 contact in the recorded spec)), with the
-  spec's `Amount` and `StageName` and a populated `Pricebook2`. Rows the spec does not list are not checked.
+- **Anchors.** Every account, contact and opportunity in the spec's `anchors` exists once: count the
+  `Account`, `Contact` and `Opportunity` rows by `anchors.accounts[].Name`, `anchors.contacts[].Name` and
+  `anchors.opportunities[].Name` (4, 1 and 4 in the recorded spec). Each opportunity has the spec's `Amount` and
+  `StageName` and a populated `Pricebook2`. Rows the spec does not list are not checked.
 - **Bucket B.** The Coworker-admin assignment exists for the running user, and the second query
   returns zero rows; any active version of `RLM_PRM_DISTI_Pricing_Procedure` fails the setup (other
   DefaultPricing procedures are not what the script checks).

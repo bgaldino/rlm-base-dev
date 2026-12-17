@@ -423,9 +423,12 @@ harness's own record, not the org's state, so read the org after a build or resu
   search index build that `prepare_rlm_org` queues. Its last step, `wait_for_org_readiness`, waits for
   both when `quantumbit` or `tso` is on; confirm in `scenario.log` that it ran and passed. Without it
   (flags off, or a resume that stopped earlier), poll
-  `sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE DeveloperName IN ('<table1>','<table2>')" --target-org <sf_alias_or_username>`
-  for the tables the build's flags create (not every table in the org). A table is done when `Status` is `Active` and `RefreshStatus` is
-  `Completed` or blank (never refreshed: the readiness task counts blank as idle), or `CompletedWithWarnings` finished but not a pass (report its `RefreshFailureReason`); `Failed` (or a
+  `sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('<table1>','<table2>')" --target-org <sf_alias_or_username>`
+  for the tables the `refresh_all_decision_tables` steps refresh under the build's flags (not every table in the org).
+  A table is done when `Status` is `Active`, `RefreshStatus` is `Completed`, and the later of its two sync stamps is
+  after the run's `started_at` (UTC, in `run_summary.json`). A blank `RefreshStatus` or a stamp before `started_at`
+  means the build never refreshed it, which is a failure (the readiness task skips blank tables as idle, so its pass
+  does not prove the refresh). `CompletedWithWarnings` is finished but not a pass (report its `RefreshFailureReason`); `Failed` (or a
   non-empty `RefreshFailureReason`) is a failure; `Initiated`, `In Progress`, `Queued` and `Processing` are still running. Stop
   waiting after about 10 minutes and treat it as a failure. Then run
   `cci task run check_search_index_readiness --org <cci_alias>` for the search index. Do not run
