@@ -105,7 +105,8 @@ the activating user, it runs in system context without sharing (*In a flow, run 
 above).
 *Asset Action Source Entries V2* still read Stale six minutes after one activation and an
 amendment priced in that window was wrong [Measured: 2026-11-16, 264, scratch, one org]: refresh once
-(SKILL.md → Refreshing), then poll until Fresh and don't re-trigger before the next change
+(SKILL.md → Refreshing), then wait as in SKILL.md → *Wait for fresh tables before pricing* and don't
+re-trigger before the next change
 (`asset-lifecycle-changes/verification.md` step 7). [Open: whether a busy refresh queue
 explains that delay] See
 `lifecycle-and-refresh.md` → *After editing setup data*.

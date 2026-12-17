@@ -214,8 +214,8 @@ refresh limit exists; Help gives Manage Flow to create and activate the flow, Sa
 Pricing Design Time to enable data sync (measured on one 264 org, the Setup page also needed Customize Application; [pricing-setup](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)) and Assetize Order for a complete sync; the action
 itself is admin-only, with measured exceptions that include the repo's contract- and order-activation flows; the Connect refresh route has a different gate; see
 [decision-tables](../decision-tables/SKILL.md)).
-Verify with the Last Refreshed timestamp, or `cci task run
-check_decision_table_freshness --org <cci_alias>`. Authoring and refresh: [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md).
+Verify with the Last Refreshed timestamp, or the sync stamp and `RefreshStatus` ([the wait
+rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)). Authoring and refresh: [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md).
 
 ## 9. Troubleshooting (cross-element)
 

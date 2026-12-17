@@ -303,7 +303,8 @@ A gate runner reruns them in the order they ran during the build:
   files land there, not in the pack. Refuse to run without a stage.
 - Pass the IDs a later runner needs (an order, its root asset, quote IDs) from the
   earlier runner's result file, chosen by org and write time.
-- Wait for decision-table freshness before pricing gates, and refresh first where a
+- Wait for decision-table refreshes to complete before pricing gates
+  ([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)), and refresh first where a
   test needs data the previous one changed.
 - Record each runner's exit and keep going; stop a runner only when an input it needs
   is missing (exit 2). A `summary` reads pass and fail per case from the result files.

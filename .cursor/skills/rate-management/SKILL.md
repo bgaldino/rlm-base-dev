@@ -52,8 +52,8 @@ is ground truth over the docs.
    [Help: ind.rm_element_rating_setting].
 7. **Rating reads decision tables.** After any rate-data change, refresh them and wait until each
    one's later sync stamp is after the refresh started and `RefreshStatus` is `Completed` (a refresh
-   only queues, and "not Stale" alone can pass too early); see
-   [`../decision-tables/SKILL.md`](../decision-tables/SKILL.md) rule 1 and the refresh section below.
+   only queues, and "not Stale" alone can pass too early). When to stop waiting:
+   [the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing). See also the refresh section below.
 8. **Avoid attribute-based rate cards for usage.** Help says they are not supported in
    Usage Selling and Consumption Management [Help: ind.rm_rate_mngmnt_limits].
 

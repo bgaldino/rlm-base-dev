@@ -187,7 +187,7 @@ def dump_data(transport, defn, limit, row_filter=None, version_number=None):
 
 
 def _print_dump(dump, limit):
-    print(f"Data layer: {dump['developerName']}   dataSourceType={dump['dataSourceType']}")
+    print(f"Table rows: {dump['developerName']}   dataSourceType={dump['dataSourceType']}")
     for note in dump["notes"]:
         print(f"  note: {note}")
     # When a filter dropped the limit (effectiveLimit=None) the sample is the full

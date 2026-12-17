@@ -56,8 +56,8 @@ retrieve the product and price information ... refresh the Decision Tables".
    `[Measured: 2026-11-26, fresh 264 ent-sb0 scratch org]`.
 2. A price book entry with a selling model option on the quote's price book.
 3. Refresh `Price_Book_Entry_Decision_Table_v2` (a new product fails in the configurator
-   until it is refreshed); then confirm every table is Fresh
-   (`check_decision_table_freshness`; skill: `decision-tables`).
+   until it is refreshed); then wait for the refresh to complete
+   ([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)).
 4. An active model whose type covers the product (a product association, or a
    classification association above).
 5. For a headless build of items 1, 2 and 4 from a spec, see

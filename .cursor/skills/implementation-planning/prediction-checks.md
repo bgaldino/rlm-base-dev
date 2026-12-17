@@ -198,7 +198,7 @@ prediction: a decision, a rule decision record row, a spike's must-hit or a gold
     The refresh flow returned before the tables were fresh, and a quote priced in that
     window got empty volume and cost lookups with no error (`decision-tables` → Wait for
     fresh tables before pricing). Every gate that prices after a catalog or pricing load
-    waits for each refreshed table's sync stamp and `RefreshStatus`, then checks that none of
+    waits for the sync stamp and `RefreshStatus` of each table the refresh covered, then checks that none of
     the tables it reads is Stale (`decision-tables` Quick Rule 1).
 16. **Count an orchestrated fulfillment before predicting it.** For a representative order and each
     lifecycle order, write every dependency as an edge between two step instances (with their

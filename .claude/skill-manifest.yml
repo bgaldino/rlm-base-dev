@@ -289,6 +289,7 @@ foundations:
       related_skills:
         - billing-setup
         - constraint-models
+        - decision-tables
         - dro-plans
         - pricing-procedures
         - pricing-setup
@@ -718,6 +719,7 @@ foundations:
         - .cursor/skills/constraint-models/tables-and-domains.md
       related_skills:
         - advanced-approvals
+        - decision-tables
         - product-catalog-modeling
         - ramped-quotes
         - troubleshooting
@@ -841,6 +843,7 @@ foundations:
       purpose: "Overlay pack format and loader contract: the pack.yml manifest and its step kinds, staging, resume, the post-deploy component check, rerun idempotency and gate reruns for loading a private build onto a Foundations base build"
       consumed_by_pmos: []
       related_skills:
+        - decision-tables
         - implementation-planning
       provenance: written from one private customer build's manifest and loader, proved by a fresh-org load and a second load on 264 (2026-11-17/18); the repo ships no loader code
 

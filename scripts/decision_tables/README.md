@@ -34,7 +34,7 @@ A Decision Table has two independently managed layers:
 | `describe_decision_table.py` | Show one complete Tooling definition. |
 | `diff_decision_tables.py` | Compare two definitions in one org or across two orgs. |
 | `trace_decision_table.py` | Find pricing recipe mappings that reference a table. |
-| `dump_decision_table_data.py` | Sample a table's rows: uploaded rows for CSV tables, live source-object rows otherwise (so never proof of a refresh). `--filter FIELD:VALUE` and `--version-number N` are available for CSV tables; without `--version-number` the read also lists rows that belong to no version. |
+| `dump_decision_table_data.py` | Sample a table's rows: uploaded rows for CSV tables, live source-object rows for sObject tables (so never proof of a refresh), none for `ContextDefinition` tables. `--filter FIELD:VALUE` and `--version-number N` are available for CSV tables; without `--version-number` the read also lists rows that belong to no version. |
 
 ### Mutating, preview by default
 
