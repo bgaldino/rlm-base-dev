@@ -5,6 +5,7 @@ metadata:
   area: builds
   title: "Build Harness"
   router: "Run build harness profiles/resume/report"
+  writes_org: "true"
 ---
 
 # Build Harness
@@ -404,6 +405,33 @@ Use tests first for parser, evaluator, cleanup, and resume-safety changes. Mock 
 - Operational hygiene: keep `.harness/runs/` pruning opt-in; avoid automatic deletion without explicit operator intent.
 - Open: the platform's maximum scratch-org duration is not recorded in this repo. `30` is the TUI's own cap and the `days` on every `cumulusci.yml` shape; whether a harness scenario with `days` above 30 is accepted has not been run.
 - Larger refactors should stay separate: `tui/app.py` decomposition and replacing remaining CLI `print()` calls with structured logging if that becomes useful.
+
+## Validation Checks
+
+Offline: run `.harness/tui-venv/bin/python -m pytest tests/build_harness/` (see **Run harness tests**)
+after any change to `scripts/build_harness/`. After an interrupted run, check the checkout for a leaked
+token with `git grep -l accessToken -- datasets/sfdmu` (see **Stopping a run**). For a changed
+scenario file or flag set, read `.harness/runs/<run_id>/compatibility_summary.json` and
+`dependency_summary.json` before a long build.
+
+### Org read-back
+
+A build is a write to the org. The run's exit code, `run_summary.json` and `report.md` are the
+harness's own record, not the org's state, so read the org after a build or resume ends.
+
+- **After a run or resume that exits 0.** Wait for: the decision table refreshes and the Product Catalog
+  search index build that `prepare_rlm_org` queues. Its last step, `wait_for_org_readiness`, waits for
+  both when `quantumbit` or `tso` is on; confirm in `scenario.log` that it ran and passed. Without it
+  (flags off, or a resume that stopped earlier), poll
+  `sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason FROM DecisionTable" --target-org <sf_alias_or_username>`
+  until every table is `Active` with `RefreshStatus` not `Initiated` and `RefreshFailureReason` empty. Do not run
+  tasks or verification on the org before that. A kept org's sf alias is `rlm-base__<alias>`;
+  `sf org display --target-org rlm-base__<alias>` must show it connected.
+- **Resume.** The harness's `step_results.jsonl` and `checkpoint.json` (`last_successful_step`) record
+  progress, not org state. After a resume that layered onto a half-applied step, query the objects
+  that step owns with the owning skill's read-back (for example `sfdmu-data-plans`, `decision-tables`).
+- **Per-step state** (data loads, deploys, activations the build performed) is read back with the
+  owning skill's Org read-back, not here. A build that passes does not prove a plan's values.
 
 ## Related Docs
 

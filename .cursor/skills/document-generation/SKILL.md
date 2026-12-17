@@ -9,6 +9,7 @@ metadata:
   area: transactions
   title: "Document Generation"
   router: "Create/modify `.docx` templates + DocumentTemplate lifecycle"
+  writes_org: "true"
 ---
 
 # OmniStudio Document Generation
@@ -106,6 +107,37 @@ For ODT mapper architecture and deep ODT troubleshooting, use
 4. No duplicate object query items (same Seq + OutputFieldName + FilterValue)
 5. All object queries have `InputFieldName` and `FilterGroup` set
 6. Field mapping paths use colons, not dots
+
+Offline: `python scripts/docgen/docgen_template_extract_tokens.py <template.docx>` lists the tokens a
+`.docx` carries, headers and footers included, before anything is uploaded.
+
+### Org read-back
+
+Use the SF CLI alias (`<sf_alias_or_username>`) for `--org` and `--target-org`. The script's own
+success line is not the check.
+
+- **Template create, replace or activate** (`docgen_template_manage.py create|replace|upload|update|activate`).
+  Wait for: none (synchronous). Run
+  `python scripts/docgen/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
+  and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed
+  (exact, case-sensitive), `Tokens` is the count you expect, and the top `ContentVersion` is newer
+  than your write with a size near the new file. Then `download --template <name> --org <sf_alias_or_username> -o <out.docx>`
+  and compare it with the source: `cmp` for identical bytes, or `docgen_template_extract_tokens.py` on both and
+  diff the token lists.
+- **ODT create, edit or re-toggle** (Metadata deploy, `docgen_odt_create.py`, `IsActive` false then true).
+  Wait for: none. `sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Type, IsActive FROM OmniDataTransform WHERE Name IN ('<extract>','<transform>')"`
+  must return one row each with `IsActive` true, then `python scripts/docgen/docgen_odt_validate.py <odt> --org <sf_alias_or_username>`
+  reports no null or duplicate items. The lint reads the org only and does not compare items with
+  the repo file: for a deploy, retrieve the ODT (*Deployment & Repo Integration* below) and diff it with the file under
+  `unpackaged/post_docgen/omniDataTransforms/`; for a clone use `docgen_odt_compare.py`.
+- **`prepare_docgen`** (deploy, ODT seed, template activation, binary fix, context apply). Wait for:
+  none. Run the template and ODT checks above for each template and ODT the flow ships; the
+  `fix_document_template_binaries` step is read back by the `download` comparison above, since a
+  Metadata deploy drops the binary.
+- **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
+  Generation Process; wait for its terminal result. Download the output `.docx` (`download --version-id`)
+  and confirm the filled token values equal the quote or record data, not blank: an empty PDF can come
+  back as Success (*Runtime permissions*).
 
 ## Platform Behavior Reference
 

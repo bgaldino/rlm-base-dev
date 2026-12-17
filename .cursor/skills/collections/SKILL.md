@@ -14,6 +14,7 @@ metadata:
   area: transactions
   title: "Collections"
   router: "Run **collections** on Billing: collection plans and items, promises to pay, dunning, late fees, disputes, write-offs, the specialist permission model and personas, the repo's collections tier and dashboard, reading collections data safely"
+  writes_org: "true"
 ---
 
 # Collections — Plans, Promises, Dunning, Disputes and Write-offs
@@ -154,11 +155,11 @@ create a plan and two items, record a promise, close or write off, read each sta
 
 ```bash
 # plans, items, reasons
-sf data query -o <sf-alias> -q "SELECT COUNT() FROM CollectionPlan"
-sf data query -o <sf-alias> -q "SELECT Id, Status, Duedate, DaysPastDue, TotalInvoiceBalance FROM CollectionPlan"
-sf data query -o <sf-alias> -q "SELECT Name FROM CollectionPlanReason"
+sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT() FROM CollectionPlan"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Status, Duedate, DaysPastDue, TotalInvoiceBalance FROM CollectionPlan"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Name FROM CollectionPlanReason"
 # promises
-sf data query -o <sf-alias> -q "SELECT Id, Type, Status, UsageType FROM PaymentSchedule WHERE Type = 'PromiseToPay'"
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Type, Status, UsageType FROM PaymentSchedule WHERE Type = 'PromiseToPay'"
 ```
 
 - Each persona check is run as that user (Login As), not as the admin; a green admin run says
@@ -166,3 +167,33 @@ sf data query -o <sf-alias> -q "SELECT Id, Type, Status, UsageType FROM PaymentS
 - Every figure a UI shows that a refused read can feed has a refused-read check
   ([verification.md](verification.md)).
 - `python3 scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
+
+### Org read-back
+
+- **`prepare_collections`** (deploy, Apex seed, permission set assignment). Wait for: none; the seed
+  is synchronous and throws if its own self-check fails. Query
+  `SELECT Code, Name, IsActive FROM CollectionPlanReason` and expect exactly five rows, CPR01 to
+  CPR05, active, with the names in `scripts/apex/seedCollectionsCaseMatrix.apex`. Read the matrix:
+  `SELECT Id, IsEnabled, Rank FROM CalculationMatrixVersion WHERE CalculationMatrixId IN (SELECT Id FROM CalculationMatrix WHERE UniqueName = 'DetermineCaseReasonAndRelatedAttributes')`
+  must show one enabled version at Rank 1. With its Id, `SELECT Name, InputData, OutputData FROM CalculationMatrixRow WHERE CalculationMatrixVersionId = '<id>'`
+  must return exactly five rows, equal to `datasets/collections/decision_matrix_case_rows.csv` (Code,
+  Reason, Priority, Type). Flows: `SELECT ApiName, ActiveVersionId FROM FlowDefinitionView WHERE ApiName LIKE 'RLM_%Collection%'`
+  (add `--use-tooling-api` if refused) shows an active version for each flow file whose status is Active
+  and none for `RLM_Close_Collection_Plan_and_Associated_Cases` (Draft). Assignment:
+  `SELECT Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_CollectionsUI'`
+  lists the intended users. A rerun must leave the same five reasons and five rows (duplicates are the failure).
+- **Plans, items, promises, picklist values** you create by hand or DML. Wait for: none, except a
+  flow you triggered; wait until the record it creates is queryable. Use the build read-backs and
+  stage checks in [verification.md](verification.md): after items, `TotalInvoiceBalance` equals the sum
+  of the items' invoice balances; after a promise, one `PaymentSchedule` of Type PromiseToPay whose
+  items' `RequestedAmount` sum to `TotalRequestedAmount`. Values you typed (`DaysPastDue`, `Duedate`,
+  `Status`) must read back as entered; DML on them fires no automation.
+- **Write-off** (`writeOffInvoices` POST, `RLM_WriteOffInvoices`). Wait for: none known; the result
+  fields are not yet measured. Query the invoice
+  (`SELECT Id, Balance, WriteOffStatus, WriteOffTotalChargeAmount, WriteOffTotalTaxAmount FROM Invoice WHERE Id = '<id>'`)
+  and the credit memo (`SELECT Id, Category, ReasonCode, Status, Balance FROM CreditMemo WHERE ReferenceEntityId = '<invoice id>'`):
+  expect one credit memo carrying the reason code you sent. Until a write-off has been read this
+  way on the build in hand, label the outcome "unverified: human must read back"
+  ([setup-and-operate.md](setup-and-operate.md) → Write off).
+- **Late fee and dunning** have no headless route. Say so and label the result "unverified: human
+  must read back" after the UI run.

@@ -8,6 +8,7 @@ metadata:
   area: configuration
   title: "Context Service"
   router: "Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans"
+  writes_org: "true"
 ---
 
 # Context Service — Context Definitions, Mappings & Lifecycle
@@ -319,6 +320,27 @@ python scripts/context_service/instance/context_session.py --target-org rlm-base
   (`python scripts/ai/generate_cci_reference.py`) and update any docs that name
   the old task; if a plan's objects/counts change, update its plan README and run
   `python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>`.
+
+### Org read-back
+
+The "After applying" check above is the start of this; the rest is the comparison. Use the sf alias
+(`<sf_alias_or_username>`), never the CCI alias, with these scripts.
+
+- **Plan apply** (`manage_context_definition`, `apply_context_*`, `extend_context_*`, the scripts under
+  `definition/`). Wait for: none; the Connect calls are synchronous. Run
+  `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file <manifest.json>`.
+  "In plan, not in org" must be empty for nodes, attributes, mappings, hydration and tags; those rows are the plan not landed.
+  "In org, not in plan" is usually inherited and is not a failure. It does not detect a changed
+  CONTEXT-to-CONTEXT source (presence only): confirm those with `describe_context.py`.
+- **Activation or version change.** Wait for: none known. `list_contexts.py --target-org <sf_alias_or_username>`
+  must show the active version and upgrade state you intended.
+- **Runtime persist** (`context_session.py --persist`, `persist_context_instance.py`). Wait for: the
+  persist is asynchronous, so poll `SELECT Id, Status, Response FROM AsyncOperationTracker WHERE Id = '<referenceId>'`
+  until `Status` is a terminal value (`Completed`, `CompletedWithFailures` or `Failure`; `Submitted`
+  and `InProgress` are not). A `Completed` persist can still carry `errorNodes`, so `Response.errorNodes`
+  must be empty and `savedNodes` must list the records you meant. Then re-query the target SObject
+  and compare each field with the value you put in the `data` payload; the tracker alone is not the
+  read-back ([runtime-and-persistence.md](runtime-and-persistence.md)).
 
 ## Related Skills / references
 
