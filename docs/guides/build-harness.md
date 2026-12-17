@@ -234,6 +234,7 @@ Python 3.11+ is required for harness/TUI tests and runtime (`StrEnum` is used by
 ## Resume Behavior
 
 The harness executes top-level `prepare_rlm_org` steps in order by reading `flows.prepare_rlm_org.steps` from `cumulusci.yml`.
+A `--snapshot` run, and its resume, use `prepare_snapshot_org` the same way.
 
 On each successful step, it writes `checkpoint.json`:
 

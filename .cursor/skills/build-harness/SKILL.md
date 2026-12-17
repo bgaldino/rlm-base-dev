@@ -191,7 +191,8 @@ What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264,
 | Einstein platform, Agent platform, Copilot and ExperienceBundle metadata settings | Agents unavailable | the shape's `settings`, sent with the snapshot definition, and `prepare_agents` |
 | Scheduled jobs of schedule-triggered flows | the flows are Active but never run | `deploy_scheduled_flows` |
 
-The shape's `settings` are sent again as a block, so a setting the build changed after org creation
+The settings row holds for shapes whose definition has a `settings` block (the `tfid-*` shapes have
+none, so nothing sends theirs again). The shape's `settings` are sent as a block, so a setting the build changed after org creation
 goes back to the shape's value. The repo has one such case, Large Transaction, and
 `prepare_snapshot_org` turns it on again when `large_stx` is on. A setting changed by hand in the
 source org is not protected. A few settings no step restores came back different: guest access to the
