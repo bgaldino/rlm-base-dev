@@ -13,6 +13,7 @@
   `sf`, a failed query, non-JSON output, a row count that disagrees with totalSize, an unexpected
   exception. Text around sf's JSON is tolerated. Every run writes a receipt with the verdict, the
   expected file's sha256 and the org Id when read; `--target-org` reaches every sf call.
+- An sf that printed a good answer and then exited nonzero is unverified.
 - Lone surrogates in expected text are untrusted with a readable receipt; an untrusted run keeps the
   checks that finished and the number of the one that failed.
 - verify: polls until a match, takes its last read at the timeout, and caps a sleep at the time left.
@@ -275,6 +276,10 @@ finally:
     M.org_id = _run_org
 check("an interrupt leaves an unverified receipt naming the check", (code, rec["verdict"], rec["failed_check"]),
       (2, M.UNVERIFIED, 1))
+
+good_json = ok(match).stdout
+code, rec, _o, _f = run(good, sf=Result(good_json, "", 1))
+check("matching JSON from an sf that exited nonzero is untrusted", (code, rec["verdict"]), (2, M.UNVERIFIED))
 
 # verify polling
 def poll(answers, timeout, poll_s=10):

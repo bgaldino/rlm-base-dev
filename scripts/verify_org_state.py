@@ -220,6 +220,8 @@ def read_org(target: str, query: str) -> list:
         raise Untrusted(sf_error_detail(proc))
     if payload.get("status") != 0:
         raise Untrusted(sf_error_detail(proc))
+    if proc.returncode != 0:  # a payload from a process that then failed is not an answer
+        raise Untrusted(f"sf exited {proc.returncode} after a status 0 payload: {sf_error_detail(proc)}")
     try:
         records = payload["result"]["records"]
         total = payload["result"].get("totalSize", len(records))
