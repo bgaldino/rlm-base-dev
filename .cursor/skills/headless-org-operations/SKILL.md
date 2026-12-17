@@ -199,11 +199,11 @@ async work. Record `T0` (UTC) before the write; each snippet's own verify is in
 [operations.md](operations.md).
 
 - **Decision table refresh.** Wait for: the queued refresh. Run the `DTVERIFY` snippet with `since` = `T0`
-  until `notYet` is empty and `withFailureReason=0`, for up to about 3 minutes. `withFailureReason` above 0, a `Failed`
-  table in the `RefreshStatus` query below, or `notYet` still listing tables at the limit when all are requested is a
-  failure (between batched runs, `notYet` that stops shrinking is the cue for the next run). It reads the later of
-  `LastSyncDate` and `LastIncrementalSyncDate`, so it catches a table that never queued; it does not
-  show `RefreshStatus` (a table can still be running), so query
+  until `notYet` is empty, for up to about 3 minutes. Of the names `DTREFRESH` requested, one in `failed` once it
+  has left `notYet` or still there at the limit is a failure, and so is `notYet` still listing tables at the limit when
+  all are requested (between batched runs, `notYet` that stops shrinking is the cue for the next run). It reads the later of
+  `LastSyncDate` and `LastIncrementalSyncDate`, so it catches a table that never queued; it names only
+  `Failed` and `CompletedWithWarnings` tables, not one still running, so query
   `SELECT DeveloperName, RefreshStatus, RefreshFailureReason FROM DecisionTable WHERE Status = 'Active' AND DataSourceType IN ('SingleSobject', 'MultipleSobjects')`
   (the tables `DTREFRESH` requests; CSV-upload and context tables never refresh). Read only the names
   `DTREFRESH` has requested so far: past `maxTables` a table waits for the next run and shows only its

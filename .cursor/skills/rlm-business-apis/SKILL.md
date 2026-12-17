@@ -267,7 +267,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
 - **Invoice generate and post** (`.../invoices/collection/actions/generate`, `post`). Wait for:
   the invoice `Status` to read Posted; for an invoice with `TotalAmount` below 0 only, also
   the credit memo to appear and the invoice `Balance` to settle (it lags a moment after the
-  post; a positive invoice gets no memo). Stop and report if neither appears in about 5 minutes. Stop at once on an
+  post; a positive invoice gets no memo). Stop and report if `Posted` (and, for a negative invoice, the memo) has not appeared in about 5 minutes. Stop at once on an
   `InvoiceBatchRun` created after `T0` (UTC, recorded before the call) that reads `Failed`, `Stopped` or `Canceled`, or a credit memo `Status` of `Error` or `Canceled`. Run the `Invoice` and `CreditMemo` queries in
   [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (*Billing*): `Status` is Posted and
   `TotalAmount` equals the schedules you invoiced. This does not prove the price is right.

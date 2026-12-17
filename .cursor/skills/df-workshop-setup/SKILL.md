@@ -132,7 +132,7 @@ python scripts/df_workshop/insert_workshop_quotes.py --org <clone> \
 ### 3. Verify by query (the template gate)
 Confirm, with SOQL against the clone (see **Validation Checks**): each quote's
 line count / `CalculationStatus` / `GrandTotal` matches source, ramp segments
-carry the right qty/discount under one minted RampIdentifier, configured-attribute
+carry the right quantity and SKU under one minted RampIdentifier, configured-attribute
 count matches, all anchor accounts/contacts/opps exist with expected amounts, and
 bucket-B state is correct.
 
@@ -167,8 +167,8 @@ if the spec changed, and follow `doc-consistency/SKILL.md` before the PR.
 
 Before templating, run these against the clone (SF CLI alias, `<sf_alias_or_username>`) and compare
 with `datasets/df_workshop/workshop_quotes.json` and the working org. The replay's own printed
-`placed <quote>: lines= calc= total=` line is the script's report, not the check. Wait for: none
-(the Place and Create Ramp Deal responses are synchronous, but pricing and save settle afterwards): poll
+`placed <quote>: lines= calc= total=` line is the script's report, not the check. Wait for: pricing
+and save to settle (the Place and Create Ramp Deal responses are synchronous, but pricing and save settle afterwards): poll
 `Quote.CalculationStatus` until it equals the spec's settled value (list in
 `ramped-quotes` skill, `verify-and-discover.md`); any value containing `Failed`, `QuoteRequestPartiallySaved` or `PartialSaveSuccess` is a stop, and give up
 after about 5 minutes.
@@ -177,7 +177,7 @@ after about 5 minutes.
 # quotes: lines / calc / total
 sf data query --target-org <sf_alias_or_username> -q "SELECT Name, LineItemCount, CalculationStatus, GrandTotal FROM Quote WHERE Name IN ('<q1>','<q2>','<q3>')"
 # ramp segments per ramp quote
-sf data query --target-org <sf_alias_or_username> -q "SELECT SegmentName, IsPrimarySegment, Quantity, Discount, TotalPrice, RampIdentifier FROM QuoteLineItem WHERE Quote.Name='<ramp quote>' ORDER BY StartDate"
+sf data query --target-org <sf_alias_or_username> -q "SELECT SegmentName, IsPrimarySegment, Product2.StockKeepingUnit, Quantity, Discount, TotalPrice, RampIdentifier FROM QuoteLineItem WHERE Quote.Name='<ramp quote>' ORDER BY StartDate"
 # configured attributes on the attribute-bearing quote
 sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT() FROM QuoteLineItemAttribute WHERE QuoteLineItemId IN (SELECT Id FROM QuoteLineItem WHERE Quote.Name='<quote>')"
 # anchors (include Pricebook2 — opps must carry their pricebook lookup for quoting/Coworker context)

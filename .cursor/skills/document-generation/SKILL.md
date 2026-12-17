@@ -136,11 +136,11 @@ success line is not the check.
   `fix_document_template_binaries` step is read back by the `download` comparison above, since a
   Metadata deploy drops the binary.
 - **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
-  Generation Process, and treats `Completed`/`Success` and `Failed`/`Error` as terminal, with a 120 s timeout that returns
+  Generation Process, and treats `Success` and `Failure`/`Blocked` as terminal, with a 120 s timeout that returns
   nothing. Timeout is not a result: query
-  `SELECT Id, Status, ResponseText FROM DocumentGenerationProcess WHERE Id = '<id>'` until `Completed` or `Success`
-  (success) or `Failed`, `Error` or `Failure` (failure; `Failure` is the older text here, not seen in the script),
-  give up after about 5 minutes (a failure), and read `ResponseText`. Download the output `.docx` (`download --version-id`)
+  `SELECT Id, Status, ResponseText FROM DocumentGenerationProcess WHERE Id = '<id>'` until `Success`, or `Failure` or
+  `Blocked` (failure; the 264 picklist is `Blocked`, `Failure`, `InProgress`, `Success`, `Waiting`, per
+  `scripts/erd/schema_diff/264-clm-schema.json`; `Waiting` and `InProgress` are still running), give up after about 5 minutes (a failure), and read `ResponseText`. Download the output `.docx` (`download --version-id`)
   and confirm the filled token values equal the quote or record data, not blank: an empty PDF can come
   back as Success (*Runtime permissions*).
 
