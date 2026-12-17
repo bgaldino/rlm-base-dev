@@ -183,7 +183,7 @@ class DecisionTableState(unittest.TestCase):
     def test_fresh_and_finished_is_done(self):
         state, detail, notes = state_of(table("Price Book Entries"), table("Asset Rate", "Not comparable"))
         self.assertEqual(state, mod.DONE)
-        self.assertIn("All 2 tables", detail)
+        self.assertIn("All 2 active tables", detail)
         self.assertEqual(notes, {"skipped": [], "warned": []})
 
     def test_a_running_refresh_waits_and_is_named(self):
@@ -601,7 +601,7 @@ class Polling(unittest.TestCase):
 
     def test_a_flow_that_refreshes_nothing_fails_before_polling(self):
         empty = FakeProject({mod.REFRESH_FLOW: {1: {"task": "other"}}}, {"other": ("tasks.x.Other", {})})
-        with self.assertRaisesRegex(Exception, "refreshes no decision table"):
+        with self.assertRaisesRegex(Exception, "names no decision table"):
             self.run_task([], [], project=empty)
 
     def test_skipped_tables_are_logged_once(self):
