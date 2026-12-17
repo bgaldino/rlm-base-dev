@@ -1,10 +1,10 @@
 ---
 name: odt-authoring
 description: >-
-  Design, validate, execute, compare, and debug OmniDataTransform (ODT) Extract and
-  Transform mappers. Use for query hierarchies, joins, output JSON, empty results, or
-  malformed arrays; use document-generation for .docx templates and DocumentTemplate
-  lifecycle.
+  Data mappers (OmniDataTransform, ODT) that extract records and transform them to JSON:
+  design, test, compare and debug. Use for query hierarchies, joins, output JSON, empty
+  results, malformed arrays, or an object where a list is expected. Use
+  document-generation for .docx templates and the DocumentTemplate lifecycle.
 metadata:
   area: transactions
   title: "ODT Authoring"

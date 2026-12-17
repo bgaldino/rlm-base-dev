@@ -237,7 +237,7 @@ foundations:
 
     - id: transaction-line-editor
       path: .cursor/skills/transaction-line-editor/SKILL.md
-      version: "1.0.0"
+      version: "1.0.1"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
       sub_skills:
@@ -246,6 +246,7 @@ foundations:
         - .cursor/skills/transaction-line-editor/runtime-behavior.md
         - .cursor/skills/transaction-line-editor/quoting-agent.md
         - .cursor/skills/transaction-line-editor/stle-measured-behaviour.md
+        - .cursor/skills/transaction-line-editor/ui-checks.md
       related_skills:
         - asset-lifecycle-changes
         - constraint-models
@@ -289,6 +290,7 @@ foundations:
       related_skills:
         - billing-setup
         - constraint-models
+        - decision-tables
         - dro-plans
         - pricing-procedures
         - pricing-setup
@@ -632,7 +634,7 @@ foundations:
 
     - id: decision-tables
       path: .cursor/skills/decision-tables/SKILL.md
-      version: "1.0.0"
+      version: "1.0.2"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + Salesforce documentation + org validation
@@ -646,6 +648,7 @@ foundations:
         - docs/references/decision-table-api-reference.md
       related_skills:
         - pricing-procedures
+        - pricing-setup
         - product-catalog-modeling
         - usage-consumption
       tooling:
@@ -718,6 +721,7 @@ foundations:
         - .cursor/skills/constraint-models/tables-and-domains.md
       related_skills:
         - advanced-approvals
+        - decision-tables
         - product-catalog-modeling
         - ramped-quotes
         - troubleshooting
@@ -841,6 +845,7 @@ foundations:
       purpose: "Overlay pack format and loader contract: the pack.yml manifest and its step kinds, staging, resume, the post-deploy component check, rerun idempotency and gate reruns for loading a private build onto a Foundations base build"
       consumed_by_pmos: []
       related_skills:
+        - decision-tables
         - implementation-planning
       provenance: written from one private customer build's manifest and loader, proved by a fresh-org load and a second load on 264 (2026-11-17/18); the repo ships no loader code
 

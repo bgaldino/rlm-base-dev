@@ -1,15 +1,16 @@
 ---
 name: billing-operations
 description: >-
-  Run and verify Revenue Cloud billing after setup: how billing schedules are created at
-  order activation, invoice generation (scheduled batch runs, on-demand, preview, catch-up, billing forecast,
-  draft vs posted), invoice documents, tax (tax policies and treatments, tax engines,
-  estimated vs actual tax), payments and payment application, refunds, credit and debit
-  memos, write-offs, legal entities, accounting periods and the
-  general ledger. Use when planning or reviewing the operate side of a billing build,
-  choosing between billing options with a customer, or reading back invoices, tax,
-  payments, credits or journals from an org. Collections and dunning: collections. Billing frequency, policies, treatments,
-  milestones and payment terms: billing-setup. Billing schema: revenue-cloud-data-model.
+  Run and verify billing after setup: invoices, tax, payments, refunds, credit and debit
+  memos, write-offs, accounting periods and the ledger in Revenue Cloud. Covers how
+  billing schedules are created at order activation, invoice runs (scheduled, on-demand,
+  preview, catch-up, forecast, draft vs posted), invoice documents, tax policies,
+  treatments and engines, estimated vs actual tax, applying payments, and legal
+  entities. Use when planning or running the operate side of billing, checking why an
+  account was not invoiced, or reading back invoices, tax, payments, credits or
+  journals. Dunning and overdue accounts: collections. Billing frequency, billing
+  policies and treatments, milestones and payment terms: billing-setup. Billing schema:
+  revenue-cloud-data-model.
 metadata:
   area: transactions
   title: "Billing Operations"

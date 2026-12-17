@@ -1,15 +1,16 @@
 ---
 name: decision-tables
 description: >-
-  Inspect, author, deploy, refresh, and verify Revenue Cloud decision tables. Use when
-  lookup data is stale, pricing differs from source data, adding table definitions or
-  CSV uploads, comparing orgs, or wiring refresh after catalog, pricing, rate, or
-  contract changes.
+  Decision tables and lookups: stale data, quotes ignoring newly loaded prices or rates,
+  and how to inspect, author, deploy, refresh and verify them. Use when lookup data is
+  stale, pricing differs from source data, adding table definitions or CSV uploads,
+  comparing orgs, or wiring a refresh after catalog, pricing, rate or contract changes
+  in Revenue Cloud.
 metadata:
   area: configuration
   title: "Decision Tables"
   router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
-  version: "1.0.0"
+  version: "1.0.2"
   writes_org: "true"
 ---
 
@@ -36,9 +37,12 @@ lifecycle work through the standalone `scripts/decision_tables/` toolkit. Read
 1. **Refresh after any catalog, pricing, rate or contract change.** `prepare_rlm_org`
    ends with `refresh_all_decision_tables` then `rebuild_search_index` for this reason.
    A build that loads data after those steps leaves stale tables behind.
-   **The refresh flow returns before the tables are fresh, so wait before pricing**: rerun
-   `check_decision_table_freshness` until the tables your pricing reads are no longer Stale
-   (see *Refreshing*).
+   **The refresh flow returns before the tables are fresh, so wait before pricing.** For every
+   table your pricing reads that the refresh covered, wait until the later sync stamp is after the
+   refresh started and `RefreshStatus` is `Completed`; query and stop conditions are in
+   [Wait for fresh tables before pricing](#wait-for-fresh-tables-before-pricing).
+   `check_decision_table_freshness` alone can pass mid-refresh: a deleted source row, or a table
+   reading Not comparable, never shows as Stale.
    Rating setup, qualification and tax tables have no runtime refresh: after editing that
    setup data, use the Manager's **Refresh stale only**, or its **Reads object** filter.
    The exception is the tables the order-activation flow queues itself, and Asset Action Source
@@ -133,7 +137,7 @@ All mutators preview by default and write only with `--confirm`.
 | Inventory or inspect definitions | `list_decision_tables.py`, `describe_decision_table.py` |
 | Compare orgs/specs | `diff_decision_tables.py` |
 | Trace recipe-table mappings | `trace_decision_table.py` |
-| Sample the materialized data layer | `dump_decision_table_data.py` |
+| Sample a table's rows: uploaded rows for `CsvUpload`, **live source-object rows** for sObject tables (so never proof of a refresh), none for `ContextDefinition` | `dump_decision_table_data.py` |
 | Upload `CsvUpload` rows | `upload_decision_table_data.py` (loads into a file-import version, `--version-number` when there are several. Then refresh an Active version with `refresh_decision_table.py --version-number N`; activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows loaded without a version answer No Match; see `authoring-and-data-model.md` → *CSV Based tables*) |
 | Create/update/activate/deactivate/delete | Preview-by-default Tooling commands under `scripts/decision_tables/` |
 | Build-critical deploy and refresh | CCI tasks and flows in `cumulusci.yml` |
@@ -243,8 +247,9 @@ refresh type*.
 
 `refresh_all_decision_tables` returns before the tables are fresh. The table refreshes it
 queues finish later (`lifecycle-and-refresh.md` → *Queued is not refreshed*), and so did the
-cost book table, which only the flow's `sync_pricing_data` step refreshed then (it is now also in
-`refresh_dt_default_pricing`, so `wait_for_org_readiness` waits on it).
+cost book table, which only the flow's first step, `sync_pricing_data`, refreshed then
+([what Sync covers](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)). It is now
+also in `refresh_dt_default_pricing`, so `wait_for_org_readiness` waits on it.
 Measured on two fresh 264 `ent-sb0` scratch orgs on 2026-11-11:
 
 - On one, the tier, bundle-adjustment and cost tables stayed Stale for about three minutes after
@@ -259,8 +264,28 @@ normally removed after the new one completes (purging is disabled in some paths)
 old, an empty or a partial copy. `[Platform behaviour, traced in part]` Treat the empty result
 above as measured only, and do not assume stale-but-complete data while a refresh is running.
 
-Before pricing, rerun `check_decision_table_freshness` until the tables your pricing reads (here
-the volume tier, bundle adjustment and cost book tables) are no longer Stale.
+Before pricing:
+
+1. List the tables your pricing reads (here the volume tier, bundle adjustment and cost book
+   tables) that the refresh covered. After `refresh_all_decision_tables` that includes the tables
+   Sync Pricing Data covers (active tables mapped to an active recipe, plus a few more;
+   [scope](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)), not only those in a
+   `refresh_dt_*` list.
+2. Poll them with the query in [Org read-back](#org-read-back) until each one's later sync stamp is
+   after the refresh started and `RefreshStatus` is `Completed`, with the same stamp, on two polls in
+   a row about 30 seconds apart: the flow requests some tables twice, and whether a queued second
+   refresh already shows in `RefreshStatus` is not established. The second poll lowers that risk; it
+   does not rule out a second refresh that starts later `[inferred]`. [Open: after the flow returns, poll
+   a twice-requested table every few seconds and record whether, and how long after the first
+   `Completed`, its stamp moves again.] Stop and report on a missing or
+   inactive table, on `Failed` or `CompletedWithWarnings` once that table's stamp is after the
+   refresh started (before that, the status can be left over from an earlier refresh), and on any
+   table that has not met both conditions about 10 minutes after the last refresh request (measured
+   refreshes took about three to four minutes).
+3. Then run `check_decision_table_freshness`: none of the tables your pricing reads may be Stale.
+
+Step 3 alone is not enough: it can pass while a refresh is still running, because a deleted source
+row or a Not comparable table never reads Stale.
 
 ## The timing rule
 
@@ -319,7 +344,9 @@ actually wrote, and record the time `T0` (UTC) before the write.
   the queued refresh to finish, which `isSuccess` or `Queued` does not show. Poll until each
   table's later sync stamp passes `T0` and `RefreshStatus` is `Completed`, `CompletedWithWarnings` or
   `Failed`; `Initiated`, `InProgress` or any other non-blank value is still running, up to about
-  3 minutes; still running then, or `Failed`, is a failed refresh. (The picklist, by describe on a 266 org on
+  10 minutes after the last request; still running then, or `Failed`, is a failed refresh. After a flow that can request a
+  table twice, such as `refresh_all_decision_tables`, take two matching polls
+  ([the wait rule](#wait-for-fresh-tables-before-pricing)). (The picklist, by describe on a 266 org on
   2026-12-17, is `Initiated`, `InProgress`, `Completed`, `CompletedWithWarnings`, `Failed`.) Query the standard API,
   not `-t`:
 
