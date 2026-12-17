@@ -121,9 +121,14 @@ deploys, SFDMU loads, Connect API calls, anonymous Apex, and CCI tasks or flows 
 of these. Wait for any asynchronous work the write starts (flows, queued jobs, decision
 table refreshes, context persists), then query the stored values and compare them with what
 you intended. The write's success response, and your own report of it, are not the check.
-When you know the values before the write, write them to an expected-state file first and,
-after the wait, run `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`;
-its exit code and receipt under `.readback/` are the check. If you cannot read it back, say so and label the result "unverified: human must read back".
+When the read-back is field values on records found by equality filters and you know the
+values before the write, write them to an expected-state file first and, after the wait, run
+`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`;
+its exit code and receipt under `.readback/` are the check. The script reads with
+`sf data query` only. A read-back it cannot express (a Tooling API or `GET` read, a count across
+related records, a value computed from a file) stays a query plus a written comparison of what
+you intended against what it returned; that is still a read-back, not "unverified". If you
+cannot read it back at all, say so and label the result "unverified: human must read back".
 For a flow or batch of writes, one read-back of the end state after the last write is enough.
 When the owner says to skip read-back for a run (a dev org where speed matters), skip it,
 but report the result as "unverified: human must read back", never as done. There is no setting that turns the rule off.
