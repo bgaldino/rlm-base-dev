@@ -70,7 +70,7 @@ exercise guide for any other release (see **Discovery**).
   ramp segment rows — build ramps via Create Ramp Deal (Quick Rule 3).
 - **DO NOT** change SFDMU/DML `Upsert` to `Insert` + `deleteOldData` — not
   applicable here anyway (replay, not SFDMU), but the repo-wide rule stands.
-- **DO NOT** commit the credentials or org URLs from the canvas (`F0BU8CSKNU8`).
+- **DO NOT** commit the credentials or org URLs from the workshop canvas.
 
 ## Entry Conditions
 
@@ -87,7 +87,7 @@ exercise guide for any other release (see **Discovery**).
 
 The seeded set is defined by two sources, not by this file:
 
-1. **The Slack canvas** ("DF Hands On Working/Dev Org", `F0BU8CSKNU8`) — names the
+1. **The Slack canvas** (internal) — names the
    quotes, the objects to copy, and the config toggles; states record counts are
    "very small" and "not randomly created".
 2. **The exercise guide** (`DF … Hands-On Workshop Exercise Guide … .md`) — the

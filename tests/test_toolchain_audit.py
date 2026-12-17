@@ -287,7 +287,7 @@ class NodeChecks(unittest.TestCase):
         self.assertEqual(nested, repo)
 
     def test_template_keeps_nvm_ahead_of_a_shim_with_the_installers_nvm(self):
-        # scheck-ltmj0vv's shape: nvm from nvm's own installer ($NVM_DIR/nvm.sh, no Homebrew
+        # One workstation's shape: nvm from nvm's own installer ($NVM_DIR/nvm.sh, no Homebrew
         # nvm) and a ~/.local/bin node shim. The block must find that nvm.sh too, and the
         # reorder must not depend on it.
         self.fake_nvm("24")
