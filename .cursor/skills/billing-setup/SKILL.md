@@ -149,7 +149,7 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
   including what to decide when it names no milestones.
 - [measured-264.md](measured-264.md): read before placing lines headlessly or before
   quoting a measured claim. It has every measured result with its scope, the test that
-  produced it, and the open questions.
+  produced it, and the open questions, plus the December 2026 measurements (billing term limits, direct-order AppUsageAssignment, Evergreen boundary, arrangements, zero-amount behavior, licence visibility).
 
 ## Discovery
 

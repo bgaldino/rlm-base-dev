@@ -172,5 +172,9 @@ Snapshot. Discover with
 | Procedure fails to save/run with promotions or distribution | Unsupported element combination | Remove Promotion Execution, Price Propagation or Discount Distribution Service |
 | List Price returns nothing for derived item | Used Price Book Entries instead of V2 | Switch to V2 |
 
+## Auto-added derived assets re-add themselves
+
+With the org preference `enableAutoAddDerivedAsset` on, a Place Sales Transaction call (without `SkipConfiguration`) or a configurator run that adds a contributor line re-adds the derived-asset lines, as AMEND quantity 0 lines, including on new sales. Removing the line once does not hold: it returns on the next such call; turning the preference off stops it [Platform behaviour, traced: core `PlaceSalesTransactionCommonConfigUtil`, p4/264-patch]. This repo's scratch shapes set it on (all but `dev-mfg`) [Repo: `orgs/ent.json`]. Not re-measured per org; check the preference before debugging a line that keeps returning.
+
 ## Open questions
 - Behavior of the repo default procedure if derived pricing were re-added is untested.

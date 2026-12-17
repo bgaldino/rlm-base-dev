@@ -192,6 +192,15 @@ above confirms queryable `ContextDefinition`, `ContextDefinitionVersion`,
 `ContextUseCaseMapping` objects in that org; other orgs may instead require the
 supported Metadata or Connect API workflow documented by `context-service`.
 
+## Reporting on Asset Contract Relationships
+
+[Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
+- Build a custom report type Contract with ACR (inner join); a summary report grouped by contract number with a
+  bar chart works. Contracts without an ACR (for example orders with no contract) drop out of the inner join.
+- Use `Account.Id` as the account field, not `AccountId`; use `CurrentQuantity`, since `Asset.Quantity` is blank.
+- A Report Chart component on an App Builder page (including preview of an unassigned page) deploys only after the
+  saved report itself has a chart.
+
 ## Interpreting results
 
 - Zero rows means the query found no visible matches. Check filters, sharing,

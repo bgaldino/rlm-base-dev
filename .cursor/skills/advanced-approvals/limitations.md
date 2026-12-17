@@ -150,6 +150,15 @@ How it decides [Platform behaviour, traced]:
 
 [Help: `ind.approvals_preview_feature_limitations`]. A real submission is the test.
 
+Measured on the preview API [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]:
+- The request needs `Content-Type: application/json`. It does not submit anything for approval, but it is not side-effect-free: a failed Preview can leave Error orchestration instances (see below).
+- It ignores an input variable's default: with no `inputParameters` a Number variable defaulting to 2 previewed as if unset, while a real submission used 2. Pass typed `inputParameters` (v67+) for every variable the chain reads; a string for a Number variable returns status Failure with no error text. Background data subflows (the shipped quote approval's) are evaluated: Net 60 listed the Finance step and Net 30 did not, both matching real submissions.
+- A subflow inside a background-step flow makes Preview fail ("the step must be run as a simulated step"), while a real submission works. Inline the logic or use an invocable Apex action and Preview returns the real chain. A conditional step needs a stage exit that tolerates a skipped step, and a conditional step that was entered shows no item in Preview. Failed previews leave Error orchestration instances.
+- `approvalConditionName` is the step's Label (entry conditions have no name); renaming the label changes it, and the work item's `ApprovalConditionName` takes the same value at runtime.
+- Cross-chain dependencies inside a stage are returned (`dependencies`), and levels stagger dependent steps later. An OR entry condition is treated as AND, so its step previews later than it starts at runtime.
+- Chains are ordered by their minimum level, not by name; chains with the same minimum level come back in hash order of the chain name, so do not rely on their order.
+- Preview does not merge with a live run: after a real submission the same call still lists every step as Not Submitted (join to work items on the preview's `stepApiName` = `ApprovalWorkItemCriteria.ApprovalStepApiName`; do not join on the label `approvalConditionName` / `ApprovalConditionName`, which two steps can share). Steps not yet reached have no work item.
+
 To see the values a background data flow passes, run that flow on its own
 ([actions-and-objects.md](actions-and-objects.md) → Read the approval data)
 [Measured: 2026-11-12, 264], rather than the Help's workaround of mock output values, which
@@ -207,6 +216,8 @@ edits the flow [Repo: `docs/features/composable-quote-approvals.md`].
   process; the repo's `RLM_Submit_for_Approval` action is not on the partner page
   [Measured: 2026-11-30, 264, TSO-shaped scratch build]
   [Repo: `docs/features/composable-quote-approvals.md`, `unpackaged/post_prm/README.md`].
+- Smart Approval condition types and the 30-condition cap: Number and Date conditions auto-approve a resubmission when the new value is inside the approved range and re-ask when outside, in both directions. A Currency condition resubmitted unchanged faulted (`APEX_FAILED`, recoverable error, no new submission kept) on a multi-currency org, and the whole Smart stage errored with it [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. The stored Currency values carry the ISO code and the Number/Currency range check parses them as plain decimals [Platform behaviour, traced; the parse failure is inferred]. Put the amount in a Number-typed output and test that instead, only where the currency stays fixed: a Number output drops the ISO code, so an unchanged amount in a different currency could reuse an earlier approval. Otherwise require a fresh approval on a currency change and test that path. The 11th, 15th and 30th conditions of one entry condition were all evaluated, and 31 was refused at deploy: `Specify no more than 30 requirements for the "<step>" entry condition` [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build; Metadata API deploy only]. [Open: Currency on a single-currency org; the Flow Builder UI's own limit.]
+- A Smart Approval step auto-approves an unchanged step on resubmission after a recall as well as after a rejection: the earlier round's Approved item stays Approved, and the new round's item is created auto-approved [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build].
 - Whether `ApprovalDelegation` appears once delegation is turned on: it does
   ([approval-operations.md](approval-operations.md) → Delegation) [Measured: 2026-11-26, 264 (USA796), ent-sb0 harness build].
   A delegate can approve the delegator's items through `reviewApprovalWorkItem` while they stay

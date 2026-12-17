@@ -137,6 +137,7 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
   test, the queries, the measured results, and what's still open.
 - [amendments-and-attributes.md](amendments-and-attributes.md): read before an amendment of a configured bundle: attribute and answer resets, bundle components, Force and Skip, constraint behaviour, linking a child's `AssetActionSource` row to its parent's (Quick Rules 2, 3, 7).
 - [prices-renewals-credits.md](prices-renewals-credits.md): read when reading or promising prices on renewal, cancellation or reduction lines, or credits by selling model (Quick Rules 4, 5, 6); also the amend request's start date and price book, and why the price book can't change once the amendment quote has lines.
+- [lifecycle-recipes.md](lifecycle-recipes.md): read for date formats and start rules, end-date and price amendments, period boundary on amend lines, auto-activation and future-dated guard flows, true cancel versus amend to 0, and per-unit lifecycles.
 - [cancel-swap-and-linking.md](cancel-swap-and-linking.md): read for Term Defined cancellation, evergreen quote vs invoice credit, swaps and their refusals, and linking renewals and amendments to Opportunities, open quotes and contracts; and Managed Asset Viewer filters.
 
 ## Examples

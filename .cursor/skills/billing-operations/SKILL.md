@@ -137,6 +137,10 @@ Read the sub-file for the stage; for anything else, go to the neighbor:
   on-demand, preview, standalone ingestion), setting a run's dates, grouping or splitting
   invoices, suspending billing, generating invoice documents (including fetching an
   invoice PDF through the API), or running and reading back a Billing Forecast.
+- [scheduler-and-invoice-measured.md](scheduler-and-invoice-measured.md): read when scripting
+  invoice schedulers through the Connect API, holding or bill-through of schedules, exclude
+  holidays and weekends, custom group keys, invoicing on order activation, post-run hooks,
+  promotion values on an invoice, debit-memo ingestion, or scheduler permissions.
 - [tax.md](tax.md): read when choosing a tax engine, building tax policies and treatments,
   explaining estimated vs actual tax, or importing external tax.
 - [payments-and-credits.md](payments-and-credits.md): read when configuring payment

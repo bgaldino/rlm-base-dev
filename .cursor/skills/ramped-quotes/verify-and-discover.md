@@ -113,7 +113,9 @@ SKUs.
 
 ```bash
 # Account — SELECT CurrencyIsoCode: multicurrency is on (repo default), and it drives
-# the Quote/PBE/BillingTreatment currency below.
+# the Quote/PBE/BillingTreatment currency below. The CurrencyIsoCode clauses in this query, the
+# PricebookEntry query and the BillingTreatment query are for multi-currency orgs; a
+# single-currency org has no such field (INVALID_FIELD), so drop them.
 sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Name, CurrencyIsoCode FROM Account WHERE Name = '<name>'"
 # PricebookEntry — a ramp needs BOTH Product2Id and this. Match the SKU on

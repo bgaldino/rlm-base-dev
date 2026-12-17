@@ -90,6 +90,7 @@ The repo ships the setup as the on-demand flow `prepare_promotions` (settings, c
 |------|---------|
 | [create-apply-verify.md](create-apply-verify.md) | The four calls, request shapes, update path, verify query |
 | [matching-and-tie-rules.md](matching-and-tie-rules.md) | Capable-line condition, exclusivity, ties, reading the result |
+| [promotion-execution-and-side-panel.md](promotion-execution-and-side-panel.md) | Promotion Execution step path, applied-promotion audit rows, side-panel toggles and permission set |
 | [post-spin-runbook.md](post-spin-runbook.md) | Org prerequisites, `manage_promotions` apply and revert, what is not known to persist |
 
 Shipped helper: `tasks/rlm_promotions.py` (the `manage_promotions` task, in no default build flow; step 5

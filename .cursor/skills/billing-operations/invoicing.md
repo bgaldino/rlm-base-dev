@@ -42,7 +42,7 @@ recommends extending the standard definitions and using the extended copy
   also applies Data Processing Engine limits [Help: ind.billing_limits]).
 - Generate Invoices on an account or order: a person bills one customer now (quick action)
   [Help: ind.billing_invoice_generation_for_accounts_orders].
-- Invoice Creation API or flow action: another system triggers invoicing for an account,
+- Invoice Creation API: another system triggers invoicing for an account,
   order or list of schedules [Help: ind.billing_invoices_apis_and_actions].
 - Invoice Ingestion API: invoices exist outside Billing, or come from a debit memo; it
   creates the invoice, lines and tax lines [Help: ind.billing_invoice_creation].

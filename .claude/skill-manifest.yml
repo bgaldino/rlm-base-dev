@@ -109,6 +109,7 @@ foundations:
         - expression-sets
         - revenue-cloud-data-model
         - revenue-cloud-docs
+        - rlm-business-apis
         - sfdmu-data-plans
         - skill-authoring
 
@@ -207,6 +208,7 @@ foundations:
       consumed_by_pmos: [spec, technical-review, prd]
       sub_skills:
         - .cursor/skills/rlm-business-apis/backdated-asset-lifecycle.md
+        - .cursor/skills/rlm-business-apis/measured-api-recipes.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
@@ -243,6 +245,7 @@ foundations:
         - .cursor/skills/transaction-line-editor/page-configuration.md
         - .cursor/skills/transaction-line-editor/runtime-behavior.md
         - .cursor/skills/transaction-line-editor/quoting-agent.md
+        - .cursor/skills/transaction-line-editor/stle-measured-behaviour.md
       related_skills:
         - asset-lifecycle-changes
         - constraint-models
@@ -282,6 +285,7 @@ foundations:
         - .cursor/skills/asset-lifecycle-changes/amendments-and-attributes.md
         - .cursor/skills/asset-lifecycle-changes/cancel-swap-and-linking.md
         - .cursor/skills/asset-lifecycle-changes/prices-renewals-credits.md
+        - .cursor/skills/asset-lifecycle-changes/lifecycle-recipes.md
       related_skills:
         - billing-setup
         - constraint-models
@@ -289,6 +293,7 @@ foundations:
         - pricing-procedures
         - pricing-setup
         - product-catalog-modeling
+        - ramped-quotes
         - revenue-cloud-data-model
         - rlm-business-apis
         - transaction-line-editor
@@ -362,6 +367,7 @@ foundations:
         - .cursor/skills/billing-operations/accounting.md
         - .cursor/skills/billing-operations/verification.md
         - .cursor/skills/billing-operations/open-questions.md
+        - .cursor/skills/billing-operations/scheduler-and-invoice-measured.md
       related_skills:
         - billing-setup
         - collections
@@ -399,10 +405,12 @@ foundations:
         - .cursor/skills/ramped-quotes/pitfalls.md
         - .cursor/skills/ramped-quotes/ui-group-ramp.md
         - .cursor/skills/ramped-quotes/verify-and-discover.md
+        - .cursor/skills/ramped-quotes/segment-editing-and-recipes.md
       related_skills:
         - asset-lifecycle-changes
         - billing-setup
         - constraint-models
+        - decision-tables
         - pricing-procedures
         - product-catalog-modeling
         - quote-negotiation-rounds
@@ -499,6 +507,7 @@ foundations:
         - .cursor/skills/expression-sets/toolkit-quick-start-and-examples.md
       related_skills:
         - constraint-models
+        - context-service
         - pricing-procedures
         - ramped-quotes
       caveats:
@@ -571,6 +580,7 @@ foundations:
         - .cursor/skills/promotions/create-apply-verify.md
         - .cursor/skills/promotions/matching-and-tie-rules.md
         - .cursor/skills/promotions/post-spin-runbook.md
+        - .cursor/skills/promotions/promotion-execution-and-side-panel.md
       related_skills:
         - pricing-procedures
         - pricing-setup
@@ -636,6 +646,7 @@ foundations:
         - docs/references/decision-table-api-reference.md
       related_skills:
         - pricing-procedures
+        - product-catalog-modeling
         - usage-consumption
       tooling:
         # Read-only inspectors using sf CLI transport.
@@ -672,6 +683,8 @@ foundations:
         - .cursor/skills/product-catalog-modeling/verified-behavior.md
         - .cursor/skills/product-catalog-modeling/commercial-patterns.md
         - .cursor/skills/product-catalog-modeling/discovery-and-clone.md
+        - .cursor/skills/product-catalog-modeling/attribute-measured-behavior.md
+        - .cursor/skills/product-catalog-modeling/catalog-measured-behavior.md
       related_skills:
         - advanced-approvals
         - asset-lifecycle-changes
@@ -700,6 +713,9 @@ foundations:
         - .cursor/skills/constraint-models/ramp-groups.md
         - .cursor/skills/constraint-models/size-and-limits.md
         - .cursor/skills/constraint-models/tooling.md
+        - .cursor/skills/constraint-models/configurator-ui-and-flows.md
+        - .cursor/skills/constraint-models/measured-cml-behavior.md
+        - .cursor/skills/constraint-models/tables-and-domains.md
       related_skills:
         - advanced-approvals
         - product-catalog-modeling

@@ -123,6 +123,14 @@ QuoteLineItem field on an INPUTOUTPUT context attribute, the value persists to t
 [Measured: 2026-11-26, 264, ent-sb0 harness build]. A new attribute needs its own
 context tag before a procedure can reference it ([`../../context-service/SKILL.md`](../../context-service/SKILL.md)).
 
+## Formula output pitfalls
+
+Measured 2026-12-16 on a clone procedure [Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]:
+- A Percent output is already scaled x100 by core: a formula that also multiplies by 100 gave 2000 where 20 was expected. Do not put x100 in the formula (the shipped cost-and-margin formula has none).
+- `TotalLineAmount` is empty at a formula step inside a procedure. Capture a pre-discount net with an Assignment step before the discount steps and read that tag in the formula.
+- Recipe: persist the standard line `TotalAdjustment` (percent) through the `ItemTotalAdjustment__std` tag by writing the formula output to it; it is blank on 264 by default (null on every line of a quote priced by the shipped procedure). It persisted (10, 20, 0) only when the formula used the Assignment-captured pre-discount net. A custom record formula on adjustment amount over total line amount gave the same values and is a simpler base. `TotalAdjustmentAmount` is queryable but not a reportable QuoteLineItem column; a Quote to Quote Line Items custom report type shows custom formula-output fields, whereas `QuoteLinePriceAdjustment` cannot be joined to `QuoteLineItem` in a custom report type ("No such relationship").
+- A waterfall adjustment field that must be reported needs an attribute mapped to a custom line field on the mapping in use; an unmapped attribute fails the whole pricing call with a generic context-fetch error, and a quote priced before the mapping shows an empty cell.
+
 ## Measured
 Copies of the default procedure, cost-margin formula, one quote line (qty 3).
 - `IsRealTime` `true` on all three formula steps: Completed, same list, net, cost and margin as the
