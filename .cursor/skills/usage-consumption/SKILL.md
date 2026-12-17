@@ -337,7 +337,9 @@ write below, as `N0`. `<sf_alias_or_username>` is the sf alias.
   `Pending`. The script's per-journal quantities and `USAGE_DATE` are not read back here; the arithmetic
   is checked by the rated results below.
 - **Orchestrate** (`qb_usage.py orchestrate`). Wait for: exit `0` plus the `BatchJob` query in step 3
-  returning no rows. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
+  returning no rows. That query also returns failed jobs, so a `Failed` row is a failure to investigate
+  ([verification.md](verification.md)), not one to wait out; rows still running after about 15 minutes (a limit, not
+  a measured duration) are a failure too. Then run `validateRatedUsage.apex` with `USAGE_PERIOD_START`/`USAGE_PERIOD_END` set
   to the period you recorded. It throws on any failure, so a clean run means no journal is left `Pending`
   and every `TotalAmount` equals `OverageQuantity x NetUnitRate`. It is scoped to the QuantumBit SKUs and
   that window; rows outside both are not checked.

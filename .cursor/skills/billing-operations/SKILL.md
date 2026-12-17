@@ -305,7 +305,8 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
   schedule's amount, and forecast schedules read `Forecasted`. A 0-line `Completed` run is not success.
 - **Invoice document** (`.../document/actions/generate`). Wait for: `DocumentGenerationProcess.Status`
-  `Success` (poll `SELECT Id, Status FROM DocumentGenerationProcess WHERE Id = '<id from the response>'`). Then read
+  `Success` (poll `SELECT Id, Status FROM DocumentGenerationProcess WHERE Id = '<id from the response>'`). Any other
+  status after about 5 minutes (still `New`, `Canceled`, or a failure) is a failure to investigate. Then read
   `InvoiceDocument.ContentDocumentId`, download the `ContentVersion` file and apply the PDF checks in
   [invoicing.md](invoicing.md) (magic bytes, size equal to `ContentSize`, title equal to the document number).
 - **Payment, credit, unapply and rule-based application** (the Connect calls in

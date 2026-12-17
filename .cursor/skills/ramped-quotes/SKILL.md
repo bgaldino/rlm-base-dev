@@ -234,7 +234,8 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
 
 - **Create, EditGroup, clone, compound PATCH, reprice:** wait until `Quote.CalculationStatus` is a
   terminal value for the org (`CompletedWithPricing` where estimated tax is off, `CompletedWithTax` where
-  on; any `...Failed` or an unlisted value is a stop, `Status` section of that file). Then read the
+  on; any `...Failed` or an unlisted value is a stop, `Status` section of that file); still unsettled after about
+  5 minutes is a failure. Then read the
   `QuoteLineGroup` and `QuoteLineItem` queries there. For Create, record
   `SELECT COUNT() FROM Quote WHERE OpportunityId = '<OppId>'` (or `AccountId`) before and read it after: one
   new quote, so a retry that made two shows (the read by `QuoteId` alone cannot). Compare against the request: segment count equals

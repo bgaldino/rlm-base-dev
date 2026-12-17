@@ -353,7 +353,7 @@ actually wrote, and record the time `T0` (UTC) before the write.
 - **CSV upload** (`upload_decision_table_data.py --confirm`). Upload is append-only. Before it,
   record the version's row count (`dump_decision_table_data.py --target-org <sf_alias_or_username> --developer-name <table> --version-number N --json --limit <above the expected total>`;
   the default `--limit` is 5). Wait for the upload to report `Completed` (`CompletedWithErrors`
-  or `Failed` is a failed write), then activate or refresh the version and read back as for a
+  or `Failed` is a failed write; not finished after about 5 minutes is a failure), then activate or refresh the version and read back as for a
   refresh: a stamp after `T0` and `RefreshStatus` `Completed`, since appended rows answer No
   Match until then. Repeat the dump with the same `--limit`: expect the prior count plus
   the CSV's rows, none missing, none extra, and for each CSV row (match with `--filter FIELD:VALUE`)

@@ -253,7 +253,8 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   `OrderItemDetail` price rows queried under *Where an ARC line's price lives*, not the parent's null `NetUnitPrice`.
 - **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
   and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be
-  turned into an order and activated, since the asset changes only then. Compare the returned quote
+  turned into an order and activated, since the asset changes only then; an order not `Activated` after about
+  5 minutes is a failure to investigate. Compare the returned quote
   or order lines with the request, then after activation the asset: the queries under *Verify the
   asset* in [backdated-asset-lifecycle.md](backdated-asset-lifecycle.md) (`AssetStatePeriod`
   periods and quantities, `Asset` `LifecycleStartDate`, `LifecycleEndDate`, `CurrentQuantity`) must
