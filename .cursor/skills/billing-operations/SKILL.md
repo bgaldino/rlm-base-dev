@@ -283,7 +283,8 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   billing account whose due schedules you invoiced: it must equal exactly the invoices those schedules should add (it
   counts only new invoices, so no prior count is added). A count still short after about two minutes is a failure to
   investigate. Posting drafts creates no invoices, so for draft-to-posted skip the count. Wait for: each invoice you
-  posted to read `Posted`; poll by Id, and any still `Draft` after about two minutes is a failure to investigate. For
+  posted to read `Posted`; poll by Id, and any not `Posted` after about two minutes (still `Draft`, in an
+  `... In Progress` status, or any other status) is a failure to investigate. For
   both, compare the `Status` (Draft, then Posted) of the invoices you name by Id, with their `Balance` and line amounts
   as above.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
