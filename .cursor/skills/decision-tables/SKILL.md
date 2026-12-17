@@ -274,9 +274,9 @@ Before pricing:
    a row about 30 seconds apart: the flow requests some tables twice, and whether a queued second
    refresh already shows in `RefreshStatus` is not established. Stop and report on a missing or
    inactive table, on `Failed` or `CompletedWithWarnings` once that table's stamp is after the
-   refresh started (before that, the status can be left over from an earlier refresh), and on
-   anything not `Completed` about 10 minutes after the last refresh request (measured refreshes took
-   about three to four minutes).
+   refresh started (before that, the status can be left over from an earlier refresh), and on any
+   table that has not met both conditions about 10 minutes after the last refresh request (measured
+   refreshes took about three to four minutes).
 3. Then run `check_decision_table_freshness`: none of the tables your pricing reads may be Stale.
 
 Step 3 alone is not enough: it can pass while a refresh is still running, because a deleted source
