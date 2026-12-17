@@ -279,14 +279,16 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
   ([invoicing.md](invoicing.md) → *On demand* covers only the Generate Invoices action), and posting drafts later may run
   as an `InvBatchDraftToPostedRun` record (named in the data-model billing domain; not measured here), so do not
   poll `InvoiceBatchRun` for them. For on-demand generation, query
-  `SELECT COUNT() FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>`, where `<acct>` is the
-  billing account whose due schedules you invoiced: it must equal exactly the invoices those schedules should add (it
-  counts only new invoices, so no prior count is added). A count still short after about two minutes is a failure to
-  investigate. Posting drafts creates no invoices, so for draft-to-posted skip the count. Wait for: each invoice you
-  posted to read `Posted`; poll by Id, and any not `Posted` after about two minutes (still `Draft`, in an
-  `... In Progress` status, or any other status) is a failure to investigate. For
-  both, compare the `Status` (Draft, then Posted) of the invoices you name by Id, with their `Balance` and line amounts
-  as above.
+  `SELECT Id, Status, Balance FROM Invoice WHERE BillingAccountId = '<acct>' AND CreatedDate > <T0>`, where `<acct>`
+  is the billing account whose due schedules you invoiced: the rows must number exactly the invoices those schedules
+  should add (only new invoices, so no prior count is added). Fewer rows after about two minutes is a failure to
+  investigate. The status the action gives a new invoice is not measured: record it, and fail only on an
+  `... In Progress` status still there at two minutes. Posting drafts creates no invoices, so for draft-to-posted skip
+  the count. Wait for: each invoice you posted to read `Posted`; poll by Id, and any not `Posted` after about two
+  minutes (still `Draft`, in an `... In Progress` status, or any other status) is a failure to investigate. For both,
+  read the `InvoiceLine` rows of those Ids (the new rows, or the ones you posted): line amounts equal the schedules'
+  `BilledAmount`. Record `Balance` without comparing it: tax is estimated on draft and actual on posted
+  ([invoicing.md](invoicing.md)), so it can change on posting, and no expected value is measured.
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
