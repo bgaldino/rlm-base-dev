@@ -14,6 +14,7 @@ metadata:
   title: "Rate Management"
   router: "Set up rate cards, tiers, rating and rating discovery procedures for usage products"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Rate Management — Rates, Adjustments and Rating Procedures
@@ -299,6 +300,27 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
 - Live rating of recorded usage: `usage-consumption` verification.
 - Repo checks: `python scripts/ai/skill_manifest.py --check` and
   `python scripts/ai/analyze_agent_tooling.py check`.
+
+### Org read-back
+
+- **Rate cards, entries, tiers and price book mapping (Setup, or the `qb-rates` load):** synchronous. Count
+  with `sf data query -q "SELECT COUNT() FROM RateCardEntry" --target-org <sf_alias_or_username>` (same for
+  `RateAdjustmentByTier`, `RateCard`, `PriceBookRateCard`) and record the count before the write. For the
+  `qb-rates` plan the counts must equal the CSV rows in `datasets/sfdmu/qb/en-US/qb-rates` (126, 128, 3, 2
+  at the time of writing) plus whatever the org held before; a rerun must not change them (duplicates show
+  as growth). Then `SELECT Rate, Status, Product.StockKeepingUnit, RateCard.Name FROM RateCardEntry` and
+  `SELECT LowerBound, UpperBound, AdjustmentType, AdjustmentValue, RateCardEntry.RateCard.Name FROM RateAdjustmentByTier`
+  must match the CSV `Rate`, bounds, type and value. `Status` differs by design: the CSV holds Draft and
+  `activate_rates` sets Active, so compare Status to Active after activation. Skip-existing rows keep the
+  org's values, so a changed CSV rate does not show on an existing entry. SOQL returns at most 50,000
+  rows, so a count above that needs a split query.
+- **Activation:** `SELECT COUNT() FROM RateCardEntry WHERE Status = 'Draft'` must be 0 after
+  `activate_rates` (a nonzero count is a partial or failed activation).
+- **Decision table refresh after a rate change:** asynchronous. Wait until
+  `cci task run check_decision_table_freshness --org <cci_alias>` lists no rating table Stale; this proves a
+  refresh ran, not that the stored rate equals the intended one. Then simulate the rating procedure with a
+  known quantity and compare with the hand-computed rate. A rating procedure clone or activation made in
+  Setup has no query here: unverified, human must read back (Setup, Expression Set status).
 
 ## Related Skills
 

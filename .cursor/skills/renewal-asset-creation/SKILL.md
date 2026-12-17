@@ -9,6 +9,7 @@ metadata:
   title: "Renewal Asset Creation"
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Renewal Asset Creation — expiry-bucket spread + lifecycle event history
@@ -228,6 +229,25 @@ reason.
 > build write to an org and are **not** verified by the offline checks above.
 > Run them against a live scratch/dev org before relying on the result or merging
 > a behavioral change to them.
+
+### Org read-back
+
+The queries above are the read-back; the driver's own per-asset log is not. Run them with
+`--target-org <sf_alias_or_username>` (the `sf` alias, not the CCI alias).
+
+- **Bucket build (quote, order, activation):** the builder polls `Quote.CalculationStatus`, then
+  `Order.CalculationStatus`, then activates the order; wait for its final summary, then read the Asset
+  queries. Record `SELECT COUNT() FROM Asset WHERE Account.Name = '<Account>'` before the run: the build
+  appends, so after it the count must be before plus `4 x --per-bucket` split across the accounts (a
+  smaller delta is a failed asset, a larger one a duplicate from a rerun). Each asset's
+  `LifecycleEndDate` must fall in the window the dry run printed, and `Product2.Name` and `CurrentMrr`
+  must match the planned SKU and the quote's net price. A quote or order left Draft by a failed asset is
+  also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
+- **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
+  above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);
+  an asset missing from the result or with a smaller count was skipped (see the Apex log), and after
+  reset each asset must be back to one Initial Sale action and one state period. Augment is
+  additive, so compare against counts taken before the run.
 
 Before the PR: `python -m py_compile scripts/renewal_assets/*.py`, run
 `python scripts/ai/pr_gate.py --base origin/<base>` (the PR's base: `main` unless it targets a

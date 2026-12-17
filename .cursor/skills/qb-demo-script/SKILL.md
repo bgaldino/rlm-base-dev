@@ -256,6 +256,22 @@ else:
 The skill must degrade gracefully when PMOS is absent. Today that's the
 default state for every consumer.
 
+## Validation Checks
+
+This skill writes Markdown under `docs/enablement/{release}/` only; it makes no org writes.
+
+- Every account, product, SKU, bundle and constraint model in the output appears in
+  `docs/enablement/master/qb-scenario-reference.md`; list any that do not and remove them.
+- Every optional feature in the setup steps is marked "(optional)" and matches its default in
+  `cumulusci.yml` `project.custom`: `rg -n 'billing_portal' cumulusci.yml`.
+- Each body section has the header, image marker and 3-column table, in the canonical order.
+- No unsubstituted placeholder other than `[img-PLACEHOLDER-...]` markers, and no persona text when
+  the prior-canvas source was absent.
+- `python scripts/doc_snapshot/check.py --active` passes after any change to the Help corpus the
+  script cites; `python scripts/ai/check_private_refs.py` passes (citations into `.agents/artifacts/`
+  are shaped correctly).
+- A claim that a click path works in an org is a live check: label it unverified unless it was run.
+
 ## Related
 
 - `release-enablement` skill — the broader release-enablement workstream this

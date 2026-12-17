@@ -10,6 +10,7 @@ metadata:
   area: configuration
   title: "Promotions"
   router: "Create, apply, verify and revert a Unified Promotion post-spin (manual, never in a build); why a promotion did or did not match a line"
+  writes_org: "true"
 ---
 
 # Promotions — Create, Apply and Verify a Unified Promotion (Post-Spin Runbook)
@@ -157,3 +158,25 @@ Example 3 — a line stays skipped.
 - After a live run: the verify query returns a row for the new promotion, and a second run creates no
   second promotion.
 - Prose lines at 112 characters or fewer; no org names, ids or private paths in committed text.
+
+### Org read-back
+
+Run each query after the write and compare; the task's own "Applied" log line is not the check.
+
+- **Promotion create, activate, revert:** synchronous, nothing to wait for.
+  `sf data query -q "SELECT Id, Name, IsActive FROM Promotion WHERE Name = '<Name>'" --target-org <sf_alias_or_username>`.
+  Expect exactly one row (a second means a duplicate), `IsActive` true after apply and false after revert.
+  Query each incumbent named in `deactivateOnApply` before apply and after revert; `IsActive` must equal
+  its pre-apply value. The compiled rule is not readable here; the Applied row below is its only check.
+- **Refresh and apply to a quote:** the refresh is synchronous; a success status is not a match, so read
+  `sf data query -q "SELECT QuoteLineItemId, RecommendedPromotionId, Status, Reasoning FROM QuoteLineItemRecommendation WHERE QuoteLineItem.QuoteId = '<QuoteId>' AND Category = 'Promotion'" --target-org <sf_alias_or_username>`.
+  `RecommendedPromotionId` of the target line's Applied row must equal the new promotion's `Id`; every other
+  line must keep the Applied or Skipped row it had before. After revert the Applied row names the incumbent.
+- **Rule library setup (`prepare_promotions`):** synchronous.
+  `sf data query -q "SELECT Id, ApiName, Name FROM RuleLibrary WHERE UsageType = 'GlobalPromotionsForRLM'" --target-org <sf_alias_or_username>`
+  must return the one expected library, then
+  `SELECT VersionNumber, Status FROM RuleLibraryVersion WHERE RuleLibraryId = '<Id>' ORDER BY VersionNumber DESC`
+  must show the latest version `Active`. Tag mappings are read through the Connect GET
+  `/connect/context-rules/context-tag-mappings/rule-library-api-name/<ApiName>/version-number/<n>`
+  (`sf api request rest`); `mappingName` must list `accountId`, `contactId` and `productSellingModel`.
+  The context definition itself is unverified: human must read back.

@@ -9,6 +9,7 @@ metadata:
   title: "Ramped Quotes"
   router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
   version: "1.0.0"
+  writes_org: "true"
 ---
 
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps
@@ -225,6 +226,24 @@ only with a rounding step after the ramp uplift, see `compound-uplift.md`).
 - [ ] Compound arithmetic verified against a read-back (applied % compounds on the
       prior factor).
 - [ ] Any mutating run executed against a confirmed **writable** live 264 org.
+
+### Org read-back
+
+The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-back; run them with
+`--target-org <sf_alias_or_username>` after every build call, not only the last.
+
+- **Create, EditGroup, clone, compound PATCH, reprice:** wait until `Quote.CalculationStatus` is a
+  terminal value for the org (`CompletedWithPricing` where estimated tax is off, `CompletedWithTax` where
+  on; any `...Failed` or an unlisted value is a stop, `Status` section of that file). Then read the
+  `QuoteLineGroup` and `QuoteLineItem` queries there. Compare against the request: segment count equals
+  the periods (extra groups are duplicate clones), every segment has `IsRamped`, `SortOrder` and
+  `SegmentType`, exactly one `RampScheduleGroup` parent in multi-schedule mode and each segment's
+  `ParentQuoteLineGroupId` is its Id, `RampUpliftType` is `Compound` on the group, and each line's
+  `UnitPriceUplift` equals the value sent. Line prices equal the expected shape (for example 360, 378,
+  389.34); sum `NetTotalPrice`, not `TotalPrice`, for TCV.
+- **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
+  still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,
+  say "unverified: human must read back".
 
 
 ## Sub-files

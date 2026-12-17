@@ -15,6 +15,7 @@ metadata:
   area: transactions
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order"
+  writes_org: "true"
 ---
 
 # Quote Negotiation Rounds — Rounds as Quote Versions
@@ -301,6 +302,26 @@ SELECT Id, Status FROM ApprovalSubmission WHERE RelatedRecordId = '<NEW>'
   opportunity has `OpportunityLineItem` rows from it (none means the sync didn't finish).
 - The internal round has its marker and no Presented or Accepted status.
 - For skill edits: `python scripts/ai/analyze_agent_tooling.py check`.
+
+### Org read-back
+
+The queries above are the read-back for a clone; run them on the source too and compare. Per write:
+
+- **Clone (and edits to the clone):** wait until `Quote.CalculationStatus` is none of `QueuedForClone`,
+  `CloneInProgress` or `CloneFailed` (a stuck `CloneFailed` is a failed clone) and not saving. Then run
+  the Validation Checks queries on `<NEW>` and the source with `--target-org <sf_alias_or_username>`.
+  Compare line count (missing or extra lines), `Discount`, `Quantity`, `TotalPrice`, group names and
+  attribute rows against the source, and write back any header field that differs (Description,
+  ExpirationDate and unmapped custom fields come over blank or default). Count the quotes on the
+  opportunity before and after: one new quote per clone, so a retry that made two shows.
+- **Sync and create order:** `syncQuoteOpportunity` is inline for a standard quote and a tracked job for a
+  large one; wait for the tracker, then read `SELECT Id, IsSyncing, OpportunityId FROM Quote` and
+  `SELECT COUNT() FROM OpportunityLineItem WHERE OpportunityId = '<OppId>'` (zero means the sync did not
+  land; it does not prove the lines match the quote). After `createOrdersFromQuote`:
+  `SELECT Id, Status, EffectiveDate FROM Order WHERE QuoteId = '<FINAL>'` must return exactly one Draft
+  order (more means a duplicate), with `EffectiveDate` equal to the date the final section predicts.
+- **Round name, status and internal flag:** read the same Quote row back; Name, Status and the flag must
+  equal what you set, and a clone of a flagged round must be re-flagged (it comes back `false`).
 
 ## Open questions
 
