@@ -348,9 +348,10 @@ these writes (`import_cml`, `cml_tool.py push`, `prepare_constraints`, activatio
   with `--use-tooling-api` if refused, and expect the version you changed to be the one with
   `IsActive` true. This shows the flag, not a deployed model: run check 7 for that.
 - **Bundle member rows** (`ExpressionSetConstraintObj` from a data plan or `cml_tool.py scaffold`).
-  Run the scoped query in check 6 and diff against the CSV or spec: every expected product has one
-  `Type` row, and one `Port` row too for a shipped plan, not a scaffolded model (no missing, no duplicate for the same tag and type, none for a product
-  you did not add), with the composite key from [import-and-deploy.md](import-and-deploy.md).
+  Run the scoped query in check 6 and diff against the CSV or spec: compare the `Type` and `Port` sets
+  separately, as check 6 describes: one `Type` row per expected product, and for a shipped plan one `Port` row per
+  bundle-member relation (cart-level types have none; a scaffolded model has no `Port` rows), with no missing, no
+  duplicate for the same tag and type, and none for a product you did not add, with the composite key from [import-and-deploy.md](import-and-deploy.md).
 - **Runtime**: check 7 is the only proof the solver has the new rule. If you cannot run it, label
   the change "unverified: human must read back".
 

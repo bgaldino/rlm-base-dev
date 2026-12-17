@@ -120,8 +120,9 @@ success line is not the check.
   Wait for: none (synchronous). Run
   `python scripts/docgen/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
   and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed
-  (exact, case-sensitive), `Tokens` is the count you expect, and the top `ContentVersion` is newer
-  than your write with a size near the new file. Then `download --template <name> --org <sf_alias_or_username> -o <out.docx>`
+  (exact, case-sensitive), `Tokens` is the count you expect. After `create`, `upload` or `replace` the top `ContentVersion` is newer
+  than your write with a size near the new file; `update` and `activate` write no file, so there the top
+  `ContentVersion` is the one `status` showed before. For a file write, `download --template <name> --org <sf_alias_or_username> -o <out.docx>`
   and compare it with the source: `cmp` for identical bytes, or `docgen_template_extract_tokens.py` on both and
   diff the token lists.
 - **ODT create, edit or re-toggle** (Metadata deploy, `docgen_odt_create.py`, `IsActive` false then true).

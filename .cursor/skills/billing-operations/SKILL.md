@@ -303,7 +303,9 @@ Use `--target-org <sf_alias_or_username>` with `sf`; the harness `verify` takes 
 - **Billing Forecast run.** Wait for: the `InvoiceBatchRun` with `JobType = 'Forecast'` to read `Completed`
   (about a minute measured; a `Failed` run, or any other final status, is a stop; still in progress after about 5 minutes is a failure to investigate). Run the three queries in [invoicing.md](invoicing.md) → *Billing Forecast*. Compare:
   `TotalForecastLines` equals the `BillingForecast` rows for that `InvoiceBatchRunId`, each `ChargeAmount` equals its
-  schedule's amount, and forecast schedules read `Forecasted`. A 0-line `Completed` run is not success.
+  schedule's amount, and forecast schedules read `Forecasted`. Count the target schedules in `PendingForecast` before the
+  run: with any pending, a 0-line `Completed` run is not success; with none pending and `shouldRecalculateAllForecastLn`
+  false, 0 lines is the expected no-op ([invoicing.md](invoicing.md) → *Billing Forecast*).
 - **Invoice document** (`.../document/actions/generate`). Wait for: `DocumentGenerationProcess.Status`
   `Success` (poll `SELECT Id, Status FROM DocumentGenerationProcess WHERE Id = '<id from the response>'`).
   `Failure` or `Blocked` is a stop (264 picklist: `Blocked`, `Failure`, `InProgress`, `Success`, `Waiting`,

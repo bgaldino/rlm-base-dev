@@ -801,6 +801,22 @@ def skill_metadata(skill_md: Path) -> dict[str, str]:
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
+def _blank_closed_comments(line: str) -> str:
+    """Blank each `<!-- ... -->` that opens and closes on this line, keeping columns.
+
+    A comment that is still open at the line's end is left for the caller, which opens
+    an HTML block only when the line starts with one (CommonMark type 2).
+    """
+    start = line.find("<!--")
+    while start != -1:
+        end = line.find("-->", start + 4)
+        if end == -1:
+            break
+        line = line[:start] + " " * (end + 3 - start) + line[end + 3:]
+        start = line.find("<!--", end + 3)
+    return line
+
+
 def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
     """What a SKILL.md body lacks: a `## Validation Checks` section always, and an
     `### Org read-back` inside it exactly when its metadata sets writes_org: "true".
@@ -826,7 +842,7 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
         if match:
             fence = match.group(1)
             continue
-        line = re.sub(r"<!--.*?-->", lambda m: " " * len(m[0]), line)
+        line = _blank_closed_comments(line)
         if re.match(r" {0,3}<!--", line):  # only a line that starts an HTML block opens one
             comment, line = True, ""
         heading = line.rstrip()

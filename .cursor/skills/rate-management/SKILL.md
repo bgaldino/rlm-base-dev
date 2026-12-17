@@ -305,10 +305,13 @@ Snapshot; discover with `rg -n -i "rate.?card|rating" cumulusci.yml` and `ls dat
 
 - **Rate cards, entries, tiers and price book mapping (Setup, or the `qb-rates` load):** synchronous. Count
   with `sf data query -q "SELECT COUNT() FROM RateCardEntry" --target-org <sf_alias_or_username>` (same for
-  `RateAdjustmentByTier`, `RateCard`, `PriceBookRateCard`) and record the count before the write. For the
-  `qb-rates` plan the counts must equal the CSV rows in `datasets/sfdmu/qb/en-US/qb-rates` (126, 128, 3, 2
-  at the time of writing) plus whatever the org held before; a rerun must not change them (duplicates show
-  as growth). Then `SELECT Rate, Status, Product.StockKeepingUnit, UsageResource.Code, RateUnitOfMeasure.UnitCode, RateCard.Name FROM RateCardEntry` and
+  `RateAdjustmentByTier`, `RateCard`, `PriceBookRateCard`) and record the count before the write. The
+  `qb-rates` plan upserts (existing `RateCardEntry` rows are skipped, then updated by pass 2; see below), so a key
+  the org already holds adds no row: each count must grow by exactly the
+  plan keys (each object's `externalId` in the plan's `export.json`) the org lacked before the load. On an org with none of them that is the CSV rows in
+  `datasets/sfdmu/qb/en-US/qb-rates` (126, 128, 3, 2 at the time of writing); after a partial load it is only
+  the missing keys. A rerun must not change them (duplicates show as growth), and the key join below must
+  find every CSV key exactly once. Then `SELECT Rate, Status, Product.StockKeepingUnit, UsageResource.Code, RateUnitOfMeasure.UnitCode, RateCard.Name FROM RateCardEntry` and
   `SELECT LowerBound, UpperBound, AdjustmentType, AdjustmentValue, Product.StockKeepingUnit, UsageResource.Code, RateUnitOfMeasure.UnitCode, RateCardEntry.RateCard.Name FROM RateAdjustmentByTier`.
   Join on the plan's full key (entry: SKU, rate card, usage resource, unit code; tier: those plus
   `LowerBound` and `UpperBound`) and compare `Rate`, bounds, type and value to the CSV.

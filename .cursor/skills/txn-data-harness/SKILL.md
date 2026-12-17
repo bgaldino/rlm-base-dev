@@ -356,8 +356,9 @@ Read by the manifest's ids (`inspect --json`), never by a name filter. The harne
 success line and `reached_stage` are not the check.
 
 - **Lifecycle run or step** (`run`, `step`, `quote-to-cash`). Wait for: the harness polls
-  assets and the invoice itself; proceed once the manifest has no `error` and
-  `asset_poll_status` is `converged`. Query
+  assets and the invoice itself; proceed once the manifest has no `error` and, when the run
+  activated an order, `asset_poll_status` is `converged` (only activation sets it, so quote-only, Draft-order and
+  `invoice_ingestion` runs leave it empty). Query
   `sf data query -q "SELECT Id, OrderNumber, Status FROM Order WHERE Id = '<order_id>'" --target-org <sf_alias_or_username>`,
   the same for `Invoice` (`Id, InvoiceNumber, Status, TotalAmount`) and
   `SELECT COUNT() FROM Asset WHERE Id IN (<asset_ids>)` (also `BillingSchedule` with
