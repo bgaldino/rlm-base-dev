@@ -73,8 +73,9 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   update stored the line field. Among shipped fields that are mapped in `RLM_SalesTransactionContext`, a Place POST
   stored `RLM_Distributor_Unit_Price__c`, `RLM_Partner_Net_Total_Price__c` and `RLM_Distributor_Discount_Percent__c`,
   and did not store `RLM_Approval__c`, `RLM_Contract_Applied_Unit_Price__c` (null) or `RLM_Approval_Level_Calc__c` (0
-  for 5 sent). Map a line field in the context to have a request value reach it; write unmapped fields with DML as the
-  user after the place. Why the three mapped fields were not stored (pricing output or mapping) was not isolated
+  for 5 sent). Mapping a line field in the context is necessary for a request value to reach it, not sufficient (three mapped
+  fields were not stored). To set an unmapped field, update it with DML as the user after the place and read it back with
+  `SELECT Id, <field> FROM QuoteLineItem WHERE QuoteId = '<quote>'`, comparing the stored values with those written. Why the three mapped fields were not stored (pricing output or mapping) was not isolated
   [Repo: `RLM_Contract_Applied_Unit_Price__c` is written by `RLM_DefaultPricingProcedure`
   (`force-app/main/default/expressionSetDefinition/`; field in `unpackaged/pre/6_fields/objects/QuoteLineItem/fields/`);
   `RLM_Approval__c` and `RLM_Approval_Level_Calc__c` (`unpackaged/post_approvals/objects/QuoteLineItem/fields/`) are reset
@@ -90,7 +91,7 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
     Change Billing Frequency on (`../billing-setup/SKILL.md` Quick Rule 3). The no-default refusal is a Skip result
     (`../billing-setup/measured-264.md` M1); this derivation is Force and System. It is separate from the one-time bundle
     component case in `SKILL.md` (`billing-setup` M11).
-  - Neither method derives an end date: with no `EndDate` and no `SubscriptionTerm` plus unit, both returned
+  - Neither Force nor Skip derives an end date: with no `EndDate` and no `SubscriptionTerm` plus unit, both returned
     `END_DATE_MISSING`.
   - Without `PeriodBoundary` the line is refused (`INVALID_PERIOD_BOUNDARY`) under AdvancedConfigurator, the quote's default
     here; `billing-setup` M1 and `../transaction-line-editor/stle-measured-behaviour.md` (SKU swap) recorded the same refusal on

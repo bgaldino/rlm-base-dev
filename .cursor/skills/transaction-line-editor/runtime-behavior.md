@@ -285,11 +285,13 @@ question of where DDS sits.
 
 Measured:
 
-- **Gate Configure on the product type and `ConfigureDuringSale`, not `ConfigureDuringSale` alone.** On the default
-  QuantumBit data 89 active products are `Type` Bundle with `ConfigureDuringSale` Allowed, and 138 more have `Type` null
-  with Allowed, so a gate on `ConfigureDuringSale` alone offers Configure on them. Counts only: this is advice for a custom
-  launcher, not a measurement of what the platform's own Configure action does
-  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+- **Gate Configure on bundle or configurable attributes, not `ConfigureDuringSale` alone.** On the default QuantumBit data
+  89 active products are `Type` Bundle with `ConfigureDuringSale` Allowed, and 138 more have `Type` null with Allowed. Of
+  those 138, 17 have `ProductAttributeDefinition` rows (for example `QB-API` and the `QB-HD` products) and 121 have none;
+  attributes inherited from a classification were not checked. A non-bundle product with configurable attributes opens the
+  configurator (`../constraint-models/configurator-ui-and-flows.md`), so a launcher gate is Type Bundle or has configurable
+  attributes, with Allowed. These are counts of the data: they do not measure what the platform's own Configure action
+  offers [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 - **The configurator flow takes one Apex-typed input.** `RLM_Product_Configurator_Flow` declares the input variable
   `configuratorContext` with data type Apex and class `ProductConfig__ConfiguratorContext`; it is the only variable with
   `isInput` true [Repo: force-app/main/default/flows/RLM_Product_Configurator_Flow.flow-meta.xml].

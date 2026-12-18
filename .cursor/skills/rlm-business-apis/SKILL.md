@@ -140,7 +140,7 @@ UI-flow (`RLM_ARC_Assets`) behaviour, and invoice/credit-memo verification are i
 when the only line of a Place Sales Transaction fails (for example on a validation rule), the
 response reports `isSuccess` false at that line, but the quote or order header was still committed,
 with no lines (in both measured cases: a validation-rule failure on a quote line and a platform
-refusal on an order line). Not every refusal leaves a header: on 264.15.6 a place refused with `INVALID_API_INPUT` (a line
+refusal on an order line; the 264.12.x cases are as measured there). Not every refusal leaves a header: on 264.15.6, through the in-process `PlaceSalesTransactionExecutor` (REST not measured), a place refused with `INVALID_API_INPUT` (a line
 field the user cannot write) or a wrong id type on the quote record left none, while `FIELD_INTEGRITY_EXCEPTION` and
 `INVALID_FIELD_FOR_INSERT_UPDATE` on a line left one with an empty `salesTransactionId` in the response. A two-line graph with one
 failing line (`FIELD_INTEGRITY_EXCEPTION`) committed neither line and still left the header [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]

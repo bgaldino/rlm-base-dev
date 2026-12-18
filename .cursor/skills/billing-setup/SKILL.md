@@ -45,9 +45,8 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
    selling model [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
    (`../rlm-business-apis/measured-api-recipes.md`). The configurator's pricing step fills
    the frequency only for a Months (Monthly) or Annual (Annual) term unit; other units get
-   no automatic value, so set it explicitly [Platform behaviour, traced]. Place with Skip gave no
-   fill (M1) [Measured: 2026-11-10, 264, scratch]. Whether Skip skips that step is not
-   traced. A frequency that matches the pricing term (Monthly on a Months model, Annual on an
+   no automatic value, so set it explicitly [Platform behaviour, traced]. Whether Skip skips that
+   step is not traced. A frequency that matches the pricing term (Monthly on a Months model, Annual on an
    Annual model) needed no billing treatment on the line, in an org where every treatment had
    Change Billing Frequency selected [Measured: M2]; item 3 gives the traced rule for when a
    treatment is required. The repo's data-plan README reports that with the flag off on the
