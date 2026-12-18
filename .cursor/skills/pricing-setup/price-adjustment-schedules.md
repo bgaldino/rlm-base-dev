@@ -87,11 +87,13 @@ Each element resolves the schedule and matches child rows via a decision table (
   attribute values here are illustrative): the line priced with that value's adjustment, but the stored
   `QuoteLineItemAttribute` stayed at the classification default (`Flex`). A Place PATCH of the quote with
   `pricingPref` `Force`, again with no `configurationPref`, returned the line to the default-value price
-  (900 to 1,000) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. A posted value that the configuration engine
-  saves behaves differently: with `configurationMethod` `Force` and `executeConfigurationRules` true the
-  posted root answer is saved and reprices, see
+  (900 to 1,000) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. With `configurationMethod` `Force` and
+  `executeConfigurationRules` true, a different route was measured: the configuration engine wrote the child's
+  attribute from the root's answer, and a Place PATCH of the root answer repriced the children, see
   [`../pricing-procedures/elements/root-answer-child-price.md`](../pricing-procedures/elements/root-answer-child-price.md)
-  → *Route 1 measured*. Whether the plain-POST shape would persist the value with those options was not run. To
+  → *Route 1 measured*. That run did not read back the root's stored value, so whether the root value is
+  saved is [inferred]. Whether a standalone-product POST with `configurationMethod` `Force` and
+  `executeConfigurationRules` true stores the value was not run. To
   keep a level, change it through the configurator or the configuration engine so the stored value matches
   [inferred].
 
