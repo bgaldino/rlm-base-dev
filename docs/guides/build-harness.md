@@ -118,6 +118,10 @@ result:
 python scripts/build_harness/harness.py resume --run-id <run_id> --scenario dev-default
 ```
 
+A run started with `--scenarios-file` resumes with the same `--scenarios-file`, because resume reloads
+the scenario from that file. This includes a `--snapshot` run built from a scenarios-file copy. Pass
+`--keep-orgs` again to keep the org after a successful resume.
+
 ### Render report
 
 ```bash

@@ -196,8 +196,15 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
 The run takes 11 to 12 minutes: 5 or 6 to create the org and 5 to 7 to repair it, more than half of
 that waiting for the index build [Measured: 2026-12-17, 264, `ent`, two runs].
 
-`resume` needs no `--snapshot`: it reads it from the run's `run_manifest.json`. The TUI has no
-snapshot option. How long the org lasts still comes from the scenario's `days`.
+`resume` needs no `--snapshot`: it reads it from the run's `run_manifest.json`. It does need the
+run's `--scenarios-file`, because it reloads the scenario from that file (default
+`scripts/build_harness/scenarios.json`), and `--keep-orgs`, or a successful resume deletes the org:
+
+```bash
+python scripts/build_harness/harness.py resume --scenarios-file <copy> --scenario <scenario_id> --run-id <run_id> --keep-orgs
+```
+
+The TUI has no snapshot option. How long the org lasts still comes from the scenario's `days`.
 
 What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264, orgs on the `ent` shape from a snapshot of a full `ent-r0` build]:
 
@@ -260,6 +267,11 @@ instance.
 ```bash
 python scripts/build_harness/harness.py resume --run-id <run_id> --scenario <scenario_id>
 ```
+
+A run started with `--scenarios-file` resumes with the same `--scenarios-file`: resume reloads the
+scenario from that file and otherwise reads `scripts/build_harness/scenarios.json`. A `--snapshot`
+run built from a scenarios-file copy is no exception. Add `--keep-orgs` to keep the org after a
+successful resume.
 
 ### Render report
 
