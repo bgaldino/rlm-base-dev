@@ -58,20 +58,19 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
    Completed, CompletedWithFailures, Failed and Canceled end a run. [Dev guide: sforce-api-objects-batchjob]
 7. **Group-by only on Text, Date or Date/Time fields.** Formula-derive a text bucket first when you need
    to group on anything else. [Help: ind.dpe_group_aggregate]
-8b. **`processType` decides which nodes, hooks and platforms a definition can use.** The default
-   (`DataProcessingEngine`) is general purpose; each product-specific value (`InvoiceGeneration`, `Loyalty`,
-   `ContextService` from API 67, ...) belongs to that product's team, which decides the custom nodes (for example
-   Invoice Generation's "Create Billing Period Items"), hooks and platforms it supports. A custom node appears only
-   for the Process Type that registered it; customers can use these nodes but cannot add their own or plug in
-   Apex. Hooks cannot bypass DPE's own checks (the writeback user still needs access to the target object).
-   The full value list is the `processType` row of `meta_batchcalcjobdefinition.htm.md` in the 264 dev guide
-   (new values arrive by release). No official list of per-type restrictions exists; to check a type against a
-   platform, ask the DPE team (Slack #dpe-queries). **Unverified, from internal Slack threads (2026-12-18); confirm
-   before telling a customer:** hooks run on CRM Analytics and Data Cloud as of 256; from 266 batch DPE is included
-   in Professional, Enterprise, Unlimited, Performance and Developer editions, while on-demand (Core) runs need an
-   extra license (for example Financial Services Cloud, Revenue Management, CSV Data Management, or the DPE On
-   Demand add-on); on the Data Cloud runtime only one DPE may write to a given output object, and a second DPE
-   targeting it is rejected even if the runs never overlap.
+8b. **`processType` decides which nodes a definition can use.** The default (`DataProcessingEngine`) is general
+   purpose; product-specific values belong to that product's team, which decides the custom nodes it ships. The
+   Revenue Cloud ones to know: `ContextService` (API 67+; Context Service and DocGen transforms),
+   `InvoiceGeneration` and `BillingSchedulesforInvoiceGeneration` (billing), `UsageManagement` (usage summaries),
+   `RevenueTransactionManagement`, `ProductCatalogManagement`, `PriceProtection`, `Rebates`. A custom node (for
+   example Invoice Generation's "Create Billing Period Items") appears only for the Process Type that registered
+   it; customers can use these nodes but cannot add their own or plug in Apex. Hooks cannot bypass DPE's own
+   checks (the writeback user still needs access to the target object). The full value list is the `processType`
+   row of `meta_batchcalcjobdefinition.htm.md` in the 264 dev guide; no official per-type restriction list exists
+   (ask the DPE team, Slack #dpe-queries). **Unverified, from internal Slack (2026-12-18); confirm before telling
+   a customer:** from 266 batch DPE is included in Professional, Enterprise, Unlimited, Performance and Developer
+   editions, while on-demand (Core) runs need an extra license (for example Revenue Management, Financial
+   Services Cloud, CSV Data Management, or the DPE On Demand add-on).
 8a. **Data Preview is Builder-only and does not cover Context Service DPEs.** No documented API exists for the
    Builder's Generate Data Preview button. Per the Help it skips Context data source nodes, data source subtype
    nodes and composite writebacks (every context transform uses all three), and group/aggregate and formula
