@@ -104,6 +104,7 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 | Print configurator attributes on a quote; print lines in Sort Order; a rep's generation fails or prints blanks | [quote-line-attributes-and-rep-access.md](references/quote-line-attributes-and-rep-access.md) |
 | Hourly and file size limits, outputs over 10 MB, table of contents, quotes with thousands of lines, managed package templates beside core ones | [large-files-and-limits.md](references/large-files-and-limits.md) |
 | What the Salesforce Help says about server-side DocGen: Context Service mapping, context filters (one per template, AND only, up to 5 conditions), context transformations (DPE), transform plug-ins | `docs/salesforce/264/help/articles/ind.sf_docgen_*` (the `docgen` preset); DPE itself is `ind.dpe_*` |
+| Format currency (or other values) in Context Service tokens with an Apex transform plug-in (`ind_docgen_api.OpenInterface`), with a tested example | `examples/RLM_DocGenCurrencyTransform.cls`, `examples/RLM_DocGenCurrencyTransformTest.cls`; contract in `skills/data-processing-engine/context-service-transforms.md` |
 
 ## Validation Checks
 

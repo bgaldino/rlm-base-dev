@@ -45,8 +45,45 @@ object. Aliases are case-sensitive and must equal the token text. Child-level to
 - Configuring needs a DocGen Designer licence with the Admin persona; running does not.
 - `businessObjectType` must be configured for Data True Up tokens or generation fails.
 
+## Setup checklist (field reports, 2026-12)
+
+- The DPE's `processType` must be `ContextService`, not `DataProcessingEngine`.
+- Once a DPE is attached to the Context Definition, DocGen uses the **transformed** output only. The DPE must
+  emit every nested group the template uses, or those tokens render blank. Pass untouched nodes through.
+- Only Core contexts work; large contexts are not supported.
+- The Context Definition needs `IsTransformationEnabled` ("Enable DocGen Transform"). It is createable and
+  updatable: `sf data update record -s ContextDefinition -i <id> -v "IsTransformationEnabled=true"`; read it back.
+- A Context Definition links to zero or more DPE definitions. Extending a definition re-links its DPEs,
+  cloning clones them (shipped templates are not cloned), deleting removes them, packaging includes them.
+- Context filtering does not combine with the new `getContextAsJSON` transform API (design note, Jan 2026).
+- Neither the DPE nor Context Service formats currency. Use an Apex plug-in (next section).
+
+## Apex transform plug-in (currency and other formatting)
+
+A DocumentTemplate using the Context Service mapping method can name a Custom Class: an Apex class
+implementing `ind_docgen_api.OpenInterface`. DocGen calls `invokeMethod('transformTokenData', in, out)`:
+
+- Input: the token JSON as a **String** in `in['TokenData']`. Output: valid JSON as a **String** in
+  `out['TokenData']`, or generation fails. No other parameters can be passed.
+- It runs after the context filter and after any DPE transform.
+- Return the WHOLE tree. The Help sample returns only the keys it formatted, which drops everything else.
+
+A tested example that walks the tree at any depth and formats named keys as currency is in
+`skills/document-generation/examples/RLM_DocGenCurrencyTransform.cls` (+ `...Test.cls`). It takes the
+symbol from `ConnectApi.Organization.getSettings()` and falls back to the ISO code. It is listed in the
+`document-generation` skill's `SKILL.md`. [Help: ind.sf_docgen_transform_plugin_requirements, ind.sf_docgen_transform_plugin_associate]
+
 ## Live findings
 
-[Open: not yet measured. Part of the experiment that built this skill runs a transform end to end on a dev
-org; this section is filled with what that showed: whether a Campaign root with Opportunity child nodes
-transforms, aggregate-then-join behaviour, the exact JSON shape, and the activation errors met.]
+Measured on a dev org (2026-12-17):
+
+- A Context datasource needs `<executionPlatformType>CORE</executionPlatformType>` and
+  `<definitionRunMode>OnDemand</definitionRunMode>`. Without them the validator says only SObject and
+  Analytics sources are supported (CRMA/Batch is the default).
+- Only **one** `type=Context` datasource is allowed per definition, even with `parentDataSource` set.
+- `BatchCalcJobDatasourceType` has no `ContextSubtype`, `DataSourceSubtype` or `Subtype` value; a
+  `StandardObject` stand-in for a subtype fails with a generic server error. **How a Data Source Subtype is
+  expressed in metadata is still unknown.** Build one in the UI, retrieve it, and read the XML.
+- Writeback and composite XML, and the Context-instance input variable, are not yet validated.
+- The Apex plug-in example above deployed and its tests pass (2/2, 75%+ coverage); not yet run through a
+  real document generation.
