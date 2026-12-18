@@ -263,7 +263,7 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
 - `bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting the child to
   segment 1, what a UI-built bundle ramp carries per segment, assetization shape, the amend/cancel 500 on API-built bundles, renewal rules and lifecycle-recipe prerequisites. Read it before
   amending, cancelling or renewing a ramped bundle.
-- `segment-editing-and-recipes.md` — Browse Catalogs order and scope from a segment row, gear and cart delete limits, configure-then-clone, per-segment attributes, segment names and date edits, trial segment, Flexible Start Dates, a segment-gated rule recipe, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
+- `segment-editing-and-recipes.md` — the six `groupRampAction` values from in-org Apex and the Place graph (DeleteSegment, ConvertToNonRampedGroup), Browse Catalogs order and scope from a segment row, gear and cart delete limits, configure-then-clone, per-segment attributes, segment names and date edits, trial segment, Flexible Start Dates, a segment-gated rule recipe, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
 - `ui-group-ramp.md` — building a Standard or Compound group ramp in the 264 quote UI, the
   expected prices and assets, which lines the segment uplift reaches, and how to verify. Read it for
   a UI demo or a UI-built quote.
