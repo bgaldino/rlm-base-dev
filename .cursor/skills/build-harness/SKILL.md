@@ -163,7 +163,10 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
 
 1. Take the snapshot once, from a kept, finished build on the same dev hub. Confirm with the user
    first: a dev hub has few snapshot slots (check `ActiveOrgSnapshots` and `DailyOrgSnapshots` with
-   `sf org list limits --target-org <dev hub>`).
+   `sf org list limits --target-org <dev hub>`). Build the source on an org shape that sets
+   `instance` (the `orgs/internal/` shapes, such as `ent-r0`; in a scenario, its `org_shape`), and
+   never on an org that was itself created from a snapshot (see **When an org from a snapshot
+   fails**).
 
    ```bash
    sf org create snapshot --source-org rlm-base__<alias> --name <Name> --description "commit <sha>, release <n>"
@@ -205,6 +208,28 @@ remapped by the platform. Named and external credential definitions are copied, 
 stored secrets work was not tested. The org keeps the snapshot's release, even when the dev hub has
 moved to a newer one. `RLM_Build_Info__mdt` still names the source build's commit, on purpose.
 Snapshots expire after 90 days (`ExpirationDate`).
+
+#### When an org from a snapshot fails
+
+A snapshot can read `Active` and still refuse every org. Read the dev hub's record of each request:
+
+```bash
+sf data query -q "SELECT CreatedDate, Status, ErrorCode, SignupInstance FROM ScratchOrgInfo WHERE Snapshot = '<Name>' ORDER BY CreatedDate DESC LIMIT 5" --target-org <dev hub>
+```
+
+| What you see | Cause | Do |
+|--------------|-------|----|
+| `sf org create snapshot` returns `FIELD_INTEGRITY_EXCEPTION` "You can't create a snapshot from a scratch org that was generated using a snapshot" | the source org came from a snapshot | take the snapshot of a full build |
+| The org request fails within seconds, with no `ScratchOrgInfo` row and "We couldn't create the snapshot INVALID_ACCESS_LEVEL" | the snapshot only just went `Active` [inferred: one refusal, retried 4 minutes later] | wait a few minutes and run again |
+| `Status` `Error`, `ErrorCode` `T-0005`, `SignupInstance` blank, within seconds | not documented: `T-0005` is not in the public scratch org error codes | retrying and re-taking the snapshot from the same source do not help: build a new source on a shape that sets `instance` |
+
+[Measured: 2026-12-17/18, 264, `ent` and `ent-r0` sources] All four requests from two snapshots of an `ent` build that the dev hub
+placed on an instance of its own choosing failed with `T-0005`: 7 seconds to 12 minutes after `Active`,
+one with a definition of only `orgName` and `snapshot`. Every request from two snapshots of builds on
+`ent-r0`, which sets `instance`, created an org, apart from one `INVALID_ACCESS_LEVEL` refusal seconds
+after `Active` that worked when retried 4 minutes later. Orgs from those snapshots landed on several
+different instances: the snapshot definition drops `instance`, and a snapshot does not tie its orgs to
+the source's instance.
 
 ### Resume a failed scenario
 
