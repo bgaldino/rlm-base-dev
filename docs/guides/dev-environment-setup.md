@@ -486,7 +486,13 @@ The script handles:
 5. `pipx reinstall cumulusci --python <new patch>` (if Python patch bumped, or
    CCI's venv isn't running that patch) **or** `pipx upgrade cumulusci` —
    required because patch upgrades break the venv's python symlink. The script
-   then checks the venv really runs the new patch. It also rewrites pipx's own
+   then checks the venv really runs the new patch. First, it stops pipx recording
+   the `robot/requirements.txt` packages as injections (`pipx uninject`), which an
+   older pipx recorded and which pipx 1.21+ can't upgrade or reinstall around
+   ([pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
+   It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. On
+   pipx 1.21+ a reinstall keeps the installed CumulusCI version, so after a patch
+   bump CumulusCI moves to a newer release on the next run. It also rewrites pipx's own
    scripts in `~/.local/bin` (pipx, userpath, argcomplete) for the new patch, and
    names any other pipx app still on an older 3.13 patch without changing it. It
    also names [pipx's shared venv](#pipxs-shared-venv-is-on-another-python) when
@@ -499,10 +505,13 @@ The script handles:
    is **incompatible**; see the [local installation guide](local-installation.md#step-7--install-cumulusci), *Note on setuptools*. Note CI
    (`.github/workflows/prepare-rlm-org.yml`) installs the same
    `setuptools>=75.4` with no upper bound, now that it pins CCI 4.11.0.
-   Then `pipx inject --force cumulusci -r robot/requirements.txt`: CCI 4.11.0
+   Then `pipx runpip cumulusci install -r robot/requirements.txt`: CCI 4.11.0
    declares `selenium<4` and `robotframework-seleniumlibrary<6`, so
    `pipx upgrade cumulusci` downgrades the Robot packages, and this puts the
-   repo's pins back. `validate_setup` checks a version floor for selenium only,
+   repo's pins back. It uses the venv's own pip, not `pipx inject`: pipx 1.21+
+   refuses an inject that breaks CCI's requirements. pip installs them, prints
+   `ERROR: pip's dependency resolver … incompatible` for the two pins, and exits 0.
+   The setuptools inject runs first, while CCI's requirements still hold. `validate_setup` checks a version floor for selenium only,
    so it wouldn't catch an old SeleniumLibrary.
    CCI's pin covers only its own Salesforce Robot library, which this repo
    doesn't use; the repo's suites need selenium 4, and CI's build runs CCI
@@ -542,7 +551,7 @@ The script handles:
    including the "Gate interpreter" warning check
 
 A step that fails without stopping the run (the npm-globals carry-over, the sf
-update, the Robot re-inject, `sf plugins update`, the gate interpreter, the TUI
+update, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
 venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and
 the script exits nonzero instead of printing `Done`. That holds even when
@@ -725,10 +734,55 @@ That's what `pipx install --force --python` leaves on pipx 1.17, which ignores
 "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3" -m pip install --user --upgrade pipx
 pipx reinstall cumulusci --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
 pipx inject --force cumulusci "setuptools>=75.4"
-pipx inject --force cumulusci -r robot/requirements.txt
+pipx runpip cumulusci install -r robot/requirements.txt
 # The Python version line must name the new patch
 cci version
 ```
+
+If the reinstall stops with `this record has no preinstall history` or
+`ResolutionImpossible`, see
+[pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
+
+### pipx can't upgrade, reinstall or inject into CumulusCI
+On pipx 1.21 or later (`pipx --version`), any of:
+
+- `pipx upgrade cumulusci` walks back through old releases
+  (`Downloading cumulusci-4.7.0…`, `3.93.0`, …) and fails, often building an old
+  PyYAML from source (`AttributeError: 'build_ext' object has no attribute 'cython_sources'`);
+- `pipx inject cumulusci …` fails with `Cannot restore cumulusci: it requires
+  robotframework-seleniumlibrary<6, but robotframework-seleniumlibrary has version 6.9.0`
+  (or `selenium<4`);
+- `pipx reinstall cumulusci` fails with `ResolutionImpossible`, or with
+  `this record has no preinstall history`.
+
+CumulusCI 4.11.0 declares `selenium<4` and `robotframework-seleniumlibrary<6`, and the
+repo's suites need selenium 4 and SeleniumLibrary 6 (`robot/requirements.txt`). Older
+pipx let `pipx inject` install those and recorded them as injections. pipx 1.21 pins
+every recorded injection while it upgrades or reinstalls, and refuses an inject while
+an installed package breaks CumulusCI's requirements, so nothing resolves. A failed
+reinstall is rolled back: `cci` keeps working, but can't be upgraded or moved.
+
+The fix is to install the Robot packages with the venv's own pip, which pipx doesn't
+record. `scripts/bash/update-toolchain.sh` does this on its next run. By hand, from the
+main checkout:
+
+```bash
+# Uninject only the names listed under cumulusci's "injected_packages" in
+# `pipx list --json`: pipx exits 1 for a name it didn't record. It keeps
+# installed the ones CumulusCI itself requires.
+pipx uninject cumulusci robotframework robotframework-seleniumlibrary selenium urllib3 webdriver-manager
+pipx upgrade cumulusci
+pipx inject --force cumulusci "setuptools>=75.4"
+# pip warns that cumulusci requires selenium<4 and SeleniumLibrary<6: expected
+pipx runpip cumulusci install -r robot/requirements.txt
+cci version
+```
+
+`no preinstall history` means an older pipx made the venv. If you never installed
+CumulusCI with `--preinstall` (no guide here does), add `--assume-no-preinstalls` to
+`pipx reinstall`; pipx then records the history, so later reinstalls don't need it.
+On pipx 1.21 a reinstall keeps the installed CumulusCI version: run
+`pipx upgrade cumulusci` afterwards to move it.
 
 ### A pipx app or a script in `~/.local/bin` is on an older 3.13 patch
 The toolchain audit's `older-patch-users` check
@@ -805,8 +859,13 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   for v in "$ph"/venvs/*/; do "$v/bin/python" -c 'import importlib.metadata as m; print("\n".join(sorted(f"{d.name}=={d.version}" for d in m.distributions())))' > "$bk-$(basename "$v").before"; done
   [ ! -e "$bk" ] && cp -a "$ph" "$bk" && mv "$s" "$bk-shared-old" && env -u PIPX_DEFAULT_PYTHON "$PY" -m pipx reinstall-all --python "$PY"
   "$PY" -m pipx inject --force cumulusci "setuptools>=75.4"
-  "$PY" -m pipx inject --force cumulusci -r robot/requirements.txt
+  "$PY" -m pipx runpip cumulusci install -r robot/requirements.txt
   ```
+
+  On pipx 1.21+, run the fix in
+  [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)
+  first if its symptoms apply, and add `--assume-no-preinstalls` to `reinstall-all`
+  if it reports `no preinstall history` (only for apps never installed with `--preinstall`).
 
   The backup, the move and the reinstall are chained, so a failed copy stops before
   anything changes. Moving `shared` aside makes pipx recreate it on `$PY`. Then rerun
@@ -1126,13 +1185,16 @@ Fix — upgrade CumulusCI to 4.10.1 or later, which falls back to
 # expect 4.10.1+
 pipx upgrade cumulusci && cci version
 # CCI's own pins downgrade selenium; put the repo's Robot pins back
-pipx inject --force cumulusci -r robot/requirements.txt
+pipx runpip cumulusci install -r robot/requirements.txt
 ```
+
+If `pipx upgrade` walks back through old CumulusCI releases and fails, see
+[pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
 
 If your pipx CumulusCI was built on Python 3.10, `pipx upgrade` can't install 4.10.1
 (it needs Python 3.11–3.13); rebuild it on a supported interpreter with
 `pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"` and the same
-Robot re-inject, or `scripts/bash/update-toolchain.sh`.
+Robot reinstall, or `scripts/bash/update-toolchain.sh`.
 
 CI (`.github/workflows/prepare-rlm-org.yml`) pins 4.11.0. The repo no longer
 exports the old `SF_TEMP_SHOW_SECRETS=true` shim for CumulusCI (a few scripts

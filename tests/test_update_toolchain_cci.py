@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""update-toolchain.sh step 5 keeps CumulusCI's pipx venv upgradable on pipx 1.21+.
+
+pipx 1.21 pins every injection it has recorded while it upgrades or reinstalls a venv, and
+refuses an inject that breaks the main package's requirements. CumulusCI 4.11.0 declares
+selenium<4 and SeleniumLibrary<6, so once the repo's Robot pins were recorded as injections
+(how older pipx and this script installed them), every upgrade, reinstall and inject failed.
+The step now uninjects those recorded names first, installs robot/requirements.txt with the
+venv's own pip (`pipx runpip`), and passes --assume-no-preinstalls to a reinstall only when
+pipx offers it.
+
+This runs the script's own step-5 block, from `CCI_VENV=` up to step 6's header, under bash with
+`set -euo pipefail`, against a stub pipx that records its calls. No real pipx, pip or network.
+Stdlib only.
+
+Run with: python tests/test_update_toolchain_cci.py
+"""
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPT = REPO / "scripts" / "bash" / "update-toolchain.sh"
+# /bin/bash first: on macOS it is bash 3.2, where an empty array under `set -u` is an error.
+BASH = shutil.which("bash", path="/bin:/usr/bin") or "bash"
+PY_TARGET = "3.13.99"
+
+
+def step5():
+    """The script's step-5 block after the pipx refresh: from `CCI_VENV=` to step 6's header."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    m = re.search(r"^CCI_VENV=.*?(?=^# ── 6\.)", text, re.M | re.S)
+    if not m:
+        raise AssertionError("step 5's `CCI_VENV=` not found before `# ── 6.` in update-toolchain.sh")
+    return m.group(0)
+
+
+def executable(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return path
+
+
+class UpdateToolchainCci(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.calls = self.tmp / "calls.log"
+        self.calls.touch()
+        self.venvs = self.tmp / "venvs"
+        self.venv = self.venvs / "cumulusci"
+        # The venv's python answers cci_python()'s version probe with the target patch.
+        executable(self.venv / "bin" / "python", f'echo "{PY_TARGET}"\n')
+
+    def record(self, injected):
+        (self.venv / "pipx_metadata.json").write_text(
+            json.dumps({"main_package": {"package_or_url": "cumulusci"},
+                        "injected_packages": {name: {} for name in injected}}))
+
+    def pipx(self, *, assume_flag=True, fail=()):
+        """A stub pipx. It logs each call except `--help` and `environment`, prints
+        `--assume-no-preinstalls` in `reinstall --help` when assume_flag, and exits 1 for a
+        subcommand named in fail."""
+        help_text = "usage: pipx reinstall [--assume-no-preinstalls] ENV" if assume_flag else \
+            "usage: pipx reinstall [--python PYTHON] ENV"
+        failing = " ".join(fail)
+        return executable(self.tmp / "tools" / "pipx", f'''
+[ "$1" = environment ] && echo "{self.venvs}" && exit 0
+[ "$1" = reinstall ] && [ "$2" = --help ] && echo "{help_text}" && exit 0
+echo "pipx $*" >> "{self.calls}"
+for f in {failing}; do [ "$1" = "$f" ] && exit 1; done
+exit 0
+''')
+
+    def run_step(self, pipx, *, py_upgraded=0, expect_exit=0):
+        prelude = (
+            "set -euo pipefail\n"
+            f'REPO_ROOT="{REPO}"\nPY_TARGET_BIN="{sys.executable}"\nPY_TARGET={PY_TARGET}\n'
+            f"PY_UPGRADED={py_upgraded}\nSTEP_FAILED=()\n"
+            'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
+            'die() { printf "DIE %s\\n" "$*"; exit 1; }\n'
+            'fail_later() { warn "$*"; STEP_FAILED+=("$*"); }\n'
+            f'PIPX=( "{pipx}" )\n'
+        )
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp)}
+        proc = subprocess.run([BASH, "-c", prelude + step5() + '\necho "FAILED=${#STEP_FAILED[@]}"'],
+                              env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, expect_exit, proc.stdout + proc.stderr)
+        return proc.stdout, self.calls.read_text().splitlines()
+
+    def test_recorded_robot_injections_are_uninjected_before_the_upgrade(self):
+        # Names as an older pipx recorded them, in another spelling than robot/requirements.txt.
+        self.record(["selenium", "Robotframework_SeleniumLibrary", "webdriver.manager",
+                     "setuptools", "playwright"])
+        out, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[0], "pipx uninject cumulusci Robotframework_SeleniumLibrary selenium webdriver.manager",
+                         "only the robot/requirements.txt names, never setuptools or the owner's own")
+        self.assertEqual(calls[1], "pipx upgrade cumulusci")
+        self.assertIn("FAILED=0", out)
+
+    def test_nothing_is_uninjected_when_no_robot_package_is_recorded(self):
+        self.record(["setuptools", "playwright"])
+        _, calls = self.run_step(self.pipx())
+        self.assertFalse([c for c in calls if c.startswith("pipx uninject")], calls)
+
+    def test_a_missing_or_unreadable_record_uninjects_nothing(self):
+        _, calls = self.run_step(self.pipx())  # no pipx_metadata.json
+        self.assertFalse([c for c in calls if c.startswith("pipx uninject")], calls)
+        (self.venv / "pipx_metadata.json").write_text("{not json")
+        self.calls.write_text("")
+        _, calls = self.run_step(self.pipx())
+        self.assertFalse([c for c in calls if c.startswith("pipx uninject")], calls)
+
+    def test_robot_requirements_go_in_through_the_venvs_pip_after_setuptools(self):
+        self.record(["setuptools"])
+        _, calls = self.run_step(self.pipx())
+        robot = f"pipx runpip cumulusci install -r {REPO}/robot/requirements.txt"
+        self.assertIn(robot, calls)
+        self.assertLess(calls.index('pipx inject --force cumulusci setuptools>=75.4'), calls.index(robot),
+                        "pipx 1.21+ refuses the setuptools inject once selenium 4 is installed")
+        self.assertFalse([c for c in calls if c.startswith("pipx inject") and "-r" in c.split()], calls)
+
+    def test_a_failed_robot_install_is_reported_not_fatal(self):
+        self.record([])
+        out, _ = self.run_step(self.pipx(fail=("runpip",)))
+        self.assertIn("WARN couldn't install robot/requirements.txt", out)
+        self.assertIn("FAILED=1", out)
+
+    def test_a_reinstall_assumes_no_preinstalls_when_pipx_offers_the_flag(self):
+        self.record([])
+        _, calls = self.run_step(self.pipx(assume_flag=True), py_upgraded=1)
+        self.assertIn(f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}", calls)
+
+    def test_a_reinstall_omits_the_flag_on_a_pipx_without_it(self):
+        self.record([])
+        _, calls = self.run_step(self.pipx(assume_flag=False), py_upgraded=1)
+        self.assertIn(f"pipx reinstall cumulusci --python {sys.executable}", calls)
+
+    def test_a_failed_upgrade_falls_back_to_a_reinstall(self):
+        self.record([])
+        out, calls = self.run_step(self.pipx(fail=("upgrade",)))
+        self.assertIn("pipx upgrade cumulusci", calls)
+        self.assertIn(f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}", calls)
+        self.assertIn("WARN pipx upgrade failed", out)
+
+    def test_a_failed_uninject_stops_before_pipx_touches_the_venv(self):
+        self.record(["selenium"])
+        out, calls = self.run_step(self.pipx(fail=("uninject",)), expect_exit=1)
+        self.assertEqual(calls, ["pipx uninject cumulusci selenium"])
+        self.assertIn("DIE couldn't uninject the Robot packages", out)
+        self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

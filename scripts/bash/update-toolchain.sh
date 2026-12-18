@@ -16,7 +16,8 @@
 #      for Homebrew's (step 1's brew upgrade covers it unless pinned), else `sf update`. Other
 #      copies on PATH are named; this step updates none of them
 #   5. CCI — pipx (reinstall is required after any Python patch bump), then
-#      robot/requirements.txt re-injected (CCI's own pins downgrade selenium).
+#      robot/requirements.txt re-installed with `pipx runpip` (CCI's own pins
+#      downgrade selenium; pipx 1.21+ won't inject packages that break them).
 #      pipx's own scripts are rewritten for the new patch, and other pipx apps
 #      still on an older 3.13 patch are named, not changed. So is pipx's shared
 #      venv on another Python, and an app whose pip comes from another Python
@@ -298,6 +299,35 @@ cci_python() {
   "$CCI_VENV/bin/python" -c 'import platform, ssl; print(platform.python_version())' 2>/dev/null || true
 }
 
+# The robot/requirements.txt packages pipx records as injected into CCI's venv,
+# one per line. This script and the guides injected them with `pipx inject`
+# before pipx 1.21. From 1.21 on, pipx pins every recorded injection while it
+# upgrades or reinstalls CCI, and checks each against CCI's own requirements.
+# CCI 4.11.0 declares selenium<4 and SeleniumLibrary<6, so while the repo's
+# selenium 4 and SeleniumLibrary 6 are recorded, every upgrade, reinstall and
+# inject fails (an upgrade walks back through old CCI releases first).
+robot_injections() {
+  "$PY_TARGET_BIN" - "$CCI_VENV/pipx_metadata.json" "$REPO_ROOT/robot/requirements.txt" <<'PY'
+import json, re, sys
+def canon(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        injected = json.load(f).get("injected_packages") or {}
+except (OSError, ValueError):
+    sys.exit(0)
+wanted = set()
+with open(sys.argv[2], encoding="utf-8") as f:
+    for line in f:
+        m = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", line.split("#", 1)[0])
+        if m:
+            wanted.add(canon(m.group(1)))
+for name in sorted(injected):
+    if canon(name) in wanted:
+        print(name)
+PY
+}
+
 cci_reinstall() {
   log "CCI: reinstalling under Python $PY_TARGET"
   # `pipx reinstall` rebuilds the venv on the new interpreter and keeps injected
@@ -306,13 +336,34 @@ cci_reinstall() {
   # Test the venv directory, not `pipx list`: that exits 1 when any venv is
   # broken, and omits a venv whose interpreter is gone, which is this case.
   if [ -d "$CCI_VENV" ]; then
-    "${PIPX[@]}" reinstall cumulusci --python "$PY_TARGET_BIN"
+    # pipx 1.21+ won't reinstall a venv an older pipx recorded ("this record has
+    # no preinstall history") until told it was installed without --preinstall,
+    # which neither this script nor the installation guide uses. Older pipx has
+    # no such flag. Read the help into a variable: `| grep -q` under pipefail can
+    # fail on a match when grep closes the pipe early.
+    local reinstall_help assume=()
+    reinstall_help="$("${PIPX[@]}" reinstall --help 2>/dev/null || true)"
+    case "$reinstall_help" in *--assume-no-preinstalls*) assume=(--assume-no-preinstalls) ;; esac
+    "${PIPX[@]}" reinstall ${assume[@]+"${assume[@]}"} cumulusci --python "$PY_TARGET_BIN"
   else
     "${PIPX[@]}" install cumulusci --python "$PY_TARGET_BIN"
   fi
   [ "$(cci_python)" = "$PY_TARGET" ] \
     || die "CCI's venv isn't running Python $PY_TARGET after the reinstall — see docs/guides/dev-environment-setup.md (pipx venv broken after Python patch bump)"
 }
+
+# Stop recording the Robot packages as injections before pipx touches the venv
+# (see robot_injections). Uninjecting keeps a package CCI requires installed and
+# removes the rest; the robot/requirements.txt step below puts them all back,
+# unrecorded. Needs the venv's Python, so a venv whose Python is gone stops here.
+ROBOT_INJECTED=""
+[ -d "$CCI_VENV" ] && ROBOT_INJECTED="$(robot_injections)"
+if [ -n "$ROBOT_INJECTED" ]; then
+  log "CCI: no longer recording robot/requirements.txt as pipx injections: $(printf '%s' "$ROBOT_INJECTED" | paste -sd ' ' -)"
+  # shellcheck disable=SC2086  # one package name per word
+  "${PIPX[@]}" uninject cumulusci $ROBOT_INJECTED \
+    || die "couldn't uninject the Robot packages from CCI's venv, and pipx can't upgrade or reinstall CCI while they're recorded — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
+fi
 
 # Decide on the venv's real interpreter, not on whether this run bumped Python,
 # so a re-run after a failed reinstall repairs it.
@@ -327,6 +378,9 @@ else
 fi
 
 # Modern CCI 4.8+ with snowfakery 4.x requires setuptools>=75.4.
+# Keep this before the Robot packages: pipx 1.21+ refuses any inject while an
+# installed package breaks CCI's own requirements, and selenium 4 does. Here
+# the upgrade or reinstall above has just resolved CCI's requirements.
 # Historical `<71` pin is incompatible — see docs/guides/local-installation.md,
 # "Step 7 — Install CumulusCI" (Note on setuptools).
 # Force-inject to repair any stale legacy install.
@@ -336,16 +390,20 @@ log "CCI: ensuring setuptools>=75.4"
 "${PIPX[@]}" inject --force cumulusci "setuptools>=75.4"
 
 # CCI 4.11.0 declares selenium<4 and SeleniumLibrary<6. `pipx upgrade` above
-# re-resolves CCI without its injected packages, so it moves them down (selenium
-# 3.141.0); a reinstall re-injects what was injected before. That pin is for CCI's
-# own Salesforce Robot library, which this repo doesn't use. The repo's suites
-# need selenium 4 (they build drivers with Service), and selenium 3 fails under
-# urllib3 2. CI's build already runs CCI 4.11.0 with robot/requirements.txt.
-# Re-apply those pins here: validate_setup floor-checks only selenium, so a
-# SeleniumLibrary left on 5.x would pass it silently.
-log "CCI: re-applying robot/requirements.txt"
-"${PIPX[@]}" inject --force cumulusci -r "$REPO_ROOT/robot/requirements.txt" \
-  || fail_later "couldn't inject robot/requirements.txt — run: pipx inject --force cumulusci -r robot/requirements.txt (validate_setup only flags selenium below 4.10)"
+# re-resolves CCI's requirements, so it moves them down (selenium 3.141.0). That
+# pin is for CCI's own Salesforce Robot library, which this repo doesn't use. The
+# repo's suites need selenium 4 (they build drivers with Service), and selenium 3
+# fails under urllib3 2. CI's build already runs CCI 4.11.0 with
+# robot/requirements.txt. Re-apply those pins here: validate_setup floor-checks
+# only selenium, so a SeleniumLibrary left on 5.x would pass it silently.
+# Install them with the venv's own pip (`pipx runpip`), not `pipx inject`: pipx
+# 1.21+ refuses an inject that breaks CCI's requirements, and a recorded one
+# blocks the next upgrade (see robot_injections). pip still installs them and
+# prints "ERROR: pip's dependency resolver ... incompatible" for the two pins:
+# expected, and the exit status stays 0.
+log "CCI: re-applying robot/requirements.txt (pip's warning that CCI requires selenium<4 and SeleniumLibrary<6 is expected)"
+"${PIPX[@]}" runpip cumulusci install -r "$REPO_ROOT/robot/requirements.txt" \
+  || fail_later "couldn't install robot/requirements.txt — run: pipx runpip cumulusci install -r robot/requirements.txt (validate_setup only flags selenium below 4.10)"
 
 
 # ── 6. sf plugins ───────────────────────────────────────────────────────────
