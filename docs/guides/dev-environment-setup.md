@@ -782,6 +782,10 @@ pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
 cci version
 ```
 
+If you came here from a failed `pipx reinstall` (a Python patch bump), run that
+reinstall again now, then the `runpip` line, and check that `cci version` names the new
+patch.
+
 If `pipx uninject` fails, check whether the venv's Python still runs:
 `"$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/bin/python" -c pass`. pipx's
 `cannot trust the Python interpreter` covers both a missing interpreter and one whose
@@ -800,7 +804,9 @@ cci version
 
 Add a package of your own to CumulusCI's venv with `pipx runpip cumulusci install
 <package>` too: once the Robot pins are installed, pipx 1.21 refuses every `pipx inject`
-into it.
+into it. pipx doesn't record what `runpip` installs, so a reinstall (which the update
+script runs after every Python patch bump) drops it: install it again afterwards. The
+script puts back only the repo's own packages.
 
 `no preinstall history` means an older pipx made the venv. If you never installed
 CumulusCI with `--preinstall` (no guide here does), add `--assume-no-preinstalls` to

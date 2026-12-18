@@ -139,6 +139,8 @@ exit 0
         self.assertEqual(calls[:2], ["pipx uninstall cumulusci",
                                      f"pipx install cumulusci --python {sys.executable}"])
         self.assertFalse([c for c in calls if c.startswith(("pipx uninject", "pipx reinstall"))], calls)
+        self.assertEqual(calls[-1], f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt", "the fresh install gets the repo's packages")
+        self.assertIn("FAILED=0", out)
         notice = next(ln for ln in out.splitlines() if ln.startswith("NOTICE CCI was installed afresh"))
         self.assertIn("playwright rich-click", notice)
         self.assertNotIn("setuptools", notice.split("injected into it:")[1].split(".")[0],
@@ -160,6 +162,8 @@ exit 0
         self.python_gone()
         out, calls = self.run_step(self.pipx())
         self.assertEqual(calls[0], "pipx uninstall cumulusci")
+        self.assertEqual(calls[-1], f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt")
+        self.assertIn("FAILED=0", out)
         self.assertNotIn("NOTICE", out)
 
     def test_a_failed_uninstall_of_a_dead_venv_stops_with_the_guide(self):
@@ -249,6 +253,7 @@ exit 0
         out, calls = self.run_step(self.pipx(fail=("uninject",)), expect_exit=1)
         self.assertEqual(calls, ["pipx uninject cumulusci selenium"])
         self.assertIn("DIE couldn't uninject the repo's packages", out)
+        self.assertIn(f'pipx runpip cumulusci install "setuptools>=75.4" -r "{REPO}/robot/requirements.txt"', out)
         self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
 
 

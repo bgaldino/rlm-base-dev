@@ -380,7 +380,7 @@ if [ -n "$REPO_INJECTED" ]; then
     log "CCI: no longer recording the repo's packages as pipx injections: $(printf '%s' "$REPO_INJECTED" | paste -sd ' ' -)"
     # shellcheck disable=SC2086  # one package name per word
     "${PIPX[@]}" uninject cumulusci $REPO_INJECTED \
-      || die "couldn't uninject the repo's packages from CCI's venv, and pipx can't upgrade or reinstall CCI while they're recorded — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
+      || die "couldn't uninject the repo's packages from CCI's venv, and pipx can't upgrade or reinstall CCI while they're recorded — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI). If some were removed, put them back: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\""
   else
     OTHER_INJECTED="$(recorded_injections other)" \
       || die "couldn't read pipx's record of CCI's injections ($CCI_VENV/pipx_metadata.json)"
@@ -388,7 +388,7 @@ if [ -n "$REPO_INJECTED" ]; then
     "${PIPX[@]}" uninstall cumulusci \
       || die "couldn't remove CCI's broken venv — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
     [ -z "$OTHER_INJECTED" ] \
-      || notice_later "CCI was installed afresh, without what you had injected into it: $(printf '%s' "$OTHER_INJECTED" | paste -sd ' ' -). Put back the ones you use with: pipx runpip cumulusci install <package> (pipx 1.21+ refuses pipx inject while the Robot pins are installed)"
+      || notice_later "CCI was installed afresh, without what you had injected into it: $(printf '%s' "$OTHER_INJECTED" | paste -sd ' ' -). Put back the ones you use with: pipx runpip cumulusci install <package> (pipx 1.21+ refuses pipx inject while the Robot pins are installed; pipx doesn't keep what runpip installs, so repeat it after any reinstall)"
   fi
 fi
 
