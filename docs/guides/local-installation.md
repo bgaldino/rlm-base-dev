@@ -274,7 +274,7 @@ pipx install cumulusci --python "$(pyenv prefix)/bin/python3"
 cci version
 ```
 
-> **Note on setuptools:** Earlier versions of this guide instructed `pipx inject cumulusci "setuptools<71"` to work around a `pkg_resources` issue in `pyfilesystem2`. This pin is **no longer needed or valid** — modern CumulusCI (4.8+) with snowfakery 4.x requires `setuptools>=75.4`, making the `<71` pin incompatible. If you have an older CCI install with the pin, remove it with `scripts/bash/update-toolchain.sh`, which injects `setuptools>=75.4` right after upgrading CCI. On pipx 1.21+ a standalone `pipx inject --force cumulusci "setuptools>=75.4"` fails once the Robot pins are installed (see [pipx can't upgrade, reinstall or inject into CumulusCI](dev-environment-setup.md#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
+> **Note on setuptools:** Earlier versions of this guide instructed `pipx inject cumulusci "setuptools<71"` to work around a `pkg_resources` issue in `pyfilesystem2`. This pin is **no longer needed or valid** — modern CumulusCI (4.8+) with snowfakery 4.x requires `setuptools>=75.4`, making the `<71` pin incompatible. If you have an older CCI install with the pin, remove it: `pipx uninject cumulusci setuptools` (pipx 1.21+ holds a recorded injection at its installed version while it upgrades), then `scripts/bash/update-toolchain.sh`, which injects `setuptools>=75.4` right after upgrading CCI. On pipx 1.21+ a standalone `pipx inject --force cumulusci "setuptools>=75.4"` fails once the Robot pins are installed (see [pipx can't upgrade, reinstall or inject into CumulusCI](dev-environment-setup.md#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
 
 If you prefer to use the project venv instead (activate it first per Step 6, then):
 

@@ -900,7 +900,8 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   installed on 3.13, `reinstall-all` reports it failed, and it is no longer installed
   (a reinstall uninstalls first): `pipx install <package> --python <its Python>`, then
   `pipx inject` the packages listed under `injected_packages` in
-  `"$bk"/venvs/<app>/pipx_metadata.json`. To roll everything back,
+  `"$bk"/venvs/<app>/pipx_metadata.json` (for `cumulusci`, the Robot packages go back
+  with `pipx runpip cumulusci install -r robot/requirements.txt` instead). To roll everything back,
   `rm -rf "$ph"`, then `mv "$bk" "$ph"`, and `rm -rf "$s" && mv "$bk-shared-old" "$s"` if
   the shared venv lives outside `$ph`.
 
