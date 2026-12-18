@@ -102,10 +102,25 @@ Measured on a dev org (2026-12-17):
 - A Context datasource needs `<executionPlatformType>CORE</executionPlatformType>` and
   `<definitionRunMode>OnDemand</definitionRunMode>`. Without them the validator says only SObject and
   Analytics sources are supported (CRMA/Batch is the default).
-- Only **one** `type=Context` datasource is allowed per definition, even with `parentDataSource` set.
-- `BatchCalcJobDatasourceType` has no `ContextSubtype`, `DataSourceSubtype` or `Subtype` value; a
-  `StandardObject` stand-in for a subtype fails with a generic server error. **How a Data Source Subtype is
-  expressed in metadata is still unknown.** Build one in the UI, retrieve it, and read the XML.
-- Writeback and composite XML, and the Context-instance input variable, are not yet validated.
+- **Shape (from a definition the UI generated off a Context Definition, then retrieved):** the root is one
+  `<datasources>` with `<type>Context</type>`, `<sourceName>` = the Context Definition name,
+  `<fileSource>ContextInstance</fileSource>` and `<fileIdentifier>{!contextinstanceid}</fileIdentifier>`. Each
+  **Data Source Subtype** is another `<datasources>` with `<type>Context</type>`, `<subtype>ContextNode</subtype>`,
+  `<parentDataSource>` = the root name, `<sourceName>` = the node name and one `<fields>` per attribute
+  (`alias`, `dataType`, `name`). The input variable is `<parameters>` with
+  `<dataType>ContextInstanceIdentifier</dataType>` and name `contextinstanceid`. Header: `definitionType`
+  Calcservice, `processType` ContextService, CORE, OnDemand. Without `<subtype>` a second Context datasource is
+  rejected ("Only one context data source node is supported"). Easiest start: create the transform from the
+  Context Definition's Transform tab, retrieve it, then add writebacks.
+- **JSON writebacks:** `<writebacks>` with `<storageType>JSON</storageType>`, `<jsonStructureType>Simple</jsonStructureType>`,
+  `<sourceName>` = the subtype node, `<targetObjectName>` = node name, one `<fields>` per output key. Two or more
+  need a composite or activation fails: "A Composite Writeback node is required because the definition contains
+  multiple JSON type Writeback Object nodes."
+- **Composite:** `<atomicWritebacks>` with `<writebackObjectRelationships>`: the root row names only
+  `parentWritebackObjectName`; each level-2+ row must also give `childWritebackObjectName`,
+  `parentWritebackObjectField` and `childWritebackObjectField` (here `EventName` / `ParentReference`).
+- A definition with this shape deployed Active and read back Active (`scripts/dpe/list_dpe.py`). A working copy is
+  `examples/Sample_Context_Transform.batchCalcJobDefinition`.
+- Not yet measured: aggregates and group writebacks, and a generated document through the transform.
 - The Apex plug-in example above deployed and its tests pass (2/2, 75%+ coverage); not yet run through a
   real document generation.
