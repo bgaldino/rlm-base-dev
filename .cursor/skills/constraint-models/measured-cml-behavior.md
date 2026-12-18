@@ -32,8 +32,8 @@ Re-measure on a different release before relying on a line.
   shared component that some bundles omit. [M] The configure failure reads `Unable to find a
   relation in type '<instance name>' for product '<Name>' with referenceId '<PRC id>'. Please add
   relation within type.` With no matching port, VALIDATION and PROPAGATION mode always throw it.
-  In other modes it is thrown for a bounded user-configured child, a read-only child and a
-  default child, and in RESOLVE mode that child is dropped instead. [Platform behaviour, traced:
+  In other modes it is thrown for a bounded user-configured child, a child under a read-only
+  or asset relation, and a default child, and in RESOLVE mode that child is dropped instead. [Platform behaviour, traced:
   sfdc-bazel core_prod_264
   projects/libs/industries-harmonize/cml/cml-impl/src/main/java/com/salesforce/cml/impl/services/LineItemService.java:459-490]
   `allowMissingRelations` is read once, before the solve. It removes every child whose port name is
@@ -59,7 +59,7 @@ Activation results measured through `cml_tool.py push` on a bundle with one rela
   [LineItem]`. [M2]
 
 The picklist-default behaviour measured on the same org is in
-`product-catalog-modeling/attributes-and-classifications.md` (Adding attributes to an existing product).
+[Adding attributes to an existing product](../product-catalog-modeling/attributes-and-classifications.md#adding-attributes-to-an-existing-product).
 
 ## Rules and what they do
 

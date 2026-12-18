@@ -188,7 +188,7 @@ differently; only #4 is an activation error, and the others surface elsewhere or
 | 1 | `ProductRelatedComponent` | `datasets/sfdmu/qb/en-US/qb-pcm/ProductRelatedComponent.csv` | Product never appears in the bundle |
 | 2 | `type` + `relation` | the `.ffxblob` | Model has no concept of the product |
 | 3 | ESC association, `ConstraintModelTagType = Type` | `ExpressionSetConstraintObj.csv` | **Product appears, then fails Product Validation** |
-| 4 | ESC association, `ConstraintModelTagType = Port` | `ExpressionSetConstraintObj.csv` | **Model refuses to activate**: `Missing association for product(s) [...] of relation ...` (below) |
+| 4 | ESC association, `ConstraintModelTagType = Port`, for a product bundle member | `ExpressionSetConstraintObj.csv` | **Model refuses to activate**: `Missing association for product(s) [...] of relation ...` (below) |
 
 **#3 is the one that bites.** With #1 present and #3 missing, the configurator offers the
 product because the bundle says it is a component, then rejects it because the model has
