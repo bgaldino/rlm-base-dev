@@ -73,6 +73,28 @@ A tested example that walks the tree at any depth and formats named keys as curr
 symbol from `ConnectApi.Organization.getSettings()` and falls back to the ISO code. It is listed in the
 `document-generation` skill's `SKILL.md`. [Help: ind.sf_docgen_transform_plugin_requirements, ind.sf_docgen_transform_plugin_associate]
 
+### The plug-in can also reshape and total (field walkthrough)
+
+A second field write-up ("Salesforce Document Generation (Core) with Context Service", v2) uses the plug-in for
+structure, not just formatting. What it adds beyond the Help contract:
+
+- The plug-in input is keyed by **context node names** (`QuoteLineGroup` holding `QuoteLineItem` rows, each
+  with `ParentReference`). The output is whatever shape the template needs, using the fixed names
+  `relatedRecords` (rows of a section), `children` (nested rows) and `ParentReference`.
+- Its sample builds the quote-line bundle hierarchy in two passes (index rows by id, then attach each row to
+  its parent's `children`), adds a derived `TotalPrice`, and wraps each group's rows in `relatedRecords`.
+  Anything a plug-in does not copy across is dropped, so copy every field the template reads.
+- A plug-in can therefore compute totals and counts in Apex when a DPE is not workable; the cost is no
+  declarative graph and Apex limits on very large trees.
+- Context filters (optional) are created on the Context Definition's Filters tab and named on the template
+  (Context Filter Name); activate the template afterwards.
+- Generation can be driven from a Screen Flow with a Get Records element and the out-of-the-box Generate
+  Document action on a record page.
+- Dynamic watermark: a text box containing `{{watermark_text}}` (no fill, no outline, large light-grey font,
+  rotated, Wrap Text "Behind Text"); the PDF keeps the font style, size and opacity.
+- The sample class is `public`, not `global`, and still works; `implements ind_docgen_api.OpenInterface` is
+  what matters.
+
 ## Live findings
 
 Measured on a dev org (2026-12-17):
