@@ -490,7 +490,9 @@ The script handles:
    the `robot/requirements.txt` packages as injections (`pipx uninject`), which an
    older pipx recorded and which pipx 1.21+ can't upgrade or reinstall around
    ([pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
-   It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. On
+   If the venv's Python is already gone, which neither an uninject nor a reinstall
+   survives, it removes the venv and installs CumulusCI afresh, naming any packages
+   of your own that were injected into it. It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. On
    pipx 1.21+ a reinstall keeps the installed CumulusCI version, so after a patch
    bump CumulusCI moves to a newer release on the next run. It also rewrites pipx's own
    scripts in `~/.local/bin` (pipx, userpath, argcomplete) for the new patch, and
@@ -777,6 +779,23 @@ pipx inject --force cumulusci "setuptools>=75.4"
 pipx runpip cumulusci install -r robot/requirements.txt
 cci version
 ```
+
+If `pipx uninject` fails with `cannot trust the Python interpreter`, the venv's Python
+is gone (its patch was uninstalled), and a reinstall fails too, because it replays the
+recorded Robot pins. Note anything of your own listed under `injected_packages` (the
+script names these too), then install afresh:
+
+```bash
+pipx uninstall cumulusci
+pipx install cumulusci --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
+pipx inject --force cumulusci "setuptools>=75.4"
+pipx runpip cumulusci install -r robot/requirements.txt
+cci version
+```
+
+Add a package of your own to CumulusCI's venv with `pipx runpip cumulusci install
+<package>` too: once the Robot pins are installed, pipx 1.21 refuses every `pipx inject`
+into it.
 
 `no preinstall history` means an older pipx made the venv. If you never installed
 CumulusCI with `--preinstall` (no guide here does), add `--assume-no-preinstalls` to

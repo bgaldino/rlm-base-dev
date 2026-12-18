@@ -57,8 +57,16 @@ class UpdateToolchainCci(unittest.TestCase):
         self.calls.touch()
         self.venvs = self.tmp / "venvs"
         self.venv = self.venvs / "cumulusci"
-        # The venv's python answers cci_python()'s version probe with the target patch.
+        self.python_alive()
+
+    def python_alive(self):
+        """The venv's python answers cci_python()'s version probe with the target patch."""
         executable(self.venv / "bin" / "python", f'echo "{PY_TARGET}"\n')
+
+    def python_gone(self):
+        """The venv's python is a dangling symlink, as after its pyenv patch was uninstalled."""
+        (self.venv / "bin" / "python").unlink()
+        (self.venv / "bin" / "python").symlink_to(self.tmp / "uninstalled" / "python3")
 
     def record(self, injected):
         (self.venv / "pipx_metadata.json").write_text(
@@ -68,7 +76,8 @@ class UpdateToolchainCci(unittest.TestCase):
     def pipx(self, *, assume_flag=True, fail=()):
         """A stub pipx. It logs each call except `--help` and `environment`, prints
         `--assume-no-preinstalls` in `reinstall --help` when assume_flag, and exits 1 for a
-        subcommand named in fail."""
+        subcommand named in fail. Like pipx, `uninstall` removes the venv, and `install` and
+        `reinstall` leave one whose python runs."""
         help_text = "usage: pipx reinstall [--assume-no-preinstalls] ENV" if assume_flag else \
             "usage: pipx reinstall [--python PYTHON] ENV"
         failing = " ".join(fail)
@@ -77,6 +86,9 @@ class UpdateToolchainCci(unittest.TestCase):
 [ "$1" = reinstall ] && [ "$2" = --help ] && echo "{help_text}" && exit 0
 echo "pipx $*" >> "{self.calls}"
 for f in {failing}; do [ "$1" = "$f" ] && exit 1; done
+[ "$1" = uninstall ] && rm -rf "{self.venv}"
+{{ [ "$1" = install ] || [ "$1" = reinstall ]; }} && mkdir -p "{self.venv}/bin" && rm -f "{self.venv}/bin/python" && printf '#!/bin/sh\necho {PY_TARGET}\n' > "{self.venv}/bin/python" \
+  && chmod +x "{self.venv}/bin/python"
 exit 0
 ''')
 
@@ -88,6 +100,7 @@ exit 0
             'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
             'die() { printf "DIE %s\\n" "$*"; exit 1; }\n'
             'fail_later() { warn "$*"; STEP_FAILED+=("$*"); }\n'
+            'notice_later() { printf "NOTICE %s\\n" "$*"; }\n'
             f'PIPX=( "{pipx}" )\n'
         )
         env = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp)}
@@ -105,6 +118,32 @@ exit 0
                          "only the robot/requirements.txt names, never setuptools or the owner's own")
         self.assertEqual(calls[1], "pipx upgrade cumulusci")
         self.assertIn("FAILED=0", out)
+
+    def test_recorded_robot_injections_are_uninjected_before_a_reinstall(self):
+        self.record(["selenium", "setuptools"])
+        _, calls = self.run_step(self.pipx(), py_upgraded=1)
+        self.assertEqual(calls[:2], ["pipx uninject cumulusci selenium",
+                                     f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}"])
+
+    def test_a_venv_whose_python_is_gone_is_installed_afresh_and_its_own_injections_named(self):
+        # Neither uninject (it runs the venv's Python) nor reinstall (it replays the recorded
+        # Robot pins) works here, so the venv is removed and the install branch takes over.
+        self.record(["selenium", "setuptools", "playwright", "rich-click"])
+        self.python_gone()
+        out, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[:2], ["pipx uninstall cumulusci",
+                                     f"pipx install cumulusci --python {sys.executable}"])
+        self.assertFalse([c for c in calls if c.startswith(("pipx uninject", "pipx reinstall"))], calls)
+        notice = next(ln for ln in out.splitlines() if ln.startswith("NOTICE CCI was installed afresh"))
+        self.assertIn("playwright rich-click", notice)
+        self.assertNotIn("setuptools", notice.split("injected into it:")[1].split(".")[0])
+        self.assertIn("pipx runpip cumulusci install", notice)
+
+    def test_a_venv_whose_python_is_gone_with_no_robot_record_is_reinstalled(self):
+        self.record(["setuptools"])
+        self.python_gone()
+        _, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[0], f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}")
 
     def test_nothing_is_uninjected_when_no_robot_package_is_recorded(self):
         self.record(["setuptools", "playwright"])

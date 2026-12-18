@@ -440,7 +440,7 @@ This is a Selenium 3.x / urllib3 2.x compatibility issue. Selenium 3.x passes `s
 pipx runpip cumulusci install -r robot/requirements.txt
 ```
 
-The pipx `--force` flag replaces already-installed packages. For project-venv CCI, activate the venv and run `python -m pip install --upgrade -r robot/requirements.txt` instead. Then re-run the Document Builder task or flow.
+For project-venv CCI, activate the venv and run `python -m pip install --upgrade -r robot/requirements.txt` instead. Then re-run the Document Builder task or flow.
 
 ### CumulusCI Not Found
 
