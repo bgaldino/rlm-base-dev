@@ -366,10 +366,12 @@ cci_reinstall() {
 # (see recorded_injections). On pipx 1.21+ uninjecting keeps a package CCI
 # requires installed (setuptools, PyYAML, selenium, SeleniumLibrary) and removes
 # the rest; older pipx removes them all, and the upgrade or reinstall restores
-# CCI's own. The install below puts the repo's back, unrecorded. Uninject runs the venv's own Python, so
-# when that is gone neither it nor a reinstall (which replays the recorded pins)
-# can work: remove the venv instead, and the step below installs CCI afresh.
-# Other packages injected into it are named, for the owner to put back.
+# CCI's own. The install below puts the repo's back, unrecorded. Uninject runs
+# the venv's own Python, so when that is gone neither it nor a reinstall (which
+# replays the recorded pins) can work: remove the venv instead, and the step
+# below installs CCI afresh. Other packages injected into it are named, for the
+# owner to put back, and pipx's record of them is copied out first. A Python
+# that is there but won't start is left for the owner to repair.
 REPO_INJECTED=""
 CCI_REINSTALLED=0
 if [ -d "$CCI_VENV" ]; then
@@ -385,14 +387,25 @@ if [ -n "$REPO_INJECTED" ]; then
     # shellcheck disable=SC2086  # one package name per word
     "${PIPX[@]}" uninject cumulusci $REPO_INJECTED \
       || die "couldn't uninject the repo's packages from CCI's venv, and pipx can't upgrade or reinstall CCI while they're recorded — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI). If some were removed, put them back: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\""
+  elif [ -e "$CCI_VENV/bin/python" ]; then
+    # -e follows the symlinks: a dangling link to an uninstalled patch fails it.
+    die "CCI's venv Python ($CCI_VENV/bin/python) is there but won't start, so pipx can neither uninject nor reinstall it — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
   else
     OTHER_INJECTED="$(recorded_injections other)" \
       || die "couldn't read pipx's record of CCI's injections ($CCI_VENV/pipx_metadata.json)"
+    CCI_RECORD_COPY=""
+    if [ -n "$OTHER_INJECTED" ]; then
+      # Their versions, extras, sources and pip arguments go with the venv: keep a
+      # private copy (pip arguments can name an index with credentials).
+      CCI_RECORD_COPY="$HOME/pipx-backup-cumulusci-metadata-$(date +%Y%m%d-%H%M%S).json"
+      ( umask 077 && cp "$CCI_VENV/pipx_metadata.json" "$CCI_RECORD_COPY" ) \
+        || die "couldn't copy pipx's record of CCI ($CCI_VENV/pipx_metadata.json) to $CCI_RECORD_COPY before removing its venv"
+    fi
     log "CCI: its venv's Python is gone and pipx can't reinstall it with the repo's packages recorded — removing it to install afresh"
     "${PIPX[@]}" uninstall cumulusci \
       || die "couldn't remove CCI's broken venv — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
     [ -z "$OTHER_INJECTED" ] \
-      || notice_later "CCI was installed afresh, without what you had injected into it: $(printf '%s' "$OTHER_INJECTED" | paste -sd ' ' -). Put back the ones you use with: pipx runpip cumulusci install <package> (pipx 1.21+ refuses pipx inject while the Robot pins are installed; pipx doesn't keep what runpip installs, so repeat it after any reinstall)"
+      || notice_later "CCI was installed afresh, without what you had injected into it: $(printf '%s' "$OTHER_INJECTED" | paste -sd ' ' -). pipx's record of them (versions, extras, sources) is copied to $CCI_RECORD_COPY. Put back the ones you use with: pipx runpip cumulusci install <package> (pipx 1.21+ refuses pipx inject while the Robot pins are installed; pipx doesn't keep what runpip installs, so repeat it after any reinstall)"
   fi
 fi
 

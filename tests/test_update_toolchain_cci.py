@@ -69,6 +69,11 @@ class UpdateToolchainCci(unittest.TestCase):
         (self.venv / "bin" / "python").unlink()
         executable(self.venv / "bin" / "python", '[ "$2" = pass ] && exit 0\nexit 1\n')
 
+    def python_wont_start(self):
+        """The venv's python is there but fails to start, as with a bad mode or a missing library."""
+        (self.venv / "bin" / "python").unlink()
+        executable(self.venv / "bin" / "python", "exit 1\n")
+
     def python_gone(self):
         """The venv's python is a dangling symlink, as after its pyenv patch was uninstalled."""
         (self.venv / "bin" / "python").unlink()
@@ -169,6 +174,12 @@ exit 0
         self.assertEqual(calls[-1], f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt", "the fresh install gets the repo's packages")
         self.assertIn("FAILED=0", out)
         notice = next(ln for ln in out.splitlines() if ln.startswith("NOTICE CCI was installed afresh"))
+        copies = list(self.tmp.glob("pipx-backup-cumulusci-metadata-*.json"))
+        self.assertEqual(len(copies), 1, "the record is copied to HOME before the uninstall deletes it")
+        self.assertEqual(set(json.loads(copies[0].read_text())["injected_packages"]),
+                         {"selenium", "setuptools", "playwright", "rich-click"})
+        self.assertEqual(copies[0].stat().st_mode & 0o077, 0, "private: pip arguments can hold credentials")
+        self.assertIn(str(copies[0]), notice)
         self.assertIn("playwright rich-click", notice)
         self.assertNotIn("setuptools", notice.split("injected into it:")[1].split(".")[0],
                          "setuptools is the repo's, put back by this step")
@@ -192,6 +203,17 @@ exit 0
         self.assertEqual(calls[-1], f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt")
         self.assertIn("FAILED=0", out)
         self.assertNotIn("NOTICE", out)
+        self.assertFalse(list(self.tmp.glob("pipx-backup-cumulusci-metadata-*.json")),
+                         "nothing of the owner's to restore, so no copy")
+
+    def test_a_python_that_is_there_but_wont_start_stops_without_removing_the_venv(self):
+        self.record(["selenium", "playwright"])
+        self.python_wont_start()
+        out, calls = self.run_step(self.pipx(), expect_exit=1)
+        self.assertEqual(calls, [], "no uninject, uninstall or reinstall")
+        self.assertTrue((self.venv / "pipx_metadata.json").exists())
+        self.assertIn("is there but won't start", out)
+        self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
 
     def test_a_failed_uninstall_of_a_dead_venv_stops_with_the_guide(self):
         self.record(["selenium"])

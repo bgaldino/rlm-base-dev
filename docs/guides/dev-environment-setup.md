@@ -795,15 +795,20 @@ If `pipx uninject` fails, check whether the venv's Python still runs:
 `"$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/bin/python" -c pass`. pipx's
 `cannot trust the Python interpreter` covers both a missing interpreter and one whose
 path has the wrong owner or mode (`It belongs to user ID …`); fix the ownership in the
-second case. When that command reports `No such file or directory`, the venv's Python is
-gone (its patch was uninstalled), and a reinstall fails too, because it replays the
-recorded Robot pins. Note anything of your own the venv's record lists under
-`injected_packages` (the script names these too). Read the record itself: `pipx list`
-leaves out a venv whose Python is gone.
+second case. If it fails any other way, the interpreter is there but won't start:
+repair it rather than removing the venv (the update script stops here too). When that
+command reports `No such file or directory`, the venv's Python is gone (its patch was
+uninstalled), and a reinstall fails too, because it replays the recorded Robot pins.
+Note anything of your own the venv's record lists under `injected_packages` (the script
+names these too), and keep a copy of the record: the uninstall below deletes it, with
+the versions, extras and sources of what you injected. Read the record itself: `pipx
+list` leaves out a venv whose Python is gone.
 
 ```bash
-python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["injected_packages"])' \
-  "$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/pipx_metadata.json"
+rec="$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/pipx_metadata.json"
+python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["injected_packages"])' "$rec"
+# Private: its pip arguments can name a package index with credentials.
+(umask 077 && cp "$rec" ~/pipx-backup-cumulusci-metadata.json)
 ```
 
 Then install afresh:
