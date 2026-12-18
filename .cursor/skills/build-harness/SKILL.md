@@ -194,7 +194,7 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
    ```
 
 The run takes 11 to 12 minutes: 5 or 6 to create the org and 5 to 7 to repair it, more than half of
-that waiting for the index build [Measured: 2026-12-17, 264, `ent`, two runs].
+that waiting for the index build [Measured: 2026-12-17, 264, two runs on the `ent` shape from a snapshot of a full `ent-r0` build].
 
 `resume` needs no `--snapshot`: it reads it from the run's `run_manifest.json`. It does need the
 run's `--scenarios-file`, because it reloads the scenario from that file (default
