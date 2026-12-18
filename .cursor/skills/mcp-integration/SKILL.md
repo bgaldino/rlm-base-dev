@@ -7,8 +7,9 @@ description: >-
   the clone invocable behind the CLASSIC-bound tool, gateway endpoint URLs, and the
   scripts/mcp/ login, proxy and connector-config tools. Use when asked what MCP servers
   an org has, how to stand them up or connect a client, why a gateway call returns 401,
-  why the clone invocable needs a 264 org, why an MCP artifact is a Tooling API record
-  instead of metadata, or when a server or tool is missing after a rebuild.
+  why the clone invocable needs a 264 org, why server activation (McpServerAccess) is a Tooling API record
+  instead of metadata, how to design or bind a tool (one intent, confirm input, API_CATALOG
+  `aa:apex-` binding), or when a server or tool is missing after a rebuild.
 metadata:
   area: builds
   title: "MCP Integration"
@@ -36,9 +37,11 @@ Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
    step.** `deploy_post_mcp` deploys the ECA; `deploy_post_mcp_custom` deploys the clone
    invocable and its permission set (`RLM_McpSalesTransactions`); `assign_permission_sets`
    grants it to the running user; `configure_mcp_servers` is the non-metadata step. Of the MCP server record types, only `McpServerDefinition`
-   is deployable metadata. The activations (`McpServerAccess`) and the custom server's
-   tools and bindings (`McpServerToolDefinition`, `McpServerToolApiDefinition`) are
-   Tooling API records, which is why `configure_mcp_servers` exists at all.
+   is deployable metadata, and it carries its tools and their bindings inline (see
+   `tool-design.md`); the platform stores them as `McpServerToolDefinition` and
+   `McpServerToolApiDefinition` Tooling records. The activations (`McpServerAccess`) are
+   Tooling-only, which is why `configure_mcp_servers` exists at all. It writes the custom
+   server's tools through the Tooling API by choice, not because metadata cannot.
 3. **`configure_mcp_servers` is idempotent and reports what it did.** Every write checks
    first and logs `already`. Use `-o operation list` to audit an org without touching it,
    `-o dry_run True` to preview, and `-o platform_servers True` to also activate
@@ -117,6 +120,12 @@ The custom server's two tools demonstrate both binding styles: `placeSalesTransa
 binds `CONNECT` → `revenue-transactionmanagement`, and `cloneSalesTransaction` binds `CLASSIC` →
 `/actions/custom/apex/RLM_CloneSalesTransaction`. A tool needs `@McpIntegration` to be
 bound as `CONNECT`; clone does not carry it, which is why it goes through an invocable.
+
+## Writing a Tool
+
+`tool-design.md` covers how to design an invocable as a tool (one intent, a confirm input
+for destructive writes, readable errors), the three binding styles (`CONNECT`, `CLASSIC`,
+`API_CATALOG` with `aa:apex-<Class>`), and the tool flags a server definition can set.
 
 ## Release Skew — History of the Clone Invocable
 
@@ -375,6 +384,7 @@ recorded here because it is what the MCP Apex failure turned out to be.
 
 ## Related
 
+- [tool-design.md](tool-design.md) — designing and binding a server tool
 - `.cursor/skills/pmos-integration/SKILL.md` — the cross-repo manifest mechanism
 - `scripts/mcp/README.md` — client tooling reference
 - `.cursor/skills/cci-orchestration/tasks-reference.md` — generated entries for the three MCP tasks

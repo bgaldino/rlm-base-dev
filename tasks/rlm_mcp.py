@@ -1,5 +1,5 @@
 """
-Configure Salesforce MCP servers on an org via the Tooling API.
+Configure Salesforce MCP servers on an org (Tooling API writes).
 
 Companion to the ``unpackaged/post_mcp`` and ``unpackaged/post_mcp_custom`` metadata
 bundles. They deploy the pieces that ARE metadata — the ``RLM_McpClient`` External
@@ -12,9 +12,10 @@ everything that is not:
     its ``McpServerToolDefinition`` tools, and their
     ``McpServerToolApiDefinition`` bindings, plus its own access record
 
-Only ``McpServerDefinition`` is a deployable metadata type; the access records,
-tool definitions, and bindings are Tooling API records, so a metadata deploy
-cannot activate a server. That asymmetry is the whole reason this task exists.
+``McpServerDefinition`` metadata can carry its tools and bindings inline, so a metadata
+deploy can create a server with its tools. This task writes the tools and bindings
+through the Tooling API as a repo choice. ``McpServerAccess`` is Tooling-only, so a
+metadata deploy cannot activate a server; that is why this task exists.
 
 The custom server is optional (``mcp_custom_server`` flag, or ``-o custom_server``):
 it is a stopgap until the hosted ``revenue-cloud`` server covers place and clone.

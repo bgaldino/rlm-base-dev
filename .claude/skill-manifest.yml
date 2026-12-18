@@ -957,6 +957,8 @@ foundations:
       path: .cursor/skills/mcp-integration/SKILL.md
       purpose: "The MCP surface on a built org — hosted + custom servers, the ECA, the clone invocable, the proxy. Foundations owns the whole surface: the org side (post_mcp + optional post_mcp_custom bundles, configure_mcp_servers, prepare_mcp flow) and the client tooling in scripts/mcp/. Carries the metadata-vs-Tooling-API constraint, and the rebuild-drift check"
       consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/mcp-integration/tool-design.md
       tooling:
         - tasks/rlm_mcp.py
         - scripts/mcp/mcp_org.py
