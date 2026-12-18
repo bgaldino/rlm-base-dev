@@ -205,9 +205,11 @@ exit 0
         self.assertNotIn("CCI had been installed from", out)
 
     def test_a_dead_venv_installed_from_another_source_says_so_without_the_spec(self):
-        secret = "https://user:token@example.invalid/simple"
+        # Real specs and pip arguments can carry credentials (a token in a git URL, a
+        # user:password index), so the notice prints neither: assert no part of them shows.
+        index = "https://example.invalid/simple"
         for spec, args in (("cumulusci @ git+https://example.invalid/fork.git", ()),
-                           ("cumulusci", ("--index-url", secret))):
+                           ("cumulusci", ("--index-url", index))):
             with self.subTest(spec=spec, args=args):
                 self.calls.write_text("")
                 if not self.venv.exists():
