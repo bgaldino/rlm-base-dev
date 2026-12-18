@@ -47,11 +47,14 @@ class ValidateSetupPipx(unittest.TestCase):
         self.assertEqual(self.argv(), ["pipx", "runpip", "cumulusci", "install",
                                        f"urllib3>={MIN_URLLIB3_STR}"])
 
-    def test_no_fix_message_suggests_pipx_inject(self):
+    def test_pipx_inject_appears_only_where_the_task_explains_why_it_is_not_used(self):
+        # Any other mention would be advice or a command, wherever it sits in a hint.
         source = Path(rlm_validate_setup.__file__).read_text(encoding="utf-8")
-        for line in source.splitlines():
-            if "Fix:" in line:
-                self.assertNotIn("pipx inject", line)
+        lines = [ln.strip() for ln in source.splitlines() if "pipx inject" in ln]
+        self.assertEqual(lines, [
+            "via pipx runpip (auto_fix_urllib3, off by default). Not pipx inject: pipx",
+            "The venv's own pip, not ``pipx inject``: pipx 1.21+ refuses an inject that breaks",
+        ])
 
 
 if __name__ == "__main__":
