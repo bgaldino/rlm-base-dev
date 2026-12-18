@@ -76,6 +76,17 @@ Root bundle and its selling model, parent product and its selling model, product
 
 Each element resolves the schedule and matches child rows via a decision table (standard adjustment tables match on schedule id and currency [Repo]). Procedure parameters, ordering and discount math: the three element files above. Record data is only visible to pricing after the tables are refreshed.
 
+### Sign and posted attribute values
+
+- **Percentage sign.** On an `AttributeBasedAdjustment` of type `Percentage`, +10 priced a 1,000 line at
+  900 and -10 priced it at 1,100, so a positive value is a discount and a negative value is a markup. A
+  markup leaves `Discount` null and shows as a net above list [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+- **Posted attribute values price once and are not stored.** A Place Sales Transaction graph that posts a
+  `QuoteLineItemAttribute` (`AttributeValue` `Gov`) priced the line with that value's adjustment, but the
+  stored `QuoteLineItemAttribute` stayed at the classification default (`Flex`). A Force reprice of the quote
+  then returned the line to the default-value price (900 to 1,000) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Change a level through the
+  configurator, or through the configuration engine writing the attribute, so the stored value matches.
+
 ## Data and automation
 
 - Bulk edits to tiers, adjustments and entries: pricing adjustment batch jobs ([pointer](./import-export-and-bulk-data.md#bulk-price-edits)).

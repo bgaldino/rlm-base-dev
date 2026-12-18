@@ -116,6 +116,15 @@ Names and values are the shipped partner step's; the distributor step differs on
 `PartnerId` (`RLM_Distributor_Account__c`) and the rate output
 (`RLM_Transient_Distributor_Discount_Percent__c`). `__LOOKUPID_*__` resolves at deploy. [Repo]
 
+## Writing matrix rows
+
+A decision matrix (`CalculationMatrixVersion`, rows in `CalculationMatrixRow` with JSON `InputData` and
+`OutputData`) takes rows only while its version is disabled [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Inserting a row into an enabled
+version fails with `INVALID_INPUT, Row cannot be created/updated/deleted when the associated decision matrix
+version is enabled.` Enabling a version with no rows fails with `Can't enable a Decision Matrix version with
+no rows.` Insert the rows (Apex DML works), then set `IsEnabled = true`; disabling the version reopens it for
+row changes.
+
 ## Shipped in this repo (snapshot)
 | Procedure | Step group | What it does |
 |---|---|---|

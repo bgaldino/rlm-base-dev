@@ -127,6 +127,20 @@ Characteristics:
   `*MessageTokenMappings`). A step authored once maps cleanly between
   representations.
 
+### Activating a new version by deploy
+
+A deploy sets each version's `<status>`. Measured on a procedure with V1 `Active` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]:
+
+- V1 `Inactive` with a new V2 `Active` in one deploy fails with `LatestVersionSnapshotId not found for
+  expressionSetDefinitionId: ... and expressionSetDefinitionVersionId: ...`. A deploy that leaves V1
+  `Active` but resends it with changed content fails with `You can't update the expression set version ...
+  because it's active. Deactivate it and try again.`
+- What works: (1) deploy V1 `Active` with V2 `Draft`; (2) set V1 inactive by record update
+  (`ExpressionSetVersion.IsActive = false`; `CalculationProcedureVersion.IsEnabled` follows); (3) deploy V1
+  `Inactive` with V2 `Active`. V2 reads `IsActive` true and its `CalculationProcedureVersion` is enabled.
+  Between steps 2 and 3 no version of the set is active, so run this on a set that is not serving
+  traffic, or keep the window short and keep the V1 file to redeploy as `Active`.
+
 ### Create-with-content (new-version semantics)
 
 For new-version semantics rather than in-place edit, prefer
