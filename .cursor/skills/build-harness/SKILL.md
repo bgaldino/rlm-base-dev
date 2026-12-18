@@ -163,20 +163,29 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
 
 1. Take the snapshot once, from a kept, finished build on the same dev hub. Confirm with the user
    first: a dev hub has few snapshot slots (check `ActiveOrgSnapshots` and `DailyOrgSnapshots` with
-   `sf org list limits --target-org <dev hub>`). Build the source on an org shape that sets
-   `instance` (the `orgs/internal/` shapes, such as `ent-r0`; in a scenario, its `org_shape`), and
-   never on an org that was itself created from a snapshot (see **When an org from a snapshot
-   fails**).
+   `sf org list limits --target-org <dev hub>`). Build the source with a scenario whose `org_shape`
+   sets `instance`, such as `ent-r0` (the `orgs/internal/` shapes do). No scenario in
+   `scripts/build_harness/scenarios.json` does (`ent-default` uses `ent`), so add one to a copy of
+   that file and pass `--scenarios-file <copy>` (see **Keep an org for a multi-day build**):
+
+   ```json
+   {"scenario_id": "ent-r0-snap", "org_shape": "ent-r0", "org_alias_prefix": "harness-ent-r0-snap",
+    "days": 1, "flag_overrides": {}}
+   ```
+
+   Never take the snapshot of an org that was itself created from a snapshot (see **When an org
+   from a snapshot fails**).
 
    ```bash
    sf org create snapshot --source-org rlm-base__<alias> --name <Name> --description "commit <sha>, release <n>"
    sf org get snapshot --snapshot <Name>    # usable once Status is Active
    ```
 
-2. Create an org from it. Pass one scenario, with the org shape and flags the snapshot was built with:
+2. Create an org from it. Pass the same scenarios file and scenario the source was built with, so the
+   org shape and flags match:
 
    ```bash
-   python scripts/build_harness/harness.py run --scenario ent-default --snapshot <Name> --keep-orgs
+   python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario ent-r0-snap --snapshot <Name> --keep-orgs
    ```
 
 The run takes 11 to 12 minutes: 5 or 6 to create the org and 5 to 7 to repair it, more than half of

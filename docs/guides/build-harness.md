@@ -99,12 +99,15 @@ scenario file passed as `--scenarios-file <copy>`.
 ### Create an org from a snapshot
 
 ```bash
-python scripts/build_harness/harness.py run --scenario ent-default --snapshot <Name> --keep-orgs
+python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <scenario_id> --snapshot <Name> --keep-orgs
 ```
 
 Creates the org from a scratch org snapshot of an earlier build and runs the repair flow
-`prepare_snapshot_org` instead of `prepare_rlm_org`. It is for demos and test runs, and does not verify a build. How to
-take the snapshot, what a snapshot loses and how to check the result:
+`prepare_snapshot_org` instead of `prepare_rlm_org`. It is for demos and test runs, and does not verify a build.
+Pass the scenarios file and scenario the source build used. That build needs an org shape that sets
+`instance`, such as `ent-r0`, which no scenario in `scenarios.json` uses (`ent-default` uses `ent`).
+Snapshots of a build on `ent` refused every org. How to take the snapshot, what a snapshot loses, why
+an org from one fails and how to check the result:
 [build-harness skill → Start an org from a snapshot](../../.cursor/skills/build-harness/SKILL.md#start-an-org-from-a-snapshot).
 
 ### Resume from checkpoint
