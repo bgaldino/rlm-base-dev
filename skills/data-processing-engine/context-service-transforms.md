@@ -269,3 +269,9 @@ the pricing procedure, not a filter.
   is not a field there (`JSON_PARSER_ERROR`). Whether the filter trims hydrated data was not observable: the
   generic create hydrated only the root, not the Deal node.
 
+- **Nested AND/OR works at generation time.** A template with filter `Won AND (Category = Other OR Category = Exhibitor)`
+  returned 4 deals (Exhibitor 3 / 45000, Other 1 / 3000; total 48000), matching a SOQL check. A composite with sort
+  (`Amount` desc) and `limit: 3` returned exactly the SOQL top 3.
+- **Tooling:** `scripts/context_service/definition/manage_context_filter.py` lists, reads, creates, updates and
+  deletes filters from a small JSON spec (`all`/`any` groups, typed operands, sort, limit), unescapes `GET`, and reads
+  every write back. Build the first filter of a new shape in the UI and `--get` it if the API answers `UNKNOWN_EXCEPTION`.
