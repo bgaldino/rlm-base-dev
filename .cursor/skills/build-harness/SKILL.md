@@ -194,7 +194,7 @@ What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264,
 The settings row holds for shapes whose definition has a `settings` block (the `tfid-*` shapes have
 none, so nothing sends theirs again). The shape's `settings` are sent as a block, so a setting the build changed after org creation
 goes back to the shape's value. The repo has one such case, Large Transaction, and
-`prepare_snapshot_org` turns it on again when `large_stx` is on. A setting changed by hand in the
+`prepare_snapshot_org` turns it on again when `large_stx` is on [Measured: 2026-12-18, 264, an `ent` snapshot of a full `large_stx` build: `enableLargeTransaction` read back true]. A setting changed by hand in the
 source org is not protected. A few settings no step restores came back different: guest access to the
 GraphQL API on, `enableNameFieldsUserPIIEnabled` on, the default forecast categories, and
 `enableLightningPreviewPref` off (the build's `deploy_quantumbit` turns that one on). Change them in
