@@ -898,7 +898,9 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   missing packages. `cci version` must name the current patch. Put an app you keep on
   another Python back with `pipx reinstall <app> --python <its Python>`. If it can't be
   installed on 3.13, `reinstall-all` reports it failed. pipx 1.21+ restores it as it
-  was (`Reinstall failed; restored <app>`), so leave it on its Python. On older pipx it
+  was (`Reinstall failed; restored <app>`): it still runs, but with the shared venv moved
+  aside it has no pip, so `pipx upgrade`, `inject` and `runpip` fail for it until you
+  reinstall it on its own Python. On older pipx it
   is no longer installed (a reinstall uninstalls first): `pipx install <package> --python <its Python>`, then
   `pipx inject` the packages listed under `injected_packages` in
   `"$bk"/venvs/<app>/pipx_metadata.json` (for `cumulusci`, the Robot packages go back
@@ -1220,7 +1222,8 @@ stops on `no preinstall history`, see
 
 If your pipx CumulusCI was built on Python 3.10, `pipx upgrade` can't install 4.10.1
 (it needs Python 3.11–3.13); rebuild it on a supported interpreter with
-`pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"` and the same
+`pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"`, then
+`pipx upgrade cumulusci` (on pipx 1.21+ a reinstall keeps the installed version) and the same
 Robot reinstall, or `scripts/bash/update-toolchain.sh`.
 
 CI (`.github/workflows/prepare-rlm-org.yml`) pins 4.11.0. The repo no longer

@@ -179,6 +179,13 @@ exit 0
         self.assertIn(f'pipx runpip cumulusci install "setuptools>=75.4" -r "{REPO}/robot/requirements.txt"', out,
                       "an absolute path, so the printed command works from any directory")
 
+    def test_no_venv_is_installed_afresh_without_touching_a_record(self):
+        shutil.rmtree(self.venv)
+        out, calls = self.run_step(self.pipx())
+        self.assertEqual(calls, [f"pipx install cumulusci --python {sys.executable}",
+                                 f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt"])
+        self.assertIn("FAILED=0", out)
+
     def test_a_failed_fresh_install_stops_with_the_install_guide(self):
         # The one path that leaves CCI uninstalled: say so loudly, and install nothing after it.
         self.record(["selenium"])
