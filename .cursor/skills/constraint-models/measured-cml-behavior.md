@@ -29,26 +29,33 @@ Re-measure on a different release before relying on a line.
 - An undeclared child breaks the model (Save is disabled). The 4-argument relation-only `hide`
   does nothing. [M]
 - A model that omits a relation activates but fails at configure. Use `allowMissingRelations` for a
-  shared component that some bundles omit. [M]
+  shared component that some bundles omit. [M] The configure failure reads `Unable to find a
+  relation in type '<Type>_0' for product '<Name>' with referenceId '<PRC id>'. Please add
+  relation within type.` It is thrown only outside RESOLVE mode (a bounded user-configured child,
+  VALIDATION or PROPAGATION mode, a read-only child, or a default child); in RESOLVE mode the
+  child is dropped silently. `allowMissingRelations` is read once, before the solve: it removes
+  children whose port name is null, then restores them afterwards. A child whose port name
+  resolves but is missing on the type is not covered. [Platform behaviour, traced: sfdc-bazel
+  core_prod_264 LineItemService.java:458-488, ConfiguratorService.java:83-95]
 - Pair-column ranges for numeric bands are written `"[Min__c,Max__c]"` in a table filter. [M]
 
 Activation errors measured through `cml_tool.py push` on a bundle with one relation
 (`[M2]` = `[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`):
 
-- `boolean x = [true, false];` fails with `line 5:4 Statement [true,false] not supported for
-  BOOLEAN`; declare `boolean x;`. [M2]
+- `boolean x = [true, false];` fails with `line <n>:<m> Statement [true,false] not supported for
+  BOOLEAN` (the position varies with the model); declare `boolean x;`. [M2]
 - `message(x, "text", Error)` with an unquoted severity fails with `Couldn't find attribute
   'Error' in <Type>`; quote the severity. [M2]
 - A type declared twice fails with `Type <Name> is already defined in the model <ApiName>`. [M2]
 - `message(child[T] > 0 && x, "text", "Error")` with an inline compound condition activated;
-  staging the condition in a boolean was not required. [M2]
+  staging the condition in a boolean was not required for activation; behaviour at configure was
+  not measured. [M2]
 - A model with no `type LineItem;` fails with `Could not find definition for following types:
   [LineItem]`. [M2]
-- A configure on a bundle whose model omits a PRC child returns `Unable to find a relation in
-  type '<Type>_0' for product '<Name>' with referenceId '<PRC id>'. Please add relation within
-  type.` unless the model sets `allowMissingRelations`
-  (core: sfdc-bazel core_prod_264 `LineItemService.java:470`, `ConfiguratorService.java:83-103`;
-  the configure call itself was not run).
+
+Changing the default of an attribute picklist, measured on the same org with Apex and REST DML
+(`[M2]`):
+
 - Changing which `AttributePicklistValue` is the default: in Apex, setting one value false and
   another true in one DML raised `UNKNOWN_EXCEPTION`, and so did setting a second default
   while the first stayed true; two separate updates (unset, then set) worked. One REST

@@ -188,7 +188,7 @@ differently, and only the first is obvious:
 | 1 | `ProductRelatedComponent` | `datasets/sfdmu/qb/en-US/qb-pcm/ProductRelatedComponent.csv` | Product never appears in the bundle |
 | 2 | `type` + `relation` | the `.ffxblob` | Model has no concept of the product |
 | 3 | ESC association, `ConstraintModelTagType = Type` | `ExpressionSetConstraintObj.csv` | **Product appears, then fails Product Validation** |
-| 4 | ESC association, `ConstraintModelTagType = Port` | `ExpressionSetConstraintObj.csv` | Relation is not bound to the bundle component |
+| 4 | ESC association, `ConstraintModelTagType = Port` | `ExpressionSetConstraintObj.csv` | **Model refuses to activate**: `Missing association for product(s) [...] of relation ...` (below) |
 
 **#3 is the one that bites.** With #1 present and #3 missing, the configurator offers the
 product because the bundle says it is a component, then rejects it because the model has
@@ -205,7 +205,7 @@ refuses to activate with `Model '<ApiName>' is invalid: Missing association for 
 same model again activated it
 `[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`
 [Platform behaviour, traced: sfdc-bazel core_prod_264
-`projects/libs/industries-harmonize/cml/cml-impl/.../PortAssociationsLoader.java:315`].
+projects/libs/industries-harmonize/cml/cml-impl/src/main/java/com/salesforce/cml/impl/model/initializers/PortAssociationsLoader.java:315].
 
 ### Ports are per bundle relation, not per type
 
