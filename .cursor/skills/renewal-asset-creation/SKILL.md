@@ -90,13 +90,20 @@ skill), adapted to this repo's conventions
    neither."); `sf data update record` cannot null a numeric field, so clear one with Apex. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
    **Renewal term error.** `initiateRenewal` on a Term Defined asset whose `RenewalTerm` is null, with a contract
    that has no `RenewalTerm2`, returns `INVALID_API_INPUT`: "We couldn't renew the assets. All assets in a request
-   must have values for RenewalTermUnit and RenewalTerm." Either fix clears it: a contract `RenewalTerm2` and unit
-   (the asset stays null and the renewal succeeds), or asset values 12 and Months (succeeds). [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   The check reads `RenewalTerm` only; it is skipped for co-term contracts, and a bundle root is checked through its
-   termed child [Platform behaviour, traced: `RenewalTermRequiredValidator`]. A second check, raised for assets with
-   a `LifecycleEndDate`, also requires `RenewalPricingType` ("All assets in a request must have values for
-   RenewalTermUnit, RenewalTerm, and RenewalPricingType.") [Platform behaviour, traced: `RenewValidationUtil`]; the
-   Asset object has no `RenewalPricingType` field on this org and the message was not reproduced. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   must have values for RenewalTermUnit and RenewalTerm." Two fixes cleared it on one asset (Additional API Flex,
+   selling model Term Annual, Term Defined): the contract with `RenewalTerm2` 1 and unit Annual set (the asset stayed
+   null and the renewal succeeded), and asset values 12 and Months. Other products, selling models and values were
+   not tested. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   By the traced validator the check reads the term only, so the unit set alongside it in the run is not shown to
+   matter; it is skipped for co-term contracts, and a bundle root is checked through its termed child [Platform
+   behaviour, traced: `RenewalTermRequiredValidator`]. The date-format and amendment-window refusals for the same
+   calls are in [`asset-lifecycle-changes/lifecycle-recipes.md`](../asset-lifecycle-changes/lifecycle-recipes.md).
+   A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
+   RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced:
+   `RenewValidationUtil`, used by the legacy PEAR renewal service `PearRenewServiceImpl`]. It was not reproduced, and
+   whether `initiateRenewal` reaches that path is not established. The Asset API documents a `RenewalPricingType`
+   field (API 55.0+), but on this org it is absent from the Asset describe and from `Schema` field maps, and a SOQL
+   select of it fails, run as System Administrator; that contradicts the documentation. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
    Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null and
    the quote starts the day after the old end date. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 7. **Everything ships through a feature branch + PR.** Never commit to `main` /

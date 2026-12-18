@@ -91,6 +91,9 @@ contract-information read fails, and (4) order activation, including large-deal 
   such a contract on a Draft order, then activating, created the Asset Contract Relationship for the new asset,
   so setting the field directly needs no separate AppUsageAssignment step when the contract came from
   `createContract`. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+  Read-back: wait for the order `Status` to be Activated and the asset to exist, then
+  `SELECT AssetId, ContractId FROM AssetContractRelationship WHERE AssetId IN ('<asset>')`; expect one row per new
+  asset pointing at the contract (it returned the one row, the contract used). [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `createContract` from a quote with `CONTRACT_HEADER_ONLY` sets `Quote.ContractId` to the new contract and its start
   date to today; `SourceQuoteId`, `ContractTerm`, `RenewalTerm2` and `RenewalTermUnit` stay null. The shipped
   `RLM_CreateContractFromQuote` flow does not set `RenewalTerm2` either. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
@@ -101,7 +104,7 @@ contract-information read fails, and (4) order activation, including large-deal 
 - A contract is not a precondition of an order. The order above was created and activated first and linked after;
   contract before order is a build pattern, not a platform rule. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `Contract.RenewalTermUnit` and `Asset.RenewalTermUnit` hold the same values: Months, Quarterly, Semi-Annual,
-  Weekly, Annual. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+  Weekly, Annual; the dev guide documents Annual and Months only, so this list goes beyond it. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - `syncQuoteOpportunity` is listed under `/services/data/v68.0/actions/standard` and is callable over REST; on a quote
   with no opportunity it returns "We couldn't find any opportunity associated with" the quote. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - Both create paths stamp today's date as the start date. Cheapest route to a chosen date: create the contract
