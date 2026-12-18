@@ -764,7 +764,8 @@ repo's suites need selenium 4 and SeleniumLibrary 6 (`robot/requirements.txt`). 
 pipx let `pipx inject` install those and recorded them as injections. pipx 1.21 pins
 every recorded injection while it upgrades or reinstalls, and refuses an inject while
 an installed package breaks CumulusCI's requirements, so nothing resolves. A failed
-reinstall is rolled back: `cci` keeps working, but can't be upgraded or moved.
+reinstall is rolled back to the venv as it was: `cci` keeps working (unless its Python
+is gone, below), but can't be upgraded or moved.
 
 The fix is to install the repo's packages (setuptools and the Robot pins) with the
 venv's own pip, which pipx doesn't record. `scripts/bash/update-toolchain.sh` does this on its next run. By hand, from the

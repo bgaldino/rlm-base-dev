@@ -351,7 +351,7 @@ cci_reinstall() {
     reinstall_help="$("${PIPX[@]}" reinstall --help 2>/dev/null || true)"
     case "$reinstall_help" in *--assume-no-preinstalls*) assume=(--assume-no-preinstalls) ;; esac
     "${PIPX[@]}" reinstall ${assume[@]+"${assume[@]}"} cumulusci --python "$PY_TARGET_BIN" \
-      || die "pipx couldn't reinstall CCI — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI). Once it works, put the repo's packages back: pipx runpip cumulusci install \"setuptools>=75.4\" -r robot/requirements.txt"
+      || die "pipx couldn't reinstall CCI — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI). Once it works, put the repo's packages back: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\""
   else
     "${PIPX[@]}" install cumulusci --python "$PY_TARGET_BIN" \
       || die "pipx couldn't install CCI — see docs/guides/local-installation.md (Step 7 — Install CumulusCI)"
@@ -424,7 +424,7 @@ fi
 # resolver ... incompatible" for the two pins: expected, and it exits 0.
 log "CCI: installing setuptools>=75.4 and robot/requirements.txt (pip's warning that CCI requires selenium<4 and SeleniumLibrary<6 is expected)"
 "${PIPX[@]}" runpip cumulusci install "setuptools>=75.4" -r "$REPO_ROOT/robot/requirements.txt" \
-  || fail_later "couldn't install the repo's packages into CCI's venv — run: pipx runpip cumulusci install \"setuptools>=75.4\" -r robot/requirements.txt (validate_setup only flags selenium below 4.10)"
+  || fail_later "couldn't install the repo's packages into CCI's venv — run: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\" (validate_setup only flags selenium below 4.10)"
 
 
 # ── 6. sf plugins ───────────────────────────────────────────────────────────

@@ -176,7 +176,8 @@ exit 0
         self.assertEqual(calls[0], "pipx uninject cumulusci selenium")
         self.assertIn("DIE pipx couldn't reinstall CCI", out)
         self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
-        self.assertIn('pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt', out)
+        self.assertIn(f'pipx runpip cumulusci install "setuptools>=75.4" -r "{REPO}/robot/requirements.txt"', out,
+                      "an absolute path, so the printed command works from any directory")
 
     def test_a_failed_fresh_install_stops_with_the_install_guide(self):
         # The one path that leaves CCI uninstalled: say so loudly, and install nothing after it.
