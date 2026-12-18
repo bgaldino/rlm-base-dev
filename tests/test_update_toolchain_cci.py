@@ -7,7 +7,8 @@ selenium<4 and SeleniumLibrary<6, so once the repo's Robot pins were recorded as
 (how older pipx and this script installed them), every upgrade, reinstall and inject failed.
 The step now uninjects the repo's recorded names first (setuptools and robot/requirements.txt),
 installs them with the venv's own pip (`pipx runpip`), which records nothing, and passes
---assume-no-preinstalls to a reinstall only when pipx offers it.
+--assume-no-preinstalls to a reinstall only when pipx offers it, then upgrades (a reinstall keeps a
+pinned spec such as cumulusci==4.10.1).
 
 This runs the script's own step-5 block, from `CCI_VENV=` up to step 6's header, under bash with
 `set -euo pipefail`, against a stub pipx that records its calls. No real pipx, pip or network.
@@ -130,6 +131,32 @@ exit 0
         self.assertEqual(calls[:2], ["pipx uninject cumulusci selenium setuptools",
                                      f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}"])
 
+    def test_a_reinstall_is_followed_by_an_upgrade_then_the_repos_packages(self):
+        # A reinstall keeps a pinned spec (cumulusci==4.10.1); the upgrade moves it, as on every other run.
+        self.record([])
+        out, calls = self.run_step(self.pipx(), py_upgraded=1)
+        self.assertEqual(calls, [f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}",
+                                 "pipx upgrade cumulusci",
+                                 f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt"])
+        self.assertIn("FAILED=0", out)
+
+    def test_a_failed_upgrade_after_a_reinstall_is_reported_not_fatal(self):
+        self.record([])
+        out, calls = self.run_step(self.pipx(fail=("upgrade",)), py_upgraded=1)
+        self.assertEqual(calls[-1], f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt")
+        self.assertIn("WARN pipx couldn't upgrade CCI after reinstalling it", out)
+        self.assertIn("FAILED=1", out)
+
+    def test_a_pyyaml_injection_from_the_old_gate_hints_is_the_repos(self):
+        self.record(["PyYAML", "playwright"])
+        _, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[0], "pipx uninject cumulusci PyYAML")
+        self.calls.write_text("")
+        self.record(["PyYAML"])
+        self.python_gone()
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("NOTICE", out)
+
     def test_a_venv_whose_python_is_gone_is_installed_afresh_and_its_own_injections_named(self):
         # Neither uninject (it runs the venv's Python) nor reinstall (it replays the recorded
         # Robot pins) works here, so the venv is removed and the install branch takes over.
@@ -138,7 +165,7 @@ exit 0
         out, calls = self.run_step(self.pipx())
         self.assertEqual(calls[:2], ["pipx uninstall cumulusci",
                                      f"pipx install cumulusci --python {sys.executable}"])
-        self.assertFalse([c for c in calls if c.startswith(("pipx uninject", "pipx reinstall"))], calls)
+        self.assertFalse([c for c in calls if c.startswith(("pipx uninject", "pipx reinstall", "pipx upgrade"))], calls)
         self.assertEqual(calls[-1], f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt", "the fresh install gets the repo's packages")
         self.assertIn("FAILED=0", out)
         notice = next(ln for ln in out.splitlines() if ln.startswith("NOTICE CCI was installed afresh"))
@@ -244,8 +271,10 @@ exit 0
     def test_a_failed_upgrade_falls_back_to_a_reinstall(self):
         self.record([])
         out, calls = self.run_step(self.pipx(fail=("upgrade",)))
-        self.assertIn("pipx upgrade cumulusci", calls)
-        self.assertIn(f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}", calls)
+        self.assertEqual(calls, ["pipx upgrade cumulusci",
+                                 f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}",
+                                 f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt"],
+                         "the upgrade already failed: no second one after the fallback reinstall")
         self.assertIn("WARN pipx upgrade failed", out)
 
     def test_a_failed_uninject_stops_before_pipx_touches_the_venv(self):

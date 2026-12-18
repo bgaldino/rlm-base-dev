@@ -65,7 +65,7 @@ CCI receives the redacted placeholder instead of the real token and sends a malf
 downgrade selenium). If your pipx CumulusCI was built on Python 3.10, `pipx upgrade` can't install 4.10.1
 (it needs Python 3.11–3.13); rebuild it on a supported interpreter with
 `pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"`, then
-`pipx upgrade cumulusci` (on pipx 1.21+ a reinstall keeps the installed version) and the same
+`pipx upgrade cumulusci` (a reinstall keeps the version spec CCI was installed with, such as `cumulusci==4.10.0`) and the same
 Robot reinstall, or `scripts/bash/update-toolchain.sh`. On pipx 1.21+, if the upgrade or
 reinstall fails, see [pipx can't upgrade, reinstall or inject into CumulusCI](dev-environment-setup.md#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci). This project now
 requires it (`minimum_cumulusci_version: "4.10.1"` in `cumulusci.yml`), so an older CCI

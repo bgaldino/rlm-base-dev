@@ -81,7 +81,7 @@ Run this first — it checks everything:
 
 | Check | Fix |
 |-------|-----|
-| Python < 3.11 | Install Python 3.12 or 3.13 via `pyenv` (3.11 is the repo floor: CumulusCI 4.10.1 needs `>=3.11,<3.14`). Then rebuild CCI on it: `pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"`, then `pipx upgrade cumulusci` (on pipx 1.21+ a reinstall keeps the installed version), then `pipx runpip cumulusci install -r robot/requirements.txt`. On pipx 1.21+, if either step fails see [pipx can't upgrade, reinstall or inject into CumulusCI](../../../docs/guides/dev-environment-setup.md#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci) |
+| Python < 3.11 | Install Python 3.12 or 3.13 via `pyenv` (3.11 is the repo floor: CumulusCI 4.10.1 needs `>=3.11,<3.14`). Then rebuild CCI on it: `pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"`, then `pipx upgrade cumulusci` (a reinstall keeps the version spec CCI was installed with, such as `cumulusci==4.10.0`), then `pipx runpip cumulusci install -r robot/requirements.txt`. On pipx 1.21+, if either step fails see [pipx can't upgrade, reinstall or inject into CumulusCI](../../../docs/guides/dev-environment-setup.md#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci) |
 | CumulusCI not found | `pipx install cumulusci --python "$(pyenv prefix)/bin/python3"` |
 | SF CLI < v2 | `npm install -g @salesforce/cli` (NOT `brew install sf`) |
 | SFDMU plugin missing/outdated | Auto-fixed by default (`auto_fix=true`). Manual: `sf plugins install sfdmu` |
@@ -146,7 +146,7 @@ token, and sf CLI 2.136.8+ (the May 27, 2026 change, forcedotcom/cli#3560) **red
 downgrade selenium), which falls back to `sf org auth show-access-token`. If your pipx CumulusCI was built on Python 3.10, `pipx upgrade` can't install 4.10.1
 (it needs Python 3.11–3.13); rebuild it on a supported interpreter with
 `pipx reinstall cumulusci --python "$(pyenv prefix)/bin/python3"`, then
-`pipx upgrade cumulusci` (on pipx 1.21+ a reinstall keeps the installed version) and the same
+`pipx upgrade cumulusci` (a reinstall keeps the version spec CCI was installed with, such as `cumulusci==4.10.0`) and the same
 Robot reinstall, or `scripts/bash/update-toolchain.sh`. On pipx 1.21+, if the upgrade or reinstall fails see
 [pipx can't upgrade, reinstall or inject into CumulusCI](../../../docs/guides/dev-environment-setup.md#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci). The repo no longer exports
 `SF_TEMP_SHOW_SECRETS` for CumulusCI (`.envrc`, Docker, CI); a few scripts still set it on
