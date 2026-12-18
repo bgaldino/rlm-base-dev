@@ -490,8 +490,8 @@ The script handles:
    the `robot/requirements.txt` packages as injections (`pipx uninject`), which an
    older pipx recorded and which pipx 1.21+ can't upgrade or reinstall around
    ([pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
-   If the venv's Python is already gone, which neither an uninject nor a reinstall
-   survives, it removes the venv and installs CumulusCI afresh, naming any packages
+   If the venv's Python is already gone while the Robot packages are recorded, which
+   neither an uninject nor a reinstall survives, it removes the venv and installs CumulusCI afresh, naming any packages
    of your own that were injected into it. It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. On
    pipx 1.21+ a reinstall keeps the installed CumulusCI version, so after a patch
    bump CumulusCI moves to a newer release on the next run. It also rewrites pipx's own
@@ -867,7 +867,8 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
 - **Already on the current patch, with some `.pth` naming a directory that's gone**
   (it was rebuilt after its old line was uninstalled): reinstall just those apps,
   `pipx reinstall <app> --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"`.
-  For `cumulusci`, re-run the two injections in the block below afterwards.
+  For `cumulusci`, re-run the setuptools inject and the Robot `runpip` in the block below
+  afterwards, and on pipx 1.21+ see [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci) if the reinstall fails.
 - **Another line** (`lib` isn't `python3.13`), a Python outside pyenv (a pipx first run
   from Homebrew's Python), or an old Python that must stay: a rebuild alone would leave
   every venv's `.pth` on the old `lib/pythonX.Y`, so they'd lose pip. Reinstall every
@@ -1211,7 +1212,8 @@ pipx upgrade cumulusci && cci version
 pipx runpip cumulusci install -r robot/requirements.txt
 ```
 
-If `pipx upgrade` walks back through old CumulusCI releases and fails, see
+If `pipx upgrade` walks back through old CumulusCI releases and fails, or a reinstall
+stops on `no preinstall history`, see
 [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
 
 If your pipx CumulusCI was built on Python 3.10, `pipx upgrade` can't install 4.10.1
