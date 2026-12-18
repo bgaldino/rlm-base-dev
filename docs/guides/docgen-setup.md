@@ -177,17 +177,14 @@ Template logos cannot be updated dynamically post-deploy because logo image byte
 
 ---
 
-## Metadata API Batch-Deploy Bug and Fix
+## Metadata API Batch-Deploy Binary Guard
 
-### The Bug
+### The Earlier Bug
 
-When multiple `DocumentTemplate` records are deployed in a single Metadata API request, **all templates receive the same ContentDocument binary** — the first one processed (alphabetically: `RLM_InvoiceTemplate`). As a result:
+On an earlier release, when multiple `DocumentTemplate` records were deployed in a single Metadata API request, all templates received the same ContentDocument binary, the first one processed (alphabetically `RLM_InvoiceTemplate`). The repo's `RLM_QuoteProposal` and `RLM_QuoteProposal_CS` ContentDocuments then held invoice-template DOCX content, and generated documents rendered with invoice layout and tokens. The deploy succeeded and the templates activated, so the failure was silent.
 
-- `RLM_QuoteProposal` ContentDocument contains invoice-template DOCX content
-- `RLM_QuoteProposal_CS` ContentDocument also contains invoice-template DOCX content
-- Generated documents render with invoice layout/tokens instead of quote layout
-
-This is silent — the deploy succeeds, templates activate, but the generated DOCX is wrong.
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+A single deploy of four throwaway templates, built from copies of the four shipped `.dt` files under other names (30542, 3908059, 3907383 and 44812 bytes), left each template with its own binary: the ContentVersion `Checksum` of each equals the MD5 of its source file. A two-template deploy with different binaries also kept each binary. The shipped `deploy_post_docgen` itself was not run on this org.
 
 ### The Fix: `fix_document_template_binaries`
 
@@ -202,14 +199,14 @@ After `activate_docgen_templates`, this task:
    - Queries the most recently created ContentDocument in the library with that title
    - Creates a new `ContentVersion` for that ContentDocument, uploading the `.dt` binary directly
 
-The `.dt` file format is a standard DOCX ZIP with embedded fonts. Uploading it as a ContentVersion replaces the wrong binary with the correct one for each template.
+The `.dt` file format is a standard DOCX ZIP with embedded fonts. Uploading it as a ContentVersion makes each template's file the repo's binary, so the task guards against the earlier batch-deploy behaviour; on 264.15.6 it re-uploads a file that already matches.
 
 ### Idempotency
 
 Running `deploy_post_docgen` → `activate_docgen_templates` → `fix_document_template_binaries` multiple times is safe:
 - Each deploy creates a new DocumentTemplate version (v1, v2, … vN)
 - `activate_docgen_templates` activates the highest version per template name
-- `fix_document_template_binaries` corrects the ContentDocument binary for each newly deployed version
+- `fix_document_template_binaries` sets the ContentDocument binary for each newly deployed version to the repo file
 
 ### Why the `.dt` Binary in the Repo Matters
 
@@ -450,7 +447,7 @@ python scripts/docgen/docgen_template_generate.py \
 |---|---|
 | Template files are read as the generating user | A user who is not a library member, directly (as the admin who created the library is) or through a group such as `RLM_DocGen_Template_Users`, cannot read the template files, and their generation fails (see [Template Library Access](#template-library-access)). |
 | Library members need Access Libraries | A library member whose profile and permission sets lack the **Access Libraries** user permission (`ContentWorkspaces`), as on Minimum Access, did not read the `DefaultInvoiceTemplate` file, so its generation should fail the same way `[inferred: generation not run for such a user]`. `RLM_Billing_Admin` and `RLM_Billing_Operations` users get it from `RLM_BillingInvoiceDocuments`; see [Template Library Access](#template-library-access). |
-| Template binary bug | Salesforce Metadata API batch deploy assigns the same ContentDocument binary to all templates. `fix_document_template_binaries` corrects this automatically. |
+| Template binary guard | An earlier release's Metadata API batch deploy assigned the same ContentDocument binary to all templates; 264.15.6 keeps each binary. `fix_document_template_binaries` re-uploads each repo binary either way. |
 | Template versions accumulate | Each deploy creates a new DocumentTemplate version. `activateDocgenTemplates.apex` activates the highest version. Old versions remain as Archived but do not cause issues. |
 | `enable_document_builder_toggle` | Uses Robot Framework; requires Robot deps. May fail if the Revenue Settings page is slow. Run `validate_setup` to check Robot deps. |
 | Template logo is static | Logo image bytes are embedded inside the DOCX binary and cannot be updated via metadata deploy. A `PatchDocumentTemplateLogos` CCI task is planned to automate this (see `tasks/rlm_docgen.py`). |

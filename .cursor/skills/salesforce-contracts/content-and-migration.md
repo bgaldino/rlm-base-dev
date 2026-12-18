@@ -12,8 +12,8 @@ The Release 264 clause migration walkthrough and validation constraints are in
 the separate Revenue Management Developer Guide deliverable:
 [Clause Migration Considerations](../../../docs/salesforce/264/dev-guide/articles/deployment-contracts-clause-migration.md)
 and [Clause Validations and Migration Constraints](../../../docs/salesforce/264/dev-guide/articles/deployment-contracts-clause-validation-migration-constraints.md).
-Keep those corpora distinct. The 264 captures of these two pages no longer carry
-the preview-release caveat that the earlier capture had; still check current
+Keep those corpora distinct. The 264 captures of these two pages omit the
+preview-release caveat of the earlier capture; still check current
 Salesforce availability and release guidance before applying them.
 
 ## Clause library
@@ -78,8 +78,8 @@ before building a plan. Do not treat a clause as ordinary mutable text:
 - To add a clause to an `Active` set, insert it as `Draft` and activate it. The set stays `Active`.
 - An `Active` clause cannot be edited ("Clauses with an active status can't be edited. To edit it, change the
   clause status to draft."), and while a Draft version exists, setting it back to Draft fails with "Only one
-  active and one draft status are allowed per clause version." Changed wording goes in a new Draft version or a
-  new clause.
+  active and one draft status are allowed per clause version." Changed wording goes in the existing Draft version
+  or in a new clause; the 264 validation page blocks inserting a clause while a Draft version exists.
 - `ClauseCatgConfiguration` metadata with a `<language>` element fails to deploy ("Element ... language invalid
   at this location"). Omit it. After the deploy the set `Category` picklist holds the category's record Id.
 - `DocumentClauseContentToken.TokenType` is `Merge` or `Placeholder`. An `Active` clause with a `Merge` token has
@@ -87,10 +87,20 @@ before building a plan. Do not treat a clause as ordinary mutable text:
   `IsEligibleForTerms = true`. `IsEligibleForTerms` is read-only. Activation fails when a content `{{token}}` has no
   token record ("Tokens found in clause content but have no matching token records") or a token record is not
   used in the content.
-- Creating a `Placeholder` token in Apex returned `UNKNOWN_EXCEPTION` after the record had been created; the REST
-  insert (`sf data create record`) reports success.
 - An autolaunched flow at API 68.0 can run Get Records and Create Records on `QuoteClause` (Create needs `Name` and
   `ClauseContent` as well as `QuoteId` and `DocumentClauseId`); no Apex wrapper is required.
+- Read back each clause write. `SELECT Id, Name, Status, Version, Language, IsAlternateClause, IsEligibleForTerms,
+  DocumentClauseSet.Name, DocumentClauseSet.Status FROM DocumentClause WHERE DocumentClauseSetId = '<id>'`: the
+  clause is `Active` and `IsEligibleForTerms` follows its token type, and the set is `Active`.
+  `SELECT Id, TokenType, DocumentClauseId FROM DocumentClauseContentToken WHERE DocumentClauseId = '<id>'` returns one
+  row per content token. `SELECT Id, Name, QuoteId, DocumentClauseId FROM QuoteClause WHERE QuoteId = '<id>'`
+  returns one row per clause on the quote. After a category deploy,
+  `SELECT DeveloperName, MasterLabel, UsageType FROM ClauseCatgConfiguration` shows the category.
+- The field is `ClauseContent` in the org describe; the 264 dev-guide `QuoteClause` page names it `Content`. The
+  describe wins.
+- [Observed once, cause not isolated] Creating a `Placeholder` token in Apex returned `UNKNOWN_EXCEPTION`, and the
+  token record existed afterwards (the REST insert, `sf data create record`, reports success). Query
+  `DocumentClauseContentToken` for the token before retrying, or the retry duplicates it.
 - Contracts AI Risk Analysis is a Word add-in redline review; it does not review supplier PDFs.
   [Help: release 264 Contracts AI guide, checked 2026-12-16]
 
