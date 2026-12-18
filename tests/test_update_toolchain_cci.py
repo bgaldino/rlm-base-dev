@@ -209,9 +209,10 @@ exit 0
     def test_a_failed_copy_of_the_record_stops_before_the_uninstall(self):
         self.record(["selenium", "playwright"])
         self.python_gone()
-        home = self.tmp / "read-only-home"
-        home.mkdir(mode=0o500)
-        self.addCleanup(home.chmod, 0o700)
+        # A HOME that is a file, not a directory: the copy fails even as root, which
+        # ignores a read-only directory's mode.
+        home = self.tmp / "home-is-a-file"
+        home.write_text("")
         out, calls = self.run_step(self.pipx(), expect_exit=1, home=home)
         self.assertEqual(calls, [], "no uninstall without a copy of the record")
         self.assertTrue((self.venv / "pipx_metadata.json").exists())
