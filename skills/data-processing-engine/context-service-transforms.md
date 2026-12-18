@@ -116,10 +116,13 @@ Measured on a dev org (2026-12-17):
   `<sourceName>` = the subtype node, `<targetObjectName>` = node name, one `<fields>` per output key. Two or more
   need a composite or activation fails: "A Composite Writeback node is required because the definition contains
   multiple JSON type Writeback Object nodes."
-- **Composite:** `<atomicWritebacks>` with `<writebackObjectRelationships>`: the root row names only
-  `parentWritebackObjectName`; each level-2+ row must also give `childWritebackObjectName`,
-  `parentWritebackObjectField` and `childWritebackObjectField` (here `EventName` / `ParentReference`).
-- A definition with this shape deployed Active and read back Active (`scripts/dpe/list_dpe.py`). A working copy is
+- **Composite:** `<atomicWritebacks>` with one `<writebackObjectRelationships>` row per parent-to-child link. Every
+  row must name `parentWritebackObjectName`, `childWritebackObjectName`, `parentWritebackObjectField` and
+  `childWritebackObjectField` (here `Event_JSON`/`Deal_JSON`, `EventName`/`ParentReference`). Do not add a
+  root-only row: a row with no child deploys, activates, and then **crashes the builder UI** (`childWbName is
+  null` in `CalcBuilderController.loadCalcJob`), and a row naming the same node as parent and child is rejected
+  as circular. Always open a hand-authored definition in the builder once to confirm it loads.
+- A definition with this shape deployed Active, read back Active (`scripts/dpe/list_dpe.py`) and opened in the builder. A working copy is
   `examples/Sample_Context_Transform.batchCalcJobDefinition`.
 - Not yet measured: aggregates and group writebacks, and a generated document through the transform.
 - The Apex plug-in example above deployed and its tests pass (2/2, 75%+ coverage); not yet run through a
