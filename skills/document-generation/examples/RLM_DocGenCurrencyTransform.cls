@@ -70,6 +70,10 @@ global with sharing class RLM_DocGenCurrencyTransform implements ind_docgen_api.
                 // ConnectApi is unavailable in some contexts (e.g. tests); fall back to the ISO code.
                 symbol = UserInfo.getDefaultCurrency() + ' ';
             }
+            // currencySymbol is null for some orgs/users; never print "null".
+            if (String.isBlank(symbol)) {
+                symbol = UserInfo.getDefaultCurrency() + ' ';
+            }
         }
         String text = value.setScale(2, RoundingMode.HALF_UP).format();
         String sep = Decimal.valueOf('1.1').format().substring(1, 2);

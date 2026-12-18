@@ -118,12 +118,31 @@ Measured on a dev org (2026-12-17):
   multiple JSON type Writeback Object nodes."
 - **Composite:** `<atomicWritebacks>` with one `<writebackObjectRelationships>` row per parent-to-child link. Every
   row must name `parentWritebackObjectName`, `childWritebackObjectName`, `parentWritebackObjectField` and
-  `childWritebackObjectField` (here `Event_JSON`/`Deal_JSON`, `EventName`/`ParentReference`). Do not add a
+  `childWritebackObjectField` (here `Event_JSON`/`Deal_JSON`, `EventId`/`ParentReference`). Do not add a
   root-only row: a row with no child deploys, activates, and then **crashes the builder UI** (`childWbName is
   null` in `CalcBuilderController.loadCalcJob`), and a row naming the same node as parent and child is rejected
   as circular. Always open a hand-authored definition in the builder once to confirm it loads.
 - A definition with this shape deployed Active, read back Active (`scripts/dpe/list_dpe.py`) and opened in the builder. A working copy is
   `examples/Sample_Context_Transform.batchCalcJobDefinition`.
-- Not yet measured: aggregates and group writebacks, and a generated document through the transform.
-- The Apex plug-in example above deployed and its tests pass (2/2, 75%+ coverage); not yet run through a
-  real document generation.
+- **The composite joins on field values, so the parent needs an Id-valued attribute.** A child's
+  `ParentReference` hydrates to the parent record Id (here `CampaignId`). Joining it to a name attribute
+  (`EventName`) generates successfully but emits `"relatedRecords":[]`: no error, empty section. Add an
+  `EventId` attribute (mapped to `Campaign.Id`) to the parent node, put it in the parent JSON writeback, and use it
+  as `parentWritebackObjectField`. Adding a plain attribute applies in place on an active context version;
+  marking it `key=true` instead forces `transposable=true` on the parent, which is refused on an active version.
+- **Linking a DPE to a context definition** is the `contextDefinitionTfrms` element (`sourceTransformation` = DPE
+  name, `type` dpe) in the `ContextDefinition` metadata, not a record or a Connect POST. A template that names an
+  unlinked DPE fails: "DPE transformation [X] is not associated with this context definition." The Connect
+  `GET /connect/context-definitions/{id}/context-transformations` lists the links for read-back. Several DPEs can
+  be linked; each template selects one filter and one transformation.
+- **Measured through a real document** (server-side generate, Context Service mapping, DPE only): the output JSON is
+  `{"EventId","EventName","Budget","relatedRecords":[{"ParentReference","DealName","Amount","Stage"}...]}`, numbers
+  raw (`1250000`, `6000`), and `{{#relatedRecords}}...{{/relatedRecords}}` as a table row section renders one row per
+  deal. Section names `children`, `Deal` or `Event` rendered nothing. Row order is not the query order.
+- A template's context fields are read-only while it is active: deactivate, edit, reactivate. A bad
+  `CustomClassName` (class missing) is accepted silently and generation still succeeds without it. A plug-in must
+  return `Boolean` from `invokeMethod`. To see the JSON a transform produced, temporarily set a plug-in that returns
+  `{"EventName": <TokenData as text>}` and render `{{EventName}}`.
+- Not yet measured: aggregates and group writebacks (`Sum`, `Count`, `Unique`), and a context filter.
+- The Apex plug-in example deployed with tests passing (2/2) and ran in a real generation; its currency symbol is
+  null in some orgs (`ConnectApi` `currencySymbol`), so the example now falls back to the ISO code.

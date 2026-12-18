@@ -401,6 +401,9 @@ def cmd_create(args):
         dt_body["MapperOmniDataTransformName"] = args.transform_odt
     if args.usage_type:
         dt_body["UsageType"] = args.usage_type
+    for attr, field in CONTEXT_OPTIONS:
+        if getattr(args, attr, None):
+            dt_body[field] = getattr(args, attr)
 
     dt_resp = requests.post(
         f"{instance_url}/services/data/v68.0/sobjects/DocumentTemplate",
@@ -430,6 +433,16 @@ def cmd_create(args):
         print(f"  Status: Draft (use 'activate' to make it live)")
 
 
+# CLI option -> DocumentTemplate field, for the Context Service token mapping.
+CONTEXT_OPTIONS = (
+    ("context_definition", "ContextDefinitionName"),
+    ("context_mapping", "ContextMappingName"),
+    ("context_filter", "ContextFilterName"),
+    ("context_transformation", "ContextTransformationName"),
+    ("custom_class", "CustomClassName"),
+)
+
+
 def cmd_update(args):
     """Update template metadata fields."""
     template = _resolve_template(args.template_id or args.name, args.org, require_unique=True)
@@ -445,10 +458,13 @@ def cmd_update(args):
         updates.append(f"DocumentGenerationMechanism={args.mechanism}")
     if args.mapping_method is not None:
         updates.append(f"TokenMappingMethodType={args.mapping_method}")
+    for attr, field in CONTEXT_OPTIONS:
+        if getattr(args, attr, None) is not None:
+            updates.append(f"{field}={getattr(args, attr)}")
 
     if not updates:
         print("ERROR: No fields to update. Use --extract-odt, --transform-odt, "
-              "--usage-type, --mechanism, or --mapping-method.", file=sys.stderr)
+              "--usage-type, --mechanism, --mapping-method, or a --context-*/--custom-class option.", file=sys.stderr)
         sys.exit(1)
 
     values_str = " ".join(updates)
@@ -628,6 +644,11 @@ def main():
     cr_p.add_argument("--usage-type", help="Usage type (Revenue_Lifecycle_Management, Invoice, etc.)")
     cr_p.add_argument("--mechanism", help="ServerSide or ClientSide (default: ServerSide)")
     cr_p.add_argument("--mapping-method", help="OmniDataTransform or ContextService")
+    cr_p.add_argument("--context-definition", help="Context Definition DeveloperName (ContextService)")
+    cr_p.add_argument("--context-mapping", help="Context mapping DeveloperName (ContextService)")
+    cr_p.add_argument("--context-filter", help="Context filter name")
+    cr_p.add_argument("--context-transformation", help="Context transformation (DPE) name")
+    cr_p.add_argument("--custom-class", help="Apex transform plug-in class (ind_docgen_api.OpenInterface)")
     cr_p.add_argument("--activate", action="store_true", help="Activate immediately after creation")
 
     # update
@@ -641,6 +662,11 @@ def main():
     upd_p.add_argument("--mechanism", help="ServerSide or ClientSide")
     upd_p.add_argument("--mapping-method", help="OmniDataTransform or ContextService")
 
+    upd_p.add_argument("--context-definition", help="Context Definition DeveloperName (ContextService)")
+    upd_p.add_argument("--context-mapping", help="Context mapping DeveloperName (ContextService)")
+    upd_p.add_argument("--context-filter", help="Context filter name")
+    upd_p.add_argument("--context-transformation", help="Context transformation (DPE) name")
+    upd_p.add_argument("--custom-class", help="Apex transform plug-in class (ind_docgen_api.OpenInterface)")
     # replace
     rep_p = subparsers.add_parser("replace", help="Full lifecycle: deactivate -> upload -> reactivate")
     rep_p.add_argument("name", help="Template name or Id")

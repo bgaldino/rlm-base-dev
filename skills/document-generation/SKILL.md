@@ -130,6 +130,8 @@ Use the SF CLI alias (`<sf_alias_or_username>`) for `--org` and `--target-org`. 
 success line is not the check.
 
 - **Template create, replace or activate** (`docgen_template_manage.py create|replace|upload|update|activate`).
+  For a Context Service template, `create` and `update` also take `--context-definition`, `--context-mapping`,
+  `--context-filter`, `--context-transformation` and `--custom-class`; `update` needs the template deactivated first.
   Wait for: none (synchronous). Run
   `python scripts/docgen/docgen_template_manage.py status <name> --org <sf_alias_or_username>`: `IsActive`
   and `Status` are what you set, `Extract ODT` and `Transform ODT` equal the names you passed
