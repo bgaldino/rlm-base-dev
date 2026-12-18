@@ -824,11 +824,20 @@ pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
 cci version
 ```
 
+That installs CumulusCI from PyPI. If the copied record's `main_package` names another
+source or pip arguments (a fork, a private index), reinstall it from those instead.
+
 Add a package of your own to CumulusCI's venv with `pipx runpip cumulusci install
 <package>` too: once the Robot pins are installed, pipx 1.21 refuses every `pipx inject`
 into it. pipx doesn't record what `runpip` installs, so a reinstall (which the update
 script runs after every Python patch bump) drops it: install it again afterwards. The
-script puts back only the repo's own packages.
+script puts back only the repo's own packages. `runpip` doesn't put a package's commands
+on your PATH, as `pipx inject --include-apps` did: link each one you use, for example
+`ln -s "$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/bin/playwright"
+"$(pipx environment --value PIPX_BIN_DIR)/"`. The record lists them under that
+package's `apps` where `include_apps` is true, and under `app_paths_of_dependencies`, keyed
+by dependency: all of them where `include_dependencies` is true, or the ones
+`include_resources_from` names.
 
 `no preinstall history` means an older pipx made the venv. If you never installed
 CumulusCI with `--preinstall` (no guide here does), add `--assume-no-preinstalls` to

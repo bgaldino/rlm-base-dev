@@ -79,9 +79,9 @@ class UpdateToolchainCci(unittest.TestCase):
         (self.venv / "bin" / "python").unlink()
         (self.venv / "bin" / "python").symlink_to(self.tmp / "uninstalled" / "python3")
 
-    def record(self, injected):
+    def record(self, injected, *, main_spec="cumulusci", pip_args=()):
         (self.venv / "pipx_metadata.json").write_text(
-            json.dumps({"main_package": {"package_or_url": "cumulusci"},
+            json.dumps({"main_package": {"package_or_url": main_spec, "pip_args": list(pip_args)},
                         "injected_packages": {name: {} for name in injected}}))
 
     def pipx(self, *, assume_flag=True, fail=()):
@@ -194,6 +194,35 @@ exit 0
                                      f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}"])
         self.assertFalse([c for c in calls if c.startswith("pipx uninstall")], calls)
         self.assertNotIn("NOTICE", out)
+
+    def test_a_dead_venv_says_how_to_link_back_commands_runpip_leaves_off_path(self):
+        self.record(["selenium", "playwright"])
+        self.python_gone()
+        out, _ = self.run_step(self.pipx())
+        notice = next(ln for ln in out.splitlines() if ln.startswith("NOTICE CCI was installed afresh"))
+        self.assertIn("runpip doesn't put their commands on your PATH", notice)
+        self.assertIn(f'ln -s "{self.venv}/bin/<command>" "$(pipx environment --value PIPX_BIN_DIR)/"', notice)
+        self.assertNotIn("CCI had been installed from", out)
+
+    def test_a_dead_venv_installed_from_another_source_says_so_without_the_spec(self):
+        secret = "https://user:token@example.invalid/simple"
+        for spec, args in (("cumulusci @ git+https://example.invalid/fork.git", ()),
+                           ("cumulusci", ("--index-url", secret))):
+            with self.subTest(spec=spec, args=args):
+                self.calls.write_text("")
+                if not self.venv.exists():
+                    self.python_alive()
+                self.record(["selenium"], main_spec=spec, pip_args=args)
+                self.python_gone()
+                out, _ = self.run_step(self.pipx())
+                self.assertIn("NOTICE CCI had been installed from a source other than PyPI", out)
+                self.assertNotIn("example.invalid", out, "spec and pip arguments can hold credentials")
+
+    def test_a_pinned_pypi_spec_is_not_another_source(self):
+        self.record(["selenium"], main_spec="cumulusci==4.10.1")
+        self.python_gone()
+        out, _ = self.run_step(self.pipx())
+        self.assertNotIn("CCI had been installed from", out)
 
     def test_a_dead_venv_with_only_the_repos_injections_gives_no_notice(self):
         self.record(["selenium", "setuptools"])

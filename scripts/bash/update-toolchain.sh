@@ -303,7 +303,9 @@ cci_python() {
 # The packages pipx records as injected into CCI's venv, one per line: with
 # `repo`, the ones the repo had people inject (setuptools, PyYAML from the old
 # gate-script hints, and the robot/requirements.txt names); with `other`, the
-# rest, which are the owner's.
+# rest, which are the owner's; with `source`, a line when CCI
+# itself was installed from something other than PyPI's cumulusci, or with pip
+# arguments (it prints no spec or arguments: they can hold credentials).
 # This script and the guides injected the repo's with `pipx inject` before pipx
 # 1.21. From 1.21 on, pipx pins every recorded injection at its installed version
 # while it upgrades or reinstalls CCI, and checks each against CCI's own
@@ -320,8 +322,17 @@ def canon(name):
     return re.sub(r"[-_.]+", "-", name).lower()
 try:
     with open(metadata, encoding="utf-8") as f:
-        injected = json.load(f).get("injected_packages") or {}
-except (OSError, ValueError):
+        record = json.load(f)
+    injected = record.get("injected_packages") or {}
+    main = record.get("main_package") or {}
+    if not isinstance(main, dict):
+        main = {}
+except (OSError, ValueError, AttributeError):
+    sys.exit(0)
+if mode == "source":
+    spec = str(main.get("package_or_url") or "cumulusci")
+    if main.get("pip_args") or not re.fullmatch(r"\s*cumulusci\s*(\[[^\]]*\])?\s*([<>=!~][^@]*)?", spec, re.I):
+        print("custom")
     sys.exit(0)
 wanted = {"setuptools", "pyyaml"}  # CCI requires PyYAML: uninject keeps it installed
 with open(requirements, encoding="utf-8") as f:
@@ -393,6 +404,8 @@ if [ -n "$REPO_INJECTED" ]; then
   else
     OTHER_INJECTED="$(recorded_injections other)" \
       || die "couldn't read pipx's record of CCI's injections ($CCI_VENV/pipx_metadata.json)"
+    CCI_SOURCE="$(recorded_injections source)" \
+      || die "couldn't read pipx's record of CCI ($CCI_VENV/pipx_metadata.json)"
     # The record goes with the venv: CCI's own install spec and pip arguments,
     # and the versions, extras and sources of what was injected. Keep a private
     # copy (pip arguments can name an index with credentials).
@@ -403,7 +416,9 @@ if [ -n "$REPO_INJECTED" ]; then
     "${PIPX[@]}" uninstall cumulusci \
       || die "couldn't remove CCI's broken venv — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
     [ -z "$OTHER_INJECTED" ] \
-      || notice_later "CCI was installed afresh, without what you had injected into it: $(printf '%s' "$OTHER_INJECTED" | paste -sd ' ' -). pipx's record of them (versions, extras, sources) is copied to $CCI_RECORD_COPY. Put back the ones you use with: pipx runpip cumulusci install <package> (pipx 1.21+ refuses pipx inject while the Robot pins are installed; pipx doesn't keep what runpip installs, so repeat it after any reinstall)"
+      || notice_later "CCI was installed afresh, without what you had injected into it: $(printf '%s' "$OTHER_INJECTED" | paste -sd ' ' -). pipx's record of them (versions, extras, sources) is copied to $CCI_RECORD_COPY. Put back the ones you use with: pipx runpip cumulusci install <package> (pipx 1.21+ refuses pipx inject while the Robot pins are installed; pipx doesn't keep what runpip installs, so repeat it after any reinstall). runpip doesn't put their commands on your PATH: for any that were (injected with --include-apps, --include-deps or --include-resources-from; the copy shows which), link each: ln -s \"$CCI_VENV/bin/<command>\" \"\$(pipx environment --value PIPX_BIN_DIR)/\""
+    [ -z "$CCI_SOURCE" ] \
+      || notice_later "CCI had been installed from a source other than PyPI's cumulusci, or with pip arguments; it is now installed from PyPI. Its original spec and pip arguments are under main_package in $CCI_RECORD_COPY"
   fi
 fi
 
