@@ -93,7 +93,8 @@ Repeat this for the frequencies a plan promises, on the route the demo will use:
   `OrderItem.BillingTreatmentId`), and activation made one milestone plan per line
   [Measured: 2026-11-12, 264, scratch; one org].
 - Whether the UI defaults `BillingFrequency` from the selling model when a rep adds a line.
-  The API didn't (M1).
+  Place with configuration Skip didn't (M1); Force and System did for a Term Defined Annual line
+  (`../rlm-business-apis/measured-api-recipes.md`).
 - `MilestonePlan` on an Evergreen line.
 - `MilestonePlan` on a one-time line whose milestone treatment comes only from the product's
   billing policy, with no `BillingTreatmentId` on the line.

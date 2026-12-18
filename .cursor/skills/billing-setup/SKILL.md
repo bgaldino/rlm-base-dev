@@ -40,8 +40,10 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
    `QuoteLineItem.BillingFrequency`, `OrderItem.BillingFrequency2` (also labelled Billing
    Frequency) and `AssetStatePeriod.BillingFrequency`; `Asset` has none [Measured: M9].
 2. **Set the frequency on every Term Defined and Evergreen line you place through the API.**
-   Place Sales Transaction refused a Term Defined line without one rather than default it
-   from the selling model [Measured: M1]. The configurator's pricing step fills
+   Place Sales Transaction with configuration Skip refused a Term Defined line without one rather than default it
+   from the selling model [Measured: M1]; with Force or System configuration it derived Annual from an Annual
+   selling model [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   (`../rlm-business-apis/measured-api-recipes.md`). The configurator's pricing step fills
    the frequency only for a Months (Monthly) or Annual (Annual) term unit; other units get
    no automatic value, so set it explicitly [Platform behaviour, traced]. Place with Skip gave no
    fill (M1) [Measured: 2026-11-10, 264, scratch]. Whether Skip skips that step is not
