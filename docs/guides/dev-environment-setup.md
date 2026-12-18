@@ -711,13 +711,16 @@ packages of its own, and otherwise warns and names them
 
 ### `This project requires CumulusCI version 4.10.1 or later`, and upgrading doesn't help
 CumulusCI 4.10.0 and later declare `Requires-Python: >=3.11,<3.14`. 4.11.0, the newest
-release, still does: upstream capped it because CumulusCI uses Pydantic's v1 layer, which
-doesn't support Python 3.14
-([CumulusCI PR 3934](https://github.com/SFDO-Tooling/CumulusCI/pull/3934)). On Python 3.14 or
+release, still does. The cap shipped with 4.10.0
+([CumulusCI PR 3966](https://github.com/SFDO-Tooling/CumulusCI/pull/3966)); the reason is in
+[PR 3934](https://github.com/SFDO-Tooling/CumulusCI/pull/3934), closed after its change was
+folded into that release: CumulusCI uses Pydantic's v1 layer, which doesn't support Python
+3.14. On Python 3.14 or
 later, pip skips those releases and installs **CumulusCI 4.9.0**, the last one without the
 cap, so the install itself succeeds. In this repo every `cci` command then stops on
-`minimum_cumulusci_version` in `cumulusci.yml` with the message above. The `pip install
---upgrade cumulusci` it suggests, like `pipx upgrade cumulusci`, stays on 4.9.0, and
+`minimum_cumulusci_version` in `cumulusci.yml` with the message above. The upgrade it
+suggests (`pipx upgrade cumulusci` for a pipx install, `pip install --upgrade cumulusci`
+otherwise) stays on 4.9.0, and
 `validate_setup` can't run either: CumulusCI checks the project's minimum before it loads a
 task.
 
