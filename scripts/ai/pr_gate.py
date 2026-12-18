@@ -843,6 +843,9 @@ CHECKS = [
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
+                  # tests/test_validate_setup_pipx.py and tests/test_update_toolchain_cci.py
+                  # pass it to `pipx runpip`, and the step-5 suite reads its package names.
+                  "robot/requirements.txt",
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
                   # CONTRIBUTING.md's, so an edit to that recipe must run it.
                   "CONTRIBUTING.md",
