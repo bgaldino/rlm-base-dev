@@ -709,6 +709,32 @@ global along the 3.13 line on its own only when the old interpreter holds no
 packages of its own, and otherwise warns and names them
 ([§4, update routine step 2](#update-routine)).
 
+### `This project requires CumulusCI version 4.10.1 or later`, and upgrading doesn't help
+CumulusCI 4.10.0 and later declare `Requires-Python: >=3.11,<3.14`. 4.11.0, the newest
+release, still does: upstream capped it because CumulusCI uses Pydantic's v1 layer, which
+doesn't support Python 3.14
+([CumulusCI PR 3934](https://github.com/SFDO-Tooling/CumulusCI/pull/3934)). On Python 3.14 or
+later, pip skips those releases and installs **CumulusCI 4.9.0**, the last one without the
+cap, so the install itself succeeds. In this repo every `cci` command then stops on
+`minimum_cumulusci_version` in `cumulusci.yml` with the message above. The `pip install
+--upgrade cumulusci` it suggests, like `pipx upgrade cumulusci`, stays on 4.9.0, and
+`validate_setup` can't run either: CumulusCI checks the project's minimum before it loads a
+task.
+
+Check which Python CumulusCI's venv runs. Run it from outside the repo, because inside it
+`cci version` stops on the same check:
+
+```bash
+(cd ~ && cci version)
+```
+
+If the `Python version` line names 3.14 or later, rebuild CumulusCI on the 3.13 line as in
+[`pipx` venv broken after Python patch bump](#pipx-venv-broken-after-python-patch-bump). A
+venv lands on 3.14 or later when pipx builds it on its own default Python (the one running
+pipx, such as Homebrew's, or `PIPX_DEFAULT_PYTHON`) instead of `--python "$(pyenv
+prefix)/bin/python3"`. The repo moves off the 3.13 line only once a CumulusCI release lifts
+the cap.
+
 ### `pipx` venv broken after Python patch bump
 The CCI venv's python is a symlink to a specific pyenv patch dir
 (`~/.pyenv/versions/<old-patch>/bin/python3`). Installing a newer patch
