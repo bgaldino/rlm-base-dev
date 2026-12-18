@@ -120,6 +120,8 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
 | Map a source's change policy (co-term, re-band, credits, renewal uplift) onto Revenue Cloud | This skill → [change-policy-mapping.md](change-policy-mapping.md) |
 | Prove a change's numbers and attributes end to end | This skill → [verification.md](verification.md) |
 | Cancellation, evergreen credit, swap, linking a renewal to an Opportunity or open quote | This skill → [cancel-swap-and-linking.md](cancel-swap-and-linking.md) |
+| Amend or renew against a contract id, and the errors those calls return | This skill → [amend-contract-assets.md](amend-contract-assets.md) |
+| Whether quote line groups survive order, asset, amend and renew | This skill → [group-continuity.md](group-continuity.md) |
 | Backdated changes, invoices and credit memos | `rlm-business-apis` → `backdated-asset-lifecycle.md` |
 | API request shapes (amend, renew, cancel, transfer, swap, upgrade, downgrade, rollback) | `rlm-business-apis`, `docs/api/transaction-management-apis-reference.md` |
 | Build many renewal-ready assets or lifecycle history for a demo | `renewal-asset-creation` |

@@ -87,6 +87,23 @@ contract-information read fails, and (4) order activation, including large-deal 
 - `createContract` from an order, including with `NET_UNIT_PRICE_ONLY`, creates no ContractItemPrice; from the
   quote with that pricing method every product is priced. An order already linked to a contract is refused
   ("The record is already related to a contract"). [Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
+- A contract made by `createContract` carries its AppUsageAssignment from creation. Setting `Order.ContractId` to
+  such a contract on a Draft order, then activating, created the Asset Contract Relationship for the new asset,
+  so setting the field directly needs no separate AppUsageAssignment step when the contract came from
+  `createContract`. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- `createContract` from a quote with `CONTRACT_HEADER_ONLY` sets `Quote.ContractId` to the new contract and its start
+  date to today; `SourceQuoteId`, `ContractTerm`, `RenewalTerm2` and `RenewalTermUnit` stay null. The shipped
+  `RLM_CreateContractFromQuote` flow does not set `RenewalTerm2` either. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- `createOrdersFromQuote` takes `quoteId`, `quoteLineItemIds`, `orderCreationMethod` and `orderCreationParameters`
+  (which carries only `splitFieldName`); it has no date input, so an order's dates come from the quote lines
+  [Platform behaviour, traced: `InvocableCreateOrdersFromQuoteAction`, `OrderCreationParametersInputRepresentation`].
+  A call without `orderCreationMethod` succeeded. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- A contract is not a precondition of an order. The order above was created and activated first and linked after;
+  contract before order is a build pattern, not a platform rule. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- `Contract.RenewalTermUnit` and `Asset.RenewalTermUnit` hold the same values: Months, Quarterly, Semi-Annual,
+  Weekly, Annual. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- `syncQuoteOpportunity` is listed under `/services/data/v68.0/actions/standard` and is callable over REST; on a quote
+  with no opportunity it returns "We couldn't find any opportunity associated with" the quote. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - Both create paths stamp today's date as the start date. Cheapest route to a chosen date: create the contract
   header-only, set the dates, add item prices, then activate. [Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
 

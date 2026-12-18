@@ -84,6 +84,21 @@ skill), adapted to this repo's conventions
    consistent with the selling model's pricing term. A longer renewal therefore needs a renewal end date or a selling model whose
    pricing term matches, not a larger sale term [inferred]. How the line's pricing
    term is populated was not fully traced.
+   An order linked to a contract with `RenewalTerm2` 1 and unit Annual (set before activation) left the
+   asset's `RenewalTerm` and `RenewalTermUnit` null [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+   An asset takes both renewal fields or neither ("Provide values for both Renewal Term Unit and Renewal Term, or
+   neither."); `sf data update record` cannot null a numeric field, so clear one with Apex. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   **Renewal term error.** `initiateRenewal` on a Term Defined asset whose `RenewalTerm` is null, with a contract
+   that has no `RenewalTerm2`, returns `INVALID_API_INPUT`: "We couldn't renew the assets. All assets in a request
+   must have values for RenewalTermUnit and RenewalTerm." Either fix clears it: a contract `RenewalTerm2` and unit
+   (the asset stays null and the renewal succeeds), or asset values 12 and Months (succeeds). [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   The check reads `RenewalTerm` only; it is skipped for co-term contracts, and a bundle root is checked through its
+   termed child [Platform behaviour, traced: `RenewalTermRequiredValidator`]. A second check, raised for assets with
+   a `LifecycleEndDate`, also requires `RenewalPricingType` ("All assets in a request must have values for
+   RenewalTermUnit, RenewalTerm, and RenewalPricingType.") [Platform behaviour, traced: `RenewValidationUtil`]; the
+   Asset object has no `RenewalPricingType` field on this org and the message was not reproduced. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   Passing `renewContractId` sets `Quote.ContractId` on the renewal quote; without it `Quote.ContractId` is null and
+   the quote starts the day after the old end date. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 7. **Everything ships through a feature branch + PR.** Never commit to `main` /
    `preview/*` / `release/*`. This skill and its scripts are their own branch — adding
    them to an unrelated feature branch trips `check_branch_scope.py`.

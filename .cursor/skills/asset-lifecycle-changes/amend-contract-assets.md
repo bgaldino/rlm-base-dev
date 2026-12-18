@@ -1,0 +1,35 @@
+# Asset Lifecycle Changes — Amending and renewing against a contract
+
+> Sub-file of `.cursor/skills/asset-lifecycle-changes/SKILL.md`. Read it before calling `initiateAmendment` or
+> `initiateRenewal` with a contract id, or when one of their errors needs explaining.
+
+All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagged otherwise. Calls were made over REST to
+`/services/data/v68.0/actions/standard/<action>`; the same errors come back from Apex.
+
+## Inputs
+
+- Pass ids as strings. From Apex, an `Id`-typed value for `amendContractId` is refused with
+  `INVALID_ARGUMENT_TYPE` ("Unexpected data type for amendContractId: expected String"); `String.valueOf(id)` works.
+- `amendContractId` scopes an amendment to a contract; `renewContractId` does the same for a renewal and sets
+  `Quote.ContractId` on the quote it creates. Without it `Quote.ContractId` is null.
+- `quantityChange` is required for a quantity amendment ("Missing required input parameter: quantityChange").
+- Dates are `yyyy-MM-dd'T'HH:mm:ss`. A bare date is refused (below).
+- A contract id the asset does not belong to is refused for both actions; the asset must hold an Asset Contract
+  Relationship to it. The rule covers amend, renew and cancel, is skipped when the contract id is blank or for a
+  transfer [Platform behaviour, traced: `ContractRelationshipValidator`].
+
+## Errors
+
+| Input | `statusCode` | Message |
+|---|---|---|
+| `amendContractId` or `renewContractId` of a contract the asset does not belong to | `INVALID_INPUT` | "Asset <id> doesn't belong to <contractId>" |
+| `amendStartDate` as `2026-12-19` | `INVALID_DATE_FORMAT` | "Provide a valid Start Date in yyyy-MM-dd'T'HH:mm:ss format." |
+| `amendStartDate` before the asset's lifecycle start, or after its lifecycle end | `INVALID_API_INPUT` | "We couldn't amend the asset. Specify an amendment date on or after the Lifecycle Start Date and before the Lifecycle End Date." |
+| The same asset id twice in `amendAssetIds` | `INVALID_API_INPUT` | "Couldn't complete your request because it included duplicate assets." |
+| `amendOpportunityId` the caller cannot read | `INSUFFICIENT_ACCESS` | "You don't have access to the specified Opportunity." |
+
+The date window for an amendment is lifecycle start (inclusive) to lifecycle end (exclusive). The asset used had a
+lifecycle of 2026-12-18 to 2027-12-17; 2026-12-17T00:00:00 and 2027-12-18T00:00:00 were both refused and
+2026-12-19T00:00:00 succeeded.
+
+Renewal term errors are in [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md) (rule 6).
