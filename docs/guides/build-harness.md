@@ -99,12 +99,18 @@ scenario file passed as `--scenarios-file <copy>`.
 ### Create an org from a snapshot
 
 ```bash
-python scripts/build_harness/harness.py run --scenario ent-default --snapshot <Name> --keep-orgs
+python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <scenario_id> --snapshot <Name> --keep-orgs
 ```
 
 Creates the org from a scratch org snapshot of an earlier build and runs the repair flow
-`prepare_snapshot_org` instead of `prepare_rlm_org`. It is for demos and test runs, and does not verify a build. How to
-take the snapshot, what a snapshot loses and how to check the result:
+`prepare_snapshot_org` instead of `prepare_rlm_org`. It is for demos and test runs, and does not verify a build.
+Pass the scenarios file and scenario the source build used. Snapshots of `ent` builds on instances
+the dev hub chose refused every org, whether the build was on release 264 or 266. Snapshots of a
+source on a shape that sets `instance` (such as `ent-r0`, which no scenario in `scenarios.json` uses)
+worked. Instance targeting is not available on every dev hub, and these results come from one dev hub
+and are not confirmed on another dev hub or release.
+How to take the snapshot, what a snapshot loses, why an org from one fails and how to check the
+result:
 [build-harness skill → Start an org from a snapshot](../../.cursor/skills/build-harness/SKILL.md#start-an-org-from-a-snapshot).
 
 ### Resume from checkpoint
@@ -112,6 +118,10 @@ take the snapshot, what a snapshot loses and how to check the result:
 ```bash
 python scripts/build_harness/harness.py resume --run-id <run_id> --scenario dev-default
 ```
+
+A run started with `--scenarios-file` resumes with the same `--scenarios-file`, because resume reloads
+the scenario from that file. This includes a `--snapshot` run built from a scenarios-file copy. Pass
+`--keep-orgs` again to keep the org after a successful resume.
 
 ### Render report
 
