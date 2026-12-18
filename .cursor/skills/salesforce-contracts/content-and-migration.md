@@ -89,6 +89,8 @@ before building a plan. Do not treat a clause as ordinary mutable text:
   used in the content.
 - Creating a `Placeholder` token in Apex returned `UNKNOWN_EXCEPTION` after the record had been created; the REST
   insert (`sf data create record`) reports success.
+- An autolaunched flow at API 68.0 can run Get Records and Create Records on `QuoteClause` (Create needs `Name` and
+  `ClauseContent` as well as `QuoteId` and `DocumentClauseId`); no Apex wrapper is required.
 - Contracts AI Risk Analysis is a Word add-in redline review; it does not review supplier PDFs.
   [Help: release 264 Contracts AI guide, checked 2026-12-16]
 

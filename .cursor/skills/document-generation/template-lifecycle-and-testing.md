@@ -96,6 +96,26 @@ commands when disambiguation is needed.
 - `RequestText` must include `templateContentVersionId` (the 068 ID of the
   template binary). Without it, DGP returns `INVALID_INPUT`.
 
+### Metadata deploy, versions and activation
+
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- A `.dt` plus `.dt-meta.xml` deploy lands `Status=Draft`, `IsActive=false` even when the meta says
+  `<isActive>true</isActive>` and `<status>Active</status>`, and its file is linked into the same content library
+  (`ContentDocumentLink.LinkedEntityId` prefix `058`, `ShareType` I, `Visibility` AllUsers) as the shipped templates.
+- Deploying two templates with different `.dt` files in one deploy keeps each template's own binary (the
+  ContentVersion `Checksum` of each equals the MD5 of its source file).
+- Redeploying a template with the same `uniqueName` stem creates version N+1 as `Draft` (`..._2`), including when
+  version N is `Active`; version N stays `Active` and keeps its file. Activating version N+1 (`IsActive=true`,
+  `Status=Active`) sets version N to `Archived`, `IsActive=false`, with no separate deactivation.
+- `Status = 'Inactive'` fails with `INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST ... bad value for restricted picklist field:
+  Inactive`; the values are `Draft`, `Active` and `Archived`.
+- A template activates while its extract and transform ODTs are inactive; the mapper activation order is not enforced
+  by the template update.
+- A placeholder split over two runs of the same formatting (`{{Plain` + `Text}}`) resolves in the output.
+- A hand-built minimal `.docx` (only `document.xml`, content types and rels) fails generation with
+  "Cannot read properties of undefined (reading 'asText')"; the same body inside a copy of a shipped `.dt` package
+  generates.
+
 ### Context Service DGP Contract
 
 When `DocumentTemplate.TokenMappingMethodType` is `ContextService`, the
