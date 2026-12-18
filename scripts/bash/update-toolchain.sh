@@ -406,6 +406,11 @@ if [ -n "$REPO_INJECTED" ]; then
       || die "couldn't read pipx's record of CCI's injections ($CCI_VENV/pipx_metadata.json)"
     CCI_SOURCE="$(recorded_injections source)" \
       || die "couldn't read pipx's record of CCI ($CCI_VENV/pipx_metadata.json)"
+    # A fresh install would be PyPI's cumulusci, replacing a fork or a private
+    # index's build; and replaying the recorded pip arguments here could pass on
+    # credentials. Leave that venv for its owner to reinstall from its spec.
+    [ -z "$CCI_SOURCE" ] \
+      || die "CCI's venv Python is gone, and CCI was installed from a source other than PyPI's cumulusci, or with pip arguments (main_package in $CCI_VENV/pipx_metadata.json). Not replacing it with PyPI's: reinstall it from that spec, then run this again — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
     # The record goes with the venv: CCI's own install spec and pip arguments,
     # and the versions, extras and sources of what was injected. Keep a private
     # copy (pip arguments can name an index with credentials).
@@ -417,8 +422,6 @@ if [ -n "$REPO_INJECTED" ]; then
       || die "couldn't remove CCI's broken venv — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
     [ -z "$OTHER_INJECTED" ] \
       || notice_later "CCI was installed afresh, without what you had injected into it: $(printf '%s' "$OTHER_INJECTED" | paste -sd ' ' -). pipx's record of them (versions, extras, sources) is copied to $CCI_RECORD_COPY. Put back the ones you use with: pipx runpip cumulusci install <package> (pipx 1.21+ refuses pipx inject while the Robot pins are installed; pipx doesn't keep what runpip installs, so repeat it after any reinstall). runpip doesn't put their commands on your PATH: for any that were (injected with --include-apps, --include-deps or --include-resources-from; the copy shows which), link each: ln -s \"$CCI_VENV/bin/<command>\" \"\$(pipx environment --value PIPX_BIN_DIR)/\""
-    [ -z "$CCI_SOURCE" ] \
-      || notice_later "CCI had been installed from a source other than PyPI's cumulusci, or with pip arguments; it is now installed from PyPI. Its original spec and pip arguments are under main_package in $CCI_RECORD_COPY"
   fi
 fi
 

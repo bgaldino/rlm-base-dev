@@ -1352,6 +1352,7 @@ CLAIMED_SUITES = _claimed_suites()
 EXCLUDED_SUITES = {
     "tests/test-cleanup.sh": "integration script — requires a live org",
     "tests/test-prepare-rlm-org.sh": "integration script — requires a live org",
+    "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 
 

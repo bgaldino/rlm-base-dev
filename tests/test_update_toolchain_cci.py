@@ -202,29 +202,31 @@ exit 0
         notice = next(ln for ln in out.splitlines() if ln.startswith("NOTICE CCI was installed afresh"))
         self.assertIn("runpip doesn't put their commands on your PATH", notice)
         self.assertIn(f'ln -s "{self.venv}/bin/<command>" "$(pipx environment --value PIPX_BIN_DIR)/"', notice)
-        self.assertNotIn("CCI had been installed from", out)
+        self.assertNotIn("installed from a source other than PyPI", out)
 
-    def test_a_dead_venv_installed_from_another_source_says_so_without_the_spec(self):
-        # Real specs and pip arguments can carry credentials (a token in a git URL, a
-        # user:password index), so the notice prints neither: assert no part of them shows.
+    def test_a_dead_venv_installed_from_another_source_stops_without_the_spec(self):
+        # A fresh install would replace a fork or a private index's build with PyPI's, so the
+        # step stops and leaves the venv. Real specs and pip arguments can carry credentials
+        # (a token in a git URL, a user:password index): assert no part of them shows.
         index = "https://example.invalid/simple"
         for spec, args in (("cumulusci @ git+https://example.invalid/fork.git", ()),
                            ("cumulusci", ("--index-url", index))):
             with self.subTest(spec=spec, args=args):
                 self.calls.write_text("")
-                if not self.venv.exists():
-                    self.python_alive()
                 self.record(["selenium"], main_spec=spec, pip_args=args)
                 self.python_gone()
-                out, _ = self.run_step(self.pipx())
-                self.assertIn("NOTICE CCI had been installed from a source other than PyPI", out)
+                out, calls = self.run_step(self.pipx(), expect_exit=1)
+                self.assertIn("DIE CCI's venv Python is gone, and CCI was installed from a source other than PyPI", out)
                 self.assertNotIn("example.invalid", out, "spec and pip arguments can hold credentials")
+                self.assertEqual(calls, [], "nothing may be uninstalled or installed")
+                self.assertTrue((self.venv / "pipx_metadata.json").exists(), "the record stays with the venv")
+                self.assertEqual(list(self.tmp.glob("pipx-backup-cumulusci-metadata-*.json")), [])
 
     def test_a_pinned_pypi_spec_is_not_another_source(self):
         self.record(["selenium"], main_spec="cumulusci==4.10.1")
         self.python_gone()
         out, _ = self.run_step(self.pipx())
-        self.assertNotIn("CCI had been installed from", out)
+        self.assertNotIn("installed from a source other than PyPI", out)
 
     def test_a_dead_venv_with_only_the_repos_injections_gives_no_notice(self):
         self.record(["selenium", "setuptools"])

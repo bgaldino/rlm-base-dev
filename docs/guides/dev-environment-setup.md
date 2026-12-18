@@ -495,7 +495,9 @@ The script handles:
    neither an uninject nor a reinstall survives, it copies pipx's record of the venv
    privately to `~/pipx-backup-cumulusci-metadata-<time>.json`, removes the venv and
    installs CumulusCI afresh, naming any packages of your own that were injected into
-   it. If the Python is there but won't start, it stops for you to repair it. It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. A
+   it. If the Python is there but won't start, or it is gone and CumulusCI came from
+   another source than PyPI's `cumulusci` or with pip arguments (a fork, a private
+   index), it stops and leaves the venv for you to repair or reinstall. It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. A
    reinstall installs the spec pipx recorded, which keeps an install pinned to one
    version (`cumulusci==4.10.1`) on it, so the script then runs `pipx upgrade
    cumulusci`; if that fails, CumulusCI keeps working on the new patch at its old
@@ -569,6 +571,16 @@ the script exits nonzero instead of printing `Done`. That holds even when
 A `pyenv global` left on an older patch (step 2) isn't a failure, and neither is a
 pipx app or pipx's shared venv on another Python (step 5), but their warnings are
 repeated just before `Done` so they aren't lost above the run's output.
+
+**After changing step 5, or to vouch for it on a workstation,** run
+`bash tests/test-update-toolchain-recovery.sh` (macOS, pyenv with a 3.13 patch, PyPI
+access, about 10 minutes). It runs the script's own step 5 against real pipx in a
+throwaway `PIPX_HOME` and `HOME`, leaving your CumulusCI and Pythons alone, and checks
+six cases: a venv an older pipx built with the Robot packages recorded as injections, a
+missing shared venv, a venv Python that won't start, and one that is gone when its record
+can't be copied, when it can, and when CumulusCI was installed with pip arguments. It prints `PASS` or `FAIL` for each
+and exits 1 on any failure, keeping the logs. `tests/test_update_toolchain_cci.py`
+covers the same logic offline with a stub pipx, and runs in the gate.
 
 **When `DEPS` in `scripts/ai/pr_gate.py` changes** (a check gains a new
 package, or the CumulusCI pin moves), the gate interpreter needs the new
@@ -825,7 +837,9 @@ cci version
 ```
 
 That installs CumulusCI from PyPI. If the copied record's `main_package` names another
-source or pip arguments (a fork, a private index), reinstall it from those instead.
+source or pip arguments (a fork, a private index), install from those instead: put its
+`package_or_url` in place of `cumulusci`, and pass its `pip_args` with `--pip-args`.
+The update script stops at this point for such an install rather than replace it.
 
 Add a package of your own to CumulusCI's venv with `pipx runpip cumulusci install
 <package>` too: once the Robot pins are installed, pipx 1.21 refuses every `pipx inject`
