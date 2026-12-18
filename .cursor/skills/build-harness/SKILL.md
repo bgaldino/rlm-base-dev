@@ -163,10 +163,14 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
 
 1. Take the snapshot once, from a kept, finished build on the same dev hub. Confirm with the user
    first: a dev hub has few snapshot slots (check `ActiveOrgSnapshots` and `DailyOrgSnapshots` with
-   `sf org list limits --target-org <dev hub>`). Build the source with a scenario whose `org_shape`
-   sets `instance`, such as `ent-r0` (the `orgs/internal/` shapes do). No scenario in
-   `scripts/build_harness/scenarios.json` does (`ent-default` uses `ent`), so add one to a copy of
-   that file and pass `--scenarios-file <copy>` (see **Keep an org for a multi-day build**):
+   `sf org list limits --target-org <dev hub>`). Where the dev hub can target an instance, build the
+   source on an org shape that sets `instance`, such as `ent-r0`: every snapshot measured from such a
+   source worked (see **When an org from a snapshot fails**). Instance targeting is not available on
+   every dev hub [owner, 2026-12-18]. On a dev hub without it, build on the shape you need and check
+   the snapshot with one org before relying on it.
+   No scenario in `scripts/build_harness/scenarios.json` sets `instance` (`ent-default` uses `ent`),
+   so for one that does, add it to a copy of that file and pass `--scenarios-file <copy>` (see
+   **Keep an org for a multi-day build**):
 
    ```json
    {"scenario_id": "ent-r0-snap", "org_shape": "ent-r0", "org_alias_prefix": "harness-ent-r0-snap",
@@ -182,10 +186,10 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
    ```
 
 2. Create an org from it. Pass the same scenarios file and scenario the source was built with, so the
-   org shape and flags match:
+   org shape and flags match (drop `--scenarios-file` for a scenario in `scenarios.json`):
 
    ```bash
-   python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario ent-r0-snap --snapshot <Name> --keep-orgs
+   python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <scenario_id> --snapshot <Name> --keep-orgs
    ```
 
 The run takes 11 to 12 minutes: 5 or 6 to create the org and 5 to 7 to repair it, more than half of
@@ -230,9 +234,9 @@ sf data query -q "SELECT CreatedDate, Status, ErrorCode, SignupInstance FROM Scr
 |--------------|-------|----|
 | `sf org create snapshot` returns `FIELD_INTEGRITY_EXCEPTION` "You can't create a snapshot from a scratch org that was generated using a snapshot" | the source org came from a snapshot | take the snapshot of a full build |
 | The org request fails within seconds, with no `ScratchOrgInfo` row and "We couldn't create the snapshot INVALID_ACCESS_LEVEL" | the snapshot only just went `Active` [inferred: one refusal, retried 4 minutes later] | wait a few minutes and run again |
-| `Status` `Error`, `ErrorCode` `T-0005`, `SignupInstance` blank, within seconds | not documented: `T-0005` is not in the public scratch org error codes | retrying and re-taking the snapshot from the same source do not help: build a new source on a shape that sets `instance` |
+| `Status` `Error`, `ErrorCode` `T-0005`, `SignupInstance` blank, within seconds | not documented: `T-0005` is not in the public scratch org error codes | retrying and re-taking the snapshot from the same source do not help. Build a new source on another instance: on a dev hub that can target one, a shape that sets `instance` [Open: whether a new unpinned build, placed by the dev hub, avoids `T-0005`; settle with one rebuild where instance targeting is off] |
 
-[Measured: 2026-12-17/18, 264, `ent` and `ent-r0` sources] All four requests from two snapshots of an `ent` build that the dev hub
+[Measured: 2026-12-17/18, 264, `ent` and `ent-r0` sources, one dev hub that can target an instance] All four requests from two snapshots of an `ent` build that the dev hub
 placed on an instance of its own choosing failed with `T-0005`: 7 seconds to 12 minutes after `Active`,
 one with a definition of only `orgName` and `snapshot`. Every request from two snapshots of builds on
 `ent-r0`, which sets `instance`, created an org, apart from one `INVALID_ACCESS_LEVEL` refusal seconds
