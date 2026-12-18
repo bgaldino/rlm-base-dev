@@ -197,6 +197,16 @@ no type for it. Nothing points at the constraint model.
 `Type` associations reference a **Product2** (`01t` prefix); `Port` associations reference
 a **ProductRelatedComponent** (`0dS` prefix).
 
+A model with a bundle `relation` and a `Type` association for the child but no `Port`
+refuses to activate with `Model '<ApiName>' is invalid: Missing association for product(s)
+[<ChildType>] of relation <relation> and parent type <ParentType>`. The `Port` row's
+`ConstraintModelTag` is the relation name exactly as written in the CML. Inserting it
+(`ConstraintModelTagType = Port`, `ReferenceObjectId` = the `0dS` PRC id) and pushing the
+same model again activated it
+`[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`
+[Platform behaviour, traced: sfdc-bazel core_prod_264
+`projects/libs/industries-harmonize/cml/cml-impl/.../PortAssociationsLoader.java:315`].
+
 ### Ports are per bundle relation, not per type
 
 Only types reachable as **bundle members** get a `Port`. The counts make the rule visible —

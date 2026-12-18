@@ -32,6 +32,28 @@ Re-measure on a different release before relying on a line.
   shared component that some bundles omit. [M]
 - Pair-column ranges for numeric bands are written `"[Min__c,Max__c]"` in a table filter. [M]
 
+Activation errors measured through `cml_tool.py push` on a bundle with one relation
+(`[M2]` = `[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`):
+
+- `boolean x = [true, false];` fails with `line 5:4 Statement [true,false] not supported for
+  BOOLEAN`; declare `boolean x;`. [M2]
+- `message(x, "text", Error)` with an unquoted severity fails with `Couldn't find attribute
+  'Error' in <Type>`; quote the severity. [M2]
+- A type declared twice fails with `Type <Name> is already defined in the model <ApiName>`. [M2]
+- `message(child[T] > 0 && x, "text", "Error")` with an inline compound condition activated;
+  staging the condition in a boolean was not required. [M2]
+- A model with no `type LineItem;` fails with `Could not find definition for following types:
+  [LineItem]`. [M2]
+- A configure on a bundle whose model omits a PRC child returns `Unable to find a relation in
+  type '<Type>_0' for product '<Name>' with referenceId '<PRC id>'. Please add relation within
+  type.` unless the model sets `allowMissingRelations`
+  (core: sfdc-bazel core_prod_264 `LineItemService.java:470`, `ConfiguratorService.java:83-103`;
+  the configure call itself was not run).
+- Changing which `AttributePicklistValue` is the default: in Apex, setting one value false and
+  another true in one DML raised `UNKNOWN_EXCEPTION`, and so did setting a second default
+  while the first stayed true; two separate updates (unset, then set) worked. One REST
+  `composite/sobjects` PATCH carrying both changes also worked. [M2]
+
 ## Rules and what they do
 
 - On 264, `hide`, `disable` and the relation-only `hide` have no visible effect on a class-based
