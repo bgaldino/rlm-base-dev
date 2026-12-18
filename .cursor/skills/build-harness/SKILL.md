@@ -166,8 +166,9 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
    `sf org list limits --target-org <dev hub>`). Where the dev hub can target an instance, build the
    source on an org shape that sets `instance`, such as `ent-r0`: every snapshot measured from such a
    source worked (see **When an org from a snapshot fails**). Instance targeting is not available on
-   every dev hub [owner, 2026-12-18]. On a dev hub without it, build on the shape you need and check
-   the snapshot with one org before relying on it.
+   every dev hub [owner, 2026-12-18]. On the one dev hub measured, every snapshot of a source on an
+   instance the dev hub chose failed, whatever the source's release. On a dev hub without targeting,
+   build on the shape you need and check the snapshot with one org before relying on it.
    No scenario in `scripts/build_harness/scenarios.json` sets `instance` (`ent-default` uses `ent`),
    so for one that does, add it to a copy of that file and pass `--scenarios-file <copy>` (see
    **Keep an org for a multi-day build**):
@@ -198,7 +199,7 @@ that waiting for the index build [Measured: 2026-12-17, 264, `ent`, two runs].
 `resume` needs no `--snapshot`: it reads it from the run's `run_manifest.json`. The TUI has no
 snapshot option. How long the org lasts still comes from the scenario's `days`.
 
-What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264, an `ent` snapshot of a full build]:
+What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264, orgs on the `ent` shape from a snapshot of a full `ent-r0` build]:
 
 | Lost | Symptom | Restored by |
 |------|---------|-------------|
@@ -210,7 +211,7 @@ What a snapshot does not carry, and what restores it [Measured: 2026-12-17, 264,
 The settings row holds for shapes whose definition has a `settings` block (the `tfid-*` shapes have
 none, so nothing sends theirs again). The shape's `settings` are sent as a block, so a setting the build changed after org creation
 goes back to the shape's value. The repo has one such case, Large Transaction, and
-`prepare_snapshot_org` turns it on again when `large_stx` is on [Measured: 2026-12-18, 264, an `ent` snapshot of a full `large_stx` build: `enableLargeTransaction` read back true]. A setting changed by hand in the
+`prepare_snapshot_org` turns it on again when `large_stx` is on [Measured: 2026-12-18, 264, a snapshot of a full `ent-r0` build with `large_stx` on: `enableLargeTransaction` read back true]. A setting changed by hand in the
 source org is not protected. A few settings no step restores came back different: guest access to the
 GraphQL API on, `enableNameFieldsUserPIIEnabled` on, the default forecast categories, and
 `enableLightningPreviewPref` off (the build's `deploy_quantumbit` turns that one on). Change them in
@@ -224,6 +225,11 @@ Snapshots expire after 90 days (`ExpirationDate`).
 
 #### When an org from a snapshot fails
 
+Everything in this subsection comes from one dev hub, on release 266, with sources on 264 and 266.
+Neither `T-0005` nor how soon a new snapshot can be used is documented, and instance targeting depends
+on the dev hub. On another dev hub or release, treat the table as where to start, and confirm each
+snapshot with one org.
+
 A snapshot can read `Active` and still refuse every org. Read the dev hub's record of each request:
 
 ```bash
@@ -234,15 +240,20 @@ sf data query -q "SELECT CreatedDate, Status, ErrorCode, SignupInstance FROM Scr
 |--------------|-------|----|
 | `sf org create snapshot` returns `FIELD_INTEGRITY_EXCEPTION` "You can't create a snapshot from a scratch org that was generated using a snapshot" | the source org came from a snapshot | take the snapshot of a full build |
 | The org request fails within seconds, with no `ScratchOrgInfo` row and "We couldn't create the snapshot INVALID_ACCESS_LEVEL" | the snapshot only just went `Active` [inferred: one refusal, retried 4 minutes later] | wait a few minutes and run again |
-| `Status` `Error`, `ErrorCode` `T-0005`, `SignupInstance` blank, within seconds | not documented: `T-0005` is not in the public scratch org error codes | retrying and re-taking the snapshot from the same source do not help. Build a new source on another instance: on a dev hub that can target one, a shape that sets `instance` [Open: whether a new unpinned build, placed by the dev hub, avoids `T-0005`; settle with one rebuild where instance targeting is off] |
+| `Status` `Error`, `ErrorCode` `T-0005`, `SignupInstance` blank, within seconds | not documented: `T-0005` is not in the public scratch org error codes | retrying, re-taking the snapshot from the same source, and a new unpinned source on the repo's release do not help. On a dev hub that can target an instance, build the source on a shape that sets `instance` [Open: a fix without instance targeting; none is known] |
 
-[Measured: 2026-12-17/18, 264, `ent` and `ent-r0` sources, one dev hub that can target an instance] All four requests from two snapshots of an `ent` build that the dev hub
-placed on an instance of its own choosing failed with `T-0005`: 7 seconds to 12 minutes after `Active`,
-one with a definition of only `orgName` and `snapshot`. Every request from two snapshots of builds on
-`ent-r0`, which sets `instance`, created an org, apart from one `INVALID_ACCESS_LEVEL` refusal seconds
-after `Active` that worked when retried 4 minutes later. Orgs from those snapshots landed on several
-different instances: the snapshot definition drops `instance`, and a snapshot does not tie its orgs to
-the source's instance.
+[Measured: 2026-12-17/18, one dev hub on release 266] Every request from three snapshots of `ent`
+builds, each on an instance the dev hub chose, failed with `T-0005`. Two of the snapshots came from a
+266 build: four requests, 7 seconds to 12 minutes after `Active`, one with a definition of only
+`orgName` and `snapshot`. One came from a 264 build made with `release: previous`: two requests,
+about 4.5 and 5 minutes after `Active`. Every request from two snapshots of 264 builds on `ent-r0`,
+which sets `instance`, created an org, apart from one `INVALID_ACCESS_LEVEL` refusal seconds after
+`Active`, which worked when retried 4 minutes later. So the source's release made no difference. A
+pinned instance was the only difference found between the sources that failed and those that worked
+(`large_stx` was on and off in both groups). Whether the pinning matters, or the instance itself
+(`USA1000`), was not tested. Orgs from the working snapshots landed on several different instances:
+the snapshot definition drops `instance`, and a snapshot does not tie its orgs to the source's
+instance.
 
 ### Resume a failed scenario
 

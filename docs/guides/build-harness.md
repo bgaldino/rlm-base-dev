@@ -104,11 +104,12 @@ python scripts/build_harness/harness.py run --scenarios-file <copy> --scenario <
 
 Creates the org from a scratch org snapshot of an earlier build and runs the repair flow
 `prepare_snapshot_org` instead of `prepare_rlm_org`. It is for demos and test runs, and does not verify a build.
-Pass the scenarios file and scenario the source build used. Snapshots of a build on `ent`, on an
-instance the dev hub chose, refused every org; where the dev hub can target an instance, a source on
-a shape that sets `instance` (such as `ent-r0`, which no scenario in `scenarios.json` uses) worked.
-Instance targeting is not available on every dev hub. How to take the snapshot, what a snapshot
-loses, why an org from one fails and how to check the result:
+Pass the scenarios file and scenario the source build used. Snapshots of `ent` builds on instances
+the dev hub chose refused every org, whether the build was on release 264 or 266. Snapshots of a
+source on a shape that sets `instance` (such as `ent-r0`, which no scenario in `scenarios.json` uses)
+worked. Instance targeting is not available on every dev hub, and these results come from one dev hub.
+How to take the snapshot, what a snapshot loses, why an org from one fails and how to check the
+result:
 [build-harness skill → Start an org from a snapshot](../../.cursor/skills/build-harness/SKILL.md#start-an-org-from-a-snapshot).
 
 ### Resume from checkpoint
