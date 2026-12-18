@@ -163,12 +163,13 @@ When that mix matters, as in an A/B comparison, run from the snapshot's commit.
 
 1. Take the snapshot once, from a kept, finished build on the same dev hub. Confirm with the user
    first: a dev hub has few snapshot slots (check `ActiveOrgSnapshots` and `DailyOrgSnapshots` with
-   `sf org list limits --target-org <dev hub>`). Where the dev hub can target an instance, build the
-   source on an org shape that sets `instance`, such as `ent-r0`: every snapshot measured from such a
-   source worked (see **When an org from a snapshot fails**). Instance targeting is not available on
-   every dev hub [owner, 2026-12-18]. On the one dev hub measured, every snapshot of a source on an
-   instance the dev hub chose failed, whatever the source's release. On a dev hub without targeting,
-   build on the shape you need and check the snapshot with one org before relying on it.
+   `sf org list limits --target-org <dev hub>`). Whatever the source, check the snapshot with one org
+   before relying on it. On the one dev hub measured, only snapshots of sources on an org shape that
+   sets `instance`, such as `ent-r0`, worked, and every snapshot of a source on an instance the dev hub
+   chose failed, whatever the source's release (see **When an org from a snapshot fails**). Where the
+   dev hub can target an instance, a pinned source is therefore the option to try first [Open: confirm
+   on a second dev hub or release]. Instance targeting is not available on every dev hub
+   [owner, 2026-12-18].
    No scenario in `scripts/build_harness/scenarios.json` sets `instance` (`ent-default` uses `ent`),
    so for one that does, add it to a copy of that file and pass `--scenarios-file <copy>` (see
    **Keep an org for a multi-day build**):
@@ -233,9 +234,9 @@ Snapshots expire after 90 days (`ExpirationDate`).
 #### When an org from a snapshot fails
 
 Everything in this subsection comes from one dev hub, on release 266, with sources on 264 and 266.
-Neither `T-0005` nor how soon a new snapshot can be used is documented, and instance targeting depends
-on the dev hub. On another dev hub or release, treat the table as where to start, and confirm each
-snapshot with one org.
+None of it is confirmed on another dev hub or release, and neither `T-0005` nor how soon a new snapshot
+can be used is documented. Read the causes and fixes as what that dev hub showed, not as general
+rules: on another dev hub, treat the table as where to start, and confirm each snapshot with one org.
 
 A snapshot can read `Active` and still refuse every org. Read the dev hub's record of each request:
 
@@ -247,7 +248,7 @@ sf data query -q "SELECT CreatedDate, Status, ErrorCode, SignupInstance FROM Scr
 |--------------|-------|----|
 | `sf org create snapshot` returns `FIELD_INTEGRITY_EXCEPTION` "You can't create a snapshot from a scratch org that was generated using a snapshot" | the source org came from a snapshot | take the snapshot of a full build |
 | The org request fails within seconds, with no `ScratchOrgInfo` row and "We couldn't create the snapshot INVALID_ACCESS_LEVEL" | the snapshot only just went `Active` [inferred: one refusal, retried 4 minutes later] | wait a few minutes and run again |
-| `Status` `Error`, `ErrorCode` `T-0005`, `SignupInstance` blank, within seconds | not documented: `T-0005` is not in the public scratch org error codes | retrying, re-taking the snapshot from the same source, and a new unpinned source on the repo's release do not help. On a dev hub that can target an instance, build the source on a shape that sets `instance` [Open: a fix without instance targeting; none is known] |
+| `Status` `Error`, `ErrorCode` `T-0005`, `SignupInstance` blank, within seconds | not documented: `T-0005` is not in the public scratch org error codes | retrying, re-taking the snapshot from the same source, and a new unpinned source on the repo's release do not help. On a dev hub that can target an instance, try a source on a shape that sets `instance` [Open: whether this works on another dev hub or release; a fix without instance targeting is not known] |
 
 [Measured: 2026-12-17/18, one dev hub on release 266] Every request from three snapshots of `ent`
 builds, each on an instance the dev hub chose, failed with `T-0005`. Two of the snapshots came from a
