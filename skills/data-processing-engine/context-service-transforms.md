@@ -112,6 +112,10 @@ Measured on a dev org (2026-12-17):
   Calcservice, `processType` ContextService, CORE, OnDemand. Without `<subtype>` a second Context datasource is
   rejected ("Only one context data source node is supported"). Easiest start: create the transform from the
   Context Definition's Transform tab, retrieve it, then add writebacks.
+- **Running one standalone:** a context DPE takes `{!contextinstanceid}`, a runtime context instance that does
+  not survive separate CLI calls, so `run_dpe.py` cannot execute it by itself; it runs only inside a DocGen
+  generation (or Apex/Flow holding the instance). Verify by generating a document.
+- **Linking:** `scripts/context_service/definition/link_transformation.py --target-org <sf_alias> --context <Name> --dpe <DpeName>`.
 - **JSON writebacks:** `<writebacks>` with `<storageType>JSON</storageType>`, `<jsonStructureType>Simple</jsonStructureType>`,
   `<sourceName>` = the subtype node, `<targetObjectName>` = node name, one `<fields>` per output key. Two or more
   need a composite or activation fails: "A Composite Writeback node is required because the definition contains

@@ -124,6 +124,19 @@ document templates (`.docx`) and DocumentTemplate lifecycle operations.
 Offline: `python scripts/docgen/docgen_template_extract_tokens.py <template.docx>` lists the tokens a
 `.docx` carries, headers and footers included, before anything is uploaded.
 
+### Read the generated output, not the status
+
+With a Context Service template, a section that renders **empty while the process reports `Success`** is the
+failure signature: a transformation that joined nothing, a section name the transformed JSON does not carry,
+or a token that does not match the node. Download the document and read it, and compare the row counts with a
+SOQL count. To see what the template actually receives, point a throwaway `ind_docgen_api.OpenInterface`
+plug-in at the template and return the token data as text (its `invokeMethod` must return `Boolean`; DML in it
+fails silently). See `data-processing-engine/context-service-transforms.md`.
+
+`docgen_template_manage.py create/upload/replace` create and verify the `DocumentTemplateContentDoc` link;
+`update` on an active template needs `--reactivate` (it deactivates, edits and reactivates, since an active
+template's fields are read-only); `status` shows the context fields.
+
 ### Org read-back
 
 Use the SF CLI alias (`<sf_alias_or_username>`) for `--org` and `--target-org`. The script's own

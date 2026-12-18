@@ -215,6 +215,16 @@ behavior, the `PreprocessingStatus` decode, and tax-skip — read
 
 ---
 
+## DocGen output empty but status Success
+
+A Context Service DocGen section that renders no rows while the run reports `Success` is the failure
+signature, not a pass. Read the output document. Usual causes: the transformation joins on a value that does
+not match (a child's parent reference hydrates to the parent record **Id**, so join on an Id attribute, not
+the name); the DPE is not linked to the context definition (explicit error "not associated"; fix with
+`scripts/context_service/definition/link_transformation.py`); the section name is not one the transformed JSON
+carries (`relatedRecords` renders, `children` does not). Detail:
+`skills/data-processing-engine/context-service-transforms.md`.
+
 ## Validation Checks
 
 Offline, no org needed:
