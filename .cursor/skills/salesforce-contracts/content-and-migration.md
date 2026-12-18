@@ -65,6 +65,30 @@ before building a plan. Do not treat a clause as ordinary mutable text:
 - A rep needs the Clause User permission set, the Clause Management User license, and Read sharing on the clauses
   and sets.
 - Editing clause content on the quote: open the QuoteClause edit form by URL (`/edit`).
+
+### Clause lifecycle writes
+
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- Insert every `DocumentClause` as `Draft`. Inserting `Active` fails with "You can only create a clause in a
+  draft status."
+- `DocumentClauseSet.Status` is not createable or updatable (Apex `s.Status` does not compile; a dynamic `put`
+  fails with "Field Status is not editable"). A new set is `Draft` and becomes `Active` by itself when its first
+  clause is activated. A set never needs to be put back to `Draft`.
+- Insert and activation can run in one transaction, including into an already-`Active` set.
+- To add a clause to an `Active` set, insert it as `Draft` and activate it. The set stays `Active`.
+- An `Active` clause cannot be edited ("Clauses with an active status can't be edited. To edit it, change the
+  clause status to draft."), and while a Draft version exists, setting it back to Draft fails with "Only one
+  active and one draft status are allowed per clause version." Changed wording goes in a new Draft version or a
+  new clause.
+- `ClauseCatgConfiguration` metadata with a `<language>` element fails to deploy ("Element ... language invalid
+  at this location"). Omit it. After the deploy the set `Category` picklist holds the category's record Id.
+- `DocumentClauseContentToken.TokenType` is `Merge` or `Placeholder`. An `Active` clause with a `Merge` token has
+  `IsEligibleForTerms = false`; an `Active` clause with a `Placeholder` token, or with no token, has
+  `IsEligibleForTerms = true`. `IsEligibleForTerms` is read-only. Activation fails when a content `{{token}}` has no
+  token record ("Tokens found in clause content but have no matching token records") or a token record is not
+  used in the content.
+- Creating a `Placeholder` token in Apex returned `UNKNOWN_EXCEPTION` after the record had been created; the REST
+  insert (`sf data create record`) reports success.
 - Contracts AI Risk Analysis is a Word add-in redline review; it does not review supplier PDFs.
   [Help: release 264 Contracts AI guide, checked 2026-12-16]
 
