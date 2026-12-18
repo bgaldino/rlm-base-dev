@@ -181,6 +181,18 @@ Measured on a dev org (2026-12-17):
   - Needed supporting schema: a text formula field for traversals (`Account.Name`), and a permission set with FLS
     for every field the context maps. A formula field cannot carry `<length>`; a new ContextDefinition deploy needs
     `startDate`.
-  - Still unmeasured: a second child writeback under the same parent (may collide on `relatedRecords`), per-group
-    subtotals inside a group, a context filter, and Date group-by. Per-category subtotals would need an aggregate
-    grouped by category plus a second writeback.
+  - Still unmeasured: per-group subtotals inside a group (see the second-child entry below), a context filter, and
+    Date group-by (`groupBy` takes `Second`...`Year` for a Date field per the metadata reference).
+- **Second child writeback measured (2026-12-18): it does not work as a sibling.** A context with Event plus two
+  child nodes (`Deal`, and `CatSummary` fed by an aggregate grouped by `ParentReference` and `Category`; `groupBy`
+  repeats for a multi-field group) deployed, linked and generated "Success" with both writebacks in one composite
+  (two relationships to the same parent). The output carried only the Deal group; the `CatSummary` rows were
+  silently dropped (no error, `{{#CatSummary}}` empty). Run alone, `CatSummary` rendered correctly (Sponsorship
+  145000, Advertising 18500, Exhibitor 98000, Other 9500, all matching SOQL), again under `{{#relatedRecords}}`.
+  So a parent has **one** `relatedRecords` array: the child writebacks compete for it and one wins silently.
+  Corollaries: (1) a subtotal/summary section needs its own level, so test a Hierarchy writeback
+  (summary node as child of Event, Deal as child of the summary) rather than siblings;
+  (2) never treat "Success" as proof; read the output. Other findings: two nodes cannot map to the same SObject
+  ("Many-to-One mapping not allowed"), but an output-only node with no mapping deploys fine; a node that is only a
+  writeback target needs no datasource (a datasource nothing references fails: "nodes aren't referenced");
+  XML elements of one type must be contiguous (sort by type before writing the file).
