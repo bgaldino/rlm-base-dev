@@ -181,7 +181,7 @@ with the queries above; the blob and flow inventories supersede this snapshot.
 ## The four records a bundle member needs
 
 Adding a product to a configurable bundle is not one change. Missing any of these fails
-differently, and only the first is obvious:
+differently; only #4 is an activation error, and the others surface elsewhere or not at all:
 
 | # | Record | Where | Symptom if missing |
 |---|--------|-------|--------------------|

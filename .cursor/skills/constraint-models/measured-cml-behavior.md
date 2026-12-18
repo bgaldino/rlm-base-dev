@@ -30,16 +30,21 @@ Re-measure on a different release before relying on a line.
   does nothing. [M]
 - A model that omits a relation activates but fails at configure. Use `allowMissingRelations` for a
   shared component that some bundles omit. [M] The configure failure reads `Unable to find a
-  relation in type '<Type>_0' for product '<Name>' with referenceId '<PRC id>'. Please add
-  relation within type.` It is thrown only outside RESOLVE mode (a bounded user-configured child,
-  VALIDATION or PROPAGATION mode, a read-only child, or a default child); in RESOLVE mode the
-  child is dropped silently. `allowMissingRelations` is read once, before the solve: it removes
-  children whose port name is null, then restores them afterwards. A child whose port name
-  resolves but is missing on the type is not covered. [Platform behaviour, traced: sfdc-bazel
-  core_prod_264 LineItemService.java:458-488, ConfiguratorService.java:83-95]
+  relation in type '<instance name>' for product '<Name>' with referenceId '<PRC id>'. Please add
+  relation within type.` With no matching port, VALIDATION and PROPAGATION mode always throw it.
+  In other modes it is thrown for a bounded user-configured child, a read-only child and a
+  default child, and in RESOLVE mode that child is dropped instead. [Platform behaviour, traced:
+  sfdc-bazel core_prod_264
+  projects/libs/industries-harmonize/cml/cml-impl/src/main/java/com/salesforce/cml/impl/services/LineItemService.java:459-490]
+  `allowMissingRelations` is read once, before the solve. It removes every child whose port name is
+  null, with its subtree, solves, then restores them. A child whose port name resolves but is
+  missing on the type is not covered. [Platform behaviour, traced: sfdc-bazel core_prod_264
+  projects/libs/industries-harmonize/cml/cml-impl/src/main/java/com/salesforce/cml/impl/configurator/ConfiguratorService.java:83-107
+  (flag, remove, restore), :151-169 (`findMissingRelationsRecursively`), :213
+  (`restoreMissingRelations`)]
 - Pair-column ranges for numeric bands are written `"[Min__c,Max__c]"` in a table filter. [M]
 
-Activation errors measured through `cml_tool.py push` on a bundle with one relation
+Activation results measured through `cml_tool.py push` on a bundle with one relation
 (`[M2]` = `[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`):
 
 - `boolean x = [true, false];` fails with `line <n>:<m> Statement [true,false] not supported for
@@ -53,13 +58,8 @@ Activation errors measured through `cml_tool.py push` on a bundle with one relat
 - A model with no `type LineItem;` fails with `Could not find definition for following types:
   [LineItem]`. [M2]
 
-Changing the default of an attribute picklist, measured on the same org with Apex and REST DML
-(`[M2]`):
-
-- Changing which `AttributePicklistValue` is the default: in Apex, setting one value false and
-  another true in one DML raised `UNKNOWN_EXCEPTION`, and so did setting a second default
-  while the first stayed true; two separate updates (unset, then set) worked. One REST
-  `composite/sobjects` PATCH carrying both changes also worked. [M2]
+The picklist-default behaviour measured on the same org is in
+`product-catalog-modeling/attributes-and-classifications.md` (Adding attributes to an existing product).
 
 ## Rules and what they do
 

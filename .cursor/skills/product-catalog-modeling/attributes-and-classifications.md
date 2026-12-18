@@ -124,6 +124,14 @@ for giving such a product picklist attributes (sf CLI `data create record` or an
 Use a Number picklist for numeric choices. No `ProductAttributeDefinition` row is needed: the
 product inherits from its classification, so add one only to override a value for that product.
 
+Moving the default of a picklist is an `IsDefault` change on two `AttributePicklistValue` rows. In
+Apex, setting one value false and another true in one DML raised `UNKNOWN_EXCEPTION`, and so did
+setting a second value true while the first stayed true; two separate updates (unset, then set)
+worked. One REST `composite/sobjects` PATCH worked when it listed the value to unset first and the
+value to set second, with `allOrNone` true. Read it back with
+`SELECT Id, IsDefault FROM AttributePicklistValue WHERE PicklistId='<id>'` and expect exactly one
+`IsDefault = true`. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+
 ## Loading attributes
 
 Measured on a 264 build of one PCM plan (the QuantumBit plan does not need a second pass; see [`SKILL.md`](SKILL.md#loading-the-model)): after the **first** SFDMU insert on a fresh org,
