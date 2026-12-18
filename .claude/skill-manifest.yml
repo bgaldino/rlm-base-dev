@@ -1041,6 +1041,16 @@ foundations:
         - df-workshop-setup
         - troubleshooting
 
+    - id: revenue-analytics
+      path: .cursor/skills/revenue-analytics/SKILL.md
+      purpose: "Compute recurring-revenue numbers from Revenue Cloud records: classify a transaction's motion (new, upsell, downsell, renewal, cancel) from standard fields, read current ARR/MRR from asset state periods, read movement ARR from asset actions, derive ACV and term months from lines, and correct the negative-amendment MrrChange of 0. Use when building or checking an ARR, MRR, ACV or net-new report, a renewal or expansion measure, or a portfolio figure that must reconcile to stored values. Dashboards are a downstream add-on and out of scope. Amend, cancel and renew mechanics: asset-lifecycle-changes."
+      consumed_by_pmos: []
+      sub_skills:
+        - .cursor/skills/revenue-analytics/measured-264.md
+      related_skills:
+        - asset-lifecycle-changes
+        - revenue-cloud-data-model
+
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.
   condensations:
