@@ -873,7 +873,13 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   every venv's `.pth` on the old `lib/pythonX.Y`, so they'd lose pip. Reinstall every
   pipx venv instead. Note first which apps you keep on another Python
   (`pipx list` names the Python each one was installed with): `reinstall-all` moves them
-  all to 3.13. From the main checkout:
+  all to 3.13. On pipx 1.21+, do two things first, because the block can't simply be
+  rerun once it has moved the shared venv aside. If `pipx list --json` shows setuptools
+  or any `robot/requirements.txt` name under cumulusci's `injected_packages`, run the fix
+  in [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
+  And if any app was installed by an older pipx and never with `--preinstall`, add
+  `--assume-no-preinstalls` to the `reinstall-all` line, or it stops on
+  `no preinstall history`. From the main checkout:
 
   ```bash
   PY="$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
@@ -884,19 +890,15 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   "$PY" -m pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
   ```
 
-  On pipx 1.21+, run the fix in
-  [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)
-  first if its symptoms apply, and add `--assume-no-preinstalls` to `reinstall-all`
-  if it reports `no preinstall history` (only for apps never installed with `--preinstall`).
-
   The backup, the move and the reinstall are chained, so a failed copy stops before
   anything changes. Moving `shared` aside makes pipx recreate it on `$PY`. Then rerun
   the checks above, and diff each venv's package list against its `$bk-<app>.before`
   file. `reinstall-all` re-resolves unpinned packages, so expect a few patch bumps, not
   missing packages. `cci version` must name the current patch. Put an app you keep on
   another Python back with `pipx reinstall <app> --python <its Python>`. If it can't be
-  installed on 3.13, `reinstall-all` reports it failed, and it is no longer installed
-  (a reinstall uninstalls first): `pipx install <package> --python <its Python>`, then
+  installed on 3.13, `reinstall-all` reports it failed. pipx 1.21+ restores it as it
+  was (`Reinstall failed; restored <app>`), so leave it on its Python. On older pipx it
+  is no longer installed (a reinstall uninstalls first): `pipx install <package> --python <its Python>`, then
   `pipx inject` the packages listed under `injected_packages` in
   `"$bk"/venvs/<app>/pipx_metadata.json` (for `cumulusci`, the Robot packages go back
   with `pipx runpip cumulusci install -r robot/requirements.txt` instead). To roll everything back,

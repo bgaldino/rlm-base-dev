@@ -178,6 +178,16 @@ exit 0
         self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
         self.assertIn('pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt', out)
 
+    def test_a_failed_fresh_install_stops_with_the_install_guide(self):
+        # The one path that leaves CCI uninstalled: say so loudly, and install nothing after it.
+        self.record(["selenium"])
+        self.python_gone()
+        out, calls = self.run_step(self.pipx(fail=("install",)), expect_exit=1)
+        self.assertEqual(calls, ["pipx uninstall cumulusci",
+                                 f"pipx install cumulusci --python {sys.executable}"])
+        self.assertIn("DIE pipx couldn't install CCI", out)
+        self.assertIn("local-installation.md", out)
+
     def test_a_venv_whose_python_is_gone_with_no_repo_record_is_reinstalled(self):
         self.record(["playwright"])
         self.python_gone()
