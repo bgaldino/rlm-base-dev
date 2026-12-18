@@ -47,9 +47,12 @@ operation not tested.] Deploy the class first, then the server.
   description override. A second server with a `CLASSIC` tool on the same class was accepted
   the same way. [Measured]
 - The server `DeveloperName` must start with a letter and allows only letters and digits,
-  2 to 40 characters. An
-  underscore fails the deploy: "Server name must start with a letter, contain only
-  alphanumeric characters, and be 2-40 characters long". [Measured]
+  2 to 40 characters. An underscore fails the deploy: "Server name must start with a
+  letter, contain only alphanumeric characters, and be 2-40 characters long". [Measured]
+- A tool name with a space and punctuation (`Bad Name!`) fails the deploy: "Name can only
+  contain alphanumeric characters and underscores, and must be 1-64 characters long".
+  [Measured] [Open: whether a tool name may start with a digit or underscore, and the
+  tool-name length limit, not measured]
 - A wrong identifier or operation fails the deploy, so a bad tool never lands:
   `No "aa:apex-<X>" identifier found for source "API_CATALOG"`, and
   `No operation "<op>" found for identifier "aa:apex-<Class>" from source "API_CATALOG".
@@ -59,17 +62,14 @@ A `CONNECT` tool (`revenue-transactionmanagement`, `placeSalesTransaction`) depl
 same way and read back as one tool row and one binding row. [Measured] Metadata carries
 tools for all three sources, so Foundations' own custom server binding through the Tooling
 API (`tasks/rlm_mcp.py`) is that task's choice, not a platform limit.
-- A tool name with a space and punctuation (`Bad Name!`) fails the deploy: "Name can only
-  contain alphanumeric characters and underscores, and must be 1-64 characters long".
-  [Measured] [Open: whether a tool name may start with a digit or underscore, and the
-  tool-name length limit, not measured]
 
 ## Errors a client can read
 
 Throw a plain custom exception from an invocable, or return `success=false` with an
 `errorMessage`. A plain exception reaches an invocable caller with its text:
 `An Apex error occurred: <Class>.<Name>Exception: <message>`. [Measured, REST invocable
-action call.] [Open: text as seen through an MCP `tools/call` not measured.] An `AuraHandledException` thrown from the same invocable fails with
+action call.] [Open: text as seen through an MCP `tools/call` not measured.] An
+`AuraHandledException` thrown from the same invocable fails with
 `System.LimitException: Can only throw this exception type from VisualForce or Aura
 context`, and the message is lost. [Measured]
 
