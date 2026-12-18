@@ -896,9 +896,11 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   pipx venv instead. Note first which apps you keep on another Python
   (`pipx list` names the Python each one was installed with): `reinstall-all` moves them
   all to 3.13. On pipx 1.21+, do two things first, because the block can't simply be
-  rerun once it has moved the shared venv aside. If `pipx list --json` shows setuptools
-  or any `robot/requirements.txt` name under cumulusci's `injected_packages`, run the fix
-  in [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
+  rerun once it has moved the shared venv aside. If cumulusci's `injected_packages` lists
+  setuptools, PyYAML or any `robot/requirements.txt` name, run the fix in
+  [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci).
+  Read them from its `pipx_metadata.json` with the one-liner there: `pipx list --json`
+  leaves out a venv whose Python is gone.
   And if any app was installed by an older pipx and never with `--preinstall`, add
   `--assume-no-preinstalls` to the `reinstall-all` line, or it stops on
   `no preinstall history`. From the main checkout:
