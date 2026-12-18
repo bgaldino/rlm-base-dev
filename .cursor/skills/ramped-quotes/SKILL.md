@@ -245,6 +245,11 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape (for example 360, 378,
   389.34) to within half a unit of the currency's precision, since the expected values are rounded and the
   engine's uplift is not; sum `NetTotalPrice`, not `TotalPrice`, for TCV.
+- **DeleteSegment:** read the group by Id: it is gone. `SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = '<QuoteId>' AND QuoteLineGroupId = null AND RampIdentifier != null`
+  is 0 (a non-zero count is an orphaned ramp-stamped line). Then `SELECT Name, StartDate, EndDate FROM QuoteLineGroup WHERE QuoteId = '<QuoteId>' AND IsRamped = true ORDER BY StartDate`:
+  each `StartDate` is the previous `EndDate` plus one day (no gap).
+- **ConvertToNonRampedGroup:** `SELECT IsRamped, SegmentType FROM QuoteLineGroup WHERE Id = '<GroupId>'` gives `false` and null, and
+  `SELECT RampIdentifier, SegmentIdentifier FROM QuoteLineItem WHERE QuoteLineGroupId = '<GroupId>'` returns null in both columns for every line.
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
   still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,
   say "unverified: human must read back".
@@ -263,7 +268,7 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
 - `bundle-children-lifecycle.md` — a group-ramped bundle with a one-time or evergreen child: limiting the child to
   segment 1, what a UI-built bundle ramp carries per segment, assetization shape, the amend/cancel 500 on API-built bundles, renewal rules and lifecycle-recipe prerequisites. Read it before
   amending, cancelling or renewing a ramped bundle.
-- `segment-editing-and-recipes.md` — the six `groupRampAction` values from in-org Apex and the Place graph (DeleteSegment, ConvertToNonRampedGroup), Browse Catalogs order and scope from a segment row, gear and cart delete limits, configure-then-clone, per-segment attributes, segment names and date edits, trial segment, Flexible Start Dates, a segment-gated rule recipe, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
+- `segment-editing-and-recipes.md` — the six `groupRampAction` values (EditGroup, DeleteSegment and ConvertToNonRampedGroup measured from in-org Apex; the rest core-traced), in-org clone, and the Place graph rules for DeleteSegment and ConvertToNonRampedGroup, Browse Catalogs order and scope from a segment row, gear and cart delete limits, configure-then-clone, per-segment attributes, segment names and date edits, trial segment, Flexible Start Dates, a segment-gated rule recipe, early ramped renewal refusals. Read it when editing segments or adding products to a ramp in the UI.
 - `ui-group-ramp.md` — building a Standard or Compound group ramp in the 264 quote UI, the
   expected prices and assets, which lines the segment uplift reaches, and how to verify. Read it for
   a UI demo or a UI-built quote.
