@@ -134,23 +134,26 @@ Characteristics:
 A deploy sets each version's `<status>` and `<rank>`. A deploy that changes an `Active` version, in content
 or status, is refused. Measured on a procedure whose V1 was `Active` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]:
 
-- V1 `Inactive` with a new V2 `Active` in one deploy fails with `LatestVersionSnapshotId not found for
-  expressionSetDefinitionId: ... and expressionSetDefinitionVersionId: ...`. A deploy that leaves V1
-  `Active` but resends it with changed content fails with `You can't update the expression set version ...
-  because it's active. Deactivate it and try again.`
+- The error depends on the package shape. On a throwaway set (V1 `Active`, deployed whole): a package that
+  carries V1 `Inactive` alone fails with `You can't update the expression set version ... because it's
+  active. Deactivate it and try again.`, and so does one that carries V1 with changed content. A package that
+  carries V1 `Inactive` together with a new V2 `Active` fails differently, with `LatestVersionSnapshotId not
+  found for expressionSetDefinitionId: ... and expressionSetDefinitionVersionId: ...`. Each read back with V1
+  still `IsActive` true. The two messages are two shapes on one build, not a conflict between builds.
 - **Cutover (preferred).** Deploy the new version `Active` with a Rank higher than every other version, and
   carry the current active version unchanged. It takes over at deploy with no window, as in
   [`multi-version-orgs.md`](multi-version-orgs.md) → *Zero-downtime cutover*. Re-measured here: with V2
   `Active` at Rank 2, one deploy of V3 `Active` at Rank 3 (V1 `Inactive` as before, V2 unchanged, V4 and V5
-  `Draft`) succeeded, and the read-back showed V2 and V3 both `IsActive` true, Ranks 2 and 3, with V3 the
-  executing version. The measured set was referenced by no procedure plan.
+  `Draft`) succeeded, and the read-back showed V2 and V3 both `IsActive` true, Ranks 2 and 3, with V3, the
+  highest Rank, executing by the Rank rule [inferred; no pricing call was made]. The measured set was
+  referenced by no procedure plan.
 - **Fallback when the version must be replaced in place.** (1) Deploy V1 `Active` with V2 `Draft`; (2) set
   V1 inactive by record update (`ExpressionSetVersion.IsActive = false`; `CalculationProcedureVersion.IsEnabled`
   follows); (3) deploy V1 `Inactive` with V2 `Active`. V2 reads `IsActive` true and its
   `CalculationProcedureVersion` is enabled. Between steps 2 and 3 no version of the set is active. For a set a
   procedure plan references, an active plan version also locks the ES version (see *the mutation lifecycle*
   above), so deactivate the plan version first, and an active plan over an inactive version fails pricing
-  loudly in the window [inferred; the measured set had no plan]. Run it on a set that serves no traffic. To
+  loudly in the window [inferred for the deploy route; the measured set had no plan]. Run it on a set that serves no traffic. To
   back out, redeploy the V1 file `Active` or reactivate V1 by record update [inferred].
 - **Read back after each write:**
   `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<id>'`.

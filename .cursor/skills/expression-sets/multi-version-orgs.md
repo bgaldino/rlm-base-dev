@@ -106,8 +106,12 @@ edit, list the versions:
   deactivate N before `apply_expression_set_overlay`, and read the result back with the Rank
   query in the skill's **Org read-back**.
 - The source copy of the current version must stay Active and unchanged. A whole-definition
-  package carrying that version Inactive, or edited, is refused as a whole ("You can't update the
-  expression set version ... because it's active").
+  package carrying that version edited, or Inactive on its own, is refused as a whole ("You can't
+  update the expression set version ... because it's active"). One that carries it Inactive together
+  with a new Active version is refused with a different message, `LatestVersionSnapshotId not found
+  for expressionSetDefinitionId: ...` `[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness
+  build]`; see [`metadata-vs-connect.md`](metadata-vs-connect.md) → *Activating a new version by
+  deploy*.
 - Deploying only the new version component works (Active, higher Rank, took over at once). An
   edited active version alone, or a new version whose Rank is already in use, is refused with a
   misleading "couldn't update the value in the Usage Subtype because the expression set has one or
