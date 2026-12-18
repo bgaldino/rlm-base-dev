@@ -10,7 +10,10 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   category, not those of child categories. The 264 developer guide says otherwise on several
   pages and is wrong. The public input refuses `includeCategoryNestedLevels` and
   `includeNestedLevels` (`JSON_PARSER_ERROR`). Assign a product to each level it must list under.
-- The list API is cursor-paged only; there is no total. Filters apply only to facetable
+- The list API is cursor-paged only; there is no total. `POST /connect/cpq/products` and
+  `/connect/cpq/products/search` refuse `pageSize` (`JSON_PARSER_ERROR`, `Unrecognized field "pageSize"`, with and without
+  `catalogId`); a catalog-scoped list returns 10 results plus a `cursor`, sent back to page
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Filters apply only to facetable
   index fields. With indexed data on, `name` and string filters are documented as unsupported
   [GUS: W-19670012], not measured here; use keyword search instead [inferred]
   [Open: indexed-on name filter behaviour, below]. Indexed data off: `name eq` and `name contains` filters work (29 products unfiltered,
@@ -49,6 +52,42 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   RevSalesTrxn.PricingPreferenceEnum.FORCE, RevSalesTrxn.ConfigurationExecutionEnum.SKIP, new
   RevSalesTrxn.ConfigurationOptionsInput(), null)` [Repo:
   unpackaged/post_asset_lifecycle_actions/classes/RLM_ApplyRenewalQuantity.cls].
+- In-process Apex form, continued [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]:
+  - **Dates are ISO strings.** An Apex `Date` in `fieldValues` throws `System.IllegalArgumentException: Cannot deserialize
+    instance of date from VALUE_STRING value 2027-01-01 00:00:00 or request may be missing a required field`; `'2027-01-01'`
+    is accepted.
+  - **No callout after the place.** The place leaves uncommitted DML, so an `Http.send` in the same transaction throws
+    `System.CalloutException: You have uncommitted work pending. Please commit or rollback before calling out`. Make the
+    callouts before the place.
+  - **A failed place can leave a header, and the response does not always say so.** Failures in the line step
+    (`INVALID_PERIOD_BOUNDARY`, `END_DATE_MISSING`) return the new quote's `salesTransactionId`; a
+    `FIELD_INTEGRITY_EXCEPTION` or `INVALID_FIELD_FOR_INSERT_UPDATE` on a line returned an empty `salesTransactionId`, yet a
+    header with no lines was stored (also for a second, valid line in the same graph: no line committed). An
+    `INVALID_API_INPUT` refusal (a line field the user cannot write) and a wrong-id-type refusal on the quote record left no header. Name test quotes
+    with a prefix and find orphans by name and a zero line count; the response cannot be trusted to carry the id.
+- **Line custom fields are dropped by Place; header custom fields are kept.** A text field on `QuoteLineItem` that is
+  not in the sales transaction context definition was null after a POST and after a PATCH with Force pricing and Skip
+  configuration (Quantity in the same PATCH applied), while a text field on `Quote` in the same PATCH was stored. A direct DML
+  update stored the line field. Among shipped fields that are mapped in `RLM_SalesTransactionContext`, a Place POST
+  stored `RLM_Distributor_Unit_Price__c`, `RLM_Partner_Net_Total_Price__c` and `RLM_Distributor_Discount_Percent__c`,
+  and did not store `RLM_Approval__c`, `RLM_Contract_Applied_Unit_Price__c` (null) or `RLM_Approval_Level_Calc__c` (0
+  for 5 sent). Map a line field in the context to have a request value reach it; write unmapped fields with DML as the
+  user after the place. Why the three mapped fields were not stored (pricing output or mapping) was not isolated.
+- **Configuration method decides which line fields are derived.** One `Term Annual` line (price book entry
+  only, `StartDate` and `EndDate` as ISO strings, `PeriodBoundary` Anniversary), pricing Force:
+  - Force and System stored `BillingFrequency` Annual and `SubscriptionTermUnit` Annual from the selling model, with `SubscriptionTerm` null.
+  - Skip with no `BillingFrequency` was refused: `When the SellingModelType is Evergreen or Term-Defined,
+    BillingFrequency can't be null`. Skip with `BillingFrequency` Annual stored the line. `BillingFrequency` Monthly was
+    refused (`Add a Billing Treatment...`).
+  - Neither method derives an end date: with no `EndDate` and no `SubscriptionTerm` plus unit, both returned
+    `END_DATE_MISSING`.
+  - Without `PeriodBoundary` the line is refused (`INVALID_PERIOD_BOUNDARY`) on this build.
+- **Explicit default child plus rules gives a duplicate.** The `QB-BDL-STND` bundle with defaults `QB-SUPP-1000` and
+  `QB-TRN-ESSNTLS`, pricing Force, configuration Force, `executeConfigurationRules` and `addDefaultConfiguration` true:
+  root only stored each default once; root plus a separately sent `QB-TRN-ESSNTLS` line stored it twice (two lines at
+  8,500). With configuration Skip the explicit line was kept alone and no default was added. Send the bundle root and let
+  configuration add defaults, or send every node and use Skip.
+
 - The PATCH graph must include the Quote record. Quote line `SortOrder` is kept when sent and
   clones keep it; without it the stored order is scrambled and a clone reshuffles. Line recipient
   `RecipientType` is Location, Subscriber or Site; bundle components take the root line's recipient

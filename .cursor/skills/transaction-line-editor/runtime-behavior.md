@@ -285,6 +285,13 @@ question of where DDS sits.
 
 Measured:
 
+- **Gate Configure on the product type and `ConfigureDuringSale`, not `ConfigureDuringSale` alone.** On the default
+  QuantumBit data 89 active products are `Type` Bundle with `ConfigureDuringSale` Allowed, and 138 more have `Type` null
+  with Allowed (the simple products with inline attributes), so a gate on `ConfigureDuringSale` alone offers Configure on them
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+- **The configurator flow takes one Apex-typed input.** `RLM_Product_Configurator_Flow` declares the input variable
+  `configuratorContext` with data type Apex and class `ProductConfig__ConfiguratorContext`
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 - **A line placed by API with configuration rules off can open in the configurator with a different
   configuration than the one saved.** Lines placed with rules on opened correctly
   [Measured: 2026-11, 264, demo org]. Place demo lines with rules on, or check each one in the configurator

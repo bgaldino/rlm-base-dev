@@ -140,7 +140,7 @@ UI-flow (`RLM_ARC_Assets`) behaviour, and invoice/credit-memo verification are i
 when the only line of a Place Sales Transaction fails (for example on a validation rule), the
 response reports `isSuccess` false at that line, but the quote or order header was still committed,
 with no lines (in both measured cases: a validation-rule failure on a quote line and a platform
-refusal on an order line) [Open: Place two lines with one failing and read which lines commit]. A
+refusal on an order line) (a two-line graph with one failing line committed neither line and still left the header: `measured-api-recipes.md`). A
 direct order Place with a line starting before the order start is refused by the platform ("An order
 product's Start Date can't be earlier than Order Start Date"). Whether a quote line can start before
 its quote was not isolated [Open: with no validation rule, Place a quote line dated before its quote].
