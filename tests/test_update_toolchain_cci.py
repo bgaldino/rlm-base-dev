@@ -103,7 +103,7 @@ for f in {failing}; do [ "$1" = "$f" ] && exit 1; done
 exit 0
 ''')
 
-    def run_step(self, pipx, *, py_upgraded=0, expect_exit=0):
+    def run_step(self, pipx, *, py_upgraded=0, expect_exit=0, home=None):
         prelude = (
             "set -euo pipefail\n"
             f'REPO_ROOT="{REPO}"\nPY_TARGET_BIN="{sys.executable}"\nPY_TARGET={PY_TARGET}\n'
@@ -114,7 +114,7 @@ exit 0
             'notice_later() { printf "NOTICE %s\\n" "$*"; }\n'
             f'PIPX=( "{pipx}" )\n'
         )
-        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp)}
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(home or self.tmp)}
         proc = subprocess.run([BASH, "-c", prelude + step5() + '\necho "FAILED=${#STEP_FAILED[@]}"'],
                               env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, expect_exit, proc.stdout + proc.stderr)
@@ -203,8 +203,19 @@ exit 0
         self.assertEqual(calls[-1], f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt")
         self.assertIn("FAILED=0", out)
         self.assertNotIn("NOTICE", out)
-        self.assertFalse(list(self.tmp.glob("pipx-backup-cumulusci-metadata-*.json")),
-                         "nothing of the owner's to restore, so no copy")
+        self.assertEqual(len(list(self.tmp.glob("pipx-backup-cumulusci-metadata-*.json"))), 1,
+                         "copied even then: the record also holds CCI's own install spec")
+
+    def test_a_failed_copy_of_the_record_stops_before_the_uninstall(self):
+        self.record(["selenium", "playwright"])
+        self.python_gone()
+        home = self.tmp / "read-only-home"
+        home.mkdir(mode=0o500)
+        self.addCleanup(home.chmod, 0o700)
+        out, calls = self.run_step(self.pipx(), expect_exit=1, home=home)
+        self.assertEqual(calls, [], "no uninstall without a copy of the record")
+        self.assertTrue((self.venv / "pipx_metadata.json").exists())
+        self.assertIn("DIE couldn't copy pipx's record of CCI", out)
 
     def test_a_python_that_is_there_but_wont_start_stops_without_removing_the_venv(self):
         self.record(["selenium", "playwright"])

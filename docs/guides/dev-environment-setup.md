@@ -492,8 +492,10 @@ The script handles:
    upgrade or reinstall around
    ([pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
    If the venv's Python is already gone while any of them are recorded, which
-   neither an uninject nor a reinstall survives, it removes the venv and installs CumulusCI afresh, naming any packages
-   of your own that were injected into it. It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. A
+   neither an uninject nor a reinstall survives, it copies pipx's record of the venv
+   privately to `~/pipx-backup-cumulusci-metadata-<time>.json`, removes the venv and
+   installs CumulusCI afresh, naming any packages of your own that were injected into
+   it. If the Python is there but won't start, it stops for you to repair it. It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. A
    reinstall installs the spec pipx recorded, which keeps an install pinned to one
    version (`cumulusci==4.10.1`) on it, so the script then runs `pipx upgrade
    cumulusci`; if that fails, CumulusCI keeps working on the new patch at its old
@@ -795,9 +797,11 @@ If `pipx uninject` fails, check whether the venv's Python still runs:
 `"$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/bin/python" -c pass`. pipx's
 `cannot trust the Python interpreter` covers both a missing interpreter and one whose
 path has the wrong owner or mode (`It belongs to user ID …`); fix the ownership in the
-second case. If it fails any other way, the interpreter is there but won't start:
-repair it rather than removing the venv (the update script stops here too). When that
-command reports `No such file or directory`, the venv's Python is gone (its patch was
+second case. If it fails any other way, the interpreter is there but won't start
+(`dyld: Library not loaded`, for one): repair it rather than removing the venv, and the
+update script stops here too. For a pyenv build, `readlink -f` on that path names the
+patch, and `pyenv install --force <patch>` rebuilds it. When that command reports that
+there is no such file or directory, the venv's Python is gone (its patch was
 uninstalled), and a reinstall fails too, because it replays the recorded Robot pins.
 Note anything of your own the venv's record lists under `injected_packages` (the script
 names these too), and keep a copy of the record: the uninstall below deletes it, with

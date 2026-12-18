@@ -389,19 +389,17 @@ if [ -n "$REPO_INJECTED" ]; then
       || die "couldn't uninject the repo's packages from CCI's venv, and pipx can't upgrade or reinstall CCI while they're recorded — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI). If some were removed, put them back: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\""
   elif [ -e "$CCI_VENV/bin/python" ]; then
     # -e follows the symlinks: a dangling link to an uninstalled patch fails it.
-    die "CCI's venv Python ($CCI_VENV/bin/python) is there but won't start, so pipx can neither uninject nor reinstall it — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
+    die "CCI's venv Python ($CCI_VENV/bin/python) is there but won't start, so pipx can neither uninject nor reinstall it. Repair it (for a pyenv build, pyenv install --force <its patch>), then run this again — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
   else
     OTHER_INJECTED="$(recorded_injections other)" \
       || die "couldn't read pipx's record of CCI's injections ($CCI_VENV/pipx_metadata.json)"
-    CCI_RECORD_COPY=""
-    if [ -n "$OTHER_INJECTED" ]; then
-      # Their versions, extras, sources and pip arguments go with the venv: keep a
-      # private copy (pip arguments can name an index with credentials).
-      CCI_RECORD_COPY="$HOME/pipx-backup-cumulusci-metadata-$(date +%Y%m%d-%H%M%S).json"
-      ( umask 077 && cp "$CCI_VENV/pipx_metadata.json" "$CCI_RECORD_COPY" ) \
-        || die "couldn't copy pipx's record of CCI ($CCI_VENV/pipx_metadata.json) to $CCI_RECORD_COPY before removing its venv"
-    fi
-    log "CCI: its venv's Python is gone and pipx can't reinstall it with the repo's packages recorded — removing it to install afresh"
+    # The record goes with the venv: CCI's own install spec and pip arguments,
+    # and the versions, extras and sources of what was injected. Keep a private
+    # copy (pip arguments can name an index with credentials).
+    CCI_RECORD_COPY="$HOME/pipx-backup-cumulusci-metadata-$(date +%Y%m%d-%H%M%S).json"
+    ( umask 077 && cp "$CCI_VENV/pipx_metadata.json" "$CCI_RECORD_COPY" ) \
+      || die "couldn't copy pipx's record of CCI ($CCI_VENV/pipx_metadata.json) to $CCI_RECORD_COPY before removing its venv"
+    log "CCI: its venv's Python is gone and pipx can't reinstall it with the repo's packages recorded — removing it to install afresh (pipx's record is copied to $CCI_RECORD_COPY)"
     "${PIPX[@]}" uninstall cumulusci \
       || die "couldn't remove CCI's broken venv — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
     [ -z "$OTHER_INJECTED" ] \
