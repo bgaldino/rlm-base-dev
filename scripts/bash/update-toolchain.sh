@@ -353,7 +353,7 @@ cci_reinstall() {
     case "$reinstall_help" in *--assume-no-preinstalls*) assume=(--assume-no-preinstalls) ;; esac
     CCI_REINSTALLED=1
     "${PIPX[@]}" reinstall ${assume[@]+"${assume[@]}"} cumulusci --python "$PY_TARGET_BIN" \
-      || die "pipx couldn't reinstall CCI — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI). Once it works, put the repo's packages back: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\""
+      || die "pipx couldn't reinstall CCI — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI). Once it works, run pipx upgrade cumulusci, then put the repo's packages back: pipx runpip cumulusci install \"setuptools>=75.4\" -r \"$REPO_ROOT/robot/requirements.txt\""
   else
     "${PIPX[@]}" install cumulusci --python "$PY_TARGET_BIN" \
       || die "pipx couldn't install CCI — see docs/guides/local-installation.md (Step 7 — Install CumulusCI)"

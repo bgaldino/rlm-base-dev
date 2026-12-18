@@ -487,7 +487,7 @@ The script handles:
    CCI's venv isn't running that patch) **or** `pipx upgrade cumulusci` —
    required because patch upgrades break the venv's python symlink. The script
    then checks the venv really runs the new patch. First, it stops pipx recording
-   the repo's packages (setuptools and `robot/requirements.txt`) as injections
+   the repo's packages (setuptools, PyYAML and `robot/requirements.txt`) as injections
    (`pipx uninject`), which an older pipx recorded and which pipx 1.21+ can't
    upgrade or reinstall around
    ([pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
