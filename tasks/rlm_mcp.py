@@ -2,13 +2,12 @@
 Configure Salesforce MCP servers on an org (Tooling API writes).
 
 Companion to the ``unpackaged/post_mcp`` and ``unpackaged/post_mcp_custom`` metadata
-bundles. They deploy the pieces that ARE metadata — the ``RLM_McpClient`` External
-Client Application, and (custom server only) the ``RLM_CloneSalesTransaction``
-invocable and its ``RLM_McpSalesTransactions`` permission set — and this task does
-everything that is not:
+bundles. They deploy the ``RLM_McpClient`` External Client Application and (custom
+server only) the ``RLM_CloneSalesTransaction`` invocable and its
+``RLM_McpSalesTransactions`` permission set. This task writes, through the Tooling API:
 
-  * activates the hosted Salesforce MCP servers (``McpServerAccess``)
-  * creates the custom ``RLMSalesTransactions`` server: ``McpServerDefinition``,
+  * the activations of the hosted Salesforce MCP servers (``McpServerAccess``)
+  * the custom ``RLMSalesTransactions`` server: ``McpServerDefinition``,
     its ``McpServerToolDefinition`` tools, and their
     ``McpServerToolApiDefinition`` bindings, plus its own access record
 

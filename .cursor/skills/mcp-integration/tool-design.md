@@ -28,7 +28,7 @@ Three sources accept a tool in 264: `CONNECT`, `CLASSIC` and `API_CATALOG`
 
 | Style | Identifier | Operation |
 |---|---|---|
-| `API_CATALOG` | `aa:apex-<Class>` (Flow: `fa:flow-<ApiName>`) | `<Class>` |
+| `API_CATALOG` | `aa:apex-<Class>` (a Flow uses the `fa:` prefix) | `<Class>` |
 | `CLASSIC` | `/actions/custom/apex/<Class>` | `<Class>` |
 | `CONNECT` | `<api-domain>-<api-sub-domain>`, lowercased | an operation of that API |
 
@@ -45,7 +45,8 @@ Three sources accept a tool in 264: `CONNECT`, `CLASSIC` and `API_CATALOG`
   stored `destructive=false`, `idempotent=true`, `readOnly=true`, `openWorld=false` and the
   description override. A second server with a `CLASSIC` tool on the same class was accepted
   the same way. [Measured]
-- The server `DeveloperName` allows only letters and digits, 2 to 40 characters. An
+- The server `DeveloperName` must start with a letter and allows only letters and digits,
+  2 to 40 characters. An
   underscore fails the deploy: "Server name must start with a letter, contain only
   alphanumeric characters, and be 2-40 characters long". [Measured]
 - A wrong identifier or operation fails the deploy, so a bad tool never lands:
@@ -69,9 +70,9 @@ A controller shared with an Aura or LWC screen therefore needs both paths. Branc
 `Request.getCurrent().getQuiddity()`: `AURA` or `VF` throws `AuraHandledException`,
 anything else throws the plain exception. An invocable called by REST reports
 `INVOCABLE_ACTION`, and anonymous Apex reports `ANONYMOUS`. [Measured] Core sets
-`INVOCABLE_ACTION` around every invocable run (`setQuiddityIfNull`)
-[Core: core-264-public p4/264-patch InvocableApex.java:295], so the test cannot tell an MCP
-call from a Flow or REST call, and should not try to.
+`INVOCABLE_ACTION` around an invocable run when no quiddity is already set
+(`setQuiddityIfNull`) [Core: core-264-public p4/264-patch InvocableApex.java:295]. The
+test therefore does not identify an MCP call, and should not try to.
 
 ## Description checklist
 
