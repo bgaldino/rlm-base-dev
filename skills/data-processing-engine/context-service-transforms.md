@@ -210,3 +210,11 @@ Measured on a dev org (2026-12-17):
   self-referencing Hierarchy JSON, which this did not use). Did not need a context-definition parent link.
   This replaces the Group writeback when the group header needs its own values.
 - **No Data Preview for context transforms (2026-12-18):** the Builder's Generate Data Preview has no documented API and does not support Context data source, subtype or composite writeback nodes. Verify by generating a document, or with the debug plug-in above.
+- **Chained shape applied to the full report (2026-12-18):** the real event report was switched from a Group
+  writeback to Event -> Cat -> Deal. Each category header rendered its own count, sq ft and total
+  (Exhibitor 6 / 950 / 98000, Sponsorship 4 / 0 / 145000, Advertising 3 / 0 / 18500, Other 3 / 0 / 9500), every
+  deal under its category, and the dashboard unchanged. Adding the output-only `CatSummary` node to an
+  already-active context worked in place by redeploying the ContextDefinition, but the redeploy must carry the
+  existing `contextDefinitionTfrms` link inside `contextDefinitionVersions` (omitting it fails with
+  "Transformation with source : <DPE> is deleted"); retrieve the definition first and edit that file.
+
