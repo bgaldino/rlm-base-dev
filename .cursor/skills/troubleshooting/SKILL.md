@@ -93,6 +93,11 @@ Run this first — it checks everything:
 | Robot step dies with `StaleElementReferenceException` on an XPath lookup on a Lightning page, on any machine | ChromeDriver 158+ treats LWC synthetic shadow elements as detached. The browser opened without `Allow Synthetic Shadow Element References` (`ChromeOptionsHelper.py`): open it through `Open Browser For Setup` / `Open Browser For E2E`; see `docs/guides/local-installation.md` → Chrome for Testing |
 | urllib3 < 2.6.3 (CVE) | `pipx inject cumulusci "urllib3>=2.6.3"` |
 
+If `cci` stops on `This project requires CumulusCI version 4.10.1 or later` and upgrading
+leaves it on 4.9.0, `validate_setup` can't run: CumulusCI's venv is on Python 3.14 or later,
+which CumulusCI 4.10.0+ doesn't support. See
+[the guide's entry](../../../docs/guides/dev-environment-setup.md#this-project-requires-cumulusci-version-4101-or-later-and-upgrading-doesnt-help).
+
 ### `sf` or `node` not found in IDE / CI
 
 **Cause:** `~/.zshenv` doesn't load nvm or put pyenv on PATH. Non-interactive
