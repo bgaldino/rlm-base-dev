@@ -487,10 +487,11 @@ The script handles:
    CCI's venv isn't running that patch) **or** `pipx upgrade cumulusci` —
    required because patch upgrades break the venv's python symlink. The script
    then checks the venv really runs the new patch. First, it stops pipx recording
-   the `robot/requirements.txt` packages as injections (`pipx uninject`), which an
-   older pipx recorded and which pipx 1.21+ can't upgrade or reinstall around
+   the repo's packages (setuptools and `robot/requirements.txt`) as injections
+   (`pipx uninject`), which an older pipx recorded and which pipx 1.21+ can't
+   upgrade or reinstall around
    ([pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci)).
-   If the venv's Python is already gone while the Robot packages are recorded, which
+   If the venv's Python is already gone while any of them are recorded, which
    neither an uninject nor a reinstall survives, it removes the venv and installs CumulusCI afresh, naming any packages
    of your own that were injected into it. It passes `--assume-no-preinstalls` to the reinstall when pipx offers it. On
    pipx 1.21+ a reinstall keeps the installed CumulusCI version, so after a patch
@@ -502,18 +503,20 @@ The script handles:
    `pyenv uninstall` of an old patch, run the toolchain audit's two checks for it
    (`.cursor/skills/toolchain/workstation-audit.md` §2):
    `python3 scripts/ai/toolchain_audit.py --check older-patch-users --check pipx-shared-venv`
-6. `pipx inject --force cumulusci "setuptools>=75.4"` — snowfakery 4.x
+6. `pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt`,
+   with the venv's own pip rather than `pipx inject`: pipx 1.21+ refuses an inject
+   that breaks CCI's requirements, and pins every injection it has recorded while
+   it upgrades, so the script records none. pip installs them, prints
+   `ERROR: pip's dependency resolver … incompatible` for the two Robot pins below,
+   and exits 0. `setuptools>=75.4`: snowfakery 4.x
    requires modern setuptools. The historical `<71` pin (older docs)
    is **incompatible**; see the [local installation guide](local-installation.md#step-7--install-cumulusci), *Note on setuptools*. Note CI
    (`.github/workflows/prepare-rlm-org.yml`) installs the same
    `setuptools>=75.4` with no upper bound, now that it pins CCI 4.11.0.
-   Then `pipx runpip cumulusci install -r robot/requirements.txt`: CCI 4.11.0
+   `robot/requirements.txt`: CCI 4.11.0
    declares `selenium<4` and `robotframework-seleniumlibrary<6`, so
    `pipx upgrade cumulusci` downgrades the Robot packages, and this puts the
-   repo's pins back. It uses the venv's own pip, not `pipx inject`: pipx 1.21+
-   refuses an inject that breaks CCI's requirements. pip installs them, prints
-   `ERROR: pip's dependency resolver … incompatible` for the two pins, and exits 0.
-   The setuptools inject runs first, while CCI's requirements still hold. `validate_setup` checks a version floor for selenium only,
+   repo's pins back. `validate_setup` checks a version floor for selenium only,
    so it wouldn't catch an old SeleniumLibrary.
    CCI's pin covers only its own Salesforce Robot library, which this repo
    doesn't use; the repo's suites need selenium 4, and CI's build runs CCI
@@ -735,8 +738,7 @@ That's what `pipx install --force --python` leaves on pipx 1.17, which ignores
 # to the old patch), then reinstall CCI under it.
 "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3" -m pip install --user --upgrade pipx
 pipx reinstall cumulusci --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
-pipx inject --force cumulusci "setuptools>=75.4"
-pipx runpip cumulusci install -r robot/requirements.txt
+pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
 # The Python version line must name the new patch
 cci version
 ```
@@ -764,19 +766,18 @@ every recorded injection while it upgrades or reinstalls, and refuses an inject 
 an installed package breaks CumulusCI's requirements, so nothing resolves. A failed
 reinstall is rolled back: `cci` keeps working, but can't be upgraded or moved.
 
-The fix is to install the Robot packages with the venv's own pip, which pipx doesn't
-record. `scripts/bash/update-toolchain.sh` does this on its next run. By hand, from the
+The fix is to install the repo's packages (setuptools and the Robot pins) with the
+venv's own pip, which pipx doesn't record. `scripts/bash/update-toolchain.sh` does this on its next run. By hand, from the
 main checkout:
 
 ```bash
 # Uninject only the names listed under cumulusci's "injected_packages" in
 # `pipx list --json`: pipx exits 1 for a name it didn't record. It keeps
 # installed the ones CumulusCI itself requires.
-pipx uninject cumulusci robotframework robotframework-seleniumlibrary selenium urllib3 webdriver-manager
+pipx uninject cumulusci robotframework robotframework-seleniumlibrary selenium setuptools urllib3 webdriver-manager
 pipx upgrade cumulusci
-pipx inject --force cumulusci "setuptools>=75.4"
 # pip warns that cumulusci requires selenium<4 and SeleniumLibrary<6: expected
-pipx runpip cumulusci install -r robot/requirements.txt
+pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
 cci version
 ```
 
@@ -792,8 +793,7 @@ script names these too), then install afresh:
 ```bash
 pipx uninstall cumulusci
 pipx install cumulusci --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
-pipx inject --force cumulusci "setuptools>=75.4"
-pipx runpip cumulusci install -r robot/requirements.txt
+pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
 cci version
 ```
 
@@ -867,8 +867,7 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
 - **Already on the current patch, with some `.pth` naming a directory that's gone**
   (it was rebuilt after its old line was uninstalled): reinstall just those apps,
   `pipx reinstall <app> --python "$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"`.
-  For `cumulusci`, re-run the setuptools inject and the Robot `runpip` in the block below
-  afterwards, and on pipx 1.21+ see [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci) if the reinstall fails.
+  For `cumulusci`, re-run the `runpip` line in the block below afterwards, and on pipx 1.21+ see [pipx can't upgrade, reinstall or inject into CumulusCI](#pipx-cant-upgrade-reinstall-or-inject-into-cumulusci) if the reinstall fails.
 - **Another line** (`lib` isn't `python3.13`), a Python outside pyenv (a pipx first run
   from Homebrew's Python), or an old Python that must stay: a rebuild alone would leave
   every venv's `.pth` on the old `lib/pythonX.Y`, so they'd lose pip. Reinstall every
@@ -882,8 +881,7 @@ interpreter for it, the fallback when it isn't.) Pick the route by where the sha
   bk="$HOME/pipx-backup-$(date +%Y%m%d-%H%M%S)"
   for v in "$ph"/venvs/*/; do "$v/bin/python" -c 'import importlib.metadata as m; print("\n".join(sorted(f"{d.name}=={d.version}" for d in m.distributions())))' > "$bk-$(basename "$v").before"; done
   [ ! -e "$bk" ] && cp -a "$ph" "$bk" && mv "$s" "$bk-shared-old" && env -u PIPX_DEFAULT_PYTHON "$PY" -m pipx reinstall-all --python "$PY"
-  "$PY" -m pipx inject --force cumulusci "setuptools>=75.4"
-  "$PY" -m pipx runpip cumulusci install -r robot/requirements.txt
+  "$PY" -m pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt
   ```
 
   On pipx 1.21+, run the fix in

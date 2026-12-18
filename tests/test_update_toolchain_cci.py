@@ -5,9 +5,9 @@ pipx 1.21 pins every injection it has recorded while it upgrades or reinstalls a
 refuses an inject that breaks the main package's requirements. CumulusCI 4.11.0 declares
 selenium<4 and SeleniumLibrary<6, so once the repo's Robot pins were recorded as injections
 (how older pipx and this script installed them), every upgrade, reinstall and inject failed.
-The step now uninjects those recorded names first, installs robot/requirements.txt with the
-venv's own pip (`pipx runpip`), and passes --assume-no-preinstalls to a reinstall only when
-pipx offers it.
+The step now uninjects the repo's recorded names first (setuptools and robot/requirements.txt),
+installs them with the venv's own pip (`pipx runpip`), which records nothing, and passes
+--assume-no-preinstalls to a reinstall only when pipx offers it.
 
 This runs the script's own step-5 block, from `CCI_VENV=` up to step 6's header, under bash with
 `set -euo pipefail`, against a stub pipx that records its calls. No real pipx, pip or network.
@@ -114,20 +114,20 @@ exit 0
         self.assertEqual(proc.returncode, expect_exit, proc.stdout + proc.stderr)
         return proc.stdout, self.calls.read_text().splitlines()
 
-    def test_recorded_robot_injections_are_uninjected_before_the_upgrade(self):
+    def test_recorded_repo_injections_are_uninjected_before_the_upgrade(self):
         # Names as an older pipx recorded them, in another spelling than robot/requirements.txt.
         self.record(["selenium", "Robotframework_SeleniumLibrary", "webdriver.manager",
                      "setuptools", "playwright"])
         out, calls = self.run_step(self.pipx())
-        self.assertEqual(calls[0], "pipx uninject cumulusci Robotframework_SeleniumLibrary selenium webdriver.manager",
-                         "only the robot/requirements.txt names, never setuptools or the owner's own")
+        self.assertEqual(calls[0], "pipx uninject cumulusci Robotframework_SeleniumLibrary selenium setuptools webdriver.manager",
+                         "setuptools and the robot/requirements.txt names, never the owner's own")
         self.assertEqual(calls[1], "pipx upgrade cumulusci")
         self.assertIn("FAILED=0", out)
 
-    def test_recorded_robot_injections_are_uninjected_before_a_reinstall(self):
+    def test_recorded_repo_injections_are_uninjected_before_a_reinstall(self):
         self.record(["selenium", "setuptools"])
         _, calls = self.run_step(self.pipx(), py_upgraded=1)
-        self.assertEqual(calls[:2], ["pipx uninject cumulusci selenium",
+        self.assertEqual(calls[:2], ["pipx uninject cumulusci selenium setuptools",
                                      f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}"])
 
     def test_a_venv_whose_python_is_gone_is_installed_afresh_and_its_own_injections_named(self):
@@ -141,7 +141,8 @@ exit 0
         self.assertFalse([c for c in calls if c.startswith(("pipx uninject", "pipx reinstall"))], calls)
         notice = next(ln for ln in out.splitlines() if ln.startswith("NOTICE CCI was installed afresh"))
         self.assertIn("playwright rich-click", notice)
-        self.assertNotIn("setuptools", notice.split("injected into it:")[1].split(".")[0])
+        self.assertNotIn("setuptools", notice.split("injected into it:")[1].split(".")[0],
+                         "setuptools is the repo's, put back by this step")
         self.assertIn("pipx runpip cumulusci install", notice)
 
     def test_a_venv_whose_python_runs_without_ssl_keeps_its_injections(self):
@@ -154,7 +155,7 @@ exit 0
         self.assertFalse([c for c in calls if c.startswith("pipx uninstall")], calls)
         self.assertNotIn("NOTICE", out)
 
-    def test_a_dead_venv_with_only_robot_injections_gives_no_notice(self):
+    def test_a_dead_venv_with_only_the_repos_injections_gives_no_notice(self):
         self.record(["selenium", "setuptools"])
         self.python_gone()
         out, calls = self.run_step(self.pipx())
@@ -169,21 +170,22 @@ exit 0
         self.assertIn("DIE couldn't remove CCI's broken venv", out)
         self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
 
-    def test_a_failed_setuptools_inject_is_reported_and_the_robot_pins_still_go_in(self):
-        self.record([])
-        out, calls = self.run_step(self.pipx(fail=("inject",)))
-        self.assertIn("WARN couldn't inject setuptools>=75.4", out)
-        self.assertIn(f"pipx runpip cumulusci install -r {REPO}/robot/requirements.txt", calls)
-        self.assertIn("FAILED=1", out)
+    def test_a_failed_reinstall_stops_with_the_guide_and_how_to_restore_the_repos_packages(self):
+        self.record(["selenium"])
+        out, calls = self.run_step(self.pipx(fail=("reinstall",)), py_upgraded=1, expect_exit=1)
+        self.assertEqual(calls[0], "pipx uninject cumulusci selenium")
+        self.assertIn("DIE pipx couldn't reinstall CCI", out)
+        self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
+        self.assertIn('pipx runpip cumulusci install "setuptools>=75.4" -r robot/requirements.txt', out)
 
-    def test_a_venv_whose_python_is_gone_with_no_robot_record_is_reinstalled(self):
-        self.record(["setuptools"])
+    def test_a_venv_whose_python_is_gone_with_no_repo_record_is_reinstalled(self):
+        self.record(["playwright"])
         self.python_gone()
         _, calls = self.run_step(self.pipx())
         self.assertEqual(calls[0], f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}")
 
-    def test_nothing_is_uninjected_when_no_robot_package_is_recorded(self):
-        self.record(["setuptools", "playwright"])
+    def test_nothing_is_uninjected_when_only_the_owners_packages_are_recorded(self):
+        self.record(["playwright", "rich-click"])
         _, calls = self.run_step(self.pipx())
         self.assertFalse([c for c in calls if c.startswith("pipx uninject")], calls)
 
@@ -195,19 +197,16 @@ exit 0
         _, calls = self.run_step(self.pipx())
         self.assertFalse([c for c in calls if c.startswith("pipx uninject")], calls)
 
-    def test_robot_requirements_go_in_through_the_venvs_pip_after_setuptools(self):
-        self.record(["setuptools"])
+    def test_the_repos_packages_go_in_through_the_venvs_pip_and_nothing_is_injected(self):
+        self.record([])
         _, calls = self.run_step(self.pipx())
-        robot = f"pipx runpip cumulusci install -r {REPO}/robot/requirements.txt"
-        self.assertIn(robot, calls)
-        self.assertLess(calls.index('pipx inject --force cumulusci setuptools>=75.4'), calls.index(robot),
-                        "pipx 1.21+ refuses the setuptools inject once selenium 4 is installed")
-        self.assertFalse([c for c in calls if c.startswith("pipx inject") and "-r" in c.split()], calls)
+        self.assertEqual(calls[-1], f"pipx runpip cumulusci install setuptools>=75.4 -r {REPO}/robot/requirements.txt")
+        self.assertFalse([c for c in calls if c.startswith("pipx inject")], calls)
 
     def test_a_failed_robot_install_is_reported_not_fatal(self):
         self.record([])
         out, _ = self.run_step(self.pipx(fail=("runpip",)))
-        self.assertIn("WARN couldn't install robot/requirements.txt", out)
+        self.assertIn("WARN couldn't install the repo's packages into CCI's venv", out)
         self.assertIn("FAILED=1", out)
 
     def test_a_reinstall_assumes_no_preinstalls_when_pipx_offers_the_flag(self):
@@ -231,7 +230,7 @@ exit 0
         self.record(["selenium"])
         out, calls = self.run_step(self.pipx(fail=("uninject",)), expect_exit=1)
         self.assertEqual(calls, ["pipx uninject cumulusci selenium"])
-        self.assertIn("DIE couldn't uninject the Robot packages", out)
+        self.assertIn("DIE couldn't uninject the repo's packages", out)
         self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
 
 
