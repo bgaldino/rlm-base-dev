@@ -58,6 +58,12 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
    Completed, CompletedWithFailures, Failed and Canceled end a run. [Dev guide: sforce-api-objects-batchjob]
 7. **Group-by only on Text, Date or Date/Time fields.** Formula-derive a text bucket first when you need
    to group on anything else. [Help: ind.dpe_group_aggregate]
+8a. **Data Preview is Builder-only and does not cover Context Service DPEs.** No documented API exists for the
+   Builder's Generate Data Preview button. Per the Help it skips Context data source nodes, data source subtype
+   nodes and composite writebacks (every context transform uses all three), and group/aggregate and formula
+   nodes with some functions; its results are not the real output. To see what a context transform produced,
+   generate a document and read it, or use the debug plug-in in `context-service-transforms.md`.
+   [Help: ind.dpe_data_preview, ind.dpe_on_demand_data_preview; no API found, 2026-12-18]
 8. **A write is not done until read back.** See Validation Checks → Org read-back.
 
 ## DO NOT

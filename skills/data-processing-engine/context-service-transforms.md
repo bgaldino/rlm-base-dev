@@ -209,4 +209,4 @@ Measured on a dev org (2026-12-17):
   category). A nested level is `relatedRecords` again; `{{#children}}` rendered empty here (it is the token for
   self-referencing Hierarchy JSON, which this did not use). Did not need a context-definition parent link.
   This replaces the Group writeback when the group header needs its own values.
-
+- **No Data Preview for context transforms (2026-12-18):** the Builder's Generate Data Preview has no documented API and does not support Context data source, subtype or composite writeback nodes. Verify by generating a document, or with the debug plug-in above.
