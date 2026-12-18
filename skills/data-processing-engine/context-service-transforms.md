@@ -199,4 +199,14 @@ Measured on a dev org (2026-12-17):
   Writeback order does not decide the winner: with `writebackSequence` Event 1 / Deal 2 / Cat 3 and composite
   relationship numbers Deal 1 / Cat 2, then reversed (Cat 2 / Deal 3, relationships Cat 1 / Deal 2), the Deal groups
   won both times. The relationship elements stayed in the same file order in both runs, so file order is untested.
+- **Chained levels measured (2026-12-18): this gives per-group subtotals plus detail.** Instead of siblings, chain
+  the writebacks: `Event_JSON` (Simple) -> `Cat_JSON` (Simple, from an aggregate grouped by `ParentReference` and
+  `Category`) -> `Deal_JSON` (Simple, no groupBy). The composite holds two relationships, Event.`EventId` ->
+  Cat.`ParentReference` and Cat.`Category` -> Deal.`Category` (the child field need not be named
+  `ParentReference`; any field both sides carry works as the key). Output rendered, matching SOQL per category:
+  `{{#relatedRecords}}{{Category}} {{CatTotal}} {{CatCount}} {{#relatedRecords}}{{DealName}}{{/relatedRecords}}{{/relatedRecords}}`
+  (Exhibitor 98000 / 6 deals, Sponsorship 145000 / 4, Advertising 18500 / 3, Other 9500 / 3, every deal under its
+  category). A nested level is `relatedRecords` again; `{{#children}}` rendered empty here (it is the token for
+  self-referencing Hierarchy JSON, which this did not use). Did not need a context-definition parent link.
+  This replaces the Group writeback when the group header needs its own values.
 
