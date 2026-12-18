@@ -218,3 +218,54 @@ Measured on a dev org (2026-12-17):
   existing `contextDefinitionTfrms` link inside `contextDefinitionVersions` (omitting it fails with
   "Transformation with source : <DPE> is deleted"); retrieve the definition first and edit that file.
 
+## Context filters (live-verified 2026-12-18, API v68.0)
+
+A saved filter is a **context-definition** object (`POST/GET /connect/context-definitions/{id}/context-filters`),
+attached to a template by name (`ContextFilterName`, `docgen_template_manage.py create --context-filter <ApiName>`).
+It can be created on the **active** context version.
+
+- **Runs before the DPE.** A `Stage = Closed Won` filter on the Deal node left the transform only won deals, so
+  the lost and open buckets and every aggregate shrank to match. A filter cannot replace the DPE's bucketing; it
+  changes what the DPE sees. Use it to scope, not to split.
+- **Body.** `filtersPerNode` is a JSON *string* keyed by node name. Per node: `filterCondition`,
+  optional `orderByConditions` (`orderByAttribute`, `ascending`, `nullsFirst`) and `limit` (string or number).
+  One filter can carry several nodes.
+- **Single condition:** `{attribute, operator, operands:[{value, type}]}`.
+- **Several conditions (AND):** `{composite:true, logicalOperator:"AND", underlyingConditions:[ ...single conditions ]}`.
+  The shape was read back from a filter saved in the Setup UI; the same shape created through the API worked.
+  Guessed shapes (`composite:true` with `operator`/`operands`) fail with a generic `UNKNOWN_EXCEPTION`.
+- **Operators accepted:** `EQUALS`, `NOT_EQUALS`, `IN` (string attributes), `GT`, `GT_EQ`, `LT` (numbers).
+  `GREATER_THAN`, `CONTAINS`, `LIKE`, `STARTS_WITH` and similar names are rejected. The remaining names
+  (`LT_EQ`, `NOT_IN`) were not probed.
+- **Operand `type` is the attribute's data type**, and a number is sent as a JSON number
+  (`{"value":5000,"type":"CURRENCY"}`), not a string. A `NUMBER`/`STRING` type on a currency attribute fails
+  with `Invalid Filters per Node condition`.
+- **Sort and limit work.** `Stage = Closed Won AND Amount > 5000`, sorted by Amount descending, limit 3 returned
+  exactly the three SOQL rows (50000, 24000, 20000) and the DPE totals followed (94000, 3 deals).
+- **A filter on the root node excludes the whole context.** A condition on the Event node that no record met
+  (Budget < 10000) gave an empty document: no event name, no budget, and no deals. Do not put a condition on the
+  root unless you want it to gate the document.
+- **Errors are opaque.** Most bad bodies return `UNKNOWN_EXCEPTION` naming only the filter; build the first
+  filter in the Setup UI (Context Definition, Filters tab) and read it back with GET to learn the exact shape.
+
+Not yet verified here (reported by others, treat as leads): up to 10 saved filters per definition; the
+`filterIdOrDeveloperName` option on the Connect build-context call and on the definition-specific Build Context
+action (the generic invocable is said to ignore saved filters and take only ad-hoc `filterCriteria`, which wins
+when both are given); the Setup UI cap of 5 condition rows plus 2 sort rows versus no backend cap; whether
+OR / custom logic per node exists in this release (the UI offered only AND here). Pricing conditions belong in
+the pricing procedure, not a filter.
+
+### Context filters, round 2 (live-verified 2026-12-18)
+
+- **Backend accepts more than the UI.** Created through the API on one definition: `logicalOperator: "OR"`,
+  nested composites (`AND` containing an `OR`), 6 conditions in one node, an `IN` with two operands, and `LT_EQ`.
+  `NOT_IN` was rejected (generic error; the right name is unknown). No cap on saved filters was reached
+  (22 created); the "10 per definition" claim did not hold on this org. The UI's 5-row cap is a UI limit.
+- **By-id resource:** `GET`, `PATCH` (send the full body incl. `contextDefinitionVersionId`, `filterApiName`,
+  `filterName`, `filtersPerNode`; `description` optional) and `DELETE` work on
+  `.../context-filters/{1Tl... id}`. `GET` returns `filtersPerNode` HTML-escaped (`&quot;`): unescape before parsing.
+- **Runtime, Connect:** `POST /connect/contexts` accepts `metadata.filterIdOrDeveloperName` and validates it
+  (`No filter found with id or developer name <x> in context definition` for a bad name). `metadata.filterCriteria`
+  is not a field there (`JSON_PARSER_ERROR`). Whether the filter trims hydrated data was not observable: the
+  generic create hydrated only the root, not the Deal node.
+
