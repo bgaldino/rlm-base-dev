@@ -9,7 +9,7 @@ description: >-
 metadata:
   area: configuration
   title: "Data Processing Engine"
-  router: "Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); Context Service transforms that compute DocGen totals. Sub-files: `node-reference.md`, `context-service-transforms.md`"
+  router: "Read, author, deploy, run and monitor **DPE definitions** (BatchCalcJobDefinition); Context Service transforms that compute DocGen totals. Sub-files: `node-reference.md`, `context-service-transforms.md`, `execution-platforms.md`"
   writes_org: "true"
 ---
 
@@ -79,6 +79,7 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
 | Understand a definition's graph | `python scripts/dpe/describe_dpe.py --target-org <sf_alias_or_username> --name <Name>`; offline with `--file <x>.batchCalcJobDefinition` |
 | Run one and wait for it | `python scripts/dpe/run_dpe.py --target-org <sf_alias_or_username> --name <Name> [--input k=v] --confirm` (previews without `--confirm`) |
 | Write or change a definition | `node-reference.md`, then deploy the XML and read it back |
+| Choose or migrate the platform (Core, CRM Analytics, Data Cloud); platform-only features and limits | `execution-platforms.md` |
 | Compute totals, counts or groups for a DocGen template (working XML: `examples/Sample_Context_Transform.batchCalcJobDefinition`) | `context-service-transforms.md`; template side: `skills/document-generation/SKILL.md` |
 | Define the context a transform reads | `skills/context-service/SKILL.md` |
 | Look up a node, limit or setup step | `docs/salesforce/264/help/articles/ind.dpe_*` (index: `docs/salesforce/264/help/index.md`) |
