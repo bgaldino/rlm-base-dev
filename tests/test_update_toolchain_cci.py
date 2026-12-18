@@ -63,6 +63,11 @@ class UpdateToolchainCci(unittest.TestCase):
         """The venv's python answers cci_python()'s version probe with the target patch."""
         executable(self.venv / "bin" / "python", f'echo "{PY_TARGET}"\n')
 
+    def python_without_ssl(self):
+        """The venv's python runs (`-c pass`) but fails cci_python()'s `import ssl` probe."""
+        (self.venv / "bin" / "python").unlink()
+        executable(self.venv / "bin" / "python", '[ "$2" = pass ] && exit 0\nexit 1\n')
+
     def python_gone(self):
         """The venv's python is a dangling symlink, as after its pyenv patch was uninstalled."""
         (self.venv / "bin" / "python").unlink()
@@ -138,6 +143,38 @@ exit 0
         self.assertIn("playwright rich-click", notice)
         self.assertNotIn("setuptools", notice.split("injected into it:")[1].split(".")[0])
         self.assertIn("pipx runpip cumulusci install", notice)
+
+    def test_a_venv_whose_python_runs_without_ssl_keeps_its_injections(self):
+        # Uninject needs only a running interpreter; the reinstall then repairs the venv.
+        self.record(["selenium", "playwright"])
+        self.python_without_ssl()
+        out, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[:2], ["pipx uninject cumulusci selenium",
+                                     f"pipx reinstall --assume-no-preinstalls cumulusci --python {sys.executable}"])
+        self.assertFalse([c for c in calls if c.startswith("pipx uninstall")], calls)
+        self.assertNotIn("NOTICE", out)
+
+    def test_a_dead_venv_with_only_robot_injections_gives_no_notice(self):
+        self.record(["selenium", "setuptools"])
+        self.python_gone()
+        out, calls = self.run_step(self.pipx())
+        self.assertEqual(calls[0], "pipx uninstall cumulusci")
+        self.assertNotIn("NOTICE", out)
+
+    def test_a_failed_uninstall_of_a_dead_venv_stops_with_the_guide(self):
+        self.record(["selenium"])
+        self.python_gone()
+        out, calls = self.run_step(self.pipx(fail=("uninstall",)), expect_exit=1)
+        self.assertEqual(calls, ["pipx uninstall cumulusci"])
+        self.assertIn("DIE couldn't remove CCI's broken venv", out)
+        self.assertIn("pipx can't upgrade, reinstall or inject into CumulusCI", out)
+
+    def test_a_failed_setuptools_inject_is_reported_and_the_robot_pins_still_go_in(self):
+        self.record([])
+        out, calls = self.run_step(self.pipx(fail=("inject",)))
+        self.assertIn("WARN couldn't inject setuptools>=75.4", out)
+        self.assertIn(f"pipx runpip cumulusci install -r {REPO}/robot/requirements.txt", calls)
+        self.assertIn("FAILED=1", out)
 
     def test_a_venv_whose_python_is_gone_with_no_robot_record_is_reinstalled(self):
         self.record(["setuptools"])

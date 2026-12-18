@@ -780,8 +780,12 @@ pipx runpip cumulusci install -r robot/requirements.txt
 cci version
 ```
 
-If `pipx uninject` fails with `cannot trust the Python interpreter`, the venv's Python
-is gone (its patch was uninstalled), and a reinstall fails too, because it replays the
+If `pipx uninject` fails, check whether the venv's Python still runs:
+`"$(pipx environment --value PIPX_LOCAL_VENVS)/cumulusci/bin/python" -c pass`. pipx's
+`cannot trust the Python interpreter` covers both a missing interpreter and one whose
+path has the wrong owner or mode (`It belongs to user ID …`); fix the ownership in the
+second case. When that command reports `No such file or directory`, the venv's Python is
+gone (its patch was uninstalled), and a reinstall fails too, because it replays the
 recorded Robot pins. Note anything of your own listed under `injected_packages` (the
 script names these too), then install afresh:
 

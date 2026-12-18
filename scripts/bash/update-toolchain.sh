@@ -363,15 +363,22 @@ cci_reinstall() {
 # the venv instead, and the step below installs CCI afresh. Other packages
 # injected into it are named, for the owner to put back.
 ROBOT_INJECTED=""
-[ -d "$CCI_VENV" ] && ROBOT_INJECTED="$(recorded_injections robot)"
+if [ -d "$CCI_VENV" ]; then
+  ROBOT_INJECTED="$(recorded_injections robot)" \
+    || die "couldn't read pipx's record of CCI's injections ($CCI_VENV/pipx_metadata.json) against robot/requirements.txt"
+fi
 if [ -n "$ROBOT_INJECTED" ]; then
-  if [ -n "$(cci_python)" ]; then
+  # Whether the interpreter runs at all, not cci_python(): uninject needs only
+  # that, and a venv whose Python runs but can't import ssl must keep the
+  # owner's injections (the reinstall below repairs it).
+  if "$CCI_VENV/bin/python" -c pass >/dev/null 2>&1; then
     log "CCI: no longer recording robot/requirements.txt as pipx injections: $(printf '%s' "$ROBOT_INJECTED" | paste -sd ' ' -)"
     # shellcheck disable=SC2086  # one package name per word
     "${PIPX[@]}" uninject cumulusci $ROBOT_INJECTED \
       || die "couldn't uninject the Robot packages from CCI's venv, and pipx can't upgrade or reinstall CCI while they're recorded — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
   else
-    OTHER_INJECTED="$(recorded_injections other)"
+    OTHER_INJECTED="$(recorded_injections other)" \
+      || die "couldn't read pipx's record of CCI's injections ($CCI_VENV/pipx_metadata.json)"
     log "CCI: its venv's Python is gone and pipx can't reinstall it with the Robot pins recorded — removing it to install afresh"
     "${PIPX[@]}" uninstall cumulusci \
       || die "couldn't remove CCI's broken venv — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
@@ -402,7 +409,8 @@ fi
 # CI (.github/workflows/prepare-rlm-org.yml) pins CCI 4.11.0 with the same
 # uncapped setuptools>=75.4; the old `<77` cap was only needed for CCI 4.8.1.
 log "CCI: ensuring setuptools>=75.4"
-"${PIPX[@]}" inject --force cumulusci "setuptools>=75.4"
+"${PIPX[@]}" inject --force cumulusci "setuptools>=75.4" \
+  || fail_later "couldn't inject setuptools>=75.4 into CCI's venv — see docs/guides/dev-environment-setup.md (pipx can't upgrade, reinstall or inject into CumulusCI)"
 
 # CCI 4.11.0 declares selenium<4 and SeleniumLibrary<6. `pipx upgrade` above
 # re-resolves CCI's requirements, so it moves them down (selenium 3.141.0). That
