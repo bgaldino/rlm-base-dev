@@ -18,6 +18,8 @@ order created from an invocable has none of them, and activation fails with `FAI
 | Amend −1 from 2027-06-01 | Amend, −1, −246.5753… | 2027-06-01 → 2027-12-17, 5, **225** (second period ends 2027-05-31) | Change / Downsells, −1, −246.5753…, **0**, 225, 5 |
 | Renew 2027-12-18 → 2028-12-17 | Renew, 5, 2,250 | 2027-12-18 → 2028-12-17, 5, 187.5 | Change / Renewals, 0, 2,250, **−37.5**, 187.5, 5 |
 
+- A cancelled asset's closed final period keeps its `Mrr` (Chain 2), so the sum of its `MrrChange`
+  (0) differs from that period's `Mrr` (150); the equality holds for assets that are not cancelled.
 - `Asset.CurrentMrr` 150 and `CurrentQuantity` 4 on 2026-12-18 after all four orders (periods in the
   future do not move them); `LifecycleEndDate` 2028-12-17.
 - Every period's `Amount` was 0.
@@ -40,7 +42,9 @@ order created from an invocable has none of them, and activation fails with `FAI
 | ACV, +2 line by term formula: 720 × 12 ÷ 10 | 864 | 12 × `Mrr` 75 = 900 | no, rounding |
 | ACV, renewal: 2,250 × 12 ÷ round(366 ÷ 30.44) | 2,250 | 12 × `Mrr` 187.5 = 2,250 | yes |
 | Corrected period `Mrr`: 5 × (225 ÷ 6) | 187.5 | renewal period `Mrr` 187.5 | yes |
-| Corrected `MrrChange`: −1 × 225 ÷ (5 + 1) | −37.5 | renewal `MrrChange` −37.5 | yes |
+| Corrected downsell `MrrChange`: 187.5 − 225 | −37.5 | renewal `MrrChange` −37.5 (absorbs it) | yes |
+| Corrected renewal `MrrChange`: 187.5 − 187.5 | 0 | none stored | n/a |
+| Sum of corrected `MrrChange`: 150 + 75 − 37.5 + 0 | 187.5 | latest period `Mrr` 187.5 | yes |
 | Sum of stored `MrrChange` | 150 + 75 + 0 − 37.5 = 187.5 | latest period `Mrr` 187.5 | yes |
 | Current ARR 2027-07-01 | 12 × 225 = 2,700 | corrected 12 × 187.5 = 2,250 | stored overstates by 450 |
 
@@ -66,7 +70,13 @@ A separate asset (4 units, 150 `Mrr`), cancelled from 2027-06-01 with `initiateC
 `Type`, `Subtype`), `AssetStatePeriod` (`Mrr`, `Quantity`, `Amount`, `StartDate`, `EndDate`,
 `SegmentName`, `RampIdentifier`), `Asset` (`CurrentMrr`, `CurrentQuantity`, `LifecycleStartDate`,
 `LifecycleEndDate`, `TotalLifecycleAmount`), `AssetActionSource` (`ReferenceEntityItemId`),
-`QuoteLineItem` and `OrderItem` line-amount fields. `AssetAction.Subtype` values: StartDateAdjustment,
+`QuoteLineItem` and `OrderItem` line-amount fields. `OrderAction.Type` and `QuoteAction.Type` each
+returned six values, all active: Add, Amend, Cancel, Renew, No Change, Transfer. The 264 developer
+guide also lists `Association` for `QuoteAction.Type` (API 66.0 and later); the describe on this org,
+API 68.0, does not return it. `AssetStatePeriod.StartDate` and `EndDate` are datetimes stored as
+`00:00:00` on the first day and `23:59:59` on the last day of the period (all four chain 1 periods;
+a midnight literal on date D in a range filter returned exactly the one period covering 2027-07-01).
+`AssetAction.Subtype` values: StartDateAdjustment,
 TransferFrom, TransferTo, Rollback, FieldAmendment, SwapIn, SwapOut, UpgradeFrom, UpgradeTo,
 DowngradeFrom, DowngradeTo.
 
@@ -74,3 +84,10 @@ DowngradeFrom, DowngradeTo.
 
 Ramped assets and bundles (`ramped-quotes`), usage and evergreen lines, multi-currency, Cross-Sells,
 Upgrades, Downgrades, Swaps and Transfers actions, and a downsell on a tiered or volume-banded line.
+Two downsell shapes are also unmeasured, so the `QuantityChange` < 0 correction may miss them:
+a decreased line total price with no change in quantity, which the developer guide also classes as a
+Downsell (and an increased one as an Upsell)
+[Dev guide: sforce_api_objects_assetaction.htm.md:521]; and a bundle-component downsell, where
+`asset-lifecycle-changes` (`verification.md:147`, `amendments-and-attributes.md:116`) describes a
+state period of quantity 0 from the amendment date without stating that period's `Mrr`. A
+quantity-0 period that keeps a non-zero `Mrr` would show the same zero-change quirk on a component.
