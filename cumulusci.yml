@@ -1689,7 +1689,8 @@ tasks:
       custom RLMSalesTransactions server — McpServerDefinition plus two
       McpServerToolDefinition tools and their McpServerToolApiDefinition
       bindings — via the Tooling API. McpServerDefinition metadata can carry
-      tools and bindings inline; the Tooling writes are a repo choice, while
+      tools and bindings inline (measured for API_CATALOG, CLASSIC and CONNECT); the
+      Tooling writes are a repo choice, while
       McpServerAccess is Tooling-only. Idempotent; every write checks first. Use
       -o operation list to report the org's surface without changing it,
       -o dry_run True to preview, and -o platform_servers True to also activate

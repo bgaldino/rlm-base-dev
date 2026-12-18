@@ -41,7 +41,8 @@ Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
    `tool-design.md`); the platform stores them as `McpServerToolDefinition` and
    `McpServerToolApiDefinition` Tooling records. The activations (`McpServerAccess`) are
    Tooling-only, which is why `configure_mcp_servers` exists at all. It writes the custom
-   server's tools through the Tooling API by choice, not because metadata cannot.
+   server's tools through the Tooling API by choice; metadata deploys of `API_CATALOG`,
+   `CLASSIC` and `CONNECT` tools were each measured to work (`tool-design.md`).
 3. **`configure_mcp_servers` is idempotent and reports what it did.** Every write checks
    first and logs `already`. Use `-o operation list` to audit an org without touching it,
    `-o dry_run True` to preview, and `-o platform_servers True` to also activate

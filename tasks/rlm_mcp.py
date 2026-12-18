@@ -13,7 +13,8 @@ server only) the ``RLM_CloneSalesTransaction`` invocable and its
 
 ``McpServerDefinition`` metadata can carry its tools and bindings inline, so a metadata
 deploy can create a server with its tools. This task writes the tools and bindings
-through the Tooling API as a repo choice. ``McpServerAccess`` is Tooling-only, so a
+through the Tooling API as a repo choice (metadata deploys of API_CATALOG, CLASSIC and
+CONNECT tools were each measured to work). ``McpServerAccess`` is Tooling-only, so a
 metadata deploy cannot activate a server; that is why this task exists.
 
 The custom server is optional (``mcp_custom_server`` flag, or ``-o custom_server``):
