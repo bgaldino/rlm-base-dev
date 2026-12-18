@@ -170,6 +170,10 @@ A kept org still expires after its scenario's `days` (1 in the shipped
 `scenarios.json`); for a longer-lived org pass `--scenarios-file` with a copy that sets a
 larger `days`.
 
+For a demo or a test run, an org made from a snapshot of an earlier build is much faster than a
+full build. It does not verify the build: see
+[Create an org from a snapshot](build-harness.md#create-an-org-from-a-snapshot).
+
 For an interactive scratch org build manager, launch the Textual TUI from the
 repo root:
 

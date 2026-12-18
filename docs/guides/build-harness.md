@@ -96,6 +96,17 @@ Pass `--scenario` more than once to run several. To build one org you intend to 
 single scenario with `--keep-orgs`, and give it a larger `days` through a copy of the
 scenario file passed as `--scenarios-file <copy>`.
 
+### Create an org from a snapshot
+
+```bash
+python scripts/build_harness/harness.py run --scenario ent-default --snapshot <Name> --keep-orgs
+```
+
+Creates the org from a scratch org snapshot of an earlier build and runs the repair flow
+`prepare_snapshot_org` instead of `prepare_rlm_org`. It is for demos and test runs, and does not verify a build. How to
+take the snapshot, what a snapshot loses and how to check the result:
+[build-harness skill → Start an org from a snapshot](../../.cursor/skills/build-harness/SKILL.md#start-an-org-from-a-snapshot).
+
 ### Resume from checkpoint
 
 ```bash
@@ -223,6 +234,7 @@ Python 3.11+ is required for harness/TUI tests and runtime (`StrEnum` is used by
 ## Resume Behavior
 
 The harness executes top-level `prepare_rlm_org` steps in order by reading `flows.prepare_rlm_org.steps` from `cumulusci.yml`.
+A `--snapshot` run, and its resume, use `prepare_snapshot_org` the same way.
 
 On each successful step, it writes `checkpoint.json`:
 
@@ -284,7 +296,7 @@ Each run writes:
 
 `build_provenance.json` includes:
 
-- run-level provenance (`git_sha`, command, start time)
+- run-level provenance (`git_sha`, command, start time, `snapshot` when the org came from one)
 - scenario identity (`scenario_id`, `org_alias`, `org_shape`)
 - effective flags snapshot
 - checkpoint summary

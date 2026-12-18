@@ -9,7 +9,8 @@ rules and the CCI tasks are in [`lifecycle-and-refresh.md`](lifecycle-and-refres
 ## Why a recipe is needed
 
 Two decision tables read the qualification rules (usage types `ProductQualification` and `ProductCategoryQualification`).
-Nothing refreshes them after the build: no build task and no flow does, because their sources change only by admin edits
+Nothing refreshes them after the build: no `prepare_rlm_org` step does (only `prepare_snapshot_org`, for an org created
+from a snapshot, through `refresh_dt_qualification`), because their sources change only by admin edits
 [Repo: .cursor/skills/decision-tables/lifecycle-and-refresh.md]. A rule you edit is therefore not seen until you refresh
 those tables yourself.
 

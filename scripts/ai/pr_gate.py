@@ -1075,9 +1075,12 @@ CHECKS = [
         # tasks/rlm_quote_to_cash.py: the CCI wrapper of `cli quote-to-cash`, loaded by
         # tests/txn_data_harness/test_quote_to_cash.py.
         # scripts/sf_errors.py: harness/execution.py's probe_org reports sf failures through it.
+        # cumulusci.yml, force-app/ and unpackaged/: tests/build_harness/test_snapshot_runs.py checks
+        # prepare_snapshot_org, and that every Active scheduled flow in those folders is in it.
         triggers=["scripts/build_harness/", "scripts/txn_data_harness/",
                   "tests/build_harness/", "tests/txn_data_harness/", "pyproject.toml",
-                  "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py"],
+                  "tui-cci", "tasks/rlm_quote_to_cash.py", "scripts/sf_errors.py",
+                  "cumulusci.yml", "force-app/", "unpackaged/"],
         deps=["pytest", "PyYAML", "textual", "requests"], min_python=(3, 11), gating=True,
     ),
     dict(
