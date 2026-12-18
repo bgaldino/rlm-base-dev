@@ -43,13 +43,28 @@ order created from an invocable has none of them, and activation fails with `FAI
 | ACV, renewal: 2,250 × 12 ÷ round(366 ÷ 30.44) | 2,250 | 12 × `Mrr` 187.5 = 2,250 | yes |
 | Corrected period `Mrr`: 5 × (225 ÷ 6) | 187.5 | renewal period `Mrr` 187.5 | yes |
 | Corrected downsell `MrrChange`: 187.5 − 225 | −37.5 | renewal `MrrChange` −37.5 (absorbs it) | yes |
-| Corrected renewal `MrrChange`: 187.5 − 187.5 | 0 | none stored | n/a |
+| Corrected renewal `MrrChange`: 187.5 − 187.5 | 0 | n/a (stored −37.5) | n/a |
 | Sum of corrected `MrrChange`: 150 + 75 − 37.5 + 0 | 187.5 | latest period `Mrr` 187.5 | yes |
 | Sum of stored `MrrChange` | 150 + 75 + 0 − 37.5 = 187.5 | latest period `Mrr` 187.5 | yes |
-| Current ARR 2027-07-01 | 12 × 225 = 2,700 | corrected 12 × 187.5 = 2,250 | stored overstates by 450 |
+| Current ARR 2027-07-01 from stored `Mrr` | 12 × 225 = 2,700 | corrected 12 × 5 × 37.5 = 2,250 | stored overstates by 450 |
 
 The renewal's `MrrChange` of −37.5 is a Renewal Decrease by sign, though the price did not change
 (5 units at 450 before and after); corrected, the change is 0.
+
+## Chain 3: upsell after a downsell
+
+A second asset (4 units, `Mrr` 150, unit 37.5), −1 from 2027-06-01, then +1 from 2027-09-01
+(`initiateAmendment`, Order output, 2026-12-18):
+
+| Period (start → end, qty, `Mrr`) | `AssetAction` (Category, `QuantityChange`, `MrrChange`, `TotalMrr`, `TotalQuantity`) | Corrected `Mrr` |
+|---|---|---|
+| 2026-12-18 → 2027-05-31, 4, 150 | Initial Sale, 4, 150, 150, 4 | 150 |
+| 2027-06-01 → 2027-08-31, 3, **150** | Downsells, −1, **0**, 150, 3 | 112.5 |
+| 2027-09-01 → 2027-12-17, 4, **187.5** | Upsells, 1, 37.5, **187.5**, 4 | 150 |
+
+The upsell computes its `Mrr` as the stale 150 plus 37.5 and its change against the stale base; the
+stale value stays until a recompute. Stored `MrrChange` sums to 187.5 (the stale period `Mrr`);
+corrected changes 150, −37.5, +37.5 sum to 150 (4 × 37.5). The asset was not renewed.
 
 ## Chain 2: cancellation
 
@@ -63,6 +78,19 @@ A separate asset (4 units, 150 `Mrr`), cancelled from 2027-06-01 with `initiateC
 `Asset.CurrentMrr` stayed 150 because the period covering the measurement date was the original;
 `Asset.Status` was null. Cancellation records a true `MrrChange`; only the downsell is zero.
 
+## Effective date and lapse
+
+`AssetActionSource.StartDate` (a datetime) was the effective date for every action read: Initial
+Sale 2026-12-18, Upsells 2027-03-01, Downsells 2027-06-01, Renewals 2027-12-18 (both source rows),
+the cancellation 2027-06-01 (closed period `EndDate` 2027-05-31 plus 1 day), and chain 3's
+2027-06-01 and 2027-09-01. Each equals the `StartDate` of the period the action created, except the
+cancellation, which created none. The developer guide
+[Dev guide: sforce_api_objects_assetaction.htm.md:514] says a cancellation's effective date is the
+start date of an asset state period; no such period exists on this org.
+
+Lapse: no `AssetStatePeriod` covered 2029-01-01 for the chain 1 asset (`LifecycleEndDate`
+2028-12-17, last period ending 2028-12-17), and the asset has only the four actions listed above.
+
 ## Picklists and fields
 
 `sf sobject describe` returned every field cited in the skill on this org: `AssetAction`
@@ -71,11 +99,13 @@ A separate asset (4 units, 150 `Mrr`), cancelled from 2027-06-01 with `initiateC
 `SegmentName`, `RampIdentifier`), `Asset` (`CurrentMrr`, `CurrentQuantity`, `LifecycleStartDate`,
 `LifecycleEndDate`, `TotalLifecycleAmount`), `AssetActionSource` (`ReferenceEntityItemId`),
 `QuoteLineItem` and `OrderItem` line-amount fields. `OrderAction.Type` and `QuoteAction.Type` each
-returned six values, all active: Add, Amend, Cancel, Renew, No Change, Transfer. The 264 developer
+returned six values, all active: Add, Amend, Cancel, Renew, No Change, Transfer; the 264
+developer-guide snapshot has no `OrderAction` article, so those values are measured only. The 264 developer
 guide also lists `Association` for `QuoteAction.Type` (API 66.0 and later); the describe on this org,
 API 68.0, does not return it. `AssetStatePeriod.StartDate` and `EndDate` are datetimes stored as
-`00:00:00` on the first day and `23:59:59` on the last day of the period (all four chain 1 periods;
-a midnight literal on date D in a range filter returned exactly the one period covering 2027-07-01).
+`00:00:00` on the first day and `23:59:59` on the last day of the period (all periods read on chains
+1 and 3; a `T00:00:00Z` literal on date D in a range filter returned exactly the one period covering
+2027-07-01). The API returned `+0000`; the org and user timezone settings were not varied.
 `AssetAction.Subtype` values: StartDateAdjustment,
 TransferFrom, TransferTo, Rollback, FieldAmendment, SwapIn, SwapOut, UpgradeFrom, UpgradeTo,
 DowngradeFrom, DowngradeTo.
@@ -91,3 +121,9 @@ Downsell (and an increased one as an Upsell)
 `asset-lifecycle-changes` (`verification.md:147`, `amendments-and-attributes.md:116`) describes a
 state period of quantity 0 from the amendment date without stating that period's `Mrr`. A
 quantity-0 period that keeps a non-zero `Mrr` would show the same zero-change quirk on a component.
+
+A renewal after chain 3's upsell, and any non-renewal action other than that upsell after a negative
+amendment (cross-sell, swap, transfer), were not measured. [Open: whether a renewal recomputes the
+asset to 150 with a `MrrChange` of 0 against the corrected base.] Lapse is measured only as the
+absence of a covering period; a lapsed asset's later state was not read after its date passed in
+real time.
