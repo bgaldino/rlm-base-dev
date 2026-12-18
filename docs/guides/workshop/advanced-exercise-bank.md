@@ -139,7 +139,8 @@ Proof:   cite the files, tag each claim, mark which statements are Help and whic
 ```
 
 - **Verify in an org:** on a throwaway quote, open a bundle that has a group with
-  cardinality limits in the configurator and try both cases.
+  cardinality limits in the configurator and try both cases. In the seed, the
+  `QB-QRack-750` **Cooling** and **Processor** groups are min 1 / max 2.
 - **A strong answer includes:** component cardinality counts quantity; group cardinality
   counts distinct components in Help but lines at run time. The skill flags this as a
   Help-versus-measured difference, so your answer states both and says which your org
@@ -165,8 +166,9 @@ Scope:   read only; do not change an org or any file.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** if you own a scratch org, build a quote with a locked child and
-  edit its quantity, then run
+- **Verify in an org:** the seed has no static kit and no fully locked configurable
+  bundle, so build one in a scratch org you own, or ask the facilitator to seed one.
+  Then build a quote with a locked child and edit its quantity, and run
   `SELECT Id, Name FROM RevenueTransactionErrorLog` `[inferred: field list; read the
   skill for the filter it uses]`.
 - **A strong answer includes:** the static child with no selling model is not quoted and
@@ -184,8 +186,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Outcome:** a CML rule, a validation command and a configurator test plan.
 
 ```text
-Outcome: Write a CML rule for QuantumBit that requires a database component when a
-  token component is selected, plus a test list (one pass, one fail, one edge).
+Outcome: Write a CML rule for QuantumBit that requires QuantumBit Database when API
+  Access Requests (AEH) is selected, plus a test list (one pass, one fail, one edge).
 Skill:   use the constraint-models skill (cml-examples.md, tooling.md).
 Scope:   write the CML to a scratch file only. Do not import it. Do not change an org.
 Proof:   cite the files, tag each claim, mark anything inferred.
@@ -194,7 +196,11 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Verify in an org:** the skill names `validate_cml` for local checking `[Repo:
   datasets/constraints/README.md]`. Run it on your file. To test in an org you own, import
   to a cloned model only, never to the shipped one.
-- **A strong answer includes:** `.ffxblob` is plain-text CML; only the configurator
+- **A strong answer includes:** compare with the shipped rule
+  `require(lineitems[APIAccessRequestsAEH], lineitems[QuantumBitDatabase], …)` in
+  `datasets/constraints/qb/QuantumBitBundle/blobs/ESDV_QuantumBitBundle_V1.ffxblob`. (A
+  "database with any token component" rule cannot pass: QB-DB and the token products
+  share group `QB-PCG-USAGE`, max 1.) `.ffxblob` is plain-text CML; only the configurator
   proves deployment; a bundle member needs four records (a PRC row, type and relation
   in the model, an ESC Type association, an ESC Port association); `Sequence` is part
   of the PRC composite key.
@@ -262,6 +268,7 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Level / time:** Advanced, 45 min
 - **Skills:** `asset-lifecycle-changes`, `troubleshooting` (`pricing-and-rating-errors.md`), `pricing-procedures` (`operations-and-troubleshooting.md`)
 - **Outcome:** ranked causes of a zero net price, each with its test.
+- **Note:** this is a lifecycle topic; see also Assets and lifecycle (A1 to A5).
 
 ```text
 Outcome: A renewal quote line reprices to 0 after its order was activated. Rank the
@@ -295,7 +302,8 @@ Scope:   read only. If I test, one entry on my own org, one refresh, revert afte
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** this is Lab 5 T1 with a quote left open. See Lab 5 for the
+- **Verify in an org:** this is Lab 5 T1 with a quote left open. It needs the Lab 5 T1
+  stale fixture (see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table; steps not written yet). See Lab 5 for the
   steps. Add: check `SELECT DeveloperName, Status, LastSyncDate FROM DecisionTable WHERE
   DeveloperName = 'Price_Book_Entry_Decision_Table_v2'` before and after.
 - **A strong answer includes:** a changed source row prices at its old value until the
@@ -361,8 +369,9 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Outcome:** predicted renewal prices under two policies, then measured.
 
 ```text
-Outcome: A 2,400 asset renews with uplift 2 under the QB US CPI Plus Adjustment policy
-  and under QB Flat Uplift. Predict both renewal net unit prices, then say where to read them.
+Outcome: A QB-API-PROD asset (seed list 3,240, USD Term Annual) renews with uplift 2
+  under the QB US CPI Plus Adjustment policy and under QB Flat Uplift. Predict both
+  renewal net unit prices, then say where to read them.
 Skill:   use the pricing-wiring skill (price-revision-cpi.md).
 Scope:   read only first. Only on an org I own, build one renewal quote per policy.
 Proof:   cite the files, tag each claim, mark anything inferred.
@@ -370,9 +379,14 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 - **Verify in an org:** `SELECT StartDate, NetUnitPrice, ApplUnitPriceUpliftPct,
   PriceRevisionPolicyId FROM QuoteLineItem WHERE QuoteId = '<id>' ORDER BY StartDate`.
-- **A strong answer includes:** the skill's recorded figures are 2,520 (CPI) and 2,448
-  (Flat) for this case `[Measured, price-revision-cpi.md]`; with an active procedure plan
-  the revision applies twice (off by default here).
+- **A strong answer includes:** neither policy is attached to a product in the seed,
+  so you set the policy on each renewal line (as in Lab 6.3 step 4); the CPI rate depends
+  on the renewal line's date (`qb-price-revision/IndexRate.csv`: 3.2 for 2026, 3 for 2027,
+  2.8 for 2028). For a renewal starting in 2027: CPI 3,240 × 1.05 = 3,402.00 and Flat
+  3,240 × 1.02 = 3,304.80; starting in 2028, CPI 3,240 × 1.048 = 3,395.52
+  `[inferred]`. The skill's recorded figures, for a 2,400 asset renewing from 2027-05-01,
+  are 2,520 (CPI) and 2,448 (Flat) `[Measured, price-revision-cpi.md]`; with an active
+  procedure plan the revision applies twice (off by default here).
 - **Go further:** the policy tasks are `insert_qb_price_revision_data` and
   `refresh_dt_default_pricing`; say which must run before your test.
 
@@ -420,7 +434,8 @@ Scope:   read only first. Then, on an org I own, one throwaway quote built in th
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** Lab 3.1 builds a compound ramp. Compare the group records you
+- **Verify in an org:** Lab 3.1 is prediction-only, so first build a group ramp on
+  `TEST-SUB` following `ramped-quotes/ui-group-ramp.md`. Compare the group records you
   see in the quote.
 - **A strong answer includes:** structure depends on `enableGroupRampMultiSchedulePref`
   (the repository default is on, giving a `RampScheduleGroup` parent plus segment
@@ -445,8 +460,9 @@ Scope:   read only; do not change an org or any file.
 Proof:   cite the files, tag each claim, mark my arithmetic as inferred.
 ```
 
-- **Verify in an org:** the skill's worked case is 5 then 3 percent giving
-  `ApplUnitPriceUpliftPct` of 8.15 (NetUnitPrice base times 1.0815) `[Repo: compound-uplift.md]`.
+- **Verify in an org:** Lab 3.1 is prediction-only, so first build a group ramp on
+  `TEST-SUB` following `ramped-quotes/ui-group-ramp.md`. The skill's worked case is 5
+  then 3 percent giving `ApplUnitPriceUpliftPct` of 8.15 (NetUnitPrice base times 1.0815) `[Repo: compound-uplift.md]`.
   By the same rule your 4 then 6 gives 1.04 times 1.06 = 1.1024 `[inferred]`. Check
   `QuoteLineItem.UnitPriceUplift`, `RampUpliftType` on the group, and `RampIdentifier`.
 - **A strong answer includes:** the uplift is not rounded, so add a rounding step after it;
@@ -472,7 +488,8 @@ Scope:   read only; do not change an org or any file.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** read-only queries on an existing ramped asset if you have one:
+- **Verify in an org:** this needs a ramped `TEST-SUB` asset (see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table; no recipe).
+  Read-only queries on it:
   `AssetStatePeriod` (`StartDate`, `EndDate`, `Mrr`), `BillingSchedule`. Do not create
   invoices.
 - **A strong answer includes:** CPI on ramps is unsupported in Help; compound uplift
@@ -578,7 +595,9 @@ Scope:   read only; do not change an org or any file.
 Proof:   cite the files, tag each claim, mark which are measured on one org.
 ```
 
-- **Verify in an org:** after Lab 5A, amend and activate on your own order, then query
+- **Verify in an org:** after Lab 5A, amend and activate on your own order (QB-MSG-STRT
+  is a QB-COMPLETE component, and only top-level assets amend, so the amendment goes
+  through the QB-COMPLETE bundle asset), then query
   `FulfillmentPlan` (`SourceIdentifier`) and `FulfillmentStep` (`State`, `StepType`,
   `ExecutionMessage`). Do not use `FulfillmentOrder.Status` as the signal.
 - **A strong answer includes:** the measured amendment created a new plan with the full
@@ -632,7 +651,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** only on a throwaway order of your own. Read the step states before
-  and after.
+  and after. A QB-COMPLETE component such as QB-MSG-STRT changes through the bundle's
+  top-level asset, since only top-level assets amend or cancel.
 - **A strong answer includes:** Freezing is not Frozen; Amend and Cancel step groups
   provide compensation; a plain asset amend is still accepted after a PONR flag
   `[Measured, updates-and-runtime.md]`.
@@ -659,7 +679,8 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
 - **Verify in an org:** `SELECT QuoteLineItem.StartDate, Quantity, NetUnitPrice FROM
-  QuoteLineDetail WHERE QuoteLineItem.QuoteId = '<id>'` on a lifecycle quote from Lab 3.3.
+  QuoteLineDetail WHERE QuoteLineItem.QuoteId = '<id>'` on the negative-amend, cancel and
+  renewal quotes from Lab 6.2 and 6.3.
 - **A strong answer includes:** price is on `QuoteLineDetail` or `OrderItemDetail` for
   renewal, cancel and negative amend; read attributes as well as prices; amend, renew and
   cancel act on top-level assets only.
@@ -682,8 +703,9 @@ Scope:   read only first. On an org I own, one cancellation each. Never post an 
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** read the cancellation `QuoteLineDetail`; read draft invoice lines
-  only.
+- **Verify in an org:** this needs an Evergreen asset with a draft invoice in its current
+  period (see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table; no recipe). Read the cancellation `QuoteLineDetail`; read draft
+  invoice lines only.
 - **A strong answer includes:** Evergreen shows one period on the quote but the invoice
   credits by the day; Term Defined credit is quantity times net unit price times remaining
   periods counted from the asset start (measured -10,510.03 against -10,518.95, the
@@ -706,7 +728,10 @@ Scope:   read only first. Test data only on an org I own.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** `Asset`, `AssetStatePeriod`, and the renewal quote lines.
+- **Verify in an org:** this needs an activated QB-COMPLETE Term Annual order with a
+  QB-MSG-STRT Evergreen Monthly child and a QB-TRN-FUND one-time child, built in the UI
+  (the harness cannot pick bundle lines; see the README's ["What the org build does not create"](README.md#plan-and-run-a-harness-fixture) table). Read `Asset`,
+  `AssetStatePeriod`, and the renewal quote lines.
 - **A strong answer includes:** a one-time renewal gives quantity 0; Term Defined bundles
   renew in place (same assets, "Change / Renewals"); Evergreen components come back "No
   Change" at quantity 0, so uplift them with a price amendment dated on the renewal start
@@ -722,15 +747,21 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Outcome:** a prediction of whether an amendment is refused by a rule.
 
 ```text
-Outcome: A rule requires a database with any token component. An amendment removes the
-  database. Predict the result and where the refusal shows.
+Outcome: The shipped rule requires QuantumBit Database when API Access Requests (AEH) is
+  selected. An amendment removes the database. Predict the result and where the refusal
+  shows.
 Skill:   use asset-lifecycle-changes and constraint-models.
 Scope:   read only first. Throwaway amendment on an org I own.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** start the amendment in the UI and observe the configurator.
-- **A strong answer includes:** constraints apply to amendments `[Repo: asset-lifecycle-changes]`;
+- **Verify in an org:** on a QB-COMPLETE asset with QB-API-REQT and QB-DB, start the
+  amendment in the UI and observe the configurator.
+- **A strong answer includes:** the rule is
+  `require(lineitems[APIAccessRequestsAEH], lineitems[QuantumBitDatabase], …)` in
+  `ESDV_QuantumBitBundle_V1.ffxblob`, and the shipped CML has no asset-context relation,
+  so it reasons only about the lines open in the configurator `[inferred]`; constraints apply to
+  amendments `[Repo: asset-lifecycle-changes]`;
   state which parts of this you could not ground and mark them `[inferred]`.
 - **Go further:** whether the same rule holds for a swap or cancel.
 
@@ -743,17 +774,22 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 - **Outcome:** what a backdated amendment does to invoicing.
 
 ```text
-Outcome: An amendment is dated 20 days in the past. Predict asset periods and what
-  billing must catch up.
+Outcome: An amendment is backdated a few days, on or after the asset's start date.
+  Predict asset periods and what billing must catch up.
 Skill:   use rlm-business-apis (backdated-asset-lifecycle.md).
 Scope:   read only; do not change an org or any file.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** read `AssetStatePeriod` and `BillingSchedule` for an asset you
-  amended in the past (Lab 3.3 asset). Do not generate or post invoices.
-- **A strong answer includes:** cites the skill file rather than asserting; marks
-  invoice behaviour not measured as `[Open]`.
+- **Verify in an org:** use the Lab 6.1 `QB-API-PROD` asset (the Lab 3.3 +2 amendment is
+  only a quote). Backdate within its lifetime: the date must be on or after the asset's
+  start date, and a training org lasts 14 days. Read `AssetStatePeriod` and
+  `BillingSchedule`. Do not generate or post invoices.
+- **A strong answer includes:** cites the skill file rather than asserting. The skill
+  measured the invoice side on `QB-API-PROD` (2026-10-28 runs): billing aligns to the
+  backdated date, prorates, and credits periods already invoiced, and a negative invoice
+  posts as a credit memo. That part needs posted invoices, so on a training org it stays
+  prediction-only.
 - **Go further:** list the catch-up options billing-operations names.
 
 ---
@@ -779,8 +815,9 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 - **Verify in an org:** the repo's worked example (`docs/guides/qb-consumption-demo-scenarios.md`)
   gives commitment 27,777.78 raw at 0.90, anchor grant 10,000 raw, overage 38,722.22 raw
-  times 0.90 = 34,850. Compare yours. The same document flags a drawdown figure that
-  predates the current pack grant sizes, so treat the numbers as a method check. Read
+  times 0.90 = 34,850. Compare yours. The same document flags scenario 6's drawdown figure as
+  predating the current pack grant sizes (this worked example is scenario 7), so treat
+  the numbers as a method check. Read
   `RateCard` (`Name`, `Type`, `EffectiveFrom`, `EffectiveTo`) and
   `ProductUsageResourcePolicy` as in Lab 4.3.
 - **A strong answer includes:** commitment drains first; `UsageRatableSummary.OverageQuantity`
@@ -806,8 +843,11 @@ Scope:   read only; do not change an org or any file.
 Proof:   cite the files, tag each claim, mark anything inferred.
 ```
 
-- **Verify in an org:** the repo ships a validation script, `scripts/apex/validateRatedUsage.apex`.
-  Read it before running it, and run it only on an org you own.
+- **Verify in an org:** not measurable on a training org: the workshop never records or
+  rates usage, and `scripts/apex/validateRatedUsage.apex` needs rated usage and has its
+  period hard-coded to 2026-06-01 → 2026-06-30. Treat it as prediction-only, or as a
+  facilitator-org demo. Read the script before running it, and run it only on an org you
+  own.
 - **A strong answer includes:** zero with no error means an ordering problem; the order is
   build the asset, record usage into a PAST period against the anchor asset, then
   orchestrate, once per period, possibly several times; rating batch jobs are the `_v4`
@@ -910,8 +950,9 @@ Proof:   cite the files, tag each claim, mark anything inferred.
   contract is created from a throwaway quote.
 - **A strong answer includes:** the chain is feature and licence, settings and
   permissions, contract type and state, then content; `clm` is on but `clm_data` is off,
-  so no clause bodies are seeded; the Context Service for Contracts setting is off on a
-  fresh org (task `enable_clm_context_service`); the order contract flow
+  so no clause bodies are seeded; with `clm` on, the build turns the Context Service for
+  Contracts setting on (task `enable_clm_context_service`, step 1 of
+  `extend_context_definitions` in `cumulusci.yml`); the order contract flow
   `RLM_Order_Contract_Creation_and_Association` ships Draft; after `createContract`
   `ValidationResult` is `TransactionIncomplete` until a Force reprice.
 - **Go further:** the start date defaults to the GMT date. Say when that bites.
@@ -1032,8 +1073,9 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 
 - **Verify in an org:** the symptom table in `operations-and-troubleshooting.md` section 9.
 - **A strong answer includes:** (a) a stale decision table, (b) an active procedure plan
-  (off by default here), (c) the procedure selection; run `cci task run validate_setup`
-  first, and use the SF alias, not the CCI alias (`beta` against `rlm-base__beta`).
+  (off by default here), (c) the procedure selection; run `cci task run validate_setup -o auto_fix false -o auto_fix_robot false`
+  first (the plain task can install Robot packages) (without CumulusCI, check `sf --version`, `sf plugins` and
+  `sf org display --target-org <sf alias>`), and use the SF alias, not the CCI alias (`beta` against `rlm-base__beta`).
 - **Go further:** map each symptom to the build step that would have caused it.
 
 <a name="x4"></a>
@@ -1041,11 +1083,12 @@ Proof:   cite the files, tag each claim, mark anything inferred.
 ### X4. Compare Help with measured behaviour
 
 - **Level / time:** Advanced, 40 min
-- **Skills:** `revenue-cloud-docs`, `product-catalog-modeling` (`verified-behavior.md`)
+- **Skills:** `revenue-cloud-docs`, `product-catalog-modeling` (`SKILL.md`, `bundles-and-cardinality.md`)
 - **Outcome:** one claim settled, with the test.
 
 ```text
-Outcome: Pick a claim from verified-behavior.md that conflicts with Help. Quote both, name
+Outcome: Pick a claim from product-catalog-modeling (SKILL.md or
+  bundles-and-cardinality.md) that conflicts with Help. Quote both, name
   the release of each, and design the shortest test that settles it on my org.
 Skill:   use revenue-cloud-docs and product-catalog-modeling.
 Scope:   read only; do not change an org or any file.
