@@ -5,7 +5,7 @@
 > `ind.pricing_create_price_adjustment_tiers_volume_discounts.htm`, `ind.pricing_create_attribute_based_adjustments.htm`,
 > `ind.pricing_create_bundle_based_adjustments.htm`, `ind.pricing_define_price_impacting_attributes.htm`,
 > `ind.pricing_attribute_based_pricing_limits.htm`, `ind.pricing_considerations_for_migrating_attribute_based_adjustments.htm`;
-> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified.
+> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified except where tagged [Measured].
 
 A price adjustment schedule is the container; tier, attribute-based and bundle-based adjustment records hang
 off it and hold the discount rows. The Volume/Tier, Attribute Based and Bundle Based pricing elements read them
@@ -81,11 +81,19 @@ Each element resolves the schedule and matches child rows via a decision table (
 - **Percentage sign.** On an `AttributeBasedAdjustment` of type `Percentage`, +10 priced a 1,000 line at
   900 and -10 priced it at 1,100, so a positive value is a discount and a negative value is a markup. A
   markup leaves `Discount` null and shows as a net above list [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
-- **Posted attribute values price once and are not stored.** A Place Sales Transaction graph that posts a
-  `QuoteLineItemAttribute` (`AttributeValue` `Gov`) priced the line with that value's adjustment, but the
-  stored `QuoteLineItemAttribute` stayed at the classification default (`Flex`). A Force reprice of the quote
-  then returned the line to the default-value price (900 to 1,000) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Change a level through the
-  configurator, or through the configuration engine writing the attribute, so the stored value matches.
+- **A posted attribute value on a plain Place POST prices once and is not stored.** Measured on a standalone
+  (non-bundle) product, with `pricingPref` `System`, no `configurationPref` (so no `configurationMethod` and no
+  `executeConfigurationRules`) and the `QuoteLineItemAttribute` in the graph (`AttributeValue` `Gov`; the
+  attribute values here are illustrative): the line priced with that value's adjustment, but the stored
+  `QuoteLineItemAttribute` stayed at the classification default (`Flex`). A Place PATCH of the quote with
+  `pricingPref` `Force`, again with no `configurationPref`, returned the line to the default-value price
+  (900 to 1,000) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. A posted value that the configuration engine
+  saves behaves differently: with `configurationMethod` `Force` and `executeConfigurationRules` true the
+  posted root answer is saved and reprices, see
+  [`../pricing-procedures/elements/root-answer-child-price.md`](../pricing-procedures/elements/root-answer-child-price.md)
+  → *Route 1 measured*. Whether the plain-POST shape would persist the value with those options was not run. To
+  keep a level, change it through the configurator or the configuration engine so the stored value matches
+  [inferred].
 
 ## Data and automation
 

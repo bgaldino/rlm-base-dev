@@ -430,9 +430,11 @@ Characteristics:
   *"Select list filter as the first element in list group"*, *"Local variables
   aren't supported when a business element is used in a list group; specify a
   list variable"*. Each names exactly what to fix.
-- **No activation lifecycle** — no deactivate/reactivate, no version-id juggling,
+- **No deactivate/reactivate cycle in the tool** — no version-id juggling,
   no entity normalization (the XML parser decodes entities), no procedure-plan
-  cascade. You edit source XML and deploy.
+  cascade. You edit source XML and deploy, but the platform refuses a deploy that
+  changes an Active version; add a new version instead (see
+  `.cursor/skills/expression-sets/metadata-vs-connect.md` → *Activating a new version by deploy*).
 - **Source-controlled and diffable.**
 - **Shape parity with Connect:** the Metadata XML step/param/variable shapes are
   identical to the Connect JSON shapes (only diffs: XML adds `<label>`, uses the

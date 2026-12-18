@@ -117,9 +117,11 @@ Characteristics:
   be empty"*, *"Select list filter as the first element in list group"*,
   *"Local variables aren't supported when a business element is used in a list
   group; specify a list variable"*. Each names exactly what to fix.
-- **No activation lifecycle** — no deactivate/reactivate, no version-id juggling,
+- **No deactivate/reactivate cycle in the tool** — no version-id juggling,
   no entity normalization (the XML parser decodes entities), no procedure-plan
-  cascade. Edit source XML and deploy.
+  cascade. Edit source XML and deploy. The platform still refuses a deploy that
+  changes an Active version (see *Activating a new version by deploy*), so a change to a
+  live version is a new version, not an edit.
 - **Source-controlled and diffable.**
 - **Shape parity with Connect:** the Metadata XML step/param/variable shapes are
   identical to the Connect JSON shapes (only diffs: XML adds `<label>`, uses the
@@ -129,17 +131,32 @@ Characteristics:
 
 ### Activating a new version by deploy
 
-A deploy sets each version's `<status>`. Measured on a procedure with V1 `Active` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]:
+A deploy sets each version's `<status>` and `<rank>`. A deploy that changes an `Active` version, in content
+or status, is refused. Measured on a procedure whose V1 was `Active` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]:
 
 - V1 `Inactive` with a new V2 `Active` in one deploy fails with `LatestVersionSnapshotId not found for
   expressionSetDefinitionId: ... and expressionSetDefinitionVersionId: ...`. A deploy that leaves V1
   `Active` but resends it with changed content fails with `You can't update the expression set version ...
   because it's active. Deactivate it and try again.`
-- What works: (1) deploy V1 `Active` with V2 `Draft`; (2) set V1 inactive by record update
-  (`ExpressionSetVersion.IsActive = false`; `CalculationProcedureVersion.IsEnabled` follows); (3) deploy V1
-  `Inactive` with V2 `Active`. V2 reads `IsActive` true and its `CalculationProcedureVersion` is enabled.
-  Between steps 2 and 3 no version of the set is active, so run this on a set that is not serving
-  traffic, or keep the window short and keep the V1 file to redeploy as `Active`.
+- **Cutover (preferred).** Deploy the new version `Active` with a Rank higher than every other version, and
+  carry the current active version unchanged. It takes over at deploy with no window, as in
+  [`multi-version-orgs.md`](multi-version-orgs.md) → *Zero-downtime cutover*. Re-measured here: with V2
+  `Active` at Rank 2, one deploy of V3 `Active` at Rank 3 (V1 `Inactive` as before, V2 unchanged, V4 and V5
+  `Draft`) succeeded, and the read-back showed V2 and V3 both `IsActive` true, Ranks 2 and 3, with V3 the
+  executing version. The measured set was referenced by no procedure plan.
+- **Fallback when the version must be replaced in place.** (1) Deploy V1 `Active` with V2 `Draft`; (2) set
+  V1 inactive by record update (`ExpressionSetVersion.IsActive = false`; `CalculationProcedureVersion.IsEnabled`
+  follows); (3) deploy V1 `Inactive` with V2 `Active`. V2 reads `IsActive` true and its
+  `CalculationProcedureVersion` is enabled. Between steps 2 and 3 no version of the set is active. For a set a
+  procedure plan references, an active plan version also locks the ES version (see *the mutation lifecycle*
+  above), so deactivate the plan version first, and an active plan over an inactive version fails pricing
+  loudly in the window [inferred; the measured set had no plan]. Run it on a set that serves no traffic. To
+  back out, redeploy the V1 file `Active` or reactivate V1 by record update [inferred].
+- **Read back after each write:**
+  `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<id>'`.
+  After the cutover expect the old and new versions `IsActive` true and the new Rank highest. After the
+  fallback's step 2 expect V1 `IsActive` false, and after step 3 V2 `IsActive` true. The procedure is in
+  [`SKILL.md`](SKILL.md) → **Org read-back**.
 
 ### Create-with-content (new-version semantics)
 
