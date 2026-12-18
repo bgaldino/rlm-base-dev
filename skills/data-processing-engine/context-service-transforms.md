@@ -152,7 +152,7 @@ Measured on a dev org (2026-12-17):
   `joins` node (Event primary, aggregate secondary, key `EventId` = `ParentReference`, Inner) whose output feeds
   the Event JSON writeback, rendered the scalars `{{WonTotal}}` 6000, `{{WonCount}}` 3, `{{WonNames}}` 3. All three
   matched a SOQL `SUM`/`COUNT` over the same records, and the `{{#relatedRecords}}` rows still rendered. An Inner
-  join drops an event with no won deals, so its scalars would vanish; [Open: whether a Left join type exists].
+  join drops an event with no won deals, so its scalars would vanish; use `LeftOuter` (see the full-report entry below).
 - **Group JSON writeback measured (2026-12-17):** set `<jsonStructureType>Group</jsonStructureType>` and the
   writeback's own `<groupBy>Stage</groupBy>` (it is required: "Group By is required for Group structure"; the
   field is not a `fieldType` on a mapping). The parent then carries one entry per distinct value, each
@@ -166,3 +166,21 @@ Measured on a dev org (2026-12-17):
 - Not yet measured: group-by on a Date, and a context filter (a DPE filter node covers the per-bucket cases).
 - The Apex plug-in example deployed with tests passing (2/2) and ran in a real generation; its currency symbol is
   null in some orgs (`ConnectApi` `currencySymbol`), so the example now falls back to the ISO code.
+- **Full report measured (2026-12-17):** a 16-deal event report generated end to end and matched SOQL on every
+  total, count and row (dashboard: Won 130500 / 8 deals, Lost 57500 / 3, Open 83000 / 5, variance and percent to
+  budget from a transform). Shape that worked:
+  - Per-bucket `filters` (Equals / NotEquals chained with AND for "open"), one `aggregates` per bucket grouped by
+    the parent reference, then **chained `LeftOuter` joins** (Event -> Won -> Lost -> Open) so an event with an empty
+    bucket keeps its row. Alias each joined aggregate (`xRaw`) to avoid clashes, then finish with one `transforms`
+    Expression node (`BLANKVALUE(x, 0)`, `ROUND`, `IF`) that computes the final scalars and derived metrics
+    (variance, percent). That keeps the whole dashboard within the 25-node on-demand limit.
+  - Detail rows use a Group writeback on the child node (`groupBy` Category), rendered with a paragraph-level
+    `{{#relatedRecords}}` ... `{{/relatedRecords}}` that wraps a table; the table row holds an inner
+    `{{#relatedRecords}}`. Section-spanning paragraph markers around a table work. Group order is not sorted.
+  - A null numeric (no sq ft) renders as `0` after the transform's null handling, not blank.
+  - Needed supporting schema: a text formula field for traversals (`Account.Name`), and a permission set with FLS
+    for every field the context maps. A formula field cannot carry `<length>`; a new ContextDefinition deploy needs
+    `startDate`.
+  - Still unmeasured: a second child writeback under the same parent (may collide on `relatedRecords`), per-group
+    subtotals inside a group, a context filter, and Date group-by. Per-category subtotals would need an aggregate
+    grouped by category plus a second writeback.
