@@ -45,13 +45,13 @@ Guide links: **DES** = [dev-environment-setup.md](../../../docs/guides/dev-envir
 
 | Check | Expect | Fix |
 |-------|--------|-----|
-| `validate-setup`: validator, no auto-fix | A `Passed` count and no `Failed` line. Each `Warnings` entry is a finding to report (for example a missing gate interpreter), not a broken setup | The failing or warning line names the tool. A `selenium` fail right after CumulusCI was upgraded with pipx is CCI's own `selenium<4` pin: re-inject the repo's Robot pins ([DES §4, update routine step 6](../../../docs/guides/dev-environment-setup.md#update-routine)) |
+| `validate-setup`: validator, no auto-fix | A `Passed` count and no `Failed` line. Each `Warnings` entry is a finding to report (for example a missing gate interpreter), not a broken setup | The failing or warning line names the tool. A `selenium` fail right after CumulusCI was upgraded with pipx is CCI's own `selenium<4` pin: reinstall the repo's Robot pins ([DES §4, update routine step 6](../../../docs/guides/dev-environment-setup.md#update-routine)) |
 | `gate-interpreter`: gate interpreter | A `.venv/bin/python` path (or `$RLM_GATE_PYTHON`, if set), `exit 0` | [DES: `MISSING-DEP`](../../../docs/guides/dev-environment-setup.md#pr_gatepy-reports-missing-dep-or-validate_setup-warns-gate-interpreter) |
 | `envrc-allowed`: `.envrc` allowed | `allowed 0` (0 means allowed, on direnv 2.33+) | Approve `.envrc` with direnv from the repo root, with the owner's OK ([DES §3, first-time activation](../../../docs/guides/dev-environment-setup.md#first-time-activation)) |
 | `signing`: commit signing | `true`; for `ssh`, a key file that exists (expand a leading `~` before checking it) or a literal `key::…`/`ssh-…` key; for GPG (`gpg.format` unset or `openpgp`), a key, or none if gpg's default key for your email signs; for S/MIME (`gpg.format` `x509`), a key `gpgsm` can use | [CONTRIBUTING.md → Sign your commits](../../../CONTRIBUTING.md#sign-your-commits) |
 
 Plain `validate_setup` auto-fixes by default: it can install or update the SFDMU
-plugin and re-inject the Robot packages into CCI's venv. The script turns both off.
+plugin and reinstall the Robot packages into CCI's venv. The script turns both off.
 
 ## 2. Python and OpenSSL
 

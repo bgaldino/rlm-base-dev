@@ -843,6 +843,9 @@ CHECKS = [
                   # tests/test_toolchain_audit.py runs the guide's ~/.zshenv NVM block against the
                   # audit's nested-shell check, so an edit to the template must run it.
                   "docs/guides/dev-environment-setup.md",
+                  # tests/test_validate_setup_pipx.py and tests/test_update_toolchain_cci.py
+                  # pass it to `pipx runpip`, and the step-5 suite reads its package names.
+                  "robot/requirements.txt",
                   # tests/test_commit_signatures.py asserts the re-sign commands it prints are
                   # CONTRIBUTING.md's, so an edit to that recipe must run it.
                   "CONTRIBUTING.md",
@@ -1273,9 +1276,11 @@ STDLIB_SUITES = [
     "tests/test_snapshot_site_guide.py",
     "tests/test_toolchain_audit.py",
     "tests/test_ui_check.py",
+    "tests/test_update_toolchain_cci.py",
     "tests/test_update_toolchain_sf.py",
     "tests/test_validate_keys_targets.py",
     "tests/test_validate_setup_chrome.py",
+    "tests/test_validate_setup_pipx.py",
     "tests/test_validate_setup_sf.py",
     "tests/test_verify_backdated_billing.py",
     "tests/test_verify_org_state.py",
@@ -1347,6 +1352,7 @@ CLAIMED_SUITES = _claimed_suites()
 EXCLUDED_SUITES = {
     "tests/test-cleanup.sh": "integration script — requires a live org",
     "tests/test-prepare-rlm-org.sh": "integration script — requires a live org",
+    "tests/test-update-toolchain-recovery.sh": "integration script — installs from PyPI under real pipx (~10 min)",
 }
 
 
