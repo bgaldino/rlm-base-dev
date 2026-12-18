@@ -53,6 +53,17 @@ def test_add_link_refuses_duplicate_and_bad_xml():
             check(f"{label} raises", True)
 
 
+def test_remove_link():
+    xml = BASE.format(TFRM.format("DpeA") + TFRM.format("DpeB"))
+    out = link.remove_link(xml, "DpeA")
+    check("remove drops only the named link", link.linked_dpes(out) == ["DpeB"])
+    try:
+        link.remove_link(out, "DpeA")
+        check("removing an unlinked DPE raises", False)
+    except ValueError:
+        check("removing an unlinked DPE raises", True)
+
+
 def _tmpl(active):
     return {"Id": "2dt1", "Name": "T", "IsActive": active, "Status": "Active" if active else "Draft"}
 

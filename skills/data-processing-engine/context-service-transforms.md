@@ -153,6 +153,16 @@ Measured on a dev org (2026-12-17):
   the Event JSON writeback, rendered the scalars `{{WonTotal}}` 6000, `{{WonCount}}` 3, `{{WonNames}}` 3. All three
   matched a SOQL `SUM`/`COUNT` over the same records, and the `{{#relatedRecords}}` rows still rendered. An Inner
   join drops an event with no won deals, so its scalars would vanish; [Open: whether a Left join type exists].
-- Not yet measured: group writebacks (per-category subtotal sections), group-by on a Date, and a context filter.
+- **Group JSON writeback measured (2026-12-17):** set `<jsonStructureType>Group</jsonStructureType>` and the
+  writeback's own `<groupBy>Stage</groupBy>` (it is required: "Group By is required for Group structure"; the
+  field is not a `fieldType` on a mapping). The parent then carries one entry per distinct value, each
+  `{"Stage": "...", "relatedRecords": [deal rows]}`, rendered by nesting
+  `{{#relatedRecords}}{{Stage}}{{#relatedRecords}}{{DealName}}{{/relatedRecords}}{{/relatedRecords}}`. Group order
+  is not the query order and not alphabetical; sort in the template's data if order matters.
+- **A context definition holds at most 5 linked transformations** ("Specify a maximum of 5 transformation
+  definitions"), and a link cannot be removed from an **active** version ("Transformation with source : X is
+  deleted"). Link only what you will use. To reuse a linked slot, deploy the DPE under the same name with
+  `<status>Inactive</status>`, then again as Active (a plain redeploy of an active definition is refused).
+- Not yet measured: group-by on a Date, and a context filter (a DPE filter node covers the per-bucket cases).
 - The Apex plug-in example deployed with tests passing (2/2) and ran in a real generation; its currency symbol is
   null in some orgs (`ConnectApi` `currencySymbol`), so the example now falls back to the ISO code.

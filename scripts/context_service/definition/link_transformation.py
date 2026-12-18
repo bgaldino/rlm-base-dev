@@ -11,6 +11,8 @@ adds the element, deploys it, then reads the links back from
 ``GET connect/context-definitions/{id}/context-transformations``.
 
 Adding a link is an insert, so it applies on an active definition in place.
+A definition holds at most 5 links ("Specify a maximum of 5 transformation definitions");
+``--remove`` unlinks one to make room.
 Idempotent: a DPE that is already linked is reported and nothing is deployed.
 
 Usage:
@@ -18,6 +20,7 @@ Usage:
         --target-org <sf_alias_or_username> --context <DeveloperName> --dpe <DpeName>
     python scripts/context_service/definition/link_transformation.py \\
         --target-org <sf_alias_or_username> --context <DeveloperName> --list
+    ... --dpe <DpeName> --remove   # unlink
     ... --dry-run     # print the change, deploy nothing
 """
 
@@ -75,6 +78,18 @@ def add_link(xml: str, dpe: str) -> str:
     return xml[:at] + "\n        " + row + xml[at:]
 
 
+def remove_link(xml: str, dpe: str) -> str:
+    """Return ``xml`` without the ``contextDefinitionTfrms`` row for ``dpe``.
+
+    Raises ValueError when the DPE is not linked.
+    """
+    for m in _TFRM.finditer(xml):
+        src = _SOURCE.search(m.group(0))
+        if src and src.group(1) == dpe:
+            return xml[:m.start()] + xml[m.end():]
+    raise ValueError(f"{dpe} is not linked")
+
+
 def _sf(args: list) -> subprocess.CompletedProcess:
     return subprocess.run(["sf"] + args, capture_output=True, text=True)
 
@@ -121,11 +136,13 @@ def main(argv=None) -> int:
                    help="SF CLI alias or username — NOT the CCI alias.")
     p.add_argument("--context", required=True, help="ContextDefinition DeveloperName.")
     p.add_argument("--dpe", help="BatchCalcJobDefinition DeveloperName to link.")
+    p.add_argument("--remove", action="store_true",
+                   help="Unlink --dpe instead of linking it (a definition holds at most 5 links).")
     p.add_argument("--list", action="store_true", help="Only list the linked transformations.")
     p.add_argument("--dry-run", action="store_true", help="Show the change; deploy nothing.")
     a = p.parse_args(argv)
     if not a.list and not a.dpe:
-        p.error("give --dpe to link, or --list")
+        p.error("give --dpe to link or --remove, or --list")
     try:
         if a.list:
             for name, kind, active in read_links(a.context, a.target_org):
@@ -136,12 +153,12 @@ def main(argv=None) -> int:
             src = _retrieve(a.context, a.target_org, work)
             xml = src.read_text()
             try:
-                new = add_link(xml, a.dpe)
+                new = (remove_link if a.remove else add_link)(xml, a.dpe)
             except ValueError as exc:
                 print(f"No change: {exc}.")
                 return 0
             if a.dry_run:
-                print(f"Would link {a.dpe} to {a.context} (existing: {linked_dpes(xml)}).")
+                print(f"Would {'unlink' if a.remove else 'link'} {a.dpe} to {a.context} (existing: {linked_dpes(xml)}).")
                 return 0
             dep = work / "dep"
             (dep / "contextDefinitions").mkdir(parents=True)
@@ -153,10 +170,10 @@ def main(argv=None) -> int:
                 eprint((r.stdout + r.stderr)[-800:])
                 return 1
         links = [n for n, _, _ in read_links(a.context, a.target_org)]
-        if a.dpe not in links:
-            eprint(f"Deployed, but read-back does not list {a.dpe}: {links}")
+        if (a.dpe in links) == a.remove:
+            eprint(f"Deployed, but read-back disagrees about {a.dpe}: {links}")
             return 1
-        print(f"Linked {a.dpe} to {a.context}; read-back lists: {', '.join(links)}")
+        print(f"{'Unlinked' if a.remove else 'Linked'} {a.dpe} {'from' if a.remove else 'to'} {a.context}; read-back lists: {', '.join(links)}")
         return 0
     except ContextClientError as exc:
         eprint(str(exc))
