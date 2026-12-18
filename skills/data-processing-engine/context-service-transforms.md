@@ -196,3 +196,7 @@ Measured on a dev org (2026-12-17):
   ("Many-to-One mapping not allowed"), but an output-only node with no mapping deploys fine; a node that is only a
   writeback target needs no datasource (a datasource nothing references fails: "nodes aren't referenced");
   XML elements of one type must be contiguous (sort by type before writing the file).
+  Writeback order does not decide the winner: with `writebackSequence` Event 1 / Deal 2 / Cat 3 and composite
+  relationship numbers Deal 1 / Cat 2, then reversed (Cat 2 / Deal 3, relationships Cat 1 / Deal 2), the Deal groups
+  won both times. The relationship elements stayed in the same file order in both runs, so file order is untested.
+
