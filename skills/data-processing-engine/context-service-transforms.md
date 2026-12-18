@@ -147,6 +147,12 @@ Measured on a dev org (2026-12-17):
   `CustomClassName` (class missing) is accepted silently and generation still succeeds without it. A plug-in must
   return `Boolean` from `invokeMethod`. To see the JSON a transform produced, temporarily set a plug-in that returns
   `{"EventName": <TokenData as text>}` and render `{{EventName}}`.
-- Not yet measured: aggregates and group writebacks (`Sum`, `Count`, `Unique`), and a context filter.
+- **Filter, aggregate and join measured (2026-12-17):** a `filters` node (Stage Equals `Closed Won`) feeding an
+  `aggregates` node grouped by `ParentReference` (`Sum` of Amount, `Count` and `Unique` of the deal name), then a
+  `joins` node (Event primary, aggregate secondary, key `EventId` = `ParentReference`, Inner) whose output feeds
+  the Event JSON writeback, rendered the scalars `{{WonTotal}}` 6000, `{{WonCount}}` 3, `{{WonNames}}` 3. All three
+  matched a SOQL `SUM`/`COUNT` over the same records, and the `{{#relatedRecords}}` rows still rendered. An Inner
+  join drops an event with no won deals, so its scalars would vanish; [Open: whether a Left join type exists].
+- Not yet measured: group writebacks (per-category subtotal sections), group-by on a Date, and a context filter.
 - The Apex plug-in example deployed with tests passing (2/2) and ran in a real generation; its currency symbol is
   null in some orgs (`ConnectApi` `currencySymbol`), so the example now falls back to the ISO code.
