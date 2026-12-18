@@ -227,7 +227,7 @@ it before reactivating. Verb-specific field rules (version `id` omit-on-create /
 keep-on-replace, `contextDefinitions[].id`, immutable `resourceInitializationType`,
 `usageType`), the GET serializer gotchas (alphabetical top-level order,
 per-parent `sequenceNumber`, HTML-escaped string leaves), and the **Metadata API**
-source-controlled path (nested graphs, no lifecycle, create-with-content) all live
+source-controlled path (nested graphs, no deactivate/reactivate cycle but no edit of an Active version, create-with-content) all live
 in **`metadata-vs-connect.md`** — read it before any Connect mutation or
 source-controlled edit.
 

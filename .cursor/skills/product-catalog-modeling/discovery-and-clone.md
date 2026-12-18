@@ -147,7 +147,9 @@ repeat the API search to confirm the category link makes it findable.]
   fields and attributes are capped at 87. **Rebuild the index** after any change. [Help: `ind.product_catalog_configure_search_options`]
 - `PUT /connect/pcm/index/configurations` replaces the whole list. A PUT of 3 of the 4 configured entries
   left 3 on the next GET; PUT of the original body restored the 4, identical to the first GET [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
-  GET first, append, then PUT the full list.
+  GET first, append, then PUT the full list. Read back with a second GET and compare it with the full list you
+  intended (entry count and every entry), then run a Full rebuild (`rebuild_search_index`, see *Full or
+  Partial rebuild* below) so the index reflects the new configuration.
 - Up to 25 index languages; a full rebuild applies a language change. [Help: `ind.product_catalog_index_settings`]
 - Fuzzy matching tolerates typos, so extra results come back for values with spaces; assessment answers
   tagged to custom-field values should use exact values without spaces, and values must be populated
