@@ -4,7 +4,7 @@ Offline checks for tasks/rlm_docgen.py (FixDocumentTemplateBinaries).
 
     python tests/test_fix_document_template_binaries.py
 
-No org and no CumulusCI install needed: the org is faked. The two behaviours pinned:
+No org and no CumulusCI install needed: the org is faked. The behaviours pinned:
 a rerun uploads nothing when the latest ContentVersion already has the .dt file's MD5,
 a .dt file the task cannot match to a template fails the run instead of being skipped,
 and an upload whose stored checksum does not read back as the file's MD5 fails the run.
@@ -37,7 +37,7 @@ class FakeSf:
     """Answers the task's four queries; records ContentVersion creates."""
 
     def __init__(self, docs, checksums, store_bytes=None):
-        self.store_bytes = store_bytes  # bytes the fake org stores instead of the upload
+        self.store_bytes = store_bytes or {}  # ContentDocument Id -> bytes stored instead of the upload (None = no version)
         self.docs = docs  # template title -> ContentDocument Id (absent = none in the library)
         self.checksums = checksums  # ContentDocument Id -> latest Checksum
         self.created = []
@@ -60,8 +60,12 @@ class FakeSf:
 
     def _create(self, body):
         self.created.append(body)
-        stored = self.store_bytes if self.store_bytes is not None else base64.b64decode(body["VersionData"])
-        self.checksums[body["ContentDocumentId"]] = hashlib.md5(stored).hexdigest()
+        doc = body["ContentDocumentId"]
+        stored = self.store_bytes.get(doc, base64.b64decode(body["VersionData"]))
+        if stored is None:
+            self.checksums.pop(doc, None)
+        else:
+            self.checksums[doc] = hashlib.md5(stored).hexdigest()
         return {"id": "068NEW"}
 
 
@@ -143,13 +147,25 @@ with tempfile.TemporaryDirectory() as d:
     tmp = Path(d)
     write_template(tmp, "A", "TplA", b"binary-a")
     md5_b = write_template(tmp, "B", "TplB", b"binary-b")
-    sf = FakeSf({"TplA": "069A", "TplB": "069B"}, {"069A": "0" * 32, "069B": md5_b},
-                store_bytes=b"something-else")
+    sf = FakeSf({"TplA": "069A", "TplB": "069B"}, {"069A": "0" * 32, "069B": "0" * 32},
+                store_bytes={"069A": b"something-else"})
     err = run(make_task(tmp, sf))
-    check("raises", isinstance(err, mod.CumulusCIException), repr(err))
+    check("raises the end-of-run summary", isinstance(err, mod.CumulusCIException)
+          and str(err).startswith("DocumentTemplate binaries not fixed or not verified for:"), repr(err))
     check("names the file and the mismatch", err is not None and "A.dt" in str(err)
           and "does not match" in str(err), repr(err))
-    check("one upload attempted", len(sf.created) == 1, sf.created)
+    check("the other template is still uploaded and verified",
+          [c["ContentDocumentId"] for c in sf.created] == ["069A", "069B"]
+          and sf.checksums["069B"] == md5_b, sf.created)
+
+print("\n[7] an upload with no latest ContentVersion afterwards fails the run")
+with tempfile.TemporaryDirectory() as d:
+    tmp = Path(d)
+    write_template(tmp, "A", "TplA", b"binary-a")
+    sf = FakeSf({"TplA": "069A"}, {"069A": "0" * 32}, store_bytes={"069A": None})
+    err = run(make_task(tmp, sf))
+    check("raises, saying no version was found", isinstance(err, mod.CumulusCIException)
+          and "no latest ContentVersion found" in str(err), repr(err))
 
 
 sys.exit(harness.finish())

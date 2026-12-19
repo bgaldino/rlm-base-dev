@@ -7,7 +7,8 @@ FixDocumentTemplateBinaries
     was also once wrong); a 264.15.6 deploy keeps each binary.
     This task uploads the repo .dt binary as a new ContentVersion of each
     template's ContentDocument, unless the latest ContentVersion already has the
-    same MD5 checksum. It fails when a .dt file cannot be matched to a template.
+    same MD5 checksum. After an upload it reads the latest checksum back. It fails
+    when a .dt file cannot be matched to a template or an upload does not read back.
 
     Run after deploy_post_docgen + activate_docgen_templates.
 """
@@ -32,6 +33,10 @@ except ImportError:
 METADATA_NS = "http://soap.sforce.com/2006/04/metadata"
 
 
+class TemplateNotFixed(CumulusCIException):
+    """One template's binary could not be uploaded or did not read back."""
+
+
 class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
     """
     Upload the repo binary for each DocumentTemplate after a batch metadata deploy.
@@ -43,9 +48,10 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
     the DocGen library, unless that document's latest ContentVersion already has
     the .dt file's MD5 checksum (a rerun adds no version).
 
-    A .dt file with no readable .dt-meta.xml name, or with no ContentDocument of
-    that title in the library, is not fixed. The task processes the remaining
-    files, then raises listing each one, so a build never reports success with a
+    A .dt file with no readable .dt-meta.xml name, with no ContentDocument of
+    that title in the library, or whose upload does not read back with the file's
+    checksum, is not fixed. The task processes the remaining files, then raises
+    listing each one, so a build never reports success with a
     template left unchecked.
 
     Must run after deploy_post_docgen and activate_docgen_templates.
@@ -131,7 +137,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
 
             try:
                 changed = self._upload_correct_binary(content_doc_id, template_name, dt_path)
-            except CumulusCIException as exc:
+            except TemplateNotFixed as exc:
                 self.logger.error(str(exc))
                 unfixed.append(f"{os.path.basename(dt_path)}: {exc}")
                 continue
@@ -146,7 +152,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
         )
         if unfixed:
             raise CumulusCIException(
-                "DocumentTemplate binaries not checked for: " + "; ".join(unfixed)
+                "DocumentTemplate binaries not fixed or not verified for: " + "; ".join(unfixed)
             )
 
     def _parse_template_name(self, meta_path):
@@ -221,7 +227,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
         )
 
         if not response.get("id"):
-            raise CumulusCIException(
+            raise TemplateNotFixed(
                 f"Failed to create ContentVersion for {template_name}: {response}"
             )
         self.logger.info(
@@ -229,8 +235,12 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
         )
         # Read back: the create response does not prove the stored bytes.
         stored = self._latest_checksum(content_doc_id)
+        if stored is None:
+            raise TemplateNotFixed(
+                f"{template_name}: no latest ContentVersion found after upload"
+            )
         if stored != md5:
-            raise CumulusCIException(
+            raise TemplateNotFixed(
                 f"{template_name}: latest ContentVersion checksum {stored} after upload "
                 f"does not match {os.path.basename(dt_path)} ({md5})"
             )
