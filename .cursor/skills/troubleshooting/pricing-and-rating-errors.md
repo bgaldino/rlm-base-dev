@@ -87,9 +87,12 @@ set on the inactive version; then reactivate with the Rank. Wait for: none; each
 update is synchronous. Read back
 `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'`
 and expect the version active at the unique Rank you set. `scripts/apex/updateExpressionSetVersions.apex`
-covers only an inactive version 1 with a null Rank: it sets Rank 1 and activates it, so it fails with
-"rank already in use" when another enabled version holds Rank 1, and it does not touch an active null-Rank
-version or any other version number. For those, do the manual steps above with a unique Rank. An active version
+covers only an inactive version 1 with a null Rank: it sets Rank 1 and activates it, and it does not touch
+an active null-Rank version or any other version number. It runs one all-or-none `update` inside a
+try/catch that only calls `System.debug`, so when another enabled version holds Rank 1 the "rank already
+in use" error appears only in the debug log, the anonymous run still reports success, and the one conflict
+rolls back every set in the batch. The `ExpressionSetVersion` Rank and `IsActive` read-back above is the
+only real check; do not take the run's success as one. For those, do the manual steps above with a unique Rank. An active version
 refuses every edit ("An enabled Expression Set Version cannot be updated/deleted."),
 so edit Rank only after deactivating. Full account:
 [`../expression-sets/multi-version-orgs.md`](../expression-sets/multi-version-orgs.md).

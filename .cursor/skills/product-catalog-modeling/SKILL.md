@@ -371,7 +371,8 @@ the time `T0` (UTC) before the write.
   exactly one row per call you made (a looped batch that failed midway leaves earlier clones). Then
   compare `SELECT COUNT() FROM ProductRelatedComponent WHERE ParentProductId = '<id>'` for the
   source and the clone; the counts must be equal. Values the clone copies (attributes, selling
-  model options) are read with the Discovery queries above for both products.
+  model options) are read for both products with the queries in **Discovery** above
+  (`ProductClassificationAttr` for the attributes, `ProductSellingModelOption` for the selling model options).
 
 ## Open questions
 

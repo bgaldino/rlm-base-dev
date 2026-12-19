@@ -289,8 +289,9 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
 
 - **Procedure or version created, cloned, overlaid, deployed or activated** (Builder,
   `deploy_expression_sets`, `activate_and_deploy_expression_sets`, an overlay). Wait for: none for a
-  deploy, a clone or a record update (read back right after the call returned showed the intended
-  `IsActive` and `Rank` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]); an overlay's or import's Connect reactivation is asynchronous, so use
+  deploy or a record update (read back right after the call returned showed the intended
+  `IsActive` and `Rank` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]); a Builder clone was not measured, so read it back the same way
+  [inferred]; an overlay's or import's Connect reactivation is asynchronous, so use
   `expression-sets` -> **Org read-back**. Run
   `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <procedure> --versions`
   and `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`.

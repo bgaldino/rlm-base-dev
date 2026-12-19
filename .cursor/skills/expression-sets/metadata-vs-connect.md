@@ -38,7 +38,7 @@ runs **deactivate → PATCH/POST → reactivate**, in a guarded `finally`:
    PATCH is non-atomic, so a half-applied mutation must not be re-enabled. Do
    reactivate the cascaded procedure plans: an inactive plan is silently skipped
    (pricing falls back to the Revenue Settings default procedure), while an active
-   plan over the inactive version fails loudly. Two exceptions leave the plans
+   plan over the inactive version fails loudly [inferred]. Two exceptions leave the plans
    off: `activate_after=false`, and a version that can't be confirmed off after
    the failure (the tool assumes a failed full-graph PATCH might leave it active,
    and an active plan would route pricing to a half-written version; both are
@@ -152,8 +152,10 @@ or status, is refused. Measured on a procedure whose V1 was `Active` [Measured: 
   succeeds and leaves `Rank` null, a state the record and Connect surfaces refuse to create (see
   [`multi-version-orgs.md`](multi-version-orgs.md)); always set a unique `<rank>`.
 - **Cutover (preferred).** Deploy the new version `Active` with a Rank higher than every other version, and
-  carry the current active version unchanged. It takes over at deploy with no window, as in
-  [`multi-version-orgs.md`](multi-version-orgs.md) → *Zero-downtime cutover*. Re-measured here: with V2
+  carry the current active version unchanged. It takes over at deploy, with no window when no active plan version references the set
+  ([`multi-version-orgs.md`](multi-version-orgs.md) → *Zero-downtime cutover*). If one does, the plan lock
+  applies (section 2 of [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md), plan-lock bullet) and the plan-version deactivation opens a window in
+  which pricing falls back to the Revenue Settings default procedure [inferred]. Re-measured here: with V2
   `Active` at Rank 2, one deploy of V3 `Active` at Rank 3 (V1 `Inactive` as before, V2 unchanged, V4 and V5
   `Draft`) succeeded, and the read-back showed V2 and V3 both `IsActive` true, Ranks 2 and 3, with V3, the
   highest Rank, executing by the Rank rule [inferred; no pricing call was made]. The measured set was
