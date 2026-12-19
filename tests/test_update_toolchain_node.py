@@ -11,8 +11,11 @@ version's globals were never seen), validate_setup saw the wrong Node, and `nvm 
 
 The step now fronts an nvm Node itself, checks which `node` runs, verifies the carried-over
 globals by listing the new version's node_modules, and only then points `default` at the new
-exact version. This runs the script's own step-3 block, cut from the file, under bash with
-`set -euo pipefail`, against a fake nvm.sh whose `nvm` follows real nvm's PATH handling (an
+exact version. A failed carry-over pins `default` to the old Node's exact version (so new
+shells keep the globals and a rerun retries); `system` is never changed; globals stranded on
+another version, a dangling `npm link` and an uncarried corepack are named.
+
+This runs the script's own step-3 block, cut from the file, under bash with `set -euo pipefail`, against a fake nvm.sh whose `nvm` follows real nvm's PATH handling (an
 existing nvm entry is replaced where it stands; one is prepended only when PATH has none, or a
 system bin dir comes first), and stub `node` and `npm` executables. The stub npm, like npm, uses
 the prefix of the first `node` on PATH. No real nvm, node, npm or network. Stdlib only.
@@ -35,7 +38,7 @@ BASH = shutil.which("bash", path="/bin:/usr/bin") or "bash"
 #: External tools the step and the fakes run (the rest are bash builtins). They are linked into a
 #: private directory so PATH never includes a system bin directory, where a real node can live
 #: (the Docker image installs one).
-TOOLS = ("basename", "cat", "cp", "mkdir", "sed", "sort", "tr")
+TOOLS = ("basename", "cat", "cp", "ln", "mkdir", "paste", "readlink", "sed", "sort", "tr")
 SYSTEM_BINS = {"/bin", "/usr/bin", "/usr/local/bin", "/sbin", "/usr/sbin", "/opt/homebrew/bin"}
 NEW = "v26.15.1"   # what `nvm install 26` installs
 OLD = "v26.14.0"
@@ -43,7 +46,7 @@ SF = "@salesforce/cli"
 
 # A stand-in for nvm.sh. Each `nvm` call is logged with the `node` PATH resolves at that moment.
 FAKE_NVM = r'''
-_fake_log() { printf '%s | node=%s\n' "$*" "$(command -v node || echo none)" >> "$FAKE_CALLS"; }
+_fake_log() { printf '%s | node=%s nvm_bin=%s\n' "$*" "$(command -v node || echo none)" "${NVM_BIN-}" >> "$FAKE_CALLS"; }
 _fake_installed() {
   for _d in "$NVM_DIR"/versions/node/v*; do
     [ -x "$_d/bin/node" ] && basename "$_d"
@@ -58,6 +61,7 @@ _fake_resolve() {
       if [ ! -r "$NVM_DIR/alias/default" ]; then echo N/A; return 3; fi
       read -r want < "$NVM_DIR/alias/default"
       _fake_resolve "$want"; return $? ;;
+    system) echo system; return 0 ;;
     node|stable|lts/*) want="" ;;
   esac
   want="${want#v}"
@@ -113,16 +117,23 @@ nvm() {
       _fake_log "nvm reinstall-packages $*"
       [ -n "${FAKE_REINSTALL_FAIL-}" ] && return 1
       # nvm_npm_global_modules: `nvm use <from>` in a subshell, then npm's global list, parsed
-      # with nvm's own sed (npm and corepack dropped).
-      local names n
-      names="$(_fake_use "$1"; npm list -g --depth=0 | sed -e '1d' -e 's/^.* \(.*@[^ ]*\).*/\1/' \
+      # with nvm's own sed: installs (npm and corepack dropped), and linked packages' targets.
+      local list names links n rc=0
+      list="$(_fake_use "$1"; npm list -g --depth=0 | sed -e '1d')"
+      names="$(printf '%s\n' "$list" | sed -e '/ -> / d' -e 's/^.* \(.*@[^ ]*\).*/\1/' \
         -e '/^npm@[^ ]*.*$/ d' -e '/^corepack@[^ ]*.*$/ d')"
+      links="$(printf '%s\n' "$list" | sed -n 's/.* -> \(.*\)/\1/ p')"
       echo "Reinstalling global packages from $1..."
-      if [ -z "$names" ]; then echo "No installed global packages found..."; return 0; fi
+      if [ -z "$names" ]; then echo "No installed global packages found..."; fi
       for n in $names; do
         [ "${n%@*}" = "${FAKE_DROP-}" ] && continue   # npm "succeeds" without installing it
         npm install -g --quiet "$n"
-      done ;;
+      done
+      # `cd <target> && npm link` for each; a target that is gone fails, and so does the command.
+      for n in $links; do
+        if [ -d "$n" ]; then ln -s "$n" "$(node __prefix__)/lib/node_modules/${n##*/}"; else echo "cd: $n: no such directory" >&2; rc=1; fi
+      done
+      return "$rc" ;;
     *) echo "fake nvm: unexpected: $cmd $*" >&2; return 99 ;;
   esac
 }
@@ -184,7 +195,7 @@ case "$1" in
         for d in "$p"/lib/node_modules/* "$p"/lib/node_modules/@*/*; do
           [ -e "$d" ] || continue; n="${d#"$p"/lib/node_modules/}"
           case "$n" in @*/*) ;; @*) continue ;; esac
-          echo "+-- $n@1.0.0"
+          if [ -L "$d" ]; then echo "+-- $n@1.0.0 -> $(readlink "$d")"; else echo "+-- $n@1.0.0"; fi
         done ;;
   install) shift; for a in "$@"; do
              case "$a" in -*) continue ;; @*@*|[!@]*@*) n="${a%@*}" ;; *) n="$a" ;; esac
@@ -222,15 +233,22 @@ exit 0
                    'notice_later() { printf "NOTICE %s\\n" "$*"; NOTICES+=("$*"); }\n')
         after = ('\necho "NODE=$(command -v node) $(node --version)"\n'
                  'echo "NEW_NODE=$NEW_NODE"\necho "FAILED=${#STEP_FAILED[@]}"\n')
+        proc = self.sh(prelude + step3() + after, *path_dirs, env_extra=env_extra)
+        self.assertEqual(proc.returncode, expect_exit, proc.stdout + proc.stderr)
+        return proc.stdout, self.calls.read_text().splitlines()
+
+    def sh(self, script, *path_dirs, env_extra=None):
+        """Run bash in the sandbox: its HOME and NVM_DIR, and PATH = path_dirs + the tool links."""
         dirs = [str(d) for d in path_dirs] + [str(self.tools)]
         self.assertFalse(SYSTEM_BINS & set(dirs), "a system bin dir could expose a real node")
         env = {"PATH": os.pathsep.join(dirs), "HOME": str(self.home), "NVM_DIR": str(self.nvm_dir),
                "FAKE_CALLS": str(self.calls), "FAKE_DIST": str(self.dist), "FAKE_REMOTE": NEW,
                **(env_extra or {})}
-        proc = subprocess.run([BASH, "-c", prelude + step3() + after], env=env,
-                              capture_output=True, text=True, timeout=60)
-        self.assertEqual(proc.returncode, expect_exit, proc.stdout + proc.stderr)
-        return proc.stdout, self.calls.read_text().splitlines()
+        return subprocess.run([BASH, "-c", script], env=env, capture_output=True, text=True, timeout=60)
+
+    def new_shell_node(self):
+        """What a new shell outside the repo gets from nvm's `default` (`nvm version default`)."""
+        return self.sh(f'. "{self.nvm_dir}/nvm.sh"; nvm version default').stdout.strip()
 
     def vbin(self, version):
         return self.nvm_dir / "versions" / "node" / version / "bin"
@@ -326,6 +344,89 @@ exit 0
                 self.assertFalse([c for c in calls if c.startswith(("nvm alias", "nvm reinstall-packages"))], calls)
                 self.assertIn(f"NODE={self.vbin(NEW)}/node {NEW}", out)
                 self.assertIn("FAILED=0", out)
+
+    def test_a_failed_carry_over_pins_default_to_the_old_node_and_a_rerun_retries_it(self):
+        # A floating, missing or dangling default would resolve to the new, empty Node once it is
+        # installed (nvm itself writes a floating one when there is none). After a failure new
+        # shells must keep the old Node, and a rerun must carry from it again.
+        for label, value in (("a floating major", "26"), ("no default", None),
+                             ("a default naming an uninstalled version", "26.9.9")):
+            with self.subTest(label):
+                self.setUp()
+                self.installed(OLD)
+                if value:
+                    self.default(value)
+                out, _ = self.run_step(self.local_bin, self.vbin(OLD), env_extra={"FAKE_REINSTALL_FAIL": "1"})
+                self.assertIn("FAILED=1", out)
+                self.assertEqual(self.alias(), OLD, "pinned to the exact old version")
+                self.assertEqual(self.new_shell_node(), OLD, "new shells keep the Node that has the globals")
+                failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and OLD in ln)
+                self.assertIn("rerun", failure.lower())
+                self.calls.write_text("")
+                out, calls = self.run_step(self.local_bin, self.vbin(NEW))
+                self.assertIn(f"nvm reinstall-packages {OLD}", [c.split(" | ")[0] for c in calls], "the rerun retries")
+                self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
+                self.assertEqual(self.alias(), NEW)
+                self.assertIn("FAILED=0", out)
+
+    def test_a_system_default_is_left_alone(self):
+        # An owner who points nvm's default at the system Node chose system-first on purpose.
+        self.installed(OLD)
+        self.default("system")
+        out, calls = self.run_step(self.local_bin, self.vbin(OLD))
+        self.assertEqual(self.alias(), "system")
+        self.assertFalse([c for c in calls if c.startswith("nvm alias")], calls)
+        self.assertIn(SF, self.globals_of(self.vbin(NEW).parent), "globals still carried to the new Node")
+        self.assertTrue([ln for ln in out.splitlines() if ln.startswith("NOTICE") and "'system'" in ln], out)
+        self.assertNotIn("floating", out)
+        self.assertIn("FAILED=0", out)
+
+    def test_a_dangling_linked_global_is_named_and_does_not_fail_the_step(self):
+        # `npm link`ed from a project that is gone: nvm can't re-link it (and exits nonzero), and
+        # no run could ever carry it, so it mustn't hold the default back forever.
+        old = self.installed(OLD)
+        (old / "lib" / "node_modules" / "gone-tool").symlink_to(self.tmp / "deleted-project")
+        self.default("26.14.0")
+        out, _ = self.run_step(self.local_bin, self.vbin(OLD))
+        self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
+        self.assertEqual(self.alias(), NEW)
+        notice = [ln for ln in out.splitlines() if ln.startswith("NOTICE") and "gone-tool" in ln]
+        self.assertTrue(notice, out)
+        self.assertIn("FAILED=0", out)
+
+    def test_globals_stranded_on_another_version_are_named_with_a_working_recovery(self):
+        # What the shadowed run left behind: the newest version, which `default` resolves to, has
+        # no globals, and an older one still holds them. Pinning moves `default` only between
+        # versions without them, so it pins, and says where they are and how to carry them.
+        self.installed(OLD)
+        self.installed(NEW, globals_=())
+        self.default("26")
+        out, calls = self.run_step(self.local_bin, self.vbin(NEW))
+        self.assertIn("FAILED=0", out)
+        self.assertEqual(self.alias(), NEW)
+        notice = next((ln for ln in out.splitlines() if ln.startswith("NOTICE") and OLD in ln and SF in ln), None)
+        self.assertTrue(notice, out)
+        recovery = re.search(r"run: (\(.*\))", notice)
+        self.assertTrue(recovery, notice)
+        # The command as printed works from a shell where the managed `node` is first.
+        proc = self.sh(recovery.group(1), self.local_bin)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
+        self.assertEqual(self.globals_of(self.managed), [])
+
+    def test_a_corepack_that_nvm_does_not_carry_is_named(self):
+        self.installed(OLD, globals_=(SF, "corepack"))
+        self.default("26.14.0")
+        out, _ = self.run_step(self.local_bin, self.vbin(OLD))
+        self.assertIn("FAILED=0", out)
+        self.assertTrue([ln for ln in out.splitlines() if ln.startswith("NOTICE") and "corepack" in ln], out)
+
+    def test_an_inherited_nvm_bin_is_not_left_stale(self):
+        stale = {"NVM_BIN": str(self.tmp / "stale" / "bin"), "NVM_INC": str(self.tmp / "stale" / "inc")}
+        out, calls = self.run_step(self.local_bin, env_extra=stale)
+        install = next(c for c in calls if c.startswith("nvm install 26"))
+        self.assertNotIn("stale", install, "nvm runs with NVM_BIN cleared or naming a real version")
+        self.assertIn("FAILED=0", out)
 
 
 if __name__ == "__main__":
