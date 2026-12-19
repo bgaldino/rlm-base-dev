@@ -1252,6 +1252,7 @@ STDLIB_SUITES = [
     "tests/test_post_process_extraction.py",
     "tests/test_procedure_plan_overlay_activation.py",
     "tests/test_project_memory_schema.py",
+    "tests/test_propose_skill_doors.py",
     "tests/test_qb_multicurrency_data.py",
     "tests/test_qb_usage_orchestrate.py",
     "tests/test_qb_usage_report.py",
