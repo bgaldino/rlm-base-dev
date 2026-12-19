@@ -35,7 +35,7 @@ number below is in [measured-264.md](measured-264.md). Claims are tagged
    `AssetStatePeriod` rows covering the date; stored `Mrr` is wrong for periods after a negative
    amendment until a renewal. Movement ARR is a flow: 12 × the sum of corrected
    `AssetAction.MrrChange` over the actions you count. Name which one a figure is. For an asset that
-   is not cancelled and not lapsed (end date passed), the sum of all its corrected `MrrChange` equals the corrected
+   is not cancelled and not lapsed (lapsed = end date passed with no renewal), the sum of all its corrected `MrrChange` equals the corrected
    `Mrr` of its latest period. A cancelled asset sums to 0 while its closed final period keeps its
    `Mrr`, and a lapsed asset has no covering period; read MRR on a date, not from the latest period
    [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
@@ -268,7 +268,7 @@ renewal period's 187.5 against the prior corrected 187.5 is a change of 0 (flat)
 
 ## Validation Checks
 
-- For each asset that is not cancelled and not lapsed (end date passed), `SUM(AssetAction.MrrChange)` after
+- For each asset that is not cancelled and not lapsed (lapsed = end date passed with no renewal), `SUM(AssetAction.MrrChange)` after
   correction equals its latest period's corrected `Mrr` (chain 1: 150 + 75 − 37.5 + 0 = 187.5;
   chain 3: 150 − 37.5 + 37.5 = 150). Per account, the sum over those assets equals corrected
   current MRR (ARR ÷ 12) on a date after every dated period has begun and before any lifecycle end.
