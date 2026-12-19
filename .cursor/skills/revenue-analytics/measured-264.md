@@ -47,7 +47,7 @@ order created from an invocable has none of them, and activation fails with `FAI
 | Sum of stored `MrrChange` | 150 + 75 + 0 − 37.5 = 187.5 | latest period `Mrr` 187.5 | yes |
 | Current ARR 2027-07-01 from stored `Mrr` | 12 × 225 = 2,700 | corrected 12 × 5 × 37.5 = 2,250 | stored overstates by 450 |
 
-The renewal's `MrrChange` of −37.5 is a Renewal Decrease by sign, though the price did not change
+The renewal's `MrrChange` of −37.5 is a renewal decrease by sign, though the price did not change
 (5 units at 450 before and after); corrected, the change is 0.
 
 ## Chain 2: cancellation
@@ -97,13 +97,15 @@ actions listed above. It would lapse on 2028-12-18 if not renewed again; that da
 
 ## Picklists and fields
 
-`sf sobject describe` returned every field cited in the skill on this org: `AssetAction`
+`sf sobject describe` returned every field cited in the skill's formulas on this org: `AssetAction`
 (`MrrChange`, `TotalMrr`, `TotalQuantity`, `QuantityChange`, `Amount`, `ActionDate`, `CategoryEnum`,
 `Type`, `Subtype`), `AssetStatePeriod` (`Mrr`, `Quantity`, `Amount`, `StartDate`, `EndDate`,
 `SegmentName`, `RampIdentifier`), `Asset` (`CurrentMrr`, `CurrentQuantity`, `LifecycleStartDate`,
 `LifecycleEndDate`, `TotalLifecycleAmount`; `Asset.Quantity` was null on all three assets, read
 2026-12-18), `AssetActionSource` (`ReferenceEntityItemId`),
-`QuoteLineItem` and `OrderItem` line-amount fields. `OrderAction.Type` and `QuoteAction.Type` each
+`QuoteLineItem` and `OrderItem` line-amount fields; `OrderItem` has `ServiceDate`, `EndDate` and
+`CurrencyIsoCode` but no `StartDate`, and `CurrencyIsoCode` is on `Asset`, `AssetStatePeriod` and
+`AssetAction` (probe org, 264.15.6, 2026-12-18). `OrderAction.Type` and `QuoteAction.Type` each
 returned six values, all active: Add, Amend, Cancel, Renew, No Change, Transfer; the 264
 developer-guide snapshot has no `OrderAction` article, so those values are measured only. The 264 developer
 guide also lists `Association` for `QuoteAction.Type` (API 66.0 and later); the describe on this org,
@@ -128,6 +130,6 @@ state period of quantity 0 from the amendment date without stating that period's
 quantity-0 period that keeps a non-zero `Mrr` would show the same zero-change quirk on a component.
 
 A renewal after chain 3's upsell, and any non-renewal action other than that upsell after a negative
-amendment (cross-sell, swap, transfer), were not measured. [Open: whether a renewal recomputes the
+amendment (cancellation, cross-sell, swap, transfer), were not measured. [Open: whether a renewal recomputes the
 asset to 150 with a `MrrChange` of 0 against the corrected base.] A lapse is measured only as the
 absence of a covering period on a future date; no asset was read after its end date passed.

@@ -41,8 +41,8 @@ number below is in [measured-264.md](measured-264.md). Claims are tagged
    [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Every sum in this skill is
    single-currency: the measured run used one currency, so filter or group by `CurrencyIsoCode`
    (present on `Asset`, `AssetStatePeriod`, `AssetAction` and `OrderItem` where multicurrency is
-   enabled) and never add figures across currencies without a conversion policy you state
-   ([Open: multi-currency was not measured]).
+   enabled; describe on a 264.15.6 probe org, 2026-12-18) and never add figures across currencies
+   without a conversion policy you state ([Open: multi-currency totals were not measured]).
 2. **`Mrr` and `Quantity` live on `AssetStatePeriod`; read the period covering the date.**
    `Asset.CurrentMrr` and `Asset.CurrentQuantity` held the covering period's values and ignored a
    period that starts in the future until its start date
@@ -236,11 +236,12 @@ Two rules, applied in action order for each asset and both checked against the s
    up to the next negative amendment; a period created by a negative amendment after a renewal
    was not measured, so apply the formula to it rather than the stored value
    ([Open: a downsell after a renewal]). The formula holds only while the unit price is
-   unchanged since the anchor: a price amendment writes a new period at the new unit `Mrr`
+   unchanged since the anchor: a price amendment writes a new period at the new `Mrr`
    ([lifecycle-recipes.md → Dates and start rules](../asset-lifecycle-changes/lifecycle-recipes.md#dates-and-start-rules)),
    after which the anchor's unit MRR is stale. Histories with a price amendment since the anchor are
    unsupported unless you validate a replacement unit MRR from source pricing.
-2. Corrected `MrrChange` = corrected `Mrr` after the action − corrected `Mrr` before it. Chain 1:
+2. Corrected `MrrChange` = corrected `Mrr` after the action − corrected `Mrr` before it (after a cancellation: 0;
+   measured only on an asset with no earlier downsell, see [Not measured](measured-264.md#not-measured)). Chain 1:
    the downsell is 187.5 − 225 = −37.5, and the renewal, which stored −37.5, becomes
    187.5 − 187.5 = 0. A rule that rewrites only the downsell leaves the renewal's −37.5 in place and
    counts the downsell twice. Chain 3: 150, −37.5 (stored 0) and +37.5 (stored 37.5) sum to
