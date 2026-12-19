@@ -35,7 +35,7 @@ facts: [`../pricing-procedures/elements/price-revision.md`](../pricing-procedure
 3. **Ramps: don't use CPI.** Help doesn't support a CPI policy on ramped products (see below). For a
    ramp uplift, use segment uplifts with Standard or Compound and a Flat policy (measured). A
    ramp uplift with no policy is not measured here; compounding with a Flat policy or no policy is
-   what the platform allows [Core], but treat no policy as untested. See
+   what the platform allows [Platform behaviour, traced], but treat no policy as untested. See
    `ramped-quotes/SKILL.md` and `ramped-quotes/compound-uplift.md` (a SKU with CPI renewal uplift
    can't be used to verify a compound ramp).
 

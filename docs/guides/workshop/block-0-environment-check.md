@@ -109,7 +109,8 @@ which linked file you would need to be sure.
    `Status` reads Active for every table, fresh or not: it cannot show Stale. Use the
    Decision Tables page for freshness, and the query only to read the sync dates.
 
-4. **Check the catalog index.** App Launcher → **Accounts** → **Infinitech** (most labs
+4. **Check the catalog index.** This check creates an Opportunity and a Quote on
+   Infinitech. App Launcher → **Accounts** → **Infinitech** (most labs
    start here) → New Opportunity → New Quote → Browse Catalogs. Search for *QuantumBit
    Complete Solution*. If nothing is found and the index build started less than 15
    minutes ago, wait; otherwise tell your facilitator. Record the quote ID. Keep this quote; you can use it in Lab 2.

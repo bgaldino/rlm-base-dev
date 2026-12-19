@@ -9,7 +9,7 @@
 > `ind.qocal_considerations_ramp_deals.htm`,
 > `ind.qocal_consumer_price_index_and_uplifts_important_considerations.htm`;
 > shipped XML: `RLM_PRM_DISTI_Pricing_Procedure`, `RLM_Revenue_Management_Recalc_Procedure`.
-> Parameter names cross-checked against core [Core].
+> Parameter names cross-checked against the platform [Platform behaviour, traced].
 
 Computes a product's net unit price from another product, an asset, or the whole
 transaction total, using a formula stored on a Derived Price record and contributor
@@ -39,7 +39,7 @@ data written to context by a discovery procedure.
 
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
-| Quantity | `Quantity` | Parameter | Optional [Core] | `LineItemQuantity` |
+| Quantity | `Quantity` | Parameter | Optional [Platform behaviour, traced] | `LineItemQuantity` |
 | Contributing Net Unit Price | `ContributingNetUnitPrice` | Parameter | Yes | `ContributorUnitPrice` |
 | Contributing Sub Total | `ContributingSubTotal` | Parameter | Yes | `ContributorTotalPrice` |
 | Contributing Source | `ContributingSource` | Parameter | Yes | `ContributorSource` |
@@ -57,14 +57,14 @@ data written to context by a discovery procedure.
 All names and values [Repo], matching the Help walkthrough [Help]. Help also says to
 select Include in Output.
 
-[Core] All eleven inputs above are formal parameters of this element and **none is marked required** (the "Yes" column is Help/Repo practice: wire all of them). Types: `ContributingNetUnitPrice`, `ContributingSubTotal`, both list prices and `HeaderTotal` are Currency; `Quantity` Numeric; the rest Text. The element has no lookup table of its own (lookup disabled in Builder), so no `LookUp*` literals. Outputs `NetUnitPrice` and `Subtotal` are optional in core. Core also defines a `ContributingListPrice` tag name that this element does not take as a parameter.
+[Platform behaviour, traced] All eleven inputs above are formal parameters of this element and **none is marked required** (the "Yes" column is Help/Repo practice: wire all of them). Types: `ContributingNetUnitPrice`, `ContributingSubTotal`, both list prices and `HeaderTotal` are Currency; `Quantity` Numeric; the rest Text. The element has no lookup table of its own (lookup disabled in Builder), so no `LookUp*` literals. Outputs `NetUnitPrice` and `Subtotal` are optional in the platform. The platform also defines a `ContributingListPrice` tag name that this element does not take as a parameter.
 
 ## Placement and ordering
 
 - After the base [List Price](./list-price.md) steps and [Pricing Setting](./pricing-setting.md) (which must map `IsDerived` to `DerivedPricingAttribute`). Shipped DISTI order: Pricing Setting (1), cost List Price (2), price book List Price (3), Derived Price (4). [Repo]
 - Place [Aggregate Price](./aggregate-price.md) after Derived Price and add a Where condition targeting only the contributing lines; this keeps it consistent with Map Line Item in derived-pricing discovery procedures. [Help: ind.pricing_add_aggregate_price_element.htm]
 - Downstream steps typically gate on `DerivedPricingAttribute`: shipped filters use `isNotNull` and `isFalse` conditions on `DerivedPricingAttribute` so non-derived lines get the normal discount stack, and a ListGroup "Set the net unit price for lines with derived pricing" assigns the derived result onward. [Repo]
-- Cross-element ordering and the save-time combination rules (exact error text): [procedure anatomy and ordering](../procedure-anatomy-and-ordering.md#save-time-procedure-rules-core-enforces).
+- Cross-element ordering and the save-time combination rules (exact error text): [procedure anatomy and ordering](../procedure-anatomy-and-ordering.md#save-time-procedure-rules-the-platform-enforces).
 
 ## Rules and limits
 
@@ -76,7 +76,7 @@ select Include in Output.
 - Header source needs no source product. [Help]
 - Discovery output is not shown in the waterfall; simulate discovery only to write contributors to context. [Help]
 
-### Runtime behavior and errors [Core]
+### Runtime behavior and errors [Platform behaviour, traced]
 
 - Each contributing child is evaluated in order; the first contributor error stops the
   line. Formula results of all contributors are summed into the net unit price; subtotal
@@ -93,24 +93,24 @@ select Include in Output.
   own code.
 - The waterfall lists each contributor (source, scope, product, id, contributed price).
 - Limits are per-org values, enforced at Derived Price save and again in discovery
-  (runtime guardrail errors) [Core].
+  (runtime guardrail errors) [Platform behaviour, traced].
 - The 264 Help limits page publishes "products associated with a contributing product" as 40 default,
   1 minimum, 50 maximum. Its note says this is the total number of contributors for a derived product
   (transactional and non-transactional). It publishes assets per contributing asset as 50 maximum
   [Help: ind.pricing_limits.htm]. The same page caps a discovery procedure at 50 elements by default
   (100 maximum) and a discovery run at 10 seconds by default (60 maximum).
-- Core's platform defaults are larger: contributing products 500, min 1, up to 2000; assets per
-  product 100, up to 1000; source products per price book entry 3, up to 5 [Core].
+- The platform's defaults are larger: contributing products 500, min 1, up to 2000; assets per
+  product 100, up to 1000; source products per price book entry 3, up to 5 [Platform behaviour, traced].
   Design to the Help numbers; the effective value on an org can differ.
-- [Core] Save-time rules (the procedure cannot be saved):
+- [Platform behaviour, traced] Save-time rules (the procedure cannot be saved):
   - "You can’t have the Derived Price and Promotion Execution elements in the same pricing procedure. Delete one of them and try again."
   - "You can’t have the Derived Price and Discount Distribution Service elements in the same pricing procedure. Delete one of them and try again." So a derived-pricing procedure has no DDS; its aggregates follow Derived Price instead.
   - "You can only have one derived price element in a procedure."
   - "Map the Is Derived variable to a value in the Pricing Settings element if you want to add a Derived Pricing element to your procedure." Pricing Settings must come first.
   - "Pricing Propagation element is not allowed with incompatible elements in the pricing procedure." (one Price Propagation step with Derived Price, Promotion Execution or Breakdown Line Mapping.)
   - Communications, media, energy and utilities procedures: "You can't have the Derived Price and Advanced Promotion Execution elements in the same pricing procedure. Delete one of them and try again."
-- [Core] Runtime guardrail messages: "The limit of {0} contributing products for a source product was reached."; "The limit of {0} assets for a contributing product was reached."; "We couldn’t add the source product because the limit of {0} source products associated with a derived product was reached. Delete a source product and try again."; "We can’t price your quote when contributing products are missing. Please add the contributing products to the transaction."
-- Parallel execution: core has a general pricing-element parallel executor and a
+- [Platform behaviour, traced] Runtime guardrail messages: "The limit of {0} contributing products for a source product was reached."; "The limit of {0} assets for a contributing product was reached."; "We couldn’t add the source product because the limit of {0} source products associated with a derived product was reached. Delete a source product and try again."; "We can’t price your quote when contributing products are missing. Please add the contributing products to the transaction."
+- Parallel execution: the platform has a general pricing-element parallel executor and a
   per-request override, but no Derived Price specific restriction was found.
 - Cross-procedure: contributor prices reflect only the procedure the Derived Price
   step runs in. [Help: ind.pricing_procedure_plan_limits.htm]
@@ -174,7 +174,7 @@ Snapshot. Discover with
 
 ## Auto-added derived assets re-add themselves
 
-With the org preference `enableAutoAddDerivedAsset` on, a Place Sales Transaction call (without `SkipConfiguration`) or a configurator run that adds a contributor line re-adds the derived-asset lines, as AMEND quantity 0 lines, including on new sales. Removing the line once does not hold: it returns on the next such call; turning the preference off stops it [Platform behaviour, traced: core `PlaceSalesTransactionCommonConfigUtil`, p4/264-patch]. This repo's scratch shapes set it on (all but `dev-mfg`) [Repo: `orgs/ent.json`]. Not re-measured per org; check the preference before debugging a line that keeps returning.
+With the org preference `enableAutoAddDerivedAsset` on, a Place Sales Transaction call (without `SkipConfiguration`) or a configurator run that adds a contributor line re-adds the derived-asset lines, as AMEND quantity 0 lines, including on new sales. Removing the line once does not hold: it returns on the next such call; turning the preference off stops it [Platform behaviour, traced]. This repo's scratch shapes set it on (all but `dev-mfg`) [Repo: `orgs/ent.json`]. Not re-measured per org; check the preference before debugging a line that keeps returning.
 
 ## Open questions
 - Behavior of the repo default procedure if derived pricing were re-added is untested.

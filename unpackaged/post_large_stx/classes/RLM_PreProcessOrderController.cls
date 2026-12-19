@@ -6,7 +6,7 @@
  * preProcessSalesTransaction call that runs asynchronously and stamps the
  * Order's PreprocessingStatus bits. Activation then only succeeds once bit 0
  * (Validation) is Completed ('C'). With invoicing disabled the billing/tax/usage
- * resolution steps self-skip (they gate on orgHasInvoicingEnabled), so passing
+ * resolution steps self-skip (they skip themselves when invoicing is not enabled), so passing
  * their flags as true is safe regardless of org settings.
  *
  * PreprocessingStatus is a 4-char string, one char per bit:
@@ -24,8 +24,7 @@ public with sharing class RLM_PreProcessOrderController {
         'Completed', 'Failed', 'Failure', 'Canceled', 'Cancelled'
     };
 
-    // Order.CalculationStatus buckets (core OrderCalculationStatus enum — see
-    // docs/analysis/large-stx-reprice-core-code-answers.md). Used to classify a
+    // Order.CalculationStatus buckets. Used to classify a
     // large-deal reprice as in-progress / failed / committed before the preprocess
     // job is enqueued. NEGATIVE model (as the quote wizard uses): a value in NEITHER
     // the in-progress NOR the failed/investigate set is a terminal-success candidate.
@@ -223,7 +222,7 @@ public with sharing class RLM_PreProcessOrderController {
             Invocable.Action action = Invocable.Action.createStandardAction('preProcessSalesTransaction');
             action.setInvocationParameter('salesTransactionId', String.valueOf(oid));
             action.setInvocationParameter('shouldValidateDataShape', true);
-            // Self-gated on orgHasInvoicingEnabled(); harmless (no-op) when invoicing is off.
+            // Self-gated on invoicing being enabled; harmless (no-op) when invoicing is off.
             action.setInvocationParameter('shouldResolveBillingTreatments', true);
             action.setInvocationParameter('shouldResolveTaxTreatments', true);
             action.setInvocationParameter('shouldResolveUsageRates', true);

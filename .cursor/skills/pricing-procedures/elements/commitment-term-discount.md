@@ -246,7 +246,7 @@ ordering, Shipped). Treat the position as the source's requirement and model it 
   as its input unit price ([`manual-discount.md`](manual-discount.md) → Configuration), so it then
   discounts the rounded value.
 - Help says the element rounds the output of any pricing element in a procedure
-  [Help: ind.pricing_rounding_values.htm], and core checks no position for it except the DDS
+  [Help: ind.pricing_rounding_values.htm], and the platform checks no position for it except the DDS
   tail rule ([`rounding-values.md`](rounding-values.md) → Feasibility). Fields, precision and
   multicurrency behavior are in that file.
 - Inside a formula, round the operand instead, as step 2 of this pattern does.

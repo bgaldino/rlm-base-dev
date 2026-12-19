@@ -55,7 +55,7 @@ def _pyyaml_error() -> str:
         "generate_cci_reference.py needs PyYAML for full cumulusci.yml parsing, "
         "but it is not available (not installed, or failed to import).\n"
         "Activate the project CumulusCI environment, or install PyYAML with one of:\n"
-        "  - pipx inject cumulusci PyYAML\n"
+        "  - pipx runpip cumulusci install PyYAML\n"
         "  - python -m pip install PyYAML\n"
         "  - python -m pip install cumulusci\n"
     )

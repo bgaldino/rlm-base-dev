@@ -135,7 +135,7 @@ write back the ones that differ ([SKILL.md](SKILL.md) → Validation Checks).
   action are blocked [Platform behaviour, traced: invocable blocklist]; only the Flow route is open for it. The
   Connect clone endpoint is a separate surface (`../rlm-business-apis/measured-api-recipes.md`).
 - **Ramp segments.** The Flow action's `cloneOptions` exposes only `recordTypeId`; without `lineScope` the
-  processor fails (`CloneLineOptionsNotProvided`; open defect W-25219327). Use the Apex route below.
+  processor fails (`CloneLineOptionsNotProvided`; open defect). Use the Apex route below.
 - **Apex route.** `ConnectApi.CloneSalesTransactionConnect.cloneSalesTransaction` clones a whole quote or a
   ramp segment in process (no callout, no credentials), and an Apex class starting a flow through
   `Flow.Interview` also works. The ConnectApi class is undocumented in Help. A thin `@InvocableMethod` wrapper

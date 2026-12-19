@@ -46,12 +46,13 @@ either. What happens after setup (invoice runs, tax, payments, credits, ledger) 
    `QuoteLineItem.BillingFrequency`, `OrderItem.BillingFrequency2` (also labelled Billing
    Frequency) and `AssetStatePeriod.BillingFrequency`; `Asset` has none [Measured: M9].
 2. **Set the frequency on every Term Defined and Evergreen line you place through the API.**
-   Place Sales Transaction refused a Term Defined line without one rather than default it
-   from the selling model [Measured: M1]. The configurator's pricing step fills
+   Place Sales Transaction with configuration Skip refused a Term Defined line without one rather than default it
+   from the selling model [Measured: M1]; with Force or System configuration it derived Annual from an Annual
+   selling model [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+   (`../rlm-business-apis/measured-api-recipes.md`). The configurator's pricing step fills
    the frequency only for a Months (Monthly) or Annual (Annual) term unit; other units get
-   no automatic value, so set it explicitly [Platform behaviour, traced]. Place with Skip gave no
-   fill (M1) [Measured: 2026-11-10, 264, scratch]. Whether Skip skips that step is not
-   traced. A frequency that matches the pricing term (Monthly on a Months model, Annual on an
+   no automatic value, so set it explicitly [Platform behaviour, traced]. Whether Skip skips that
+   step is not traced. A frequency that matches the pricing term (Monthly on a Months model, Annual on an
    Annual model) needed no billing treatment on the line, in an org where every treatment had
    Change Billing Frequency selected [Measured: M2]; item 3 gives the traced rule for when a
    treatment is required. The repo's data-plan README reports that with the flag off on the
@@ -178,7 +179,7 @@ Plan; the API values match the labels except `MilestonePlan` [Measured: M9]. On 
 
 | Selling model | Frequency the API accepted | Billing treatment on the line |
 |---|---|---|
-| Term Defined, Evergreen | Required (the refusal names both; run on Term Defined, M1); the pricing term's own cadence (two models run) | Not needed, with the flag on every treatment [Measured: M2] |
+| Term Defined, Evergreen | Required under configuration Skip (the refusal names both; run on Term Defined, M1); under Force or System the API derives it on a Term Defined Annual line [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; the pricing term's own cadence (two models run) | Not needed, with the flag on every treatment [Measured: M2] |
 | Term Defined, Evergreen | A different cadence | Needed (run on Term Defined, M3), with Change Billing Frequency (Help) |
 | One Time | Blank, or `MilestonePlan` with a milestone treatment on the line (not kept in M11: bundle components placed with configuration Force, rules on) | Optional with a blank frequency [Measured: M2, M5] |
 
@@ -343,7 +344,7 @@ order's `PaymentTermId` when the order is created from the quote.
   `PartialSaveSuccess` is a stop, and give up after about 5 minutes. Then read
   `sf data query -q "SELECT Id, Product2Id, BillingFrequency, BillingTreatmentId, BillingTerm, PeriodBoundary, EndDate, TotalPrice FROM QuoteLineItem WHERE QuoteId = '<quote>'" --target-org <sf_alias_or_username>`
   and compare each line with the request body, matched by `Product2Id` (one line per line sent; a refused placement can leave an empty
-  quote). After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
+  quote). When the response `salesTransactionId` is empty, a header may still exist: find it with the orphan query in `../rlm-business-apis/measured-api-recipes.md` (`Quote` name prefix, empty `QuoteLineItems` subquery); no equivalent was measured for an Order graph, so read an order back by name prefix and label it "unverified: human must read back" if none is found. After order activation, wait for the record-triggered billing schedule flow, which runs asynchronously
   ([order-to-billing-flow-entry-conditions.md](order-to-billing-flow-entry-conditions.md)): poll
   `SELECT BillingScheduleNumber, ReferenceEntityItemId, BillingTerm, BillingTermUnit, BilledAmount, BillingScheduleGroup.BillingTreatmentId, BillingScheduleGroup.PaymentTermId FROM BillingSchedule WHERE ReferenceEntityId = '<order>'`
   until the order's `Status` is `Activated` and the row count equals the expected count (one schedule per billable order line is the

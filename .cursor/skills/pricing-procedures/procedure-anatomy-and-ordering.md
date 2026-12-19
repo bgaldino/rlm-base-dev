@@ -26,7 +26,7 @@ own local placement notes and links back here.
   book entry [Help: ind.pricing_configure_pricing_procedure].
 - **Scope comes from placement and tags.** An element at the top level runs for every line
   unless a List Group filter narrows it; whether a result is per line or per header depends on
-  the context node of the tags it reads and writes, not on placement [Core]. An element inside a **List Group** runs only on the lines that the
+  the context node of the tags it reads and writes, not on placement [Platform behaviour, traced]. An element inside a **List Group** runs only on the lines that the
   group's **List Operation** (`AdvancedListFilter`) lets through. In metadata both are
   flat `<steps>` entries: a child names its group in `parentStep`, and `sequenceNumber`
   restarts at 1 under each parent [Repo]. See
@@ -42,9 +42,9 @@ own local placement notes and links back here.
 - **Versions and rank.** At run time the engine ignores disabled versions, keeps the
   enabled versions whose start/end dates cover the execution date, and uses the one with
   the **greatest rank** (strictly greater, so on a tie the version listed first stays; a
-  version with no rank loses to any ranked one) [Core]. Same rule Help states for
+  version with no rank loses to any ranked one) [Platform behaviour, traced]. Same rule Help states for
   discovery procedures [Help]. A caller that names a version number or id gets that version
-  if its dates match, regardless of rank [Core]. Details:
+  if its dates match, regardless of rank [Platform behaviour, traced]. Details:
   [operations-and-troubleshooting.md](./operations-and-troubleshooting.md) section 2.
 - **Include in Output.** At least one element must have *Include in Output* selected,
   or the procedure returns nothing for downstream processing [Help].
@@ -79,10 +79,10 @@ this order (numbers in parentheses are top-level `sequenceNumber`s; the version 
 Phases 13–14 (plus Rounding Values when present) make up the **closing block**, the
 fixed final section of the procedure. The rules below are about that block.
 
-## Save-time procedure rules core enforces
+## Save-time procedure rules the platform enforces
 
 Each is a save-time error, so the version cannot be saved or activated, with the quoted
-text [Core]. Counts are over all steps, including those inside List Groups.
+text [Platform behaviour, traced]. Counts are over all steps, including those inside List Groups.
 
 | Rule | Error text (abridged) |
 |---|---|
@@ -102,10 +102,10 @@ text [Core]. Counts are over all steps, including those inside List Groups.
 | Context definition for the Communications (CME) usage subtype | `We couldn't save the pricing procedure. Set the Context Definition to ConsumerSalesContext or one of its extensions, and try again.` (not the Revenue Cloud subtype) |
 
 If the procedure is only a DDS (optionally followed by Aggregate/Rounding steps), or is a
-lone Commerce step, core skips the Pricing Setting check [Core]. Other checks (lookup table valid
+lone Commerce step, the platform skips the Pricing Setting check [Platform behaviour, traced]. Other checks (lookup table valid
 for the subtype's recipes, variable names, etc.) are per element: see the element files.
 
-**Builder-only order checks** [Core]: the Builder also checks top-level order before saving, but
+**Builder-only order checks** [Platform behaviour, traced]: the Builder also checks top-level order before saving, but
 no server-side equivalent was found, so a Metadata API or Connect save is not stopped by them.
 Map Line Item must be the second top-level element (`The Map Line Item must be the second element
 in your pricing procedure.`, same text in a discovery procedure); a Commerce Pricing element must
@@ -115,11 +115,11 @@ Keep XML and overlays in that order anyway: Help documents the same positions.
 ## Rule 1: in a procedure with DDS, only Aggregate Price or Rounding Values after it
 
 The closing block is Discount Distribution Service (`DiscountDistributionService`), the
-`GroupingAndAggregatePricing` aggregate steps, and Rounding Rules. Core's check is
+`GroupingAndAggregatePricing` aggregate steps, and Rounding Rules. The platform's check is
 relative to DDS: every step ordered **after** the DDS step must be
 `GroupingAndAggregatePricing` or `RoundingValues`, so a `FormulaBasedPricing` (or any
 other) step after DDS is rejected. The check only runs when the procedure has a DDS
-[Core]; the shipped PRM and Recalc procedures have none and end with an Assignment
+[Platform behaviour, traced]; the shipped PRM and Recalc procedures have none and end with an Assignment
 after their aggregates [Repo]. Everything below assumes a procedure with DDS, like the
 default. The error message is **misleading**: it names DDS, not your formula
 step [Live, repo owner]:
@@ -156,7 +156,7 @@ the per-line `NetUnitPrice` / `ItemNetTotalPrice` that `TotalAmount` sums. Movin
 SUM above DDS would sum prices from *before* the header discount, which gives the
 wrong total. Moving them doesn't free a slot for the formula either: the boundary is
 the DDS step, not the aggregates, so any step other than Aggregate Price or Rounding
-Values ordered after DDS is still rejected [Core]. The repo owner saw the same error
+Values ordered after DDS is still rejected [Platform behaviour, traced]. The repo owner saw the same error
 after dragging the aggregates up [Live, repo owner]. In a procedure with no DDS there
 is no such boundary, and a formula after the aggregates saves (but see the lag in Rule 1).
 
@@ -165,7 +165,7 @@ What the tracked `RLM_DefaultPricingProcedure` ships today [Repo]:
   and runs before DDS.
 - Every `GroupingAndAggregatePricing` step is `SUM` over one line field. That's what
   ships, **not** a platform limit; the element also accepts `AVG`, `MAX` and `MIN`,
-  but not `COUNT` [Core] (see
+  but not `COUNT` [Platform behaviour, traced] (see
   [`elements/aggregate-price.md`](elements/aggregate-price.md)).
 - There are **no** `RoundingValues` steps (checked in shipped expression-set XML), even though the DDS error names Rounding
   Rules.

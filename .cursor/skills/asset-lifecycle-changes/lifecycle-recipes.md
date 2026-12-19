@@ -11,7 +11,7 @@ dates. Tags: `[Measured: <date>, <release>, <org shape>]`.
 - **A renewal with a new ramp schedule must start inside the asset lifecycle.** `initiateRenewal` with
   `rampOptionsDetails` and a start after the asset end is refused ("Select a renewal start date between the asset's
   lifecycle start and end date") [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Ramp options on renew are supported only for an early
-  renewal [GUS: W-24139649]; a plain renewal of an expired asset is documented
+  renewal (a known platform limitation); a plain renewal of an expired asset is documented
   [Help: ind.qocal_renew_expired_assets.htm], and a plain Connect `renew` of a ramped bundle with a one-time child,
   starting after the asset end, worked [Measured: 264, scratch, one org; date not recorded]
   ([bundle-children-lifecycle.md](../ramped-quotes/bundle-children-lifecycle.md#runbook-group-ramped-bundle-with-a-one-time-or-evergreen-child)),

@@ -408,6 +408,11 @@ Tag a claim about product behavior with its source, adding a parameter where it 
 common tags are `[Help: <article>]`, `[Dev guide: <page>]`, `[Repo: <path>]`,
 `[Measured: <date>, <release>, <org shape>]`, `[Platform behaviour, traced]` and `[inferred]`;
 other source names follow the same pattern.
+A tag names the kind of evidence, never an internal source: this repository is mirrored publicly,
+so no tag, claim or note may cite a core path, class, method or line, a branch, a ticket or work
+item id, a chat or an internal tool by name. `[Platform behaviour, traced]` stays bare; describe an
+internal gate by its effect. Keep the claim and drop the source (`check_mirror_safety.py`, gated
+as `mirror_safety`; `mirror-safety: allow` exempts a line). Internal repo and tool names are matched from a private denylist the maintainer holds; without it only structural patterns run, so run it with the denylist before each push (see `scripts/ai/README.md`).
 When a claim is not settled, add `[Open: <the check that would settle it>]`. If a live check
 ran, first state what it showed with a `[Measured: …]` tag. List every open item with
 `rg -n '\[Open:' .cursor/skills`.
