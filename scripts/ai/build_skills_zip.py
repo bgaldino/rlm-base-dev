@@ -2,8 +2,8 @@
 """Build the skills-only zip: one folder per skill, taken from `.cursor/skills/`.
 
 A person who will not clone the repo unzips it into a personal skills folder. The file list
-comes from git (the generator's `_listed_files`), so an ignored file never ships and a CI run
-and a workstation build the same zip. Entries are sorted and carry a fixed timestamp, so two
+comes from git and is limited to files git tracks (committed or staged), so an ignored or
+untracked file never ships and a CI run and a workstation build the same zip. Entries are sorted and carry a fixed timestamp, so two
 builds of one tree are byte-identical.
 
 A symlink among the skill files stops the build: an unzip without symlink support (Windows,
@@ -51,6 +51,18 @@ def _refuse_links_and_gaps(root: Path) -> None:
             raise ValueError(f"{rel} is listed by git but missing from disk")
 
 
+def _tracked_files(root: Path) -> set:
+    """Paths under the skill tree that git tracks (committed or staged); untracked are left out."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--",
+                              gen.SKILLS_DIR],
+                             capture_output=True, text=True, env=env, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(f"cannot list {gen.SKILLS_DIR} with git: {exc}") from exc
+    return {r for r in out.split("\0") if r}
+
+
 def build(root: Path, out_dir: Path, version: str) -> Path:
     """Write `rlm-base-skills-<version>.zip` into out_dir and return its path."""
     if not _VERSION.fullmatch(version):
@@ -59,6 +71,7 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
     if listed is None:
         raise ValueError(f"{root} is not a git checkout; the skill list comes from git")
     _refuse_links_and_gaps(root)
+    listed = listed & _tracked_files(root)
     ids = set(gen._skill_ids(root, listed))
     prefix = gen.SKILLS_DIR + "/"
     files = sorted(rel for rel in listed

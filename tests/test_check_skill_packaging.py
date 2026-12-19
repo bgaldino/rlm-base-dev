@@ -24,7 +24,6 @@ from _harness import Harness  # noqa: E402
 
 PLUGIN = {
     "name": "revenue-cloud-foundations",
-    "version": "0.1.0",
     "description": "Revenue Cloud skills.",
     "license": "Apache-2.0",
     "repository": "https://github.com/example/repo",
@@ -51,6 +50,9 @@ def build(root, edit=None):
         edit(files)
     Path(root, ".cursor/skills/alpha").mkdir(parents=True, exist_ok=True)
     Path(root, ".cursor/skills/alpha/SKILL.md").write_text("---\nname: alpha\n---\n")
+    if not Path(root, ".git").exists():
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q", str(root)], check=True, env=env)
     for rel, value in files.items():
         if value is None:
             continue
@@ -83,8 +85,12 @@ def test_named_problems():
            lambda f: f[".codex-plugin/plugin.json"].update(skills="./x/"))
     expect("plugin names that differ", "name",
            lambda f: f[".codex-plugin/plugin.json"].update(name="other"))
-    expect("versions that differ", "version",
-           lambda f: f[".codex-plugin/plugin.json"].update(version="0.2.0"))
+    expect("a pinned version in the claude manifest", "commit identifies the version",
+           lambda f: f[".claude-plugin/plugin.json"].update(version="0.1.0"))
+    expect("a pinned version in the codex manifest", ".codex-plugin/plugin.json: must not set version",
+           lambda f: f[".codex-plugin/plugin.json"].update(version="0.1.0"))
+    expect("a pinned version on the marketplace entry", "plugin entry must not set version",
+           lambda f: f[".claude-plugin/marketplace.json"]["plugins"][0].update(version="1"))
     expect("a hooks key in the claude manifest", "hooks",
            lambda f: f[".claude-plugin/plugin.json"].update(hooks={}))
     expect("an mcpServers key in the codex manifest", "mcpServers",
@@ -116,6 +122,34 @@ def test_marketplace_forbidden_keys():
            lambda f: f[".claude-plugin/marketplace.json"]["plugins"][0].update(mcpServers={}))
     expect("a hooks key at the top of the marketplace", "hooks",
            lambda f: f[".claude-plugin/marketplace.json"].update(hooks={}))
+
+
+def test_auto_discovered_paths_and_extra_keys():
+    for rel in csp.AUTO_DISCOVERED:
+        def make(root, rel=rel):
+            path = Path(root, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x") if "." in path.name else path.mkdir(exist_ok=True)
+        expect(f"{rel} at the root is refused, by name", f"{rel}: exists at the repository root",
+               mutate_tree=make)
+    for key in ("commands", "agents", "lspServers", "outputStyles"):
+        expect(f"a {key} key in the manifest", key,
+               lambda f, k=key: f[".claude-plugin/plugin.json"].update({k: "./x"}))
+
+
+def test_links_and_gaps_refused():
+    def link(root):
+        os.symlink("alpha", Path(root, ".cursor/skills/beta"))
+    expect("a symlink in the skill tree", "is a symlink", mutate_tree=link)
+    def gap(root):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "-C", str(root), "add", ".cursor/skills/alpha/SKILL.md"],
+                       check=True, env=env)
+        Path(root, ".cursor/skills/alpha/SKILL.md").unlink()
+    expect("a listed file missing from disk", "missing from disk", mutate_tree=gap)
+    def non_git(root):
+        __import__("shutil").rmtree(Path(root, ".git"))
+    expect("a tree git cannot list", "cannot list", mutate_tree=non_git)
 
 
 def test_type_confused_values_never_raise():

@@ -4,7 +4,10 @@
 `.cursor/skills/` is the only copy of the skills. The Claude Code and Codex plugin manifests
 and `skills.sh.json` must all point at it, with the repository root as the plugin, and must
 agree with each other. A plugin that ships hooks or an MCP server would install more than the
-skills, so those keys are refused.
+skills, so those keys are refused, and so is any file or folder at the repository root that a
+plugin install activates on its own. No manifest may pin `version`: a pinned version keeps every
+installed user on the cached copy until it changes, and with none the commit is the version.
+A symlink or missing file inside a skill is refused here too, as the zip build would.
 
 Exit codes: 0 no problems, 1 problems printed, 2 tool error.
 Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
@@ -12,8 +15,13 @@ Run: python scripts/ai/check_skill_packaging.py [--root <repo>]
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import build_skills_zip as zipper  # noqa: E402
 
 PLUGIN_NAME = "revenue-cloud-foundations"
 MARKETPLACE_NAME = "rlm-base"
@@ -22,7 +30,14 @@ SKILLS_SH = {"paths": ["./.cursor/skills"]}
 PLUGIN_FILES = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
 MARKET_FILE = ".claude-plugin/marketplace.json"
 SKILLS_SH_FILE = "skills.sh.json"
-FORBIDDEN_KEYS = ("hooks", "mcpServers")
+FORBIDDEN_KEYS = ("hooks", "mcpServers", "commands", "agents", "lspServers", "outputStyles")
+# Paths a plugin install picks up with no manifest key, so one at the repository root would be
+# activated for every user. None exists on the real tree (checked 2026-12-18); a future one must
+# be a deliberate decision, not an accident. `skills/` is listed too: the plugin points at
+# .cursor/skills/ explicitly, and a root skills/ folder would be a second copy of the skills.
+AUTO_DISCOVERED = ("skills", "commands", "agents", "hooks/hooks.json", ".mcp.json",
+                   ".lsp.json", "output-styles", "workflows", "themes",
+                   "monitors/monitors.json", "bin", "SKILL.md")
 
 
 def load(root: Path, rel: str, problems: list):
@@ -59,13 +74,14 @@ def check(root: Path) -> list:
         for key in FORBIDDEN_KEYS:
             if key in data:
                 problems.append(f"{rel}: must not set {key} (the plugin installs skills only)")
+        if "version" in data:
+            problems.append(f"{rel}: must not set version; a pinned version keeps installed "
+                            "users on the cached copy until it changes, and with none the "
+                            "commit identifies the version")
     if len(plugins) == len(PLUGIN_FILES):
         first, second = (plugins[r] for r in PLUGIN_FILES)
         if first.get("name") != second.get("name"):
             problems.append("plugin manifests: names differ between "
-                            + " and ".join(PLUGIN_FILES))
-        if first.get("version") != second.get("version"):
-            problems.append("plugin manifests: versions differ between "
                             + " and ".join(PLUGIN_FILES))
     if not (root / SKILLS_PATH).is_dir():
         problems.append(f"{SKILLS_PATH} does not exist under {root}")
@@ -91,9 +107,21 @@ def check(root: Path) -> list:
                 if key in entry:
                     problems.append(f"{MARKET_FILE}: plugin entry must not set {key} "
                                     "(the plugin installs skills only)")
+            if "version" in entry:
+                problems.append(f"{MARKET_FILE}: plugin entry must not set version; the commit "
+                                "identifies the version, a pinned one stops updates")
             if entry.get("source") != "./":
                 problems.append(f"{MARKET_FILE}: plugin source is {entry.get('source')!r}, "
                                 "must be './' (the repository root)")
+
+    for rel in AUTO_DISCOVERED:
+        if (root / rel).exists() or (root / rel).is_symlink():
+            problems.append(f"{rel}: exists at the repository root; a plugin install would "
+                            "activate it for every user, and the plugin installs skills only")
+    try:
+        zipper._refuse_links_and_gaps(root)
+    except ValueError as exc:
+        problems.append(f"{SKILLS_PATH}: {exc}")
 
     sh = load(root, SKILLS_SH_FILE, problems)
     if sh is not None and sh != SKILLS_SH:
