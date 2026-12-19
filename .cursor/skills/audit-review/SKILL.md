@@ -8,9 +8,15 @@ metadata:
   area: maintenance
   title: "Audit Review"
   router: "Process PR reviews / run the pre-merge audit (completeness sweeps)"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Audit Review — PR Review-Response & Completeness-Sweep Playbook
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 > How to process automated PR reviews (Codex, Copilot) and run the deep
 > pre-merge audit, through the lens that matters for this repo: **the release

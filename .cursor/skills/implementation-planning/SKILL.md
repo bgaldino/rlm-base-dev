@@ -15,9 +15,15 @@ metadata:
   area: enablement
   title: "Implementation Planning"
   router: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Implementation Planning — From a Commercial Source to a Revenue Cloud Build Plan
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill when someone hands you a description of how they sell, such as a
 spreadsheet, a store, a price list or a requirements document, and wants it modeled

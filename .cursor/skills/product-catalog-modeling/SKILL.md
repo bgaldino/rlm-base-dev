@@ -13,9 +13,15 @@ metadata:
   title: "Product Catalog Modeling"
   router: "Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Product Catalog Modeling — From Offer to PCM Model
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill to decide **how** a set of things a business sells becomes PCM records:
 which concepts are products, which are attributes, which are bundle components, how

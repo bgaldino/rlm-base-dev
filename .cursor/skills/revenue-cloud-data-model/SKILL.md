@@ -11,9 +11,15 @@ metadata:
   title: "Revenue Cloud Data Model"
   router: "Understand RLM objects/relationships"
   version: "1.0.0"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Revenue Cloud Data Model
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Revenue Cloud v68.0 (Winter '27 / Release 264) — **265 objects, 4,290 platform fields, 1,111 relationships** across 9 domains.
 `tests/test_erd_doc_counts.py` holds these totals to `docs/erds/erd-data.json`.

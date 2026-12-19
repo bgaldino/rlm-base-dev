@@ -29,83 +29,83 @@ Private artifacts and PMOS are optional; neither is needed to use this catalog.
 
 ### Knowledge and APIs
 
-| I need to... | Skill | Entry Point |
-|-------------|-------|-------------|
-| Use Revenue Cloud REST APIs | Business APIs | [rlm-business-apis/SKILL.md](rlm-business-apis/SKILL.md) |
-| Understand RLM objects/relationships | Revenue Cloud Data Model | [revenue-cloud-data-model/SKILL.md](revenue-cloud-data-model/SKILL.md) |
-| Ground claims against Salesforce Help | Revenue Cloud Docs | [revenue-cloud-docs/SKILL.md](revenue-cloud-docs/SKILL.md) |
-| Set up, query, author, or troubleshoot Salesforce Contracts CLM | Salesforce Contracts | [salesforce-contracts/SKILL.md](salesforce-contracts/SKILL.md) |
+| I need to... | Skill | Needs | Entry Point |
+|-------------|-------|-------|-------------|
+| Use Revenue Cloud REST APIs | Business APIs | workstation | [rlm-business-apis/SKILL.md](rlm-business-apis/SKILL.md) |
+| Understand RLM objects/relationships | Revenue Cloud Data Model | workstation | [revenue-cloud-data-model/SKILL.md](revenue-cloud-data-model/SKILL.md) |
+| Ground claims against Salesforce Help | Revenue Cloud Docs | workstation | [revenue-cloud-docs/SKILL.md](revenue-cloud-docs/SKILL.md) |
+| Set up, query, author, or troubleshoot Salesforce Contracts CLM | Salesforce Contracts | workstation | [salesforce-contracts/SKILL.md](salesforce-contracts/SKILL.md) |
 
 ### Product configuration and pricing
 
-| I need to... | Skill | Entry Point |
-|-------------|-------|-------------|
-| Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob` | Constraint Models | [constraint-models/SKILL.md](constraint-models/SKILL.md) |
-| Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans | Context Service | [context-service/SKILL.md](context-service/SKILL.md) |
-| Inspect/author/manage, refresh, diagnose, or verify decision tables | Decision Tables | [decision-tables/SKILL.md](decision-tables/SKILL.md) |
-| Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays | Expression Sets | [expression-sets/SKILL.md](expression-sets/SKILL.md) |
-| Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations | Pricing Procedures | [pricing-procedures/SKILL.md](pricing-procedures/SKILL.md) |
-| Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions | Pricing Setup | [pricing-setup/SKILL.md](pricing-setup/SKILL.md) |
-| Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order | Pricing Wiring | [pricing-wiring/SKILL.md](pricing-wiring/SKILL.md) |
-| Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories | Product Catalog Modeling | [product-catalog-modeling/SKILL.md](product-catalog-modeling/SKILL.md) |
-| Create, apply, verify and revert a Unified Promotion post-spin (manual, never in a build); why a promotion did or did not match a line | Promotions | [promotions/SKILL.md](promotions/SKILL.md) |
+| I need to... | Skill | Needs | Entry Point |
+|-------------|-------|-------|-------------|
+| Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob` | Constraint Models | build | [constraint-models/SKILL.md](constraint-models/SKILL.md) |
+| Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans | Context Service | build | [context-service/SKILL.md](context-service/SKILL.md) |
+| Inspect/author/manage, refresh, diagnose, or verify decision tables | Decision Tables | build | [decision-tables/SKILL.md](decision-tables/SKILL.md) |
+| Author/CRUD Expression Sets (Connect/Metadata API) and build step overlays | Expression Sets | workstation | [expression-sets/SKILL.md](expression-sets/SKILL.md) |
+| Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations | Pricing Procedures | build | [pricing-procedures/SKILL.md](pricing-procedures/SKILL.md) |
+| Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions | Pricing Setup | build | [pricing-setup/SKILL.md](pricing-setup/SKILL.md) |
+| Wire pricing recipes, recipe-table mappings, procedure plans and overlays in this repo's build order | Pricing Wiring | build | [pricing-wiring/SKILL.md](pricing-wiring/SKILL.md) |
+| Model a product catalog: product vs attribute vs component, bundles and cardinality, classifications, selling models, lifecycle flags, catalogs and categories | Product Catalog Modeling | build | [product-catalog-modeling/SKILL.md](product-catalog-modeling/SKILL.md) |
+| Create, apply, verify and revert a Unified Promotion post-spin (manual, never in a build); why a promotion did or did not match a line | Promotions | build | [promotions/SKILL.md](promotions/SKILL.md) |
 
 ### Transactions, usage and documents
 
-| I need to... | Skill | Entry Point |
-|-------------|-------|-------------|
-| Model, build, run or verify **Advanced Approvals**: sign-off matrices, cumulative levels, chains, submit/review/recall, the shipped quote approval | Advanced Approvals | [advanced-approvals/SKILL.md](advanced-approvals/SKILL.md) |
-| Model and verify **amend, swap, cancel and renew** on sold assets: change policies, where prices and attributes land, credits, end-to-end tests | Asset Lifecycle Changes | [asset-lifecycle-changes/SKILL.md](asset-lifecycle-changes/SKILL.md) |
-| Run and verify **billing after setup**: schedules, invoice runs and previews, tax engines and treatments, payments, refunds, credit and debit memos, legal entities, accounting periods and the ledger | Billing Operations | [billing-operations/SKILL.md](billing-operations/SKILL.md) |
-| Set up **billing**: billing frequency vs selling model, advance or arrears treatments, milestone billing for services, payment terms and the approval, what the repo's billing build ships | Billing Setup | [billing-setup/SKILL.md](billing-setup/SKILL.md) |
-| Run **collections** on Billing: collection plans and items, promises to pay, dunning, late fees, disputes, write-offs, the specialist permission model and personas, the repo's collections tier and dashboard, reading collections data safely | Collections | [collections/SKILL.md](collections/SKILL.md) |
-| Create/modify `.docx` templates + DocumentTemplate lifecycle | Document Generation | [document-generation/SKILL.md](document-generation/SKILL.md) |
-| Design/create/load CSV/SFDMU DRO plans and maintain existing fulfillment configuration | DRO Plans | [dro-plans/SKILL.md](dro-plans/SKILL.md) |
-| Author, debug, and validate OmniDataTransform (ODT) mappers | ODT Authoring | [odt-authoring/SKILL.md](odt-authoring/SKILL.md) |
-| Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order | Quote Negotiation Rounds | [quote-negotiation-rounds/SKILL.md](quote-negotiation-rounds/SKILL.md) |
-| Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift | Ramped Quotes | [ramped-quotes/SKILL.md](ramped-quotes/SKILL.md) |
-| Set up rate cards, tiers, rating and rating discovery procedures for usage products | Rate Management | [rate-management/SKILL.md](rate-management/SKILL.md) |
-| Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history | Renewal Asset Creation | [renewal-asset-creation/SKILL.md](renewal-asset-creation/SKILL.md) |
-| Generate, inspect, continue, or verify transaction demo data | Transaction Data Harness | [txn-data-harness/SKILL.md](txn-data-harness/SKILL.md) |
-| Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines) | Transaction Line Editor | [transaction-line-editor/SKILL.md](transaction-line-editor/SKILL.md) |
-| Build, rate, and verify metered consumption demos; set up usage resources and policies | Usage & Consumption | [usage-consumption/SKILL.md](usage-consumption/SKILL.md) |
+| I need to... | Skill | Needs | Entry Point |
+|-------------|-------|-------|-------------|
+| Model, build, run or verify **Advanced Approvals**: sign-off matrices, cumulative levels, chains, submit/review/recall, the shipped quote approval | Advanced Approvals | build | [advanced-approvals/SKILL.md](advanced-approvals/SKILL.md) |
+| Model and verify **amend, swap, cancel and renew** on sold assets: change policies, where prices and attributes land, credits, end-to-end tests | Asset Lifecycle Changes | workstation | [asset-lifecycle-changes/SKILL.md](asset-lifecycle-changes/SKILL.md) |
+| Run and verify **billing after setup**: schedules, invoice runs and previews, tax engines and treatments, payments, refunds, credit and debit memos, legal entities, accounting periods and the ledger | Billing Operations | workstation | [billing-operations/SKILL.md](billing-operations/SKILL.md) |
+| Set up **billing**: billing frequency vs selling model, advance or arrears treatments, milestone billing for services, payment terms and the approval, what the repo's billing build ships | Billing Setup | workstation | [billing-setup/SKILL.md](billing-setup/SKILL.md) |
+| Run **collections** on Billing: collection plans and items, promises to pay, dunning, late fees, disputes, write-offs, the specialist permission model and personas, the repo's collections tier and dashboard, reading collections data safely | Collections | workstation | [collections/SKILL.md](collections/SKILL.md) |
+| Create/modify `.docx` templates + DocumentTemplate lifecycle | Document Generation | build | [document-generation/SKILL.md](document-generation/SKILL.md) |
+| Design/create/load CSV/SFDMU DRO plans and maintain existing fulfillment configuration | DRO Plans | build | [dro-plans/SKILL.md](dro-plans/SKILL.md) |
+| Author, debug, and validate OmniDataTransform (ODT) mappers | ODT Authoring | workstation | [odt-authoring/SKILL.md](odt-authoring/SKILL.md) |
+| Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order | Quote Negotiation Rounds | workstation | [quote-negotiation-rounds/SKILL.md](quote-negotiation-rounds/SKILL.md) |
+| Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift | Ramped Quotes | workstation | [ramped-quotes/SKILL.md](ramped-quotes/SKILL.md) |
+| Set up rate cards, tiers, rating and rating discovery procedures for usage products | Rate Management | build | [rate-management/SKILL.md](rate-management/SKILL.md) |
+| Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history | Renewal Asset Creation | workstation | [renewal-asset-creation/SKILL.md](renewal-asset-creation/SKILL.md) |
+| Generate, inspect, continue, or verify transaction demo data | Transaction Data Harness | workstation | [txn-data-harness/SKILL.md](txn-data-harness/SKILL.md) |
+| Configure or use the quote/order **line editor** (columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines) | Transaction Line Editor | build | [transaction-line-editor/SKILL.md](transaction-line-editor/SKILL.md) |
+| Build, rate, and verify metered consumption demos; set up usage resources and policies | Usage & Consumption | build | [usage-consumption/SKILL.md](usage-consumption/SKILL.md) |
 
 ### Environment builds and data
 
-| I need to... | Skill | Entry Point |
-|-------------|-------|-------------|
-| Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
-| Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
-| Run build harness profiles/resume/report | Build Harness | [build-harness/SKILL.md](build-harness/SKILL.md) |
-| Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/custom-task-authoring.md`) | CCI Orchestration | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
-| Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement) | Headless Org Operations | [headless-org-operations/SKILL.md](headless-org-operations/SKILL.md) |
-| Write or review Lightning Web Components (bindings, ARIA, Jest, lint) | LWC Authoring | [lwc-authoring/SKILL.md](lwc-authoring/SKILL.md) |
-| Stand up / inspect / debug the MCP surface on an org (hosted + custom servers, ECA, proxy) | MCP Integration | [mcp-integration/SKILL.md](mcp-integration/SKILL.md) |
-| Write or run an overlay pack (`pack.yml` manifest, loader, post-deploy component check) that loads a private build onto a base build | Overlay Pack | [overlay-pack/SKILL.md](overlay-pack/SKILL.md) |
-| Build a PDE (or other org type) via runtime-only feature-flag overrides | PDE Org Build | [pde-org-build/SKILL.md](pde-org-build/SKILL.md) |
-| Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`) | Repository Integration | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
-| Write Robot Framework tests | Robot Testing | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
-| Validate / refresh / certify the ERD against orgs and Core source | Schema Validation | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
-| Create/modify SFDMU data plans | SFDMU Data Plans | [sfdmu-data-plans/SKILL.md](sfdmu-data-plans/SKILL.md) |
-| Set up, audit, update or verify the local dev toolchain (incl. managed workstations) | Toolchain | [toolchain/SKILL.md](toolchain/SKILL.md) |
-| Debug a build/deploy failure | Troubleshooting | [troubleshooting/SKILL.md](troubleshooting/SKILL.md) |
+| I need to... | Skill | Needs | Entry Point |
+|-------------|-------|-------|-------------|
+| Write or review Apex classes and tests (sharing, Id validation, bulk safety) | Apex Authoring | workstation | [apex-authoring/SKILL.md](apex-authoring/SKILL.md) |
+| Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency | Apex Security Hardening | workstation | [apex-security-hardening/SKILL.md](apex-security-hardening/SKILL.md) |
+| Run build harness profiles/resume/report | Build Harness | build | [build-harness/SKILL.md](build-harness/SKILL.md) |
+| Work with CCI tasks/flows/CLI, or clean expired orgs and stale SF auth; write a Python CCI task class (`cci-orchestration/custom-task-authoring.md`) | CCI Orchestration | build | [cci-orchestration/SKILL.md](cci-orchestration/SKILL.md) |
+| Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement) | Headless Org Operations | workstation | [headless-org-operations/SKILL.md](headless-org-operations/SKILL.md) |
+| Write or review Lightning Web Components (bindings, ARIA, Jest, lint) | LWC Authoring | workstation | [lwc-authoring/SKILL.md](lwc-authoring/SKILL.md) |
+| Stand up / inspect / debug the MCP surface on an org (hosted + custom servers, ECA, proxy) | MCP Integration | build | [mcp-integration/SKILL.md](mcp-integration/SKILL.md) |
+| Write or run an overlay pack (`pack.yml` manifest, loader, post-deploy component check) that loads a private build onto a base build | Overlay Pack | build | [overlay-pack/SKILL.md](overlay-pack/SKILL.md) |
+| Build a PDE (or other org type) via runtime-only feature-flag overrides | PDE Org Build | build | [pde-org-build/SKILL.md](pde-org-build/SKILL.md) |
+| Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`) | Repository Integration | build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
+| Write Robot Framework tests | Robot Testing | build | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
+| Validate / refresh / certify the ERD against orgs and Core source | Schema Validation | build | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
+| Create/modify SFDMU data plans | SFDMU Data Plans | workstation | [sfdmu-data-plans/SKILL.md](sfdmu-data-plans/SKILL.md) |
+| Set up, audit, update or verify the local dev toolchain (incl. managed workstations) | Toolchain | build | [toolchain/SKILL.md](toolchain/SKILL.md) |
+| Debug a build/deploy failure | Troubleshooting | build | [troubleshooting/SKILL.md](troubleshooting/SKILL.md) |
 
 ### Demos and enablement
 
-| I need to... | Skill | Entry Point |
-|-------------|-------|-------------|
-| Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating) | DF Workshop Setup | [df-workshop-setup/SKILL.md](df-workshop-setup/SKILL.md) |
-| Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger | Implementation Planning | [implementation-planning/SKILL.md](implementation-planning/SKILL.md) |
-| Generate the QuantumBit demo-script canvas (per-release) | QB Demo Script Generator | [qb-demo-script/SKILL.md](qb-demo-script/SKILL.md) |
-| Author/update enablement exercises | Release Enablement | [release-enablement/SKILL.md](release-enablement/SKILL.md) |
+| I need to... | Skill | Needs | Entry Point |
+|-------------|-------|-------|-------------|
+| Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating) | DF Workshop Setup | workstation | [df-workshop-setup/SKILL.md](df-workshop-setup/SKILL.md) |
+| Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger | Implementation Planning | workstation | [implementation-planning/SKILL.md](implementation-planning/SKILL.md) |
+| Generate the QuantumBit demo-script canvas (per-release) | QB Demo Script Generator | workstation | [qb-demo-script/SKILL.md](qb-demo-script/SKILL.md) |
+| Author/update enablement exercises | Release Enablement | workstation | [release-enablement/SKILL.md](release-enablement/SKILL.md) |
 
 ### Repository maintenance
 
-| I need to... | Skill | Entry Point |
-|-------------|-------|-------------|
-| Process PR reviews / run the pre-merge audit (completeness sweeps) | Audit Review | [audit-review/SKILL.md](audit-review/SKILL.md) |
-| Review docs before merge | Doc Consistency | [doc-consistency/SKILL.md](doc-consistency/SKILL.md) |
-| Create, update, register, or test AI-agent skills | Skill Authoring | [skill-authoring/SKILL.md](skill-authoring/SKILL.md) |
+| I need to... | Skill | Needs | Entry Point |
+|-------------|-------|-------|-------------|
+| Process PR reviews / run the pre-merge audit (completeness sweeps) | Audit Review | workstation | [audit-review/SKILL.md](audit-review/SKILL.md) |
+| Review docs before merge | Doc Consistency | build | [doc-consistency/SKILL.md](doc-consistency/SKILL.md) |
+| Create, update, register, or test AI-agent skills | Skill Authoring | workstation | [skill-authoring/SKILL.md](skill-authoring/SKILL.md) |
 
 ### Optional maintainer integrations
 
@@ -113,10 +113,10 @@ Use these only when you have access to the corresponding private repository.
 Public contributions follow [CONTRIBUTING.md](../../CONTRIBUTING.md); no private
 tracker or sibling clone is required.
 
-| I need to... | Skill | Entry Point |
-|-------------|-------|-------------|
-| Cross-repo skill manifest (PMOS ↔ Foundations) | PMOS Integration | [pmos-integration/SKILL.md](pmos-integration/SKILL.md) |
-| Find, claim or close durable work items across workstations and agents | Todo Tracker | [todo-tracker/SKILL.md](todo-tracker/SKILL.md) |
+| I need to... | Skill | Needs | Entry Point |
+|-------------|-------|-------|-------------|
+| Cross-repo skill manifest (PMOS ↔ Foundations) | PMOS Integration | workstation | [pmos-integration/SKILL.md](pmos-integration/SKILL.md) |
+| Find, claim or close durable work items across workstations and agents | Todo Tracker | workstation | [todo-tracker/SKILL.md](todo-tracker/SKILL.md) |
 
 <!-- END GENERATED: skill index -->
 

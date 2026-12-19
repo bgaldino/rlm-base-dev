@@ -10,9 +10,15 @@ metadata:
   title: "Constraint Models"
   router: "Edit/ship/debug Constraint models (CML) — configurator bundle rules, `.ffxblob`"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Constraint Models (CML)
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Revenue Cloud Constraint Modeling Language models: the rules that decide what a
 configurator lets a user select inside a bundle. Covers the file layout, the four records

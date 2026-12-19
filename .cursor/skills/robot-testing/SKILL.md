@@ -9,9 +9,15 @@ metadata:
   title: "Robot Testing"
   router: "Write Robot Framework tests"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Robot Framework Testing
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill when writing, modifying, or debugging Robot Framework tests.
 

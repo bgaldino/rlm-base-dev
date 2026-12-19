@@ -9,9 +9,15 @@ metadata:
   title: "Apex Security Hardening"
   router: "Harden Apex CRUD/FLS (USER_MODE) + permission-set self-sufficiency"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Apex Security Hardening — USER_MODE / CRUD-FLS + Permission-Set Self-Sufficiency
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 > Canonical workflow for making Apex (and the permission set that backs it)
 > enforce the caller's CRUD/FLS, and for proving the feature's permission set

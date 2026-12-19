@@ -10,9 +10,15 @@ metadata:
   title: "Pricing Setup"
   router: "Set up Salesforce Pricing in an org: enablement, permissions, price/cost books, adjustment schedules, recipes, proration, revision policies, pricing actions"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Pricing Setup — Records and Settings Pricing Procedures Read
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill to **configure Salesforce Pricing in any org**, not only this repo's build:
 what has to be enabled and assigned, and the records a pricing procedure reads (price

@@ -10,9 +10,15 @@ metadata:
   title: "ODT Authoring"
   router: "Author, debug, and validate OmniDataTransform (ODT) mappers"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # OmniDataTransform (ODT) Authoring
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill for OmniDataTransform design and troubleshooting independent of
 `.docx` template authoring.

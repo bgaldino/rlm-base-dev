@@ -10,9 +10,15 @@ metadata:
   router: "Build, rate, and verify metered consumption demos; set up usage resources and policies"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Usage & Consumption — Building, Rating, and Verifying Metered Demos
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill when work involves **metered/consumption products**: building assets
 that carry usage entitlements, recording usage, driving rating and drawdown,

@@ -15,9 +15,15 @@ metadata:
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: deep clone a quote, what carries over, an internal-only round, per-round discounts and approvals, which round syncs and becomes the order"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Quote Negotiation Rounds — Rounds as Quote Versions
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill when a deal moves through pricing rounds (for example a first offer, further customer-facing
 rounds, an internal what-if round and a final round) and each round needs its own discounts and approval, with
