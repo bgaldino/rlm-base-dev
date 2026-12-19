@@ -497,20 +497,23 @@ The script handles:
    its first install) is named in the run's notices and replaced by the exact
    version; without one, the exact version is set. `system` is left alone and
    named: it means the system Node first outside nvm. The run's notices also name
-   the npm globals of the newest other installed version that the new one lacks
-   (what an earlier run under another Node leaves behind), with a command that
-   carries them over under the new Node. Only that one version is compared, so
-   older versions kept on purpose stay quiet, and the notice repeats on each run
-   until the packages are under the new version or that version is uninstalled. It
-   never fails the step: `default` already resolved to a version without them.
+   the npm globals that the newest version older than the new one holds and the new
+   one lacks (what an earlier run under another Node leaves behind). Only that one
+   version is compared, so older versions kept on purpose and a newer major
+   installed beside this one stay quiet. The notice lists package names only, and
+   the `npm install -g <name>` that installs one under the new Node; it prints no
+   bulk carry-over. Links there whose directory is gone are named apart, with no
+   command. It repeats on each run until the packages are under the new version or
+   that version is uninstalled, and never fails the step: `default` already
+   resolved to a version without them.
    A linked global (`npm link`) whose directory is gone fails the step before
    anything is carried: npm lists it as a bare name, which `nvm reinstall-packages`
    would install from the registry, whatever package has that name now. The
-   failure names each one and the `rm` that removes it; rerun after. The notices
-   also name `corepack enable` shims (`pnpm`, `yarn`, ...) that the old version's
-   bin holds and the new one doesn't, with the command that puts them back (newer
-   Node releases no longer bundle corepack, and nvm doesn't carry it).
-   version is set. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
+   failure names each one and prints the exact `rm` of that one symlink, a line per
+   link; rerun after. The notices also name `corepack enable` shims (`pnpm`,
+   `yarn`, ...) that the old version's bin holds and the new one doesn't, with the
+   command that puts them back (newer Node releases no longer bundle corepack, and
+   nvm doesn't carry it). nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
    nvm's own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`);
    `.envrc` finds it the same way
 4. Updates the `sf` that runs (the first on PATH): `npm install -g @salesforce/cli@latest`

@@ -13,7 +13,8 @@ The step now fronts an nvm Node itself, checks which `node` runs, verifies the c
 globals by listing the new version's node_modules, and only then points `default` at the new
 exact version. A failed carry-over pins `default` to the old Node's exact version (so new
 shells keep the globals and a rerun retries); `system` is never changed; globals the newest
-other version holds and the new one lacks are named on every run, and so are `corepack enable`
+older version holds and the new one lacks are named on every run (names only, never a bulk
+carry-over command), and so are `corepack enable`
 shims left behind; a dangling `npm link` (which npm lists as a bare `name@`, so nvm would
 fetch that name from the registry) stops the carry-over until it is removed.
 
@@ -45,6 +46,13 @@ SYSTEM_BINS = {"/bin", "/usr/bin", "/usr/local/bin", "/sbin", "/usr/sbin", "/opt
 NEW = "v26.15.1"   # what `nvm install 26` installs
 OLD = "v26.14.0"
 SF = "@salesforce/cli"
+STRANDED = "lacks these npm globals of"
+
+
+def stranded_names(notice):
+    """The package names a stranded-globals notice lists."""
+    m = re.search(STRANDED + r" v\S+: (.*?)\. ", notice)
+    return m.group(1).split(", ") if m else []
 
 # A stand-in for nvm.sh. Each `nvm` call is logged with the `node` PATH resolves at that moment.
 FAKE_NVM = r'''
@@ -403,8 +411,8 @@ exit 0
         self.assertFalse((self.vbin(NEW).parent / "lib" / "node_modules" / "gone-tool").exists(),
                          "nothing fetched from the registry under that name")
         self.assertEqual(self.alias(), OLD, "new shells keep the old Node meanwhile")
-        failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "gone-tool" in ln)
-        self.assertIn(f'rm "{link.parent}/', failure)
+        # The exact command for each link, one per line: a single symlink path, quoted, no -r, no glob.
+        self.assertIn(f"\n  rm '{link}'\n", out + "\n")
         link.unlink()
         self.calls.write_text("")
         out, _ = self.run_step(self.local_bin, self.vbin(NEW))
@@ -412,25 +420,40 @@ exit 0
         self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
         self.assertEqual(self.alias(), NEW)
 
-    def test_globals_stranded_on_another_version_are_named_with_a_working_recovery(self):
+    def test_globals_stranded_on_an_older_version_are_named_without_a_bulk_command(self):
         # What the shadowed run left behind: the newest version, which `default` resolves to, has
-        # no globals, and an older one still holds them. Pinning moves `default` only between
-        # versions without them, so it pins, and says where they are and how to carry them.
-        self.installed(OLD)
+        # no globals, and an older one still holds them, beside a link whose directory is gone.
+        # The notice names the packages and how to install one; it never prints a bulk carry-over
+        # (which would send the broken link's name to the registry) or offers the link for install.
+        old = self.installed(OLD)
+        (old / "lib" / "node_modules" / "gone-tool").symlink_to(self.tmp / "deleted-project")
         self.installed(NEW, globals_=())
         self.default("26")
         out, calls = self.run_step(self.local_bin, self.vbin(NEW))
         self.assertIn("FAILED=0", out)
         self.assertEqual(self.alias(), NEW)
-        notice = next((ln for ln in out.splitlines() if ln.startswith("NOTICE") and OLD in ln and SF in ln), None)
+        notice = next((ln for ln in out.splitlines() if ln.startswith("NOTICE") and STRANDED in ln), None)
         self.assertTrue(notice, out)
-        recovery = re.search(r"run: (\(.*\))", notice)
-        self.assertTrue(recovery, notice)
+        self.assertEqual(stranded_names(notice), [SF])
+        self.assertNotIn("reinstall-packages", out)
+        self.assertNotIn("npm install -g gone-tool", notice)
+        self.assertRegex(notice, r"no longer exist[^.]*: gone-tool")
+        install = re.search(r"(\(PATH=.*npm install -g <name>\))", notice)
+        self.assertTrue(install, notice)
         # The command as printed works from a shell where the managed `node` is first.
-        proc = self.sh(recovery.group(1), self.local_bin)
+        proc = self.sh(install.group(1).replace("<name>", SF), self.local_bin)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
         self.assertEqual(self.globals_of(self.managed), [])
+
+    def test_a_newer_version_beside_the_new_one_never_draws_the_stranded_notice(self):
+        self.installed("v27.1.0", globals_=("typescript",))
+        self.installed(OLD, globals_=(SF,))
+        self.default("v26.14.0")
+        out, _ = self.run_step(self.local_bin, self.vbin(OLD))
+        self.assertIn("FAILED=0", out)
+        self.assertEqual(self.alias(), NEW)
+        self.assertFalse([ln for ln in out.splitlines() if "v27.1.0" in ln or "typescript" in ln], out)
 
     def test_globals_still_missing_from_the_newest_other_version_are_named_on_every_run(self):
         # The first run names both; step 4 then installs sf under the new Node, and the next run
@@ -444,12 +467,12 @@ exit 0
             with self.subTest(run=run + 1):
                 out, _ = self.run_step(self.local_bin, self.vbin(NEW))
                 self.assertIn("FAILED=0", out, "a notice, never a failure")
-                notice = next((ln for ln in out.splitlines() if ln.startswith("NOTICE") and f"left on {OLD}" in ln), None)
+                notice = next((ln for ln in out.splitlines() if ln.startswith("NOTICE") and f"{STRANDED} {OLD}" in ln), None)
                 self.assertTrue(notice, out)
-                for name in named:
-                    self.assertIn(name, notice)
+                self.assertEqual(sorted(stranded_names(notice)), sorted(named))
                 for name in not_named:
-                    self.assertNotIn(name, notice.split("not under")[1].split(". ")[0])
+                    self.assertNotIn(name, stranded_names(notice))
+                self.assertNotIn("reinstall-packages", notice)
                 self.assertIn("each run", notice)
 
     def test_no_stranded_notice_when_the_new_version_has_them_all(self):
@@ -458,7 +481,7 @@ exit 0
         self.installed(NEW, globals_=(SF,))
         self.default("v26.15.1")
         out, _ = self.run_step(self.local_bin, self.vbin(NEW))
-        self.assertFalse([ln for ln in out.splitlines() if "left on" in ln], out)
+        self.assertFalse([ln for ln in out.splitlines() if STRANDED in ln], out)
         self.assertIn("FAILED=0", out)
 
     def test_a_corepack_that_nvm_does_not_carry_is_named_only_when_its_shims_are_in_use(self):
