@@ -159,8 +159,10 @@ repeat the API search to confirm the category link makes it findable.]
   (through `RLM_DecisionTableManagerController`, deployed only when `quantumbit` or `tso` is on), fails when
   none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
   lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
-  Without those, poll the index build logs (the ones `check_search_index_readiness` reads) until a build
-  completed after the time of the rebuild request (the `Date` header of the rebuild response, not the PUT time) shows; `check_org_readiness` gives an on-demand look. Read back by searching for a product the new configuration should make
+  Off CCI, or without that controller, poll the index build logs (the ones `check_search_index_readiness` reads)
+  until no build is running and the newest build finished after the time you started the rebuild is COMPLETED on
+  the ACTIVE snapshot. That time is the rebuild request's server time (for an API rebuild, the `Date` header of
+  the response), not the PUT time. `check_org_readiness` is not that wait: it counts any build since the org was created. Read back by searching for a product the new configuration should make
   findable (or no longer findable), and compare the result with what you intended; a result from before the
   rebuild finished proves nothing.
 - Up to 25 index languages; a full rebuild applies a language change. [Help: `ind.product_catalog_index_settings`]
