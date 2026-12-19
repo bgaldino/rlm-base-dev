@@ -122,13 +122,19 @@ new line before its repo shells work again. Until then `.envrc` warns that
 - With the owner's OK, run `update-toolchain.sh` once (procedure step 5). It installs
   the new line, carries `sf` and the other npm globals over from the old Node and,
   once they are all found under the new one, moves nvm's `default` alias to its
-  exact version. If the carry-over fails, the run fails and `default` is pinned to
-  the old Node's exact version, so new shells keep `sf`; rerun once the cause is fixed. Never run `nvm alias default <new>` by hand
+  exact version. It pins `default` to the old Node's exact version before
+  installing, so if the carry-over fails, or the run is stopped part-way, new
+  shells keep `sf`; rerun once the cause is fixed. A `default` that resolves to
+  `system` is the owner's choice and is never written: a failed carry-over then
+  says the packages are still under the old Node, and later runs name what the new
+  one lacks. Never run `nvm alias default <new>` by hand
   before the PR merges: `default` and `.nvmrc` must move together.
 - Then open a new terminal outside the repo and `cd` in, as in procedure step 4:
   `update-toolchain.sh` can't change the PATH of the terminal that ran it, so an
   audit there can still report the old line. Run the audit's §3 (`--section 3`).
-  `node`, `nvm-default` and `node-nested-shell` must all name the new line.
+  `node`, `nvm-default` and `node-nested-shell` must all name the new line, except
+  that `nvm-default` names `system` where the owner chose it (a pass; the update
+  script leaves it alone).
 - The old line can be uninstalled (`nvm uninstall <version>`) once nothing still
   uses it. First check that no other global package or `corepack enable` shim
   (`pnpm`, `pnpx`) exists only under it. Apps that capture PATH when they launch,

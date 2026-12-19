@@ -846,6 +846,19 @@ class ValidateSetupNode(unittest.TestCase):
         self.assertIn("Also, nvm's default alias resolves to v26.12.0", result["detail"])
         self.assertEqual(self.run_with_node("v22.20.0")["status"], FAIL)
 
+    def test_a_system_nvm_default_is_reported_as_a_choice_not_a_warning(self):
+        # The owner chose the system Node first outside the repo, and the update script leaves that
+        # alone: no warning, and no advice to run a script that won't change it.
+        self.task._nvm_default_version = lambda: "system"
+        result = self.run_with_node("v24.22.0")
+        self.assertEqual(result["status"], PASS)
+        self.assertIn("'system'", result["detail"])
+        self.assertNotIn("update-toolchain.sh", result["detail"])
+        higher = self.run_with_node("v26.12.0")
+        self.assertEqual(higher["status"], WARN, "the major still warns on its own")
+        self.assertNotIn("update-toolchain.sh", higher["detail"])
+        self.assertNotIn("default alias resolves to system", higher["detail"])
+
     def test_nvm_default_lookup_failure_is_quiet(self):
         def broken():
             raise subprocess.TimeoutExpired("bash", 30)

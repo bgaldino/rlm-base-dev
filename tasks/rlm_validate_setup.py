@@ -283,25 +283,34 @@ class ValidateSetup(BaseTask):
         version = result.stdout.strip().splitlines()
         return version[-1].strip() if version else None
 
-    def _nvm_default_note(self, pinned: int) -> Optional[str]:
-        """Why nvm's `default` alias needs fixing, or None when it resolves to the pinned major
-        (or nvm isn't installed: the Node check itself covers that)."""
+    def _nvm_default_note(self, pinned: int) -> Tuple[Optional[str], Optional[str]]:
+        """(Why nvm's `default` alias needs fixing, or None; a remark that isn't a warning, or None).
+
+        Nothing when it resolves to the pinned major, or nvm isn't installed (the Node check itself
+        covers that). One that resolves to `system`, directly or through another alias, is the
+        owner's choice of the system Node first: the update script leaves it alone, so it is only
+        remarked on, never a warning whose fix is to run that script."""
         try:
             default = self._nvm_default_version()
         except Exception:
-            return None
+            return None, None
         if default is None:
-            return None
+            return None, None
+        if default == "system":
+            return None, (
+                f"nvm's default alias resolves to 'system', the owner's choice: shells outside the repo "
+                f"run the system Node, and the repo's .envrc selects the line pinned in .nvmrc ({pinned})"
+            )
         m = re.match(r"v?(\d+)\.", default)
         if m and int(m.group(1)) == pinned:
-            return None
+            return None, None
         return (
             f"nvm's default alias resolves to {default or 'nothing'}, not the line pinned in .nvmrc "
             f"({pinned}): shells outside the repo run that Node, and so does a shell started from a repo "
             f"shell when ~/.zshenv prepends it without the template's inherited-Node check "
             f"(docs/guides/dev-environment-setup.md). Run scripts/bash/update-toolchain.sh, which points "
             f"the alias at .nvmrc's line."
-        )
+        ), None
 
     def _check_node(self) -> Dict[str, str]:
         """Node runs, and its major is the line pinned in .nvmrc.
@@ -311,7 +320,8 @@ class ValidateSetup(BaseTask):
         A higher major WARNs: it may work (a deliberate test of the next line), but the
         toolchain is verified on the pinned one. nvm's `default` alias resolving to another
         major WARNs too (skipped when nvm isn't installed): the repo shell is right, but a
-        shell outside it, or one whose startup file prepends `default`, isn't.
+        shell outside it, or one whose startup file prepends `default`, isn't. One resolving to
+        `system` is the owner's choice and is only remarked on in the PASS detail.
         """
         label = "Node.js"
         try:
@@ -332,7 +342,7 @@ class ValidateSetup(BaseTask):
                     f"{version} is below the Node line pinned in .nvmrc ({pinned}). Run `nvm install {pinned}` "
                     "(or scripts/bash/update-toolchain.sh), then `direnv allow` in the repo if .envrc is blocked.",
                 )
-            note = self._nvm_default_note(pinned)
+            note, remark = self._nvm_default_note(pinned)
             if major > pinned:
                 return self._warn(
                     label,
@@ -341,7 +351,7 @@ class ValidateSetup(BaseTask):
                 )
             if note:
                 return self._warn(label, f"{version}; but {note}")
-            return self._ok(label, version)
+            return self._ok(label, f"{version} ({remark})" if remark else version)
         except FileNotFoundError:
             return self._warn(
                 label,

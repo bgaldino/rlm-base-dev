@@ -119,7 +119,7 @@ for any agent.
 | Python | pyenv, latest 3.13 patch; `openssl@3` kept | pipx CumulusCI venv, `.venv` and each `.harness/tui-venv` pin one patch; `pyenv global` follows the line only from an old patch with no packages of its own |
 | Audit | `scripts/ai/toolchain_audit.py` | Read-only; runs each check of `workstation-audit.md` and prints the evidence, judging nothing |
 | Gate interpreter | `<main checkout>/.venv` | Found by `scripts/ai/gate_python.py`; `pr_gate.py` re-runs under it when its own interpreter lacks a selected check's dependency |
-| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together. nvm's `default` alias names one exact version, and only the update script moves it, once the npm globals are verified under the new one ([update routine](../../../docs/guides/dev-environment-setup.md#update-routine), step 3); a `node` ahead of nvm's on PATH doesn't change which Node the script uses |
+| Node / sf / SFDMU | nvm, the major line pinned in `.nvmrc` (26); `sf` under it; `sfdmu` plugin ≥ 5.6.4 | Moving to a new major is a deliberate PR: `.nvmrc`, the Dockerfile's `NODE_MAJOR`, CI and `engines` together. nvm's `default` alias names one exact version, and only the update script moves it, once the npm globals are verified under the new one (it pins `default` to the old exact version before installing; a `default` resolving to `system` is the owner's choice and is never written) ([update routine](../../../docs/guides/dev-environment-setup.md#update-routine), step 3); a `node` ahead of nvm's on PATH doesn't change which Node the script uses |
 | Robot browser | stock Chrome, or Chrome for Testing via `.env.local` | Where stock Chrome fails on Setup pages |
 | Updates | `scripts/bash/update-toolchain.sh` | Changes the whole machine; ask first |
 
@@ -159,12 +159,16 @@ the procedure and collect one report per machine.
   without zsh and direnv).
 - `python tests/test_update_toolchain_node.py` passes after any change to the update
   script's Node step (step 3). It runs that step against a fake nvm and stub `node`
-  and `npm`, offline: a `node` shim ahead of nvm's on PATH, the carry-over and its
-  check, a failed carry-over and its rerun, globals stranded on the newest older
-  version over two runs (named, never a bulk carry-over command; a newer major is
+  and `npm`, offline: a `node` shim ahead of nvm's on PATH, a Node failing its
+  check stopping the run before step 4, `default` pinned to the old Node before
+  `nvm install` (an interrupted run leaves it there), the carry-over and its check
+  (a link to nothing isn't carried; a healthy `npm link` global must come back as
+  a link to the same project), a failed carry-over and its rerun, globals stranded
+  on the newest older version over two runs (named, never a bulk carry-over
+  command; linked ones get `npm link` from their directory; a newer major is
   ignored), a linked global whose directory is gone (listed the way npm 11 lists
   it, as a bare `name@`), `corepack enable` shims, and every `default` alias case
-  (exact, floating, none, `system`, already current).
+  (exact, floating, none, `system` directly or through an alias, already current).
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);

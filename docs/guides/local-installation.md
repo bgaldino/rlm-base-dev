@@ -300,7 +300,7 @@ sf --version
 
 > **After switching from Homebrew sf to npm:** If you previously had `brew install --cask sf` or `brew install sf`, remove it first: `brew uninstall sf`.
 
-> **npm globals and nvm versions:** npm global packages (like `@salesforce/cli`) are installed per nvm Node version. If you switch Node versions with `nvm use`, run `npm install -g @salesforce/cli` again in the new version, and install any other global you still want there the same way, one at a time (`npm install -g <name>`). Don't copy them all at once: a bulk copy also takes along any `npm link` whose project directory is gone, and npm lists that link by bare name, so the copy asks the registry for whatever package now has that name.
+> **npm globals and nvm versions:** npm global packages (like `@salesforce/cli`) are installed per nvm Node version. If you switch Node versions with `nvm use`, run `npm install -g @salesforce/cli` again in the new version, and install any other global you still want there the same way, one at a time (`npm install -g <name>`). Don't copy them all at once: a bulk copy also takes along any `npm link` whose project directory is gone, and npm lists that link by bare name, so the copy asks the registry for whatever package now has that name. A package you linked yourself (`npm link`) isn't a registry package: run `npm link` again from its project directory under the new version, never `npm install -g` with its name, which would fetch an unrelated package that happens to have it.
 
 ### Step 9 — Install SFDMU plugin (v5.6.4+)
 

@@ -46,12 +46,12 @@ SYSTEM_BINS = {"/bin", "/usr/bin", "/usr/local/bin", "/sbin", "/usr/sbin", "/opt
 NEW = "v26.15.1"   # what `nvm install 26` installs
 OLD = "v26.14.0"
 SF = "@salesforce/cli"
-STRANDED = "lacks these npm globals of"
+STRANDED = "lacks npm globals that"
 
 
 def stranded_names(notice):
-    """The package names a stranded-globals notice lists."""
-    m = re.search(STRANDED + r" v\S+: (.*?)\. ", notice)
+    """The registry-installed package names a stranded-globals notice lists."""
+    m = re.search(r"Installed from the registry: (.*?)\. ", notice)
     return m.group(1).split(", ") if m else []
 
 # A stand-in for nvm.sh. Each `nvm` call is logged with the `node` PATH resolves at that moment.
@@ -73,6 +73,9 @@ _fake_resolve() {
       _fake_resolve "$want"; return $? ;;
     system) echo system; return 0 ;;
     node|stable|lts/*) want="" ;;
+    *) if [ -r "$NVM_DIR/alias/$want" ]; then   # nvm_resolve_alias follows a chain of aliases
+         read -r want < "$NVM_DIR/alias/$want"; _fake_resolve "$want"; return $?
+       fi ;;
   esac
   want="${want#v}"
   for v in $(_fake_installed); do
@@ -126,6 +129,7 @@ nvm() {
     reinstall-packages)
       _fake_log "nvm reinstall-packages $*"
       [ -n "${FAKE_REINSTALL_FAIL-}" ] && return 1
+      [ -n "${FAKE_INTERRUPT-}" ] && exit 130   # the run is stopped part-way (Ctrl-C, a closed lid)
       # nvm_npm_global_modules: `nvm use <from>` in a subshell, then npm's global list, parsed
       # with nvm's own sed: installs (npm and corepack dropped), and linked packages' targets.
       local list names links n rc=0
@@ -137,10 +141,14 @@ nvm() {
       if [ -z "$names" ]; then echo "No installed global packages found..."; fi
       for n in $names; do
         [ "${n%@*}" = "${FAKE_DROP-}" ] && continue   # npm "succeeds" without installing it
+        if [ "${n%@*}" = "${FAKE_DANGLE-}" ]; then   # leaves a link to nothing in its place
+          d="$(node __prefix__)/lib/node_modules/${n%@*}"; mkdir -p "${d%/*}"; ln -s "$FAKE_DIST/nothing" "$d"; continue
+        fi
         npm install -g --quiet "$n"
       done
       # `cd <target> && npm link` for each; a target that is gone fails, and so does the command.
       for n in $links; do
+        [ "${n##*/}" = "${FAKE_DROP-}" ] && continue
         if [ -d "$n" ]; then ln -s "$n" "$(node __prefix__)/lib/node_modules/${n##*/}"; else echo "cd: $n: no such directory" >&2; rc=1; fi
       done
       return "$rc" ;;
@@ -148,6 +156,15 @@ nvm() {
   esac
 }
 '''
+
+
+def finish_run():
+    """The script's own end-of-run function, which the Node step calls to stop a run."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    m = re.search(r"^finish_run\(\) \{.*?^\}\n", text, re.M | re.S)
+    if not m:
+        raise AssertionError("finish_run() not found in update-toolchain.sh")
+    return m.group(0)
 
 
 def step3():
@@ -217,6 +234,7 @@ case "$1" in
              case "$a" in -*) continue ;; @*@|[!@]*@) n="${a%@}" ;; @*@*|[!@]*@*) n="${a%@*}" ;; *) n="$a" ;; esac
              mkdir -p "$p/lib/node_modules/$n"
              case "$a" in *@) : > "$p/lib/node_modules/$n/from-the-registry" ;; esac; done ;;
+  link) d="$(pwd -P)"; ln -s "$d" "$p/lib/node_modules/${d##*/}" ;;   # from a project's directory
   prefix) echo "$p" ;;
   --version) echo 11.0.0 ;;
 esac
@@ -247,8 +265,8 @@ exit 0
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
                    'die() { printf "DIE %s\\n" "$*"; exit 1; }\n'
                    'fail_later() { warn "$*"; STEP_FAILED+=("$*"); }\n'
-                   'notice_later() { printf "NOTICE %s\\n" "$*"; NOTICES+=("$*"); }\n')
-        after = ('\necho "NODE=$(command -v node) $(node --version)"\n'
+                   'notice_later() { printf "NOTICE %s\\n" "$*"; NOTICES+=("$*"); }\n' + finish_run())
+        after = ('\necho STEP_4_REACHED\necho "NODE=$(command -v node) $(node --version)"\n'
                  'echo "NEW_NODE=$NEW_NODE"\necho "FAILED=${#STEP_FAILED[@]}"\n')
         proc = self.sh(prelude + step3() + after, *path_dirs, env_extra=env_extra)
         self.assertEqual(proc.returncode, expect_exit, proc.stdout + proc.stderr)
@@ -386,6 +404,111 @@ exit 0
                 self.assertEqual(self.alias(), NEW)
                 self.assertIn("FAILED=0", out)
 
+    def test_the_default_is_pinned_to_the_old_node_before_nvm_install(self):
+        # A floating, missing or uninstalled default would resolve to the new Node the moment
+        # `nvm install` creates it, before its globals are verified. So it is pinned to the exact
+        # old version first, and a run stopped part-way leaves new shells, and the rerun, on it.
+        for label, value in (("a floating major", "26"), ("no default", None),
+                             ("a default naming an uninstalled version", "26.9.9")):
+            with self.subTest(label):
+                self.setUp()
+                self.installed(OLD)
+                if value:
+                    self.default(value)
+                out, calls = self.run_step(self.local_bin, self.vbin(OLD), env_extra={"FAKE_INTERRUPT": "1"},
+                                           expect_exit=130)
+                nvm_calls = [c.split(" | ")[0] for c in calls]
+                self.assertLess(nvm_calls.index(f"nvm alias default {OLD}"), nvm_calls.index("nvm install 26 --latest-npm"))
+                self.assertEqual(self.alias(), OLD)
+                self.assertEqual(self.new_shell_node(), OLD, "new shells keep the Node that has the globals")
+                self.calls.write_text("")
+                out, calls = self.run_step(self.local_bin, self.vbin(NEW))
+                self.assertIn(f"nvm reinstall-packages {OLD}", [c.split(" | ")[0] for c in calls], "the rerun carries from it")
+                self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
+                self.assertEqual(self.alias(), NEW)
+                self.assertIn("FAILED=0", out)
+
+    def test_a_default_that_resolves_to_system_is_never_written(self):
+        # `system` directly, or through another alias. Decided once, on what `default` resolves to.
+        for label, chain in (("system", {"default": "system"}), ("an alias chain", {"default": "mine", "mine": "system"})):
+            for outcome in ("carried", "failed"):
+                with self.subTest(f"{label}, {outcome}"):
+                    self.setUp()
+                    self.installed(OLD, globals_=(SF, "typescript"))
+                    for name, target in chain.items():
+                        (self.nvm_dir / "alias").mkdir(exist_ok=True)
+                        (self.nvm_dir / "alias" / name).write_text(target + "\n")
+                    extra = {"FAKE_DROP": "typescript"} if outcome == "failed" else {}
+                    out, calls = self.run_step(self.local_bin, self.vbin(OLD), env_extra=extra)
+                    self.assertFalse([c for c in calls if c.startswith("nvm alias")], calls)
+                    self.assertEqual(self.alias(), chain["default"])
+                    if outcome == "carried":
+                        self.assertIn("FAILED=0", out)
+                        self.assertTrue([ln for ln in out.splitlines() if ln.startswith("NOTICE") and "'system'" in ln], out)
+                        continue
+                    # Nowhere to keep a retry source: say where the packages are, promise no retry.
+                    self.assertIn("FAILED=1", out)
+                    failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "typescript" in ln)
+                    self.assertIn(f"still under {OLD}", failure)
+                    self.assertNotRegex(failure.lower(), r"carries them over|retr")
+                    # The next run's comparison names what is still missing.
+                    self.calls.write_text("")
+                    out, calls = self.run_step(self.local_bin, self.vbin(NEW))
+                    self.assertFalse([c for c in calls if c.startswith("nvm alias")], calls)
+                    notice = next((ln for ln in out.splitlines() if ln.startswith("NOTICE") and STRANDED in ln), None)
+                    self.assertTrue(notice, out)
+                    self.assertEqual(stranded_names(notice), ["typescript"])
+
+    def test_an_unusable_link_under_the_new_version_is_not_counted_as_carried(self):
+        # A link to nothing satisfies `-L` but not `-e`: the package isn't there to run.
+        self.installed(OLD)
+        self.default("26.14.0")
+        out, _ = self.run_step(self.local_bin, self.vbin(OLD), env_extra={"FAKE_DANGLE": SF})
+        self.assertIn("FAILED=1", out)
+        failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "missing" in ln)
+        self.assertIn(SF, failure)
+        self.assertEqual(self.alias(), "26.14.0")
+
+    def test_a_healthy_linked_global_must_come_back_as_a_link_to_the_same_project(self):
+        # nvm re-links a healthy `npm link` global (`cd <target> && npm link`) rather than fetching
+        # its name from the registry, so the check wants the same: a link to the same directory.
+        for label, extra, ok in (("re-linked", {}, True), ("a registry copy in its place", {"FAKE_DROP": "my-tool"}, False)):
+            with self.subTest(label):
+                self.setUp()
+                project = self.tmp / "projects" / "my-tool"
+                project.mkdir(parents=True)
+                old = self.installed(OLD)
+                (old / "lib" / "node_modules" / "my-tool").symlink_to(project)
+                if not ok:
+                    self.installed(NEW, globals_=("my-tool",))   # a registry package of that name
+                self.default("26.14.0")
+                out, _ = self.run_step(self.local_bin, self.vbin(OLD), env_extra=extra)
+                if ok:
+                    self.assertIn("FAILED=0", out)
+                    link = self.vbin(NEW).parent / "lib" / "node_modules" / "my-tool"
+                    self.assertEqual(link.resolve(), project.resolve())
+                else:
+                    self.assertIn("FAILED=1", out)
+                    self.assertTrue([ln for ln in out.splitlines() if ln.startswith("WARN") and "my-tool" in ln], out)
+
+    def test_stranded_linked_globals_get_npm_link_from_their_directory_never_a_registry_install(self):
+        project = self.tmp / "projects" / "my-tool"
+        project.mkdir(parents=True)
+        old = self.installed(OLD)
+        (old / "lib" / "node_modules" / "my-tool").symlink_to(project)
+        self.installed(NEW, globals_=())
+        self.default("26")
+        out, _ = self.run_step(self.local_bin, self.vbin(NEW))
+        self.assertIn("FAILED=0", out)
+        self.assertEqual(stranded_names(out), [SF], "the linked one isn't a registry package")
+        self.assertNotIn("npm install -g my-tool", out)
+        line = next(ln for ln in out.splitlines() if "npm link" in ln and str(project.resolve()) in ln)
+        self.assertIn(f"cd '{project.resolve()}'", line)
+        proc = self.sh(line.strip(), self.local_bin)   # as printed, with the managed `node` first
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual((self.vbin(NEW).parent / "lib" / "node_modules" / "my-tool").resolve(), project.resolve())
+        self.assertEqual(self.globals_of(self.managed), [])
+
     def test_a_system_default_is_left_alone(self):
         # An owner who points nvm's default at the system Node chose system-first on purpose.
         self.installed(OLD)
@@ -487,12 +610,15 @@ exit 0
     def test_a_corepack_that_nvm_does_not_carry_is_named_only_when_its_shims_are_in_use(self):
         # `corepack enable` links pnpm, yarn, ... in the version's bin to corepack's shims. A bin
         # with only corepack's own entry (an older Node bundled it) holds none.
-        for label, shims, expect in (("enabled", ("pnpm", "yarn"), True), ("bundled, never enabled", (), False)):
+        for label, shims, expect in (("enabled", ("pnpm", "yarn"), True), ("bundled, never enabled", (), False),
+                                     ("enabled, the new bin's pnpm a link to nothing", ("pnpm",), True)):
             with self.subTest(label):
                 self.setUp()
                 old = self.installed(OLD, globals_=(SF, "corepack"))
                 for name in ("corepack", *shims):
                     (old / "bin" / name).symlink_to(f"../lib/node_modules/corepack/dist/{name}.js")
+                if "nothing" in label:
+                    (self.dist / NEW / "bin" / "pnpm").symlink_to("../lib/node_modules/corepack/dist/pnpm.js")
                 self.default("26.14.0")
                 out, _ = self.run_step(self.local_bin, self.vbin(OLD))
                 self.assertIn("FAILED=0", out)
@@ -501,15 +627,30 @@ exit 0
                 if expect:
                     self.assertIn("pnpm", notice[0])
 
-    def test_a_node_check_failure_on_a_first_install_reads_right(self):
-        executable(self.dist / NEW / "bin" / "node",
-                   '[ "$1" = --version ] && echo v0.0.1 && exit 0\n'
-                   '[ "$1" = __prefix__ ] && echo "${0%/bin/node}" && exit 0\nexit 0\n')
-        out, _ = self.run_step(self.local_bin)
-        self.assertIn("FAILED=1", out)
-        failure = next(ln for ln in out.splitlines() if ln.startswith("WARN"))
-        self.assertIn("Rerun this script", failure)
-        self.assertNotRegex(failure, r"from +again|from +\.")
+    def test_a_node_that_fails_its_check_stops_the_run_before_step_4(self):
+        # Step 4 runs `npm install -g` under whatever `node` this step leaves: never one that just
+        # failed its check. The run stops through the script's own end of run, naming both what runs
+        # and what it reports.
+        for label, old in (("an update", True), ("a first install", False)):
+            with self.subTest(label):
+                self.setUp()
+                executable(self.dist / NEW / "bin" / "node",
+                           '[ "$1" = --version ] && echo v0.0.1 && exit 0\n'
+                           '[ "$1" = __prefix__ ] && echo "${0%/bin/node}" && exit 0\nexit 0\n')
+                path = [self.local_bin]
+                if old:
+                    self.installed(OLD)
+                    self.default("26.14.0")
+                    path.append(self.vbin(OLD))
+                out, calls = self.run_step(*path, expect_exit=1)
+                self.assertNotIn("STEP_4_REACHED", out)
+                self.assertIn("step(s) failed", out, "ended by the script's own end of run")
+                failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "v0.0.1" in ln)
+                self.assertIn(f"{self.vbin(NEW)}/node", failure, "the path that runs")
+                self.assertNotRegex(failure, r"from +again|from +\.")
+                self.assertFalse([c for c in calls if c.startswith("nvm reinstall-packages")], calls)
+                if old:
+                    self.assertEqual(self.alias(), "26.14.0")
 
     def test_an_inherited_nvm_bin_is_not_left_stale(self):
         stale = {"NVM_BIN": str(self.tmp / "stale" / "bin"), "NVM_INC": str(self.tmp / "stale" / "inc")}

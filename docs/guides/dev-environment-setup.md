@@ -481,29 +481,41 @@ The script handles:
    keep running, and npm, which uses the global prefix of the Node that runs it,
    would read and install globals under that Node. So it puts `<old>`'s bin dir
    first before `nvm install`, then the new version's for the rest of the run
-   (`sf`, `validate_setup`), and checks that `node` is the new version. It works
+   (`sf`, `validate_setup`), and checks that `node` is the new version. If it
+   isn't, the run stops there, naming the path that runs and the version it
+   reports, so no later step runs npm under it. It works
    the same from a repo shell and from a plain shell where only a system-managed
    `node` is on PATH; it changes no shell's PATH but its own.
    nvm's `default` alias is kept on one **exact** version (`v26.15.1`), and only
-   this script moves it: once every global `<old>` held is found in the new
-   version's `lib/node_modules`, it points `default` at the new exact version.
-   If the carry-over or that check fails, the step is reported as failed and new
-   shells stay on the Node that has the globals: `default` is pinned to `<old>`'s
-   exact version (nothing changes when it already named it). Left floating, missing
-   or naming an uninstalled version, it would now resolve to the new, empty Node,
-   and a rerun would find nothing to carry. Rerunning the script carries them over
-   from `<old>` again. An exact `default` already on the new version is left as
-   written. A floating one (`26`, `node`, `lts/*`, such as the `26` nvm sets on
-   its first install) is named in the run's notices and replaced by the exact
-   version; without one, the exact version is set. `system` is left alone and
-   named: it means the system Node first outside nvm. The run's notices also name
+   this script moves it. Before `nvm install`, it pins `default` to `<old>`'s exact
+   version (nothing changes when it already names it): a floating, missing or
+   uninstalled one would resolve to the new Node the moment it exists, before its
+   globals are verified. Once every global `<old>` held is found under the new
+   version, it moves `default` to the new exact version. If the carry-over or its
+   check fails, or the run is stopped part-way, `default` stays on `<old>`, so new
+   shells keep the Node that has the globals, and rerunning the script carries
+   them over from `<old>` again. An exact `default` already on the new version is
+   left as written. A floating one (`26`, `node`, `lts/*`, such as the `26` nvm
+   sets on its first install) is named in the run's notices and replaced by the
+   exact version; without one, the exact version is set. A `default` that resolves
+   to `system`, directly or through another alias, is never written, on success or
+   failure, and is named: it means the system Node first outside nvm. With it
+   there is nowhere to keep `<old>` for a retry, so a failed carry-over says the
+   packages are still under `<old>`, and later runs name what the new version
+   lacks, as below. A global counts as carried only if it exists under the new
+   version: a link to nothing doesn't. A healthy linked global (`npm link`) must be
+   a link there to the same directory, which is what `nvm reinstall-packages` makes
+   of it (`npm link` again from that directory), never a registry package of its
+   name. The run's notices also name
    the npm globals that the newest version older than the new one holds and the new
    one lacks (what an earlier run under another Node leaves behind). Only that one
    version is compared: if it is kept on purpose with globals of its own, the notice
    repeats on each run; versions older than it, and a newer major installed beside
-   this one, stay quiet. The notice lists package names only, and
-   the `npm install -g <name>` that installs one under the new Node; it prints no
-   bulk carry-over. Links there whose directory is gone are named apart, with no
+   this one, stay quiet. The notice lists registry-installed packages by name, with
+   the `npm install -g <name>` that installs one under the new Node, and linked
+   ones with the directory each points at and the `npm link` to run there under the
+   new Node, never a registry install of a linked name; it prints no bulk
+   carry-over. Links there whose directory is gone are named apart, with no
    command. It repeats on each run until the packages are under the new version or
    that version is uninstalled, and never fails the step: `default` already
    resolved to a version without them.
@@ -604,7 +616,10 @@ update, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
 venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and
 the script exits nonzero instead of printing `Done`. That holds even when
-`validate_setup` passed: it can't see every missing update.
+`validate_setup` passed: it can't see every missing update. One failure does
+stop the run: a selected Node that fails its check in step 3. The run ends there
+the same way, with the notices and failures so far, so nothing later runs npm
+under it.
 
 A `pyenv global` left on an older patch (step 2) isn't a failure, and neither is a
 pipx app or pipx's shared venv on another Python (step 5), but their warnings are
