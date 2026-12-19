@@ -558,10 +558,11 @@ where that differs, as it is staged. A non-UTF-8 byte does not hide a file, a UT
 decoded, and a file with a NUL byte near its start is skipped only when its extension is not one
 the repo keeps as text; a file named on the command line that cannot be read as text is an
 error. Each rule and the denylist also read the text with line breaks joined, so a phrase
-soft-wrapped over two lines is caught (on its first line; an allow marker does not exempt it, and
-`--base` keeps it if any line it covers was added). `--base REF` reads each changed file whole, in the working
-tree and in the index, and reports the findings on lines added since the merge base; rename and
-copy detection and diff attributes are off, so every new line counts as added. Neither mode reads
+soft-wrapped over two lines is caught (on its first line; an allow marker does not exempt it).
+`--base REF` scans every file that differs from the merge base, in the working tree or the
+index, plus untracked files, each whole, and reports every finding in them, old lines included:
+there is no added-line filter. Rename and copy detection is off, so a renamed or copied file is
+listed by its new path. Neither mode reads
 commit history. Known limits (the module docstring lists them): `--skip-worktree` and
 `--assume-unchanged` entries, commit history, an empty `MIRROR_SAFETY_DENYLIST=` value, UTF-16
 without a byte-order mark, and a file with a NUL byte whose extension is not in the text list. When the private
@@ -569,7 +570,7 @@ denylist is not loaded the gate still passes, and prints the notice under the ch
 
 ```bash
 python scripts/ai/check_mirror_safety.py              # every tracked text file
-python scripts/ai/check_mirror_safety.py --base origin/main   # only the lines this branch added
+python scripts/ai/check_mirror_safety.py --base origin/main   # only the files this branch changed
 python scripts/ai/check_mirror_safety.py FILE...      # these files only
 ```
 

@@ -279,11 +279,12 @@ class Cli(unittest.TestCase):
             self.assertEqual(cms.main([str(bad)]), 1)
             self.assertEqual(cms.main([str(good)]), 0)
 
-    def test_base_mode_reports_only_added_lines_with_their_numbers(self):
+    def test_base_mode_scans_each_changed_file_whole(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             self.git(repo, "init", "-q", "-b", "main")
             (repo / "old.md").write_text("an old leak W-1111111\nfine\n")
+            (repo / "untouched.md").write_text("an untouched leak W-9999999\n")
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "base")
             self.git(repo, "checkout", "-qb", "feat")
             (repo / "old.md").write_text("an old leak W-1111111\nfine\nnew W-2222222\n")
@@ -291,7 +292,10 @@ class Cli(unittest.TestCase):
             self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
             with mock.patch.object(cms, "REPO", repo):
                 found = [(p, n, r) for p, n, r, _ in cms.scan_added("main")]
-            self.assertEqual(sorted(found), [("new.md", 3, "repo"), ("old.md", 3, "gus")])
+            # A file the branch changed is reported whole, its old lines included; a file it did
+            # not touch is not read at all.
+            self.assertEqual(sorted(found), [("new.md", 3, "repo"), ("old.md", 1, "gus"),
+                                             ("old.md", 3, "gus")])
 
     def repo_with(self, tmp, files):
         repo = Path(tmp)
@@ -417,9 +421,24 @@ class Cli(unittest.TestCase):
                 found = sorted((p, n, r) for p, n, r, _ in cms.scan_added("main"))
             self.assertEqual(found, [("a.md", 3, "tag"), ("a.md", 4, "gus")])
 
-    def test_quoted_git_paths_are_decoded(self):
-        self.assertEqual(cms.unquote('"a\\tb\\"c\\\\d"'), 'a\tb"c\\d')
-        self.assertEqual(cms.unquote('"caf\\303\\251.md"'), "caf\u00e9.md")
+    def test_base_mode_reports_a_wrapped_tag_when_only_its_opening_line_was_added(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"a.md": b"intro\n core]\n"})
+            self.git(repo, "checkout", "-qb", "feat")
+            (repo / "a.md").write_text("x [Platform behaviour, traced:\n core]\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "open the tag")
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual([(p, n, r) for p, n, r, _ in cms.scan_added("main")],
+                                 [("a.md", 2, "tag")])
+
+    def test_base_mode_does_not_read_an_untouched_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"old.md": b"see W-1111111\n", "a.md": b"fine\n"})
+            self.git(repo, "checkout", "-qb", "feat")
+            (repo / "a.md").write_text("fine too\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "touch a")
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual(list(cms.scan_added("main")), [])
 
     def test_base_mode_edge_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -451,7 +470,7 @@ class Cli(unittest.TestCase):
             self.assertTrue(rx.search("a zqbomterm here"))
             self.assertTrue(rx.search("a zqsecond here"))
 
-    def test_base_mode_reads_staged_added_lines(self):
+    def test_base_mode_reads_staged_content(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = self.repo_with(tmp, {"a.md": b"fine\n"})
             self.git(repo, "checkout", "-qb", "feat")

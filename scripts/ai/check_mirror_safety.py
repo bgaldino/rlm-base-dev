@@ -51,7 +51,7 @@ rules skip them, but the private denylist still reads both.
 
 Usage:
     python scripts/ai/check_mirror_safety.py                  # every tracked text file
-    python scripts/ai/check_mirror_safety.py --base REF       # only lines added since merge-base(REF, HEAD)
+    python scripts/ai/check_mirror_safety.py --base REF       # every file changed since merge-base(REF, HEAD)
     python scripts/ai/check_mirror_safety.py FILE...          # these files only
 
 What each mode reads:
@@ -59,10 +59,11 @@ What each mode reads:
   working tree and, where git reports the two differ, as it is staged in the index.
 * FILE...: the named files, read the same two ways. A named file that cannot be scanned as text
   (a binary) is an error, exit 2; a named gitlink has no text and is passed over.
-* `--base REF`: the lines added since merge-base(REF, HEAD), in the working tree (untracked
-  files whole) and in the index, each compared with the merge base. Each changed text is read
-  whole so a tag wrapped over lines is caught; rename and copy detection and the `-diff`,
-  `binary` and textconv attributes are ignored, so every new line counts as added.
+* `--base REF`: every file that differs from merge-base(REF, HEAD) in the working tree or the
+  index, and every untracked file that is not ignored, each read whole the two ways the whole
+  tree is read; every finding in those files is reported, old lines included (there is no
+  added-line filter, so no wrap or delimiter-only edit can slip between added lines). Rename
+  and copy detection is off, so a renamed or copied file is listed by its new path.
 Neither mode reads commit history: a citation committed and removed again in a later commit is
 out of scope. A citation in both the working tree and the index is printed once, at its
 working-tree line. Text is UTF-8 with undecodable bytes replaced, or UTF-16 after its byte-order
@@ -207,10 +208,9 @@ def _joined(lines):
     return " ".join(parts), starts
 
 
-def findings(text: str, structural: bool = True, spans: bool = False):
+def findings(text: str, structural: bool = True):
     """(line number, rule, stripped line) for each finding in `text`. With `structural` false
-    only the private denylist is applied (this tool and its fixtures). With `spans`, each also
-    carries the first and last line the match covers (one line unless it crosses a wrap)."""
+    only the private denylist is applied (this tool and its fixtures)."""
     if not DENY and (not structural or not QUICK.search(text)):
         return
     lines = text.split("\n")
@@ -226,10 +226,10 @@ def findings(text: str, structural: bool = True, spans: bool = False):
         if ALLOW in line:
             continue
         if number in wrapped:
-            found[number] = ("tag", number, number)
+            found[number] = "tag"
             continue
         if DENY and DENY.search(line):
-            found[number] = ("denylist", number, number)
+            found[number] = "denylist"
             continue
         if not structural or not QUICK.search(line):
             continue
@@ -238,11 +238,10 @@ def findings(text: str, structural: bool = True, spans: bool = False):
                                for m in TAG.finditer(line)):
             hit = "tag"
         if hit:
-            found[number] = (hit, number, number)
+            found[number] = hit
     if len(lines) > 1:
         # A soft wrap: the same rules over the joined lines. A match inside one line was handled
         # above; one that spans lines is reported on its first line and takes no allow marker.
-        # If that line already has a finding, the finding's span grows to cover the wrap.
         joined, starts = _joined(lines)
         checks = [("denylist", DENY)] if DENY else []
         if structural and QUICK.search(joined):
@@ -252,11 +251,9 @@ def findings(text: str, structural: bool = True, spans: bool = False):
                 first = bisect_right(starts, m.start()) - 1
                 last = bisect_right(starts, max(m.start(), m.end() - 1)) - 1
                 if first != last:
-                    rule, lo, hi = found.get(first + 1, (name, first + 1, first + 1))
-                    found[first + 1] = (rule, min(lo, first + 1), max(hi, last + 1))
+                    found.setdefault(first + 1, name)
     for number in sorted(found):
-        rule, lo, hi = found[number]
-        yield (number, rule, lines[number - 1].strip()) + ((lo, hi) if spans else ())
+        yield number, found[number], lines[number - 1].strip()
 
 
 def in_scope_name(name: str) -> bool:
@@ -328,65 +325,7 @@ def contents(rel: str, staged: dict[str, bytes]) -> list[bytes]:
     return found
 
 
-HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-
-
-def added_lines(merge_base: str, cached: bool = False):
-    """(path, line number, text) for each line added since merge-base(base, HEAD), working tree
-    included. -U0 and -z-free parsing: a path is read from the `+++ b/` header. Every file with
-    a new side counts: `--no-renames` keeps diff.renames (copies included) from turning a new
-    file into a rename or copy whose lines are not shown as added."""
-    # Explicit prefixes: diff.noprefix and diff.mnemonicPrefix would otherwise change the headers.
-    # --text --no-textconv: a `-diff`, `binary` or textconv attribute must not hide the lines.
-    diff = git("-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff",
-               "--src-prefix=a/", "--dst-prefix=b/", "--no-renames", "--diff-filter=d",
-               "--text", "--no-textconv", *(["--cached"] if cached else []), merge_base)
-    path, number, old_left, new_left = None, 0, 0, 0
-    for line in diff.split("\n"):
-        if old_left and line.startswith("-"):
-            old_left -= 1  # hunk body: counted, so a content line like `++ x` is not a header
-        elif new_left and line.startswith("+"):
-            new_left -= 1
-            if path:
-                yield path, number, line[1:]
-            number += 1
-        elif line.startswith("+++ "):
-            name = line[4:].split("\t")[0]
-            if name.startswith('"'):
-                name = unquote(name)
-            path = name[2:] if name.startswith("b/") else None
-        elif line.startswith("@@"):
-            match = HUNK.match(line)
-            if match:
-                number = int(match.group(2))
-                old_left = 1 if match.group(1) is None else int(match.group(1))
-                new_left = int(match.group(3) if match.group(3) is not None else 1)
-
-
-_ESC = {"t": "\t", "n": "\n", '"': '"', "\\": "\\"}
-
-
-def unquote(name: str) -> str:
-    """Decode a C-quoted git path (`"a\\tb"`, octal bytes) to the plain name."""
-    out, body, i = bytearray(), name[1:-1], 0
-    while i < len(body):
-        ch = body[i]
-        if ch == "\\" and i + 1 < len(body):
-            nxt = body[i + 1]
-            if nxt in _ESC:
-                out += _ESC[nxt].encode()
-                i += 2
-                continue
-            if body[i + 1:i + 4].isdigit():
-                out.append(int(body[i + 1:i + 4], 8))
-                i += 4
-                continue
-        out += ch.encode()
-        i += 1
-    return out.decode("utf-8", "replace")
-
-
-def scan_text(rel: str, data: bytes, strict: bool = False, spans: bool = False):
+def scan_text(rel: str, data: bytes, strict: bool = False):
     """Findings in one text of `rel`. A binary is skipped, or with `strict` (a file named on the
     command line) is an error: a file the caller asked about is never passed over silently."""
     text = as_text(rel, data)
@@ -394,47 +333,27 @@ def scan_text(rel: str, data: bytes, strict: bool = False, spans: bool = False):
         if strict:
             raise OSError(f"{rel}: binary, cannot be scanned as text")
         return
-    yield from findings(text, rel not in STRUCTURAL_EXEMPT, spans)
+    yield from findings(text, rel not in STRUCTURAL_EXEMPT)
+
+
+
+def changed_scope(base: str) -> list[str]:
+    """Every file that differs from merge-base(base, HEAD), in the working tree or the index,
+    and every untracked file that is not ignored. `--no-renames`: a rename or copy (diff.renames
+    included) lists its new path; deleted files have no text to read."""
+    merge_base = git("merge-base", base, "HEAD").strip()
+    names = set(git("ls-files", "-z", "--others", "--exclude-standard").split("\0"))
+    for cached in ([], ["--cached"]):
+        names.update(git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=d",
+                         "--no-ext-diff", "--no-textconv", *cached, merge_base).split("\0"))
+    return sorted(n for n in names if n and in_scope_name(n))
 
 
 def scan_added(base: str):
-    """Findings that fall on a line added since the merge base: in the working tree (untracked
-    files whole) and in the index, each against the merge base. Each changed text is read whole
-    so a wrapped tag is seen; a citation added in both is reported once, at its working-tree
-    line."""
-    merge_base = git("merge-base", base, "HEAD").strip()
-    work: dict[str, set[int] | None] = {}
-    index: dict[str, set[int]] = {}
-    for into, cached in ((work, False), (index, True)):
-        for path, number, _ in added_lines(merge_base, cached):
-            if in_scope_name(path):
-                into.setdefault(path, set()).add(number)
-    for name in git("ls-files", "-z", "--others", "--exclude-standard").split("\0"):
-        if name and in_scope_name(name):
-            work[name] = None  # every line
-    try:
-        staged = index_blobs(sorted(index))
-    except ValueError as exc:  # unparseable `git cat-file` output: an error, never a silent skip
-        raise OSError(f"git cat-file: unexpected output ({exc})") from exc
-    for path in sorted(set(work) | set(index)):
-        texts = []
-        file = REPO / path
-        wt = file.read_bytes() if path in work and file.is_file() and not file.is_symlink() else None
-        if wt is not None:
-            texts.append((wt, work[path]))
-        if staged.get(path) is not None and staged[path] != wt:
-            texts.append((staged[path], index[path]))
-        earlier = Counter()
-        for position, (data, numbers) in enumerate(texts):
-            for number, rule, shown, lo, hi in scan_text(path, data, spans=True):
-                # Kept if any line the match covers was added: a wrap onto a new line counts.
-                if numbers is not None and numbers.isdisjoint(range(lo, hi + 1)):
-                    continue
-                if position and earlier[(rule, shown)]:
-                    earlier[(rule, shown)] -= 1
-                    continue
-                earlier[(rule, shown)] += not position
-                yield path, number, rule, shown
+    """`--base`: every finding in every changed file, each read whole as the whole-tree scan
+    reads it. A touched file's old citations are reported too: the gate holds the file, not the
+    diff, so no wrap, span or delimiter-only edit can fall between added lines."""
+    yield from scan_files(changed_scope(base))
 
 
 def scan_files(paths, strict: bool = False):
@@ -474,7 +393,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", metavar="REF",
-                    help="scan only lines added since the merge base with REF")
+                    help="scan only the files changed since the merge base with REF")
     ap.add_argument("files", nargs="*", help="scan these files only (repo-relative or absolute)")
     args = ap.parse_args(argv)
     if args.base and args.files:
