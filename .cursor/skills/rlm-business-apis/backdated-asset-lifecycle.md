@@ -279,7 +279,7 @@ quote-only, future-dated runs; the backdated run zero-priced the same way (table
   `NetUnitPrice` are null. The refund details carry the last transaction price; the new
   segments' details carry `UnitPrice`/`NetUnitPrice` 0.
 - **The 0 is already the input `NetUnitPrice`** at the pricing procedure's first element. The
-  list-price step resolves the right price; no step changes the input. Where core sets it wasn't
+  list-price step resolves the right price; no step changes the input. Where the platform sets it wasn't
   traced. An override step in the procedure wasn't tried; it would be expected to price at list,
   not at the last transaction price.
 - **A ramped early renewal of a *plain* asset inherits the price correctly.**

@@ -27,15 +27,14 @@
   edit form does. A merged-column header is the line field's label (STLE only) [T15].
 - **Lookup columns.** `displayFields` refuse a raw lookup Id: use `<Object>.<Lookup>__r.Name[<Object>]`
   (the `X__r.Name[Object__c]` form). The column is headed with the lookup's label; a two-hop column shows an
-  empty cell; the side-panel label carries a `[rel__r]` prefix (open defect W-25201949, scheduled 268) [T15].
+  empty cell; the side-panel label carries a `[rel__r]` prefix (open defect, scheduled 268) [T15].
 - **Columns.** The first column is always the product column: putting Quantity first or removing Product Name
   changes nothing, and a user's column freeze is lost on reload. The editor needs a Product Name column for
   quick add. Column widths change between loads, so scripted runs resolve a cell from its header and open it
   with click then Enter, not by coordinates (`robot-testing/patterns.md`) [T15] [T16].
 - **Grid height.** The grid fills from where the editor starts down to the window bottom, with a floor of
   305 px (about eight rows). Components above the editor push it down and shrink it to the floor, which an
-  ordinary window can reach. Put the editor first on its tab; there is no line-count setting [T15] (core
-  trace of `setDatagridContainerHeight`) [T16].
+  ordinary window can reach. Put the editor first on its tab; there is no line-count setting [T15] [T16].
 - **Refresh.** Refresh Tab (and `refreshTab()`) reloads the STLE. An open STLE picks up server-side price
   changes without a reload; only the viewing user's own commits auto-refresh (section 6). Lines with a null
   group are hidden but counted in the totals; set the group id when writing lines through Place [T16].
@@ -101,7 +100,7 @@
 - **ARC badges** (Amend, Cancel, Add only; no Renew badge) appear on amendment lines only; Hide Badges is
   per view; the first column clips them. A `QuoteAction` formula column shows the action for other lines [T15] [T16].
 - **Row menu.** Cancel Line Item is gated on Communications; the non-Comms row menu lacks it. 266 adds admin custom
-  actions (GUS epic "Custom Actions for Header, Group, Lines"; stories W-23846656 and W-23846663 Closed 266)
+  actions (stories closed in 266)
   [Open: whether a line-level custom action fills the row-menu slot on a 266 org].
 - **Bulk edit** is columns only (no attribute columns). Add Assets does not create covered-asset lines on an
   initial-sale quote [T16].

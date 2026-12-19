@@ -3,7 +3,7 @@
 > Release 264 / API v68.0. Sources: `ind.pricing_assignment.htm`; dev guide
 > `meta_expressionsetdefinition.htm`; shipped XML: `RLM_DefaultPricingProcedure`,
 > `RLM_PRM_DISTI_Pricing_Procedure`, `RLM_Price_Distribution_Procedure`,
-> `RLM_Revenue_Management_Recalc_Procedure`; core source (row JSON parsing).
+> `RLM_Revenue_Management_Recalc_Procedure`; traced platform behaviour (row JSON parsing).
 
 Copies a value from a variable, constant or context tag into another context
 tag. It works on outputs of earlier elements and does not touch the database.
@@ -22,9 +22,9 @@ tag. It works on outputs of earlier elements and does not touch the database.
 | (section count) | `sectionCount` | `Literal` | yes | Number of assignment rows [Repo] |
 | (row definition) | `sectionJsonString{K}` | `Literal` | yes | JSON per row; see Metadata shape [Repo] |
 
-Indexing rule [Core]: the element reads an unsuffixed `sectionJsonString` first; if present it is the only source. Otherwise it reads `sectionJsonString1`, `2`, `3`... in order until one is missing and concatenates their `whereConditions` arrays. Each array entry is one row: `field` = input (`name` `section-N-input1`, `value` = source), `value` = output (`name` `section-N-output`, `value` = target). The shipped empty `sectionJsonString1` (`{"whereConditions":[]}`) contributes no rows and is harmless; rows can sit in any numbered part. Use one scheme per step. With no JSON at all a legacy path rebuilds Currency rows from `sectionCount` [Core].
+Indexing rule [Platform behaviour, traced]: the element reads an unsuffixed `sectionJsonString` first; if present it is the only source. Otherwise it reads `sectionJsonString1`, `2`, `3`... in order until one is missing and concatenates their `whereConditions` arrays. Each array entry is one row: `field` = input (`name` `section-N-input1`, `value` = source), `value` = output (`name` `section-N-output`, `value` = target). The shipped empty `sectionJsonString1` (`{"whereConditions":[]}`) contributes no rows and is harmless; rows can sit in any numbered part. Use one scheme per step. With no JSON at all a legacy path rebuilds Currency rows from `sectionCount` [Platform behaviour, traced].
 
-Row limit: an org-level value, "context tag mappings the Assignment element can have": Help lists default 20, maximum 50 [Help] (`ind.pricing_limits.htm`). The org value in core (API 256+) defaults to 25, minimum 1, maximum 50 [Core]. The defaults disagree; the effective limit is whatever the org has, so keep to 20 or fewer rows. [Measured: 2026-11-30, 264, fresh scratch build] Connect POST of clones changing only `sectionCount`: 21 and 25 saved, 26 and 51 failed with `The limit of 25 assignments that can be added to the Assignment element was reached in the org. Delete some assignments and try again.` Matches Core (25); Help's 20 does not match. Save fails when `sectionCount` exceeds the limit; the Core template uses `{0}` for the limit. [Core]
+Row limit: an org-level value, "context tag mappings the Assignment element can have": Help lists default 20, maximum 50 [Help] (`ind.pricing_limits.htm`). The org value (API 256+) defaults to 25, minimum 1, maximum 50 [Platform behaviour, traced]. The defaults disagree; the effective limit is whatever the org has, so keep to 20 or fewer rows. [Measured: 2026-11-30, 264, fresh scratch build] Connect POST of clones changing only `sectionCount`: 21 and 25 saved, 26 and 51 failed with `The limit of 25 assignments that can be added to the Assignment element was reached in the org. Delete some assignments and try again.` Matches the platform default (25); Help's 20 does not match. Save fails when `sectionCount` exceeds the limit; the platform template uses `{0}` for the limit. [Platform behaviour, traced]
 
 ## Placement and ordering
 - Runs on outputs of preceding elements; put it after the element that produces the input and before the element that consumes the output [Help].
@@ -33,10 +33,10 @@ Row limit: an org-level value, "context tag mappings the Assignment element can 
 - Ordering relative to DDS/aggregate tail: [../procedure-anatomy-and-ordering.md](../procedure-anatomy-and-ordering.md).
 
 ## Rules and limits
-- Runs on tax-inclusive lines; skips stopped and errored lines [Core].
+- Runs on tax-inclusive lines; skips stopped and errored lines [Platform behaviour, traced].
 - No database writes by itself; persistence depends on the output tag being mapped to a record field in the context definition [Help; inferred for persistence].
-- Input and output tag data types must match, except Numeric and Currency, which may be mixed; any other mismatch fails save with `Ensure that you use the same data type for both the variable's tags and try again.` [Core]. Checked per row index, only when both tags resolve to a data type [Core]. Shipped rows set `allowCompatibleDataTypes: true` [Repo].
-- At run time the value is copied as is: if the input tag is absent on the line, the output is left unchanged; no conversion happens [Core].
+- Input and output tag data types must match, except Numeric and Currency, which may be mixed; any other mismatch fails save with `Ensure that you use the same data type for both the variable's tags and try again.` [Platform behaviour, traced]. Checked per row index, only when both tags resolve to a data type [Platform behaviour, traced]. Shipped rows set `allowCompatibleDataTypes: true` [Repo].
+- At run time the value is copied as is: if the input tag is absent on the line, the output is left unchanged; no conversion happens [Platform behaviour, traced].
 - An empty-string `Constant` assigned to a Text field persists as null, so `""` is a true clear (see [expression-sets authoring and overlays](../../expression-sets/authoring-and-overlays.md)).
 
 ### Conditional assignments: reset every line first
@@ -95,4 +95,4 @@ Snapshot; refresh with `python scripts/expression_sets/describe_expression_set.p
 | Row ignored / wrong row mapped | Gap in `sectionJsonString1..N` numbering, or an unsuffixed `sectionJsonString` that overrides the numbered parts | Number parts without gaps, use one scheme; keep `sectionCount` equal to rows (the limit check reads it); copy a shipped step |
 
 ## Open questions
-- Literal inputs (not a named constant): row JSON carries per-side `isFormula`/`isContextTag` flags [Core], which hints non-tag inputs exist, but nothing ships; test live. Use a version-variable constant as shipped.
+- Literal inputs (not a named constant): row JSON carries per-side `isFormula`/`isContextTag` flags [Platform behaviour, traced], which hints non-tag inputs exist, but nothing ships; test live. Use a version-variable constant as shipped.

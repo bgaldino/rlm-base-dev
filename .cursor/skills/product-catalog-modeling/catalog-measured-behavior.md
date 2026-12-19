@@ -27,7 +27,7 @@
 
 - `PricebookEntry` and `ProductRelatedComponent` accept neither flows nor Apex triggers; use a CDC
   trigger. Line attribute objects take no custom fields or triggers. [M]
-- Static parents require `IsDefaultComponent = true`; an omitted value stores false (W-14462351). [M]
+- Static parents require `IsDefaultComponent = true`; an omitted value stores false. [M]
 - `Product2.UnitOfMeasureId` is create-only. [M]
 - A `ProductRelatedComponent` with non-editable Constant quantity scaling shows null Min and Max. [M]
 - A `ProductRelatedComponent` `MinQuantity` of 0 is rejected. [M]

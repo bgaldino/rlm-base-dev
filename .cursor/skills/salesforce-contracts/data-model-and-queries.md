@@ -10,7 +10,7 @@ When extending the canonical ERD, follow
 [`schema-validation`](../schema-validation/SKILL.md): the repository has built
 release snapshots from `sf sobject describe` in release-matched prepared orgs,
 compared those snapshots across releases, and checked canonical field status
-against Core UDD source. The `sf sobject list` command is the object inventory;
+against the platform schema definitions. The `sf sobject list` command is the object inventory;
 individual `describe` responses provide fields, types, and lookup targets.
 Release-matched Help and developer-guide snapshots explain behavior and
 semantics, while this repo's SFDMU plan and metadata show which CLM records and

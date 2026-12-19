@@ -1789,7 +1789,7 @@ tasks:
     description: >
       Create the "Default Invoice Email Template" (Lightning HTML template on Invoice, org
       public folder) that Billing Settings creates only from the Setup UI toggle, never from a
-      Metadata API deploy. Same name, labels and merge fields as Core's; skips when an Invoice
+      Metadata API deploy. Same name, labels and merge fields as the platform's; skips when an Invoice
       template with that name or developer name exists (it uses the developer name
       RLM_Default_Invoice_Email_Template if a non-Invoice template holds the usual one,
       matches either, and stops with an error if non-Invoice templates hold both).
@@ -4609,7 +4609,7 @@ flows:
         when: project_config.project__custom__billing
       11:
         # Billing Settings' "Select Default Email Template" stays empty after a Metadata API
-        # deploy: Core creates the template only from the Setup UI toggle.
+        # deploy: the platform creates the template only from the Setup UI toggle.
         task: create_default_invoice_email_template
         when: project_config.project__custom__billing
       12:

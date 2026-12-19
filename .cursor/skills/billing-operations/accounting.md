@@ -59,7 +59,7 @@ closing balances cannot be computed [Help: ind.billing_general_ledger_accounts_c
 
 Help's period-closure pages scope closure to billing documents, by license, and say nothing about
 quotes or orders [Help: ind.billing_legal_entity_accounting_period_closure_importance]
-[Help: ind.billing_legal_entity_accounting_periods_close]. A core code search of quote and order
+[Help: ind.billing_legal_entity_accounting_periods_close]. A trace of quote and order
 creation found no accounting-period check [Platform behaviour, traced]. A real period close was not
 run: the org lacked the closing Data Processing Engine definition
 [Measured: 2026-11-26, 264.12.x (USA796), ent-sb0 harness build].

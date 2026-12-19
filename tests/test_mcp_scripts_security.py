@@ -697,7 +697,7 @@ def test_proxy_host_probe():
         pass
     check("probe: a recent failure is not re-probed (no re-mint storm)", mints == [], str(mints))
 
-    # The first upstream unserved (revenue-cloud without RevMCP) must not fail every base.
+    # The first upstream being unserved on a base must not fail every base.
     px._base, px._probe_failed = None, None
     calls = []
     def by_server(url, body, sid=None, timeout=200, _retried=False):

@@ -55,7 +55,7 @@ node-status rule and trigger ([verification.md](verification.md) → Measured re
 2. **Read attributes as well as prices.** A quantity change on an amendment line placed with rules on can reset the
    line's attributes and, when a root answer changes, every answer the request didn't change goes back to its CML
    default. The cause appears to be a **missing configurator node status** on the source asset's action-source rows
-   [Open: inferred from a blank-and-repeat test, not core-traced]; the repo's context rule and trigger fill it, and with both, answers held through repeated amendments and a renewal
+   [Open: inferred from a blank-and-repeat test, not traced]; the repo's context rule and trigger fill it, and with both, answers held through repeated amendments and a renewal
    [Measured: 2026-11-11 and 2026-11-17, 264, fresh `ent-sb0` scratch orgs]. The 2026-11-05 reset did **not**
    reproduce on a current build with node status present [Measured: 2026-11-26, 264, ent-sb0 harness build]. After every
    activation in a multi-step replay, read the root's latest asset action source rows. Add quantity with

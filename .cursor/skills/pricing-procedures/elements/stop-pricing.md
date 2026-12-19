@@ -18,18 +18,18 @@ later element runs (Aggregate Price still sums the line) and the values so far b
 ## Configuration
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
-| (none) | none | n/a | n/a | No inputs or outputs: core declares no formal parameters for this element, so `customElement` carries none [Core]. Builder offers Hide in Waterfall only [inferred: not re-verified] |
+| (none) | none | n/a | n/a | No inputs or outputs: the platform declares no formal parameters for this element, so `customElement` carries none [Platform behaviour, traced]. Builder offers Hide in Waterfall only [inferred: not re-verified] |
 | Include in Output | `resultIncluded` (step field) | boolean | no | Help says to select Include in Output in the List Group walk-through [Help]; maps to `resultIncluded` [Dev guide] |
 
 ## Placement and ordering
 - Put it last in the List Group, after the elements whose result should stand (Help example: Formula-Based Pricing, then Stop Pricing) [Help].
 - Child of the ListGroup (`parentStep`), with a `sequenceNumber` after the filter and calculation steps [inferred: filter first, so the stop is at least sequence 2].
-- Stop Pricing marks the line aborted. Every later element, in any group, skips an aborted line [Help][Core]; this includes DDS, Rounding Values and Price Propagation. Core's shared line-selection rule skips aborted lines for every element except Aggregate Price, so an aggregate still sums a stopped line's final values [Core]. Lines that are ignored, errored or skipped never reach Stop Pricing in the first place [Core].
+- Stop Pricing marks the line aborted. Every later element, in any group, skips an aborted line [Help][Platform behaviour, traced]; this includes DDS, Rounding Values and Price Propagation. The platform's shared line-selection rule skips aborted lines for every element except Aggregate Price, so an aggregate still sums a stopped line's final values [Platform behaviour, traced]. Lines that are ignored, errored or skipped never reach Stop Pricing in the first place [Platform behaviour, traced].
 - Outside a List Group it stops every line that reaches it, because a top-level element runs for all eligible lines [inferred from the same line-selection rule].
 - Ordering overview: [../procedure-anatomy-and-ordering.md](../procedure-anatomy-and-ordering.md).
 
 ## Rules and limits
-- Stops immediately for that line; later elements do not run; current values are final [Help]. Aggregate Price still includes the stopped line [Core].
+- Stops immediately for that line; later elements do not run; current values are final [Help]. Aggregate Price still includes the stopped line [Platform behaviour, traced].
 - Per line only [Help]. It does not stop the children of a stopped bundle parent; a child stops only if its own line meets the condition [Platform behaviour, traced].
 - Stopped lines are still counted by Aggregate Price, but only within that element's own list-group filter: a line the filter excludes is invisible to the aggregate [Platform behaviour, traced]. Price Propagation skips stopped lines, even in its own aggregation [Platform behaviour, traced].
 - Waterfall in Simulate shows where the procedure stopped [Help].
@@ -73,9 +73,9 @@ None. No procedure in `force-app/`, `unpackaged/post_procedureplans/` or `unpack
 ## Troubleshooting
 | Symptom / error | Cause | Fix |
 |---|---|---|
-| Header discount (DDS) or rounding missing for some lines | Those lines were stopped earlier, so later elements skip them [Core] | Narrow the group filter, or move the stop-eligible logic so required steps run first |
+| Header discount (DDS) or rounding missing for some lines | Those lines were stopped earlier, so later elements skip them [Platform behaviour, traced] | Narrow the group filter, or move the stop-eligible logic so required steps run first |
 | Stop applies to every line | Filter matches all lines or element is outside a group | Place it inside a filtered List Group |
-| An unwanted discount still applies to a line you meant to stop | The line never reached Stop Pricing (the group filter is false for it), or the discount runs before the stop. Once a line reaches the stop, no later element runs for it (Aggregate Price aside), including elements in later groups [Help][Core] | Check in Simulate that the line reaches the stop; move discounts that must not apply after the stop, or exclude the line from their groups |
+| An unwanted discount still applies to a line you meant to stop | The line never reached Stop Pricing (the group filter is false for it), or the discount runs before the stop. Once a line reaches the stop, no later element runs for it (Aggregate Price aside), including elements in later groups [Help][Platform behaviour, traced] | Check in Simulate that the line reaches the stop; move discounts that must not apply after the stop, or exclude the line from their groups |
 
 ## Open questions
 - Effect on bundle children: no parent-to-child cascade was found [Platform behaviour, traced]; that is absence of a finding in the traced code, so confirm with a live Simulate.
