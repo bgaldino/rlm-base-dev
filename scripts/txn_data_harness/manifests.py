@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .._output_root import output_root
 from .models import Manifest
 
 __all__ = [
@@ -24,7 +25,13 @@ __all__ = [
     "write_manifest",
 ]
 
-MANIFEST_DIR = Path(__file__).resolve().parent / "out"
+# Run manifests are also the resume state, so they must not land in a plugin install's cache.
+# The folder is fixed once, when this module is imported: from inside a clone it is
+# scripts/txn_data_harness/out as always; elsewhere the same relative path sits under the
+# current folder (or RLM_OUTPUT_ROOT). A later chdir does not move it, so the prune guard
+# below, which compares against this same constant, stays an exact-path check.
+_REPO = Path(__file__).resolve().parents[2]
+MANIFEST_DIR = output_root(_REPO) / "scripts" / "txn_data_harness" / "out"
 _RETENTION_RE = re.compile(r"^\s*(\d+)\s*([smhdw])\s*$", re.IGNORECASE)
 
 

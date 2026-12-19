@@ -22,9 +22,9 @@ each client reads, and what has and has not been verified.
 
 | Route | Command or step | Needs |
 |---|---|---|
-| Zip | Download `rlm-base-skills-<version>.zip` from the [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) and unzip it into your client's skills folder | Nothing installed |
+| Zip | Download `rlm-base-skills-<version>.zip` from a `skills-v<version>` release on the [Releases page](https://github.com/bgaldino/rlm-base-dev/releases) (if none is listed yet, use another route) and unzip it into your client's skills folder | Nothing installed |
 | `npx skills add` | `npx skills add bgaldino/rlm-base-dev` | npm's `npx`, with the installer's minimum version in the [install guide](docs/guides/agent-skill-discovery.md) |
-| Plugin (Claude Code) | `claude plugin marketplace add bgaldino/rlm-base-dev`, then `claude plugin install revenue-cloud-foundations@rlm-base` | Claude Code |
+| Plugin (Claude Code) | `claude plugin marketplace add bgaldino/rlm-base-dev`, then `claude plugin install revenue-cloud-foundations@rlm-base` (tried with a local folder as the marketplace source; the GitHub source has not been tried yet) | Claude Code |
 | Clone | Follow [Start with a skill](#start-with-a-skill) | Git; a build also needs the toolchain |
 
 What your setup can do depends on which of four doors it has: `knowledge` (the
