@@ -164,7 +164,9 @@ with tempfile.TemporaryDirectory() as d:
     write_template(tmp, "A", "TplA", b"binary-a")
     sf = FakeSf({"TplA": "069A"}, {"069A": "0" * 32}, store_bytes={"069A": None})
     err = run(make_task(tmp, sf))
-    check("raises, saying no version was found", isinstance(err, mod.CumulusCIException)
+    check("raises the end-of-run summary, saying no version was found",
+          isinstance(err, mod.CumulusCIException)
+          and str(err).startswith("DocumentTemplate binaries not fixed or not verified for:")
           and "no latest ContentVersion found" in str(err), repr(err))
 
 
