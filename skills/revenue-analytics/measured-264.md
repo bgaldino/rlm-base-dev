@@ -2,7 +2,7 @@
 
 Chain 1 takes one asset through an upsell, a downsell and a renewal; chain 2 cancels a second
 asset; chain 3 takes a third asset through a downsell then an upsell. Org: 264.15.6 (USA1016),
-ent-r1 harness build, 2026-12-18. Product `QB-API-FLEX`, selling model Term Annual, unit price 450 a
+ent-r1 harness build, 2026-12-18. Product `QB-API-FLEX`, selling model Annual (Term Annual), unit price 450 a
 year, quantity 4, account Infinitech. Records were created by `txn-data-harness` (initial sale) and
 the `initiateAmendment`, `initiateRenewal` and `initiateCancellation` invocables with Order output
 (request shapes: [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md#api-path)). Each order was activated by
@@ -105,7 +105,7 @@ actions listed above. It would lapse on 2028-12-18 if not renewed again; that da
 2026-12-18), `AssetActionSource` (`ReferenceEntityItemId`),
 `QuoteLineItem` and `OrderItem` line-amount fields; `OrderItem` has `ServiceDate`, `EndDate` and
 `CurrencyIsoCode` but no `StartDate`, and `CurrencyIsoCode` is on `Asset`, `AssetStatePeriod` and
-`AssetAction` (probe org, 264.15.6, 2026-12-18). `OrderAction.Type` and `QuoteAction.Type` each
+`AssetAction` (describe on the 264.15.6 probe scratch org, 2026-12-18, multicurrency enabled; not the org of the chains above). `OrderAction.Type` and `QuoteAction.Type` each
 returned six values, all active: Add, Amend, Cancel, Renew, No Change, Transfer; the 264
 developer-guide snapshot has no `OrderAction` article, so those values are measured only. The 264 developer
 guide also lists `Association` for `QuoteAction.Type` (API 66.0 and later); the describe on this org,
