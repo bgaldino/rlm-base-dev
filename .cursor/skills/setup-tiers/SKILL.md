@@ -39,7 +39,7 @@ anything.
    `discover` and `dispatch_readonly`. Both present means the door is open; neither
    or one means it is not.
 3. **The script is optional.** `scripts/detect_doors.py` in this folder checks
-   `workstation` and `build` and prints a small table. It runs only `sf org list --json`
+   `workstation` and `build` and prints a small table. It runs only `sf org list --json --skip-connection-status`
    and `cci version`, takes no arguments and always exits 0.
 4. **Report doors, then skills.** Name the open doors, then say which skills are fully
    usable, usable in part, or out of reach.
@@ -72,8 +72,8 @@ anything.
 Run these yourself, in order, and write down yes or no for each.
 
 1. **`sf` on PATH.** Ask the shell whether `sf` exists (`command -v sf`). If it does,
-   `sf org list` shows whether any org is signed in; the answer you need is "none" or
-   "at least one", not which.
+   run `sf org list --json --skip-connection-status` and read only whether any list in
+   the result is non-empty; repeat no value from it (no username, alias, id or URL).
 2. **Python on PATH.** `command -v python3` or `command -v python`.
 3. **A clone here.** Is there a `cumulusci.yml` in the current folder or a parent? If
    so, is `cci` on PATH and does `cci version` succeed?

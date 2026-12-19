@@ -90,11 +90,15 @@ def test_workstation_states():
                        ("fails oddly", OSError("boom"))):
         w = dd.detect(which=only(*py), run=runner(exc))["workstation"]
         check("sf that " + label + " is partly", w["state"] == "partly", w)
+    w = dd.detect(which=only(*py), run=runner(subprocess.TimeoutExpired("sf", 30)))["workstation"]
+    check("a timeout says so", w["why"] == "sf did not answer within 30 seconds", w["why"])
+    w = dd.detect(which=only(*py), run=runner("not json"))["workstation"]
+    check("unreadable output does not claim a timeout", "did not answer" not in w["why"], w["why"])
     w = dd.detect(which=only(*py), run=done(sf_orgs(1), code=1))["workstation"]
     check("a non-zero sf exit is partly", w["state"] == "partly", w)
     w = dd.detect(which=only(*py), run=runner(sf_orgs(2)))["workstation"]
     check("sf, python and an org is yes", w["state"] == "yes", w)
-    check("the count is stated, not the orgs", "2" in w["why"], w["why"])
+    check("the why states no count and no org detail", w["why"] == "sf and Python are present and an org is signed in", w["why"])
     w = dd.detect(which=only("python"), run=runner(sf_orgs(1)))["workstation"]
     check("python alone is partly", w["state"] == "partly", w)
     w = dd.detect(which=only("sf", "python"), run=runner(sf_orgs(1)))["workstation"]
@@ -144,6 +148,23 @@ def test_build_states():
               "toolchain" in dd.detect(which=nothing, run=run, cwd=bare)["build"]["next"])
 
 
+def test_deleted_current_folder():
+    real = Path.cwd
+
+    def boom():
+        raise FileNotFoundError("gone")
+    Path.cwd = staticmethod(boom)
+    try:
+        out = dd.detect(which=only("sf", "python3", "cci"), run=runner(sf_orgs(1)))
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = dd.main()
+    finally:
+        Path.cwd = real
+    check("a deleted cwd does not raise and build is partly", out["build"]["state"] == "partly", out)
+    check("main still exits 0 when cwd is gone", code == 0)
+
+
 def test_commands_and_privacy():
     seen = []
 
@@ -153,8 +174,10 @@ def test_commands_and_privacy():
     out = dd.detect(which=only("sf", "python3", "cci"), run=run, cwd=Path("/nonexistent-dir"))
     cmds = [c for c, _ in seen]
     check("only sf org list and cci version run",
-          sorted(map(tuple, cmds)) == [("cci", "version"), ("sf", "org", "list", "--json")], cmds)
-    check("every command has a timeout", all(kw.get("timeout") for _, kw in seen), seen)
+          sorted(map(tuple, cmds)) == [("cci", "version"),
+                                       ("sf", "org", "list", "--json", "--skip-connection-status")], cmds)
+    timeouts = {c[0]: kw.get("timeout") for c, kw in seen}
+    check("sf gets 30 s and cci 10 s", timeouts == {"sf": 30, "cci": 10}, timeouts)
     buf = io.StringIO()
     with redirect_stdout(buf):
         code = dd.main([])
@@ -205,6 +228,6 @@ def test_source_is_self_contained_and_never_installs():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=52)
+    harness = Harness("detect_doors", expected=56)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
