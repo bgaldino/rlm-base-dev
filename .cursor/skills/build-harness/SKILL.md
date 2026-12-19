@@ -13,7 +13,7 @@ metadata:
 # Build Harness
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** To read, plan and run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
 Use this skill when working with the local build harness for:

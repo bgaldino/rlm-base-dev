@@ -16,7 +16,7 @@ metadata:
 # Todo Tracker — Durable Work Items Across Workstations and Agents
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
 Open work for this repository lives as **context packs** in the private

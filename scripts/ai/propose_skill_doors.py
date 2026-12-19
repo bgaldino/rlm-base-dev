@@ -13,6 +13,9 @@ The result is a starting point for a person who reads each skill, not a label: l
 overstate, and a skill can call a tool for one optional step. `proposals(skills_dir)` reads each
 `SKILL.md` and every `.md` and `.py` file beside it.
 
+It proposes only `build`, `workstation` or `knowledge`, never `mcp`: an `mcp` label needs a
+dated live measurement, which no command text can show.
+
 Run: python scripts/ai/propose_skill_doors.py [--skills-dir .cursor/skills]
 Prints one `id<TAB>proposed full_doors` row per skill. Reads files only; writes nothing.
 """
@@ -33,13 +36,15 @@ WORKSTATION = re.compile(
     _WORD.format(r"sf|sfdmu|python3?|pytest|node|npm|npx|pipx|robot|git|gh|bash|sh")
     + r"|(?<![\w-])scripts/[\w./-]+")
 _FENCE = re.compile(r"^\s*(```|~~~)")
+#: The tools a command line or inline code may start with; one list for both patterns below.
+_TOOLS = ("cci", "sf", "sfdmu", "python3?", "pytest", "node", "npm", "npx", "pipx", "robot",
+          "git", "gh", "bash", "sh", "prepare_rlm_org")
+_TOOL_ALT = "|".join(_TOOLS)
 _INLINE_COMMAND = re.compile(
-    r"^\s*(?:[$>]\s*)?(?:(?:cci|sf|sfdmu|python3?|pytest|node|npm|npx|pipx|robot|git|gh|bash|sh"
-    r"|prepare_rlm_org)(?![\w-])|(?:\./)?scripts/)")
+    rf"^\s*(?:[$>]\s*)?(?:(?:{_TOOL_ALT})(?![\w-])|(?:\./)?scripts/)")
 _SUBPROCESS = {"run", "call", "check_call", "check_output", "Popen", "system", "popen"}
 _INLINE = re.compile(r"`([^`\n]+)`")
-_COMMAND_LINE = re.compile(
-    r"^\s*(?:[$>]\s*)?(?:cci|sf|python3?|pytest|node|npm|npx|pipx|robot|git|gh|bash)\s")
+_COMMAND_LINE = re.compile(rf"^\s*(?:[$>]\s*)?(?:{_TOOL_ALT})\s")
 
 
 def commands(text: str) -> list[str]:
@@ -110,7 +115,10 @@ def _door(pieces: list[str]) -> str:
 
 
 def proposals(skills_dir: Path) -> list[tuple[str, str]]:
-    """`(skill id, proposed full_doors)` for each skill folder holding a SKILL.md, by id."""
+    """`(skill id, proposed full_doors)` for each skill folder holding a SKILL.md, by id.
+
+    The proposal is `build`, `workstation` or `knowledge`; never `mcp`.
+    """
     rank = {"knowledge": 0, "workstation": 1, "build": 2}
     rows = []
     for skill_md in sorted(Path(skills_dir).glob("*/SKILL.md")):
