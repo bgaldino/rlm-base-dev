@@ -171,8 +171,9 @@ bounded to the workshop fixture; a successful plan is not a live run. If it does
 not place the expected record, use the manual path after accounting for any records
 that were created.
 
-**Facilitator prep:** Training orgs last 14 days, so for London (Day 1 on Jan 19, 2027)
-create them no earlier than Jan 6.
+**Facilitator prep:** Training orgs last 14 days, so for London (Day 1 on Jan 19, 2027,
+Day 2 on Jan 20) create them no earlier than Jan 7: an org created on Jan 6 can expire on
+Jan 20, during Day 2. Confirm each org's expiry date is after the final session.
 
 Smoke the exact one-quote recipe on the assigned release and
 persona, in your own org, before relying on it in class, and the later-stage variants

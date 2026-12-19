@@ -140,7 +140,11 @@ Proof:   cite the files, tag each claim, mark which statements are Help and whic
 
 - **Verify in an org:** on a throwaway quote, open a bundle that has a group with
   cardinality limits in the configurator and try both cases. In the seed, the
-  `QB-QRack-750` **Cooling** and **Processor** groups are min 1 / max 2.
+  `QB-QRack-750` **Cooling** and **Processor** groups are each min 1 / max 2. Use
+  **Cooling** for quantity 3 of one component: `QB-LIQUIDCOOL` has no component
+  maximum, so only the group limit can refuse it. Use **Processor** for three distinct
+  components, since it has seven (Cooling has only two). Every Processor child has a
+  component maximum of 2, so quantity 3 of a processor would test that limit instead.
 - **A strong answer includes:** component cardinality counts quantity; group cardinality
   counts distinct components in Help but lines at run time. The skill flags this as a
   Help-versus-measured difference, so your answer states both and says which your org
