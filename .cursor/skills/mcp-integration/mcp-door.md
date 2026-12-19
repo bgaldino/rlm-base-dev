@@ -4,7 +4,7 @@ Sub-file of [SKILL.md](SKILL.md). For a person with no local toolchain (no `sf`,
 `cci`): an agent that has the Salesforce MCP Server connector (`platform/headless`) can
 reach a prepared org through it. Setup, authentication and what the server finds are in
 [salesforce-mcp-server.md](salesforce-mcp-server.md); this file is only how to use the
-four tools once connected.
+four tools in the numbered list below once connected; `display_widget` is not covered.
 
 Tags: each measured claim carries its own `[Measured: <date>, release 264, one scratch org,
 one client]` tag; nothing here is measured beyond that.
@@ -109,6 +109,8 @@ door, so the read-back here is a query plus a written comparison:
    measured here returned in the same call, which says nothing about other writes.
 3. Read back with `dispatch_readonly` on the REST query path, by the Id the response
    returned when it returns one, otherwise by a value unique to this write.
-4. Compare each field with what was intended and the count with before-plus-one. A 200
-   response is not the check.
+4. Compare with what was intended; a 200 response is not the check. For the create
+   measured here: each field matches and the count is before-plus-one. An update or a
+   delete was not measured; if one is ever made this way, an update leaves the count
+   unchanged with the changed fields matching, and a delete leaves no row for that Id.
 5. If it cannot be read back, report "unverified: human must read back".
