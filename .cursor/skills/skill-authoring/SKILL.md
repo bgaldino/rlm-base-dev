@@ -9,14 +9,14 @@ metadata:
   area: maintenance
   title: "Skill Authoring"
   router: "Create, update, register, or test AI-agent skills"
-  min_door: "knowledge"
+  min_door: "workstation"
   full_doors: "workstation"
 ---
 
 # Skill Authoring — Lifecycle and Registration
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 Use this skill when creating, changing, splitting, registering, or testing an

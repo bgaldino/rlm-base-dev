@@ -41,7 +41,7 @@ def test_no_false_hits():
     check("words and prose are knowledge",
           prop.propose("Plain guidance, sfdmu and scientific words"), "knowledge")
     check("sf inside a word is not sf", prop.propose("`transfer` and `sfdmu_plan`"), "knowledge")
-    check("cci in a path segment word is not cci", prop.propose("`especcially`"), "knowledge")
+    check("cci in a path segment word is not cci", prop.propose("`.cursor/skills/cci-orchestration/x.md`"), "knowledge")
     check("cci in prose outside code is ignored", prop.propose("Ask whether cci is installed."),
           "knowledge")
     check("empty text is knowledge", prop.propose(""), "knowledge")

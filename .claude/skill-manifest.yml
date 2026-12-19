@@ -195,7 +195,7 @@ foundations:
     - id: renewal-asset-creation
       path: .cursor/skills/renewal-asset-creation/SKILL.md
       version: "1.0.0"
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "workstation"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
@@ -470,7 +470,7 @@ foundations:
     - id: revenue-cloud-docs
       path: .cursor/skills/revenue-cloud-docs/SKILL.md
       version: "1.0.0"
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "workstation"
       purpose: "Help portal mirror access patterns; grep/extract/diff"
       consumed_by_pmos: [sales-enablement, demo-script, presentation, documentation, release-notes]
@@ -504,7 +504,7 @@ foundations:
 
     - id: qb-demo-script
       path: .cursor/skills/qb-demo-script/SKILL.md
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "workstation"
       purpose: "Generate the QuantumBit demo-script canvas per Salesforce release"
       output_template: docs/enablement/{release}/qb-demo-script.md
@@ -538,7 +538,7 @@ foundations:
       path: .cursor/skills/expression-sets/SKILL.md
       version: "1.0.0"
       min_door: "knowledge"
-      full_doors: "workstation"
+      full_doors: "build"
       purpose: "Expression Set (pricing procedure, etc.) programmatic CRUD + overlay authoring via Connect/Metadata API; dependency capture; activation lifecycle"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + disposable-clone validation + OAS-grounded schema
@@ -839,7 +839,7 @@ foundations:
 
     - id: todo-tracker
       path: .cursor/skills/todo-tracker/SKILL.md
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "workstation"
       purpose: "Durable work items across three workstations and multiple agents: the claim-before-you-work protocol whose push is the lock, enforced closeout, and the public-issue vs private-pack split"
       consumed_by_pmos: []
@@ -919,7 +919,7 @@ foundations:
 
     - id: repo-integration
       path: .cursor/skills/repo-integration/SKILL.md
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "build"
       purpose: "Adding new features to Foundations"
       consumed_by_pmos: []
@@ -982,7 +982,7 @@ foundations:
 
     - id: audit-review
       path: .cursor/skills/audit-review/SKILL.md
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "workstation"
       purpose: "PR review-response + pre-merge audit playbook: audit lens, completeness sweeps by finding class, verify-before-trust"
       consumed_by_pmos: []
@@ -992,7 +992,7 @@ foundations:
 
     - id: doc-consistency
       path: .cursor/skills/doc-consistency/SKILL.md
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "build"
       purpose: "Pre-merge doc-consistency review"
       consumed_by_pmos: []
@@ -1001,7 +1001,7 @@ foundations:
 
     - id: skill-authoring
       path: .cursor/skills/skill-authoring/SKILL.md
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "workstation"
       purpose: "Skill lifecycle, registration, Cursor rule, and non-Cursor consumption guidance"
       consumed_by_pmos: []
@@ -1015,7 +1015,7 @@ foundations:
 
     - id: schema-validation
       path: .cursor/skills/schema-validation/SKILL.md
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "build"
       purpose: "Validate/refresh/certify erd-data.json against live orgs + Core UDD source; covers orphan-field cleanup, schema-diff tooling, dual-org cross-validation"
       consumed_by_pmos: []
@@ -1123,7 +1123,7 @@ foundations:
 
     - id: df-workshop-setup
       path: .cursor/skills/df-workshop-setup/SKILL.md
-      min_door: "knowledge"
+      min_door: "workstation"
       full_doors: "workstation"
       purpose: "Capture/replay DF Hands-On workshop org drift (seeded quotes, ramps, anchors, config) into a clone and verify it before TrialForce/OrgFarm templating"
       consumed_by_pmos: []

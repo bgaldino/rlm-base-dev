@@ -9,14 +9,14 @@ metadata:
   area: enablement
   title: "QB Demo Script Generator"
   router: "Generate the QuantumBit demo-script canvas (per-release)"
-  min_door: "knowledge"
+  min_door: "workstation"
   full_doors: "workstation"
 ---
 
 # QuantumBit Demo Script Generator
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 Use this skill when generating or refreshing the **QuantumBit demo script** that
