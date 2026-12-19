@@ -77,8 +77,8 @@ To block quote and order creation yourself
   user holding the bypass permission could create the closed-period order and run quote-to-order.
 - The platform refuses an order line that starts before its order, so on a new order the `Order`
   rule also covers backdated lines [inferred].
-- A Place whose only line failed still commits the header with no lines; see
-  [rlm-business-apis](../rlm-business-apis/SKILL.md) → Place failures and line dates.
+- A Place whose only line failed on a validation rule or an order-line refusal still commits the header with no lines (not every
+  refusal does); see [rlm-business-apis](../rlm-business-apis/SKILL.md) → Place failures and line dates.
 
 Not measured:
 

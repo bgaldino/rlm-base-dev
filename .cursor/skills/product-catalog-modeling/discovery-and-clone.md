@@ -145,6 +145,26 @@ repeat the API search to confirm the category link makes it findable.]
   Boolean fields can be **Filterable**. Standard or custom Product2 fields work, as do fields common to
   Product Attribute Definition and Product Classification Attribute. Combined searchable and filterable
   fields and attributes are capped at 87. **Rebuild the index** after any change. [Help: `ind.product_catalog_configure_search_options`]
+- `PUT /connect/pcm/index/configurations` replaces the whole list. A PUT of 3 of the 4 configured entries
+  left 3 on the next GET; PUT of the original body restored the 4, identical to the first GET [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+  GET first, then PUT the full intended list: append an entry to add one, and omit it to remove one. Read
+  back with a second GET and compare it with the full list you intended (entry count and every entry), then
+  run a Full rebuild (`rebuild_search_index`, see *Full or Partial rebuild* below) so the index reflects the
+  new configuration. Wait for: the rebuild is asynchronous and starts only when you ask for it; the PUT does not index
+  anything. `rebuild_search_index` returns without waiting [Repo: `tasks/rlm_rebuild_search_index.py`], and search keeps
+  using the old index while a rebuild runs. `check_search_index_readiness` is not the wait: it reports Ready
+  once any build completed after the org was created, which a built org already satisfies. Wait on this
+  rebuild with `cci task run wait_for_org_readiness --org <cci_alias>`, which counts only builds finished
+  after `rebuild_search_index`'s saved request time, before searching. It also waits on the flow's decision tables
+  (through `RLM_DecisionTableManagerController`, deployed only when `quantumbit` or `tso` is on), fails when
+  none of them is Active, and can hold or fail on an unrelated stale table after an index-only PUT; its request time
+  lives in the CCI org config, so it works on CCI orgs only [Repo: `tasks/rlm_wait_for_org_readiness.py`].
+  Off CCI, or without that controller, poll the index build logs (the ones `check_search_index_readiness` reads)
+  until no build is running and the newest build finished after the time you started the rebuild is COMPLETED on
+  the ACTIVE snapshot. That time is the rebuild request's server time (for an API rebuild, the `Date` header of
+  the response), not the PUT time. `check_org_readiness` is not that wait: it counts any build since the org was created. Read back by searching for a product the new configuration should make
+  findable (or no longer findable), and compare the result with what you intended; a result from before the
+  rebuild finished proves nothing.
 - Up to 25 index languages; a full rebuild applies a language change. [Help: `ind.product_catalog_index_settings`]
 - Fuzzy matching tolerates typos, so extra results come back for values with spaces; assessment answers
   tagged to custom-field values should use exact values without spaces, and values must be populated

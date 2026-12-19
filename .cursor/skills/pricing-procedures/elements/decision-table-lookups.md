@@ -109,6 +109,25 @@ matrix or decision table step"), type `ExpressionSetDecisionTable`: `decisionTab
 (required), `type` (required, decision table or decision matrix) and `mappings` (an
 `ExpressionSetElementParameter` array, API 59.0+). [Dev guide]
 
+## Writing decision matrix rows
+
+A `DecisionMatrix` lookup reads a `CalculationMatrixVersion`, whose rows are `CalculationMatrixRow` records
+with JSON `InputData` and `OutputData`. Rows can be written only while the version is disabled [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]:
+
+- Inserting a row into an enabled version fails with `INVALID_INPUT, Row cannot be created/updated/deleted
+  when the associated decision matrix version is enabled.`
+- Enabling a version with no rows fails with `Can't enable a Decision Matrix version with no rows.`
+- Insert the rows (Apex DML works), then set `IsEnabled = true`. Disabling the version reopens it for row
+  changes. Disabling a version a procedure is using takes the lookup out of service until it is enabled
+  again [inferred; whether a referenced version can be disabled was not tested].
+- Wait for: none; the row inserts and the enable are synchronous DML, so read back right after the last
+  write. Read back, as the collections skill does:
+  `SELECT Id, IsEnabled, Rank FROM CalculationMatrixVersion WHERE CalculationMatrixId IN (SELECT Id FROM CalculationMatrix WHERE UniqueName = '<matrix>')`
+  must show the intended version enabled at the intended Rank, and
+  `SELECT Name, InputData, OutputData FROM CalculationMatrixRow WHERE CalculationMatrixVersionId = '<id>'`
+  must return the rows you intended, compared value by value
+  ([collections](../../collections/SKILL.md) → **Org read-back**).
+
 ## Shipped in this repo (snapshot)
 
 None. Pricing lookups ship as `ListPrice`, `PriceAdjustmentMatrix`, `AttributeDiscount`

@@ -10,7 +10,7 @@
 A catalog is the top container; you need at least one. It can stand for a kind of product,
 a service line, a sales territory or a business unit. [Help: ind.product_catalog_plan_catalog.htm; ind.product_catalog_catalogs.htm]
 Products are placed in a catalog's **categories**, not in the catalog itself
-(`ProductCategoryProduct` carries the category and catalog). [Help: ind.product_catalog_assign_products_to_catalog_cat_and_subcategories.htm] [Repo: scripts/ai/query_erd.py describe ProductCategoryProduct]
+(`ProductCategoryProduct` carries the category and catalog; `CatalogId` is read-only: inserting with it set fails with `Unable to create/update fields: CatalogId`, and a row inserted with only the product and category read back with `CatalogId` set to the category's catalog [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]). [Help: ind.product_catalog_assign_products_to_catalog_cat_and_subcategories.htm] [Repo: scripts/ai/query_erd.py describe ProductCategoryProduct]
 
 | Choice | Trade-off | Downstream |
 |---|---|---|

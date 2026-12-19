@@ -95,7 +95,7 @@ Read quote values before activation for cancellations as well as renewals.
   with an async after-commit flow on `CalculationStatus`.
 - **Contract scope:** the contract viewer is scoped per contract; Amend from it sets `ContractId`; Add Assets is then
   contract-scoped. Asset-contract relationships are created automatically only for an order linked to an active
-  contract with an `AppUsageAssignment`; order activation needs addresses and an active contract.
+  contract with an `AppUsageAssignment`; on a contract-linked order, activation needs addresses and an active contract (an order with no contract, with billing and shipping addresses and a bill-to contact set, activated and made assets [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]).
 - **Partial transfer of a bundle** needs every component on Proportional quantity scale; Constant or null components are
   refused with "Transfer the entire quantity of the bundle".
 

@@ -285,6 +285,18 @@ question of where DDS sits.
 
 Measured:
 
+- **`ConfigureDuringSale` Allowed alone does not identify bundles.** In the ent-r1 harness build's org 89 active products
+  are `Type` Bundle with `ConfigureDuringSale` Allowed, and 138 more have `Type` null with Allowed (the shipped
+  `qb-pcm/Product2.csv` gives 87 and 137 [Repo: datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv]; the org also holds probe products from other tests). Of
+  those 138, 17 have `ProductAttributeDefinition` rows (for example `QB-API` and the `QB-HD` products) and 121 have none;
+  attributes inherited from a classification were not checked. Whether a non-bundle product with configurable attributes opens the
+  configurator was not run; a launcher gate of Type Bundle or has configurable attributes is [inferred] from the
+  counts, since `ConfigureDuringSale` Allowed alone also matches the Type-null products [Open: open Configure on a Type-null product with attributes, such as `QB-API`, and read
+  the result]. These are counts of the data: they do not measure what the platform's own Configure action
+  offers [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+- **The configurator flow takes one Apex-typed input.** `RLM_Product_Configurator_Flow` declares the input variable
+  `configuratorContext` with data type Apex and class `ProductConfig__ConfiguratorContext`; it is the only variable with
+  `isInput` true [Repo: force-app/main/default/flows/RLM_Product_Configurator_Flow.flow-meta.xml].
 - **A line placed by API with configuration rules off can open in the configurator with a different
   configuration than the one saved.** Lines placed with rules on opened correctly
   [Measured: 2026-11, 264, demo org]. Place demo lines with rules on, or check each one in the configurator
