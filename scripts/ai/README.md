@@ -484,8 +484,11 @@ Tested by `tests/test_check_skill_packaging.py`.
 ### `build_skills_zip.py`
 
 Builds the skills-only zip, `rlm-base-skills-<version>.zip`: one folder per skill from
-`.cursor/skills/`, taken from git-tracked files only, so a CI run and a workstation build the same
-bytes. A symlink or a missing file stops the build and nothing is written.
+`.cursor/skills/`, taken from git-tracked files only, with the executable bit taken from git's
+recorded mode (the file's own bit only when git gives none), so a CI run and a workstation build
+the same bytes for the same Python and zlib. A symlink or a missing file stops the build and
+nothing is written; that includes an untracked, non-ignored one, which would not ship but is
+refused on purpose.
 
 ```bash
 python scripts/ai/build_skills_zip.py --out <dir> --version <version>
@@ -497,8 +500,9 @@ merged commit (for example `skills-v1.0.0`). The `Build skills zip` workflow
 attaches it to a GitHub release of that tag. A manual run (Actions, Run workflow, with a version)
 keeps the zip as a workflow artifact and creates no release.
 
-Tested by `tests/test_build_skills_zip.py`, which also pins the workflow's name, job, triggers and
-that no `${{ }}` expression sits inside a `run:` block.
+Tested by `tests/test_build_skills_zip.py`, which also pins the workflow's name, job, triggers, its
+rerun-on-an-existing-tag and prerelease handling, and that no `${{ }}` expression sits inside a
+`run:` block.
 
 ### `check_skill_staleness.py`
 

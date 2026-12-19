@@ -16,6 +16,7 @@ __all__ = [
     "MANIFEST_DIR",
     "MANIFEST_DIR_ERROR",
     "manifest_dir_problem",
+    "require_manifest_dir",
     "load_manifest",
     "list_manifests",
     "manifest_path",
@@ -56,6 +57,15 @@ def manifest_dir_problem() -> str | None:
     tried = f"RLM_OUTPUT_ROOT={configured}" if configured else "the current folder"
     reason = MANIFEST_DIR_ERROR.strerror or str(MANIFEST_DIR_ERROR)
     return f"cannot choose a folder for run files (tried {tried}): {reason}"
+
+
+def require_manifest_dir(manifest_dir: Path) -> Path:
+    """Return manifest_dir, or raise ValueError with the one-line reason when it is the
+    stand-in for "no usable folder". Every read and write of the manifest folder goes through
+    here, so a path that merely happens to exist can never be read from or written to."""
+    if MANIFEST_DIR_ERROR is not None and manifest_dir == _UNUSABLE_DIR:
+        raise ValueError(manifest_dir_problem())
+    return manifest_dir
 
 
 _RETENTION_RE = re.compile(r"^\s*(\d+)\s*([smhdw])\s*$", re.IGNORECASE)
@@ -100,7 +110,7 @@ def write_json(path: Path, payload: Any) -> Path:
 
 def manifest_path(run_id: str, manifest_dir: Path = MANIFEST_DIR) -> Path:
     """Return the canonical manifest path for a run id."""
-    return manifest_dir / f"{run_id}.json"
+    return require_manifest_dir(manifest_dir) / f"{run_id}.json"
 
 
 def write_manifest(m: Manifest, manifest_dir: Path = MANIFEST_DIR) -> Path:
@@ -148,6 +158,7 @@ def list_manifests(manifest_dir: Path = MANIFEST_DIR) -> list[Path]:
     share the directory but have a different schema and would crash
     ``Manifest.from_dict``.
     """
+    require_manifest_dir(manifest_dir)
     if not manifest_dir.exists():
         return []
     return sorted(

@@ -7,7 +7,9 @@ run from there must not write into that copy. The rule, first match:
 2. the current folder, if it is not the repository root or inside it;
 3. the repository root.
 
-A clone used from its own root therefore behaves exactly as it always did.
+A clone run from its own root or a folder inside it writes where it always did; run from any
+other folder, output goes to that folder (where no ignore rule covers it, and it can hold org
+record data), so run from your clone, or set RLM_OUTPUT_ROOT.
 
 One case is refused rather than guessed: the repository root looks like a plugin cache copy (its
 resolved path has the consecutive folders `plugins` then `cache`), the variable is not set, and
@@ -34,7 +36,8 @@ def output_root(repo_root: Path) -> Path:
     cannot be created or the run is from inside a plugin cache copy; the caller decides how to report that."""
     configured = os.environ.get("RLM_OUTPUT_ROOT", "").strip()
     if configured:
-        root = Path(configured).expanduser()
+        # Resolved, so a relative value means the folder at the time of the call, not later.
+        root = Path(configured).expanduser().resolve()
         root.mkdir(parents=True, exist_ok=True)
         return root
     cwd = Path.cwd().resolve()

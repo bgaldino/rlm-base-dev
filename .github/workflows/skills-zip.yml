@@ -74,8 +74,19 @@ jobs:
           TAG: ${{ github.ref_name }}
           ZIP: ${{ steps.build.outputs.zip }}
         run: |
-          gh release create "$TAG" "$ZIP" --title "$TAG" \
-            --notes "Skills-only zip. Unzip into a personal skills folder."
+          # A rerun on an existing tag uploads to the release that is there (replacing the
+          # asset); a version with a hyphen (1.0.0-rc1) is marked a prerelease.
+          version="${TAG#skills-v}"
+          flags=()
+          case "$version" in
+            *-*) flags+=(--prerelease) ;;
+          esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --title "$TAG" "${flags[@]}" \
+              --notes "Skills-only zip. Unzip into a personal skills folder."
+          fi
 
       - name: Keep the zip as a workflow artifact
         if: github.event_name == 'workflow_dispatch'

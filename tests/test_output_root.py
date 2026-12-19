@@ -4,7 +4,8 @@
 A plugin install copies the whole repository into the harness's plugin cache, so a script run
 from there must not write there. The rule, first match: RLM_OUTPUT_ROOT (created if missing);
 the current folder when it is not the repository or inside it; else the repository root. A clone
-used from its own root therefore behaves exactly as before.
+run from its own root or a folder inside it writes where it always did; from any other folder,
+output goes to that folder.
 
 Run: python tests/test_output_root.py   (stdlib only; no org, no network)
 """
@@ -72,6 +73,22 @@ def test_rule():
             check("RLM_OUTPUT_ROOT wins and is created", got == custom and custom.is_dir())
         with setting(repo, env=custom):
             check("RLM_OUTPUT_ROOT wins from inside the repo too", oroot.output_root(repo) == custom)
+        with setting(elsewhere, env="rel/out"):
+            got = oroot.output_root(repo)
+            check("a relative RLM_OUTPUT_ROOT is resolved against the current folder",
+                  got.is_absolute() and got == elsewhere / "rel" / "out" and got.is_dir(), got)
+        saved_home = os.environ.get("HOME")
+        os.environ["HOME"] = str(base)
+        try:
+            with setting(elsewhere, env="~/tilde/out"):
+                got = oroot.output_root(repo)
+                check("a ~ RLM_OUTPUT_ROOT is expanded and absolute",
+                      got == base / "tilde" / "out" and got.is_dir(), got)
+        finally:
+            if saved_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = saved_home
         with setting(elsewhere, env=""):
             check("an empty RLM_OUTPUT_ROOT is ignored", oroot.output_root(repo) == elsewhere)
 
@@ -142,6 +159,38 @@ def test_verify_org_state_default():
             vos.subprocess.run = saved
 
 
+def test_verify_org_state_plugin_cache_refusal():
+    vos = load("vos_cache", "scripts/verify_org_state.py")
+    with TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        expect = base / "expect.json"
+        expect.write_text(json.dumps({"label": "probe", "checks": [{"sobject": "Product2",
+                          "match": {"Name": "P"}, "fields": {"Description": "E"}}]}), encoding="utf-8")
+        saved, saved_repo = vos.subprocess.run, vos.REPO
+        cache_repo = base / "plugins" / "cache" / "x" / "y"
+        cache_repo.mkdir(parents=True)
+
+        class Result:
+            returncode, stderr = 0, ""
+            stdout = json.dumps({"status": 0, "result": {"totalSize": 1, "records": [
+                {"Id": "00D000000000001EAA", "Description": "E"}]}})
+
+        vos.subprocess.run = lambda *_a, **_k: Result()
+        vos.REPO = cache_repo
+        err = io.StringIO()
+        try:
+            with setting(cache_repo):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                    code = vos.main(["--target-org", "x", "--expect", str(expect)])
+        finally:
+            vos.subprocess.run, vos.REPO = saved, saved_repo
+        lines = [l for l in err.getvalue().splitlines() if l.strip()]
+        check("a plugin-cache refusal exits non-zero", code != 0)
+        check("and says no output folder was chosen, with the refusal's message, not 'not accessible'",
+              any(l.startswith("no output folder chosen: ") and "plugin cache" in l for l in lines)
+              and "not accessible" not in err.getvalue(), err.getvalue())
+
+
 def test_symlinked_and_deleted_cwd():
     with TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
@@ -200,6 +249,6 @@ def test_verify_org_state_deleted_cwd():
 
 
 if __name__ == "__main__":
-    harness = Harness("output_root", expected=19)
+    harness = Harness("output_root", expected=23)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
