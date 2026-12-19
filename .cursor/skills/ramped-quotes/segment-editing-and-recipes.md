@@ -1,7 +1,7 @@
 # Ramped Quotes — Segment editing, Browse Catalogs order and rule recipes
 
 Measured on harness-built 264 orgs with Ramp Deals for Groups, Multiple Ramp Schedules and Trial Segments on.
-Tags: `[Measured: <date>, <release>, <org shape>]`. Read [ui-group-ramp.md](ui-group-ramp.md) for the base UI build and
+Tags: `[Measured: <date>, <release>, <org shape>]`; `[Platform behaviour, traced]` = read from how the platform implements it, not measured in an org; `[Open: <what to run>]` = untested. Read [ui-group-ramp.md](ui-group-ramp.md) for the base UI build and
 [bundle-children-lifecycle.md](bundle-children-lifecycle.md) for bundles.
 
 ## Browse Catalogs from a segment row
@@ -50,6 +50,55 @@ Tags: `[Measured: <date>, <release>, <org shape>]`. Read [ui-group-ramp.md](ui-g
   client refuses a year-2 date with a negative duration ("-N Day") and the modal stays open. The quote header `StartDate`
   does not follow the group's date [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]. Re-amend workaround and date
   format: [asset-lifecycle-changes → lifecycle-recipes.md](../asset-lifecycle-changes/lifecycle-recipes.md).
+
+## Segment actions: in-org Apex and the Place graph
+
+`groupRampAction` values: `AddProducts`, `DeleteProducts`, `EditGroup`, `EditRampSchedule`, `DeleteSegment`,
+`ConvertToNonRampedGroup` (`apex-enum-revsalestrxn-grouprampactionenum.md`) [Platform behaviour, traced].
+One group-ramp action runs per Place call [Platform behaviour, traced].
+
+- **In-org Apex carries the action as the last argument of `PlaceSalesTransactionExecutor.execute`.** Two overloads take the action. Use "the 8-argument
+  overload ending in `GroupRampActionEnum`": `execute(graph, pricingPref, configExecution, configOptions, contextId, taxPref, persistPref,
+  RevSalesTrxn.GroupRampActionEnum.<Value>)`. The 9-argument overload adds `catalogRatesPref` right after `contextId`, before `taxPref`
+  (`..., contextId, catalogRatesPref, taxPref, persistPref, action`), and the dev guide says Usage Selling must be enabled for it
+  (`apex-class-revsalestrxn-placesalestransactionexecutor.md`). The other 8-argument overload, `(..., contextId, catalogRatesPref, taxPref,
+  persistPref)`, also needs Usage Selling and carries no action. The enum is permission-gated on Usage Selling internally, so
+  whether the action-ending 8-argument overload avoids the Usage requirement is [Open: run it on an org without Usage Selling]: it was run only on a Usage-enabled org, and recommending it for a Usage-free org is inferred from the signature, not measured. `configOptions` must be non-null
+  (`new RevSalesTrxn.ConfigurationOptionsInput()`; the platform does not null-guard it); `persistPref` may be null (the platform null-guards it) [Platform behaviour, traced]. Measured: `EditGroup` through the 8-argument overload
+  ending in the action and `EditGroup`, `DeleteSegment` and `ConvertToNonRampedGroup` through the 9-argument overload changed the groups and lines as read back [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote].
+  `AddProducts`, `DeleteProducts` and `EditRampSchedule` are traced only, not run in-org. Dates passed as ISO strings (`'2027-01-01'`) were accepted [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote].
+- **Clone from Apex:** `ConnectApi.CloneSalesTransactionConnect.cloneSalesTransaction` with `CloneSalesTransactionInputRepresentation`
+  (`salesTransactionId`, `recordIds` = the group, `options.lineScope`) works in the same anonymous Apex right after an in-org place: it returned
+  success and added a `Year 1 - Year 2` segment dated 2028-01-01..2028-12-31 [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote]. The class is visible only when `enableCoreCPQ` and `enableTransactionCloning` are on ([mcp-integration](../mcp-integration/SKILL.md), [deep-clone.md](../quote-negotiation-rounds/deep-clone.md)). The standard `deepCloneSalesTransaction` invocable is blocked from Apex and
+  REST (Flow only; see [deep-clone.md](../quote-negotiation-rounds/deep-clone.md)). The REST route `POST /connect/rev/sales-transaction/actions/clone`
+  (`sf api request rest`) also worked from outside the org [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote]; see [measured-api-recipes.md](../rlm-business-apis/measured-api-recipes.md).
+- **Use the record's own Id as each `referenceId`** (Quote anchor and group). `ConvertToNonRampedGroup` with a label such as `"g"`
+  returned success and changed nothing (`IsRamped` stayed true); with the Id it set `IsRamped=false`, cleared `SegmentType`, and cleared
+  `RampIdentifier` and `SegmentIdentifier` on the group's lines [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote].
+- **`DeleteSegment`: send the group and every line in it, each with `method: DELETE`.** The measured request had the Quote as a `PATCH` record and the group as a `DELETE` record, each with its own Id as `referenceId`, and no `action` attribute; the lines were added as further `DELETE` records. Observed on 264.15.6 (USA1016): the group alone
+  was accepted and deleted the group, but left its line ungrouped (`QuoteLineGroupId` null) and still ramp-stamped, dated in the deleted
+  segment [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote]. The platform cascades the child-line deletes only when an internal ramp-extension-on-amendment setting is on, so the setting being off would explain the orphan; its state on the org was not read. The platform also identifies deleted groups by each record's `referenceId`, a second reason for the Id rule above [Platform behaviour, traced].
+  The dev-guide delete example (`connect-requests-group-ramp-action-input.md`, "JSON Example to Delete a Segment") sends the Quote `PATCH` and the group `DELETE` with `"action": "DeleteGroup"` in the group's attributes, and no lines; that `action` attribute was not sent in the measured runs and its effect is untested;
+  send the lines too so the result does not depend on the ramp-extension setting. The dev guide says `DeleteSegment` deletes the first or last
+  segment only (`apex-enum-revsalestrxn-grouprampactionenum.md`). The platform's delete path runs a gap and overlap check over the surviving
+  segments. A refused delete most likely surfaces with the generic gap-or-overlap message rather than a delete-specific one [Platform behaviour, traced]. With that setting off, the platform checks only for gaps and deletes only the last segment. Live, a middle segment's group and line delete leaving a gap (2027 and 2029 segments, none for 2028) was not
+  refused [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote]. That contradicts the dev guide's first-or-last-segment limit (`apex-enum-revsalestrxn-grouprampactionenum.md`) as well as the platform's gap check. The non-refusal is unexplained: the internal setting does not account for it, because the gap check runs either way.
+  Practice: delete the last segment first, then run the `DeleteSegment` read-back in `SKILL.md` → Org read-back.
+- **`ConvertToNonRampedGroup`** is limited to the first or last segment by the platform, which otherwise refuses the unramp action [Platform behaviour, traced]. On segment 1 it
+  worked with later segments still present (they stayed ramped); on a one-segment ramp it left a plain group
+  with its line unstamped and its dates unchanged [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote].
+- **Segment dates are inclusive and contiguous.** A segment ends the day before the next starts, for example 2027-01-01 to
+  2027-12-31 then 2028-01-01 (the platform's gap check) [Platform behaviour, traced]. Clones came back
+  2028-01-01..2028-12-31 and 2029-01-01..2029-12-31 [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote].
+  Where the Yearly end-date check applies (not measured): it compares the end with the anniversary minus one day, shifted around 28 and 29 February, so a start of 2027-01-01 gives an end of 2027-12-31 [Platform behaviour, traced].
+  - **`EditGroup`** checks each Yearly segment it ramps and refuses a mismatched end date; it does not run the gap and overlap check. It skips the check only for the last segment when that same internal setting is on and the group has amendment or no-change lines and no cancel lines, so a new quote is always checked.
+  - **`EditRampSchedule`** runs the gap and overlap check but skips it for the last segment when that setting is on, for the first segment of an amendment whose start date changed (Flexible Start Dates; only for amend or no-change lines), and for segments the request did not edit [Platform behaviour, traced].
+  - **`DeleteSegment`** runs the same gap and overlap check with the last segment allowed to extend and no edited segments; the Yearly end-date check belongs to `EditGroup`, so it does not apply here [Platform behaviour, traced].
+  The rule that segment 1 sent to EditGroup is exactly 365 days and contains no 29 February comes from Help and is probably the EditGroup Yearly check above (skipped under the condition above), not measured (see [build-sequence.md](build-sequence.md); pick another
+  start or use `Custom`). [Open: send the anniversary-based end date for a segment 1 that contains 29 February to EditGroup on a new quote and record the result].
+- **Proportional scaling on a One-Time or Evergreen child** is refused with "Group ramping is not allowed for One-Time/Evergreen
+  child with Proportional QSM : <product>." [Platform behaviour, traced]; this is the expected text, not an observed one. Not reproduced live: no Term-root bundle with such a
+  child exists in the harness build.
 
 ## Rule recipe: add a product to one segment only
 
