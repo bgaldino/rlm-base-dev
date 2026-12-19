@@ -130,7 +130,8 @@ with tempfile.TemporaryDirectory() as d:
     (tmp / "A.dt").write_bytes(b"x")
     (tmp / "A.dt-meta.xml").write_text("<DocumentTemplate/>")
     err = run(make_task(tmp, FakeSf({}, {})))
-    check("raises", isinstance(err, mod.CumulusCIException), repr(err))
+    check("raises, naming the missing <name>", isinstance(err, mod.CumulusCIException)
+          and "no <name>" in str(err), repr(err))
 
 
 sys.exit(harness.finish())

@@ -146,7 +146,7 @@ success line is not the check.
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user. Run the template and ODT checks above for each template and ODT the flow ships; the
   `fix_document_template_binaries` step is read back by the `download` comparison above: it
   uploads a repo binary only where the latest checksum differs and fails when a `.dt` matches no template, a guard for a batch deploy that left templates with the wrong binary
-  (seen in or before March 2026, cause not isolated, not re-measured [Repo: commit 4566619a7]); 264.15.6 keeps each binary.
+  (seen in or before March 2026, cause not isolated [Repo: commit 4566619a7]); 264.15.6 keeps each binary.
 - **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
   Generation Process, and treats `Success` and `Failure`/`Blocked` as terminal, with a 120 s timeout that returns
   nothing. Timeout is not a result: query
@@ -239,7 +239,7 @@ For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
   formula fields and seed stub ODT records as a workaround.
 - **Binary fix**: `fix_document_template_binaries` uploads correct `.docx` binary
   after metadata deploy, as a guard: a batch deploy seen in or before March 2026 left templates with the wrong
-  binary (cause not isolated) [Repo: commit 4566619a7; not re-measured]. A 264.15.6 four-template deploy keeps each binary
+  binary (cause not isolated) [Repo: commit 4566619a7]. A 264.15.6 four-template deploy keeps each binary
   (see `template-lifecycle-and-testing.md`).
 - **Feature gate**: All steps gated by `project_config.project__custom__docgen`.
 - **Context Service alternative**: `RLM_QuoteProposal_CS` uses Context Service

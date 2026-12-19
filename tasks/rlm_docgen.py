@@ -4,7 +4,7 @@ CumulusCI tasks for Document Generation post-deploy fixes.
 FixDocumentTemplateBinaries
     A guard for a batch deploy seen in or before March 2026 that left templates
     with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt
-    was also once wrong), not re-measured; a 264.15.6 deploy keeps each binary.
+    was also once wrong); a 264.15.6 deploy keeps each binary.
     This task uploads the repo .dt binary as a new ContentVersion of each
     template's ContentDocument, unless the latest ContentVersion already has the
     same MD5 checksum. It fails when a .dt file cannot be matched to a template.
@@ -38,7 +38,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
 
     A guard for a batch deploy seen in or before March 2026 that left templates
     with the wrong binary (cause not isolated; the repo's own
-    RLM_QuoteProposal_1.dt was also once wrong), not re-measured. This task reads each .dt file from the repo
+    RLM_QuoteProposal_1.dt was also once wrong). This task reads each .dt file from the repo
     and creates a new ContentVersion for the corresponding ContentDocument in
     the DocGen library, unless that document's latest ContentVersion already has
     the .dt file's MD5 checksum (a rerun adds no version).
@@ -116,7 +116,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
                 unfixed.append(f"{os.path.basename(dt_path)}: no <name> in {os.path.basename(meta_path)}")
                 continue
 
-            self.logger.info(f"Fixing binary for template: {template_name}")
+            self.logger.info(f"Checking binary for template: {template_name}")
 
             content_doc_id = self._find_latest_content_doc(library_id, template_name)
             if not content_doc_id:

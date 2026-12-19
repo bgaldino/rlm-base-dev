@@ -107,7 +107,7 @@ commands when disambiguation is needed.
   file). The shipped `cci task run deploy_post_docgen` on a harness-built org added no new version [Open: condition under the next bullet], and each of
   its four templates' latest `Checksum` equals the MD5 of its `.dt` file; that run does not isolate a fresh batch
   deploy. `fix_document_template_binaries` is a guard for a batch deploy seen in or before March 2026 that left templates with the wrong binary [Repo: commit
-  4566619a7; cause not isolated; not re-measured]; it finds the checksums equal and uploads nothing.
+  4566619a7; cause not isolated]; it finds the checksums equal and uploads nothing.
 - Redeploying a throwaway template creates version N+1 as `Draft` (`..._2`) every time, including an unchanged
   redeploy, a redeploy that changes the meta, and a redeploy over an `Active` version N, through `sf project deploy start` and the CCI
   `deploy` task alike. The shipped `deploy_post_docgen` rerun added no version to the four shipped Active templates
