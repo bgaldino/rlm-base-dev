@@ -83,7 +83,7 @@ For each change, record the state after every step:
    Cancellation quotes weren't measured; the same code path builds them
    [Platform behaviour, traced].
 6. **Read the asset:**
-    - `AssetStatePeriod` (`StartDate`, `EndDate`, `Quantity`, `Amount`, `Mrr`);
+    - `AssetStatePeriod` (`StartDate`, `EndDate`, `Quantity`, `Amount`, `Mrr`); `Amount` was 0 on platform-created periods on 264.15.6, see revenue-analytics;
     - `AssetStatePeriodAttribute`: configured answers, one row per attribute per state period (measured on a root); there is no
       `AssetAttribute` object, and number answers read back as `40.0`, so compare as numbers
       [Measured: 2026-11-16, 264, scratch];
@@ -117,7 +117,7 @@ service component and a one-time accessory). The assets' `PricingSource` was not
 | Renew | $0; quantity 0 on every line (no Term Defined line) | — |
 | Amend in the UI, inline quantity edit, rules on | Total right; parent prices blank (details +2 and −1); **attributes reset to product defaults** (not reproduced on a current build with node status present; see [cancel-swap-and-linking.md](cancel-swap-and-linking.md#attribute-reset-on-amendment-not-reproduced)) | The asset's new state period carries the defaults |
 
-The action history netted to zero over add, add, remove and cancel (+, +, −, −). The
+The action history netted to zero over add, add, remove and cancel (+, +, −, −). The `Mrr` and `MrrChange` after a quantity reduction were not recorded here; on a flat-priced line the period keeps the old `Mrr` and the action's `MrrChange` is 0 (revenue-analytics → Negative-amendment quirk). The
 attributes stayed unchanged after an `initiateAmendment` with `quantityChange`, a quantity change
 with configuration rules off, a reprice with rules on and **no** quantity change, and a
 cancellation. The attribute reset also reproduced on a product
