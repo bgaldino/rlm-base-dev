@@ -64,7 +64,9 @@ file. In a plugin install that root is the install folder, a cache copy; in a sk
 install those files are absent and are read at
 `https://github.com/bgaldino/rlm-base-dev/tree/main/`. Scripts write with
 `output_root` in `scripts/_output_root.py`: under `RLM_OUTPUT_ROOT` if set, else your
-current folder if it is outside the repository root, else the repository root. Run a
+current folder if it is outside the repository root, else the repository root. A clone run
+from its own root or a folder inside it writes where it always did; run from any other
+folder, output goes to that folder. Run a
 script from your own folder by its full path; from inside a plugin cache copy with
 `RLM_OUTPUT_ROOT` unset, `output_root` stops with an error rather than write there.
 

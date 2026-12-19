@@ -438,9 +438,10 @@ CHECKS = [
     dict(
         name="skill_packaging",
         cmd=["python", "scripts/ai/check_skill_packaging.py"],
-        # The plugin manifests (Claude Code, Codex) and skills.sh.json must all point at the
-        # one copy of the skills in .cursor/skills/ and agree on name and version. It reads
-        # only those files and checks the folder exists, so the manifests and the tree select it.
+        # The plugin manifests (Claude Code, Codex) and skills.sh.json must agree on name and
+        # set no version, declare nothing a plugin install would activate (hooks, MCP servers,
+        # agents, commands), and the skill tree in .cursor/skills/ must have no symlinks or
+        # gaps. It reads only those files, so the manifests and the tree select it.
         triggers=["scripts/ai/check_skill_packaging.py", ".claude-plugin/plugin.json",
                   ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
                   "skills.sh.json", ".cursor/skills/"],
@@ -877,7 +878,10 @@ CHECKS = [
                   "robot/rlm-base/resources/ChromeDebugHelper.py",
                   # tests/test_check_skill_packaging.py reads the real plugin manifests and
                   # skills.sh.json (the tree the check guards), so an edit must run it.
-                  ".claude-plugin/", ".codex-plugin/", "skills.sh.json"],
+                  ".claude-plugin/", ".codex-plugin/", "skills.sh.json",
+                  # tests/test_build_skills_zip.py reads and pins this workflow's safety
+                  # properties, so an edit to the workflow alone must run it.
+                  ".github/workflows/skills-zip.yml"],
         deps=[], gating=True,
     ),
     dict(

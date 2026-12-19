@@ -49,7 +49,7 @@ def tree(root):
     subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, env=ENV)
 
 
-def test_untracked_files_are_left_out():
+def test_untracked_and_ignored_files_are_left_out():
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
         write(root, ".cursor/skills/alpha/untracked.md")
@@ -61,8 +61,31 @@ def test_untracked_files_are_left_out():
         check("tracked files stay", "alpha/SKILL.md" in names, names)
 
 
-def test_release_workflow_shape():
-    """Pin what the release workflow must keep: name, job, triggers, and no ${{ }} in a script."""
+def test_executable_bit_comes_from_git():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        git = ["git", "-C", root]
+        subprocess.run(git + ["update-index", "--chmod=+x", ".cursor/skills/alpha/scripts/x.py"],
+                       check=True, env=ENV)
+        # On disk the bits say the opposite of git's record for both files.
+        os.chmod(Path(root, ".cursor/skills/alpha/scripts/x.py"), 0o644)
+        os.chmod(Path(root, ".cursor/skills/alpha/guide.md"), 0o755)
+        with zipfile.ZipFile(bsz.build(Path(root), Path(out), "1.0.0")) as zf:
+            mode = {i.filename: i.external_attr >> 16 for i in zf.infolist()}
+        check("git's 100755 makes an entry executable even if the disk bit is off",
+              mode["alpha/scripts/x.py"] == 0o100755, oct(mode["alpha/scripts/x.py"]))
+        check("git's 100644 makes an entry plain even if the disk bit is on",
+              mode["alpha/guide.md"] == 0o100644, oct(mode["alpha/guide.md"]))
+    with TemporaryDirectory() as root:
+        write(root, "f.txt")
+        os.chmod(Path(root, "f.txt"), 0o755)
+        check("with no git mode the disk bit is the fallback",
+              bsz._is_executable(Path(root), "f.txt", None)
+              and not bsz._is_executable(Path(root), "f.txt", "100644"))
+
+
+def test_release_workflow_pins_safety_properties():
+    """Pin what the release workflow must keep: name, job, triggers, rerun and prerelease handling, and no ${{ }} in a script."""
     text = Path(HERE, "..", ".github", "workflows", "skills-zip.yml").read_text(encoding="utf-8")
     lines = text.splitlines()
     check("the workflow name is unchanged", "name: Build skills zip" in lines)
@@ -74,6 +97,15 @@ def test_release_workflow_shape():
     check("there is a concurrency group", "\nconcurrency:\n  group: skills-zip-" in text)
     check("the tag is checked against main before a release",
           "merge-base --is-ancestor" in text and "refs/remotes/origin/main" in text)
+    check("a rerun on an existing tag uploads to the release instead of failing",
+          'gh release view "$TAG"' in text and 'gh release upload "$TAG" "$ZIP" --clobber' in text
+          and text.index("gh release view") < text.index("gh release create"))
+    check("a version containing a hyphen is a prerelease",
+          "*-*) flags+=(--prerelease)" in text and '"${flags[@]}"' in text)
+    release = text[text.index("Attach the zip to a release"):text.index("Keep the zip")]
+    check("the release step reads tag and zip from env, quoted",
+          "TAG: ${{ github.ref_name }}" in release and "ZIP: ${{ steps.build.outputs.zip }}" in release
+          and "$TAG" in release and '"$ZIP"' in release)
     bad, in_run, indent = [], False, 0
     for line in lines:
         stripped = line.lstrip()
@@ -184,6 +216,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=38)
+    harness = Harness("build_skills_zip", expected=44)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

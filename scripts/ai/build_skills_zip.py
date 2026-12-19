@@ -3,11 +3,17 @@
 
 A person who will not clone the repo unzips it into a personal skills folder. The file list
 comes from git and is limited to files git tracks (committed or staged), so an ignored or
-untracked file never ships and a CI run and a workstation build the same zip. Entries are sorted and carry a fixed timestamp, so two
-builds of one tree are byte-identical.
+untracked file never ships and a CI run and a workstation build the same zip. Entries are sorted
+and carry a fixed timestamp, and the executable bit comes from git's recorded mode (100755 or
+100644), not from the file system, so two builds of one tree give the same bytes for the same
+Python and zlib. Only when git gives no mode for a file does the build fall back to the file's
+own executable bit on disk.
 
 A symlink among the skill files stops the build: an unzip without symlink support (Windows,
-some sandboxes) must still get real files. Nothing is written when the build stops.
+some sandboxes) must still get real files. The check reads git's listing of tracked and
+untracked, non-ignored files, so an untracked, non-ignored symlink or missing file under
+`.cursor/skills` also stops a local build, on purpose, even though it would not ship: it would
+be committed next. Nothing is written when the build stops.
 
 Usage: python scripts/ai/build_skills_zip.py --out <dir> --version <version>
 """
@@ -51,16 +57,32 @@ def _refuse_links_and_gaps(root: Path) -> None:
             raise ValueError(f"{rel} is listed by git but missing from disk")
 
 
-def _tracked_files(root: Path) -> set:
-    """Paths under the skill tree that git tracks (committed or staged); untracked are left out."""
+def _tracked_files(root: Path) -> dict:
+    """Map each path under the skill tree that git tracks (committed or staged) to its git
+    file mode ("100755", "100644", ...), or to None when git printed no mode. Untracked paths
+    are left out."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     try:
-        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--",
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-s", "-z", "--",
                               gen.SKILLS_DIR],
                              capture_output=True, text=True, env=env, check=True).stdout
     except (OSError, subprocess.CalledProcessError) as exc:
         raise ValueError(f"cannot list {gen.SKILLS_DIR} with git: {exc}") from exc
-    return {r for r in out.split("\0") if r}
+    modes = {}
+    for entry in out.split("\0"):
+        if not entry:
+            continue
+        meta, _, rel = entry.partition("\t")
+        fields = meta.split()
+        modes[rel] = fields[0] if fields and fields[0].isdigit() else None
+    return modes
+
+
+def _is_executable(root: Path, rel: str, mode) -> bool:
+    """The git mode decides; only a missing mode falls back to the file's own bit on disk."""
+    if mode is not None:
+        return mode == "100755"
+    return os.access(root / rel, os.X_OK)
 
 
 def build(root: Path, out_dir: Path, version: str) -> Path:
@@ -71,7 +93,8 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
     if listed is None:
         raise ValueError(f"{root} is not a git checkout; the skill list comes from git")
     _refuse_links_and_gaps(root)
-    listed = listed & _tracked_files(root)
+    modes = _tracked_files(root)
+    listed = listed & set(modes)
     ids = set(gen._skill_ids(root, listed))
     prefix = gen.SKILLS_DIR + "/"
     files = sorted(rel for rel in listed
@@ -86,7 +109,7 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
                 src = root / rel
                 info = zipfile.ZipInfo(rel[len(prefix):], _STAMP)
                 info.compress_type = zipfile.ZIP_DEFLATED
-                executable = os.access(src, os.X_OK)
+                executable = _is_executable(root, rel, modes.get(rel))
                 info.external_attr = (0o100755 if executable else 0o100644) << 16
                 zf.writestr(info, src.read_bytes())
         os.chmod(tmp, 0o644)  # mkstemp makes it private; a release asset is not

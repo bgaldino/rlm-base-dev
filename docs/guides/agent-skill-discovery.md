@@ -6,21 +6,24 @@ for anyone who builds orgs or edits this repository.
 
 ## Which route
 
+There are four ways to get the skills: the zip, the installer, the plugin and a clone.
+Three avoid a clone.
+
 - **Claude Code:** the plugin. It is the only route tried so far, and the one that brings
   the scripts.
 - **You need the scripts on another client:** clone.
-- **Skills only, any client:** the zip, about 1.6 MB.
+- **Skills only, any client:** the zip (about 1.6 MB) or the installer.
 
 ## Install routes
 
-Three routes avoid a clone, and a clone remains the fourth. Each reads the one
-copy of the skills in `.cursor/skills/`. Nothing is duplicated.
+Each of the four reads the one copy of the skills in `.cursor/skills/`. Nothing is
+duplicated.
 
 | Route | Needs | What you get |
 |-------|-------|--------------|
 | **Zip** | Nothing installed. Download, unzip | A folder per skill |
 | **`npx skills add`** | Node 22.20 or later | The same skills, installed per project or per user |
-| **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | The skills, plus this repository's scripts and data in the plugin cache (about 156 MB when installed from a local folder; from GitHub it has not been measured) |
+| **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | The skills, plus this repository's scripts and data in the plugin cache (large; [size](#3-plugin)) |
 | **Clone** | Git, symlink support | Everything, including the build toolchain |
 
 ### 1. Zip (no prerequisites)
@@ -129,7 +132,9 @@ depends on the route:
 
 Scripts write their reports and receipts with one rule (`output_root` in
 `scripts/_output_root.py`): under `RLM_OUTPUT_ROOT` if set; else your current folder if it is
-outside the repository root; else the repository root. A script that has to write while
+outside the repository root; else the repository root. A clone run from its own root or a
+folder inside it writes where it always did; run from any other folder, output goes to that
+folder. A script that has to write while
 you are inside a plugin cache copy, with `RLM_OUTPUT_ROOT` unset, stops with an error and
 writes nothing. A plugin cache copy is replaced when the plugin updates.
 

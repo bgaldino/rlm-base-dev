@@ -80,7 +80,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-from scripts._output_root import output_root  # noqa: E402
+from scripts._output_root import PluginCacheOutputError, output_root  # noqa: E402
 from scripts.soql_literal import soql_quote  # noqa: E402
 from scripts.sf_errors import parse_sf_json, sf_error_detail  # noqa: E402
 
@@ -374,7 +374,13 @@ def main(argv=None) -> int:
     receipt_dir = args.receipt_dir
     try:
         if receipt_dir is None:
-            receipt_dir = output_root(REPO) / ".readback"
+            try:
+                receipt_dir = output_root(REPO) / ".readback"
+            except PluginCacheOutputError as exc:
+                # No folder was chosen at all: say that, not that a folder was unreadable.
+                print(f"no output folder chosen: {exc}", file=sys.stderr)
+                print(f"verdict: {UNVERIFIED} (no receipt)")
+                return 2
         path = write_receipt(receipt_dir, label, receipt)
     except OSError as exc:
         where = receipt_dir if receipt_dir is not None else (
