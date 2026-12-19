@@ -122,11 +122,11 @@ step 3.
 # Load the new ~/.zshenv into this shell
 source ~/.zshenv
 
-# Install the repo's Node line (the major in .nvmrc) — the newest 26.x
+# Install the repo's Node line (the major in .nvmrc) — the newest 26.x. On a first
+# install nvm also makes it the default for new shells. Don't set nvm's default by
+# hand: once setup is done, scripts/bash/update-toolchain.sh (Ongoing toolchain
+# maintenance) points it at the exact version, after carrying your npm globals over.
 nvm install 26
-
-# Make it the default for all new shells
-nvm alias default 26
 
 # Verify
 # Should show v26.x

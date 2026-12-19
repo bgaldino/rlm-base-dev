@@ -472,8 +472,9 @@ The script handles:
 3. `nvm install <line> --latest-npm` with `<line>` read from `.nvmrc` (`26`;
    the script stops if `.nvmrc` doesn't hold a bare major). Then, only if the
    version changed, `nvm reinstall-packages <old>` carries `sf` and other npm
-   globals forward. `<old>` is the version nvm's `default` alias resolves to, or
-   without one the newest Node nvm has installed; never `system`. The script
+   globals forward. `<old>` is resolved to an exact version before anything is
+   installed: the version nvm's `default` alias resolves to, or without one the
+   newest Node nvm has installed; never `system`. The script
    doesn't rely on nvm's Node being first on PATH: nvm swaps its own PATH entry
    where it stands, so a `node` ahead of it (such as a system-managed tool's
    `node` in `~/.local/bin`, which the script puts on PATH first) would otherwise
@@ -485,12 +486,24 @@ The script handles:
    `node` is on PATH; it changes no shell's PATH but its own.
    nvm's `default` alias is kept on one **exact** version (`v26.15.1`), and only
    this script moves it: once every global `<old>` held is found in the new
-   version's `lib/node_modules`, it points `default` at the new exact version. If
-   the carry-over or that check fails, `default` stays where it was, the step is
-   reported as failed, and rerunning the script retries it. An exact `default`
-   already on the new version is left as written. A floating one (`26`, `node`,
-   `lts/*`, such as the installation guide's `nvm alias default 26`) is named
-   in the run's notices and replaced by the exact version; without one, the exact
+   version's `lib/node_modules`, it points `default` at the new exact version.
+   If the carry-over or that check fails, the step is reported as failed and new
+   shells stay on the Node that has the globals: `default` is pinned to `<old>`'s
+   exact version (nothing changes when it already named it). Left floating, missing
+   or naming an uninstalled version, it would now resolve to the new, empty Node,
+   and a rerun would find nothing to carry. Rerunning the script carries them over
+   from `<old>` again. An exact `default` already on the new version is left as
+   written. A floating one (`26`, `node`, `lts/*`, such as the `26` nvm sets on
+   its first install) is named in the run's notices and replaced by the exact
+   version; without one, the exact version is set. `system` is left alone and
+   named: it means the system Node first outside nvm. The run's notices also name
+   globals left on another installed version when the one carried from has none
+   (what an earlier run under another Node leaves behind), with a command that
+   carries them over under the new Node; `default` is still pinned, since it
+   already resolved to a version without them. They name too a linked global
+   (`npm link`) whose directory is gone, which nvm can't carry and which doesn't
+   fail the step, and a `corepack` the old version has and the new one lacks
+   (newer Node releases no longer bundle it, and nvm doesn't carry it).
    version is set. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
    nvm's own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`);
    `.envrc` finds it the same way

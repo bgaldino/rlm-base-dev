@@ -122,8 +122,8 @@ new line before its repo shells work again. Until then `.envrc` warns that
 - With the owner's OK, run `update-toolchain.sh` once (procedure step 5). It installs
   the new line, carries `sf` and the other npm globals over from the old Node and,
   once they are all found under the new one, moves nvm's `default` alias to its
-  exact version. If the carry-over fails, `default` stays on the old Node and the run
-  fails; rerun once the cause is fixed. Never run `nvm alias default <new>` by hand
+  exact version. If the carry-over fails, the run fails and `default` is pinned to
+  the old Node's exact version, so new shells keep `sf`; rerun once the cause is fixed. Never run `nvm alias default <new>` by hand
   before the PR merges: `default` and `.nvmrc` must move together.
 - Then open a new terminal outside the repo and `cd` in, as in procedure step 4:
   `update-toolchain.sh` can't change the PATH of the terminal that ran it, so an

@@ -160,7 +160,8 @@ the procedure and collect one report per machine.
 - `python tests/test_update_toolchain_node.py` passes after any change to the update
   script's Node step (step 3). It runs that step against a fake nvm and stub `node`
   and `npm`, offline: a `node` shim ahead of nvm's on PATH, the carry-over and its
-  check, and every `default` alias case (exact, floating, none, already current).
+  check, a failed carry-over and its rerun, globals stranded on another version, and
+  every `default` alias case (exact, floating, none, `system`, already current).
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);
