@@ -337,11 +337,14 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
 - **Deploy or record update of a version** (a Metadata deploy of `expressionSetDefinition`, or an
   `ExpressionSetVersion` sObject update of `IsActive` or `Rank`). Wait for: none. A deploy and a record
   update are synchronous: reads made right after each returned showed the intended `IsActive` and `Rank`
-  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only the Connect reactivation above is asynchronous. A failed deploy is rolled back whole, so also
-  confirm the version you meant to add exists. Then read
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only the Connect reactivation above is asynchronous. After a refused deploy, confirm the current version is still active and no new version was added (a failed
+  deploy left V1 `IsActive` true in every shape measured, [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]); after a success, confirm the new version
+  exists, is active and has the largest unique Rank. Then read
   `sf data query -q "SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'" --target-org <sf_alias_or_username>`
   and compare each version's `IsActive` and `Rank` with what you intended: after a cutover the old and new
-  versions are both active and the new Rank is the highest and unique; after a refused deploy the existing
+  versions are both active and the new Rank is the largest and unique; if you deactivated a plan version
+  for the deploy, also query `ProcedurePlanDefinitionVersion.IsActive` and expect it back at the state you
+  recorded before; after a refused deploy the existing
   version is unchanged. For a record update, read the one field you wrote. Procedure and message table:
   [`metadata-vs-connect.md`](metadata-vs-connect.md) → *Activating a new version by deploy*.
 - **Delete** (`delete_expression_set`). Wait for: none (synchronous). `list_expression_sets.py` must

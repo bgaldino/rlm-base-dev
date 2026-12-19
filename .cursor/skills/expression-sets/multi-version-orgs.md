@@ -110,8 +110,11 @@ edit, list the versions:
   Measured with versions that set no start or end date; the executing version is the highest
   Rank among those whose windows cover the call's date (see the top), so a version with a future
   start does not take over at deploy and deactivating N+1 does not restore a version whose end
-  has passed [inferred]. The plan and settings reference the set, so nothing is repointed; the
-  old version stays active as a fallback (deactivate N+1 to fall back, if N's window still
+  has passed [inferred]. The plan and settings reference the set, so nothing is repointed. The cutover has no
+  window only when no active procedure plan version references the set; if one does, the plan lock applies
+  ([`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md) section 2, plan-lock bullet): deactivating the plan version for the deploy makes pricing
+  fall back to the Revenue Settings default procedure until it is reactivated, so that cutover has a
+  window [inferred]. The old version stays active as a fallback (deactivate N+1 to fall back, if N's window still
   covers the date). While N and N+1 are both active the overlay tools refuse (see above), so
   deactivate N before `apply_expression_set_overlay`, and read the result back with the Rank
   query in the skill's **Org read-back**.

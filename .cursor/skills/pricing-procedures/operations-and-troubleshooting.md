@@ -93,7 +93,9 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   sets no plan referenced, so the lock was not exercised there. A plan names the procedure, not a
   version, so a cutover needs no plan edit [inferred]. `[Open: whether a deploy that adds only a new
   higher-Rank Active version is refused while a plan version referencing the set is active; run it on a
-  plan-referenced set.]` Until that is run, deactivate the plan version for a cutover too [inferred].
+  plan-referenced set.]` Until that is run, deactivate the plan version for a cutover too [inferred]; while it is inactive, pricing
+  falls back to the Revenue Settings default procedure, so a plan-referenced set has a window, and the
+  plan version's reactivation and `IsActive` state are part of the read-back.
 
 ## 3. Procedure plans (summary only)
 
