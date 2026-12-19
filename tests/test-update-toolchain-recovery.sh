@@ -18,7 +18,9 @@
 #   E  Python gone, backup works: fresh install, private copy of the record, notice
 #   F  Python gone, CumulusCI installed with pip arguments: stops, nothing replaced
 # Needs: macOS, pyenv with a 3.13 patch, network to PyPI, ~1 GB free in $TMPDIR.
-# A uv on PATH is ignored: every scenario runs on pip-backed venvs.
+# A uv on PATH is ignored: the test pins pipx to its pip backend, so the script on a
+# uv-backed pipx is not covered by this test. In the one run observed with a real uv on
+# PATH, the step itself ended with no failed steps; only B's pip-only checks failed.
 set -uo pipefail
 R="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 R="$(cd "$R" && pwd)"
@@ -42,12 +44,13 @@ setup_failed() { echo "setup failed: $1 (sandbox kept: $L)"; exit 3; }
 PY="$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
 PYV="$("$PY" -c 'import platform; print(platform.python_version())')"
 echo "sandbox: $L   python: $PYV"
-# Both pipx versions here build a new venv with uv rather than pip when they find a uv
-# that runs (on PATH, or bundled with pipx) and PIPX_DEFAULT_BACKEND (unset above) names
-# none. A uv venv has no $PIPX_HOME/shared and no pip for `pipx runpip`, so B's checks
-# would fail with the step itself fine, and the old pipx's venvs would not be the ones
-# this step meets. Every scenario runs pip-backed: drop each PATH directory holding a uv
-# (after pyenv's last use, as it can share one), and stop if the new pipx still picks uv.
+# pipx builds a new venv with uv rather than pip when it finds a uv that runs (on PATH,
+# or bundled with pipx) and PIPX_DEFAULT_BACKEND (unset above) names none. Measured with
+# a stand-in uv first on PATH: pipx 1.18.11 and 1.22.0 each called it to build a venv. A
+# uv venv has no $PIPX_HOME/shared and no pip for `pipx runpip`, so B's checks would fail
+# with the step itself fine. Every scenario runs pip-backed: drop each PATH directory
+# holding a uv (after pyenv's last use, as it can share one), check the tools the test
+# and the step call are still found, and stop if the new pipx still picks uv.
 NO_UV_PATH=""
 while IFS= read -r d; do
   if [ -n "$d" ] && [ -f "$d/uv" ] && [ -x "$d/uv" ]; then echo "   ignoring the uv in $d"
@@ -55,7 +58,11 @@ while IFS= read -r d; do
 done <<EOF
 $(printf '%s\n' "$PATH" | tr ':' '\n')
 EOF
+[ -n "$NO_UV_PATH" ] || setup_failed "PATH is empty once the directories holding a uv are dropped"
 export PATH="$NO_UV_PATH"
+for tool in cat chmod cp date dirname grep head ls mkdir mv paste rm stat; do
+  command -v "$tool" >/dev/null || setup_failed "$tool is not on PATH once the directories holding a uv are dropped"
+done
 results=()
 pass() { results+=("PASS  $1"); echo "  -> PASS"; }
 fail() { results+=("FAIL  $1: $2"); echo "  -> FAIL: $2"; }
@@ -64,8 +71,10 @@ echo "== setup: pipx 1.18.11 (old) and the newest pipx, in their own venvs"
 "$PY" -m venv "$L/pipx-old" && "$L/pipx-old/bin/pip" install -q "pipx==1.18.11" || setup_failed "pipx 1.18.11"
 "$PY" -m venv "$L/pipx-new" && "$L/pipx-new/bin/pip" install -q --upgrade "pipx>=1.21" || setup_failed "the newest pipx"
 echo "   new pipx: $("$L/pipx-new/bin/pipx" --version)"
-backend="$(cd /tmp && PIPX_HOME="$L/probe" "$L/pipx-new/bin/python" -m pipx environment --value PIPX_RESOLVED_BACKEND 2>&1)"
-[ "$backend" = pip ] || setup_failed "the new pipx would build venvs with '$backend', not pip"
+mkdir -p "$L/home-probe"
+backend="$(cd /tmp && PIPX_HOME="$L/probe" PIPX_BIN_DIR="$L/probe/bin" PIPX_MAN_DIR="$L/probe/man" HOME="$L/home-probe" \
+  "$L/pipx-new/bin/python" -m pipx environment --value PIPX_RESOLVED_BACKEND 2>"$L/probe.err")"
+[ "$backend" = pip ] || setup_failed "the new pipx would build venvs with '$backend', not pip: $(cat "$L/probe.err")"
 "$PY" - "$R" > "$L/step5.sh" <<'PY'
 import re, sys
 t = open(sys.argv[1] + "/scripts/bash/update-toolchain.sh", encoding="utf-8").read()

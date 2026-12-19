@@ -579,8 +579,9 @@ throwaway `PIPX_HOME` and `HOME`, leaving your CumulusCI and Pythons alone, and 
 six cases: a venv an older pipx built with the Robot packages recorded as injections, a
 missing shared venv, a venv Python that won't start, and one that is gone when its record
 can't be copied, when it can, and when CumulusCI was installed with pip arguments. It prints `PASS` or `FAIL` for each
-and exits 1 on any failure, keeping the logs. It ignores a `uv` on `PATH`, so every case runs on pip-backed venvs. `tests/test_update_toolchain_cci.py`
-covers the same logic offline with a stub pipx, and runs in the gate.
+and exits 1 on any failure, keeping the logs.
+It ignores a `uv` on `PATH`, so every case runs on pip-backed venvs.
+`tests/test_update_toolchain_cci.py` covers the same logic offline with a stub pipx, and runs in the gate.
 
 **When `DEPS` in `scripts/ai/pr_gate.py` changes** (a check gains a new
 package, or the CumulusCI pin moves), the gate interpreter needs the new
