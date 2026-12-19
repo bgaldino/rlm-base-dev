@@ -117,7 +117,7 @@ The picklist-default behaviour measured on the same org is in
 ## Place and gate behaviour
 
 - A `RunAndAllowErrors` Warning still sets line `ValidationResult = Warning`, which blocks
-  `createOrdersFromQuote` ("config warnings in the quote"). `RunAndAllow` and `RunAndBlock` are
+  `createOrdersFromQuote` ("config warnings in the quote"). `RunAndAllowErrors` and `RunAndBlockErrors` are
   Place values that PST rejects. PST `Force` and `System` write the RTEL row. [M]
 - The order gate relies on validation rows. PST without `validateProductCatalog`, and plain DML
   header edits, bypass it. A Place Quote API fix leaves a stale RTEL row. [M]
