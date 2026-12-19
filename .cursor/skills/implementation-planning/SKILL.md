@@ -231,12 +231,12 @@ first: a measurement covers only the shape and route it measured.
 `python3 .cursor/skills/implementation-planning/scripts/org_truth.py --target-org <sf_alias_or_username>`
 (`--json` for a file, `--only org,procedures` for sections). It reports the org and API version,
 every permission set license the org holds with used counts, expression set counts by usage type
-and every active version with its rank, context definitions, decision table counts by status,
+and every active version with its parent expression set, usage type and rank, context definitions, decision table counts by status,
 product catalog, category and product counts, constraint models, the catalog search index
-snapshots and the last completed build on any snapshot that is not expired, and MCP server definitions and access rows. Every call is
+snapshots and the last completed build among the index logs returned (up to 100 per index, flagged when capped) on any snapshot that is not expired, and MCP server definitions and access rows. Every call is
 `sf data query -q <soql> --target-org <org> --json` (optionally with `--use-tooling-api`) or
 `sf api request rest <path> --target-org <org>` (the default GET). It accepts only those flags and
-one path, and refuses every other flag, argument or command before `sf` starts. A section it cannot read, whose query came back truncated or whose response has the wrong shape,
+one path, and refuses every other flag, argument or command before `sf` starts. A section it cannot read, whose query came back truncated or whose response has the wrong shape or carries errors,
 prints `unreadable` with the reason, which is not "none"; an unreachable org exits 2, and exit 3 means the read-only guard refused a call the script built (a bug). It does not judge freshness or index readiness: run
 `check_decision_table_freshness` and `check_search_index_readiness` for those, and read an MCP
 row as configured, not served (`mcp-integration`; its `configure_mcp_servers -o operation list` is the fuller read-only MCP audit).

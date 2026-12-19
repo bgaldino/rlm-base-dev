@@ -156,7 +156,13 @@ def latest_api_version(org):
 
 def sec_org(org):
     row = query(org, "SELECT Name, IsSandbox, CreatedDate FROM Organization")[0]
-    row["latestApiVersion"] = latest_api_version(org)
+    try:
+        row["latestApiVersion"] = latest_api_version(org)
+    except RuntimeError as exc:
+        # The query above already proved the org is reachable; a version-list failure must not
+        # suppress the other sections.
+        row["latestApiVersion"] = None
+        row["latestApiVersionUnreadable"] = str(exc)
     return row
 
 
@@ -168,7 +174,12 @@ def sec_licenses(org):
 
 def sec_procedures(org):
     types = query(org, "SELECT UsageType, COUNT(Id) n FROM ExpressionSet GROUP BY UsageType")
-    active = query(org, "SELECT ApiName, VersionNumber, Rank FROM ExpressionSetVersion WHERE IsActive = true ORDER BY ApiName")
+    rows = query(org, "SELECT ExpressionSet.ApiName, ExpressionSet.UsageType, ApiName, VersionNumber, Rank "
+                      "FROM ExpressionSetVersion WHERE IsActive = true ORDER BY ExpressionSet.ApiName, VersionNumber")
+    # Rank is compared within one expression set, so each row names its parent and usage type.
+    active = [{"expressionSet": (r.get("ExpressionSet") or {}).get("ApiName"),
+               "usageType": (r.get("ExpressionSet") or {}).get("UsageType"),
+               "ApiName": r["ApiName"], "VersionNumber": r["VersionNumber"], "Rank": r["Rank"]} for r in rows]
     return {"expressionSetsByUsageType": {t["UsageType"]: t["n"] for t in types}, "activeVersions": active}
 
 
@@ -194,19 +205,50 @@ def sec_constraint_models(org):
     return {"constraintModels": [r["ApiName"] for r in rows]}
 
 
+INDEX_LOGS_REQUESTED = 100  # numberOfIndexLogs accepts 0 through 100 (default 25)
+
+
+def _list_field(obj, name, where):
+    value = obj.get(name)
+    if not isinstance(value, list):
+        raise RuntimeError(f"{where} has no {name} list: {str(obj)[:200]}")
+    return value
+
+
 def sec_search_index(org):
-    response = get(org, f"/services/data/v{latest_api_version(org)}/connect/pcm/index/snapshots")
-    snaps = response.get("snapshots") if isinstance(response, dict) else None
-    if not isinstance(snaps, list):
-        raise RuntimeError(f"snapshots response has no snapshots list: {str(response)[:200]}")
-    active = [s for s in snaps if s.get("activationStatus") == "ACTIVE"]
-    # A build can finish on a snapshot that is not active yet, so completed builds are read from
-    # every snapshot that is not expired (as check_search_index_readiness does).
-    logs = [log for s in snaps if s.get("activationStatus") != "EXPIRED"
-            for i in s.get("snapshotIndexes") or [] for log in i.get("indexLogs") or []]
-    done = [l["completionTime"] for l in logs if l.get("indexBuildStatus") == "COMPLETED" and l.get("completionTime")]
+    response = get(org, f"/services/data/v{latest_api_version(org)}/connect/pcm/index/snapshots"
+                        f"?numberOfIndexLogs={INDEX_LOGS_REQUESTED}")
+    if not isinstance(response, dict):
+        raise RuntimeError(f"snapshots response is not an object: {str(response)[:200]}")
+    if response.get("errors"):
+        raise RuntimeError(f"snapshots response carries errors: {str(response['errors'])[:200]}")
+    snaps = _list_field(response, "snapshots", "snapshots response")
+    logs, capped, returned = [], False, 0
+    for snap in snaps:
+        if not isinstance(snap, dict) or not isinstance(snap.get("activationStatus"), str):
+            raise RuntimeError(f"snapshot has no activationStatus: {str(snap)[:200]}")
+        for index in _list_field(snap, "snapshotIndexes", "snapshot"):
+            index_logs = _list_field(index, "indexLogs", "snapshot index")
+            if any(not isinstance(log, dict) for log in index_logs):
+                raise RuntimeError(f"index log is not an object: {str(index_logs)[:200]}")
+            returned += len(index_logs)
+            capped = capped or len(index_logs) >= INDEX_LOGS_REQUESTED
+            # A build can finish on a snapshot that is not active yet, so completed builds are read
+            # from every snapshot that is not expired (as check_search_index_readiness does).
+            if snap["activationStatus"] != "EXPIRED":
+                logs.extend(index_logs)
+    done = []
+    for log in logs:
+        if log.get("indexBuildStatus") == "COMPLETED":
+            if not log.get("completionTime"):
+                raise RuntimeError(f"completed build has no completionTime: {str(log)[:200]}")
+            done.append(log["completionTime"])
     latest = max(done, key=parse_time) if done else None
-    return {"snapshots": len(snaps), "activeSnapshots": len(active), "lastCompletedBuild": latest,
+    active = [s for s in snaps if s["activationStatus"] == "ACTIVE"]
+    return {"snapshots": len(snaps), "activeSnapshots": len(active), "indexLogsReturned": returned,
+            "indexLogsCapped": capped, "lastCompletedBuild": latest,
+            "note": "lastCompletedBuild is the newest completed build among the index logs returned"
+                    + (f" ({INDEX_LOGS_REQUESTED} per index, the most the API returns); older builds are not visible" if capped else ""),
             "readiness": "run: cci task run check_search_index_readiness --org <cci_alias> (compares with org creation)"}
 
 

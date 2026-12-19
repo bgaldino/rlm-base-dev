@@ -320,6 +320,88 @@ class Filtering(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "unreadable build time"):
                 mod.sec_search_index("org")
 
+    def test_errors_array_with_a_snapshots_list_is_unreadable(self):
+        for errors in ([{"message": "boom"}], ["boom"]):
+            with self._snapshots({"snapshots": [], "errors": errors, "statusCode": 500}):
+                with self.assertRaisesRegex(RuntimeError, "errors"):
+                    mod.sec_search_index("org")
+        with self._snapshots({"snapshots": [], "errors": [], "statusCode": 200}):
+            self.assertEqual(mod.sec_search_index("org")["snapshots"], 0)
+
+    def test_malformed_snapshot_fields_are_unreadable(self):
+        log = {"indexBuildStatus": "COMPLETED", "completionTime": "2026-12-18T10:00:00.000Z"}
+        good = {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [log]}]}
+        bad = [
+            {"snapshots": [{"snapshotIndexes": [{"indexLogs": [log]}]}]},                      # no activationStatus
+            {"snapshots": [{"activationStatus": None, "snapshotIndexes": []}]},
+            {"snapshots": ["x"]},
+            {"snapshots": [{"activationStatus": "ACTIVE"}]},                                   # no snapshotIndexes
+            {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": None}]},
+            {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{}]}]},          # no indexLogs
+            {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": "x"}]}]},
+            {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": ["x"]}]}]},
+            {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
+                {"indexBuildStatus": "COMPLETED", "completionTime": None}]}]}]},               # completed, no time
+        ]
+        for response in bad:
+            with self._snapshots(response):
+                with self.assertRaises(RuntimeError, msg=response):
+                    mod.sec_search_index("org")
+        with self._snapshots({"snapshots": [good, {"activationStatus": "NONE", "snapshotIndexes": []},
+                                            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": []}]}]}):
+            self.assertEqual(mod.sec_search_index("org")["lastCompletedBuild"], log["completionTime"])
+
+    def test_search_index_requests_the_documented_log_count_and_flags_a_capped_history(self):
+        paths = []
+
+        def get(org, path):
+            paths.append(path)
+            if path == "/services/data":
+                return [{"version": "68.0"}]
+            logs = [{"indexBuildStatus": "FAILED", "completionTime": "2026-12-18T10:00:00.000Z"}] * mod.INDEX_LOGS_REQUESTED
+            return {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": logs}]}]}
+        with unittest.mock.patch.object(mod, "get", get):
+            out = mod.sec_search_index("org")
+        self.assertTrue(paths[-1].endswith("?numberOfIndexLogs=100"), paths)
+        self.assertIs(out["indexLogsCapped"], True)
+        self.assertIsNone(out["lastCompletedBuild"])
+        self.assertIn("older builds are not visible", out["note"])
+        mod.check_read_only(["api", "request", "rest", paths[-1], "--target-org", "x"])
+
+    def test_uncapped_history_is_not_flagged(self):
+        resp = {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
+            {"indexBuildStatus": "COMPLETED", "completionTime": "2026-12-18T10:00:00.000Z"}]}]}]}
+        with self._snapshots(resp):
+            out = mod.sec_search_index("org")
+        self.assertEqual((out["indexLogsReturned"], out["indexLogsCapped"]), (1, False))
+        self.assertNotIn("not visible", out["note"])
+
+    def test_active_versions_carry_parent_and_usage_type(self):
+        rows = [{"ExpressionSet": {"ApiName": "SetA", "UsageType": "DefaultPricing"}, "ApiName": "SetA_V1",
+                 "VersionNumber": 1, "Rank": 2},
+                {"ExpressionSet": {"ApiName": "SetB", "UsageType": "Constraint"}, "ApiName": "SetB_V1",
+                 "VersionNumber": 1, "Rank": None}]
+        calls = iter([[{"UsageType": "DefaultPricing", "n": 1}, {"UsageType": "Constraint", "n": 1}], rows])
+        with unittest.mock.patch.object(mod, "query", lambda *a, **k: next(calls)):
+            out = mod.sec_procedures("org")
+        self.assertEqual(out["activeVersions"][0], {"expressionSet": "SetA", "usageType": "DefaultPricing",
+                                                    "ApiName": "SetA_V1", "VersionNumber": 1, "Rank": 2})
+        self.assertEqual(out["activeVersions"][1]["usageType"], "Constraint")
+
+    def test_version_list_failure_does_not_suppress_other_sections(self):
+        def fake(args):
+            if args[0] == "api":
+                raise RuntimeError("services/data failed")
+            return _rows({"Name": "N", "n": 3})
+        out = io.StringIO()
+        with unittest.mock.patch.object(mod, "sf_json", fake), contextlib.redirect_stdout(out):
+            self.assertEqual(mod.main(["--target-org", "x", "--only", "catalogs,org", "--json"]), 0)
+        report = json.loads(out.getvalue())
+        self.assertIsNone(report["org"]["latestApiVersion"])
+        self.assertIn("services/data failed", report["org"]["latestApiVersionUnreadable"])
+        self.assertEqual(report["catalogs"]["catalogs"], 3)
+        self.assertNotIn("unreadable", report["org"])
+
     def test_empty_snapshots_list_is_zero_but_malformed_responses_raise(self):
         with self._snapshots({"snapshots": []}):
             self.assertEqual(mod.sec_search_index("org")["snapshots"], 0)
