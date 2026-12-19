@@ -5,7 +5,7 @@ asset; chain 3 takes a third asset through a downsell then an upsell. Org: 264.1
 ent-r1 harness build, 2026-12-18. Product `QB-API-FLEX`, selling model Term Annual, unit price 450 a
 year, quantity 4, account Infinitech. Records were created by `txn-data-harness` (initial sale) and
 the `initiateAmendment`, `initiateRenewal` and `initiateCancellation` invocables with Order output
-(request shapes: `rlm-business-apis` → `backdated-asset-lifecycle.md`). Each order was activated by
+(request shapes: [backdated-asset-lifecycle.md](../rlm-business-apis/backdated-asset-lifecycle.md#api-path)). Each order was activated by
 setting the order's billing and shipping address and bill-to contact, then `Status` Activated; an
 order created from an invocable has none of them, and activation fails with `FAILED_ACTIVATION`
 (shipping address) without them [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
@@ -38,7 +38,7 @@ order created from an invocable has none of them, and activation fails with `FAI
 | Term months, new sale (display only): round(365 ÷ 30.44) | 12 | `SubscriptionTerm` 1 year | yes |
 | ACV, new sale: 1,800 × 365 ÷ 365 | 1,800 | 12 × `Mrr` 150 = 1,800 | yes |
 | Term months, +2 line (display only): round(292 ÷ 30.44) | 10 (9.59) | 292 days | n/a |
-| ACV, +2 line by days formula: 720 × 365 ÷ 292 | 900 | 12 × `Mrr` 75 = 900 | yes |
+| ACV, +2 line by days formula: 720 × 365 ÷ 292 | 900 | 12 × `MrrChange` 75 = 900 (period `Mrr` is 225) | yes |
 | ACV, renewal: 2,250 × 365 ÷ 366 | 2,243.9 | 12 × `Mrr` 187.5 = 2,250 | no, leap day (366-day line) |
 | Corrected period `Mrr`: 5 × (150 ÷ 4), from the Initial Sale anchor | 187.5 | renewal period `Mrr` 187.5 | yes |
 | Corrected downsell `MrrChange`: 187.5 − 225 | −37.5 | renewal `MrrChange` −37.5 (absorbs it) | yes |
@@ -117,13 +117,13 @@ DowngradeFrom, DowngradeTo.
 
 ## Not measured
 
-Ramped assets and bundles (`ramped-quotes`), usage and evergreen lines, multi-currency, Cross-Sells,
+Ramped assets and bundles (`ramped-quotes`), usage and evergreen lines, multi-currency (every figure above is one currency), non-annual selling models and cadences, price amendments, swapped-in assets (no Initial Sale anchor), late renewals (zero-quantity gap periods), a downsell after a renewal, Cross-Sells,
 Upgrades, Downgrades, Swaps and Transfers actions, and a downsell on a tiered or volume-banded line.
 Two downsell shapes are also unmeasured, so the `QuantityChange` < 0 correction may miss them:
 a decreased line total price with no change in quantity, which the developer guide also classes as a
 Downsell (and an increased one as an Upsell)
 [Dev guide: sforce_api_objects_assetaction.htm.md:521]; and a bundle-component downsell, where
-`asset-lifecycle-changes` (`verification.md:147`, `amendments-and-attributes.md:116`) describes a
+`asset-lifecycle-changes` ([verification.md → Measured results (fresh 264 `ent-sb0` scratch orgs, 2026-11-11)](../asset-lifecycle-changes/verification.md#measured-results-fresh-264-ent-sb0-scratch-orgs-2026-11-11), [amendments-and-attributes.md → Rule 3](../asset-lifecycle-changes/amendments-and-attributes.md#rule-3-amend-renew-and-cancel-act-on-top-level-assets)) describes a
 state period of quantity 0 from the amendment date without stating that period's `Mrr`. A
 quantity-0 period that keeps a non-zero `Mrr` would show the same zero-change quirk on a component.
 
