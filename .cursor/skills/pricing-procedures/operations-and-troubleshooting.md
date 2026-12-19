@@ -82,7 +82,11 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   An enabled version cannot be edited; deactivate, edit, re-enable.
 - If an active procedure plan version references the expression set, deploys are locked until
   that plan version is deactivated ([`../pricing-wiring/SKILL.md`](../pricing-wiring/SKILL.md)
-  troubleshooting). [Repo]
+  troubleshooting). [Repo] The lock is on the version a plan references; a new higher-Rank version
+  of the set needs no plan change because the plan names the procedure, not a version, so the cutover
+  in [`../expression-sets/multi-version-orgs.md`](../expression-sets/multi-version-orgs.md) is the route when the
+  plan version stays active. The lock was not measured against a plan-referenced set
+  `[Open: deploy a new higher-Rank version of a set an active plan version references]`.
 
 ## 3. Procedure plans (summary only)
 
