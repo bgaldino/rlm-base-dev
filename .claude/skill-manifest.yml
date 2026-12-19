@@ -27,9 +27,12 @@
 #   - foundations.skills is partly generated: run
 #     `python scripts/ai/generate_skill_manifest.py` after adding a skill or a
 #     sub-file or changing a link to another skill. It writes each entry's id,
-#     path, version, sub_skills and related_skills (the other skills its Markdown
-#     links to), and adds an entry for a new skill folder; purpose and every other
-#     field stay hand-written. There is no cliTools field: nothing reads one.
+#     path, version, min_door, full_doors, mcp_measured (when set), sub_skills and
+#     related_skills (the
+#     other skills its Markdown links to), and adds an entry for a new skill
+#     folder; purpose and every other field stay hand-written. It also writes each
+#     skill's Needs line (from its SKILL.md metadata), the AGENTS.md skill list
+#     and the router. There is no cliTools field: nothing reads one.
 #     `skill_manifest.py --check` fails while the list is out of date.
 #   - version is copied from the SKILL.md `metadata:` map ("MAJOR.MINOR.PATCH").
 #     Every skill with a non-empty consumed_by_pmos must have one. Bump MINOR when
@@ -91,6 +94,8 @@ foundations:
   skills:
     - id: dro-plans
       path: .cursor/skills/dro-plans/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Author, load CSV/SFDMU, and maintain DRO order fulfillment configuration and handle affected in-flight plans"
       consumed_by_pmos: []
       sub_skills:
@@ -116,6 +121,8 @@ foundations:
     - id: revenue-cloud-data-model
       path: .cursor/skills/revenue-cloud-data-model/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Revenue Cloud object/field schema reference; backed by erd-data.json"
       consumed_by_pmos: [spec, technical-review, prd]
       sub_skills:
@@ -143,6 +150,8 @@ foundations:
     - id: usage-consumption
       path: .cursor/skills/usage-consumption/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Build, rate, verify, and reset metered consumption demos — commitments, grants, drawdown, overage"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       sub_skills:
@@ -170,6 +179,8 @@ foundations:
     - id: rate-management
       path: .cursor/skills/rate-management/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Rate cards, tier and volume adjustments, negotiated and commitment rates, rating and rating discovery procedures, decision tables, permissions and APIs for usage products (Help-grounded)"
       consumed_by_pmos: [sales-enablement]
       sub_skills:
@@ -187,6 +198,8 @@ foundations:
     - id: renewal-asset-creation
       path: .cursor/skills/renewal-asset-creation/SKILL.md
       version: "1.0.0"
+      min_door: "workstation"
+      full_doors: "build"
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       related_skills:
@@ -205,6 +218,8 @@ foundations:
     - id: rlm-business-apis
       path: .cursor/skills/rlm-business-apis/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "155 RC business API endpoints across 9 domains (v68.0 / Release 264), per-domain Markdown under docs/api/"
       consumed_by_pmos: [spec, technical-review, prd]
       sub_skills:
@@ -222,6 +237,8 @@ foundations:
 
     - id: advanced-approvals
       path: .cursor/skills/advanced-approvals/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Advanced Approvals: modeling sign-off matrices (cumulative levels, chains, conditions), submit/review/recall/reject actions, Smart Approvals and Preview limits, and the repo's shipped quote approval"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, a live end-to-end run of the shipped quote approval on a QuantumBit build (2026-11-10), and live measurements of approver types, reviewer access, delegation and rule-based auto-approvals on a 264 build (2026-11-26)
@@ -239,6 +256,8 @@ foundations:
     - id: transaction-line-editor
       path: .cursor/skills/transaction-line-editor/SKILL.md
       version: "1.0.1"
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Configure and use the quote/order Sales Transaction Line Editor: columns, Adjustment Type, groups, action buttons, Instant Pricing, auto-refresh, configure from a line, amendment lines; repo page changes via templates/flexipages"
       consumed_by_pmos: [demo-script, sales-enablement]
       sub_skills:
@@ -267,6 +286,8 @@ foundations:
 
     - id: quote-negotiation-rounds
       path: .cursor/skills/quote-negotiation-rounds/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Negotiation or bid rounds as quote versions: deep clone of a quote and what carries over, naming and relating rounds, an internal-only round, per-round discounts and approvals, and which round syncs and becomes the order"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, plus two live Connect API quote clones on a QuantumBit scratch org (2026-11-10)
@@ -278,6 +299,8 @@ foundations:
 
     - id: asset-lifecycle-changes
       path: .cursor/skills/asset-lifecycle-changes/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Model and verify amendments, swaps, cancellations and renewals: mapping a change policy, where prices and attributes land, bundle-component limits, credits by selling model, end-to-end verification"
       consumed_by_pmos: []
       provenance: 264 Help snapshot, repo skills, and live lifecycle runs on QuantumBit builds (2026-11-05)
@@ -306,6 +329,8 @@ foundations:
 
     - id: billing-setup
       path: .cursor/skills/billing-setup/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Billing setup: billing frequency vs the selling model on quote, order and asset lines, billing policies and treatments (advance, arrears, exclude), milestone billing for services, payment terms and the shipped approval, and what the repo's billing build ships"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, repo billing wiring, and headless quote-line placements on a QuantumBit build (2026-11-10)
@@ -321,6 +346,8 @@ foundations:
 
     - id: implementation-planning
       path: .cursor/skills/implementation-planning/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): concept mapping, repo-vs-live knowledge sources, golden tests, build order, acceptance chain, phases, sessions, skill gaps, prediction ledger"
       consumed_by_pmos: []
       provenance: routes to this repo's domain skills and the 264 Help snapshot; its measured claims are the owning skills' measurements, cited there; scripts/ledger.py is covered by tests/test_implementation_planning_ledger.py
@@ -363,6 +390,8 @@ foundations:
 
     - id: billing-operations
       path: .cursor/skills/billing-operations/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Billing after setup: invoicing, tax, payments, credits, ledger"
       consumed_by_pmos: []
       provenance: 264 Help and dev-guide snapshot, read not measured (2026-11-13)
@@ -382,6 +411,8 @@ foundations:
 
     - id: collections
       path: .cursor/skills/collections/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Billing collections: plans, promises to pay, dunning, late fees, disputes, write-offs, specialist permissions and personas, repo collections tier, safe reads"
       consumed_by_pmos: []
       provenance: 264 Help snapshot plus live measurements on 264 scratch builds (2026-11-26 and 2026-11-27); dunning, late-fee flow and write-off completion not measured
@@ -399,6 +430,8 @@ foundations:
     - id: ramped-quotes
       path: .cursor/skills/ramped-quotes/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Build/verify multi-year GROUP ramp quotes (place→EditGroup→clone) and per-segment (compound) price uplift"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       provenance: live-verified on 264/v68.0 orgs 2026-07 through 2026-11-26 (field legality, build sequence, ramp flow contract)
@@ -431,6 +464,8 @@ foundations:
     - id: txn-data-harness
       path: .cursor/skills/txn-data-harness/SKILL.md
       version: "1.0.0"
+      min_door: "workstation"
+      full_doors: "workstation"
       purpose: "Plan, generate, inspect, continue, verify, and clean up Revenue Cloud transaction demo data via scripts/txn_data_harness"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       related_skills:
@@ -444,6 +479,8 @@ foundations:
     - id: revenue-cloud-docs
       path: .cursor/skills/revenue-cloud-docs/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Help portal mirror access patterns; grep/extract/diff"
       consumed_by_pmos: [sales-enablement, demo-script, presentation, documentation, release-notes]
       related_skills:
@@ -461,6 +498,8 @@ foundations:
     - id: release-enablement
       path: .cursor/skills/release-enablement/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Per-release enablement exercise authoring (technical hands-on)"
       consumed_by_pmos: [demo-script, sales-enablement]
       provenance: hand-authored from Help PDF + release notes + qb-scenario-reference
@@ -474,6 +513,8 @@ foundations:
 
     - id: qb-demo-script
       path: .cursor/skills/qb-demo-script/SKILL.md
+      min_door: "workstation"
+      full_doors: "workstation"
       purpose: "Generate the QuantumBit demo-script canvas per Salesforce release"
       output_template: docs/enablement/{release}/qb-demo-script.md
       consumed_by_pmos: []  # PMOS demo-script may later supplement narrative voice via Phase 6.3+
@@ -488,6 +529,8 @@ foundations:
     - id: cci-orchestration
       path: .cursor/skills/cci-orchestration/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "CumulusCI tasks/flows/feature-flag patterns"
       consumed_by_pmos: [feature-plan, spec]
       sub_skills:
@@ -503,6 +546,8 @@ foundations:
     - id: expression-sets
       path: .cursor/skills/expression-sets/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Expression Set (pricing procedure, etc.) programmatic CRUD + overlay authoring via Connect/Metadata API; dependency capture; activation lifecycle"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + disposable-clone validation + OAS-grounded schema
@@ -524,6 +569,8 @@ foundations:
     - id: pricing-procedures
       path: .cursor/skills/pricing-procedures/SKILL.md
       version: "1.0.0"
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery, and day-2 operations"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + traced platform behaviour for element parameters and validation
@@ -582,6 +629,8 @@ foundations:
 
     - id: promotions
       path: .cursor/skills/promotions/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Create, activate, apply, verify and revert a Revenue Cloud Unified Promotion on an existing org so the quote recommendation engine applies it to a quote line: the create-activate-refresh-verify chain, matching and tie rules, and the manual post-spin runbook (never part of a standard build)"
       consumed_by_pmos: []
       provenance: hand-authored from the 264 dev guide create-promotions page, repo measurements tagged with date and org kind, and traced platform behaviour
@@ -600,6 +649,8 @@ foundations:
 
     - id: pricing-setup
       path: .cursor/skills/pricing-setup/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Configure Salesforce Pricing in any org: enablement, permissions and sharing, price and cost books, price adjustment schedules, pricing recipes, proration and selling models, price revision policies, pricing actions, pricing data sync and packaging, and Help end-to-end scenarios"
       consumed_by_pmos: []
       provenance: hand-authored from the 264 Help corpus (ind.pricing_* setup articles) + offline ERD + shipped settings and data plans
@@ -642,6 +693,8 @@ foundations:
     - id: decision-tables
       path: .cursor/skills/decision-tables/SKILL.md
       version: "1.0.2"
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "BRE Decision Table inspect/author/manage: the definition-vs-data model, Tooling setup objects, Metadata and Tooling definition writes, explicit lifecycle commands, async refresh, CSV data, and recipe-mapping trace"
       consumed_by_pmos: [spec, technical-review]
       provenance: hand-authored + Salesforce documentation + org validation
@@ -683,6 +736,8 @@ foundations:
 
     - id: product-catalog-modeling
       path: .cursor/skills/product-catalog-modeling/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Turn commercial offerings into a PCM catalog model: product vs attribute vs component, bundles and cardinality, classifications and attribute overrides, selling models, IsAssetizable/IsSoldOnlyWithOtherProds, catalogs, categories and Family"
       consumed_by_pmos: []
       sub_skills:
@@ -712,6 +767,8 @@ foundations:
 
     - id: constraint-models
       path: .cursor/skills/constraint-models/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "CML constraint models for the Product Configurator: .ffxblob as the shipped plain-text artifact, the four records a bundle member needs, Sequence in the PRC composite key, and why importing into an ACTIVE version does not redeploy"
       consumed_by_pmos: []
       sub_skills:
@@ -739,6 +796,8 @@ foundations:
 
     - id: pricing-wiring
       path: .cursor/skills/pricing-wiring/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Setup order and layering for pricing that spans recipes, recipe table mappings, pricing procedures (Expression Sets), procedure plans and plan overlays — written generically so a feature pack can reuse the pattern without redesigning the order"
       consumed_by_pmos: []
       provenance: hand-authored from the PRM pricing layering work
@@ -759,6 +818,8 @@ foundations:
 
     - id: build-harness
       path: .cursor/skills/build-harness/SKILL.md
+      min_door: "build"
+      full_doors: "build"
       purpose: "Local build harness for prepare_rlm_org: profiling and test runs, .harness/runs artifacts, checkpoint resume, and the CCI Build Manager TUI including its scratch-org creation path"
       consumed_by_pmos: []
       provenance: hand-authored from scripts/build_harness
@@ -769,6 +830,8 @@ foundations:
 
     - id: toolchain
       path: .cursor/skills/toolchain/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Local developer toolchain: read-only workstation audit, setup and update via the guides and update-toolchain.sh, managed-workstation handling (tool-managed shell blocks, macOS login PATH order, corporate CA files, Chrome for Testing) and cross-workstation verification"
       consumed_by_pmos: []
       provenance: hand-authored from the 2026-10 toolchain hardening (PRs 539, 547-551)
@@ -786,6 +849,8 @@ foundations:
 
     - id: todo-tracker
       path: .cursor/skills/todo-tracker/SKILL.md
+      min_door: "workstation"
+      full_doors: "workstation"
       purpose: "Durable work items across three workstations and multiple agents: the claim-before-you-work protocol whose push is the lock, enforced closeout, and the public-issue vs private-pack split"
       consumed_by_pmos: []
       provenance: hand-authored alongside the tracker itself
@@ -795,6 +860,8 @@ foundations:
 
     - id: context-service
       path: .cursor/skills/context-service/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Context Definition read/extend/apply/deploy/upgrade lifecycle: version-centric model, Connect-vs-SObject-REST mapping split, three mapping types, plan-file format, guardrail limits, activation/Sync gotchas"
       consumed_by_pmos: []
       provenance: hand-authored from rlm_context_service.py + rlm_extend_stdctx.py + context plans + context-service-utility.md + platform schema, OAS and Help
@@ -838,6 +905,8 @@ foundations:
 
     - id: sfdmu-data-plans
       path: .cursor/skills/sfdmu-data-plans/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "SFDMU v5 plan authoring + composite-key patterns"
       consumed_by_pmos: []
       sub_skills:
@@ -849,6 +918,8 @@ foundations:
 
     - id: overlay-pack
       path: .cursor/skills/overlay-pack/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Overlay pack format and loader contract: the pack.yml manifest and its step kinds, staging, resume, the post-deploy component check, rerun idempotency and gate reruns for loading a private build onto a Foundations base build"
       consumed_by_pmos: []
       related_skills:
@@ -858,6 +929,8 @@ foundations:
 
     - id: repo-integration
       path: .cursor/skills/repo-integration/SKILL.md
+      min_door: "workstation"
+      full_doors: "build"
       purpose: "Adding new features to Foundations"
       consumed_by_pmos: []
       sub_skills:
@@ -869,6 +942,8 @@ foundations:
 
     - id: robot-testing
       path: .cursor/skills/robot-testing/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Robot Framework setup + E2E patterns"
       consumed_by_pmos: []
       sub_skills:
@@ -878,6 +953,8 @@ foundations:
 
     - id: troubleshooting
       path: .cursor/skills/troubleshooting/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Build/deploy debug patterns; live-org evidence capture; large-deal preprocess/reprice reference"
       consumed_by_pmos: []
       sub_skills:
@@ -895,21 +972,29 @@ foundations:
 
     - id: apex-security-hardening
       path: .cursor/skills/apex-security-hardening/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "USER_MODE/CRUD-FLS conversion + permission-set self-sufficiency audit for Apex features"
       consumed_by_pmos: []
 
     - id: apex-authoring
       path: .cursor/skills/apex-authoring/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Apex class and test authoring: sharing, Id validation, bulk-safe SOQL/DML, error handling"
       consumed_by_pmos: []
 
     - id: lwc-authoring
       path: .cursor/skills/lwc-authoring/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "LWC authoring: class bindings, modal/control accessibility, render performance, lint and Jest"
       consumed_by_pmos: []
 
     - id: audit-review
       path: .cursor/skills/audit-review/SKILL.md
+      min_door: "workstation"
+      full_doors: "build"
       purpose: "PR review-response + pre-merge audit playbook: audit lens, completeness sweeps by finding class, verify-before-trust"
       consumed_by_pmos: []
       sub_skills:
@@ -918,6 +1003,8 @@ foundations:
 
     - id: doc-consistency
       path: .cursor/skills/doc-consistency/SKILL.md
+      min_door: "workstation"
+      full_doors: "build"
       purpose: "Pre-merge doc-consistency review"
       consumed_by_pmos: []
       sub_skills:
@@ -925,6 +1012,8 @@ foundations:
 
     - id: skill-authoring
       path: .cursor/skills/skill-authoring/SKILL.md
+      min_door: "workstation"
+      full_doors: "build"
       purpose: "Skill lifecycle, registration, Cursor rule, and non-Cursor consumption guidance"
       consumed_by_pmos: []
       sub_skills:
@@ -937,6 +1026,8 @@ foundations:
 
     - id: schema-validation
       path: .cursor/skills/schema-validation/SKILL.md
+      min_door: "workstation"
+      full_doors: "build"
       purpose: "Validate/refresh/certify erd-data.json against live orgs + the platform schema definitions; covers orphan-field cleanup, schema-diff tooling, dual-org cross-validation"
       consumed_by_pmos: []
       sub_skills:
@@ -955,6 +1046,8 @@ foundations:
 
     - id: pmos-integration
       path: .cursor/skills/pmos-integration/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Cross-repo skill-manifest pattern connecting Foundations and PMOS; explains the temporal split (PMOS = future state, Foundations = current state), resolver mechanics, and per-skill opt-in"
       consumed_by_pmos: []  # PMOS-side mirror comes when PMOS adopts the manifest (Phase 6.3+)
       tooling:
@@ -963,6 +1056,8 @@ foundations:
 
     - id: mcp-integration
       path: .cursor/skills/mcp-integration/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "The MCP surface on a built org — hosted + custom servers, the ECA, the clone invocable, the proxy, and the GA Salesforce MCP Server (platform/headless, 264.15+) with Headless Toolkit provisioning and registered agents. Foundations owns the whole surface: the org side (post_mcp + optional post_mcp_custom bundles, configure_mcp_servers, prepare_mcp flow) and the client tooling in scripts/mcp/. Carries why server activation (McpServerAccess) is Tooling-only, and the rebuild-drift check"
       consumed_by_pmos: []
       sub_skills:
@@ -977,6 +1072,8 @@ foundations:
 
     - id: pde-org-build
       path: .cursor/skills/pde-org-build/SKILL.md
+      min_door: "build"
+      full_doors: "build"
       purpose: "Build a PDE (or other org type) via runtime-only feature-flag overrides with a self-reverting script + Cloud-Agent command"
       consumed_by_pmos: []
       tooling:
@@ -984,6 +1081,8 @@ foundations:
 
     - id: odt-authoring
       path: .cursor/skills/odt-authoring/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "OmniDataTransform authoring, validation, hierarchy analysis, and execution patterns"
       consumed_by_pmos: []
       tooling:
@@ -995,6 +1094,8 @@ foundations:
 
     - id: document-generation
       path: .cursor/skills/document-generation/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Document template (.docx) authoring, token extraction, template lifecycle, and end-to-end generation"
       consumed_by_pmos: []
       sub_skills:
@@ -1016,6 +1117,8 @@ foundations:
 
     - id: salesforce-contracts
       path: .cursor/skills/salesforce-contracts/SKILL.md
+      min_door: "knowledge"
+      full_doors: "build"
       purpose: "Salesforce Contracts CLM setup, org queries, clause and template authoring, lifecycle diagnosis, and migration"
       consumed_by_pmos: []
       sub_skills:
@@ -1033,6 +1136,8 @@ foundations:
 
     - id: df-workshop-setup
       path: .cursor/skills/df-workshop-setup/SKILL.md
+      min_door: "workstation"
+      full_doors: "build"
       purpose: "Capture/replay DF Hands-On workshop org drift (seeded quotes, ramps, anchors, config) into a clone and verify it before TrialForce/OrgFarm templating"
       consumed_by_pmos: []
       related_skills:
@@ -1043,6 +1148,8 @@ foundations:
 
     - id: headless-org-operations
       path: .cursor/skills/headless-org-operations/SKILL.md
+      min_door: "knowledge"
+      full_doors: "workstation"
       purpose: "Paste-ready anonymous Apex and sf CLI patterns to operate repo-built orgs from a runner with no repo checkout: discovery, governor safety, decision table refresh, default app, Einstein and Agentforce enablement"
       consumed_by_pmos: []
       sub_skills:

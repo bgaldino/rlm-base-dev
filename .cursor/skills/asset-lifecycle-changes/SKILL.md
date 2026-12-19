@@ -15,9 +15,15 @@ metadata:
   title: "Asset Lifecycle Changes"
   router: "Model and verify **amend, swap, cancel and renew** on sold assets: change policies, where prices and attributes land, credits, end-to-end tests"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Asset Lifecycle Changes — Amend, Swap, Cancel, Renew
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a model has to survive after the sale: a customer adds locations,
 moves to a cheaper plan, cancels an add-on or renews at a new price. The domain

@@ -12,9 +12,15 @@ metadata:
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # CumulusCI Orchestration Skill
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when working with CumulusCI (CCI) — the automation engine for
 this Salesforce project. It covers general CCI concepts, CLI usage, and this

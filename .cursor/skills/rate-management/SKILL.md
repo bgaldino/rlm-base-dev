@@ -15,9 +15,15 @@ metadata:
   router: "Set up rate cards, tiers, rating and rating discovery procedures for usage products"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Rate Management — Rates, Adjustments and Rating Procedures
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Rate Management defines what a usage resource costs and how that rate is adjusted. Rate
 Management is one of five Usage Management capabilities (usage modeling, rate management,

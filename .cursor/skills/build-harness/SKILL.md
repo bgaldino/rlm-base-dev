@@ -6,9 +6,15 @@ metadata:
   title: "Build Harness"
   router: "Run build harness profiles/resume/report"
   writes_org: "true"
+  min_door: "build"
+  full_doors: "build"
 ---
 
 # Build Harness
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read, plan and run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when working with the local build harness for:
 

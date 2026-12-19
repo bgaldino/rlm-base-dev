@@ -9,9 +9,15 @@ metadata:
   title: "PDE Org Build"
   router: "Build a PDE (or other org type) via runtime-only feature-flag overrides"
   writes_org: "true"
+  min_door: "build"
+  full_doors: "build"
 ---
 
 # PDE Org Build — Runtime Flag Overrides + Self-Reverting Build
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read, plan and run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when building a **Partner Development Environment (PDE)** org —
 or any org type that needs **temporary, build-only feature-flag changes** — for

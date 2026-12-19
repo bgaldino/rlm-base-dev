@@ -13,9 +13,15 @@ metadata:
   title: "Headless Org Operations"
   router: "Run Apex or sf CLI against repo-built orgs from a runner with no repo checkout (refresh decision tables, default app, Einstein and Agentforce enablement)"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Headless Org Operations — Apex snippets for repo-built orgs without the repo
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a **repo-built org must be operated from a place that does not have this repository**:
 CCI tasks, `scripts/`, the decision-table toolkit and `assemble_and_deploy_ux` are not on the machine, and the
