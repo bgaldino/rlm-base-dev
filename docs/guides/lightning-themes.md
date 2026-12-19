@@ -30,9 +30,16 @@ deploying it has the same effect as the **Activate** button.
    `/file-asset/<AssetName>?v=1`.
 3. Add a `LightningExperienceTheme` whose `defaultBrandingSet` is that branding set. Use the same
    `designSystemVersion` as the theme it replaces.
-4. Add a `settings/LightningExperience.settings-meta.xml` that contains only
-   `<activeThemeName><ThemeName></activeThemeName>`. A settings deploy changes only the fields in the
-   file, so the org's other Lightning settings are left alone.
+4. Add a `settings/LightningExperience.settings-meta.xml` that contains only `activeThemeName`, set
+   to your theme's API name (`MyTheme` here). A settings deploy changes only the fields in the file,
+   so the org's other Lightning settings are left alone.
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <LightningExperienceSettings xmlns="http://soap.sforce.com/2006/04/metadata">
+       <activeThemeName>MyTheme</activeThemeName>
+   </LightningExperienceSettings>
+   ```
 5. Deploy the assets, branding set and theme first, then the settings file. The setting can only
    name a theme that already exists in the org.
 
