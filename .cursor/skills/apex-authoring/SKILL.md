@@ -9,9 +9,15 @@ metadata:
   area: builds
   title: "Apex Authoring"
   router: "Write or review Apex classes and tests (sharing, Id validation, bulk safety)"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Apex Authoring — Classes and Tests
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Parent skill for `.cursor/rules/apex-classes.mdc`, the Cursor-only reminder that injects on
 `unpackaged/**/*.cls` and `force-app/**/*.cls`. The rule stays the short trigger surface; this skill is

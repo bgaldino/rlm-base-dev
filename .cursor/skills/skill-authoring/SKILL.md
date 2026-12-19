@@ -9,9 +9,15 @@ metadata:
   area: maintenance
   title: "Skill Authoring"
   router: "Create, update, register, or test AI-agent skills"
+  min_door: "workstation"
+  full_doors: "workstation"
 ---
 
 # Skill Authoring — Lifecycle and Registration
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when creating, changing, splitting, registering, or testing an
 AI-agent skill in this repository. Skills are plain markdown guides that live
@@ -214,6 +220,8 @@ metadata:
   area: transactions
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: ..."
+  min_door: "knowledge"
+  full_doors: "workstation"
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
   version: "1.0.0"
   writes_org: "true"
@@ -224,6 +232,35 @@ metadata:
 - **`title`**: the skill's display name in the router.
 - **`router`**: the "I need to..." cell; markdown allowed. Name a sub-file as a
   code span, not a link.
+- **`min_door`**: what a person needs to read the skill and plan from it, one of the
+  four doors: `knowledge` (these skill files), `mcp` (a Salesforce MCP Server
+  connector on a prepared org), `workstation` (the `sf` CLI or Python, and the
+  repository files a step names (plugin or clone)) or `build` (a full clone with the
+  build toolchain (the `toolchain` skill)).
+- **`full_doors`**: the doors the skill works fully in, comma-separated with no
+  spaces and on one line (`"workstation,mcp"`). `build` implies `workstation`,
+  so never list both; nothing implies `mcp`. `min_door` may not rank above every
+  entry (`knowledge` < `mcp` = `workstation` < `build`), and unless it is `knowledge`
+  it must be a door the list opens (`build` opens `workstation`; `mcp` and
+  `workstation` are separate routes, so `min_door: workstation` with
+  `full_doors: "mcp"` is refused). `knowledge` stands alone:
+  never list it with another door. The router's *Needs* column shows
+  `min_door → full_doors`, or the one door when they are equal. The Needs line joins
+  several full doors with " or " in the order `full_doors` lists them, so list them in
+  the order to read them.
+- **Choosing doors**: `python scripts/ai/propose_skill_doors.py` prints a first-pass
+  `full_doors` for every skill from the commands it names; read the skill and correct
+  it. `full_doors` is `build` when any step needs `cci`, the build harness or another
+  build-only tool with no stated alternative; `workstation` when every such step has a
+  stated non-`cci` alternative, or the skill needs only `sf`, Python or repository
+  files; `knowledge` when it needs none of them. `min_door` is what a person needs to
+  read the skill and plan from it: usually `knowledge`, raised to `workstation` when the
+  skill is a procedure over a script toolkit or a private repository and has nothing to
+  plan without them, and to `build` when it is about running builds. Add `mcp` only with
+  a dated measurement (`mcp_measured`). Labels never overstate.
+- **`mcp_measured`**: `"YYYY-MM-DD"`, required when `full_doors` lists `mcp`: the
+  date of the live check that showed the skill works through the MCP Server.
+  Omit it otherwise. The generator copies it into the skill's manifest entry.
 - **`index_note`** (optional): a parenthetical after the skill's name in the
   `AGENTS.md` list.
 - **`version`**: `"MAJOR.MINOR.PATCH"`, required when the skill's manifest entry
@@ -237,13 +274,20 @@ metadata:
   Omit it for a skill that only reads, plans or edits local files; there is no
   `"false"`. The generator checks it (see the section linked above) but does not copy
   it into the indexes or the manifest.
-- Quote `title`, `router`, `index_note`, `version` and `writes_org` with double
-  quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
+- Quote `title`, `router`, `min_door`, `full_doors`, `mcp_measured`, `index_note`,
+  `version` and `writes_org` with double quotes, each on one line, escaping only `"` and `\` (as `\"` and `\\`); `area` may
   be plain.
 
-`python scripts/ai/generate_skill_manifest.py` rewrites both indexes and the
-manifest; `--check`, and `skill_manifest.py --check` in the PR gate, fail when
-any of them is stale. The router sorts by `title`, the `AGENTS.md` list by id.
+The generator also keeps a **Needs** line in each `SKILL.md`, between
+`<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` on the lines
+after the first `# ` heading. It inserts the region when absent and rewrites it
+from `min_door` and `full_doors`; never edit between the markers. A skill with no
+`# ` heading, or with only one marker, is refused. `version`, `min_door`, `full_doors` and
+`mcp_measured` (when set) are also copied into the skill's manifest entry.
+
+`python scripts/ai/generate_skill_manifest.py` rewrites both indexes, the
+per-skill Needs lines and the manifest; `--check`, and `skill_manifest.py --check`
+in the PR gate, fail when any of them is stale. The router sorts by `title`, the `AGENTS.md` list by id.
 
 ### Native discovery links
 

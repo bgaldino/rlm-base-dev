@@ -10,9 +10,15 @@ metadata:
   router: "Build / verify a multi-year group **ramp** quote + per-segment (compound) uplift"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to build, verify, or report a **multi-year ramped** Revenue Cloud
 quote (one commitment segment per period) over the Connect API or in the quote UI, and to get the

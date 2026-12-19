@@ -11,9 +11,15 @@ metadata:
   title: "DRO Plans"
   router: "Design/create/load CSV/SFDMU DRO plans and maintain existing fulfillment configuration"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # DRO Plans — Author, Load, and Maintain Order Fulfillment
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to translate an order fulfillment requirement into design-time
 configuration, deploy it through CSV/SFDMU and existing APIs, and verify the

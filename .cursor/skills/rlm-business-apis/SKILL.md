@@ -12,9 +12,15 @@ metadata:
   router: "Use Revenue Cloud REST APIs"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Revenue Cloud Business APIs
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 API v68.0 (Winter '27 / Release 264). The per-domain reference docs under `docs/api/`
 span 9 domains; endpoint counts and which entries are retained or external rather than

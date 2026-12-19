@@ -12,9 +12,15 @@ metadata:
   router: "Create renewal-ready assets across the 4 expiry windows + layer lifecycle event history"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "workstation"
+  full_doors: "workstation"
 ---
 
 # Renewal Asset Creation — expiry-bucket spread + lifecycle event history
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill to produce renewal-ready Revenue Cloud **Assets** the realistic
 way — Quote → Order → Activation, so every lifecycle field (`LifecycleEndDate`,

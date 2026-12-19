@@ -16,9 +16,15 @@ metadata:
   title: "Billing Setup"
   router: "Set up **billing**: billing frequency vs selling model, advance or arrears treatments, milestone billing for services, payment terms and the approval, what the repo's billing build ships"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Billing Setup — Frequency, Treatments, Milestones and Payment Terms
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Use this skill when a commercial source says how customers are billed ("annually in
 advance", "services in milestones", "Net 45") and you have to turn that into Revenue Cloud

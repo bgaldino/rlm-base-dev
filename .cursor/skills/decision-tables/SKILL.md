@@ -12,9 +12,15 @@ metadata:
   router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
   version: "1.0.2"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Decision Tables — Manage, Refresh and Verify
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** To read and plan: these skill files. To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+<!-- END GENERATED: needs -->
 
 Decision tables are materialised lookups. A refresh reads their source objects and
 **copies** rows in; nothing re-reads the source afterwards. So a decision table is a
