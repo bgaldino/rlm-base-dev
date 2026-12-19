@@ -339,7 +339,7 @@ these conditions; rerun the amendment and cancel checks there.
     2026-11-16, 264, scratch, one org; repeated 2026-11-17 on a second org]. The steps are in
     [authoring-and-deployment.md](authoring-and-deployment.md). The page's second call, a PUT of
     `/connect/revenue/dro/configurations`, is what creates them, and the build now makes it
-    (`enable_dro_fallout_jeopardy`) [Core: DRO configuration resource handler, 264].
+    (`enable_dro_fallout_jeopardy`) [Platform behaviour, traced].
   - Without the tables, a failing auto task went Fatally Failed at once with `Fallout Rule is
     misconfigured: Specify valid name for Data set Link`, 0 retries and no queue. Every manual
     step had a null jeopardy threshold and stayed On Time [Measured: 2026-11-16, 264, scratch, one org].
@@ -512,7 +512,7 @@ these conditions; rerun the amendment and cancel checks there.
   is selectable but cannot be filtered in SOQL (refused), so find rules by reading them and filtering client-side.
   [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
 - A scenario loaded with `ConditionData` through the API keeps the text but creates no ScenarioRule in a Revenue
-  Cloud org, and the order ignores the condition [Core: scenario save hook runs condition validation and rule
+  Cloud org, and the order ignores the condition [Platform behaviour, traced: the scenario save step runs condition validation and rule
   creation only without the unified product catalog]. Create scenario conditions through the UI or a path that
   saves the rule. [Measured: 2026-12-15, 264.15.3, ent-r1 harness build]
 

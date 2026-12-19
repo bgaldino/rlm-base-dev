@@ -1751,7 +1751,7 @@ def test_refresh_cli_soft_success_when_status_absent():
 def test_refresh_cli_has_no_incremental_gate():
     # ⚠ Issue #587. The CLI used to refuse --incremental on a table with
     # isIncrementalSyncEnabled=false. Release 264 does not consult the flag (read from
-    # Core source), so there is no gate: the request is sent whatever the flag says.
+    # platform tracing), so there is no gate: the request is sent whatever the flag says.
     print("test_refresh_cli_has_no_incremental_gate")
     base = ["--target-org", "x", "--developer-name", "RLM_CostBookEntries"]
 

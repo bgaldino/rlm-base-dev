@@ -519,11 +519,54 @@ python scripts/ai/check_do_not_rules.py --post-ux   # item 1 (runs the assembler
 
 Exit 0 clean, 1 findings, 2 tool error. Tests: `tests/test_pr_gate.py`.
 
+### `check_mirror_safety.py`
+
+Every tracked file is published to a public mirror, so none may cite an internal source: the
+claim stays, the source name goes (skill-authoring -> Source tags and open items). One rule per
+shape of citation, each specific enough to stay quiet on public and repo-local text:
+
+| Rule | Fails on |
+|---|---|
+| `repo` | a `p4/` depot path, a `2NN-patch` or `2NN patch branch`, `core/<module>/java/` or `/apex/`, `core/<x>-udd/` | <!-- mirror-safety: allow -->
+| `java` | `Name.java`, `.java:<line>` | <!-- mirror-safety: allow -->
+| `gus` | a GUS work item id (`W-` and six or more digits) |
+| `gate` | `SOME_NAME_GATER`, `@PermGuard` | <!-- mirror-safety: allow -->
+| `label` | a core label-file citation: `.xml:<line>` under shared-labels, i18n or labels, or `industries-*.xml:<line>` |
+| `chat` | a `slack.com/archives/` link | <!-- mirror-safety: allow -->
+| `denylist` | internal repository and tool names, matched from a private denylist (below) |
+| `tag` | a `[Platform behaviour, traced: ...]` parameter that names a source (the word core, a backticked class named for a role such as `...Impl` or `...Validator`, a `.java` file, a `p4/` path or `2NN-patch` branch), after a colon, semicolon or comma, also in a combined or line-wrapped tag |
+| `entity` | an entity-definition file citation, `Name.entity.xml` | <!-- mirror-safety: allow -->
+| `core` | the retired `[Core]`, `[Core: ...]` (and `[core: ...]`; a lowercase `[core, ...]` list, as in `tags: [infra, core]`, and a bare `[core]` is a git config section and passes) and list forms such as `[Help, Core]`, a bare `[GUS]` tag, and the terms `core source`, `core UDD`, `core trace`, `core defines/does/sets`, `core engineer`, `core code`, `per core`, `core 2NN` and `core-traced` | <!-- mirror-safety: allow -->
+
+The `denylist` rule reads one case-insensitive regex per line (`#` comments and blank lines
+ignored) from the file named by `MIRROR_SAFETY_DENYLIST`, else from
+`.agents/artifacts/tools/mirror-safety-denylist.txt` in the maintainer's artifacts checkout.
+With no file the structural rules run alone and one line on stderr says the private denylist was
+not loaded; that is not a failure. CI and any clone without the artifacts checkout therefore run
+the structural rules only, so the maintainer runs the check with the denylist before each push.
+
+The bare `[Platform behaviour, traced]` tag, a parameter that qualifies the behaviour, and
+public names (sObjects, fields, Connect resources) pass. Not machine-checked, so a reviewer's call: Quip and
+Confluence links, GUS record links and people's names.
+A line that must keep a match carries `mirror-safety: allow`, which exempts that line only. The
+Help, developer-guide and release-note captures under `docs/salesforce/<n>/` are public text and
+are not scanned. The gate runs it as the always-run `mirror_safety` check over every tracked text
+file (a few seconds); `--base REF` limits it to lines added since the merge base. `--base` reads each added line alone, so a line-wrapped tag is caught by the whole-tree scan, not by `--base`.
+
+```bash
+python scripts/ai/check_mirror_safety.py              # every tracked text file
+python scripts/ai/check_mirror_safety.py --base origin/main   # only the lines this branch added
+python scripts/ai/check_mirror_safety.py FILE...      # these files only
+```
+
+Output is `path:line: rule: text`; exit 0 clean, 1 findings, 2 tool error. Tests:
+`tests/test_check_mirror_safety.py`.
+
 ### `pr_gate.py`
 
 Runs the mechanical checks a change actually needs, and reports the status of **every**
 check — including the ones it skipped, and why. One command instead of remembering which
-of forty-six validators a given diff should have run.
+of forty-seven validators a given diff should have run.
 
 ```bash
 python scripts/ai/pr_gate.py --base origin/main   # select from the diff vs a base ref
@@ -776,19 +819,20 @@ it the violation, because on a correct file a working rule and a blind one retur
 answer. This file is densely commented precisely because each setting matters, which is what
 made the first version of three separate guards vacuous.
 
-A full `--all` run is 46 checks in about 100 seconds, of which the branch-scope *suite*
+A full `--all` run is 47 checks in about 100 seconds, of which the branch-scope *suite*
 (`tests/test_branch_scope.py`) is about 14. A typical docs-only selection is about 7 seconds, most
 of it the two checks that then ran on every change: `release_refs`, which reads every tracked text
 file (about 3), and `agent_tooling`. Measured 2026-10-11, with twenty-five checks then, on a workstation where every
 one ran, because no optional dependency was missing; a machine blocked on one (`docgen_suite` or
 `harness_suites`) reports it rather than counting it, and its total is lower.
 
-The four always-run checks added since: `private_refs` (one `git grep` of the private-tree
+The five always-run checks added since: `private_refs` (one `git grep` of the private-tree
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10),
-`api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24), and
-`do_not_rules` under a second (measured 2026-11-29).
+`api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24),
+`do_not_rules` under a second (measured 2026-11-29), and `mirror_safety` (one pass over every
+tracked text file) a few seconds (measured 2026-12-18).
 
-Verified by `tests/test_pr_gate.py` (940 checks, throwaway repos, no network; it passes in a
+Verified by `tests/test_pr_gate.py` (943 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),
 which drives the verdict rather than the helpers. Every mutation below is confirmed to fail the
 suite: a prefix trigger loosened to a substring match, a two-dot diff, a runtime failure
@@ -807,7 +851,7 @@ empty stdout, indistinguishable from a clean tree, so it would drop uncommitted 
 the selection and, in the CCI-reference check, report "no drift" and pass — `--untracked-files=all`
 dropped, the setuptools co-requirement dropped or emitted after the package that needs it,
 a directory claim swallowing shell suites again, `pyproject.toml` removed from either
-pytest-driven check's triggers, each of the forty-six trigger lists narrowed back off an input its
+pytest-driven check's triggers, each of the forty-seven trigger lists narrowed back off an input its
 check reads or a script it runs, and each of the four read-enumeration shapes stopped being recognised (directory
 arguments unexpanded, rooted single segments unseen, chain prefixes unfiltered, a root
 directory counted as a read). The rest of the corpus — the figure given below, counted

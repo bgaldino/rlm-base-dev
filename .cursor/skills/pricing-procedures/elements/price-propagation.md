@@ -3,8 +3,8 @@
 > Release 264 / API v68.0. Sources: `ind.pricing_price_propagation.htm`,
 > `ind.pricing_configure_the_price_propagation_element.htm`,
 > `ind.pricing_price_propagation_limits.htm`, `ind.pricing_configure_pricing_procedure.htm`; shipped XML: none (the
-> `IsPropagationEnabled=false` flag ships on `PricingSettings` steps); core source
-> (behavior and, for the metadata shape, a test fixture).
+> `IsPropagationEnabled=false` flag ships on `PricingSettings` steps); platform
+> behaviour traced (including the metadata shape).
 
 Computes hierarchical values in a nested transaction (group > subgroup > line):
 horizontal formulas run in a strict sequence on one node, and ascending
@@ -40,19 +40,19 @@ Most configuration lives in the Pricing Setting element, not the Propagation ste
 - Prerequisite: a context definition with the nested group hierarchy (e.g. Sales Transaction Context) and the mappings that link the procedure to it. [Help: ind.pricing_configure_the_price_propagation_element] See `../../context-service/SKILL.md`.
 - Top-level only; not supported inside a ListGroup. [Help: ind.pricing_price_propagation_limits]
 - Price Propagation can't use local list variables. [Help: ind.pricing_configure_pricing_procedure]
-- Help does not state an absolute position. Core test fixtures include start-of-procedure and end-of-procedure placements [Core: pricing propagation functional-test fixture, 264]; in a procedure that has a Discount Distribution Service step the end placement is rejected (see Measured below). Cross-element rules and the save-time errors: [../procedure-anatomy-and-ordering.md](../procedure-anatomy-and-ordering.md#save-time-procedure-rules-core-enforces).
+- Help does not state an absolute position. Both start-of-procedure and end-of-procedure placements occur in the platform's own test procedures [Platform behaviour, traced]; in a procedure that has a Discount Distribution Service step the end placement is rejected (see Measured below). Cross-element rules and the save-time errors: [../procedure-anatomy-and-ordering.md](../procedure-anatomy-and-ordering.md#save-time-procedure-rules-the-platform-enforces).
 - With delta pricing enabled, copy `NetUnitPrice` into a separate tag before the element and use that tag in the table and formulas. [Help: ind.pricing_price_propagation_limits]
 
 ## Rules and limits
 
 | Rule | Source |
 |---|---|
-| One Price Propagation element per procedure. Save error: `Only one Pricing Propagation element is allowed in the pricing procedure. The presence of any other Pricing Propagation element is not Allowed.` | [Core: pricing procedure save validator, 264] |
-| Not allowed inside a List Group (List Container). Save error: `Pricing Propagation element is not allowed in List Container element in the pricing procedure.` | [Core: pricing procedure save validator, 264] |
-| Must stay in sync with Pricing Setting > Enable Propagation, in both directions. Enabled with no element: `You must add Pricing Propagation element when propagation is enabled in the Pricing Settings element.` Element present, not enabled: `You must select Enable Propagation in the Pricing Settings element when the Pricing Propagation element is added.` | [Core: pricing procedure save validator, 264] |
+| One Price Propagation element per procedure. Save error: `Only one Pricing Propagation element is allowed in the pricing procedure. The presence of any other Pricing Propagation element is not Allowed.` | [Platform behaviour, traced] |
+| Not allowed inside a List Group (List Container). Save error: `Pricing Propagation element is not allowed in List Container element in the pricing procedure.` | [Platform behaviour, traced] |
+| Must stay in sync with Pricing Setting > Enable Propagation, in both directions. Enabled with no element: `You must add Pricing Propagation element when propagation is enabled in the Pricing Settings element.` Element present, not enabled: `You must select Enable Propagation in the Pricing Settings element when the Pricing Propagation element is added.` | [Platform behaviour, traced] |
 | Help names Derived Pricing, Map Line Item and Promotions elements as incompatible in the same procedure. | [Help: ind.pricing_price_propagation_limits] |
-| Map Line Item is `BreakdownLineMapping`, which the repo default ships [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. Core checks `PromotionExecution`, not `GPMPromotionExecution`; `AdvancedPromotionExecution` only for the Communications subtype. Save error: `Pricing Propagation element is not allowed with incompatible elements in the pricing procedure.` | [Core: pricing procedure save validator, 264] |
-| A procedure containing Price Propagation runs sequentially: core marks the element not eligible for parallel execution, and one ineligible element makes the whole procedure sequential (see [../runtime-and-observability.md](../runtime-and-observability.md)). | [Core: pricing propagation runtime, 264] |
+| Map Line Item is `BreakdownLineMapping`, which the repo default ships [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]. The save check covers `PromotionExecution`, not `GPMPromotionExecution`; `AdvancedPromotionExecution` only for the Communications subtype. Save error: `Pricing Propagation element is not allowed with incompatible elements in the pricing procedure.` | [Platform behaviour, traced] |
+| A procedure containing Price Propagation runs sequentially: the platform marks the element not eligible for parallel execution, and one ineligible element makes the whole procedure sequential (see [../runtime-and-observability.md](../runtime-and-observability.md)). | [Platform behaviour, traced] |
 | Do not use in amend, renew or cancel pricing procedures (inaccurate pricing). | [Help: ind.pricing_price_propagation_limits] |
 | Existing procedure must not already contain propagation, derived price or promotion elements before enabling. | [Help: ind.pricing_configure_the_price_propagation_element] |
 | Deselecting Enable Propagation keeps the configuration in the Pricing Setting step; to reset, remove and re-add the Pricing Setting element. | [Help: ind.pricing_price_propagation_limits] |
@@ -60,10 +60,10 @@ Most configuration lives in the Pricing Setting element, not the Propagation ste
 
 ## Metadata shape
 
-Shape source: a core functional-test fixture, a Tooling-API representation of a procedure with one `PricingSettings` step and one `PricingPropagation` step (core 264). [Core: pricing propagation functional-test fixture, 264]
+Shape source: a Tooling-API representation of a procedure with one `PricingSettings` step and one `PricingPropagation` step (264). [Platform behaviour, traced]
 
-- The `PricingPropagation` step is `stepType` `BusinessKnowledgeModel` with a `customElement` of three Literal parameters: `sectionCount=0`, `selectedFunction=Get`, `IsRealTime=false`. It carries nothing else. [Core: pricing propagation functional-test fixture, 264]
-- The propagation table is not on that step. It sits in the `PricingSettings` step's `customElement` as extra Literal parameters, whose values are JSON strings (XML-escape them in metadata). [Core: pricing propagation functional-test fixture, 264]
+- The `PricingPropagation` step is `stepType` `BusinessKnowledgeModel` with a `customElement` of three Literal parameters: `sectionCount=0`, `selectedFunction=Get`, `IsRealTime=false`. It carries nothing else. [Platform behaviour, traced]
+- The propagation table is not on that step. It sits in the `PricingSettings` step's `customElement` as extra Literal parameters, whose values are JSON strings (XML-escape them in metadata). [Platform behaviour, traced]
 
 | Parameter on the `PricingSettings` step | Value |
 |---|---|
@@ -74,9 +74,9 @@ Shape source: a core functional-test fixture, a Tooling-API representation of a 
 | one parameter per column, named `$<Tag>` | JSON object `{name, dataType, dataPath, fieldType (INPUT or INPUTOUTPUT), parentNode, horizontalFormula, verticalBTFormula, verticalTBFormula}`; each formula field is an array of `{formulaExpression, tagsUsedInFormula}` objects |
 | merged column | `{name, dataType, mergedFields: [<item tag>, <group tag>], merged: true, mergeCondition: not_null, verticalBTFormula: [{formulaExpression: "Sum ( ! Child )"}]}`; a top-to-bottom column uses `verticalTBFormula: [{formulaExpression: "Copy ( ! Parent )"}]` |
 
-The fixture's sample table rolls item net totals up to the group (merged `NetPrice`, `TotalPrice`), copies group margin down to items (merged `Margin`), and recomputes item and group totals with horizontal formulas. [Core: pricing propagation functional-test fixture, 264]
+The test procedure's table rolls item net totals up to the group (merged `NetPrice`, `TotalPrice`), copies group margin down to items (merged `Margin`), and recomputes item and group totals with horizontal formulas. [Platform behaviour, traced]
 
-The fixture names the steps `PricingSetting` and `PricingPropagation`, with Pricing Setting first. [Core: pricing propagation functional-test fixture, 264]
+The traced test procedure names the steps `PricingSetting` and `PricingPropagation`, with Pricing Setting first. [Platform behaviour, traced]
 
 ```xml
 <steps>
@@ -94,7 +94,7 @@ No `PricingPropagation` step in any procedure under `force-app`, `post_procedure
 
 ## Verify
 
-1. Simulate in Builder; propagation results are inspected in line-item logs and the JSON output (the logs component has a propagation-specific view). [Core: pricing propagation runtime, 264]
+1. Simulate in Builder; propagation results are inspected in line-item logs and the JSON output (the logs component has a propagation-specific view). [Platform behaviour, traced]
 2. Check a parent group total equals the sum of its qualifying children; check the sequence by confirming a later formula sees an earlier one's result.
 
 ## Troubleshooting
@@ -106,16 +106,16 @@ No `PricingPropagation` step in any procedure under `force-app`, `post_procedure
 | Wrong formula order | Duplicate/empty/stale sequence numbers | Renumber all formulas manually [Help: ind.pricing_configure_the_price_propagation_element] |
 | Incorrect amend/renew totals | Unsupported transaction types | Use another procedure for those [Help: ind.pricing_price_propagation_limits] |
 | Net unit price wrong under delta pricing | Propagation reads the delta value | Copy to a separate tag first [Help: ind.pricing_price_propagation_limits] |
-| `MISSING_UNIQUE_IDENTIFIER_ERROR`, `UNIQUE_IDENTIFIER_NULL_ERROR` | A propagation node has no unique-identifier attribute, or its value is null | Tag a non-null unique id on each propagation node [Core: pricing propagation runtime, 264] |
-| `DUPLICATE_PROPAGATION_ITEMS_ERROR` | Two items on a node share a unique id | Make ids unique per node [Core: pricing propagation runtime, 264] |
-| Save error `Pricing Propagation element is not allowed with incompatible elements...` | Derived Price, Promotion Execution or Map Line Item (`BreakdownLineMapping`) in the same procedure | Remove the other element, or do not use propagation [Core: pricing procedure save validator, 264] |
-| Save error `You must select Enable Propagation...` / `You must add Pricing Propagation element...` | Pricing Setting flag and the element disagree | Align them [Core: pricing procedure save validator, 264] |
-| `LINE_ITEM_DELETED_IN_CONTEXT` | A changed item was deleted from the context mid-run | Item is reported as an error on its step detail; rerun [Core: pricing propagation runtime, 264] |
+| `MISSING_UNIQUE_IDENTIFIER_ERROR`, `UNIQUE_IDENTIFIER_NULL_ERROR` | A propagation node has no unique-identifier attribute, or its value is null | Tag a non-null unique id on each propagation node [Platform behaviour, traced] |
+| `DUPLICATE_PROPAGATION_ITEMS_ERROR` | Two items on a node share a unique id | Make ids unique per node [Platform behaviour, traced] |
+| Save error `Pricing Propagation element is not allowed with incompatible elements...` | Derived Price, Promotion Execution or Map Line Item (`BreakdownLineMapping`) in the same procedure | Remove the other element, or do not use propagation [Platform behaviour, traced] |
+| Save error `You must select Enable Propagation...` / `You must add Pricing Propagation element...` | Pricing Setting flag and the element disagree | Align them [Platform behaviour, traced] |
+| `LINE_ITEM_DELETED_IN_CONTEXT` | A changed item was deleted from the context mid-run | Item is reported as an error on its step detail; rerun [Platform behaviour, traced] |
 
 ## Runtime behavior
 
-- The step reads changed items from the context change list and builds change sets for propagation items. Only changed tags whose column in the propagation table is Number, Percent or Currency are eligible. [Core: pricing propagation runtime, 264]
-- When the procedure setting that ignores the change set is off and the context has no change list, the run fails with `IGNORE_CHANGE_SET_ERROR`. With that setting on, the core code takes a sequential path. [Core: pricing propagation runtime, 264] `ignoreChangeSet` is a field in the Pricing Setting step's waterfall output, set from that procedure setting; it is not a request flag. [inferred]
+- The step reads changed items from the context change list and builds change sets for propagation items. Only changed tags whose column in the propagation table is Number, Percent or Currency are eligible. [Platform behaviour, traced]
+- When the procedure setting that ignores the change set is off and the context has no change list, the run fails with `IGNORE_CHANGE_SET_ERROR`. With that setting on, the run takes a sequential path. [Platform behaviour, traced] `ignoreChangeSet` is a field in the Pricing Setting step's waterfall output, set from that procedure setting; it is not a request flag. [inferred]
 
 ## Measured
 
@@ -144,5 +144,5 @@ Procedure with Propagation on: a copy of the default procedure with `IsPropagati
 - Whether dropping `BreakdownLineMapping` changes breakdown lines on orders. [Open: place an order from a quote priced by the copy and one priced by the default and compare `OrderItemDetail` rows; the copy also has propagation on, so repeat with a copy that only drops `BreakdownLineMapping`]
 - Why only the quote reprice logs the step. [Open: compare a headless request and a quote reprice under the copy to find why only the reprice logs the step]
 - Why the metadata deploy failed on that scratch org, and whether it repeats on another. [Open: deploy an unmodified clone of the default with --dry-run on a second fresh scratch org and read the error]
-- Whether the fixture's tags and nodes (`SalesTransactionGroup`, `GroupSource`, `ParentSalesTransactionItemGroup__std`, the `Group*__std` columns) resolve against this repo's sales transaction context. [Open: describe the repo context definition for those tags and nodes]
+- Whether the test procedure's tags and nodes (`SalesTransactionGroup`, `GroupSource`, `ParentSalesTransactionItemGroup__std`, the `Group*__std` columns) resolve against this repo's sales transaction context. [Open: describe the repo context definition for those tags and nodes]
 - Whether other placements between the Pricing Setting step and Discount Distribution save and price the same. [Open: create variants with the Propagation step at other positions before Discount Distribution and reprice]

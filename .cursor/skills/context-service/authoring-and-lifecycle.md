@@ -6,7 +6,7 @@ release, or debugging a lifecycle gotcha.
 
 > **Provenance / pin.** Sourced from `tasks/rlm_context_service.py`,
 > `tasks/rlm_extend_stdctx.py`, `docs/references/context-service-utility.md`,
-> the `datasets/context_plans/` examples, Core UDD, the Connect OAS, and
+> the `datasets/context_plans/` examples, the platform schema, the Connect OAS, and
 > Salesforce Help. **Pinned to Release 264 / API v68.0.** Behaviors below are
 > live-confirmed on 262 / v67.0 unless marked *(verify live)* (inferred from
 > code/docs, not yet confirmed against a live org).

@@ -1,0 +1,253 @@
+"""Offline fixtures for scripts/ai/check_mirror_safety.py (the `mirror_safety` pr_gate check).
+
+Both directions: each pattern must catch the internal citation it exists for, and must stay
+quiet on the public or repo-local text that sits next to it, because a pattern that fires on
+ordinary prose gets ignored. Stdlib only. Run with: python tests/test_check_mirror_safety.py
+"""
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+for _var in [v for v in os.environ if v.startswith("GIT_") and v != "GIT_CEILING_DIRECTORIES"]:
+    os.environ.pop(_var)
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts" / "ai"))
+import check_mirror_safety as cms  # noqa: E402
+
+
+def rules(text):
+    return [rule for _, rule, _ in cms.findings(text)]
+
+
+class Patterns(unittest.TestCase):
+    def assert_flagged(self, rule, cases):
+        for text in cases:
+            with self.subTest(text=text):
+                self.assertEqual(rules(text), [rule], text)
+
+    def assert_clean(self, cases):
+        for text in cases:
+            with self.subTest(text=text):
+                self.assertEqual(rules(text), [], text)
+
+    def test_core_and_monorepo_names_fail(self):
+        self.assert_flagged("repo", (
+            "on p4/264-patch", "the 264-patch branch", "the 262 patch branch", "core/mod/java/Foo.x",
+            "core/mod/apex/Bar.cls",
+            "core/billing-udd/"))
+
+    def test_java_citations_fail(self):
+        self.assert_flagged("java", (
+            "FooHandler.java:12", "[Core: BarServer.java]", "see Foo.java"))
+
+    def test_gus_ids_fail(self):
+        self.assert_flagged("gus", (
+            "open defect W-1234567", "[GUS: W-7654321]", "(W-123456)"))
+
+    def test_internal_gates_fail(self):
+        self.assert_flagged("gate", (
+            "SOME_FEATURE_GATER decides", "@PermGuard('X.orgHasY')"))
+
+    def test_label_file_citations_fail(self):
+        self.assert_flagged("label", (
+            "industries-x.xml:1", "shared-labels/en/x.xml:12", "i18n/labels.xml:5"))
+
+    def test_chat_links_fail(self):
+        self.assert_flagged("chat", ("https://example.slack.com/archives/C123/p1",))
+
+    def test_the_denylist_matches_private_names_and_only_when_loaded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            deny = Path(tmp) / "deny.txt"
+            deny.write_text("# a comment\n\nzzsynthetic-\\d+\nqqfake_repo\n", encoding="utf-8")
+            rx, path = cms.load_denylist({cms.DENYLIST_ENV: str(deny)})
+            self.assertEqual(path, str(deny))
+            with mock.patch.object(cms, "DENY", rx):
+                self.assert_flagged("denylist", ("see ZZSynthetic-42 here", "in qqfake_repo"))
+                self.assert_clean(("zzsynthetic- is not a match", "ordinary text"))
+            self.assert_clean(("see zzsynthetic-42 here",))  # not loaded: structural rules only
+            with mock.patch.object(cms, "REPO", Path(tmp)):  # no env, no default file
+                self.assertEqual(cms.load_denylist({}), (None, None))
+            with self.assertRaises(OSError):  # a mistyped explicit path is an error
+                cms.load_denylist({cms.DENYLIST_ENV: str(Path(tmp) / "typo.txt")})
+            empty = Path(tmp) / "empty.txt"
+            empty.write_text("ok\nfoo|\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                cms.load_denylist({cms.DENYLIST_ENV: str(empty)})
+            bad = Path(tmp) / "bad.txt"
+            bad.write_text("(unclosed\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "bad.txt:1"):
+                cms.load_denylist({cms.DENYLIST_ENV: str(bad)})
+
+    def test_main_notes_a_missing_denylist_on_stderr_without_failing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / "good.md"
+            good.write_text("fine\n")
+            err = io.StringIO()
+            with mock.patch.object(cms, "REPO", Path(tmp)), \
+                    mock.patch.dict(os.environ, {}, clear=False), \
+                    mock.patch("sys.stderr", err), mock.patch("sys.stdout", io.StringIO()):
+                os.environ.pop(cms.DENYLIST_ENV, None)
+                self.assertEqual(cms.main([str(good)]), 0)
+            self.assertIn("private denylist not loaded", err.getvalue())
+
+    def test_platform_behaviour_tags_naming_a_source_fail(self):
+        self.assert_flagged("tag", (
+            "x [Platform behaviour, traced: core `FooConfigUtil`]",
+            "x [Platform behaviour, traced: `BarValidator`]",
+            "x [Platform behaviour, traced: core]",
+            "x [Platform behaviour, traced in part: `BazHandler`]",
+            "x [Platform behaviour, traced; core]", "x [Platform behaviour, traced, core]",
+            "x [Platform behaviour, traced; `QuxService`]",
+            "x [Platform behavior, traced: `QuxService`]",
+            "x [Platform behaviour, traced: `BarValidator`]"))
+        self.assert_flagged("repo", ("app/main/core/x/y/java/Z.x",))
+
+    def test_entity_prose_and_wrapped_tags_fail(self):
+        self.assert_flagged("entity", ("see Foo.entity.xml for it",))
+        self.assert_flagged("core", ("a core trace of x", "Core defines it", "per core", "core-traced",
+                                     "[core: x]", "verified against core 264", "[Help; Core: x]", "the Core engineer said"))
+        self.assert_flagged("tag", ("x [Help, Platform behaviour, traced: core]", "x [Help; Platform behaviour, traced: core]",
+                                    "x [Platform behaviour, traced;\n core]", "x [Help;Platform behaviour, traced: core]",
+                                    "x [Help,  Platform behaviour, traced: `FooImpl`]", "x [platform behaviour, traced: core]"))
+
+    def test_dev_guide_contracts_is_a_capture(self):
+        self.assertFalse(cms.in_scope_name("docs/%s/264/dev-guide-contracts/x.md" % "salesforce"))
+
+    def test_the_retired_core_tags_fail(self):
+        self.assert_flagged("core", (
+            "x [Core]", "x [Core: pricing propagation runtime, 264]",
+            "x [Core: AssetShare entity orgAccess, 264]",
+            "x [Help, Core]", "per Core UDD source", "read in core source", "x [GUS]", "x [Core, criteria]", "x [Core: FooTransformer]", "x [Core: `FooServiceImpl`, 264]"))
+
+    def test_public_and_repo_local_text_passes(self):
+        self.assert_clean((
+            "[Platform behaviour, traced]", "[Platform behaviour, traced in part]",
+            "[Platform behaviour, traced: multiple matching rows only]",
+            "[Platform behaviour, traced: 266 only, `@since 266`; not present on 264]",
+            "[Platform behaviour, traced: invocable blocklist]",
+            "[Platform behaviour, traced: `AssetStatePeriod` rows only]",
+            "labels/CustomLabels.labels-meta.xml:42", "[Core](https://example.com)", "cumulusci/core/config", "@lwc/engine-core", "see `tasks/rlm_mcp.py` and `scripts/ai/pr_gate.py`",
+            "`ConnectApi.CloneSalesTransactionConnect.cloneSalesTransaction`",
+            "the core `erd-data.json`", "a core product with a patch on top", "a 264 patch release and 264 patch notes",
+            "up4/ and grep4/ are not depot paths", "Java and JavaScript, app.javascript",
+            "Babylon.js and productTile.js are files", "W-2 and W-12345 are not ticket ids",
+            "SomeProduct and orgHasSomething are permission names", "a Slack message", "SomeProducts",
+            "branch 264-patchwork", "release/264 and preview/266", "docs/%s/264/dev-guide/" % "salesforce"))
+
+    def test_the_allow_marker_exempts_its_own_line_only(self):
+        self.assertEqual(rules("W-1234567 mirror-safety: allow"), [])
+        self.assertEqual(rules("W-1234567 <!-- mirror-safety: allow -->"), [])
+        self.assertEqual(rules("ok mirror-safety: allow\nW-1234567"), ["gus"])
+
+    def test_findings_carry_the_line_number(self):
+        self.assertEqual([n for n, _, _ in cms.findings("a\nb\nW-1234567\n")], [3])
+
+
+class Scope(unittest.TestCase):
+    def test_captured_corpora_and_the_tool_itself_are_not_scanned(self):
+        corpus = "docs/sales" + "force/264/help/articles/x.md"
+        self.assertFalse(cms.in_scope_name(corpus))
+        self.assertFalse(cms.in_scope_name("scripts/ai/check_mirror_safety.py"))
+        self.assertFalse(cms.in_scope_name("tests/test_check_mirror_safety.py"))
+        self.assertTrue(cms.in_scope_name("docs/guides/x.md"))
+
+    def test_the_tracked_tree_is_clean(self):
+        self.assertEqual(list(cms.scan_files(cms.tracked_scope())), [])
+
+    def test_the_gate_runs_it_on_every_change(self):
+        import pr_gate
+        check = next(c for c in pr_gate.CHECKS if c["name"] == "mirror_safety")
+        self.assertTrue(check.get("always"))
+        self.assertTrue(check.get("gating"))
+        self.assertTrue(pr_gate.selects(check, ["any/unlisted/file.md"]))
+
+
+class Cli(unittest.TestCase):
+    def setUp(self):  # main() sets the module-global denylist; keep the real one out of every test
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        empty = Path(tmp.name) / "none.txt"
+        empty.write_text("# no patterns\n")
+        env = mock.patch.dict(os.environ, {cms.DENYLIST_ENV: str(empty)})
+        env.start(), self.addCleanup(env.stop)
+        deny = mock.patch.object(cms, "DENY", None)
+        deny.start(), self.addCleanup(deny.stop)
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", "-C", str(cwd), "-c", "user.email=t@example.com",
+                        "-c", "user.name=t", "-c", "commit.gpgsign=false", *args],
+                       check=True, capture_output=True)
+
+    def test_files_mode_exit_codes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad, good = Path(tmp) / "bad.md", Path(tmp) / "good.md"
+            bad.write_text("ok\nsee W-1234567\n")
+            good.write_text("see the Help article\n")
+            self.assertEqual(cms.main([str(bad)]), 1)
+            self.assertEqual(cms.main([str(good)]), 0)
+
+    def test_base_mode_reports_only_added_lines_with_their_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.git(repo, "init", "-q", "-b", "main")
+            (repo / "old.md").write_text("an old leak W-1111111\nfine\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "base")
+            self.git(repo, "checkout", "-qb", "feat")
+            (repo / "old.md").write_text("an old leak W-1111111\nfine\nnew W-2222222\n")
+            (repo / "new.md").write_text("a\nb\nsee p4/x\nok mirror-safety: allow W-3333333\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
+            with mock.patch.object(cms, "REPO", repo):
+                found = [(p, n, r) for p, n, r, _ in cms.scan_added("main")]
+            self.assertEqual(sorted(found), [("new.md", 3, "repo"), ("old.md", 3, "gus")])
+
+    def test_quoted_git_paths_are_decoded(self):
+        self.assertEqual(cms.unquote('"a\\tb\\"c\\\\d"'), 'a\tb"c\\d')
+        self.assertEqual(cms.unquote('"caf\\303\\251.md"'), "caf\u00e9.md")
+
+    def test_base_mode_edge_cases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.git(repo, "init", "-q", "-b", "main")
+            (repo / "dir with space").mkdir()
+            (repo / "ren.md").write_text("x\n" * 5)
+            (repo / "gone.md").write_text("W-1111111\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "base")
+            self.git(repo, "checkout", "-qb", "feat")
+            self.git(repo, "mv", "ren.md", "ren2.md")
+            self.git(repo, "rm", "-q", "gone.md")
+            (repo / "dir with space" / "a b.md").write_text("-- gap\n++ b/other.md\nW-4444444\n")
+            (repo / "ren2.md").write_text("x\n" * 5 + "W-5555555\n")
+            corpus = repo / "docs" / ("sales" + "force") / "264" / "help"
+            corpus.mkdir(parents=True)
+            (corpus / "c.md").write_text("W-6666666\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
+            (repo / "ren2.md").write_text("x\n" * 5 + "W-5555555\nW-7777777\n")  # uncommitted
+            with mock.patch.object(cms, "REPO", repo):
+                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+            self.assertEqual(found, [("dir with space/a b.md", 3), ("ren2.md", 6), ("ren2.md", 7)])
+
+    def test_denylist_edge_cases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "d.txt"
+            f.write_bytes(b"\xff\xfe bad")
+            with self.assertRaises(ValueError) as cm:
+                cms.load_denylist({cms.DENYLIST_ENV: str(f)})
+            self.assertIn("d.txt", str(cm.exception))
+            f.write_text("# only a comment\n\n")
+            self.assertEqual(cms.load_denylist({cms.DENYLIST_ENV: str(f)}), (None, None))
+
+    def test_base_with_files_is_a_usage_error(self):
+        self.assertEqual(cms.main(["--base", "main", "x.md"]), 2)
+
+    def test_a_bad_base_ref_is_a_tool_error(self):
+        self.assertEqual(cms.main(["--base", "no/such/ref-xyz"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
