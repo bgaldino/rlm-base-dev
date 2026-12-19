@@ -36,7 +36,8 @@ Internal repository and tool names are not written here: they are matched from a
 denylist, one case-insensitive regex per line (`#` comments and blank lines ignored), read from
 the file named by $MIRROR_SAFETY_DENYLIST, else from the maintainer's artifacts checkout
 (`.agents/artifacts/tools/mirror-safety-denylist.txt`). Without one only the structural rules
-run, and a line on stderr says so; that is not a failure. CI and clones without the artifacts
+run, a line on stderr says so and the verdict reads `clean (structural rules only; ...)`; that is
+not a failure. CI and clones without the artifacts
 checkout therefore run the structural rules only, and the maintainer runs the check with the
 denylist before each push.
 Not machine-checked, and so also a reviewer's call: Quip and Confluence links, GUS record links,
@@ -56,9 +57,11 @@ Usage:
 The whole-tree and FILE modes read each file twice, as it is in the working tree and as it is in
 the index, and also read untracked files that are not ignored, so a citation removed only in the
 working tree is still reported. A non-UTF-8 byte does not hide a file (it is decoded with
-replacement); only a file with a NUL byte near its start is skipped as binary. `--base` reads each
-changed file whole and reports the findings that fall on an added line, so a tag wrapped over
-several lines is caught there too; it also sees uncommitted edits and untracked files. Output is
+replacement); only a file with a NUL byte near its start is skipped as binary, and a gitlink,
+which has no text. A citation in both texts is printed once, at its working-tree line. `--base`
+reads each changed file whole and reports the findings that fall on an added line, so a tag
+wrapped over several lines is caught there too; it also sees uncommitted edits and untracked
+files, and ignores rename and copy detection (a copied file's lines are all added). Output is
 `path:line: rule: text`.
 Exit codes: 0 = clean, 1 = findings, 2 = tool error.
 """
@@ -69,6 +72,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -104,8 +108,11 @@ RULES = (
                         r"|\bper core\b|\bcore-traced\b|\bcore 2\d\d\b)")),
 )
 # Everything after "traced" up to the closing bracket: a source word after a colon, semicolon or
-# comma is a source name just the same.
-TAG = re.compile(r"\[(?:[^\]\[]*[,;]\s*)?[Pp]latform\s+behaviou?r\s*,\s*traced([^\]]*)\]")
+# comma is a source name just the same. Between the prefix words, whitespace may carry a line's
+# blockquote or comment lead (`> `, `# `, `// `, ` * `), so a tag wrapped inside one is still seen.
+_SEP = r"[\s>#/*]"
+TAG = re.compile(rf"\[(?:[^\]\[]*[,;]{_SEP}*)?[Pp]latform{_SEP}+behaviou?r{_SEP}*,{_SEP}*traced"
+                 r"([^\]]*)\]")
 # What in a tag parameter names a source rather than qualifying the behaviour: a backticked
 # class (a CamelCase name ending in a role word, so a public sObject such as `AssetStatePeriod`
 # passes), or the word core, a .java file or a branch.
@@ -173,10 +180,10 @@ def findings(text: str, structural: bool = True):
     wrapped = set()  # a tag wrapped over lines is reported on the line that names the source
     if structural:
         for m in TAG.finditer(text):
-            if "\n" in m.group(0):
-                named = TAG_CLASS.search(m.group(1)) or TAG_WORDS.search(m.group(1))
-                if named:
-                    wrapped.add(text.count("\n", 0, m.start(1) + named.start()) + 1)
+            if "\n" in m.group(0):  # every source name, on its own line: one marker hides one
+                for rx in (TAG_CLASS, TAG_WORDS):
+                    for named in rx.finditer(m.group(1)):
+                        wrapped.add(text.count("\n", 0, m.start(1) + named.start()) + 1)
     for number, line in enumerate(lines, 1):
         if ALLOW in line:
             continue
@@ -217,8 +224,9 @@ def tracked_scope() -> list[str]:
     return sorted({n for n in names if n and in_scope_name(n)})
 
 
-def index_blobs(names: list[str]) -> dict[str, bytes]:
-    """The staged content of each tracked name that has any, through one `git cat-file` process."""
+def index_blobs(names: list[str]) -> dict[str, bytes | None]:
+    """The staged content of each name in the index, through one `git cat-file` process. A name
+    whose index entry is not a blob (a gitlink) maps to None: there is no text to scan."""
     names = [n for n in names if not n.startswith(("/", ":")) and "\n" not in n]
     if not names:
         return {}
@@ -229,12 +237,14 @@ def index_blobs(names: list[str]) -> dict[str, bytes]:
     out, data, pos = {}, proc.stdout, 0
     for name in names:
         end = data.index(b"\n", pos)
-        header = data[pos:end].split()
+        line = data[pos:end]
         pos = end + 1
-        if len(header) == 3 and header[1] == b"blob":
-            size = int(header[2])
-            out[name] = data[pos:pos + size]
-            pos += size + 1
+        if line.endswith((b" missing", b" ambiguous")):  # not in the index (an untracked name)
+            continue
+        oid, kind, size = line.split(b" ")  # `<oid> <type> <size>`; anything else is an error
+        # A body follows for every type, not just blobs: step over it whatever it is.
+        out[name] = data[pos:pos + int(size)] if kind == b"blob" else None
+        pos += int(size) + 1
     return out
 
 
@@ -245,7 +255,7 @@ def contents(rel: str, staged: dict[str, bytes]) -> list[bytes]:
     path = REPO / rel
     if path.is_file() and not path.is_symlink():
         found.append(path.read_bytes())
-    if rel in staged and staged[rel] not in found:
+    if staged.get(rel) is not None and staged[rel] not in found:
         found.append(staged[rel])
     return found
 
@@ -255,11 +265,14 @@ HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 def added_lines(base: str):
     """(path, line number, text) for each line added since merge-base(base, HEAD), working tree
-    included. -U0 and -z-free parsing: a path is read from the `+++ b/` header."""
+    included. -U0 and -z-free parsing: a path is read from the `+++ b/` header. Every file with
+    a new side counts: `--no-renames` keeps diff.renames (copies included) from turning a new
+    file into a rename or copy whose lines are not shown as added."""
     merge_base = git("merge-base", base, "HEAD").strip()
     # Explicit prefixes: diff.noprefix and diff.mnemonicPrefix would otherwise change the headers.
     diff = git("-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff",
-               "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=AMR", merge_base)
+               "--src-prefix=a/", "--dst-prefix=b/", "--no-renames", "--diff-filter=d",
+               merge_base)
     path, number, old_left, new_left = None, 0, 0, 0
     for line in diff.split("\n"):
         if old_left and line.startswith("-"):
@@ -331,24 +344,35 @@ def scan_added(base: str):
 
 def scan_files(paths, strict: bool = False):
     """Findings in each file's working-tree text and, if it differs, its staged text. `strict`
-    (files named on the command line) turns a file that cannot be read into an error."""
+    (files named on the command line) turns a file that cannot be read into an error; a gitlink
+    has no text and is passed over. A citation in both texts is reported once, at its
+    working-tree line, even when an unstaged edit moved it; one only in the index is reported at
+    its staged line."""
     names = [p if isinstance(p, str) else str(p) for p in paths]
     try:
         modified = set(git("diff", "--name-only", "-z").split("\0"))
     except OSError:  # not a git checkout (an extracted tree): there is no index to differ from
-        modified = set()
-    staged = index_blobs([n for n in names if n in modified])
-    seen = set()
+        modified = None
+    # Named files are few, so all of them are looked up; the whole tree only where it differs.
+    try:
+        staged = {} if modified is None else index_blobs(
+            names if strict else [n for n in names if n in modified])
+    except ValueError as exc:  # unparseable `git cat-file` output: an error, never a silent skip
+        raise OSError(f"git cat-file: unexpected output ({exc})") from exc
     for rel in names:
         texts = contents(rel, staged)
-        if not texts and strict:
+        if not texts and strict and not (rel in staged and staged[rel] is None):
             raise OSError(f"{rel}: no such file")
-        for data in texts:
-            for number, rule, shown in scan_text(rel, data):
-                key = (rel, number, rule, shown)
-                if key not in seen:
-                    seen.add(key)
-                    yield key
+        earlier = Counter()  # (rule, text) already reported from an earlier text of this file
+        for index, data in enumerate(texts):
+            found = list(scan_text(rel, data))
+            for number, rule, shown in found:
+                if index and earlier[(rule, shown)]:
+                    earlier[(rule, shown)] -= 1
+                    continue
+                yield rel, number, rule, shown
+            if not index:
+                earlier.update((rule, shown) for _, rule, shown in found)
 
 
 def main(argv: list[str]) -> int:
@@ -392,7 +416,8 @@ def main(argv: list[str]) -> int:
               "(bare `[Platform behaviour, traced]`; skill-authoring -> Source tags). A line "
               f"that must keep one carries `{ALLOW}`.", file=sys.stderr)
         return 1
-    print("check_mirror_safety: clean")
+    print("check_mirror_safety: clean" if loaded else
+          "check_mirror_safety: clean (structural rules only; private denylist not loaded)")
     return 0
 
 

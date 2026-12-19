@@ -541,8 +541,8 @@ shape of citation, each specific enough to stay quiet on public and repo-local t
 The `denylist` rule reads one case-insensitive regex per line (`#` comments and blank lines
 ignored) from the file named by `MIRROR_SAFETY_DENYLIST`, else from
 `.agents/artifacts/tools/mirror-safety-denylist.txt` in the maintainer's artifacts checkout.
-With no file the structural rules run alone and one line on stderr says the private denylist was
-not loaded; that is not a failure. CI and any clone without the artifacts checkout therefore run
+With no file the structural rules run alone, one line on stderr says the private denylist was
+not loaded and the verdict reads `clean (structural rules only; ...)`; that is not a failure. CI and any clone without the artifacts checkout therefore run
 the structural rules only, so the maintainer runs the check with the denylist before each push.
 
 The bare `[Platform behaviour, traced]` tag, a parameter that qualifies the behaviour, and
@@ -555,8 +555,9 @@ checker and its test hold the patterns as fixtures, so only the private denylist
 gate runs it as the always-run `mirror_safety` check over every tracked and untracked (not
 ignored) text file (a few seconds), reading each file as it is in the working tree and, where that
 differs, as it is staged. A non-UTF-8 byte does not hide a file; only a file with a NUL byte
-near its start is skipped. `--base REF` reads each changed file whole and reports the findings on
-lines added since the merge base, so a line-wrapped tag is caught there too. When the private
+near its start is skipped, and a gitlink, which has no text. `--base REF` reads each changed file
+whole and reports the findings on lines added since the merge base, so a line-wrapped tag is
+caught there too; rename and copy detection is off, so a copied file's lines all count as added. When the private
 denylist is not loaded the gate still passes, and prints the notice under the check's name.
 
 ```bash

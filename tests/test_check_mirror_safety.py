@@ -88,13 +88,15 @@ class Patterns(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             good = Path(tmp) / "good.md"
             good.write_text("fine\n")
-            err = io.StringIO()
+            err, out = io.StringIO(), io.StringIO()
             with mock.patch.object(cms, "REPO", Path(tmp)), \
                     mock.patch.dict(os.environ, {}, clear=False), \
-                    mock.patch("sys.stderr", err), mock.patch("sys.stdout", io.StringIO()):
+                    mock.patch("sys.stderr", err), mock.patch("sys.stdout", out):
                 os.environ.pop(cms.DENYLIST_ENV, None)
                 self.assertEqual(cms.main([str(good)]), 0)
             self.assertIn("private denylist not loaded", err.getvalue())
+            # The verdict itself says what ran, so a bare "clean" never stands for the full check.
+            self.assertIn("clean (structural rules only", out.getvalue())
 
     def test_platform_behaviour_tags_naming_a_source_fail(self):
         self.assert_flagged("tag", (
@@ -157,6 +159,25 @@ class Patterns(unittest.TestCase):
         wrapped = "x [Platform behaviour, traced; mirror-safety: allow\n core]"
         self.assertEqual([(n, r) for n, r, _ in cms.findings(wrapped)], [(2, "tag")])
         self.assertEqual(rules("x [Platform behaviour, traced;\n core mirror-safety: allow]"), [])
+
+    def test_a_wrapped_tag_records_every_source_name_on_its_own_line(self):
+        def at(text):
+            return [(n, r) for n, r, _ in cms.findings(text)]
+        # A marker on the line of one source name does not hide the other.
+        self.assertEqual(at("x [Platform behaviour, traced: core\n `FooImpl` mirror-safety: allow]"),
+                         [(1, "tag")])
+        self.assertEqual(at("x [Platform behaviour, traced: core\n `FooImpl`]"), [(1, "tag"), (2, "tag")])
+        self.assertEqual(at("x [Platform behaviour, traced: `FooImpl`\n and core]"),
+                         [(1, "tag"), (2, "tag")])
+
+    def test_wrapped_tags_in_blockquotes_and_comments_are_caught(self):
+        self.assert_flagged("tag", ("> x [Platform\n> behaviour, traced: core]",
+                                    "> x [Platform behaviour,\n> traced: `FooImpl`]",
+                                    "> x [Help,\n> Platform behaviour, traced: core]",
+                                    "# x [Platform\n# behaviour, traced: core]",
+                                    "// x [Platform behaviour,\n// traced: core]"))
+        self.assert_clean(("> x [Platform\n> behaviour, traced]",
+                           "> x [Platform behaviour,\n> traced: multiple matching rows only]"))
 
     def test_findings_carry_the_line_number(self):
         self.assertEqual([n for n, _, _ in cms.findings("a\nb\nW-1234567\n")], [3])
@@ -239,10 +260,11 @@ class Cli(unittest.TestCase):
 
     def test_a_non_utf8_byte_does_not_hide_a_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            repo = self.repo_with(tmp, {"latin.md": b"caf\xe9 first\nsee W-1234567\n"})
+            repo = self.repo_with(tmp, {"latin.md": b"caf\xe9 first\nsee W-1234567\n",
+                                        "ff.md": b"\xff\nsee W-7654321\n"})
             with mock.patch.object(cms, "REPO", repo):
                 found = [(p, n, r) for p, n, r, _ in cms.scan_files(cms.tracked_scope())]
-            self.assertEqual(found, [("latin.md", 2, "gus")])
+            self.assertEqual(found, [("ff.md", 2, "gus"), ("latin.md", 2, "gus")])
 
     def test_binary_files_are_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -272,6 +294,73 @@ class Cli(unittest.TestCase):
             self.git(repo, "add", "a.md")
             with mock.patch.object(cms, "REPO", repo):
                 self.assertEqual(list(cms.scan_files(cms.tracked_scope())), [])
+
+    def test_a_citation_shifted_by_an_unstaged_edit_is_reported_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"a.md": b"see W-1234567\n"})
+            (repo / "a.md").write_text("a new first line\nsee W-1234567\n")  # not staged
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual([(p, n) for p, n, _, _ in cms.scan_files(cms.tracked_scope())],
+                                 [("a.md", 2)])
+            # A second, index-only copy of the same citation is still reported.
+            (repo / "b.md").write_text("see W-1234567\nsee W-1234567\n")
+            self.git(repo, "add", "b.md")
+            (repo / "b.md").write_text("see W-1234567\n")
+            with mock.patch.object(cms, "REPO", repo):
+                found = [(p, n) for p, n, _, _ in cms.scan_files(["b.md"])]
+            self.assertEqual(found, [("b.md", 1), ("b.md", 2)])
+
+    def gitlink_repo(self, tmp):
+        """A repo whose index holds a gitlink (`sub`, pointing at an existing commit, so
+        `git cat-file --batch` prints a body for it) sorted before a staged text file."""
+        repo = self.repo_with(tmp, {"z.md": b"fine\n"})
+        head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        self.git(repo, "update-index", "--add", "--cacheinfo", f"160000,{head},sub")
+        self.git(repo, "commit", "-qm", "gitlink")
+        (repo / "z.md").write_text("see W-1234567\n")
+        self.git(repo, "add", "z.md")
+        (repo / "z.md").write_text("clean now\n")  # the citation is in the index only
+        return repo
+
+    def test_a_gitlink_in_the_index_does_not_drop_later_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.gitlink_repo(tmp)
+            with mock.patch.object(cms, "REPO", repo):
+                blobs = cms.index_blobs(["sub", "z.md"])
+            self.assertEqual(blobs.get("z.md"), b"see W-1234567\n")
+            self.assertNotIn(b"tree ", blobs.get("sub") or b"")  # a commit's body is not text to scan
+
+    def test_files_mode_on_a_gitlink_path_is_not_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.gitlink_repo(tmp).resolve()  # main() resolves the names it is given
+            with mock.patch.object(cms, "REPO", repo), mock.patch("sys.stdout", io.StringIO()), \
+                    mock.patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cms.main([str(repo / "sub")]), 0)
+                self.assertEqual(cms.main([str(repo / "sub"), str(repo / "z.md")]), 1)
+                self.assertEqual(cms.main([str(repo / "missing.md")]), 2)
+
+    def test_files_mode_reads_an_untracked_name_with_a_space(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"z.md": b"fine\n"}).resolve()
+            (repo / "z.md").write_text("changed\n")  # the tree differs, so the index is read
+            (repo / "a b.md").write_text("see W-1234567\n")
+            with mock.patch.object(cms, "REPO", repo), mock.patch("sys.stdout", io.StringIO()), \
+                    mock.patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cms.main([str(repo / "a b.md")]), 1)
+
+    def test_base_mode_sees_a_file_git_reports_as_a_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            body = "".join(f"line {i} of a long enough document\n" for i in range(20))
+            repo = self.repo_with(tmp, {"a.md": body.encode()})
+            self.git(repo, "checkout", "-qb", "feat")
+            self.git(repo, "config", "diff.renames", "copies")
+            (repo / "a.md").write_text(body + "one more\n")  # a modified source makes b.md a copy
+            (repo / "b.md").write_text(body + "W-1234567\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "copy")
+            with mock.patch.object(cms, "REPO", repo):
+                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+            self.assertEqual(found, [("b.md", 21)])
 
     def test_base_mode_sees_a_wrapped_tag_and_survives_diff_prefix_config(self):
         with tempfile.TemporaryDirectory() as tmp:
