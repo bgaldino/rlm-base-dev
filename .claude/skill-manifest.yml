@@ -413,9 +413,11 @@ foundations:
         - billing-setup
         - constraint-models
         - decision-tables
+        - mcp-integration
         - pricing-procedures
         - product-catalog-modeling
         - quote-negotiation-rounds
+        - rlm-business-apis
         - robot-testing
         - transaction-line-editor
       caveats:
