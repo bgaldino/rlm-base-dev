@@ -245,10 +245,10 @@ The queries are in [verify-and-discover.md](verify-and-discover.md) → Read-bac
   `UnitPriceUplift` equals the value sent. Line prices equal the expected shape (for example 360, 378,
   389.34) to within half a unit of the currency's precision, since the expected values are rounded and the
   engine's uplift is not; sum `NetTotalPrice`, not `TotalPrice`, for TCV.
-- **DeleteSegment:** read the group by Id: it is gone. `SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = '<QuoteId>' AND QuoteLineGroupId = null AND RampIdentifier != null`
+- **DeleteSegment:** wait for a terminal `Quote.CalculationStatus` as above, then read the group by Id: it is gone. `SELECT COUNT() FROM QuoteLineItem WHERE QuoteId = '<QuoteId>' AND QuoteLineGroupId = null AND RampIdentifier != null`
   is 0 for a quote with no line ramps (line-ramp lines are ungrouped and ramp-stamped by design; on a quote with them, restrict to lines dated inside the deleted segment's window). A non-zero count is an orphaned ramp-stamped line. Then `SELECT Name, StartDate, EndDate FROM QuoteLineGroup WHERE QuoteId = '<QuoteId>' AND IsRamped = true ORDER BY StartDate` (add `AND ParentQuoteLineGroupId = '<RampScheduleGroupId>'` for a multi-schedule quote, which has no schedule filter otherwise):
   each `StartDate` is the previous `EndDate` plus one day (no gap).
-- **ConvertToNonRampedGroup:** `SELECT IsRamped, SegmentType FROM QuoteLineGroup WHERE Id = '<GroupId>'` gives `false` and null, and
+- **ConvertToNonRampedGroup:** wait for a terminal `Quote.CalculationStatus` as above, then `SELECT IsRamped, SegmentType FROM QuoteLineGroup WHERE Id = '<GroupId>'` gives `false` and null, and
   `SELECT RampIdentifier, SegmentIdentifier FROM QuoteLineItem WHERE QuoteLineGroupId = '<GroupId>'` returns null in both columns for every line.
 - **Order activation and amend, cancel or renew of a ramped quote:** a ramp that prices correctly can
   still fail here, so read the order and asset rows the follow-on skill names. If you cannot read them,

@@ -84,7 +84,7 @@ One group-ramp action runs per Place call (`GroupRampActionHandler.executeAction
   send the lines too so the result does not depend on the gate. The dev guide says `DeleteSegment` deletes the first or last
   segment only (`apex-enum-revsalestrxn-grouprampactionenum.md`). Core's delete path runs a gap and overlap check over the surviving
   segments (`handleDeleteGroup`, `validateForGapsAndOverlaps`). `handleDeleteGroup` relabels the gap message as `InvalidDeleteSegmentAction` only inside a catch of `SalesforceGenericException`, but the util throws a plain `RuntimeException` (`gapOrOverlapBetweenSegment`), so a refused delete most likely surfaces as `gapOrOverlapBetweenSegment` and the `InvalidDeleteSegmentAction` relabel looks unreachable (traced, not measured). With the gate off core describes "gap validation
-  only, last-segment-only deletion"). Live, a middle segment's group and line delete leaving a gap (2027 and 2029 segments, none for 2028) was not
+  only, last-segment-only deletion". Live, a middle segment's group and line delete leaving a gap (2027 and 2029 segments, none for 2028) was not
   refused [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. That non-refusal is unexplained: the gate does not account for it, because the gap check runs either way.
   Practice: delete the last segment first, then run the `DeleteSegment` read-back in `SKILL.md` → Org read-back.
 - **`ConvertToNonRampedGroup`** is limited to the first or last segment in core (`handleUnrampGroup` calls
@@ -94,7 +94,7 @@ One group-ramp action runs per Place call (`GroupRampActionHandler.executeAction
 - **Segment dates are inclusive and contiguous.** A segment ends the day before the next starts, for example 2027-01-01 to
   2027-12-31 then 2028-01-01 (core gap check, `PlaceSalesTransactionGroupRampUtil.validateForGapsAndOverlaps`, `:94-156`, gap line `:150-153`). For an
   edited Yearly segment core requires the end date from `calculateYearlySegmentEndDate` (`:750`, checked at `:142-149`), except that it skips the check for the last
-  segment when `allowLastSegmentExtension` is true (`GroupRampActionHandler.java:1268` passes the `RAMP_EXTENSION_ON_AMENDMENT_GATER` state), for a first segment whose start date changed, and for
+  segment when `allowLastSegmentExtension` is true (`GroupRampActionHandler.java:1268` passes the `RAMP_EXTENSION_ON_AMENDMENT_GATER` state), for the first segment of an amendment quote whose start date changed (Flexible Start Dates; `firstSegmentsWithStartDateChange` is filled only for amend or no-change lines), and for
   segments not in `editedGroupIds`; a lone segment 1 is the last segment, so with the gate open the check does not apply to it. Where it applies the end is the anniversary
   minus one day, shifted around 28 and 29 February, so a start of 2027-01-01 gives an end of 2027-12-31. Clones came back
   2028-01-01..2028-12-31 and 2029-01-01..2029-12-31 [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. The separate rule that segment 1 sent to EditGroup is exactly 365 days and
