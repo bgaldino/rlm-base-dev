@@ -213,6 +213,7 @@ foundations:
         - asset-lifecycle-changes
         - billing-setup
         - dro-plans
+        - revenue-analytics
       provenance: grounded re-extraction from the tracked 264 (v68.0) dev-guide snapshots (docs/salesforce/264/dev-guide/ and docs/salesforce/264/dev-guide-industries/) — 148 grounded (143 Revenue Management guide, 5 Context Service from the Industries Common guide), 7 retained/external
       caveats:
         - "Treat a live 264 org as ground truth over the dev-guide-derived references"
@@ -1050,6 +1051,7 @@ foundations:
       related_skills:
         - asset-lifecycle-changes
         - revenue-cloud-data-model
+        - rlm-business-apis
 
   # Files that condense another: each path restates rules whose canonical source is
   # canonical (here the SFDMU v5 rules; AGENTS.md through its SFDMU section). Hand-kept.
