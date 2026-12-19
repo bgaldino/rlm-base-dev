@@ -2,7 +2,7 @@
 
 Read when mapping a template token to its Transform output, or tracing a generation stage by stage. Parent: [document-generation](SKILL.md).
 
-> Provenance: moved unchanged from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
+> Provenance: content without its own tag comes from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: that content is not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
 
 ## Architecture Overview
 
@@ -95,6 +95,11 @@ and inline images. Best option for hyperlinks (renders with formatting).
 - **Limitation:** RTB tokens must NOT be placed within a paragraph (causes
   generation failure). Place them as standalone blocks.
 - **Limitation:** Bullets in template surrounding RTB tokens are not supported.
+- A rich text (HTML) field passed through the Transform to an `RTB_` token renders as formatted text: `<b>` and
+  `<i>` become bold and italic runs and `<li>` becomes a bulleted paragraph. The same field passed to a plain
+  `{{token}}` prints the escaped tags (`&lt;p&gt;Hello &lt;b&gt;...`). A plain text field also renders through `RTB_`.
+  The RTB token was a standalone paragraph in the template.
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 
 **IMG_ (Dynamic Images)** — **Confirmed working** with specific requirements:
 - `src`: ContentDocument ID (`069` prefix) — **required**
