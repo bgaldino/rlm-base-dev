@@ -94,14 +94,13 @@ skill), adapted to this repo's conventions
    selling model Term Annual, Term Defined): the contract with `RenewalTerm2` 1 and unit Annual set (the asset stayed
    null and the renewal succeeded), and asset values 12 and Months. Other products, selling models and values were
    not tested. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-   By the traced validator the check reads the term only, so the unit set alongside it in the run is not shown to
+   By the traced check, it reads the term only, so the unit set alongside it in the run is not shown to
    matter; it is skipped for co-term contracts, and a bundle root is checked through its termed child [Platform
-   behaviour, traced: `RenewalTermRequiredValidator`]. The date-format and amendment-window refusals for the same
+   behaviour, traced]. The date-format and amendment-window refusals for the same
    calls, and the full error table, are in
    [`asset-lifecycle-changes/amend-contract-assets.md`](../asset-lifecycle-changes/amend-contract-assets.md).
    A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
-   RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced:
-   `RenewValidationUtil`, used by the legacy PEAR renewal service `PearRenewServiceImpl`]. [Open: reproduce the message
+   RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced, in the legacy renewal service]. [Open: reproduce the message
    and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
    (API 55.0+) [Dev guide: sforce_api_objects_asset.htm], and `docs/erds/erd-data.json` lists it, but on this org it is absent from the Asset describe and from
    `Schema` field maps, and a SOQL select of it fails, run as System Administrator; that contradicts the

@@ -103,10 +103,12 @@ contract-information read fails, and (4) order activation, including large-deal 
 - `createOrdersFromQuote` takes `quoteId`, `quoteLineItemIds`, `orderCreationMethod` and `orderCreationParameters`
   (which carries only `splitFieldName`); it has no date input; how the order's `EffectiveDate` is set is in
   [`asset-lifecycle-changes/verification.md`](../asset-lifecycle-changes/verification.md) step 4
-  [Platform behaviour, traced: `InvocableCreateOrdersFromQuoteAction`, `OrderCreationParametersInputRepresentation`].
+  [Platform behaviour, traced].
   A call without `orderCreationMethod` succeeded. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - Setting `Order.ContractId` directly to a contract from a bare `createContract` leaves the asset's `RenewalTerm`
-  null, so `initiateRenewal` then fails unless the contract carries `RenewalTerm2` (rule 6 of
+  null, and so did a contract carrying `RenewalTerm2` 1 and unit Annual before activation
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. `initiateRenewal` on such an asset fails
+  unless the contract carries `RenewalTerm2` (the renewal then succeeded with the asset still null; rule 6 of
   [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md)); use the flow above to get one. An order given a
   contract directly also made assets and no renewal Opportunity
   ([`cancel-swap-and-linking.md`](../asset-lifecycle-changes/cancel-swap-and-linking.md)).
