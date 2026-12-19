@@ -93,6 +93,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`) | Repository Integration | workstation → build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | knowledge → build | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Validate / refresh / certify the ERD against orgs and Core source | Schema Validation | workstation → build | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
+| Find out what this setup can do: which doors are open and which skills are usable | Setup Tiers | knowledge | [setup-tiers/SKILL.md](setup-tiers/SKILL.md) |
 | Create/modify SFDMU data plans | SFDMU Data Plans | knowledge → build | [sfdmu-data-plans/SKILL.md](sfdmu-data-plans/SKILL.md) |
 | Set up, audit, update or verify the local dev toolchain (incl. managed workstations) | Toolchain | knowledge → build | [toolchain/SKILL.md](toolchain/SKILL.md) |
 | Debug a build/deploy failure | Troubleshooting | knowledge → build | [troubleshooting/SKILL.md](troubleshooting/SKILL.md) |

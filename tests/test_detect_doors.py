@@ -1,0 +1,210 @@
+#!/usr/bin/env python
+"""Offline checks for .cursor/skills/setup-tiers/scripts/detect_doors.py.
+
+The detector tells a person which "doors" (knowledge, workstation, build) their machine
+opens. It must never raise, never sign in or install, and never print org details, so each
+group injects `run` and `which` and pins one of those promises.
+
+Run: python tests/test_detect_doors.py   (stdlib only; no org, no network)
+"""
+
+import ast
+import importlib.util
+import io
+import json
+import subprocess
+import sys
+from contextlib import redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from _harness import Harness  # noqa: E402
+
+SCRIPT = HERE.parent / ".cursor" / "skills" / "setup-tiers" / "scripts" / "detect_doors.py"
+spec = importlib.util.spec_from_file_location("detect_doors", SCRIPT)
+dd = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(dd)
+
+SECRET = "secret-user@example.com"
+
+
+def nothing(name):
+    return None
+
+
+def only(*names):
+    return lambda name: "/bin/" + name if name in names else None
+
+
+def done(stdout="", code=0):
+    return lambda cmd, **kw: subprocess.CompletedProcess(cmd, code, stdout, "")
+
+
+def sf_orgs(n):
+    orgs = [{"username": SECRET, "orgId": "00D000000000001", "instanceUrl": "https://x.example"}
+            for _ in range(n)]
+    return json.dumps({"status": 0, "result": {"nonScratchOrgs": orgs, "scratchOrgs": []}})
+
+
+def runner(sf, cci_code=0):
+    def run(cmd, **kw):
+        if cmd[0] == "sf":
+            if isinstance(sf, Exception):
+                raise sf
+            return subprocess.CompletedProcess(cmd, 0, sf, "")
+        return subprocess.CompletedProcess(cmd, cci_code, "3.0", "")
+    return run
+
+
+def test_knowledge_and_nothing_installed():
+    out = dd.detect(which=nothing, run=done(), cwd=Path("/nonexistent-dir"))
+    check("knowledge is always yes", out["knowledge"]["state"] == "yes")
+    check("knowledge has an empty next", out["knowledge"]["next"] == "")
+    check("workstation is no with nothing on PATH", out["workstation"]["state"] == "no")
+    check("build is no with nothing on PATH", out["build"]["state"] == "no")
+    check("only the three detectable doors are keys",
+          sorted(out) == ["build", "knowledge", "workstation"])
+    for door in ("workstation", "build"):
+        entry = out[door]
+        check(door + " carries state, why and next only",
+              sorted(entry) == ["next", "state", "why"] and entry["why"] and entry["next"])
+
+
+def test_workstation_states():
+    py = ("sf", "python3")
+    w = dd.detect(which=only("sf"), run=runner(sf_orgs(0)))["workstation"]
+    check("sf alone with no org is partly", w["state"] == "partly")
+    w = dd.detect(which=only(*py), run=runner(sf_orgs(0)))["workstation"]
+    check("sf and python but no org is partly", w["state"] == "partly")
+    check("the no-org reason says so", w["why"] == "sf is installed but no org is signed in", w["why"])
+    check("the no-org next names the plugin", "salesforce-development" in w["next"], w["next"])
+    for label, sf in (("garbage output", "not json {"), ("a list", "[]"),
+                      ("wrong shape", json.dumps({"result": 5})),
+                      ("a null result", "null")):
+        w = dd.detect(which=only(*py), run=runner(sf))["workstation"]
+        check("sf printing " + label + " is partly, no traceback", w["state"] == "partly", w)
+    for label, exc in (("times out", subprocess.TimeoutExpired("sf", 10)),
+                       ("is missing", FileNotFoundError("sf")),
+                       ("fails oddly", OSError("boom"))):
+        w = dd.detect(which=only(*py), run=runner(exc))["workstation"]
+        check("sf that " + label + " is partly", w["state"] == "partly", w)
+    w = dd.detect(which=only(*py), run=done(sf_orgs(1), code=1))["workstation"]
+    check("a non-zero sf exit is partly", w["state"] == "partly", w)
+    w = dd.detect(which=only(*py), run=runner(sf_orgs(2)))["workstation"]
+    check("sf, python and an org is yes", w["state"] == "yes", w)
+    check("the count is stated, not the orgs", "2" in w["why"], w["why"])
+    w = dd.detect(which=only("python"), run=runner(sf_orgs(1)))["workstation"]
+    check("python alone is partly", w["state"] == "partly", w)
+    w = dd.detect(which=only("sf", "python"), run=runner(sf_orgs(1)))["workstation"]
+    check("a plain python on PATH counts", w["state"] == "yes", w)
+    w = dd.detect(which=only("sf", "python3"),
+                  run=runner(json.dumps({"result": [{"username": "a"}]})))["workstation"]
+    check("a result that is a list of orgs counts", w["state"] == "yes", w)
+    w = dd.detect(which=only("sf", "python3"),
+                  run=runner(json.dumps({"result": {"other": [{"x": 1}]}})))["workstation"]
+    check("an org in any result list counts", w["state"] == "yes", w)
+    w = dd.detect(which=only("python3"), run=nothing)["workstation"]
+    check("python without sf is partly and does not run sf", w["state"] == "partly", w)
+
+
+def test_build_states():
+    with TemporaryDirectory() as root:
+        clone = Path(root) / "clone"
+        (clone / "sub" / "deeper").mkdir(parents=True)
+        (clone / "cumulusci.yml").write_text("")
+        bare = Path(root) / "bare"
+        bare.mkdir()
+        everything = only("sf", "python3", "cci")
+        run = runner(sf_orgs(1))
+        check("cci, a working version and cumulusci.yml is yes",
+              dd.detect(which=everything, run=run, cwd=clone)["build"]["state"] == "yes")
+        check("a parent folder's cumulusci.yml counts",
+              dd.detect(which=everything, run=run, cwd=clone / "sub" / "deeper")["build"]["state"] == "yes")
+        check("cci without a clone is partly",
+              dd.detect(which=everything, run=run, cwd=bare)["build"]["state"] == "partly")
+        check("a clone without cci is partly",
+              dd.detect(which=only("sf", "python3"), run=run, cwd=clone)["build"]["state"] == "partly")
+        check("cci whose version fails, in a clone, is partly",
+              dd.detect(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=clone)["build"]["state"] == "partly")
+        check("cci that fails, outside a clone, is no",
+              dd.detect(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=bare)["build"]["state"] == "no")
+        check("neither half is no",
+              dd.detect(which=only("sf"), run=run, cwd=bare)["build"]["state"] == "no")
+        timeout = runner(sf_orgs(1))
+
+        def run_cci_hangs(cmd, **kw):
+            if cmd[0] == "cci":
+                raise subprocess.TimeoutExpired("cci", 10)
+            return timeout(cmd, **kw)
+        check("cci that hangs does not raise",
+              dd.detect(which=everything, run=run_cci_hangs, cwd=clone)["build"]["state"] == "partly")
+        check("build next names the toolchain skill",
+              "toolchain" in dd.detect(which=nothing, run=run, cwd=bare)["build"]["next"])
+
+
+def test_commands_and_privacy():
+    seen = []
+
+    def run(cmd, **kw):
+        seen.append((list(cmd), kw))
+        return subprocess.CompletedProcess(cmd, 0, sf_orgs(1) if cmd[0] == "sf" else "3.0", "")
+    out = dd.detect(which=only("sf", "python3", "cci"), run=run, cwd=Path("/nonexistent-dir"))
+    cmds = [c for c, _ in seen]
+    check("only sf org list and cci version run",
+          sorted(map(tuple, cmds)) == [("cci", "version"), ("sf", "org", "list", "--json")], cmds)
+    check("every command has a timeout", all(kw.get("timeout") for _, kw in seen), seen)
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = dd.main([])
+    check("main exits 0", code == 0)
+    for door in ("workstation", "build"):
+        for key in ("why", "next"):
+            check("no org detail in " + door + " " + key,
+                  SECRET not in out[door][key] and "00D" not in out[door][key])
+    printed = io.StringIO()
+    real = dd.detect
+    dd.detect = lambda **kw: real(which=only("sf", "python3"), run=runner(sf_orgs(1)),
+                                  cwd=Path("/nonexistent-dir"))
+    try:
+        with redirect_stdout(printed):
+            code = dd.main()
+    finally:
+        dd.detect = real
+    text = printed.getvalue()
+    check("main exits 0 whatever it finds", code == 0)
+    check("the table names every detectable door", all(d in text for d in ("knowledge", "workstation", "build")))
+    check("the output says mcp cannot be detected by a script",
+          "mcp" in text and "cannot be detected" in text)
+    check("the output names the tools the agent looks for",
+          "discover" in text and "dispatch_readonly" in text)
+    check("the output carries no org detail", SECRET not in text and "00D" not in text and "x.example" not in text)
+
+
+def test_source_is_self_contained_and_never_installs():
+    source = SCRIPT.read_text()
+    tree = ast.parse(source)
+    stdlib = set(sys.stdlib_module_names) if hasattr(sys, "stdlib_module_names") else {
+        "__future__", "json", "os", "shutil", "subprocess", "sys", "pathlib", "typing"}
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            check("no relative import", node.level == 0)
+            imported.add((node.module or "").split(".")[0])
+    check("it imports at least json and subprocess", {"json", "subprocess"} <= imported, imported)
+    check("every import is standard library", imported <= stdlib, sorted(imported - stdlib))
+    args = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    check("no subprocess argument installs or signs in",
+          not any(a in ("install", "login", "auth", "plugins", "pip", "brew", "npm", "pipx") or
+                  a.startswith(("install", "login")) for a in args),
+          [a for a in args if "install" in a or "login" in a])
+    check("it parses as Python 3.9 syntax", ast.parse(source, feature_version=(3, 9)) is not None)
+
+
+if __name__ == "__main__":
+    harness = Harness("detect_doors", expected=52)
+    check = harness.check
+    sys.exit(harness.run_groups(globals()))
