@@ -264,7 +264,7 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   read on 264.15.6 ([Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; the
   developer guide says Revenue Management does not set it, `sforce_api_objects_assetstateperiod.htm.md:392`).
   The augment script derives the `Amount` of each period and action it inserts from the Initial Sale
-  period's `Amount ÷ Quantity`, falling back to the net unit price only when that `Amount` is null
+  period's `Amount ÷ Quantity`, falling back to the net unit price only when that `Amount` is null or the period has no quantity
   (code read, `augment_asset_lifecycle.apex:220-225, 269, 276`; not run on the org). Because the
   platform's Initial Sale `Amount` is 0 on 264.15.6, augmented periods and actions carry `Amount` 0
   too; where an Initial Sale carries `Amount` the result is a per-unit figure times quantity, which

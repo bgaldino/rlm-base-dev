@@ -127,18 +127,20 @@ action as Add [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 | Amendment, quantity down | Change / Downsells | 0 (quirk) | Downsell |
 | Renewal | Change / Renewals | new period `Mrr` − prior period `Mrr` | Renewal: uplift, flat or decrease by sign |
 | Cancellation | Cancel / Cancellations | − current MRR | Churn |
-| Lapse (the last term ends with no renewal and no cancellation) | none; no `AssetAction` is created | none | Churn of −(corrected `Mrr` of the last period) on `LifecycleEndDate` + 1 day, derived from the asset |
+| Lapse (the last term has ended with no renewal and no cancellation) | none; no `AssetAction` is created | none | Churn of −(corrected `Mrr` of the last period) on `LifecycleEndDate` + 1 day, once that date has passed; derived from the asset |
 
-The first five rows were measured. The lapse row rests on a date query. A lapsed asset has no
-`Cancellations` action and its last period ends on `Asset.LifecycleEndDate`, with the report date
-after that end. The chain 1 asset was renewed, and its renewal term ends on its `LifecycleEndDate`,
-2028-12-17, with no further renewal: no period covers 2029-01-01, and it has only its four actions,
-none after the renewal, so it churns on 2028-12-18 as a lapse
-[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Its churn is not in `AssetAction`, so flow reports that read only actions miss it. Add it for each
-asset that has no `Cancellations` action and whose last period ends on `LifecycleEndDate`, in the
-reporting period that contains the lapse's effective date, `LifecycleEndDate` + 1 day, and in no
-other. An asset lapsing on the last day of a period has an effective date in the next period; it is
-still in that period's closing ARR when ARR is read at the midnight literal of the last day. The other `CategoryEnum` values (Cross-Sells, Upgrades, Downgrades,
+The first five rows were measured; the lapse row is derived. A lapsed asset has no `Cancellations`
+action, its last period ends on `Asset.LifecycleEndDate`, and the effective date
+(`LifecycleEndDate` + 1 day) is on or before the report date. Every active termed asset's last
+period ends on its `LifecycleEndDate`, so without the passed-date condition a report for the current
+or a future period counts every asset ending in it as churned. Projected, not measured as a lapse:
+the chain 1 asset was renewed and its renewal term ends on 2028-12-17, so it would lapse on
+2028-12-18 if not renewed again; on 2026-12-18 no period covers 2029-01-01 and it has only its four
+actions, none after the renewal [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Its churn is not in `AssetAction`, so flow reports that
+read only actions miss it. Add it for each asset that meets those conditions, in the reporting period
+that contains `LifecycleEndDate` + 1 day, and in no other. An asset whose `LifecycleEndDate` is a
+period's last day has its effective date in the next period; it is still in that period's closing ARR
+when ARR is read at the midnight literal of the last day. The other `CategoryEnum` values (Cross-Sells, Upgrades, Downgrades,
 Swaps, Transfers, Other) exist in the picklist but were not produced in the run. Classify them by
 the sign of the corrected `MrrChange`, and state that as your convention. The deal behind an action is `AssetAction` → `AssetActionSource`
 → `ReferenceEntityItemId` → the order line. For Add and a positive amendment that id is an
@@ -245,9 +247,12 @@ the rounding on partial terms [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 
 
 **"Net new ARR this quarter."** Take the corrected `MrrChange` of actions whose effective date
 (`AssetActionSource.StartDate`) is in the quarter, times 12, grouped by the motion table, and add
-lapses (assets with no `Cancellations` action whose last period ends on `LifecycleEndDate` and whose
-`LifecycleEndDate` + 1 day falls inside the quarter: −12 × the corrected `Mrr` of that period; an
-earlier lapse is not counted again, and a lapse on the quarter's last day lands in the next quarter). The chain 1 asset lapses on 2028-12-18: −12 × 187.5 = −2,250 in Q4 2028. Check the total against corrected current ARR at quarter end minus
+lapses (assets with no `Cancellations` action whose last period ends on `LifecycleEndDate`, whose
+`LifecycleEndDate` + 1 day falls inside the quarter and is on or before the report date: −12 × the
+corrected `Mrr` of that period; an earlier lapse is not counted again, and an asset whose
+`LifecycleEndDate` is the quarter's last day lands in the next quarter). For the chain 1 asset,
+projected: if it is not renewed again it lapses on 2028-12-18, −12 × 187.5 = −2,250 in Q4 2028, a
+figure that exists only in a report run after that date. Check the total against corrected current ARR at quarter end minus
 corrected current ARR at quarter start. On the measured asset, Q2 2027 holds the downsell effective
 2027-06-01: 12 × −37.5 = −450, and corrected ARR moves from 2,700 on 2027-03-31 to 2,250 on
 2027-06-30 (−450). Q4 2027 holds the renewal effective 2027-12-18: corrected change 0, and corrected
@@ -266,8 +271,8 @@ renewal period's 187.5 against the prior corrected 187.5 is a change of 0 (flat)
   correction equals its latest period's corrected `Mrr` (chain 1: 150 + 75 − 37.5 + 0 = 187.5;
   chain 3: 150 − 37.5 + 37.5 = 150). Per account, the sum over those assets equals corrected
   current MRR (ARR ÷ 12) on a date after every dated period has begun and before any lifecycle end.
-  A cancelled asset sums to 0, and a cancelled or lapsed asset has no period covering a date after
-  its end, so its current MRR is 0 while a lapsed asset's `MrrChange` sum stays positive.
+  A cancelled asset sums to 0, and a cancelled asset, or a lapsed one whose end date has passed, has
+  no period covering a date after its end, so its current MRR is 0 while a lapsed asset's `MrrChange` sum stays positive.
 - Run the Examples against a test order chain from `asset-lifecycle-changes` and compare each figure
   with the stored value, as [measured-264.md](measured-264.md) does.
 - `python scripts/ai/analyze_agent_tooling.py check` passes after edits to this skill.
