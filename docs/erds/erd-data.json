@@ -2549,7 +2549,7 @@
       "domainShort": "Transactions",
       "isStandard": false,
       "gatedBy": "Asset sharing: the asset sharing model preference, which needs the Asset Sharing org permission",
-      "note": "An owner-based sharing rule on Asset. Like AssetShare it exists only with the asset sharing model preference on [Core: AssetOwnerSharingRule entity orgAccess and the asset sharing model preference, 264]. The developer guide: \"To enable access to this object for your org, contact Salesforce customer support.\" [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetownersharingrule.htm.md]. The repo's org definitions do not request it [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
+      "note": "An owner-based sharing rule on Asset. Like AssetShare it exists only with the asset sharing model preference on [Platform behaviour, traced]. The developer guide: \"To enable access to this object for your org, contact Salesforce customer support.\" [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetownersharingrule.htm.md]. The repo's org definitions do not request it [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "InvBatchDraftToPostedRun": {
       "domain": "Billing",
@@ -2830,7 +2830,7 @@
       "domainShort": "Transactions",
       "isStandard": false,
       "gatedBy": "Asset sharing: the asset sharing model preference, which needs the Asset Sharing org permission",
-      "note": "The standard share object of Asset. The entity exists only with the asset sharing model preference on, which needs the Asset Sharing org permission [Core: AssetShare entity orgAccess and the asset sharing model preference, 264]. The developer guide lists it as a standard object with no enablement note [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetshare.htm.md]. The repo's org definitions do not request the permission [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
+      "note": "The standard share object of Asset. The entity exists only with the asset sharing model preference on, which needs the Asset Sharing org permission [Platform behaviour, traced]. The developer guide lists it as a standard object with no enablement note [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetshare.htm.md]. The repo's org definitions do not request the permission [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "ProdtDecompEnrchVarMap": {
       "domain": "Dynamic Revenue Orchestrator",
@@ -8180,7 +8180,7 @@
       "domainShort": "Transactions",
       "isStandard": false,
       "gatedBy": "Field Service, or another warranty-bearing feature (Warranty Lifecycle Management, asset management)",
-      "note": "A warranty object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetwarranty.htm.md]; the entity is reachable with Field Service or one of several industry asset or warranty features [Core: AssetWarranty entity orgAccess, 264]. None of those is a Revenue Cloud feature. The repo's org definitions turn none on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
+      "note": "A warranty object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetwarranty.htm.md]; the entity is reachable with Field Service or one of several industry asset or warranty features [Platform behaviour, traced]. None of those is a Revenue Cloud feature. The repo's org definitions turn none on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "UsagePrdGrantBindingPolicy": {
       "domain": "Usage Management",
@@ -8556,7 +8556,7 @@
       "domainShort": "Transactions",
       "isStandard": false,
       "gatedBy": "Field Service enabled in Setup",
-      "note": "A Field Service asset object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetdowntimeperiod.htm.md]; the entity is reachable only with Field Service enabled (org permission and Setup preference) [Core: AssetDowntimePeriod entity orgAccess, 264]. Field Service is not a Revenue Cloud feature. The repo's org definitions do not turn it on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
+      "note": "A Field Service asset object [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assetdowntimeperiod.htm.md]; the entity is reachable only with Field Service enabled (org permission and Setup preference) [Platform behaviour, traced]. Field Service is not a Revenue Cloud feature. The repo's org definitions do not turn it on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "PricingAdjBatchJobLog": {
       "domain": "Salesforce Pricing",
@@ -10136,7 +10136,7 @@
       "domainShort": "Pricing",
       "isStandard": false,
       "gatedBy": "Price tracking history: minimum or maximum price tracking enabled in Salesforce Pricing Setup",
-      "note": "Price range per product, selling model and price book: it stores the tracked maximum (or minimum) price for the configured duration and is what the Get and Get & Save price tracking actions read [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productpricerange.md] [Help: `ind.pricing_ensure_price_transparency_using_the_price_tracking_element`]. Price tracking history is turned on in Setup > Salesforce Pricing Setup by enabling minimum or maximum price and choosing a duration [Help: `ind.pricing_set_price_history_tracking`]. The entity needs price tracking on as well as a pricing user [Core: ProductPriceRange entity orgAccess orgHasPriceTrackingEnabled, apiAccess isNextGenPricingUser, 264]. The repo's metadata and org definitions do not turn price tracking on [Repo: force-app/, unpackaged/, orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
+      "note": "Price range per product, selling model and price book: it stores the tracked maximum (or minimum) price for the configured duration and is what the Get and Get & Save price tracking actions read [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productpricerange.md] [Help: `ind.pricing_ensure_price_transparency_using_the_price_tracking_element`]. Price tracking history is turned on in Setup > Salesforce Pricing Setup by enabling minimum or maximum price and choosing a duration [Help: `ind.pricing_set_price_history_tracking`]. The entity needs price tracking on as well as a pricing user [Platform behaviour, traced]. The repo's metadata and org definitions do not turn price tracking on [Repo: force-app/, unpackaged/, orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "PricebookEntry": {
       "domain": "Salesforce Pricing",
@@ -13369,7 +13369,7 @@
       "domainShort": "Pricing",
       "isStandard": false,
       "gatedBy": "Data translation: Translation Workbench and data translation enabled",
-      "note": "Translated values of ProductSellingModel fields. The developer guide requires Translation Workbench and data translation [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productsellingmodeldatatranslation.md]; the entity itself is gated on entity data translation [Core: ProductSellingModelDataTranslation entity orgAccess, 264]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
+      "note": "Translated values of ProductSellingModel fields. The developer guide requires Translation Workbench and data translation [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productsellingmodeldatatranslation.md]; the entity itself is gated on entity data translation [Platform behaviour, traced]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "BillingTreatmentItem": {
       "domain": "Billing",
@@ -15790,7 +15790,7 @@
       "domainShort": "Transactions",
       "isStandard": false,
       "gatedBy": "Tags: personal or public tags enabled in Setup (Tag Settings)",
-      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Core: AssetTag SOAP describe golden file, associateEntityType Tag, associateParentEntity Asset, 264] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Core: TagDefinition entity orgAccess and the tagging org feature, 264]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]. Its field rows are the developer guide's (ItemId, Name, TagDefinitionId, Type), not describe-verified; ItemId's Asset target comes from the Core golden file, since the guide names no target. The PDF-derived AttributePicklistValueId and AttributeValue rows were misreads of the neighbouring AssetStatePeriodAttribute page and were removed."
+      "note": "The standard Tag associate object of Asset, not a Revenue Cloud object [Platform behaviour, traced] [Dev guide: docs/salesforce/264/dev-guide/articles/sforce_api_objects_assettag.htm.md]. Tag entities exist only while the personal or public tagging org preference is on [Platform behaviour, traced]. The repo's org definitions turn neither on [Repo: orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]. Its field rows are the developer guide's (ItemId, Name, TagDefinitionId, Type), not describe-verified; ItemId's Asset target comes from traced platform behaviour, since the guide names no target. The PDF-derived AttributePicklistValueId and AttributeValue rows were misreads of the neighbouring AssetStatePeriodAttribute page and were removed."
     },
     "FulfillmentPlan": {
       "domain": "Dynamic Revenue Orchestrator",
@@ -16745,7 +16745,7 @@
       "domainShort": "Pricing",
       "isStandard": false,
       "gatedBy": "Price tracking history: minimum or maximum price tracking enabled in Salesforce Pricing Setup",
-      "note": "Price history per product, selling model and price book: each pricing run or simulation saves its result here, keeping the day's highest (or lowest) price, and ProductPriceRange is filled from it [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productpricehistorylog.md] [Help: `ind.pricing_ensure_price_transparency_using_the_price_tracking_element`]. Price tracking history is turned on in Setup > Salesforce Pricing Setup [Help: `ind.pricing_set_price_history_tracking`]. The entity needs price tracking on as well as a pricing user [Core: ProductPriceHistoryLog entity orgAccess orgHasPriceTrackingEnabled, apiAccess isNextGenPricingUser, 264]. The repo's metadata and org definitions do not turn price tracking on [Repo: force-app/, unpackaged/, orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
+      "note": "Price history per product, selling model and price book: each pricing run or simulation saves its result here, keeping the day's highest (or lowest) price, and ProductPriceRange is filled from it [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-productpricehistorylog.md] [Help: `ind.pricing_ensure_price_transparency_using_the_price_tracking_element`]. Price tracking history is turned on in Setup > Salesforce Pricing Setup [Help: `ind.pricing_set_price_history_tracking`]. The entity needs price tracking on as well as a pricing user [Platform behaviour, traced]. The repo's metadata and org definitions do not turn price tracking on [Repo: force-app/, unpackaged/, orgs/], and a default build does not describe it [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "Payment": {
       "domain": "Billing (Core Object)",
@@ -18126,7 +18126,7 @@
       "domainShort": "Pricing",
       "isStandard": false,
       "gatedBy": "Salesforce Pricing pilot (beta) features org permission",
-      "note": "Selects a pricing procedure from several [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-pricingprocedureresolution.md]. The entity needs the Salesforce Pricing pilot features org permission as well as a pricing user [Core: PricingProcedureResolution entity orgAccess, 264]. A default Revenue Cloud build does not have that permission [inferred] and does not describe the object [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
+      "note": "Selects a pricing procedure from several [Dev guide: docs/salesforce/264/dev-guide/articles/sforce-api-objects-pricingprocedureresolution.md]. The entity needs the Salesforce Pricing pilot features org permission as well as a pricing user [Platform behaviour, traced]. A default Revenue Cloud build does not have that permission [inferred] and does not describe the object [Repo: scripts/erd/schema_diff/264-uncovered-objects.txt]."
     },
     "UsageRatableSumCmtAssetRt": {
       "domain": "Usage Management",

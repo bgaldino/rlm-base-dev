@@ -79,7 +79,7 @@ class Contract(unittest.TestCase):
             "git log -n 100", "git log HEAD~100", "git diff -U 200 main",
             "git fetch --depth 100", "bills 450 x (366/365)", "returns `200` when merged",
             "ContentDocument Id (`069` prefix)", 'api_version: "64.0"',
-            "timeout_base = 300", "head_count = 100", 'branch:"262-patch"',
+            "timeout_base = 300", "head_count = 100", 'branch:"262-patch"',  # mirror-safety: allow (release-ref fixture)
             '"keyPrefix": "001",', "if base_ref == 264:", "x = 264"))
         # Messages, search patterns, labels and counts that sit near branch words.
         self.assert_clean((

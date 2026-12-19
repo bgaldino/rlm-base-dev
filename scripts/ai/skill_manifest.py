@@ -78,7 +78,7 @@ PY_YAML_HELP = (
     "The fallback supports baseline diagnostics only: file presence, high-level "
     "manifest keys, repo discovery, and simple skill path listing. For full YAML "
     "support, activate the project CumulusCI environment or install PyYAML with "
-    "`pipx inject cumulusci PyYAML`, `python -m pip install PyYAML`, or "
+    "`pipx runpip cumulusci install PyYAML`, `python -m pip install PyYAML`, or "
     "`python -m pip install cumulusci`."
 )
 

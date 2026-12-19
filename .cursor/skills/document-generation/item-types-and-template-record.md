@@ -2,7 +2,7 @@
 
 Read when authoring or reading ODT items field by field. Parent: [document-generation](SKILL.md).
 
-> Provenance: moved unchanged from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
+> Provenance: content without its own tag comes from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: that content is not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
 
 ## Extract ODT — Item Types
 
@@ -125,5 +125,6 @@ expected to filter an Analytics API export [inferred]. [Open: a per-quote filter
 | `ExtractOmniDataTransformName` | Extract ODT name | Must match exactly |
 | `MapperOmniDataTransformName` | Transform ODT name | Must match exactly |
 | `UsageType` | `Invoice`, `Quote`, etc. | Object context |
-| `Status` | `Active` / `Draft` | Must be Draft to edit |
+| `Status` | `Active` / `Draft` / `Archived` | Must be Draft to edit. `Inactive` is not a value: deactivate with `IsActive=false`, `Status=Draft` [Repo: `scripts/docgen/docgen_template_manage.py` `cmd_deactivate`]; `Inactive` is absent from the picklist values in the org describe [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build; describe] |
 | `IsActive` | `true` / `false` | Must be false to edit |
+| `TargetTokenObject` | `Contract`, `Opportunity`, `Order`, `Quote` | The object column; there is no `TargetObject` field [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build; describe] |

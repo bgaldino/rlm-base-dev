@@ -99,7 +99,7 @@ On demand only; no other flow, default flag or build-harness step calls it. Five
    [-o manage_promotions__quote_id <id>]`. The definition is required, so a bare flow run fails here;
    run the standalone task afterwards only for later promotions or a revert.
 
-Why Python and REST, not an Apex script like the DRO and Configurator libraries: the core service that
+Why Python and REST, not an Apex script like the DRO and Configurator libraries: the platform service that
 creates the promotions library and its mappings in one call is reachable only from Setup home, and its
 Connect routes (`/global-promotions-management/rule-library` and
 `/global-promotions-management/context-definition`) answer 404 to POST. [Measured: 2026-11-30, 264,

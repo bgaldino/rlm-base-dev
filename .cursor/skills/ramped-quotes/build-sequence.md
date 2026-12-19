@@ -85,7 +85,7 @@ stamps `RampIdentifier` on its lines.
 **Each `referenceId` must be the record's own Id**, as in the dev guide's example. EditGroup
 matches the groups to convert by `referenceId`; with a label such as `"g"` nothing matches and
 the call fails with `UNKNOWN_EXCEPTION` *"Index 0 out of bounds for length 0"* (measured on 264,
-2026-10-28; `GroupRampActionHandler.handleEditGroup` indexes the empty match list).
+2026-10-28; the platform indexes the empty match list).
 
 **Multi-schedule mode (repo default): add the parent yourself.** [Measured: 264, date and org not recorded] Neither
 EditGroup nor clone creates the `RampScheduleGroup`, and an order without one fails activation

@@ -2,16 +2,16 @@
 
 Turning on the Fallout and Jeopardy org preferences (the settings metadata under
 unpackaged/pre/2_settings) does not create the two decision tables the features read. The
-Setup page does: after it sets the preference it PUTs the DRO configuration resource, whose
-handler deploys the bundled table definition and activates the table. Without the tables a
+Setup page does: after it sets the preference it PUTs the DRO configuration resource, which
+deploys the bundled table definition and activates the table. Without the tables a
 failing auto step goes Fatally Failed at once with "Fallout Rule is misconfigured: Specify valid
 name for Data set Link", with no retry, and manual steps never get a jeopardy threshold.
-[Core: DRO configuration resource handler, 264]
+[Platform behaviour, traced]
 
-This task makes the same PUT, only for a table that is missing. The platform handler replaces
+This task makes the same PUT, only for a table that is missing. The platform replaces
 a table that already exists (deactivate, delete, redeploy), so calling it for a present table
 would empty it; hence the existence check, which also makes a rerun a no-op.
-[Core: DRO configuration resource handler, 264]
+[Platform behaviour, traced]
 The tables hold no rows until they are refreshed, and the refresh skips a table that is not
 Active, so this task waits until each table it created is Active. Run the DRO decision-table
 refresh after the rules are loaded (prepare_dro does).

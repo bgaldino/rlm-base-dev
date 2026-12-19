@@ -6,7 +6,7 @@
 > `ind.pricing_get_ready_to_calculate_the_derived_price.htm`; shipped XML:
 > `RLM_DefaultPricingProcedure`, `RLM_PRM_DISTI_Pricing_Procedure`,
 > `RLM_Revenue_Management_Recalc_Procedure`, `RLM_ProductDiscoveryPricingProcedure`.
-> Parameter names, lookup resolution and error text cross-checked against core [Core].
+> Parameter names, lookup resolution and error text cross-checked against the platform [Platform behaviour, traced].
 
 Fetches a base price from a decision table (price book entries, contract pricing
 entries, cost book entries) and writes it to List Price / Subtotal output variables.
@@ -27,8 +27,8 @@ cost books (Help calls them tracking-only): [`../../pricing-setup/cost-books.md`
 |---|---|---|---|---|
 | Lookup table | `LookUpName` | Literal | Yes | Display name, e.g. `Price Book Entries V2` [Repo] |
 | Lookup table API name | `LookUpApiName` | Literal | Yes | Decision table DeveloperName [Repo] |
-| Lookup table id | `LookUpId` | Literal | Optional | Record id or `__LOOKUPID_*__` placeholder; see below. [Core] When `LookUpApiName` is set and `LookUpId` does not load, core resolves the id from the API name |
-| List price column | `ListPriceField` | Parameter (Text) | Optional [Core] | Constant-style variable naming the table's price column, e.g. `Constant_UnitPrice_Price_Book_Entry_Decision_Table_v2_LP` [Repo] |
+| Lookup table id | `LookUpId` | Literal | Optional | Record id or `__LOOKUPID_*__` placeholder; see below. [Platform behaviour, traced] When `LookUpApiName` is set and `LookUpId` does not load, the platform resolves the id from the API name |
+| List price column | `ListPriceField` | Parameter (Text) | Optional [Platform behaviour, traced] | Constant-style variable naming the table's price column, e.g. `Constant_UnitPrice_Price_Book_Entry_Decision_Table_v2_LP` [Repo] |
 | Input rule: Product | `Product2Id` / `ProductId` / `ItemId` | Parameter | Yes | Name varies by table/procedure [Repo]; Help label "Product" |
 | Input rule: Price Book | `Pricebook2Id` | Parameter | Price book tables | Variable `PriceBooks` or `PricebookId` [Repo] |
 | Input rule: Selling model | `ProductSellingModelId` | Parameter | Yes | |
@@ -36,7 +36,7 @@ cost books (Help calls them tracking-only): [`../../pricing-setup/cost-books.md`
 | Input rule: Start / End date | `StartDate`, `EndDate` | Parameter | Contract table | Variables `PricingDate` / `EffectiveFrom` [Repo] |
 | Input rule: Contract | `ContractId` | Parameter | Contract table | `ItemContract` or `ItemPricingContract` [Repo, Help] |
 | Input rule: Currency | `CurrencyIsoCode` | Parameter | Multicurrency: yes | See Troubleshooting |
-| Quantity | `Quantity` | Parameter (Numeric) | Yes [Core] | `LineItemQuantity` [Help] |
+| Quantity | `Quantity` | Parameter (Numeric) | Yes [Platform behaviour, traced] | `LineItemQuantity` [Help] |
 | Use contract-based pricing | `IsContractEnabled` | Literal | Yes | `true` for contract table, else `false` [Repo, Help] |
 | Hide waterfall | `HideWaterfall` | Literal | Shipped | `false` |
 | Output resolution | `IsOutputResolutionEnabled` | Literal | Shipped | `false` |
@@ -46,17 +46,17 @@ cost books (Help calls them tracking-only): [`../../pricing-setup/cost-books.md`
 | Output rule: Discount Type / Value | `DiscountType`, `DiscountValue` | Parameter (output) | Contract table | `ItemContractDiscountType/Value` [Help, Repo] |
 | Housekeeping | `sectionCount`=`0`, `selectedFunction`=`Get`, `IsRealTime`=`false` | Literal | Shipped | [Repo] |
 
-[Core] Formal inputs are the table's **input columns** (dynamic, from the decision table or matrix) plus `Quantity` and `ListPriceField`. Outputs are the table's **output columns**, any `section-N-output` entries, `ListPrice` (required; the generic unit-price output is replaced by it for this element), `Subtotal` (optional), and `IsContracted` (added only when `IsContractEnabled=true`). When the multiple-output flag is set, an optional Numeric `FinalPriceSequence` input is added [Core]. `ResolutionStrategy` (required), `CandidatePriority`, `UseAsList` and a write-back JSON for extra outputs are [inferred]; their registration was not re-found. Shipped procedures leave `IsOutputResolutionEnabled` `false`. [Repo]
+[Platform behaviour, traced] Formal inputs are the table's **input columns** (dynamic, from the decision table or matrix) plus `Quantity` and `ListPriceField`. Outputs are the table's **output columns**, any `section-N-output` entries, `ListPrice` (required; the generic unit-price output is replaced by it for this element), `Subtotal` (optional), and `IsContracted` (added only when `IsContractEnabled=true`). When the multiple-output flag is set, an optional Numeric `FinalPriceSequence` input is added [Platform behaviour, traced]. `ResolutionStrategy` (required), `CandidatePriority`, `UseAsList` and a write-back JSON for extra outputs are [inferred]; their registration was not re-found. Shipped procedures leave `IsOutputResolutionEnabled` `false`. [Repo]
 
-### No matching row and duplicate rows [Core]
+### No matching row and duplicate rows [Platform behaviour, traced]
 
 | Rows returned | Resolution off | Resolution on |
 |---|---|---|
-| 0 | Prior `ListPrice` and `Subtotal` untouched; `IsContracted` set false | Help: the line stops with a configuration error (no zero, no skip). [Core] read found nothing to resolve. One probe: no error in the overall response (line-level not read), see [output resolution](../operations-and-troubleshooting.md#4-procedure-output-resolution) [Measured: 2026-11-30, 264, fresh scratch build] |
+| 0 | Prior `ListPrice` and `Subtotal` untouched; `IsContracted` set false | Help: the line stops with a configuration error (no zero, no skip). The trace found nothing to resolve [Platform behaviour, traced]. One probe: no error in the overall response (line-level not read), see [output resolution](../operations-and-troubleshooting.md#4-procedure-output-resolution) [Measured: 2026-11-30, 264, fresh scratch build] |
 | 1 | `IsContracted` set true; `ListPrice` from the `ListPriceField` column (default column `UnitPrice`; a null column value writes nothing); `Subtotal` = ListPrice x Quantity | Resolved the same way |
 | More than 1 | Error `DUPLICATE_VALUE_FOUND_IN_LOOKUP` ("Duplicate entries found while looking up {0}") | Not an error: the resolution strategy picks the final row(s) by candidate priority / final price sequence; `UseAsList` keeps all |
 
-Resolution errors: `RESOLUTION_STRATEGY_NOT_VALID` ("This procedure output resolution is unavailable. Specify an active and valid procedure output resolution for the pricing element {0}."), `RESOLUTION_FORMULA_ERROR` ("Specify a valid formula function for the {0} element."), `RESOLUTION_STRATEGY_NOT_ACTIVE`, `RESOLUTION_INVALID_SEQUENCE`, `RESOLUTION_CACHE_MISS`, `RESOLUTION_STRATEGY_WRITE_BACK_ERROR`. Any other lookup failure surfaces as `UNEXPECTED_ERROR_DURING_LOOKUP` ("Unexpected error occurred while looking up {0}"). [Core]
+Resolution errors: `RESOLUTION_STRATEGY_NOT_VALID` ("This procedure output resolution is unavailable. Specify an active and valid procedure output resolution for the pricing element {0}."), `RESOLUTION_FORMULA_ERROR` ("Specify a valid formula function for the {0} element."), `RESOLUTION_STRATEGY_NOT_ACTIVE`, `RESOLUTION_INVALID_SEQUENCE`, `RESOLUTION_CACHE_MISS`, `RESOLUTION_STRATEGY_WRITE_BACK_ERROR`. Any other lookup failure surfaces as `UNEXPECTED_ERROR_DURING_LOOKUP` ("Unexpected error occurred while looking up {0}"). [Platform behaviour, traced]
 
 The Builder's "Lookup Table Details" maps table columns to variables; metadata
 stores only variable names, so the table column is implied by the table plus the
@@ -72,9 +72,9 @@ variable binding (inferred). `IsDerived` appears as an output on some steps. [Re
 
 ## Rules and limits
 
-- [Core] If `LookUpApiName` is set but neither `LookUpId` nor the name resolves: `Exception in pricing element. Lookup API name: <name>, but LookUpId is null.`
-- Save-time validation fails with `Ensure that the lookup table in the ListPrice step is valid and try again.` [Core] Core checks the step's lookup id against the active recipe table mappings for the procedure's usage subtype (grouped by element type). The error fires when (a) the lookup id cannot be resolved, (b) the element type has no recipe-mapped table at all (inner text: "The pricing element type isn't valid. Use elements that are associated with lookup tables and try again."), or (c) the step's table is not among those mapped for the element type. The check is skipped during package install. So a missing recipe mapping for ListPrice is a confirmed cause. See [pricing-wiring sections A and B](../../pricing-wiring/SKILL.md).
-- Save-time hierarchy check applies to the tags `Product2Id`, `ProductSellingModelId`, `Id`, `IsDerived`, `Quantity`, `Subtotal`, `ListPrice` (they must share the line item's hierarchy). [Core]
+- [Platform behaviour, traced] If `LookUpApiName` is set but neither `LookUpId` nor the name resolves: `Exception in pricing element. Lookup API name: <name>, but LookUpId is null.`
+- Save-time validation fails with `Ensure that the lookup table in the ListPrice step is valid and try again.` [Platform behaviour, traced] The platform checks the step's lookup id against the active recipe table mappings for the procedure's usage subtype (grouped by element type). The error fires when (a) the lookup id cannot be resolved, (b) the element type has no recipe-mapped table at all (inner text: "The pricing element type isn't valid. Use elements that are associated with lookup tables and try again."), or (c) the step's table is not among those mapped for the element type. The check is skipped during package install. So a missing recipe mapping for ListPrice is a confirmed cause. See [pricing-wiring sections A and B](../../pricing-wiring/SKILL.md).
+- Save-time hierarchy check applies to the tags `Product2Id`, `ProductSellingModelId`, `Id`, `IsDerived`, `Quantity`, `Subtotal`, `ListPrice` (they must share the line item's hierarchy). [Platform behaviour, traced]
 - Pricing recipes bundle the predefined tables (Price Book Entries, Contract Pricing Entries, etc.); sync or create via recipe. [Help: ind.pricing_pricing_recipes.htm, ind.pricing_create_or_use_predefined_lookup_tables.htm]
 - `LookUpApiName` vs `LookUpId`: prefer `LookUpApiName`; add `__LOOKUPID_*__` only when needed and never both casually; never commit real record ids. Full rules: [pricing-wiring section B](../../pricing-wiring/SKILL.md). The Default and PRM procedures ship `__LOOKUPID_*__` placeholders, replaced at deploy; the Recalc procedure (`unpackaged/post_procedureplans`) ships literal source-org `LookUpId` values that no transform replaces, and the discovery List Price step has no `LookUpId`. [Repo]
 - Contract pricing needs: products linked to an activated contract with Contract Item Prices, then **refresh** the Contract Pricing Entries decision table. [Help] Refresh/freshness: [decision-tables](../../decision-tables/SKILL.md).
@@ -146,7 +146,7 @@ Cost = `RLM_CostBookEntries`. Seq is within the parent (or top level).
 
 | Symptom / error | Cause | Fix |
 |---|---|---|
-| `Ensure that the lookup table in the ListPrice step is valid and try again.` (save/activation time) | Lookup id unresolvable, no recipe-mapped table for ListPrice, or the table is not one of the mapped tables [Core] | Map the table in the recipe (pricing-wiring sections A and B); fix `LookUpApiName`/`LookUpId` |
+| `Ensure that the lookup table in the ListPrice step is valid and try again.` (save/activation time) | Lookup id unresolvable, no recipe-mapped table for ListPrice, or the table is not one of the mapped tables [Platform behaviour, traced] | Map the table in the recipe (pricing-wiring sections A and B); fix `LookUpApiName`/`LookUpId` |
 | `DUPLICATE_VALUE_FOUND_IN_LOOKUP` at runtime | More than one row matched and output resolution is off | Make inputs unique, or enable output resolution |
 | `Exception in pricing element. Lookup API name: <name>, but LookUpId is null.` | `LookUpId` does not load and `LookUpApiName` is not found as a decision table / matrix in the org | Fix `LookUpApiName`; deploy the table first |
 | Plausible but wrong-currency price | `CurrencyIsoCode` not an input on the step: several currency rows for the product give a duplicate-value error (single output; an error, not this symptom) [Platform behaviour, traced: multiple matching rows only] or, with output resolution on, a pick by resolution strategy [Help] and candidate priority [Platform behaviour, traced] that can be another currency's row [inferred]; a lone other-currency row prices the line [inferred] | Add input on every currency-denominated lookup (list price, adjustment, tiers); see pricing-wiring "Wrong-currency price returned" |
@@ -157,14 +157,14 @@ Cost = `RLM_CostBookEntries`. Seq is within the parent (or top level).
 
 ## Feasibility / not supported
 
-- Several matching rows without output resolution: error, not first-row-wins (see table above). [Core]
-- With resolution off, a table with no matching row leaves prior values untouched; the element never zeroes them (only `IsContracted` is set false). [Help, Core] With resolution on, Help says every product needs a matching row or the line stops; see the 0-row cell above. To force a default, add a later Assignment or Formula. [inferred]
-- A matched row whose `ListPriceField` column is null writes nothing (prior values kept). [Core]
-- Price column other than the default needs `ListPriceField` naming it. [Core]
+- Several matching rows without output resolution: error, not first-row-wins (see table above). [Platform behaviour, traced]
+- With resolution off, a table with no matching row leaves prior values untouched; the element never zeroes them (only `IsContracted` is set false). [Help][Platform behaviour, traced] With resolution on, Help says every product needs a matching row or the line stops; see the 0-row cell above. To force a default, add a later Assignment or Formula. [inferred]
+- A matched row whose `ListPriceField` column is null writes nothing (prior values kept). [Platform behaviour, traced]
+- Price column other than the default needs `ListPriceField` naming it. [Platform behaviour, traced]
 
 ## Help coverage
 - Help coverage: `ind.pricing_contract_based_pricing`, `ind.pricing_calculate_contract_based_pricing` and `ind.pricing_add_list_price_element` are reflected above (contract prerequisites, refresh, `IsContracted` gating via List Group, no-match keeps values). Not stated in Help: the contract table's required `StartDate`/`EndDate` inputs beyond the walkthrough's `StartDate`; the walkthrough also writes the contract price to `NetUnitPrice`, while shipped XML writes `ItemContractPrice`. [Help, Repo]
 
 ## Open questions
-- Whether `ListPriceField` constants are Builder-generated per table (the shipped names follow `Constant_<column>_<table>_LP`) or hand-defined: core treats it as an ordinary optional Text parameter; Builder generation is inferred.
+- Whether `ListPriceField` constants are Builder-generated per table (the shipped names follow `Constant_<column>_<table>_LP`) or hand-defined: the platform treats it as an ordinary optional Text parameter; Builder generation is inferred.
 - Exact column binding for tables other than shipped ones is only visible in Builder.

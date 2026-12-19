@@ -64,7 +64,7 @@ each child's term rather than the root's.
 On a current build the amendment line **inherits** `RLM_ConstraintEngineNodeStatus__c` from the asset, so a rules-on
 quantity edit kept the attribute (Gov). Blanking the field on a new amendment line and repeating the edit reset it to
 the default (Flex). So the reset follows a **missing node status**, which the repo's rule and trigger prevent
-([amendments-and-attributes.md](amendments-and-attributes.md), Quick Rule 2) [Open: the cause is inferred, not core-traced].
+([amendments-and-attributes.md](amendments-and-attributes.md), Quick Rule 2) [Open: the cause is inferred, not traced].
 Also measured in the UI:
 - **Restore:** on an amendment line reset to Flex, line editor, row action Configure: the configurator opens at Flex,
   the Summary marks "Type Gov to Flex" against the asset, and selecting Gov clears the marker; Save & Exit wrote Gov.
@@ -95,7 +95,7 @@ Read quote values before activation for cancellations as well as renewals.
   with an async after-commit flow on `CalculationStatus`.
 - **Contract scope:** the contract viewer is scoped per contract; Amend from it sets `ContractId`; Add Assets is then
   contract-scoped. Asset-contract relationships are created automatically only for an order linked to an active
-  contract with an `AppUsageAssignment`; order activation needs addresses and an active contract.
+  contract with an `AppUsageAssignment`; on a contract-linked order, activation needs addresses and an active contract (an order with no contract, with billing and shipping addresses and a bill-to contact set, activated and made assets [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]).
 - **Partial transfer of a bundle** needs every component on Proportional quantity scale; Constant or null components are
   refused with "Transfer the entire quantity of the bundle".
 

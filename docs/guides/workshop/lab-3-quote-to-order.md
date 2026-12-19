@@ -49,7 +49,7 @@ every reprice; the quote takes the highest line's level. An orchestration then s
 **Discount chain** (Manager → Director → VP, cumulative to the level) and, separately, a
 **Finance chain** for payment terms other than Net 30. Level 0 with Net 30 skips approval.
 The bands are fixed in the overlay, and the approver groups ship with no members, so on a
-training org the admin reviews (advanced-approvals, "What this repo ships").
+training org the admin reviews (advanced-approvals, "What the repo ships").
 
 **Assets and amendments.** Activating an order creates assets, with state periods that record quantity and
 value over time. The asset's own `Quantity` stays empty. Read quantity from the state
@@ -58,8 +58,9 @@ amendment was activated. Amend, renew and cancel act on the
 asset, not on the original quote, and produce **lifecycle quotes**: an amendment quote
 carries delta lines co-termed to the asset, and its account sits in `QuoteAccountId`.
 Where the delta's price comes from depends on the asset's `PricingSource`
-(asset-lifecycle-changes → `change-policy-mapping.md`). Once a lifecycle order is
-activated, repricing its quote rewrites prices to 0.
+(asset-lifecycle-changes → `change-policy-mapping.md`). Once a renewal or cancellation
+order is activated, repricing its quote rewrote prices to 0 (measured); treat other
+lifecycle shapes the same until measured.
 
 ## 3.1 Predict a Compound group ramp (10 min)
 
@@ -81,8 +82,8 @@ only, do not change an org or any file. Cite the files you used, tag claims and 
 anything inferred.
 ```
 
-**Paste (chat users):** `ramped-quotes/SKILL.md`, then `ui-group-ramp.md` and
-`compound-uplift.md`.
+**Paste (chat users):** `ramped-quotes/SKILL.md`, then `ui-group-ramp.md`,
+`compound-uplift.md` and `pitfalls.md`.
 
 **Product:** *QuantumBit Subscription* (`TEST-SUB`), USD 360, Term Annual.
 
@@ -121,14 +122,18 @@ dimension (margin, deal size) would have to plug in.
 **Ask:**
 
 ```text
-Use the advanced-approvals skill (SKILL.md "What this repo ships", actions-and-objects.md,
+Use the advanced-approvals skill (SKILL.md "What the repo ships", actions-and-objects.md,
 matrix-modeling.md). On my quote, predict which approval level and chains fire for a 20%
 line discount with Payment Terms Net 60, who can review them on this org, and what Recall
 does. Then say what I would have to build to add a margin dimension. Read only. Cite
 files, tag claims, mark inferred.
 ```
 
-**Paste (chat users):** `advanced-approvals/SKILL.md` and `actions-and-objects.md`.
+**Paste (chat users):** `advanced-approvals/SKILL.md`, `actions-and-objects.md` and
+`matrix-modeling.md`.
+
+**Before you start:** your login must be a member of the **Manager** public group to
+review the work items; the facilitator adds it (see the README's facilitator prep).
 
 **Create the starting quote one of two ways:**
 
@@ -171,6 +176,11 @@ SELECT Id, Status, SubmittedBy.Name FROM ApprovalSubmission WHERE RelatedRecordI
 SELECT Id, Status, ApprovalChainName, AssignedToId FROM ApprovalWorkItem WHERE RelatedRecordId = '<q>' ORDER BY CreatedDate
 ```
 
+**Expected result:** 20% gives approval level 1, so the Discount chain needs the Manager
+step only; Net 60 also starts the Finance chain. You get two work items, both assigned to
+the **Manager** group. The quote's net is 1,199.92 (10 × `QB-GEN-AI-LIC` at 149.99,
+20% off).
+
 **Success:** your predicted level and work items match, both chains are complete, and
 `RLM_Approval_Status__c` is `Approved`.
 
@@ -200,14 +210,16 @@ quote, and what I must not do after activation. Read only. Cite files, tag claim
 inferred.
 ```
 
-**Paste (chat users):** `asset-lifecycle-changes/SKILL.md`, and `verification.md` if asked.
+**Paste (chat users):** `asset-lifecycle-changes/SKILL.md` and `change-policy-mapping.md`,
+and `verification.md` if asked.
 
 **Do it:**
 
 1. Confirm `RLM_Approval_Status__c = Approved` on your 3.2 quote. In Quote Details,
-   confirm **Bill To Contact** and the billing address are set (Infinitech's default
-   billing account normally fills them; set them if empty) before selecting
-   **Create Order**.
+   confirm **Bill To Contact** and the billing address are set (the flow
+   `RLM_Update_Quote_Billing_Info_From_Opportunity_Account` normally fills them from the
+   first Contact on the account and the account's billing address; set them if empty)
+   before selecting **Create Order**.
    The Amsterdam order action stopped at preflight when the contact was missing.
    Choose **Create Single Order**, finish, and record the original order ID.
 2. Open the draft order and choose **Activate**; confirm when prompted. Wait until
@@ -243,28 +255,24 @@ predicted.
 the Lab 3.3 checks only. The +2 amendment is a quote only; keep its ID for read-only
 inspection.
 
-**Do not** reprice a lifecycle quote after its order is activated: it reprices to 0.
+**Do not** reprice a lifecycle quote after its order is activated: renewals and
+cancellations repriced to 0 (measured); treat other shapes the same until measured.
 
 **What to notice:** the delta's price. If the asset's `PricingSource` is
 `LastTransaction`, added units take the asset's last net price and do not re-band on the
 new total. A customer whose contract says "additional units at the then-current volume
 tier" needs a procedure change, and that is a plan decision, not a defect.
 
-**Stretch:** ask the skill how a three-year ramp would be assetized: one asset per product,
-or one per segment? And for a bundle: does each component get its own asset, or only the
-root?
+**Stretch:** how a ramp or a bundle is assetized is in
+[Lab 6, Going further](lab-6-advanced-lifecycle.md#going-further).
 
 ## Going further
 
-- **Cancel versus amend down.** Ask asset-lifecycle-changes how the quote credit and the
-  invoice credit differ for a Term Defined line and an Evergreen line (Quick Rule 6), then
-  predict both for your asset. Who in the customer's finance team cares about the
-  difference?
 - **Renewal with uplift.** Ask what must be set on the new-sale line for a renewal to carry
   a 5 % uplift (`change-policy-mapping.md`, renewal row). Was it set on your Lab 3 lines?
   What would the renewal of your asset be priced at today?
-- **Approval on an amendment.** If a rep adds units at a 30 % discount on an amendment
-  quote, does the shipped approval fire? Predict, then try it on a second amendment.
+- **Approval on an amendment, and ramp assets.** See
+  [Lab 6, Going further](lab-6-advanced-lifecycle.md#going-further).
 
 ## Debrief (5 min)
 
