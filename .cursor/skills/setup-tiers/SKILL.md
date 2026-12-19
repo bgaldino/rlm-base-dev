@@ -126,7 +126,7 @@ Run these yourself, in order, and write down yes or no for each.
    not count)? If not (a plugin's files have no `.git`), look from the current folder and up
    to 8 parents for a folder that holds all three; files found above the script never hide
    a clone you are standing in. A `cumulusci.yml` clone without that marker is not this
-   repository's: report build as partly, not open. If a clone is found, is `cci` on PATH, and does `cci version` print a
+   repository's: report build as not open (partly when `cci` works, closed when it does not). If a clone is found, is `cci` on PATH, and does `cci version` print a
    line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
 5. **MCP.** Rule 2 above.
 
