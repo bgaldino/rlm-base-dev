@@ -436,6 +436,17 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="skill_packaging",
+        cmd=["python", "scripts/ai/check_skill_packaging.py"],
+        # The plugin manifests (Claude Code, Codex) and skills.sh.json must all point at the
+        # one copy of the skills in .cursor/skills/ and agree on name and version. It reads
+        # only those files and checks the folder exists, so the manifests and the tree select it.
+        triggers=["scripts/ai/check_skill_packaging.py", ".claude-plugin/plugin.json",
+                  ".claude-plugin/marketplace.json", ".codex-plugin/plugin.json",
+                  "skills.sh.json", ".cursor/skills/"],
+        deps=[], gating=True,
+    ),
+    dict(
         name="doc_snapshot_footers",
         cmd=["python", "scripts/doc_snapshot/check.py", "--active"],
         # Every captured article of the active release must end with the source-attribution
@@ -863,7 +874,10 @@ CHECKS = [
                   "robot/rlm-base/resources/SetupToggles.robot",
                   "robot/rlm-base/resources/WebDriverManager.py",
                   "robot/rlm-base/resources/ChromeOptionsHelper.py",
-                  "robot/rlm-base/resources/ChromeDebugHelper.py"],
+                  "robot/rlm-base/resources/ChromeDebugHelper.py",
+                  # tests/test_check_skill_packaging.py reads the real plugin manifests and
+                  # skills.sh.json (the tree the check guards), so an edit must run it.
+                  ".claude-plugin/", ".codex-plugin/", "skills.sh.json"],
         deps=[], gating=True,
     ),
     dict(
@@ -1221,6 +1235,7 @@ STDLIB_SUITES = [
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
     "tests/test_check_release_refs.py",
+    "tests/test_check_skill_packaging.py",
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",
     "tests/test_check_sfdmu_layering.py",

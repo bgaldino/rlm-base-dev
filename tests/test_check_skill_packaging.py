@@ -1,0 +1,128 @@
+#!/usr/bin/env python
+"""Offline checks for scripts/ai/check_skill_packaging.py.
+
+The repository is itself an installable plugin (Claude Code, Codex) and a skills.sh source.
+All of them must read the one copy of the skills under .cursor/skills/, so the check pins what
+the manifests say and fails with a named problem when they drift apart.
+
+Run: python tests/test_check_skill_packaging.py   (stdlib only; no org, no network)
+"""
+
+import copy
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "scripts", "ai"))
+
+import check_skill_packaging as csp  # noqa: E402
+from _harness import Harness  # noqa: E402
+
+PLUGIN = {
+    "name": "revenue-cloud-foundations",
+    "version": "0.1.0",
+    "description": "Revenue Cloud skills.",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/example/repo",
+    "skills": csp.SKILLS_PATH,
+}
+MARKET = {
+    "name": "rlm-base",
+    "owner": {"name": "Example"},
+    "plugins": [{"name": "revenue-cloud-foundations", "source": "./",
+                 "description": "Revenue Cloud skills."}],
+}
+FILES = {
+    ".claude-plugin/plugin.json": PLUGIN,
+    ".codex-plugin/plugin.json": dict(PLUGIN),
+    ".claude-plugin/marketplace.json": MARKET,
+    "skills.sh.json": csp.SKILLS_SH,
+}
+
+
+def build(root, edit=None):
+    """Write the good tree, then apply edit(files) to a copy of the contents first."""
+    files = copy.deepcopy(FILES)
+    if edit:
+        edit(files)
+    Path(root, ".cursor/skills/alpha").mkdir(parents=True, exist_ok=True)
+    Path(root, ".cursor/skills/alpha/SKILL.md").write_text("---\nname: alpha\n---\n")
+    for rel, value in files.items():
+        if value is None:
+            continue
+        path = Path(root, rel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+
+
+def problems(edit=None, mutate_tree=None):
+    with TemporaryDirectory() as root:
+        build(root, edit)
+        if mutate_tree:
+            mutate_tree(Path(root))
+        return csp.check(Path(root))
+
+
+def expect(label, needle, edit=None, mutate_tree=None):
+    found = problems(edit, mutate_tree)
+    check(label, any(needle in p for p in found), found)
+
+
+def test_good_tree():
+    check("a correct tree has no problems", problems() == [], problems())
+
+
+def test_named_problems():
+    expect("a skills path that is not ./.cursor/skills/", "skills",
+           lambda f: f[".claude-plugin/plugin.json"].update(skills="./skills/"))
+    expect("the codex skills path is checked too", ".codex-plugin/plugin.json",
+           lambda f: f[".codex-plugin/plugin.json"].update(skills="./x/"))
+    expect("plugin names that differ", "name",
+           lambda f: f[".codex-plugin/plugin.json"].update(name="other"))
+    expect("versions that differ", "version",
+           lambda f: f[".codex-plugin/plugin.json"].update(version="0.2.0"))
+    expect("a hooks key in the claude manifest", "hooks",
+           lambda f: f[".claude-plugin/plugin.json"].update(hooks={}))
+    expect("an mcpServers key in the codex manifest", "mcpServers",
+           lambda f: f[".codex-plugin/plugin.json"].update(mcpServers={}))
+    expect("invalid JSON names the file", ".claude-plugin/plugin.json",
+           lambda f: f.update({".claude-plugin/plugin.json": "{nope"}))
+    expect("skills.sh.json that differs", "skills.sh.json",
+           lambda f: f.update({"skills.sh.json": {"paths": ["./skills"]}}))
+    expect("a missing manifest names the file", ".codex-plugin/plugin.json",
+           lambda f: f.update({".codex-plugin/plugin.json": None}))
+    expect("a missing skills.sh.json names the file", "skills.sh.json",
+           lambda f: f.update({"skills.sh.json": None}))
+    expect("a skills path that does not exist under the root", "does not exist",
+           mutate_tree=lambda r: __import__("shutil").rmtree(r / ".cursor/skills"))
+    expect("a marketplace entry whose name differs from the plugin", "marketplace",
+           lambda f: f[".claude-plugin/marketplace.json"]["plugins"][0].update(name="other"))
+    expect("a marketplace source that is not ./", "source",
+           lambda f: f[".claude-plugin/marketplace.json"]["plugins"][0].update(source="./plugin"))
+    expect("a marketplace name that is not rlm-base", "rlm-base",
+           lambda f: f[".claude-plugin/marketplace.json"].update(name="x"))
+    expect("a manifest that is not an object", ".claude-plugin/plugin.json",
+           lambda f: f.update({".claude-plugin/plugin.json": "[]"}))
+
+
+def test_real_tree_and_cli():
+    root = Path(HERE).parent
+    check("the real tree has no problems", csp.check(root) == [], csp.check(root))
+    script = os.path.join(HERE, "..", "scripts", "ai", "check_skill_packaging.py")
+    with TemporaryDirectory() as tmp:
+        build(tmp, lambda f: f[".claude-plugin/plugin.json"].update(skills="./x/"))
+        run = subprocess.run([sys.executable, script, "--root", tmp], capture_output=True, text=True)
+        check("the CLI exits 1 and names the problem",
+              run.returncode == 1 and "skills" in run.stdout + run.stderr, run.stdout + run.stderr)
+    run = subprocess.run([sys.executable, script, "--root", root], capture_output=True, text=True)
+    check("the CLI exits 0 on the real tree", run.returncode == 0, run.stdout + run.stderr)
+
+
+if __name__ == "__main__":
+    harness = Harness("check_skill_packaging")
+    check = harness.check
+    sys.exit(harness.run_groups(globals()))
