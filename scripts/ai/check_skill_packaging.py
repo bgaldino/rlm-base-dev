@@ -75,15 +75,22 @@ def check(root: Path) -> list:
         if market.get("name") != MARKETPLACE_NAME:
             problems.append(f"{MARKET_FILE}: marketplace name is {market.get('name')!r}, "
                             f"must be {MARKETPLACE_NAME!r}")
+        for key in FORBIDDEN_KEYS:
+            if key in market:
+                problems.append(f"{MARKET_FILE}: must not set {key} (the plugin installs skills only)")
         entries = market.get("plugins")
         if not isinstance(entries, list) or len(entries) != 1 or not isinstance(entries[0], dict):
             problems.append(f"{MARKET_FILE}: plugins must hold exactly one plugin entry")
         else:
             entry = entries[0]
-            names = {d.get("name") for d in plugins.values()}
-            if entry.get("name") != PLUGIN_NAME or (names and names != {entry.get("name")}):
+            same = all(d.get("name") == entry.get("name") for d in plugins.values())
+            if entry.get("name") != PLUGIN_NAME or not same:
                 problems.append(f"{MARKET_FILE}: marketplace plugin entry name "
                                 f"{entry.get('name')!r} differs from the plugin manifests' name")
+            for key in FORBIDDEN_KEYS:
+                if key in entry:
+                    problems.append(f"{MARKET_FILE}: plugin entry must not set {key} "
+                                    "(the plugin installs skills only)")
             if entry.get("source") != "./":
                 problems.append(f"{MARKET_FILE}: plugin source is {entry.get('source')!r}, "
                                 "must be './' (the repository root)")
@@ -98,7 +105,11 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=str(Path(__file__).resolve().parents[2]))
     args = parser.parse_args(argv)
-    found = check(Path(args.root))
+    try:
+        found = check(Path(args.root))
+    except Exception as exc:  # a tool error, never a verdict on the manifests
+        print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
     for line in found:
         print(line)
     if found:

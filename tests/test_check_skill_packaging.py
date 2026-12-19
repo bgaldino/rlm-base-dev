@@ -109,6 +109,34 @@ def test_named_problems():
            lambda f: f.update({".claude-plugin/plugin.json": "[]"}))
 
 
+def test_marketplace_forbidden_keys():
+    expect("a hooks key on the marketplace entry", "hooks",
+           lambda f: f[".claude-plugin/marketplace.json"]["plugins"][0].update(hooks={}))
+    expect("an mcpServers key on the marketplace entry", "mcpServers",
+           lambda f: f[".claude-plugin/marketplace.json"]["plugins"][0].update(mcpServers={}))
+    expect("a hooks key at the top of the marketplace", "hooks",
+           lambda f: f[".claude-plugin/marketplace.json"].update(hooks={}))
+
+
+def test_type_confused_values_never_raise():
+    for rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+        for key in ("name", "version", "skills"):
+            for bad in (["x"], {}, 7):
+                try:
+                    found = problems(lambda f, r=rel, k=key, b=bad: f[r].update({k: b}))
+                    ok = bool(found) and all(isinstance(p, str) for p in found)
+                except Exception as exc:  # the point of the test
+                    ok, found = False, repr(exc)
+                check(f"{rel} {key}={bad!r} gives a named problem, no exception", ok, found)
+    for bad in ("x", 7, {}, [[]], ["x"]):
+        try:
+            found = problems(lambda f, b=bad: f[".claude-plugin/marketplace.json"].update(plugins=b))
+            ok = any("plugins" in p for p in found)
+        except Exception as exc:
+            ok, found = False, repr(exc)
+        check(f"marketplace plugins={bad!r} gives a named problem, no exception", ok, found)
+
+
 def test_real_tree_and_cli():
     root = Path(HERE).parent
     check("the real tree has no problems", csp.check(root) == [], csp.check(root))
