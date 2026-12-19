@@ -138,8 +138,19 @@ or status, is refused. Measured on a procedure whose V1 was `Active` [Measured: 
   carries V1 `Inactive` alone fails with `You can't update the expression set version ... because it's
   active. Deactivate it and try again.`, and so does one that carries V1 with changed content. A package that
   carries V1 `Inactive` together with a new V2 `Active` fails differently, with `LatestVersionSnapshotId not
-  found for expressionSetDefinitionId: ... and expressionSetDefinitionVersionId: ...`. Each read back with V1
-  still `IsActive` true. The two messages are two shapes on one build, not a conflict between builds.
+  found for expressionSetDefinitionId: ... and expressionSetDefinitionVersionId: ...`. A package that
+  carries only a new V2 `Active` at a Rank already in use is refused with `Assign a unique rank to expression
+  set version ... and try again.`, and one that omits the `<usageSubtype>` line with `You can't update the
+  usageSubtype. Change the usageSubtype to RevenueCloud and try again.` Each failure read back with V1 still
+  `IsActive` true. These are shapes on one build, not a conflict between builds. The 12-16 record on
+  264.15.3 logged a "couldn't update the value in the Usage Subtype because the expression set has one or
+  more active versions" refusal for the edited-alone and Rank-in-use shapes; no 264.15.6 shape reproduced
+  it, so that wording is a build difference or a shape not rerun, and the cause is the active version or the
+  Rank, not the Usage Subtype (see [`multi-version-orgs.md`](multi-version-orgs.md) → *Zero-downtime
+  cutover*). A package that carries only a new `Active` version at a unique higher Rank, with the current
+  version untouched, succeeds. A new `Active` version with no `<rank>` also
+  succeeds and leaves `Rank` null, a state the record and Connect surfaces refuse to create (see
+  [`multi-version-orgs.md`](multi-version-orgs.md)); always set a unique `<rank>`.
 - **Cutover (preferred).** Deploy the new version `Active` with a Rank higher than every other version, and
   carry the current active version unchanged. It takes over at deploy with no window, as in
   [`multi-version-orgs.md`](multi-version-orgs.md) → *Zero-downtime cutover*. Re-measured here: with V2
@@ -152,11 +163,15 @@ or status, is refused. Measured on a procedure whose V1 was `Active` [Measured: 
   follows); (3) deploy V1 `Inactive` with V2 `Active`. V2 reads `IsActive` true and its
   `CalculationProcedureVersion` is enabled. Between steps 2 and 3 no version of the set is active. For a set a
   procedure plan references, an active plan version also locks the ES version (see *the mutation lifecycle*
-  above), so deactivate the plan version first, and an active plan over an inactive version fails pricing
-  loudly in the window [inferred for the deploy route; the measured set had no plan]. Run it on a set that serves no traffic. To
+  above), so deactivate the plan version first
+  ([`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)
+  → the plan lock on deploys [Repo]; the measured set had no plan, so the lock is not measured for this
+  route). An active plan over an inactive version fails pricing loudly in the window [inferred]. Run it on a set that serves no traffic. To
   back out, redeploy the V1 file `Active` or reactivate V1 by record update [inferred].
-- **Read back after each write:**
-  `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<id>'`.
+- **Read back after each write.** Wait for: a deploy returns when the metadata is applied, but a version's
+  activation is asynchronous ([`SKILL.md`](SKILL.md) → **Org read-back**), so poll until the expected
+  `IsActive` shows (`activate_expression_set.py --wait` polls it) before comparing:
+  `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'`.
   After the cutover expect the old and new versions `IsActive` true and the new Rank highest. After the
   fallback's step 2 expect V1 `IsActive` false, and after step 3 V2 `IsActive` true. The procedure is in
   [`SKILL.md`](SKILL.md) → **Org read-back**.

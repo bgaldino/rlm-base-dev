@@ -83,8 +83,8 @@ Each element resolves the schedule and matches child rows via a decision table (
   markup leaves `Discount` null and shows as a net above list [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 - **A posted attribute value on a plain Place POST prices once and is not stored.** Measured on a standalone
   (non-bundle) product, with `pricingPref` `System`, no `configurationPref` (so no `configurationMethod` and no
-  `executeConfigurationRules`) and the `QuoteLineItemAttribute` in the graph (`AttributeValue` `Gov`; the
-  attribute values here are illustrative): the line priced with that value's adjustment, but the stored
+  `executeConfigurationRules`) and the `QuoteLineItemAttribute` in the graph (`AttributeValue` `Gov`; `Gov` and the
+  default `Flex` are the values measured): the line priced with that value's adjustment, but the stored
   `QuoteLineItemAttribute` stayed at the classification default (`Flex`). A Place PATCH of the quote with
   `pricingPref` `Force`, again with no `configurationPref`, returned the line to the default-value price
   (900 to 1,000) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. With `configurationMethod` `Force` and
@@ -92,8 +92,9 @@ Each element resolves the schedule and matches child rows via a decision table (
   attribute from the root's answer, and a Place PATCH of the root answer repriced the children, see
   [`../pricing-procedures/elements/root-answer-child-price.md`](../pricing-procedures/elements/root-answer-child-price.md)
   → *Route 1 measured*. That run did not read back the root's stored value, so whether the root value is
-  saved is [inferred]. Whether a standalone-product POST with `configurationMethod` `Force` and
-  `executeConfigurationRules` true stores the value was not run. To
+  saved is `[Open: read the root's stored QuoteLineItemAttribute after the Place PATCH]`. Whether a
+  standalone-product POST with `configurationMethod` `Force` and `executeConfigurationRules` true stores the
+  value is `[Open: run that POST and read the stored QuoteLineItemAttribute]`. To
   keep a level, change it through the configurator or the configuration engine so the stored value matches
   [inferred].
 
@@ -127,4 +128,4 @@ Simulate a line at a quantity inside a band and check the waterfall step.
 
 ## Open questions
 
-- Exact meaning of the Range vs Slab methods in the tables; Help gives examples only.
+- Exact meaning of the Range vs Slab methods in the tables; Help gives examples only. `[Open: price a line across a tier boundary under each method and compare with the table]`

@@ -407,7 +407,7 @@ harness build]. The response carries each result's `dataPath` as a list, for exa
 
 ### A post-pricing Apex hook, and deploying a new version
 - Wiring and measured behaviour of an Apex section (signaling processor writing a mapped attribute): `../pricing-wiring/procedure-plans-and-overlays.md` -> "An Apex section".
-- Deploying a procedure version: an Inactive V1 deploy with unchanged steps is refused while the current version is active ("You can't update the expression set version ... because it's active"); a new higher-Rank version deploys when the current one has no changes, and the plan needs no change because it references the procedure, not the version [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build].
+- Deploying a procedure version: the refusal depends on the package shape. A whole package that carries the current version Inactive alone, or edited, is refused ("You can't update the expression set version ... because it's active"); one that carries it Inactive with a new Active version gives `LatestVersionSnapshotId not found`; a new higher-unique-Rank version deployed alone succeeds, and the plan needs no change because it references the procedure, not the version [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. The messages by shape: `../expression-sets/metadata-vs-connect.md` -> "Activating a new version by deploy". The plan needs no change for the cutover because the plan references the set; separately, an active plan version locks deploys of the set's versions [Repo], and how the two fit is in `operations-and-troubleshooting.md` -> plan lock.
 
 ## Open questions
 

@@ -77,11 +77,17 @@ attempts, waiting 2, 4 and 6 seconds, whenever the error mentions
 
 ### Expression set activated without Rank
 
-**Symptom:** Expression set version can't be deactivated or edited.
+**Symptom:** An Active expression set version with no Rank. The sObject and Connect
+surfaces refuse to activate a version without a Rank ("Enter a valid rank to enable ..."); a
+Metadata deploy of an Active version with no `<rank>` is the route that creates one
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 
-**Fix:** The `updateExpressionSetVersions.apex` script sets Rank before
-activating. If you hit this manually, use Tooling API to update the version's
-Rank field first.
+**Fix:** An sObject update of `IsActive` to false deactivates it, and `Rank` can be
+set on the inactive version, then reactivate with the Rank
+(`updateExpressionSetVersions.apex` sets Rank before activating). An active version
+refuses every edit ("An enabled Expression Set Version cannot be updated/deleted."),
+so edit Rank only after deactivating. Full account:
+[`../expression-sets/multi-version-orgs.md`](../expression-sets/multi-version-orgs.md).
 
 ### Place refuses every quote: "We couldn't find the default pricing procedure."
 

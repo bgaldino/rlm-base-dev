@@ -883,6 +883,7 @@ foundations:
         - .cursor/skills/troubleshooting/usage-and-billing-errors.md
       related_skills:
         - decision-tables
+        - expression-sets
         - pricing-procedures
         - toolchain
 

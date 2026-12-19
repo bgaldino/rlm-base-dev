@@ -8,13 +8,19 @@ An expression set can hold several versions, several of them **active at once**,
 and the runtime runs one: the **highest Rank** among enabled versions whose start/end
 windows cover the call's effective date [Dev guide:
 `sforce_api_objects_expressionsetversion`] [Measured: 2026-11-24, 264, QB scratch
-build, disposable sets], and among null Ranks the **earliest created** [Measured:
-2026-11-25, 264, QB scratch build, disposable sets]. Equal numeric Ranks cannot be
-set up by deploy ("Assign a unique rank to expression set version …") [Measured:
-2026-11-24, 264, QB scratch build, disposable sets]. [Open: which version runs when
-two active versions share a numeric Rank; settle it by setting an inactive
-version's Rank equal to the active one's with an sObject update, activating it and
-invoking the set, or record that the activation is refused.] The tools resolve it
+build, disposable sets]. Among versions with no Rank the **earliest created** ran
+[Measured: 2026-11-25, 264, QB scratch build, disposable sets]; that state is
+reachable only by a Metadata deploy of an Active version with no `<rank>`, which
+succeeds and leaves `IsActive` true and `Rank` null [Measured: 2026-12-18, 264.15.6
+(USA1016), ent-r1 harness build], because activating a version with no Rank through
+the sObject or Connect is refused (see *A version with no Rank cannot be cycled*).
+Two active versions cannot share a numeric Rank: a deploy that sets a Rank already in
+use is refused ("Assign a unique rank to expression set version …") [Measured:
+2026-11-24, 264, QB scratch build, disposable sets] [Measured: 2026-12-18, 264.15.6
+(USA1016), ent-r1 harness build], and so is enabling one by record update ("N rank is
+already in use"; see
+[`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)),
+so the equal-Rank tie has no measured case. The tools resolve it
 with `scripts/expression_sets/_guards.executing_version`, using now as the date. An
 upgraded org can carry `RLM_DefaultPricingProcedure` as such a chain: v1 to v4, v1,
 v3 and v4 active, v4 executing, with the ramp-uplift child named `Uplift` in v1 to v3
@@ -32,9 +38,13 @@ edit, list the versions:
   since a Tooling sObject update is atomic), and exits 1 when the read-back formula,
   the version state or any referencing `ProcedurePlanDefinitionVersion.IsActive`
   differs from what it should be.
-- **A version with no Rank cannot be cycled.** The API refuses to activate a version
-  without a Rank ("Enter a valid rank to enable …") [Measured: 2026-11-25, 264, QB
-  scratch build, disposable sets], so the toolkit mutators with activation on
+- **A version with no Rank cannot be cycled.** The sObject and Connect surfaces
+  refuse to activate a version without a Rank ("Enter a valid rank to enable …")
+  [Measured: 2026-11-25, 264, QB scratch build, disposable sets]; a Metadata deploy of
+  an Active version with no `<rank>` is the one route that creates an active null-Rank
+  version, and that version can then be deactivated by sObject update, and given a
+  Rank while inactive [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness
+  build]. So the toolkit mutators with activation on
   (`set_step_formula`, relabel, import, overlay), `activate_expression_set --activate`,
   the whole-set delete (its rollback reactivates) and the CCI import, overlay and
   delete tasks refuse a null-Rank version before any write. Give it a Rank first, or
@@ -112,10 +122,18 @@ edit, list the versions:
   for expressionSetDefinitionId: ...` `[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness
   build]`; see [`metadata-vs-connect.md`](metadata-vs-connect.md) → *Activating a new version by
   deploy*.
-- Deploying only the new version component works (Active, higher Rank, took over at once). An
-  edited active version alone, or a new version whose Rank is already in use, is refused with a
-  misleading "couldn't update the value in the Usage Subtype because the expression set has one or
-  more active versions" message. Read it as a Rank or active-version conflict, not a Usage Subtype
-  problem.
+- Deploying only the new version component works (Active, higher unique Rank, took over at once)
+  [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] [Measured: 2026-12-18, 264.15.6
+  (USA1016), ent-r1 harness build]. The refusals for the other shapes, by build:
+  - 264.15.6: an edited active version alone, or a package carrying it Inactive alone, gives "You can't
+    update the expression set version ... because it's active"; a new version whose Rank is already in use
+    gives "Assign a unique rank to expression set version ... and try again"; a definition with its
+    `<usageSubtype>` line removed gives "You can't update the usageSubtype. Change the usageSubtype to
+    RevenueCloud and try again."
+  - 264.15.3: the 12-16 record logged a refusal worded "couldn't update the value in the Usage Subtype
+    because the expression set has one or more active versions" for the edited-alone and the Rank-in-use
+    shapes. The package for each was not kept, and no 264.15.6 shape reproduced that wording. Treat it as
+    a Rank or active-version conflict, not a Usage Subtype problem.
+    `[Open: whether a shape other than those above, or the 264.15.3 build, raises the Usage Subtype message.]`
 - `[Open: effective-dated cutover (future StartDateTime plus higher Rank) and the active-plan
   route were not run.]`
