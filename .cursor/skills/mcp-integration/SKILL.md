@@ -2,13 +2,16 @@
 name: mcp-integration
 description: >-
   The MCP surface on a Foundations-built org and the client tooling that talks to it —
-  the hosted Salesforce MCP servers, the custom rlm-sales-transactions server and its two
+  the hosted Salesforce MCP servers, the GA Salesforce MCP Server (platform/headless, 264.15+)
+  with the Headless Toolkit and registered agents that replace mcp_api ECAs, the custom rlm-sales-transactions server and its two
   tool bindings, the External Client Application (RLM_McpClient) that authenticates them,
   the clone invocable behind the CLASSIC-bound tool, gateway endpoint URLs, and the
   scripts/mcp/ login, proxy and connector-config tools. Use when asked what MCP servers
   an org has, how to stand them up or connect a client, why a gateway call returns 401,
-  why the clone invocable needs a 264 org, why an MCP artifact is a Tooling API record
-  instead of metadata, or when a server or tool is missing after a rebuild.
+  why the clone invocable needs a 264 org, why server activation (McpServerAccess) is a Tooling API record
+  instead of metadata, how to design or bind a tool (one intent, confirm input, API_CATALOG
+  `aa:apex-` binding), why an org or a Trialforce spin lacks the Headless Toolkit, or when a
+  server or tool is missing after a rebuild.
 metadata:
   area: builds
   title: "MCP Integration"
@@ -23,27 +26,37 @@ Foundations builds the org **and** owns its whole MCP surface: the org-side arti
 `prepare_mcp` flow) and the client
 tooling in `scripts/mcp/` (`mcp_org.py` org/env resolution, `mcp_auth.py` PKCE login,
 `mcp_multiplex_proxy.py`, `write_connector_config.py`). See `scripts/mcp/README.md`.
-Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
+Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
 ## Quick Rules
 
 1. **`cci flow run prepare_mcp --org <alias>` stands up the whole org-side surface.**
-   It is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and `wait_for_org_readiness` follow),
-   gated on the `mcp` feature flag, which defaults to **off**: the hosted `revenue-cloud`
-   server needs the RevMCP pilot permission, which not every org shape has, and the flow
-   cannot finish the job, because each person still runs their own browser OAuth login.
+   It is step 36 of `prepare_rlm_org` (37 steps, numbered 1-38; `stamp_git_commit` and
+   `wait_for_org_readiness` follow), gated on the `mcp` feature flag, which defaults to
+   **off**: the hosted `revenue-cloud` server needs the Revenue Cloud MCP pilot permission
+   (or Slack for Revenue), which not every org shape has, and the flow cannot finish the
+   job, because each person still runs their own browser OAuth login.
+   On an org created on 264.15 or later, `deploy_post_mcp` is refused and rolls back,
+   because it creates a new ECA with the `mcp_api` scope (Quick Rule 7). [Measured:
+   2026-12-18, `ent-r0` scratch org] So turning `mcp` on fails the build there.
+   [Repo: cumulusci.yml, no `ignore_failure` on the step]
 2. **`prepare_mcp` is metadata deploys, a permission set assignment and one Tooling API
    step.** `deploy_post_mcp` deploys the ECA; `deploy_post_mcp_custom` deploys the clone
    invocable and its permission set (`RLM_McpSalesTransactions`); `assign_permission_sets`
    grants it to the running user; `configure_mcp_servers` is the non-metadata step. Of the MCP server record types, only `McpServerDefinition`
-   is deployable metadata. The activations (`McpServerAccess`) and the custom server's
-   tools and bindings (`McpServerToolDefinition`, `McpServerToolApiDefinition`) are
-   Tooling API records, which is why `configure_mcp_servers` exists at all.
+   is deployable metadata, and it carries its tools and their bindings inline (see
+   `tool-design.md`); the platform stores them as `McpServerToolDefinition` and
+   `McpServerToolApiDefinition` Tooling records. The activations (`McpServerAccess`) are
+   Tooling-only, which is why `configure_mcp_servers` exists at all. It writes the custom
+   server's tools through the Tooling API by choice; metadata deploys of `API_CATALOG`,
+   `CLASSIC` and `CONNECT` tools were each measured to work (`tool-design.md`).
 3. **`configure_mcp_servers` is idempotent and reports what it did.** Every write checks
    first and logs `already`. Use `-o operation list` to audit an org without touching it,
    `-o dry_run True` to preview, and `-o platform_servers True` to also activate
    `sobject-all` and `headless-360` — off by default, because `sobject-all` grants
-   read/write across every object in the org.
+   read/write across every object in the org. `headless-360` (Beta) retires 2027-03-08;
+   its GA replacement, `platform_headless`, is not in that list yet
+   (`salesforce-mcp-server.md`).
 4. **The clone invocable is one class at API 68.0.** `unpackaged/post_mcp_custom` carries the
    async-capable copy (tracker contract); the baseline is release 264, so there is no
    version gate or overlay. It does not compile on an older org. See *Release Skew*
@@ -63,8 +76,19 @@ Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
    class access: `prepare_mcp` grants `RLM_McpSalesTransactions` to
    the running user only, so assign it to every other MCP user (see *Standing It Up*), or
    their `cloneSalesTransaction` call fails while the rest of the server works.
-8. **The custom server is optional and temporary.** It exists until the hosted
-   `revenue-cloud` server covers place and clone (and the surface folds into Headless 360).
+   `RLM_McpClient` carries the `mcp_api` scope, which a new ECA cannot add from 264.15 and
+   an existing one keeps only until 2027-12-08; the Salesforce MCP Server authenticates a
+   registered agent instead (Quick Rule 10).
+8. **The custom server is optional and temporary.** It exists because no hosted server
+   covered place and clone. The hosted `revenue-cloud` server (Revenue Cloud MCP pilot) is being
+   withdrawn. To a user with both `RevAgenticApiAccess` and `RevAgenticApiAdminAccess`
+   (the `ent-r0` scratch admin had neither), the Salesforce MCP Server's discover offered
+   `sor://sales-transaction-management` for creating, pricing or placing a quote, or
+   placing a sales transaction; catalog, configurator, usage and price-waterfall queries
+   still found no Revenue Cloud tool. Discover only: the tool was not called, and clone
+   was not checked. [Measured: 2026-12-18, `ent-r0` scratch org] Check that server
+   before adding a custom tool, and don't drop the custom server's tools until it
+   covers each one (`salesforce-mcp-server.md`).
    `mcp_custom_server: false` builds only the ECA and the hosted activations: steps 2–3 of
    `prepare_mcp` skip and `configure_mcp_servers` defaults to `custom_server False`. On the
    client, `RLM_MCP_CUSTOM_SERVER=0` drops the custom server, and `write_connector_config.py`
@@ -73,6 +97,17 @@ Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
 9. **A rebuilt org keeps only what is in source.** Activations are org records. A server
    switched on by hand in Setup is gone at the next rebuild unless it is in
    `CORE_HOSTED`, `CORE_HOSTED_PRE_264` or `PLATFORM_HOSTED` in `tasks/rlm_mcp.py`.
+   `platform_headless` is the known exception for now: it is activated in Setup, shows as
+   `UNMANAGED` in `-o operation list`, and must be activated again after a rebuild until
+   it joins `PLATFORM_HOSTED`.
+10. **From 264.15 the Salesforce MCP Server (`platform/headless`) is the hosted path, and
+    it needs a registered agent and the Headless Toolkit.** The toolkit comes with the
+    edition licence on an org created on 264.15 or later; there is no scratch feature to
+    add. One measured Trialforce spin, from a TSO that was a scratch org created before
+    264.15, lacked it; that a spin copies the template's org permissions is inferred, not
+    traced. Check the TSO for `HeadlessToolkitManage` before capturing a template. Nobody has `HeadlessToolkitManage` by
+    default. Agent registration is app-only; no API or metadata route is known. See
+    `salesforce-mcp-server.md`.
 
 ## DO NOT
 
@@ -83,7 +118,8 @@ Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
    tracker id, and then the clone is *not* complete; `isAsync` says which.
 3. **DO NOT** hand-activate a server in Setup and consider it done. Add it to
    the list `core_hosted()` returns for that release (`CORE_HOSTED` or `CORE_HOSTED_PRE_264`), or to `PLATFORM_HOSTED`, in the same change, or it dies at the next
-   rebuild. `-o operation list` flags anything unmanaged.
+   rebuild. `-o operation list` flags anything unmanaged. Exception: `platform_headless`
+   until it joins `PLATFORM_HOSTED` (Quick Rule 9).
 4. **DO NOT** give a hosted server's namespaced `DeveloperName` form to a **custom**
    server's `McpServerAccess`. For a custom server, `McpServerAccess.DeveloperName` must
    **equal** the definition's `DeveloperName`; the namespaced form fails
@@ -100,6 +136,15 @@ Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
    *Gateway Endpoints*).
 10. **DO NOT** leave a custom-server tool without a binding. The gateway then fails the
     whole server with a 500, not just that tool (*Verification Status*).
+11. **DO NOT** write new client code or tools that depend on `headless-360` (retires
+    2027-03-08), on the hosted `revenue-cloud` server (Revenue Cloud MCP pilot, being withdrawn), or
+    on a new ECA with the `mcp_api` scope (refused from 264.15). Target the Salesforce MCP Server
+    and a registered agent. The existing `prepare_mcp` and `scripts/mcp/` tooling still
+    targets `RLM_McpClient` and `revenue-cloud` for orgs that have them: keep running it
+    there, but don't extend it.
+12. **DO NOT** add a scratch feature to request the Headless Toolkit, or look for one in
+    internal support tooling. Its org permission opts out of scratch features and is set by the edition
+    licence.
 
 ## The Surface
 
@@ -118,6 +163,20 @@ binds `CONNECT` → `revenue-transactionmanagement`, and `cloneSalesTransaction`
 `/actions/custom/apex/RLM_CloneSalesTransaction`. A tool needs `@McpIntegration` to be
 bound as `CONNECT`; clone does not carry it, which is why it goes through an invocable.
 
+## The Salesforce MCP Server (264.15 and later)
+
+`salesforce-mcp-server.md` covers the timeline (264.15 GA, `headless-360` retirement on
+2027-03-08, the 266.4 tool rename, registered agents only from 2027-12-08), how an org gets
+the Headless Toolkit and why a Trialforce spin can lack it, the billing rule for production
+orgs, agent registration and client connection, and what it means for `RLM_McpClient` and
+the server lists.
+
+## Writing a Tool
+
+`tool-design.md` covers how to design an invocable as a tool (one intent, a confirm input
+for destructive writes, readable errors), the three binding styles (`CONNECT`, `CLASSIC`,
+`API_CATALOG` with `aa:apex-<Class>`), and the tool flags a server definition can set.
+
 ## Release Skew — History of the Clone Invocable
 
 Before the baseline reached 264 the class existed in two copies, because 262 / v67.0
@@ -134,7 +193,7 @@ driving this as an MCP tool, to poll a handle that will never exist.
 
 ```bash
 # Org side, from this repo. Needs the mcp feature flag on for the flow path:
-cci task run deploy_post_mcp --org <cci-alias>
+cci task run deploy_post_mcp --org <cci-alias>            # refused on an org created on 264.15+ (Quick Rule 1)
 cci task run deploy_post_mcp_custom --org <cci-alias>      # custom server only
 cci task run configure_mcp_servers --org <cci-alias>       # -o custom_server False: hosted only
 cci task run configure_mcp_servers --org <cci-alias> -o platform_servers True
@@ -182,9 +241,10 @@ https://api.salesforce.com/platform/mcp/v1/d/<My Domain prefix>/<namespace>/<ser
   override eval'd for one org does not follow the shell to another (`SF_CSEC` is scoped
   the same way). Re-run `mcp_org.py env` after changing orgs; it unsets an `SF_MCP_SERVERS`
   or `SF_MCP_BASE` left from the previous org.
-- A Salesforce CLI token gets **401**; an ECA token with the `mcp_api` scope is required.
+- A Salesforce CLI token gets **401**; an ECA token with the `mcp_api` scope is required,
+  and for the Salesforce MCP Server the ECA is the one agent registration creates.
 - A Tooling `McpServerAccess` row with `Active=true` does **not** mean the server is
-  served. Some servers need org permissions (for example RevMCP, for `revenue-cloud`).
+  served. Some servers need org permissions (for example the Revenue Cloud MCP pilot permission, for `revenue-cloud`).
   Verify with an MCP `initialize` plus `tools/list`.
 
 ## ECA Settings and Client Connections
@@ -234,7 +294,8 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
 - **Servers, tools and bindings** (`configure_mcp_servers`, `prepare_mcp`). Run
   `cci task run configure_mcp_servers --org <cci_alias> -o operation list` with the same
   `-o platform_servers` and `-o custom_server` values as the write (it writes nothing). Expect every
-  server you meant to activate listed `active=True`, none `UNMANAGED`, no "Missing ... expected
+  server you meant to activate listed `active=True`, none `UNMANAGED` (except `platform_headless`
+  activated in Setup, Quick Rule 9), no "Missing ... expected
   server" warning (the `list` run warns "Missing ... expected server" for an absent hosted server
   and cannot say whether the org refuses it: only a write run logs `NOT OFFERED`, so a hosted server
   that stays missing is "unverified" until the ensure run reports it), and under the custom server both
@@ -265,12 +326,12 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   tools, both bindings and the access row, and the gateway's `tools/list` on
   `.../d/<prefix>/custom/RLMSalesTransactions` returned both tools. `tools/call` on
   `placeSalesTransaction` was not run (it writes a transaction).
-- **A CONNECT identifier is the API's `<api-domain>-<api-sub-domain>`, lowercased**
-  (core `ConnectMcpOasSpecProvider`), and only operations whose OpenAPI `x-sfdc`
-  block declares an MCP integration are listed. 264 re-catalogued place from
+- **A CONNECT identifier is the API's `<api-domain>-<api-sub-domain>`, lowercased**,
+  and only operations whose OpenAPI `x-sfdc` block declares an MCP integration are
+  listed. [Platform behaviour, traced] 264 re-catalogued place from
   `industries-revenue` to Revenue/TransactionManagement, so the binding is
   `revenue-transactionmanagement`. The old identifier now fails with
-  `No "industries-revenue" identifier found for source "CONNECT"` — RevMCP is not the
+  `No "industries-revenue" identifier found for source "CONNECT"` — the pilot permission is not the
   cause (it gates the hosted `revenue-cloud` server, not this lookup). A wrong
   operation on a valid identifier fails differently, and lists the valid operations:
   `No operation "<op>" found for identifier "<id>" ... Valid operations ... [...]`.
@@ -281,8 +342,8 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   a tool whose binding it cannot create, and an unbound tool on the server that
   `CUSTOM_TOOLS` does not define; a bound one it does not define is kept, with a warning. `placeSalesTransaction` is the reason the
   server exists: the hosted `revenue-cloud` server exposes only a limited place
-  operation, and core's `PlaceSalesTransaction` carries the MCP annotation that makes
-  a CONNECT binding possible.
+  operation, and the full Place Sales Transaction API is marked for MCP, which makes
+  a CONNECT binding possible. [Platform behaviour, traced]
 - **An identifier the org does not resolve is a warning, not a failure.** The task
   removes that tool, skips any other tool bound to the same identifier, and still
   serves the rest of the server, so `prepare_rlm_org` with `mcp` on is not stopped at
@@ -300,7 +361,7 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   registered one the org is not entitled to (`FUNCTIONALITY_NOT_ENABLED`, "isn't available
   to your org") and reads a `McpServerAccess` name it does not register as a custom server
   (`McpServerId is required for custom server access records`), which fails the task.
-  [Repo: tasks/rlm_mcp.py] [Core: McpServerAccessFunctions, McpServiceImpl, ServerKey, 264]
+  [Repo: tasks/rlm_mcp.py] [Platform behaviour, traced]
   `configure_mcp_servers` lists the not-entitled ones under "NOT OFFERED on this org", configures the
   others and exits 0; any other rejection still fails. Reactivating a disabled record
   treats the same marks the same way. [Repo: tasks/rlm_mcp.py] Whether the platform refuses
@@ -309,18 +370,21 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
   offered, and the default run settles which. [Repo: tasks/rlm_mcp.py] The registered standard names are
   `<apiDomainName>_<serverName>`: `revenue_revenue_cloud` (domain `revenue` on 264),
   `industries_revenue_cloud_billing`, `industries_revenue_configurator`.
-  [Core: RevCloudServer.java, RevCloudBillingMcpServer.java] On 262 revenue-cloud is taken
+  [Platform behaviour, traced] On 262 revenue-cloud is taken
   to register under domain `industries`. [inferred] [Open: create the industries_revenue_cloud
   access record on a 262 org and confirm it is accepted, not read as a custom server] A fresh 264 scratch org
   rejects all three registered names with FUNCTIONALITY_NOT_ENABLED "This MCP server doesn't
   exist or isn't available to your org" and a wrong name with "McpServerId is required".
   [Measured: 2026-11-28, 264, fresh scratch org] The rejection text does not show which check
   fired. [Measured: 2026-11-28, 264, fresh scratch org] The rejection is read to come from
-  org-access gates, for example `orgHasRevMCP` and `orgHasBillingMCP`.
-  [Core: McpServerAccessFunctions, 264] The 264 Help, developer-guide and
+  per-server org-access checks. [Platform behaviour, traced] The 264 Help, developer-guide and
   release-note snapshots carry no MCP content. [Measured: 2026-11-28, case-insensitive
-  `rg "mcp|model context protocol" docs/salesforce/264/`, 0 matches] [Open: which org permission or preference opens `orgHasRevMCP` and
-  `orgHasBillingMCP`; settle by reading those checks in core and enabling it on a scratch org]
+  `rg "mcp|model context protocol" docs/salesforce/264/`, 0 matches] The `revenue-cloud`
+  check needs Revenue Cloud quoting and either the Revenue Cloud MCP pilot permission or
+  Slack for Revenue; `revenue-cloud-billing` needs invoicing and the pilot permission.
+  [Platform behaviour, traced] `revenue-cloud-billing` also targets internal
+  environments only, so a customer or scratch org is not offered it even with the pilot permission
+  (`salesforce-mcp-server.md`). [Platform behaviour, traced]
 - Upgraded orgs: lookup is by `DeveloperName`, so a 262 org upgraded to 264 keeps its old
   `industries_revenue_cloud` record and the default run creates `revenue_revenue_cloud`
   beside it. `-o operation list` labels the old record "pre-264 name; superseded by
@@ -328,7 +392,7 @@ task then removes that tool and serves the rest. Wait for: none (synchronous). U
 - [Open: gateway path of revenue-cloud on 264. Client tooling keeps `industries/revenue-cloud`
   (`HOSTED_SERVER` in `scripts/mcp/mcp_org.py`), verified only 2026-10-17 with no release
   named; if the path follows the registered domain it is `revenue/revenue-cloud`. Settle on a
-  264 org with RevMCP: activate `revenue_revenue_cloud`, then call
+  264 org with the pilot permission: activate `revenue_revenue_cloud`, then call
   `https://api.salesforce.com/platform/mcp/v1/d/<My Domain prefix>/revenue/revenue-cloud` and
   `.../industries/revenue-cloud` with a bearer token and compare status codes (401/200 vs 404);
   change `HOSTED_SERVER` and the README to the one that answers.]
@@ -375,6 +439,8 @@ recorded here because it is what the MCP Apex failure turned out to be.
 
 ## Related
 
+- [tool-design.md](tool-design.md) — designing and binding a server tool
+- [salesforce-mcp-server.md](salesforce-mcp-server.md) — the Salesforce MCP Server, the Headless Toolkit and registered agents
 - `.cursor/skills/pmos-integration/SKILL.md` — the cross-repo manifest mechanism
 - `scripts/mcp/README.md` — client tooling reference
 - `.cursor/skills/cci-orchestration/tasks-reference.md` — generated entries for the three MCP tasks

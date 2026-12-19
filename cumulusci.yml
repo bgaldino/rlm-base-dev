@@ -143,8 +143,8 @@ project:
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
     asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
-    mcp: false                # MCP servers (post_mcp): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the RevMCP pilot permission, which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature.
-    mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once the hosted revenue-cloud server covers place and clone.
+    mcp: false                # MCP servers (post_mcp): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
+    mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once a hosted server covers place and clone (revenue-cloud is being withdrawn; see the mcp-integration skill).
 
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
@@ -1688,12 +1688,14 @@ tasks:
       Activate the hosted Salesforce MCP servers (McpServerAccess) and build the
       custom RLMSalesTransactions server — McpServerDefinition plus two
       McpServerToolDefinition tools and their McpServerToolApiDefinition
-      bindings — via the Tooling API, because only McpServerDefinition is a
-      deployable metadata type. Idempotent; every write checks first. Use
+      bindings — via the Tooling API. McpServerDefinition metadata can carry
+      tools and bindings inline (measured for API_CATALOG, CLASSIC and CONNECT); the
+      Tooling writes are a repo choice, while
+      McpServerAccess is Tooling-only. Idempotent; every write checks first. Use
       -o operation list to report the org's surface without changing it,
       -o dry_run True to preview, and -o platform_servers True to also activate
       sobject-all and headless-360 (off by default: sobject-all grants read/write
-      across every object). The custom server follows the mcp_custom_server
+      across every object; headless-360 retires 2027-03-08). The custom server follows the mcp_custom_server
       flag unless -o custom_server is passed. A hosted server the org is not
       offered is reported as NOT OFFERED and skipped; the others still configure.
     class_path: tasks.rlm_mcp.ConfigureMcpServers
