@@ -46,13 +46,14 @@ operation not tested.] Deploy the class first, then the server.
   stored `destructive=false`, `idempotent=true`, `readOnly=true`, `openWorld=false` and the
   description override. A second server with a `CLASSIC` tool on the same class was accepted
   the same way. [Measured]
-- The server `DeveloperName` must start with a letter and allows only letters and digits,
-  2 to 40 characters. An underscore fails the deploy: "Server name must start with a
-  letter, contain only alphanumeric characters, and be 2-40 characters long". [Measured]
+- The server `DeveloperName` must start with a letter and allows only letters and digits.
+  An underscore fails the deploy: "Server name must start with a letter, contain only
+  alphanumeric characters, and be 2-40 characters long". [Measured] The 2-40 range comes
+  from that message; the length boundaries were not probed.
 - A tool name with a space and punctuation (`Bad Name!`) fails the deploy: "Name can only
   contain alphanumeric characters and underscores, and must be 1-64 characters long".
-  [Measured] [Open: whether a tool name may start with a digit or underscore, and the
-  tool-name length limit, not measured]
+  [Measured] The 1-64 range comes from that message; the length boundaries were not
+  probed. [Open: whether a tool name may start with a digit or underscore]
 - A wrong identifier or operation fails the deploy, so a bad tool never lands:
   `No "aa:apex-<X>" identifier found for source "API_CATALOG"`, and
   `No operation "<op>" found for identifier "aa:apex-<Class>" from source "API_CATALOG".
