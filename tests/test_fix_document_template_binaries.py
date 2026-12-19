@@ -41,9 +41,11 @@ class FakeSf:
         self.docs = docs  # template title -> ContentDocument Id (absent = none in the library)
         self.checksums = checksums  # ContentDocument Id -> latest Checksum
         self.created = []
+        self.queries = []
         self.ContentVersion = SimpleNamespace(create=self._create)
 
     def query(self, soql):
+        self.queries.append(soql)
         if "FROM ContentWorkspace " in soql:
             return {"records": [{"Id": "058LIB"}]}
         if "FROM ContentDocument " in soql:
@@ -186,6 +188,7 @@ with tempfile.TemporaryDirectory() as d:
         check(f"{label}: raises", isinstance(err, mod.CumulusCIException), repr(err))
         check(f"{label}: names the path", err is not None and str(path) in str(err), repr(err))
         check(f"{label}: nothing uploaded", sf.created == [], sf.created)
+        check(f"{label}: no org query made", sf.queries == [], sf.queries)
 
 
 sys.exit(harness.finish())

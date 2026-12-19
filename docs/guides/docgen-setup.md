@@ -199,7 +199,7 @@ The earlier bug's platform cause was never isolated: the repo's own `RLM_QuotePr
 After `activate_docgen_templates`, this task:
 
 1. Finds the `DocgenDocumentTemplateLibrary` ContentWorkspace
-2. For each `.dt` file in `unpackaged/post_docgen/documentTemplates/` (excluding macOS temp files starting with `~`). If that folder is missing, or holds no `.dt` file, the task fails before checking anything, naming the path, because nothing would have been verified:
+2. For each `.dt` file in `unpackaged/post_docgen/documentTemplates/` (excluding macOS temp files starting with `~`). If that folder is missing, or holds no `.dt` file, the task fails with `TaskOptionsError` naming the path, before it queries the org, because nothing would be checked:
    - Reads the template `<name>` from the corresponding `.dt-meta.xml`
    - Queries the most recently created ContentDocument in the library with that title
    - Queries the ContentDocument's latest `ContentVersion` and compares its `Checksum` with the MD5 of the `.dt` file
