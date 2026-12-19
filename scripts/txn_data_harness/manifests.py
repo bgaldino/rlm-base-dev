@@ -14,6 +14,8 @@ from .models import Manifest
 
 __all__ = [
     "MANIFEST_DIR",
+    "MANIFEST_DIR_ERROR",
+    "manifest_dir_problem",
     "load_manifest",
     "list_manifests",
     "manifest_path",
@@ -30,8 +32,32 @@ __all__ = [
 # scripts/txn_data_harness/out as always; elsewhere the same relative path sits under the
 # current folder (or RLM_OUTPUT_ROOT). A later chdir does not move it, so the prune guard
 # below, which compares against this same constant, stays an exact-path check.
+#
+# If the rule cannot give a folder (an uncreatable RLM_OUTPUT_ROOT, a deleted current folder, a
+# run from inside a plugin cache copy) the import must still succeed, so every entry point can
+# stop with one line instead of a traceback. MANIFEST_DIR is then a path that cannot exist, so
+# nothing is read from or written to it and the prune guard can delete nothing; entry points call
+# manifest_dir_problem() first and stop on its message.
 _REPO = Path(__file__).resolve().parents[2]
-MANIFEST_DIR = output_root(_REPO) / "scripts" / "txn_data_harness" / "out"
+_UNUSABLE_DIR = Path(os.sep) / "rlm-output-root-unavailable" / "scripts" / "txn_data_harness" / "out"
+try:
+    MANIFEST_DIR = output_root(_REPO) / "scripts" / "txn_data_harness" / "out"
+    MANIFEST_DIR_ERROR: OSError | None = None
+except OSError as _exc:
+    MANIFEST_DIR = _UNUSABLE_DIR
+    MANIFEST_DIR_ERROR = _exc
+
+
+def manifest_dir_problem() -> str | None:
+    """One line saying why run files have nowhere to go, or None when MANIFEST_DIR is usable."""
+    if MANIFEST_DIR_ERROR is None:
+        return None
+    configured = os.environ.get("RLM_OUTPUT_ROOT", "").strip()
+    tried = f"RLM_OUTPUT_ROOT={configured}" if configured else "the current folder"
+    reason = MANIFEST_DIR_ERROR.strerror or str(MANIFEST_DIR_ERROR)
+    return f"cannot choose a folder for run files (tried {tried}): {reason}"
+
+
 _RETENTION_RE = re.compile(r"^\s*(\d+)\s*([smhdw])\s*$", re.IGNORECASE)
 
 
@@ -183,6 +209,8 @@ def prune_old_runs(
     """
     if retention <= dt.timedelta(0):
         raise ValueError("Retention must be greater than zero.")
+    if MANIFEST_DIR_ERROR is not None:
+        raise ValueError(manifest_dir_problem())
     if not _is_safe_manifest_dir(manifest_dir, safe_root):
         raise ValueError(
             f"Refusing to prune unexpected directory: {manifest_dir}. "

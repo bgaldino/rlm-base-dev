@@ -31,6 +31,7 @@ from .lifecycle import LifecycleError, SettlementError
 from .manifests import (
     MANIFEST_DIR,
     list_manifests,
+    manifest_dir_problem,
     load_manifest,
     manifest_path,
     parse_retention,
@@ -1719,6 +1720,10 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = parse_args(argv)
+    problem = manifest_dir_problem()
+    if problem:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        return 1
     try:
         return args.func(args)
     except (ConfigError, DiscoveryError, LifecycleError, ValueError) as exc:

@@ -46,6 +46,19 @@ def tree(root):
     ignore.write_text("node_modules/\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(root), "config", "core.excludesFile", str(ignore)],
                    check=True, env=ENV)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, env=ENV)
+
+
+def test_untracked_files_are_left_out():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        write(root, ".cursor/skills/alpha/untracked.md")
+        write(root, ".cursor/skills/gamma/SKILL.md", "---\nname: gamma\n---\n")
+        with zipfile.ZipFile(bsz.build(Path(root), Path(out), "1.0.0")) as zf:
+            names = zf.namelist()
+        check("an untracked file in a skill is left out", "alpha/untracked.md" not in names, names)
+        check("an untracked skill is left out", not any(n.startswith("gamma") for n in names), names)
+        check("tracked files stay", "alpha/SKILL.md" in names, names)
 
 
 def test_layout():
@@ -143,6 +156,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=28)
+    harness = Harness("build_skills_zip", expected=31)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

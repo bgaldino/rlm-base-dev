@@ -76,6 +76,35 @@ def test_rule():
             check("an empty RLM_OUTPUT_ROOT is ignored", oroot.output_root(repo) == elsewhere)
 
 
+def test_plugin_cache_copy():
+    with TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        repo = base / ".claude" / "plugins" / "cache" / "rlm-base" / "revenue-cloud-foundations" / "abc"
+        (repo / "scripts").mkdir(parents=True)
+        elsewhere = base / "elsewhere"
+        elsewhere.mkdir()
+        for inside in (repo, repo / "scripts"):
+            with setting(inside):
+                try:
+                    oroot.output_root(repo)
+                    raised = None
+                except OSError as exc:
+                    raised = exc
+            check(f"cache-like repo, cwd {inside.name}, no variable: refused with an OSError",
+                  isinstance(raised, oroot.PluginCacheOutputError)
+                  and "RLM_OUTPUT_ROOT" in str(raised) and "own folder" in str(raised), raised)
+        with setting(elsewhere):
+            check("cache-like repo, cwd outside: the current folder", oroot.output_root(repo) == elsewhere)
+        custom = base / "chosen"
+        with setting(repo, env=custom):
+            check("cache-like repo, variable set: the variable", oroot.output_root(repo) == custom)
+        plain = base / "plugins" / "other" / "cache2"
+        plain.mkdir(parents=True)
+        with setting(plain):
+            check("plugins and cache not consecutive: an ordinary clone, unchanged",
+                  oroot.output_root(plain) == plain)
+
+
 def test_verify_org_state_default():
     vos = load("vos_under_test", "scripts/verify_org_state.py")
     with TemporaryDirectory() as tmp:
@@ -171,6 +200,6 @@ def test_verify_org_state_deleted_cwd():
 
 
 if __name__ == "__main__":
-    harness = Harness("output_root", expected=14)
+    harness = Harness("output_root", expected=19)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
