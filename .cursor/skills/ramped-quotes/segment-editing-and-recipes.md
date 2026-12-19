@@ -1,7 +1,7 @@
 # Ramped Quotes — Segment editing, Browse Catalogs order and rule recipes
 
 Measured on harness-built 264 orgs with Ramp Deals for Groups, Multiple Ramp Schedules and Trial Segments on.
-Tags: `[Measured: <date>, <release>, <org shape>]`; `[Platform behaviour, traced]` = read from how the platform implements it, not measured in an org. Read [ui-group-ramp.md](ui-group-ramp.md) for the base UI build and
+Tags: `[Measured: <date>, <release>, <org shape>]`; `[Platform behaviour, traced]` = read from how the platform implements it, not measured in an org; `[Open: <what to run>]` = untested. Read [ui-group-ramp.md](ui-group-ramp.md) for the base UI build and
 [bundle-children-lifecycle.md](bundle-children-lifecycle.md) for bundles.
 
 ## Browse Catalogs from a segment row
@@ -79,7 +79,7 @@ One group-ramp action runs per Place call [Platform behaviour, traced].
   was accepted and deleted the group, but left its line ungrouped (`QuoteLineGroupId` null) and still ramp-stamped, dated in the deleted
   segment [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote]. The platform cascades the child-line deletes only when an internal ramp-extension-on-amendment setting is on, so the setting being off would explain the orphan; its state on the org was not read. The platform also identifies deleted groups by each record's `referenceId`, a second reason for the Id rule above [Platform behaviour, traced].
   The dev-guide delete example (`connect-requests-group-ramp-action-input.md`, "JSON Example to Delete a Segment") sends the Quote `PATCH` and the group `DELETE` with `"action": "DeleteGroup"` in the group's attributes, and no lines; that `action` attribute was not sent in the measured runs and its effect is untested;
-  send the lines too so the result does not depend on that setting. The dev guide says `DeleteSegment` deletes the first or last
+  send the lines too so the result does not depend on the ramp-extension setting. The dev guide says `DeleteSegment` deletes the first or last
   segment only (`apex-enum-revsalestrxn-grouprampactionenum.md`). The platform's delete path runs a gap and overlap check over the surviving
   segments. A refused delete most likely surfaces with the generic gap-or-overlap message rather than a delete-specific one [Platform behaviour, traced]. With that setting off, the platform checks only for gaps and deletes only the last segment. Live, a middle segment's group and line delete leaving a gap (2027 and 2029 segments, none for 2028) was not
   refused [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build, new quote]. That contradicts the dev guide's first-or-last-segment limit (`apex-enum-revsalestrxn-grouprampactionenum.md`) as well as the platform's gap check. The non-refusal is unexplained: the internal setting does not account for it, because the gap check runs either way.
@@ -93,9 +93,9 @@ One group-ramp action runs per Place call [Platform behaviour, traced].
   Where the Yearly end-date check applies (not measured): it compares the end with the anniversary minus one day, shifted around 28 and 29 February, so a start of 2027-01-01 gives an end of 2027-12-31 [Platform behaviour, traced].
   - **`EditGroup`** checks each Yearly segment it ramps and refuses a mismatched end date; it does not run the gap and overlap check. It skips the check only for the last segment when that same internal setting is on and the group has amendment or no-change lines and no cancel lines, so a new quote is always checked.
   - **`EditRampSchedule`** runs the gap and overlap check but skips it for the last segment when that setting is on, for the first segment of an amendment whose start date changed (Flexible Start Dates; only for amend or no-change lines), and for segments the request did not edit [Platform behaviour, traced].
-  - **`DeleteSegment`** runs the same check with the last segment allowed to extend and no edited segments, so the Yearly check never applies to it [Platform behaviour, traced]; only the gap and overlap check runs.
+  - **`DeleteSegment`** runs the same gap and overlap check with the last segment allowed to extend and no edited segments; the Yearly end-date check belongs to `EditGroup`, so it does not apply here [Platform behaviour, traced].
   The rule that segment 1 sent to EditGroup is exactly 365 days and contains no 29 February comes from Help and is probably the EditGroup Yearly check above (skipped under the condition above), not measured (see [build-sequence.md](build-sequence.md); pick another
-  start or use `Custom`). [Open: send the anniversary-based end date for a segment 1 that contains 29 February to EditGroup on a new quote and record the result]; that internal setting does not change `EditGroup` on a new quote.
+  start or use `Custom`). [Open: send the anniversary-based end date for a segment 1 that contains 29 February to EditGroup on a new quote and record the result].
 - **Proportional scaling on a One-Time or Evergreen child** is refused with "Group ramping is not allowed for One-Time/Evergreen
   child with Proportional QSM : <product>." [Platform behaviour, traced]; this is the expected text, not an observed one. Not reproduced live: no Term-root bundle with such a
   child exists in the harness build.
