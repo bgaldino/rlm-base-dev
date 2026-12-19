@@ -10,9 +10,15 @@ metadata:
   title: "DF Workshop Setup"
   router: "Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating)"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # DF Hands-On Workshop Setup — capture, replay & template org drift
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill to make a fresh Revenue Cloud clone **workshop-ready** for a DF
 Hands-On lab: capture the workshop-specific "drift" (seeded quotes, ramps,

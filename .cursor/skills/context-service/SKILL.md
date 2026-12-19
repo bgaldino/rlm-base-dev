@@ -9,9 +9,15 @@ metadata:
   title: "Context Service"
   router: "Read/extend/apply/deploy/upgrade Context Definitions; inspect/validate context plans"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Context Service — Context Definitions, Mappings & Lifecycle
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill when reading, extending, applying, deploying, or debugging a
 Salesforce Revenue Cloud **Context Definition** — the canonical data layer that

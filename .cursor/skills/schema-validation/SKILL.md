@@ -10,9 +10,15 @@ metadata:
   area: builds
   title: "Schema Validation"
   router: "Validate / refresh / certify the ERD against orgs and Core source"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Schema Validation & ERD Refresh
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 End-to-end workflow for keeping `docs/erds/erd-data.json` aligned to canonical Revenue Cloud platform schema. The ERD is the grounding source for every AI agent working in this repo — its quality directly determines AI accuracy.
 

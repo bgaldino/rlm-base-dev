@@ -15,9 +15,15 @@ metadata:
   title: "Collections"
   router: "Run **collections** on Billing: collection plans and items, promises to pay, dunning, late fees, disputes, write-offs, the specialist permission model and personas, the repo's collections tier and dashboard, reading collections data safely"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Collections — Plans, Promises, Dunning, Disputes and Write-offs
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill when the work is about collecting what invoices are owed: opening a plan, adding
 the overdue invoices, recording a promise to pay, chasing, charging a late fee, handling a

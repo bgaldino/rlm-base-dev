@@ -9,9 +9,15 @@ metadata:
   area: builds
   title: "LWC Authoring"
   router: "Write or review Lightning Web Components (bindings, ARIA, Jest, lint)"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # LWC Authoring — Components, Accessibility and Jest
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Parent skill for `.cursor/rules/lwc-components.mdc`, the Cursor-only reminder that injects on
 `force-app/**/lwc/**/*.{html,js}` and `unpackaged/**/lwc/**/*.{html,js}`. The rule stays the short

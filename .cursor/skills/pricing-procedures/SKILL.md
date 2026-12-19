@@ -11,9 +11,15 @@ metadata:
   router: "Configure pricing elements (Aggregate Price, discounts, Price Revision, DDS, …), element ordering, and day-2 pricing-procedure operations"
   version: "1.0.0"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Pricing Procedures — Element Configuration and Ongoing Management
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill to **configure and maintain** a Revenue Cloud pricing procedure in a
 real org: what each pricing element computes, how to fill in its Builder fields **and**

@@ -17,9 +17,15 @@ metadata:
   title: "MCP Integration"
   router: "Stand up / inspect / debug the MCP surface on an org (hosted + custom servers, ECA, proxy)"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # MCP Integration
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Foundations builds the org **and** owns its whole MCP surface: the org-side artifacts
 (`unpackaged/post_mcp`, `unpackaged/post_mcp_custom`, `tasks/rlm_mcp.py`, the

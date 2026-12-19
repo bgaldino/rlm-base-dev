@@ -11,9 +11,15 @@ metadata:
   title: "Salesforce Contracts"
   router: "Set up, query, author, or troubleshoot Salesforce Contracts CLM"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # Salesforce Contracts — Setup and Content Workflows
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill for Salesforce Contracts, Salesforce's CLM capability. It covers
 org setup, clause and template content, lifecycle configuration, and diagnosis

@@ -15,9 +15,15 @@ metadata:
   title: "Advanced Approvals"
   router: "Model, build, run or verify **Advanced Approvals**: sign-off matrices, cumulative levels, chains, submit/review/recall, the shipped quote approval"
   writes_org: "true"
+  min_door: "knowledge"
+  full_doors: "build"
 ---
 
 # Advanced Approvals — Modeling, Building and Verifying Approvals
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 Use this skill to turn a sign-off policy ("over 15% needs a Director; below 50% margin
 needs a Director; over $8M needs the VP") into Revenue Cloud Advanced Approvals. It also

@@ -12,9 +12,15 @@ metadata:
   area: integrations
   title: "PMOS Integration"
   router: "Cross-repo skill manifest (PMOS ↔ Foundations)"
+  min_door: "knowledge"
+  full_doors: "workstation"
 ---
 
 # PMOS ↔ Foundations Integration
+
+<!-- BEGIN GENERATED: needs -->
+**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+<!-- END GENERATED: needs -->
 
 A cross-repo skill manifest that lets agents in either repo discover and consume content from the other read-only. Both repos work standalone today; the manifest upgrades what each can do when the other is present.
 
