@@ -80,7 +80,8 @@ Scope: read only.
 Proof: cite files, tag claims, mark inferred.
 ```
 
-- **Paste:** `.cursor/skills/billing-setup/SKILL.md` and `shipped-billing.md`.
+- **Paste:** `.cursor/skills/billing-setup/SKILL.md`, `shipped-billing.md` and
+  `.cursor/skills/billing-operations/SKILL.md`.
 - **Verify in the org:** open the order → Order Products and read Billing Frequency and
   Billing Treatment (the treatment may be empty on this build; that is itself a finding
   to ask the skill about). Then:
@@ -93,8 +94,9 @@ Proof: cite files, tag claims, mark inferred.
 
 - **Success:** you can trace the schedules to their billable order items and say
   where the quote's payment terms (Lab 3, Net 60) do and do not connect to billing.
-  If schedules have not appeared yet, wait a few minutes and query again. Record
-  all matching schedule IDs for 4.2.
+  If schedules have not appeared yet, wait a few minutes and query again; if they
+  still do not appear, use the facilitator's prepared set (README, "What the org build
+  does not create", Lab 4.1–4.2 fallback row). Record all matching schedule IDs for 4.2.
 - **What to notice:** group rows by `ReferenceEntityItemId`. Bundle components can
   be separate order items, and the same item can appear more than once. Compare
   schedule amounts with the billable lines; `BilledAmount` is what has already
@@ -104,7 +106,8 @@ Proof: cite files, tag claims, mark inferred.
 - **Stretch for experienced attendees:** ask billing-setup and asset-lifecycle-changes
   what happens to these schedules once a +2 amendment like the Lab 3.3 quote is ordered
   and activated: a new schedule for the delta, a change to the first, or both? Predict, then query the
-  schedules if the facilitator prepared an activated amendment order in your org.
+  schedules if the facilitator prepared an activated amendment order in your org
+  (README, "What the org build does not create", Lab 4.1 stretch row).
   Otherwise defer the measurement to Lab 6.4.
 
 ## 4.2 Generate and read an invoice (15 min)
@@ -125,7 +128,8 @@ Proof: cite files, tag claims, mark inferred.
   (under **Show more actions** if hidden). Set the target date and invoice date to
   today, and confirm **Status = Draft** before choosing **Generate**. Wait for the
   asynchronous run, then open its draft from the account's Invoices related list. If the action
-  is unavailable, ask the facilitator for a prepared order/schedule/draft set. Do not
+  is unavailable, ask the facilitator for a prepared order/schedule/draft set (README,
+  "What the org build does not create", Lab 4.1–4.2 fallback row). Do not
   choose a draft just because it is the latest one on the account. **Never post.**
 - **Verify:**
 
@@ -147,10 +151,11 @@ Proof: cite files, tag claims, mark inferred.
   Inactive (no bill run starts in a build).
 - **What to notice:** one invoice per billing account and target date, so lines from
   the original order and from an activated amendment can land on the same invoice.
-  Your Lab 3.3 amendment is only a quote, so predict: if it were ordered, which
-  schedule would carry the +2 delta? Lab 6.4 measures this on an activated amendment.
+  Where an amendment's delta is billed is measured in Lab 6.4.
 - **Stretch (read only):** compare draft tax with the posted example the facilitator
-  shows. Use the "Read back collections" prompt and explain "unreadable is not zero".
+  shows. Use the "Choose billing operations" prompt in
+  [Example prompts](../example-prompts.md) and say which of its answers differ between
+  a draft and a posted invoice.
 
 ### Optional connected-agent demo: what a manifest lets you prove
 
@@ -202,8 +207,10 @@ Proof: cite files, tag claims, mark inferred.
 ```
 
 - **Paste:** `.cursor/skills/usage-consumption/SKILL.md`,
-  `.cursor/skills/rate-management/SKILL.md`, and steps 1–4 of
-  [the usage runbook](../usage-consumption-runbook.md).
+  `.cursor/skills/rate-management/SKILL.md`, and only the "The one thing to know
+  first" section of [the usage runbook](../usage-consumption-runbook.md). Do not paste
+  or follow its steps 1–4: they record usage and run org-wide orchestration, which this
+  lab and the workshop rules forbid.
 - **Verify:**
 
   ```sql
@@ -223,9 +230,9 @@ Proof: cite files, tag claims, mark inferred.
   *QuantumBit Database (Token Based): the Usage tab on the product.*
 - **Success:** you can state the rule "record usage before you orchestrate" and why
   breaking it leaves a period empty. Read the usage and rate design only: **do not
-  record usage** in your org. (On the reference org there are three rate cards and six
-  policy rows, and only the two anchor products QB-DB and QB-DB-TOKEN carry overage
-  policies.)
+  record usage** in your org. (On the reference org there are three rate cards, six of
+  the 23 policy rows carry an overage policy, all on the two anchor products QB-DB and
+  QB-DB-TOKEN.)
 - **What to notice:** a product with a resource but no overage policy has nothing to
   charge when usage exceeds the grant. Which product in a customer's catalog would that
   silently affect?
@@ -249,7 +256,9 @@ of an activated amendment.
    carries. (ramped-quotes, billing-setup)
 4. **Milestone billing.** A service line bills on completion, not on a date. What
    decides when its schedule becomes ready? (billing-setup → `milestone-billing.md`;
-   it is the same *Initiate Billing* milestone you will see in the Lab 5 plan)
+   it is the same *Initiate Billing* milestone you will see in the Lab 5 plan.) The
+   seed loads *Milestone Billing Policy - Software* but attaches it to no product, so
+   this one is prediction-only.
 
 ## Day 1 wrap
 
