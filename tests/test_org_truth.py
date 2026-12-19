@@ -1,0 +1,284 @@
+"""Offline tests for the read-only org-truth probe in
+.cursor/skills/implementation-planning/scripts/org_truth.py.
+
+The probe must never write to an org and must report an unreadable section as
+unreadable, not as zero. Stdlib only. Run with: python tests/test_org_truth.py
+"""
+import contextlib
+import importlib.util
+import io
+import json
+import subprocess
+import unittest
+import unittest.mock
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location(
+    "_org_truth", REPO / ".cursor" / "skills" / "implementation-planning" / "scripts" / "org_truth.py")
+mod = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mod)
+
+
+class ReadOnlyGuard(unittest.TestCase):
+    def test_query_allowed(self):
+        mod.check_read_only(["data", "query", "-q", "SELECT Id FROM Product2", "--target-org", "x"])
+
+    def test_get_allowed(self):
+        mod.check_read_only(["api", "request", "rest", "/services/data", "--target-org", "x"])
+
+    def test_post_refused(self):
+        with self.assertRaises(mod.ReadOnlyViolation):
+            mod.check_read_only(["api", "request", "rest", "/x", "--target-org", "x", "--method", "POST"])
+
+    def test_get_with_body_refused(self):
+        with self.assertRaises(mod.ReadOnlyViolation):
+            mod.check_read_only(["api", "request", "rest", "/x", "--target-org", "x", "--body", "{}"])
+
+    def test_write_commands_refused(self):
+        for cmd in (["data", "update", "record"], ["project", "deploy", "start"], ["apex", "run"], ["data", "delete", "record"]):
+            with self.assertRaises(mod.ReadOnlyViolation, msg=cmd):
+                mod.check_read_only(cmd)
+
+    def test_flag_variants_refused(self):
+        base = ["api", "request", "rest", "/x", "--target-org", "x"]
+        for extra in (["--method"], ["--method=POST"], ["--method", "DELETE"], ["-X"], ["-XPOST"], ["-X", "PATCH"],
+                      ["--body=x"], ["-b", "{}"], ["--file", "f.json"], ["--file=f.json"], ["-f", "req.json"],
+                      ["-H", "X-HTTP-Method-Override:DELETE"], ["--header=X-HTTP-Method-Override:DELETE"],
+                      ["-S", "out.json"], ["--stream-to-file", "out.json"], ["--unknown-flag"], ["/second/path"]):
+            with self.assertRaises(mod.ReadOnlyViolation, msg=extra):
+                mod.check_read_only(base + extra)
+
+    def test_query_unknown_flags_refused(self):
+        base = ["data", "query", "-q", "SELECT Id FROM X", "--target-org", "x", "--json"]
+        for extra in (["-f", "q.soql"], ["--file", "q.soql"], ["--output-file", "o.csv"], ["--all-rows"], ["--bulk"], ["--json"]):
+            with self.assertRaises(mod.ReadOnlyViolation, msg=extra):
+                mod.check_read_only(base + extra)
+
+    def test_incomplete_shapes_refused(self):
+        for args in (["data", "query", "--target-org", "x"], ["data", "query", "-q", "SELECT Id FROM X"],
+                     ["api", "request", "rest", "--target-org", "x"], ["api", "request", "rest", "/x"]):
+            with self.assertRaises(mod.ReadOnlyViolation, msg=args):
+                mod.check_read_only(args)
+
+    def test_exact_shapes_allowed(self):
+        mod.check_read_only(["data", "query", "-q", "SELECT Id FROM X", "--target-org", "x", "--json", "--use-tooling-api"])
+        mod.check_read_only(["api", "request", "rest", "/services/data", "--target-org", "x"])
+
+    def test_target_org_value_must_not_be_a_flag(self):
+        for args in (["data", "query", "-q", "SELECT Id FROM X", "--target-org", "--use-tooling-api"],
+                     ["data", "query", "-q", "SELECT Id FROM X", "--target-org"]):
+            with self.assertRaises(mod.ReadOnlyViolation, msg=args):
+                mod.check_read_only(args)
+
+    def test_main_refuses_flag_like_org(self):
+        with unittest.mock.patch.object(mod.subprocess, "run") as run:
+            for argv in (["--target-org", "--method"], ["--target-org=--method"]):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+                    mod.main(argv)
+                self.assertEqual(cm.exception.code, 2)
+        run.assert_not_called()
+
+
+def _completed(stdout="{}", stderr="", returncode=0):
+    return subprocess.CompletedProcess(["sf"], returncode, stdout, stderr)
+
+
+class SubprocessBoundary(unittest.TestCase):
+    """The guard is tested at subprocess.run, so deleting check_read_only from sf_json fails here."""
+
+    def test_disallowed_shape_never_reaches_subprocess(self):
+        with unittest.mock.patch.object(mod.subprocess, "run", return_value=_completed('{"status":0,"result":{}}')) as run:
+            for args in (["data", "delete", "record"], ["api", "request", "rest", "/x", "--method", "POST"],
+                         ["api", "request", "rest", "/x", "-XPUT"]):
+                with self.assertRaises(mod.ReadOnlyViolation):
+                    mod.sf_json(args)
+        run.assert_not_called()
+
+    def test_every_section_sends_only_read_argv(self):
+        argvs = []
+
+        def fake_run(argv, **kwargs):
+            argvs.append(argv)
+            self.assertIn("timeout", kwargs)
+            if argv[1] == "data":
+                rec = {"attributes": {}, "n": 1, "Status": "Active", "UsageType": "X", "DeveloperName": "D",
+                       "ApiName": "A", "Name": "N", "TotalLicenses": 1, "UsedLicenses": 0,
+                       "VersionNumber": 1, "Rank": 1, "Active": True}
+                return _completed(json.dumps({"status": 0, "result": {"records": [rec]}}))
+            if argv[4] == "/services/data":
+                return _completed(json.dumps([{"version": "68.0"}]))
+            return _completed(json.dumps({"snapshots": []}))
+
+        with unittest.mock.patch.object(mod.subprocess, "run", fake_run):
+            report = mod.collect("org")
+        self.assertEqual(set(report), set(mod.SECTIONS))
+        self.assertFalse(any("unreadable" in v for v in report.values()), report)
+        self.assertTrue(argvs)
+        for argv in argvs:
+            self.assertEqual(argv[0], "sf")
+            self.assertIn(tuple(argv[1:3]) if argv[1] == "data" else tuple(argv[1:4]),
+                          (("data", "query"), ("api", "request", "rest")))
+
+    def test_nonzero_return_code_raises(self):
+        out = json.dumps({"status": 1, "message": "No authorization found"})
+        with unittest.mock.patch.object(mod.subprocess, "run", return_value=_completed(out, returncode=1)):
+            with self.assertRaisesRegex(RuntimeError, "No authorization"):
+                mod.sf_json(["data", "query", "-q", "SELECT Id FROM X", "--target-org", "x"])
+        with unittest.mock.patch.object(mod.subprocess, "run", return_value=_completed("", "boom", returncode=1)):
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                mod.sf_json(["api", "request", "rest", "/x", "--target-org", "x"])
+
+    def test_rest_error_body_raises_and_section_is_unreadable(self):
+        body = json.dumps([{"errorCode": "NOT_FOUND", "message": "no such resource"}])
+
+        def fake_run(argv, **kwargs):
+            if argv[4] == "/services/data":
+                return _completed(json.dumps([{"version": "68.0"}]))
+            return _completed(body)
+
+        with unittest.mock.patch.object(mod.subprocess, "run", fake_run):
+            with self.assertRaisesRegex(RuntimeError, "NOT_FOUND"):
+                mod.sf_json(["api", "request", "rest", "/x", "--target-org", "x"])
+            report = mod.collect("org", only={"search-index"})
+        self.assertIn("NOT_FOUND", report["search-index"]["unreadable"])
+
+    def test_timeout_is_runtime_error(self):
+        with unittest.mock.patch.object(mod.subprocess, "run", side_effect=subprocess.TimeoutExpired("sf", 1)):
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                mod.sf_json(["data", "query", "-q", "SELECT Id FROM X", "--target-org", "x"])
+            report = mod.collect("org", only={"catalogs"})
+        self.assertIn("timed out", report["catalogs"]["unreadable"])
+
+    def test_sf_not_installed_is_runtime_error(self):
+        with unittest.mock.patch.object(mod.subprocess, "run", side_effect=FileNotFoundError("sf")):
+            with self.assertRaisesRegex(RuntimeError, "could not be run"):
+                mod.sf_json(["data", "query", "-q", "SELECT Id FROM X", "--target-org", "x"])
+            self.assertEqual(mod.main(["--target-org", "x"]), 2)
+
+
+class Unreadable(unittest.TestCase):
+    def test_only_org_runs_only_org(self):
+        calls = []
+
+        def fake(args):
+            calls.append(args)
+            return {"records": [{"Name": "N"}]} if args[0] == "data" else [{"version": "68.0"}]
+        with unittest.mock.patch.object(mod, "sf_json", fake):
+            self.assertEqual(mod.main(["--target-org", "x", "--only", "org"]), 0)
+            self.assertEqual(set(mod.collect("x", only=set())), set())
+        self.assertEqual(len(calls), 2, calls)
+
+    def test_read_only_violation_is_not_swallowed(self):
+        def bad(org):
+            mod.sf_json(["data", "delete", "record"])
+        with unittest.mock.patch.object(mod.subprocess, "run") as run:
+            with self.assertRaises(mod.ReadOnlyViolation):
+                mod.collect("x", sections={"bad": bad})
+            with unittest.mock.patch.dict(mod.SECTIONS, {"org": bad}):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(mod.main(["--target-org", "x"]), 3)
+                self.assertIn("read-only guard refused", err.getvalue())
+        run.assert_not_called()
+
+    def test_stderr_notices_are_dropped_from_failure_text(self):
+        stderr = "Warning: @salesforce/cli update available from 2.1 to 2.2\n\x1b[31m\u203a   Error: no org\x1b[0m\n"
+        with unittest.mock.patch.object(mod.subprocess, "run", return_value=_completed("", stderr, returncode=1)):
+            with self.assertRaises(RuntimeError) as cm:
+                mod.sf_json(["api", "request", "rest", "/x", "--target-org", "x"])
+        self.assertEqual(str(cm.exception), "Error: no org")
+
+    def test_only_filters_report_but_org_is_probed(self):
+        calls = []
+
+        def fake(args):
+            calls.append(" ".join(args))
+            if args[0] == "api":
+                return [{"version": "68.0"}]
+            return {"records": [{"Name": "N", "n": 3}]}
+        out = io.StringIO()
+        with unittest.mock.patch.object(mod, "sf_json", fake), contextlib.redirect_stdout(out):
+            self.assertEqual(mod.main(["--target-org", "x", "--only", "catalogs", "--json"]), 0)
+        report = json.loads(out.getvalue())
+        self.assertEqual(set(report), {"catalogs"})
+        self.assertTrue(any("FROM Organization" in c for c in calls), calls)
+        self.assertFalse(any("PermissionSetLicense" in c or "ExpressionSet" in c or "McpServer" in c for c in calls), calls)
+
+    def test_failure_is_unreadable_not_zero(self):
+        def boom(args):
+            raise RuntimeError("No such column")
+        with unittest.mock.patch.object(mod, "sf_json", boom):
+            report = mod.collect("org", only={"catalogs"})
+        self.assertEqual(report["catalogs"], {"unreadable": "No such column"})
+        self.assertIn("- unreadable: No such column", mod.render(report))
+
+    def test_one_section_failing_leaves_others(self):
+        def partial(args):
+            if "ProductCatalog" in " ".join(args):
+                raise RuntimeError("denied")
+            return {"records": [{"n": 2, "Status": "Active"}]}
+        with unittest.mock.patch.object(mod, "sf_json", partial):
+            report = mod.collect("org", only={"catalogs", "decision-tables"})
+        self.assertIn("unreadable", report["catalogs"])
+        self.assertEqual(report["decision-tables"]["decisionTablesByStatus"], {"Active": 2})
+
+    def test_only_names_are_stripped(self):
+        seen = []
+
+        def fake(args):
+            seen.append(" ".join(args))
+            return [{"version": "68.0"}] if args[0] == "api" else {"records": [{"Name": "N", "n": 1}]}
+        out = io.StringIO()
+        with unittest.mock.patch.object(mod, "sf_json", fake), contextlib.redirect_stdout(out):
+            self.assertEqual(mod.main(["--target-org", "x", "--only", " org , catalogs ", "--json"]), 0)
+        self.assertEqual(set(json.loads(out.getvalue())), {"org", "catalogs"})
+
+    def test_empty_only_is_refused(self):
+        for value in ("", " ", ",", " , "):
+            with unittest.mock.patch.object(mod.subprocess, "run") as run:
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+                    mod.main(["--target-org", "x", "--only", value])
+            self.assertEqual(cm.exception.code, 2, value)
+            run.assert_not_called()
+
+    def test_any_exception_in_a_section_is_unreadable(self):
+        def boom(args):
+            raise AttributeError("'list' object has no attribute 'get'")
+        with unittest.mock.patch.object(mod, "sf_json", boom):
+            report = mod.collect("org", only={"catalogs"})
+        self.assertIn("unreadable", report["catalogs"])
+
+    def test_unreachable_org_exits_2_even_with_only(self):
+        def boom(args):
+            raise RuntimeError("no org")
+        with unittest.mock.patch.object(mod, "sf_json", boom):
+            self.assertEqual(mod.main(["--target-org", "x", "--only", "catalogs"]), 2)
+
+    def test_unreachable_org_exits_2(self):
+        def boom(args):
+            raise RuntimeError("no org")
+        with unittest.mock.patch.object(mod, "sf_json", boom):
+            self.assertEqual(mod.main(["--target-org", "x"]), 2)
+
+
+class Filtering(unittest.TestCase):
+    def test_license_filter(self):
+        rows = [{"DeveloperName": "RevLifecycleMgmtBillingPsl", "TotalLicenses": 10, "UsedLicenses": 1},
+                {"DeveloperName": "SomethingElsePsl", "TotalLicenses": 5, "UsedLicenses": 0},
+                {"DeveloperName": "BillingUnlicensedPsl", "TotalLicenses": 0, "UsedLicenses": 0}]
+        with unittest.mock.patch.object(mod, "query", lambda *a, **k: rows):
+            out = mod.sec_licenses("org")
+        self.assertEqual([r["DeveloperName"] for r in out["permissionSetLicenses"]], ["RevLifecycleMgmtBillingPsl"])
+
+    def test_search_index_last_completed(self):
+        resp = {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
+            {"indexBuildStatus": "COMPLETED", "completionTime": "2026-12-18T22:48:30.000Z"},
+            {"indexBuildStatus": "IN_PROGRESS", "completionTime": None}]}]}]}
+        with unittest.mock.patch.object(mod, "get", lambda org, path: [{"version": "68.0"}] if path == "/services/data" else resp):
+            out = mod.sec_search_index("org")
+        self.assertEqual(out["lastCompletedBuild"], "2026-12-18T22:48:30.000Z")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Read-only report of what a Revenue Cloud org actually has.
+
+Part of the implementation-planning skill (SKILL.md, "Org truth"). Standard library only.
+Reports the org, the Revenue Cloud permission set licenses, expression sets (pricing, rating,
+discovery, qualification, constraint procedures) with their active versions, context
+definitions, decision tables, product catalogs, constraint models, the catalog search index
+and MCP servers, so a plan is checked against the org and not against what a build was
+meant to leave behind.
+
+    python3 org_truth.py --target-org <sf_alias_or_username> [--json] [--only SECTION[,SECTION]]
+
+Strictly read-only. Every call is one of two shapes, checked before ``sf`` is started:
+``sf data query -q <soql> --target-org <org> --json`` (optionally ``--use-tooling-api``) and
+``sf api request rest <path> --target-org <org>`` (the default GET). The guard is an allowlist:
+those flags and one positional path are accepted, and every other flag or argument is refused. ``--target-org`` is an sf alias or username; no token is
+read or printed. A section that cannot be read is reported as ``unreadable`` with the
+reason, never as zero, because an absent object or a permission gap would otherwise read as
+"the org has none".
+
+Exit codes: 0 = report printed (unreadable sections are in the report), 2 = usage error or
+the org itself could not be reached, 3 = the read-only guard refused a call the script built
+(a bug in this script; no write was sent).
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+REVENUE_PSL = re.compile(r"Revenue|RevLifecycle|Billing|Pricing|Rating|Usage|Contract|Collection|Promotion|Approval|Subscription", re.I)
+# The only command shapes this script may run. Checked on every call.
+ALLOWED = (("data", "query"), ("api", "request", "rest"))
+# Per command, the only flags the script uses: flag -> takes a value. Anything else is refused,
+# so a flag sf adds later (a request file, a header, a method override) cannot slip through.
+ALLOWED_FLAGS = {
+    ("data", "query"): {"-q": True, "--target-org": True, "--json": False, "--use-tooling-api": False},
+    ("api", "request", "rest"): {"--target-org": True},
+}
+TIMEOUT_SECONDS = 120
+
+
+class ReadOnlyViolation(Exception):
+    pass
+
+
+def check_read_only(args):
+    """Allow only the exact argv shapes this script builds. ``args`` excludes the leading ``sf``.
+
+    ``data query``: ``-q <soql> --target-org <org> [--json] [--use-tooling-api]``.
+    ``api request rest``: one positional ``/path`` and ``--target-org <org>``; the method is the
+    default GET. Every other token, including every other flag, is refused.
+    """
+    shape = next((a for a in ALLOWED if tuple(args[:len(a)]) == a), None)
+    if shape is None:
+        raise ReadOnlyViolation(f"not a read command: sf {' '.join(args)}")
+    flags, seen, positional, i = ALLOWED_FLAGS[shape], [], [], len(shape)
+    while i < len(args):
+        token = args[i]
+        if token in flags:
+            if token in seen:
+                raise ReadOnlyViolation(f"repeated flag {token!r} in: sf {' '.join(args)}")
+            seen.append(token)
+            if flags[token]:
+                i += 1
+                if i >= len(args) or not args[i] or (token == "--target-org" and args[i].startswith("-")):
+                    raise ReadOnlyViolation(f"{token} needs a value in: sf {' '.join(args)}")
+        elif shape == ("api", "request", "rest") and token.startswith("/") and not positional:
+            positional.append(token)
+        else:
+            raise ReadOnlyViolation(f"flag or argument {token!r} is not allowed in: sf {' '.join(args)}")
+        i += 1
+    required = ["--target-org"] + (["-q"] if shape == ("data", "query") else [])
+    if any(r not in seen for r in required) or (shape == ("api", "request", "rest") and not positional):
+        raise ReadOnlyViolation(f"incomplete read command: sf {' '.join(args)}")
+
+
+def clean(text):
+    """One line of sf output without ANSI codes and without the CLI's update and warning notices."""
+    kept = []
+    for line in re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", str(text or "")).splitlines():
+        bare = line.strip().lstrip("\u203a").strip()
+        if bare and "update available" not in bare and not bare.startswith("Warning:"):
+            kept.append(bare)
+    return " ".join(kept)
+
+
+def sf_json(args):
+    """Run a read-only sf command and return its parsed JSON. Raises RuntimeError with the reason."""
+    check_read_only(args)
+    try:
+        proc = subprocess.run(["sf", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"sf {' '.join(args[:2])} timed out after {TIMEOUT_SECONDS}s")
+    except OSError as exc:
+        raise RuntimeError(f"sf could not be run: {exc}")
+    try:
+        data = json.loads(proc.stdout)
+    except ValueError:
+        data = None
+    if proc.returncode != 0:
+        detail = data.get("message") if isinstance(data, dict) else None
+        raise RuntimeError((clean(detail) or clean(proc.stderr) or clean(proc.stdout) or f"exit {proc.returncode}")[:300])
+    if data is None:
+        raise RuntimeError((clean(proc.stderr) or clean(proc.stdout) or "no output")[:300])
+    if isinstance(data, list) and data and all(isinstance(e, dict) and "errorCode" in e for e in data):
+        raise RuntimeError("; ".join(f"{e['errorCode']}: {e.get('message', '')}" for e in data)[:300])
+    if isinstance(data, dict) and "result" in data and data.get("status", 0) != 0:
+        raise RuntimeError(str(data.get("message") or data)[:300])
+    if isinstance(data, dict) and data.get("name") and data.get("message") and "result" not in data:
+        raise RuntimeError(data["message"][:300])
+    return data.get("result", data) if isinstance(data, dict) and "result" in data else data
+
+
+def query(org, soql, tooling=False):
+    args = ["data", "query", "-q", soql, "--target-org", org, "--json"]
+    if tooling:
+        args.append("--use-tooling-api")
+    result = sf_json(args)
+    return [{k: v for k, v in r.items() if k != "attributes"} for r in result.get("records", [])]
+
+
+def get(org, path):
+    return sf_json(["api", "request", "rest", path, "--target-org", org])
+
+
+# Each section returns a dict of facts. Sections are independent; a failure in one is isolated.
+
+def sec_org(org):
+    row = query(org, "SELECT Name, IsSandbox, CreatedDate FROM Organization")[0]
+    versions = get(org, "/services/data")
+    row["latestApiVersion"] = versions[-1]["version"]
+    return row
+
+
+def sec_licenses(org):
+    rows = query(org, "SELECT DeveloperName, TotalLicenses, UsedLicenses FROM PermissionSetLicense")
+    keep = [r for r in rows if REVENUE_PSL.search(r["DeveloperName"]) and (r["TotalLicenses"] or 0) > 0]
+    return {"permissionSetLicenses": keep}
+
+
+def sec_procedures(org):
+    types = query(org, "SELECT UsageType, COUNT(Id) n FROM ExpressionSet GROUP BY UsageType")
+    active = query(org, "SELECT ApiName, VersionNumber, Rank FROM ExpressionSetVersion WHERE IsActive = true ORDER BY ApiName")
+    return {"expressionSetsByUsageType": {t["UsageType"]: t["n"] for t in types}, "activeVersions": active}
+
+
+def sec_context_definitions(org):
+    return {"contextDefinitions": [r["DeveloperName"] for r in query(org, "SELECT DeveloperName FROM ContextDefinition ORDER BY DeveloperName")]}
+
+
+def sec_decision_tables(org):
+    by_status = query(org, "SELECT Status, COUNT(Id) n FROM DecisionTable GROUP BY Status")
+    return {"decisionTablesByStatus": {r["Status"]: r["n"] for r in by_status},
+            "freshness": "run: cci task run check_decision_table_freshness --org <cci_alias>"}
+
+
+def sec_catalogs(org):
+    out = {}
+    for label, obj in (("catalogs", "ProductCatalog"), ("categories", "ProductCategory"), ("products", "Product2")):
+        out[label] = query(org, f"SELECT COUNT(Id) n FROM {obj}")[0]["n"]
+    return out
+
+
+def sec_constraint_models(org):
+    rows = query(org, "SELECT ApiName FROM ExpressionSet WHERE UsageType = 'Constraint' ORDER BY ApiName")
+    return {"constraintModels": [r["ApiName"] for r in rows]}
+
+
+def sec_search_index(org):
+    version = get(org, "/services/data")[-1]["version"]
+    snaps = get(org, f"/services/data/v{version}/connect/pcm/index/snapshots").get("snapshots") or []
+    active = [s for s in snaps if s.get("activationStatus") == "ACTIVE"]
+    logs = [log for s in active for i in s.get("snapshotIndexes") or [] for log in i.get("indexLogs") or []]
+    done = sorted(l["completionTime"] for l in logs if l.get("indexBuildStatus") == "COMPLETED" and l.get("completionTime"))
+    return {"snapshots": len(snaps), "activeSnapshots": len(active), "lastCompletedBuild": done[-1] if done else None,
+            "readiness": "run: cci task run check_search_index_readiness --org <cci_alias> (compares with org creation)"}
+
+
+def sec_mcp(org):
+    defs = [r["DeveloperName"] for r in query(org, "SELECT DeveloperName FROM McpServerDefinition ORDER BY DeveloperName", tooling=True)]
+    access = query(org, "SELECT DeveloperName, Active FROM McpServerAccess ORDER BY DeveloperName", tooling=True)
+    return {"customServerDefinitions": defs, "accessRows": access,
+            "note": "configured, not proof a server is served (see mcp-integration); "
+                    "fuller audit: cci task run configure_mcp_servers -o operation list --org <cci_alias>"}
+
+
+SECTIONS = {
+    "org": sec_org, "licenses": sec_licenses, "procedures": sec_procedures,
+    "contexts": sec_context_definitions, "decision-tables": sec_decision_tables,
+    "catalogs": sec_catalogs, "constraint-models": sec_constraint_models,
+    "search-index": sec_search_index, "mcp": sec_mcp,
+}
+
+
+def collect(org, only=None, sections=None):
+    report = {}
+    for name, fn in (sections or SECTIONS).items():
+        if only is not None and name not in only:
+            continue
+        try:
+            report[name] = fn(org)
+        except ReadOnlyViolation:
+            raise
+        except Exception as exc:  # any failure reads as unreadable, never as zero
+            report[name] = {"unreadable": f"{type(exc).__name__}: {exc}" if not isinstance(exc, RuntimeError) else str(exc)}
+    return report
+
+
+def render(report):
+    lines = []
+    for name, facts in report.items():
+        lines.append(f"## {name}")
+        if "unreadable" in facts:
+            lines.append(f"- unreadable: {facts['unreadable']}")
+        for key, val in facts.items():
+            if key != "unreadable":
+                lines.append(f"- {key}: {json.dumps(val, default=str)}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--target-org", required=True, help="sf alias or username")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--only", help="comma-separated sections: " + ", ".join(SECTIONS))
+    a = ap.parse_args(argv)
+    if a.target_org.startswith("-"):
+        ap.error("--target-org must be an sf alias or username, not a flag")
+    only = None
+    if a.only is not None:
+        only = {name.strip() for name in a.only.split(",") if name.strip()}
+        if not only:
+            ap.error("--only needs at least one section: " + ", ".join(SECTIONS))
+    if only and only - set(SECTIONS):
+        ap.error("unknown section(s): " + ", ".join(sorted(only - set(SECTIONS))))
+    try:
+        probe = collect(a.target_org, {"org"})
+        if "unreadable" in probe["org"]:
+            print("org unreachable: " + probe["org"]["unreadable"], file=sys.stderr)
+            return 2
+        rest = collect(a.target_org, (only - {"org"}) if only is not None else None, {k: v for k, v in SECTIONS.items() if k != "org"})
+    except ReadOnlyViolation as exc:
+        print(f"read-only guard refused: {exc} (bug)", file=sys.stderr)
+        return 3
+    report = {**(probe if not only or "org" in only else {}), **rest}
+    print(json.dumps(report, indent=2, default=str) if a.json else render(report))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
