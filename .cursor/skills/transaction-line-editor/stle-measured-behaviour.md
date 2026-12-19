@@ -84,7 +84,7 @@
   [T15] (`../context-service/SKILL.md`). One unmapped Quote header field was kept by a Place PATCH
   (`../rlm-business-apis/measured-api-recipes.md`).
 - A QuoteLineItem validation rule that reads the account must use `Quote.QuoteAccount` (`Quote.Account` does not
-  compile). One failing line fails the whole Place call and, for the validation-rule failure measured, leaves a header with no lines [T15]; which refusals leave a header is in `../rlm-business-apis/measured-api-recipes.md`.
+  compile). One failing line fails the whole Place call and, for the validation-rule failure measured, leaves a header with no lines [T15]; which refusals leave a header is in `../rlm-business-apis/measured-api-recipes.md` and, for validation-rule failures, `../rlm-business-apis/SKILL.md` (Place failures and line dates).
 - **Attribute as a column.** The prehook (primary) or an async flow copies an attribute to a custom line field
   that the Display Column shows. An async flow write flags the quote `TransactionIncomplete`, which blocks
   Create Order until a reprice; Refresh clears the flag [T15] [T16].

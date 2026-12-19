@@ -256,7 +256,7 @@ check. Read the stored rows with `sf data query` and compare them with the reque
   no duplicate on a rerun,
   and each field you sent equals the stored value. A silently ignored field (a picklist
   attribute without `AttributePicklistValueId`, a dates-only PATCH leaving `SubscriptionTerm`) shows
-  only here. On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
+  only here. When the response `salesTransactionId` is empty (`FIELD_INTEGRITY_EXCEPTION`, `INVALID_FIELD_FOR_INSERT_UPDATE`) a header may still be stored, so there is no quote id to query: read it back with the orphan query in `measured-api-recipes.md` (`SELECT Id, Name, (SELECT Id FROM QuoteLineItems) FROM Quote WHERE Name LIKE '<prefix>%'`, using the name prefix you sent). On renewal, cancel and negative-amendment lines read the `QuoteLineDetail` or
   `OrderItemDetail` price rows queried under *Where an ARC line's price lives*, not the parent's null `NetUnitPrice`.
 - **Asset actions** (`initiateAmendment`, `initiateCancellation`, `initiateRenewal`, transfer, swap,
   and their Connect `amend`, `renew`, `cancel` resources). Wait for: the returned record to be

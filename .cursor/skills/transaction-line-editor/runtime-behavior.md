@@ -287,7 +287,7 @@ Measured:
 
 - **`ConfigureDuringSale` Allowed alone does not identify bundles.** In the ent-r1 harness build's org 89 active products
   are `Type` Bundle with `ConfigureDuringSale` Allowed, and 138 more have `Type` null with Allowed (the shipped
-  `qb-pcm/Product2.csv` gives 87 and 137; the org also holds other agents' probe products). Of
+  `qb-pcm/Product2.csv` gives 87 and 137 [Repo: datasets/sfdmu/qb/en-US/qb-pcm/Product2.csv]; the org also holds probe products from other tests). Of
   those 138, 17 have `ProductAttributeDefinition` rows (for example `QB-API` and the `QB-HD` products) and 121 have none;
   attributes inherited from a classification were not checked. Whether a non-bundle product with configurable attributes opens the
   configurator was not run; a launcher gate of Type Bundle or has configurable attributes is [inferred] from the

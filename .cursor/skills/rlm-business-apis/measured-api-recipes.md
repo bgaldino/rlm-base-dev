@@ -12,8 +12,7 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   `includeNestedLevels` (`JSON_PARSER_ERROR`). Assign a product to each level it must list under.
 - The list API is cursor-paged; there is no total. `POST /connect/cpq/products` and
   `/connect/cpq/products/search` refuse `pageSize` (`JSON_PARSER_ERROR`, `Unrecognized field "pageSize"`, with and without
-  `catalogId`); the 264 dev-guide snapshot documents `limit` (default 10) for `/connect/cpq/products` and no `pageSize` there. A catalog-scoped list returns 10 results plus a
-  `cursor`, sent back to page [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. The documented knob is `limit` (default 10)
+  `catalogId`). A catalog-scoped list returns 10 results plus a `cursor`, sent back to page. The documented knob is `limit` (default 10)
   [Dev guide: connect-resources-products-list]; on the list endpoint `limit` 3 returned 3 products and `limit` 25 returned 25,
   each with a `cursor`; `limit` was not tried on `/search` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
   Filters apply only to facetable index fields [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. With indexed data on, `name` and string filters are documented as unsupported
@@ -71,7 +70,11 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
 - **Unmapped line custom fields are dropped by Place; one unmapped Quote custom field was kept.** A text field on `QuoteLineItem` that is
   not in the sales transaction context definition was null after a POST and after a PATCH with Force pricing and Skip
   configuration (Quantity in the same PATCH applied), while a text field on `Quote` in the same PATCH, also not in the context definition (the only header field tried), was stored. A direct DML
-  update stored the line field. Among shipped fields that are mapped in `RLM_SalesTransactionContext`, a Place POST
+  update stored the line field. Among shipped fields that the feature-gated context plans map into `RLM_SalesTransactionContext`
+  [Repo: datasets/context_plans/PrmPricing/contexts/prm_pricing.json (Distributor and Partner fields);
+  datasets/context_plans/Approvals/contexts/approvals.json (`RLM_Approval__c`, `RLM_Approval_Level_Calc__c`);
+  datasets/context_plans/ContractPricing/contexts/contract_pricing.json (`RLM_Contract_Applied_Unit_Price__c`)], all six were
+  present in the measured org's context definition, so the plans were applied there; a Place POST
   stored `RLM_Distributor_Unit_Price__c`, `RLM_Partner_Net_Total_Price__c` and `RLM_Distributor_Discount_Percent__c`,
   and did not store `RLM_Approval__c`, `RLM_Contract_Applied_Unit_Price__c` (null) or `RLM_Approval_Level_Calc__c` (0
   for 5 sent). Mapping a line field in the context is necessary for a request value to reach it, not sufficient (three mapped
@@ -128,7 +131,9 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
 - A StandardConfigurator `TransactionProcessingType` refuses a placement that has lines
   (`INVALID_PERIOD_BOUNDARY`, "Enter a start proration period with one of these values..."); a
   header-only place succeeds. Workaround: place with AdvancedConfigurator, then PATCH
-  `TransactionType`. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]
+  `TransactionType`. [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] Whether that run sent
+  `PeriodBoundary` is not recorded, so the refusal may be the missing `PeriodBoundary` rather than the processing type
+  [Open: repeat a StandardConfigurator place with lines and `PeriodBoundary` set].
 - Config rules execute: `POST /revenue/product-configurator/rules/actions/execute`, body
   `{"transactionId": "<id>"}`. The documented `ruleOptions` field gives `JSON_PARSER_ERROR`.
   [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]

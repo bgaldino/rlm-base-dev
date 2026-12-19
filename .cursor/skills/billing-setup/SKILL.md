@@ -173,7 +173,7 @@ Plan; the API values match the labels except `MilestonePlan` [Measured: M9]. On 
 
 | Selling model | Frequency the API accepted | Billing treatment on the line |
 |---|---|---|
-| Term Defined, Evergreen | Required (the refusal names both; run on Term Defined, M1); the pricing term's own cadence (two models run) | Not needed, with the flag on every treatment [Measured: M2] |
+| Term Defined, Evergreen | Required under configuration Skip (the refusal names both; run on Term Defined, M1); under Force or System the API derives it on a Term Defined Annual line [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; the pricing term's own cadence (two models run) | Not needed, with the flag on every treatment [Measured: M2] |
 | Term Defined, Evergreen | A different cadence | Needed (run on Term Defined, M3), with Change Billing Frequency (Help) |
 | One Time | Blank, or `MilestonePlan` with a milestone treatment on the line (not kept in M11: bundle components placed with configuration Force, rules on) | Optional with a blank frequency [Measured: M2, M5] |
 
