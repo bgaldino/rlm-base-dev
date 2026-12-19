@@ -11,6 +11,10 @@ A clone run from its own root or a folder inside it writes where it always did; 
 other folder, output goes to that folder (where no ignore rule covers it, and it can hold org
 record data), so run from your clone, or set RLM_OUTPUT_ROOT.
 
+Whether a folder is a plugin cache copy is judged by the shape of its path (`plugins/cache`),
+and that shape was checked for Claude Code only. Codex's install layout has not been checked, so
+from a Codex plugin install run scripts from your own folder or set RLM_OUTPUT_ROOT.
+
 One case is refused rather than guessed: the repository root looks like a plugin cache copy (its
 resolved path has the consecutive folders `plugins` then `cache`), the variable is not set, and
 the current folder is that root or inside it. Writing there would put run manifests and receipts

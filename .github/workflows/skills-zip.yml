@@ -78,11 +78,14 @@ jobs:
           # asset); a version with a hyphen (1.0.0-rc1) is marked a prerelease.
           version="${TAG#skills-v}"
           flags=()
+          prerelease=false
           case "$version" in
-            *-*) flags+=(--prerelease) ;;
+            *-*) flags+=(--prerelease); prerelease=true ;;
           esac
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" --clobber
+            # A rerun keeps the release's old flag unless it is set again to match the version.
+            gh release edit "$TAG" "--prerelease=$prerelease"
           else
             gh release create "$TAG" "$ZIP" --title "$TAG" "${flags[@]}" \
               --notes "Skills-only zip. Unzip into a personal skills folder."

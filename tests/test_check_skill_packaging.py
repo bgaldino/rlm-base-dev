@@ -141,6 +141,8 @@ def test_links_and_gaps_refused():
     def link(root):
         os.symlink("alpha", Path(root, ".cursor/skills/beta"))
     expect("a symlink in the skill tree", "is a symlink", mutate_tree=link)
+    check_public = __import__("build_skills_zip")
+    assert callable(check_public.refuse_links_and_gaps), "the guard keeps a public name"
     def gap(root):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         subprocess.run(["git", "-C", str(root), "add", ".cursor/skills/alpha/SKILL.md"],

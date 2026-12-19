@@ -33,7 +33,7 @@ The zip, `rlm-base-skills-<version>.zip`, is attached to releases tagged
 [Releases page](https://github.com/bgaldino/rlm-base-dev/releases). If no such
 release is listed there yet, use another route. Unzip it so each skill folder sits
 directly inside your client's skills folder (the folders below are the ones the
-installer's and GitHub's documentation name, read 2026-12-18; placing the zip there
+installer's and Copilot's documentation name, read 2026-12-18; placing the zip there
 has not been tried in any client):
 
 | Client | Skills folder (per user; drop the `~/` for per project) |
@@ -67,7 +67,7 @@ claude plugin install revenue-cloud-foundations@rlm-base
 
 Both commands were tried with a local folder as the marketplace source; installing
 from the GitHub source has not been tried yet. A plugin install copies the whole repository into the client's plugin cache
-(about 156 MB when installed from a local folder; from GitHub it has not been measured), so skills can run this repository's scripts and read
+(about 155 MB when installed from a local folder; from GitHub it has not been measured), so skills can run this repository's scripts and read
 its data.
 
 **Updating.** The plugin manifests set no `version`, so the commit is the version and each
@@ -103,11 +103,12 @@ Every skill states what it needs in a "Needs" line under its title, and the
 ## What was verified
 
 Only this has been run. Anything not listed is not yet verified, and the guide
-makes no claim about it.
+makes no claim about it. Not tried: installing from the GitHub source, the zip, the
+installer, Codex, Copilot, Cursor, Windows, and the release workflow on GitHub.
 
 | Route and client | Status |
 |------------------|--------|
-| Plugin, Claude Code `2.1.353` (project scope, from a local directory marketplace) | 52 skills listed once each; the `odt-authoring` prompt below was answered. `claude plugin validate .` passed with warnings, run before the plugin manifests' `version` was removed (not re-run since) |
+| Plugin, Claude Code `2.1.353`, 2026-12-18 (installed at project scope, with a local folder as the marketplace source) | `claude plugin validate .` passes with warnings. The install succeeds and its version is the commit. A new session lists 52 skills under the plugin's name, none twice, and picks `odt-authoring` for a data-mapper question. The installed copy is about 155 MB. From your own folder the documented commands (`python <install folder>/scripts/verify_org_state.py --help` and `PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help`) run; run from inside the install folder, a script stops with one line telling you to run it from your own folder |
 | Plugin, Codex | Manifest ships; whether Codex honours a hidden-folder skills path is not yet verified |
 | Zip, any client | Not yet verified in any client |
 | `npx skills add`, any client | Not yet verified in any client |
@@ -136,7 +137,10 @@ outside the repository root; else the repository root. A clone run from its own 
 folder inside it writes where it always did; run from any other folder, output goes to that
 folder. A script that has to write while
 you are inside a plugin cache copy, with `RLM_OUTPUT_ROOT` unset, stops with an error and
-writes nothing. A plugin cache copy is replaced when the plugin updates.
+writes nothing. A plugin cache copy is replaced when the plugin updates. The script
+recognises a plugin copy by the shape of its path (`plugins/cache`), which was checked for
+Claude Code only. Codex's install layout has not been checked, so from a Codex plugin install
+run scripts from your own folder or set `RLM_OUTPUT_ROOT`.
 
 So run scripts from your own folder, not from the install folder:
 

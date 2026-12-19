@@ -97,9 +97,17 @@ def test_unusable_folder_is_refused_everywhere_even_if_the_stand_in_path_exists(
     with pytest.raises(ValueError, match="cannot choose a folder"):
         manifests.list_manifests(stand_in)
     with pytest.raises(ValueError, match="cannot choose a folder"):
+        manifests.resolve_manifest_path("X", stand_in)
+    with pytest.raises(ValueError, match="cannot choose a folder"):
+        manifests.load_manifest("X", stand_in)
+    with pytest.raises(ValueError, match="cannot choose a folder"):
         report.write_batch_report({"base_run_id": "B"}, stand_in)
     assert list(stand_in.iterdir()) == []
     # An explicit, different folder is still usable.
     other = tmp_path / "other"
     other.mkdir()
     assert manifests.write_manifest(Manifest(run_id="Y"), manifest_dir=other).exists()
+    # An explicit path still works, whatever the default folder is.
+    explicit = other / "Y.json"
+    assert manifests.resolve_manifest_path(str(explicit), stand_in) == explicit
+    assert manifests.load_manifest(str(explicit), stand_in).run_id == "Y"
