@@ -281,21 +281,22 @@ for _probe in ("force-app/main/default/namedCredentials/X.namedCredential-meta.x
 # Local Markdown links can target any repository file, a numbered branch or a private-tree
 # citation can appear in any tracked text file, and a file force-added anywhere .dockerignore
 # excludes drops out of a local image, and an AGENTS.md DO NOT item (an access token as a target
-# org) can be broken in any .py or .sh file. The six cheap whole-repo checks (navigation baseline,
-# release_refs, dockerignore, private_refs, api_version_pins, do_not_rules) therefore run for every
+# org) can be broken in any .py or .sh file, and an internal-source citation can appear in any text
+# file. The seven cheap whole-repo checks (navigation baseline, release_refs, dockerignore,
+# private_refs, api_version_pins, do_not_rules, mirror_safety) therefore run for every
 # non-empty change, while unrelated expensive checks stay skipped.
 # docker/compose.yaml used to be that path; it forwards RLM_AWS_ACCOUNT_ID now, which
 # yaml_offline_suites asserts (todo 481), so a file nothing reads stands in for it.
 sel = selected_names(["docker/motd.sh"])
-check("an otherwise unrelated path selects only the six whole-repo baselines",
+check("an otherwise unrelated path selects only the seven whole-repo baselines",
       sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs",
-              "api_version_pins", "do_not_rules"}, sel)
+              "api_version_pins", "do_not_rules", "mirror_safety"}, sel)
 # docker/Dockerfile used to be that unrelated path; it names the Node major line now, so it selects
 # the one cheap check that compares it with .nvmrc — and still nothing expensive.
 sel = selected_names(["docker/Dockerfile"])
 check("a Dockerfile change selects the Node-line check and nothing expensive",
       sel == {"agent_tooling", "release_refs", "dockerignore", "private_refs",
-              "api_version_pins", "do_not_rules", "node_line"}, sel)
+              "api_version_pins", "do_not_rules", "mirror_safety", "node_line"}, sel)
 # A trigger list mirroring .dockerignore once let a force-added file under an excluded path skip
 # the suite that checks every tracked file still reaches the image (PR review, todo 357).
 for _forced in (".env.example", ".harness/README.md", "logs/probe.txt"):
@@ -5316,7 +5317,10 @@ VERDICT_REGIONS = {
     # The bookings and every return are untouched.
     # Repinned for todo 264: one unconditional print after the summary, naming the two per-PR checks
     # that run only in CI. Display only; the bookings and every return are untouched.
-    "the booking loop and main()'s return": ("a5c6e19360ac", "which verdicts reach the exit code"),
+    # Repinned for the mirror_safety notice: a passing check may name one line of its output
+    # (`pass_notice`), which the summary prints under its own heading. Display only; no booking or
+    # return changed.
+    "the booking loop and main()'s return": ("1a2b9965b270", "which verdicts reach the exit code"),
 }
 observed = {
     "run()": fingerprint(body_of(gate_src, "def run(", "the command runner")),
@@ -6414,7 +6418,7 @@ if ("exactly one job runs the gate", False) in harness.results:
 # fourth wave in a row to correct a hand-maintained figure. Pinned, so raising EXPECTED without
 # updating the sentence that quotes it is a failure rather than a reader's problem.
 README_COUNT = re.compile(r"Verified by `tests/test_pr_gate\.py` \((\d+) checks")
-EXPECTED = 940
+EXPECTED = 943
 _readme_text = pathlib.Path(os.path.join(REPO, "scripts/ai/README.md")).read_text()
 cited = README_COUNT.search(_readme_text)
 check("the check count quoted in scripts/ai/README.md matches EXPECTED, so the prose cannot drift "

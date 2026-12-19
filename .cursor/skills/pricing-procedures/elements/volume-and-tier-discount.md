@@ -6,7 +6,7 @@
 > `ind.qocal_use_tiered_volume_and_pricing_in_contract_pricing.htm`,
 > `ind.pricing_perform_pricing_adjustment_batch_job.htm`,
 > `meta_expressionsetdefinition.htm` (actionType enum); shipped XML: Volume
-> Discount only; core source (behavior only).
+> Discount only; traced platform behaviour only.
 
 Both elements look up quantity-banded price adjustment tiers (a decision table over
 Price Adjustment Tier records) and reduce the unit price. Volume gives one rate to
@@ -34,7 +34,7 @@ rate. [Help] The volume row above is derived arithmetic, not a Help figure.
 
 ## Configuration
 Builder fields map to the parameters below (Volume names are from shipped XML;
-Tier names are from core's element registration, no Tier step ships in this repo).
+Tier names are from the platform's element registration, no Tier step ships in this repo).
 
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
@@ -53,12 +53,12 @@ Tier names are from core's element registration, no Tier step ships in this repo
 | Contract enabled | `IsContractEnabled` | Literal | Yes | `true` on the contract step, `false` otherwise. [Repo] |
 | Output: net unit price, subtotal | `NetUnitPrice`, `Subtotal` | Parameter (output) | Yes | |
 | Output: contracted flag | `IsContracted` | Parameter (output) | Contract step | [Repo] |
-| Cumulative Tier Quantity (Tier) | `CumulativeTierQuantity` | Parameter | Only when Use Cumulative Pricing is on | Numeric input, mapped to the aggregated-quantity tag. Present only when cumulative pricing is enabled for the step. [Core][Help] |
+| Cumulative Tier Quantity (Tier) | `CumulativeTierQuantity` | Parameter | Only when Use Cumulative Pricing is on | Numeric input, mapped to the aggregated-quantity tag. Present only when cumulative pricing is enabled for the step. [Platform behaviour, traced][Help] |
 | Hide in waterfall | `HideWaterfall` | Literal | Yes | `false` = shown. Not Include in Output (that is the step field `resultIncluded`). [Repo] |
-| Tier Discount: result columns | `TierTypeField`, `TierValueField`, `LowerBoundField`, `UpperBoundField` | Parameter | Optional in core (defaults to column names `LowerBound`/`UpperBound` when the bound constants are absent) | Registered as text parameters; constants naming the lookup's type/value/lower/upper columns (Volume registers only the first two). [Core] |
+| Tier Discount: result columns | `TierTypeField`, `TierValueField`, `LowerBoundField`, `UpperBoundField` | Parameter | Optional (defaults to column names `LowerBound`/`UpperBound` when the bound constants are absent) | Registered as text parameters; constants naming the lookup's type/value/lower/upper columns (Volume registers only the first two). [Platform behaviour, traced] |
 | Tier Discount: lookup | `Tiered_Adjustment_Tier_Decision_Table` ("Tiered Adjustment Entries") | | | Recipe lookup over Price Adjustment Tier: inputs `PriceAdjustmentScheduleId`, `Product2Id`, `ProductSellingModelId`, `EffectiveFrom`, `EffectiveTo`, `CurrencyIsoCode` (multi-currency); outputs `TierType`, `TierValue`, `LowerBound`, `UpperBound`. No quantity conditions, so every band returns. Volume's table adds `LowerBound`/`UpperBound` as inputs. [inferred]; only the table name is [Repo: cumulusci.yml] |
-| Tier Discount: fixed inputs | `Quantity`, `InputUnitPrice` | Parameter | Yes | Plus one input per decision-table input column (dynamic, from the lookup). [Core] |
-| Tier Discount actionType | `VolumeTierDiscount` | | | Builder "Tier Discount" element. Tier Discount supports lookup, cumulative pricing, contract pricing, hide-waterfall and profile filter. [Dev guide][Core] |
+| Tier Discount: fixed inputs | `Quantity`, `InputUnitPrice` | Parameter | Yes | Plus one input per decision-table input column (dynamic, from the lookup). [Platform behaviour, traced] |
+| Tier Discount actionType | `VolumeTierDiscount` | | | Builder "Tier Discount" element. Tier Discount supports lookup, cumulative pricing, contract pricing, hide-waterfall and profile filter. [Dev guide][Platform behaviour, traced] |
 | Boilerplate | `sectionCount=0`, `selectedFunction=Get`, `IsRealTime=false` | Literal | Yes | [Repo] |
 
 ## Placement and ordering
@@ -80,7 +80,7 @@ Tier names are from core's element registration, no Tier step ships in this repo
   on these elements. [inferred from Repo]
 - Each element writes `NetUnitPrice`/`Subtotal`; with `HideWaterfall=false` its step
   shows in the price waterfall (tier steps list each band with lower/upper bound,
-  type, value and discounted price). [Repo][Core]
+  type, value and discounted price). [Repo][Platform behaviour, traced]
 - Output Resolution is supported only on List Price, Price Tracking and Price Adjustment
   Matrix, and its Stack/Sequence strategies only on the matrix [Help
   ind.pricing_procedure_output_resolution.htm]. It is **not** available on Volume or
@@ -88,10 +88,10 @@ Tier names are from core's element registration, no Tier step ships in this repo
   combine on one line, use a Price Adjustment Matrix with a Stack or Sequence
   resolution ([`price-adjustment-matrix.md`](price-adjustment-matrix.md)).
 - Volume Discount needs exactly one matching row per line; a second match errors
-  `DUPLICATE_VALUE_FOUND_IN_LOOKUP`, so fix the overlapping rows. [Core] Tier Discount
+  `DUPLICATE_VALUE_FOUND_IN_LOOKUP`, so fix the overlapping rows. [Platform behaviour, traced] Tier Discount
   pricing each band the quantity spans at its own rate is normal [Help], not an
   ambiguous match; overlapping bounds are the error there
-  (`OVERLAPPING_ADJUSTMENT_TIERS`). [Core]
+  (`OVERLAPPING_ADJUSTMENT_TIERS`). [Platform behaviour, traced]
 - "Best price" selection (e.g. `MIN(ListPrice)` on List Price across price books) is
   a List Price resolution strategy, not element order. [Help
   ind.pricing_example_calculate_the_lowest_price_of_a_product.htm]
@@ -110,7 +110,7 @@ Tier names are from core's element registration, no Tier step ships in this repo
   ([`bundle-based-price.md`](./bundle-based-price.md)).
 - Tier type: Percentage, Amount (Help: a flat amount, for example US$100) or Override
   (Help: when the amount falls outside the pricing policy's rule). [Help] Amount subtracts
-  from the unit price, per [Core] below. Percentage is entered as a whole number (10 for
+  from the unit price, per [Platform behaviour, traced] below. Percentage is entered as a whole number (10 for
   10%). [Help, matrix article]
 - Adjustment Method on the schedule: Range (same discount for all) or Slab (different
   discounts by condition, for example 10% for the first 10 items, 15% for 11-20). Schedule
@@ -131,42 +131,42 @@ Tier names are from core's element registration, no Tier step ships in this repo
   contract with aggregation strategy Cumulative; Simulate can use it without a
   contract. [Help] Example: past 6 + current 2 = 8 units, so a 5-10 band's 10% applies to
   the 2 current units; Tier cumulative 3 fills the 1-3 band first, current 6 spreads on.
-- [Core] Tier calc: bands are sorted and walked from the lowest; a lower bound of 0 is
+- [Platform behaviour, traced] Tier calc: bands are sorted and walked from the lowest; a lower bound of 0 is
   treated as 1; each band's quantity is priced at that band's adjusted unit price;
   net unit price = total / line quantity; a null upper bound is open ended;
   overlapping tiers log `OVERLAPPING_ADJUSTMENT_TIERS` (the error is recorded and the
   walk continues); cumulative quantity is added to the line quantity, fills the lowest
   bands first, and contributes zero price.
-- [Core] Tier gaps: quantity not covered by any band (a gap between bands, or above the
+- [Platform behaviour, traced] Tier gaps: quantity not covered by any band (a gap between bands, or above the
   last bounded band) is priced at the input unit price, with no error. Help requires
-  consecutive tiers; core does not enforce it.
-- [Core] Tier with quantity 0: no price change, empty waterfall entry. Cumulative
+  consecutive tiers; the platform does not enforce it.
+- [Platform behaviour, traced] Tier with quantity 0: no price change, empty waterfall entry. Cumulative
   enabled but no `CumulativeTierQuantity` value: no price change, empty waterfall entry.
-- [Core] The Tier calculation does not branch on the schedule's Adjustment Method (Range or Slab). The Tier lookup carries no quantity conditions and returns all bands; the model reads only each row's type, value and bounds and always prices band by band. No Slab/Range handling was found in the lookup or Tier layers; it appears only in a separate contract-pricing path.
-- [Core] Volume (`VolumeDiscount`) uses the generic single-outcome path: exactly one
+- [Platform behaviour, traced] The Tier calculation does not branch on the schedule's Adjustment Method (Range or Slab). The Tier lookup carries no quantity conditions and returns all bands; the model reads only each row's type, value and bounds and always prices band by band. No Slab/Range handling was found in the lookup or Tier layers; it appears only in a separate contract-pricing path.
+- [Platform behaviour, traced] Volume (`VolumeDiscount`) uses the generic single-outcome path: exactly one
   matching row (zero rows: no change, `IsContracted` false; two or more: error).
   Override replaces unit price, Amount subtracts from the input unit price, Percentage
   multiplies by (100 - v)/100. Type matching is case-insensitive and accepts the
   schedule values (Percentage, Amount, Override) and the equivalent adjustment enum
   values. A blank type or null value in the matched row leaves the price unchanged
   with no error.
-- [Core] No clamping or rounding in either element: an Amount larger than the unit
+- [Platform behaviour, traced] No clamping or rounding in either element: an Amount larger than the unit
   price, or a Percentage above 100, produces a negative price. Round with a Rounding
   Values step ([rounding-values.md](./rounding-values.md)).
-- [Core] A null input unit price with Amount or Percentage fails with `INVALID_INPUT`;
+- [Platform behaviour, traced] A null input unit price with Amount or Percentage fails with `INVALID_INPUT`;
   Override still works.
-- [Core] Tier type matching is case-sensitive (exact `Override`/`Amount` strings); any other type value is priced as a Percentage, with no error. Volume matches case-insensitively and errors `INVALID_INPUT` on an unrecognised type.
+- [Platform behaviour, traced] Tier type matching is case-sensitive (exact `Override`/`Amount` strings); any other type value is priced as a Percentage, with no error. Volume matches case-insensitively and errors `INVALID_INPUT` on an unrecognised type.
 
 ### Feasibility / not supported
 | Question | Answer |
 |---|---|
 | Cumulative quantity across quotes or orders? | Supported only through a pricing contract with aggregation strategy Cumulative (asset-based aggregate), or Simulate input. No cross-quote sum otherwise. [Help] |
-| Two Volume rows matching one line? | Not supported: `DUPLICATE_VALUE_FOUND_IN_LOOKUP`. The Builder does not offer Output Resolution here. [Core] |
-| Choose Range vs Slab to change Tier math? | No effect found in the Tier element: it always prices band by band. Verify live before relying on Range behaviour. [Core][inferred] |
-| Slab-style (graduated) pricing with Volume? | No: Volume prices the whole quantity at one row. Use Tier Discount. [Core] |
-| Different rate per band with Tier? | Yes, each band has its own type and value (mixing Percentage, Amount and Override across bands works). [Core] |
-| Open-ended top band? | Yes: leave Upper Bound empty on the Tier table. [Core] |
-| Key a tier lookup on a line custom field? | Add the field as a lookup input column mapped to a context tag; inputs are dynamic from the decision table. [Core][inferred] |
+| Two Volume rows matching one line? | Not supported: `DUPLICATE_VALUE_FOUND_IN_LOOKUP`. The Builder does not offer Output Resolution here. [Platform behaviour, traced] |
+| Choose Range vs Slab to change Tier math? | No effect found in the Tier element: it always prices band by band. Verify live before relying on Range behaviour. [Platform behaviour, traced][inferred] |
+| Slab-style (graduated) pricing with Volume? | No: Volume prices the whole quantity at one row. Use Tier Discount. [Platform behaviour, traced] |
+| Different rate per band with Tier? | Yes, each band has its own type and value (mixing Percentage, Amount and Override across bands works). [Platform behaviour, traced] |
+| Open-ended top band? | Yes: leave Upper Bound empty on the Tier table. [Platform behaviour, traced] |
+| Key a tier lookup on a line custom field? | Add the field as a lookup input column mapped to a context tag; inputs are dynamic from the decision table. [Platform behaviour, traced][inferred] |
 
 ## Metadata shape
 ```xml
@@ -275,9 +275,9 @@ Snapshot only. Discover live: `python scripts/expression_sets/describe_expressio
 | Symptom / error | Cause | Fix |
 |---|---|---|
 | No discount | Tier table stale, tier on a schedule no procedure reads (`PriceAdjustmentScheduleId` constant), or selling model/date outside tier | Refresh the decision table; check the schedule id constant. Don't activate the repo's Tier schedule: inactive tiers still price on 264 and an active schedule blocks tier loads [Repo] |
-| `DUPLICATE_VALUE_FOUND_IN_LOOKUP` | More than one matching Volume row for the line | Remove the overlapping rows; Output Resolution is not available on this element [Core][Help] |
-| `OVERLAPPING_ADJUSTMENT_TIERS` | Overlapping bounds | Fix bounds [Core] |
+| `DUPLICATE_VALUE_FOUND_IN_LOOKUP` | More than one matching Volume row for the line | Remove the overlapping rows; Output Resolution is not available on this element [Platform behaviour, traced][Help] |
+| `OVERLAPPING_ADJUSTMENT_TIERS` | Overlapping bounds | Fix bounds [Platform behaviour, traced] |
 | Cumulative ignored | Contract aggregation not Cumulative | Set strategy; check `AggregatedQuantity_std` mapping [Help] |
 
 ## Open questions
-Tier parameter names match core's registration but no live Builder export exists; confirm on a live org before hand-authoring a Tier step. Whether `TierTypeField`/`LowerBoundField` are Constant resources (as with Volume) is inferred.
+Tier parameter names match the platform's registration but no live Builder export exists; confirm on a live org before hand-authoring a Tier step. Whether `TierTypeField`/`LowerBoundField` are Constant resources (as with Volume) is inferred.

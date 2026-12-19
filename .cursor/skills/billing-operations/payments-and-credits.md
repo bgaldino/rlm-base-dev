@@ -268,7 +268,7 @@ target one tax line [inferred]. The Credit Invoice input goes further. A line in
 [Dev guide: connect-requests-credit-invoice-line-input]. The line input also has `isTaxOnlyCredit`, which
 credits the tax without the charge [Dev guide: connect-requests-credit-invoice-line-input]
 [Dev guide: apex-connectapi-input-credit-invoice-invoice-line]. So an invocable behind a screen flow could
-credit one jurisdiction's tax line [inferred]. The core code writes one credit tax line per `taxes`
+credit one jurisdiction's tax line [inferred]. The platform writes one credit tax line per `taxes`
 entry. On the Credit Invoice path, a tax-only line sets the charge credit to 0 itself. On the standalone
 credit path, `isTaxOnlyCredit` with `ManualOverride` is rejected unless the credit amount is 0
 [Platform behaviour, traced]. The manual tax line is not linked back to the original invoice tax line, so

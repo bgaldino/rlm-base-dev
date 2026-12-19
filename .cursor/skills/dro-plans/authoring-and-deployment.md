@@ -39,8 +39,8 @@ Settings checklist (copy, mark each on, off or n/a for the target):
   This repo's settings metadata turns both on but creates neither decision table
   [Measured: 2026-11-16, 264, scratch, one org; repeated 2026-11-17 on a second org]. The Setup
   page creates them because, after setting the preference, it PUTs `/connect/revenue/dro/configurations`
-  with `DfoEnableFalloutSettings` / `DfoEnableJeopardySettings` = `true`; that handler deploys the bundled table
-  definition and activates it, replacing a table that already exists [Core: DRO configuration resource handler, 264]. The build makes that call: `prepare_dro` runs `enable_dro_fallout_jeopardy`
+  with `DfoEnableFalloutSettings` / `DfoEnableJeopardySettings` = `true`; that call deploys the bundled table
+  definition and activates it, replacing a table that already exists [Platform behaviour, traced]. The build makes that call: `prepare_dro` runs `enable_dro_fallout_jeopardy`
   (skips a table that exists, so a rerun keeps it) then `refresh_dt_dro`. On a manual org, run the task, or switch
   each feature off and on in Setup > Dynamic Revenue Orchestrator > Fallout and SLA Settings, then check that both
   tables exist and are Active (step 5 below) [Measured: 2026-11-28, 264, scratch (full build): both tables absent before the task, Active after it, and

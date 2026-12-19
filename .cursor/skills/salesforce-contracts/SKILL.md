@@ -90,7 +90,7 @@ in Salesforce orgs and the Revenue Cloud Foundations repository.
    `cumulusci.yml`, the CLM data plan, metadata, and the data-model skill. In an
    org, use `sf sobject list` and `sf sobject describe`; then issue read-only SOQL
    using only confirmed fields and relationships. For repository ERD changes,
-   use the release-matched schema-validation workflow and its Core UDD checks;
+   use the release-matched schema-validation workflow and its platform schema checks;
    don't promote one org's field list directly into the canonical ERD.
 4. **Work through dependencies.** Verify licenses, permissions, settings, sharing,
    contract types/record types, state models, context mappings, clause sets,

@@ -113,7 +113,7 @@ the engine evaluates the active promotions, applies the most favorable discount 
 `QuoteLineItemRecommendation` with `Category = 'Promotion'` and `Status = 'Applied'`.
 [Measured: 2026-09-08, 264, demo org, not a fresh build]
 The action's access check is org-level: Revenue Insights enabled and its rollout gate enabled, plus Core
-CPQ access for the calling user. [Core: InvocableRefreshQuoteRecommendations, 264]
+CPQ access for the calling user. [Platform behaviour, traced]
 
 ## Examples
 

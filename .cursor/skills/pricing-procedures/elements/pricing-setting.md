@@ -5,7 +5,7 @@
 > `meta_expressionsetdefinition.htm` (dev guide); shipped XML:
 > `RLM_DefaultPricingProcedure`, `RLM_PRM_DISTI_Pricing_Procedure`,
 > `RLM_Revenue_Management_Recalc_Procedure`, `RLM_Price_Distribution_Procedure`,
-> `RLM_ProductDiscoveryPricingProcedure`. Parameter names and rules cross-checked against core [Core].
+> `RLM_ProductDiscoveryPricingProcedure`. Parameter names and rules cross-checked against the platform [Platform behaviour, traced].
 
 Binds the procedure's common variables (line item id, currency, contract, price
 waterfall, net unit price, subtotal) to context tags. Every other element reads and
@@ -21,19 +21,19 @@ writes these variables.
 
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
-| Line Item (input) | `LineItemId` | Parameter (input) | Yes [Core] | Variable usually named `LineItem` [Help]. `RLM_ProductDiscoveryPricingProcedure` binds a `PricingId` variable instead [Repo] |
-| Currency (input) | `CurrencyIsoCode` | Parameter (input) | Optional | Exposed only in multicurrency orgs [Core]; not in the Help walkthrough; mapped in 3 of the 5 shipped procedures (not `RLM_PRM_DISTI_Pricing_Procedure` or `RLM_ProductDiscoveryPricingProcedure`) [Repo]. Downstream lookups read this variable |
-| Is Derived (input) | `IsDerived` | Parameter (input, Boolean) | Derived pricing only | Exposed only for users with derived-pricing access [Core]. Variable `DerivedPricingAttribute` [Help: ind.pricing_calculate_the_derived_price_of_product.htm] [Repo] |
+| Line Item (input) | `LineItemId` | Parameter (input) | Yes [Platform behaviour, traced] | Variable usually named `LineItem` [Help]. `RLM_ProductDiscoveryPricingProcedure` binds a `PricingId` variable instead [Repo] |
+| Currency (input) | `CurrencyIsoCode` | Parameter (input) | Optional | Exposed only in multicurrency orgs [Platform behaviour, traced]; not in the Help walkthrough; mapped in 3 of the 5 shipped procedures (not `RLM_PRM_DISTI_Pricing_Procedure` or `RLM_ProductDiscoveryPricingProcedure`) [Repo]. Downstream lookups read this variable |
+| Is Derived (input) | `IsDerived` | Parameter (input, Boolean) | Derived pricing only | Exposed only for users with derived-pricing access [Platform behaviour, traced]. Variable `DerivedPricingAttribute` [Help: ind.pricing_calculate_the_derived_price_of_product.htm] [Repo] |
 | Contract (input) | `ContractId` | Parameter (input) | Optional | Variable `ItemContract` [Repo] |
-| Price Waterfall (output) | `PriceWaterfall` | Parameter (output, Text) | Optional [Core] | Variable `price_water_fall` [Help]; needed for the waterfall to show |
-| Net Unit Price (output) | `NetUnitPrice` | Parameter (output, Currency) | Yes [Core] | Variable `NetUnitPrice` [Help] |
-| Subtotal (output) | `Subtotal` | Parameter (output, Currency) | Yes [Core] | Variable `ItemNetTotalPrice` [Help] |
+| Price Waterfall (output) | `PriceWaterfall` | Parameter (output, Text) | Optional [Platform behaviour, traced] | Variable `price_water_fall` [Help]; needed for the waterfall to show |
+| Net Unit Price (output) | `NetUnitPrice` | Parameter (output, Currency) | Yes [Platform behaviour, traced] | Variable `NetUnitPrice` [Help] |
+| Subtotal (output) | `Subtotal` | Parameter (output, Currency) | Yes [Platform behaviour, traced] | Variable `ItemNetTotalPrice` [Help] |
 | Price propagation | `IsPropagationEnabled` | Literal | Shipped | `false` in every shipped procedure [Repo] |
 | Real time | `IsRealTime` | Literal | Shipped | `false` [Repo] |
 | Section count | `sectionCount` | Literal | Shipped | `0` [Repo] |
 | Function | `selectedFunction` | Literal | Shipped | `Get` [Repo] |
 
-The literal rows (`IsPropagationEnabled`, `IsRealTime`, `sectionCount`, `selectedFunction`) are not formal parameters in core; they are Builder-managed housekeeping [Core]. Core declares exactly four formal inputs (`LineItemId` required; `CurrencyIsoCode`, `IsDerived`, `ContractId` optional) and three formal outputs (`PriceWaterfall` optional Text; `NetUnitPrice` and `Subtotal` required Currency) [Core]. The Help article lists only the line item, waterfall, net unit price and total price mappings [Help]. `IsPropagationEnabled` is read at save time: when it is `true`, the procedure must contain a Price Propagation element, and when a Price Propagation element is present it must be `true` (both mismatches are save errors; the check is skipped if the procedure has more than one propagation element). Its runtime effect beyond this was not found in core [inferred]. See [price propagation](./price-propagation.md).
+The literal rows (`IsPropagationEnabled`, `IsRealTime`, `sectionCount`, `selectedFunction`) are not formal parameters in the platform; they are Builder-managed housekeeping [Platform behaviour, traced]. The platform declares exactly four formal inputs (`LineItemId` required; `CurrencyIsoCode`, `IsDerived`, `ContractId` optional) and three formal outputs (`PriceWaterfall` optional Text; `NetUnitPrice` and `Subtotal` required Currency) [Platform behaviour, traced]. The Help article lists only the line item, waterfall, net unit price and total price mappings [Help]. `IsPropagationEnabled` is read at save time: when it is `true`, the procedure must contain a Price Propagation element, and when a Price Propagation element is present it must be `true` (both mismatches are save errors; the check is skipped if the procedure has more than one propagation element). Its runtime effect beyond this was not found in the platform [inferred]. See [price propagation](./price-propagation.md).
 
 The Parameter `value` is the **procedure variable name** (a resource defined in the
 procedure), not the context tag. The tag mapping lives on the variable's definition
@@ -43,9 +43,9 @@ to context tags").
 ## Placement and ordering
 
 - First top-level step (`sequenceNumber` 1) in every shipped pricing procedure. [Repo]
-- Enforced at save time: a missing or late Pricing Settings step is rejected with `Add Pricing Setting as the first element in the pricing procedure.` and a second one with `You can only add one Pricing Setting element in a pricing procedure.` [Core: message text read in the label file]. The exemption for a procedure made only of Discount Distribution Service (optionally with Rounding and Aggregate) steps, and for a lone Commerce step, is [Core] (see [the anatomy table](../procedure-anatomy-and-ordering.md)); the walk order (steps sorted by parent and sequence) was not re-read, so treat the exact boundary as [inferred].
+- Enforced at save time: a missing or late Pricing Settings step is rejected with `Add Pricing Setting as the first element in the pricing procedure.` and a second one with `You can only add one Pricing Setting element in a pricing procedure.` [Platform behaviour, traced]. The exemption for a procedure made only of Discount Distribution Service (optionally with Rounding and Aggregate) steps, and for a lone Commerce step, is [Platform behaviour, traced] (see [the anatomy table](../procedure-anatomy-and-ordering.md)); the walk order (steps sorted by parent and sequence) was not re-read, so treat the exact boundary as [inferred].
 - The repo's offline validator also requires the first top-level step to be `PricingSettings`. [Repo: tasks/expression_set_schema.py]
-- Core also uses the first Pricing Settings step's `LineItemId` binding to check that group-by/line-item tags share the line item's hierarchy. [Core] Keep it first: every element depends on its variables, and the Builder and Help require it. [Help]
+- The platform also uses the first Pricing Settings step's `LineItemId` binding to check that group-by/line-item tags share the line item's hierarchy. [Platform behaviour, traced] Keep it first: every element depends on its variables, and the Builder and Help require it. [Help]
 - Help: "serves as the initial element for any pricing procedure". [Help]
 - [Map Line Item](./map-line-item.md), when used, goes second, immediately after this element. [Help]
 - Cross-element ordering: [procedure anatomy and ordering](../procedure-anatomy-and-ordering.md).
@@ -118,10 +118,10 @@ Snapshot. Discover with
 
 ## Feasibility / not supported
 
-- Exactly one Pricing Setting per pricing procedure, ordered before every other step: zero, two or more, or a late one fail the save (messages above). [Core]
+- Exactly one Pricing Setting per pricing procedure, ordered before every other step: zero, two or more, or a late one fail the save (messages above). [Platform behaviour, traced]
 - Not valid in discovery procedures (use Discovery Settings) or rating procedures (`RatingSetting`). [Help, Repo]
-- Price Propagation is not compatible with Derived Pricing, Map Line Item or Promotions elements. [Help] Core checks Derived Price, Promotion Execution (not `GPMPromotionExecution`) and Map Line Item, and allows only one propagation element, not inside a list container. [Core]
+- Price Propagation is not compatible with Derived Pricing, Map Line Item or Promotions elements. [Help] The platform checks Derived Price, Promotion Execution (not `GPMPromotionExecution`) and Map Line Item, and allows only one propagation element, not inside a list container. [Platform behaviour, traced]
 
 ## Open questions
 
-- Runtime effect of `IsPropagationEnabled` beyond the save-time coupling is not traced in core. Searched the pricing save validation and knowledge-model code only.
+- Runtime effect of `IsPropagationEnabled` beyond the save-time coupling is not traced. Only the save-time validation and the knowledge-model code were traced.

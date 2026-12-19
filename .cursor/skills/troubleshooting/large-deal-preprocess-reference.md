@@ -2,7 +2,7 @@
 
 > Sub-file of `troubleshooting/SKILL.md`. Reference for diagnosing the large-deal
 > (`IsLargeDeal=true`) "Prepare for Activation" flow: reprice → preprocess →
-> activate. Facts below were validated against Salesforce core (Release 262) and
+> activate. Facts below were validated by tracing platform behaviour (Release 262) and
 > empirically on a live org. Use it to interpret the signals you capture (see the
 > live-org evidence-capture section of the parent skill).
 
@@ -76,7 +76,7 @@ activation guard is enforced at DML time.
 ## Tax skip
 
 Tax is architecturally skipped for large deals — `CompletedWithPricing` (no tax) is the
-expected terminal state, confirmed by core automation tests.
+expected terminal state, confirmed by the platform's own automated tests.
 
 ## Diagnosing a failure (queries)
 
