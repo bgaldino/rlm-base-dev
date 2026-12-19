@@ -26,7 +26,7 @@ Foundations builds the org **and** owns its whole MCP surface: the org-side arti
 `prepare_mcp` flow) and the client
 tooling in `scripts/mcp/` (`mcp_org.py` org/env resolution, `mcp_auth.py` PKCE login,
 `mcp_multiplex_proxy.py`, `write_connector_config.py`). See `scripts/mcp/README.md`.
-Gateway-endpoint research credit: Sam Check (`feature/mcp-servers`).
+Gateway-endpoint research credit: the `feature/mcp-servers` branch.
 
 ## Quick Rules
 
