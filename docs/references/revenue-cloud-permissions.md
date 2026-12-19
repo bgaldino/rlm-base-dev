@@ -57,12 +57,12 @@ Assigned at `assign_feature_psls` step 1 â†’ `assign_permission_set_licenses` â€
 | `CLMAnalyticsPsl` | CLM analytics |
 | `ContractManagementUser` | Contract management |
 | `ContractsAIUserPsl` | Contracts AI |
-| `DocGenDesignerPsl` | Document generation (also in core) |
-| `DocumentBuilderUserPsl` | Document builder (also in core) |
+| `DocGenDesignerPsl` | Document generation (also in the core PSL list) |
+| `DocumentBuilderUserPsl` | Document builder (also in the core PSL list) |
 | `InsightsCGAnalyticsPsl` | Insights analytics |
-| `Microsoft365WordPsl` | Word integration (also in core) |
+| `Microsoft365WordPsl` | Word integration (also in the core PSL list) |
 | `ObligationManagementUser` | Obligation tracking |
-| `OmniStudioDesigner` | OmniStudio (also in core) |
+| `OmniStudioDesigner` | OmniStudio (also in the core PSL list) |
 
 ### Einstein / AI PSLs (`rlm_ai_psl_api_names`) -- `einstein: true`
 

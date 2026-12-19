@@ -5,7 +5,7 @@
 > `ind.qocal_ramp_deal_compound_uplift.htm`, `ind.qocal_ramp_deal_compound_uplift_sales_reps.htm`,
 > `ind.qocal_considerations_ramp_deals.htm`;
 > shipped XML: `RLM_DefaultPricingProcedure` (two PriceRevision steps), PRM Disti and Recalc procedures;
-> core 264 re-read for this pass (element parameter registration, compound grouping, error handling).
+> the platform (264) re-read for this pass (element parameter registration, compound grouping, error handling).
 
 Adjusts a line's net unit price and subtotal by a percentage uplift: a policy-driven revision
 (Flat, or Price Index/CPI from the Index Rate decision table), or a per-segment **compound ramp
@@ -26,23 +26,23 @@ Policy, index-rate and region setup in any org: [`../../pricing-setup/price-revi
 | Valid Start Date (rule var) | `ValidStartDate` | input | yes | `ItemConsumerPriceIndexDate__std`; must fall in the IndexRate range. [Help][Repo] |
 | Valid End Date | `ValidEndDate` | input | yes (repo) | same variable. [Repo] |
 | Region (rule var) | `Region` | input | yes | `ItemPriceRevisionPolicyRegion__std`. [Help][Repo] |
-| Quantity | `Quantity` | input (Numeric) | yes [Core] | `LineItemQuantity`. [Help][Repo] |
-| Price Revision Policy | `PriceRevisionPolicy` | input (Text) | no [Core] | `ItemPriceRevisionPolicy__std` in repo (Help names `ItemPriceRevisionPolicyName_std`, one underscore). Blank policy with compound on and no formula = Flat default (see Runtime). [Help vs Repo] |
-| Input Unit Price | `InputUnitPrice` | input (Currency) | yes [Core] | Help binds `ListPrice`; shipped XML binds `NetUnitPrice` (verified in all three procedures). [Help vs Repo] |
-| Policy Type | `PolicyType` | input (Text) | yes unless compound [Core] | Flat or Price Index; `ItemPriceRevisionPolicyType__std`. [Help] |
+| Quantity | `Quantity` | input (Numeric) | yes [Platform behaviour, traced] | `LineItemQuantity`. [Help][Repo] |
+| Price Revision Policy | `PriceRevisionPolicy` | input (Text) | no [Platform behaviour, traced] | `ItemPriceRevisionPolicy__std` in repo (Help names `ItemPriceRevisionPolicyName_std`, one underscore). Blank policy with compound on and no formula = Flat default (see Runtime). [Help vs Repo] |
+| Input Unit Price | `InputUnitPrice` | input (Currency) | yes [Platform behaviour, traced] | Help binds `ListPrice`; shipped XML binds `NetUnitPrice` (verified in all three procedures). [Help vs Repo] |
+| Policy Type | `PolicyType` | input (Text) | yes unless compound [Platform behaviour, traced] | Flat or Price Index; `ItemPriceRevisionPolicyType__std`. [Help] |
 | Price Revision Formula | `PriceRevisionFormula` | input | yes unless compound | `ItemPriceRevisionPolicyFormula__std`. [Help] |
-| Policy Adjustment | `PolicyAdjustment` | input (Numeric) | no [Core] | `ItemUnitPriceUplift__std` (line `UnitPriceUplift`). [Repo] |
+| Policy Adjustment | `PolicyAdjustment` | input (Numeric) | no [Platform behaviour, traced] | `ItemUnitPriceUplift__std` (line `UnitPriceUplift`). [Repo] |
 | Rate | `Rate` | output | yes | CPI rate, `ItemConsumerPriceIndex__std`. [Repo] |
 | Applied uplift | `AppliedUnitPriceUplift` | output | compound ramp step only | `ItemApplUnitPriceUpliftPct__std`; only the Default `Uplift` step outputs it; the three CPI steps output Rate, NetUnitPrice and Subtotal. [Repo] |
 | Net Unit Price / Subtotal | `NetUnitPrice`, `Subtotal` | output | yes | Revised price and total. [Repo] |
 | Enable Compound Uplift | `IsCompoundUpliftEnabled` | literal | no | Visible only after a lookup table is chosen. [Help] |
 | Ramp Identifier | `RampIdentifier` | input | compound | `ItemRampIdentifier`. [Help][Repo] |
-| Base Price Multiplier | `PreviousSegmentMultiplier` | input (Percent) | compound | `ItemPreviousApplUnitPriceUpliftPct__std`. [Core] confirmed: this is the parameter behind the Builder label. It is a **percent** (38.6 means 38.6%, not 1.386); the engine seeds the multiplier as 1 + value/100, and 1 when blank. |
+| Base Price Multiplier | `PreviousSegmentMultiplier` | input (Percent) | compound | `ItemPreviousApplUnitPriceUpliftPct__std`. [Platform behaviour, traced] confirmed: this is the parameter behind the Builder label. It is a **percent** (38.6 means 38.6%, not 1.386); the engine seeds the multiplier as 1 + value/100, and 1 when blank. |
 | Uplift Method | `UpliftMethod` | input | compound | `ItemRampUpliftType__std`. [Repo] |
 | Effective From / To | `PriceRevisionEffectiveFrom`, `PriceRevisionEffectiveTo` | input | compound | `EffectiveFrom`, `EffectiveTo`. [Repo] |
 | Other | `CurrencyIsoCode`, `HideWaterfall`, `IsRealTime` | | | Housekeeping. [Repo] |
 
-[Core] Fixed parameters (element parameter registration): `Quantity` and `InputUnitPrice` (required),
+[Platform behaviour, traced] Fixed parameters (element parameter registration): `Quantity` and `InputUnitPrice` (required),
 `PriceRevisionPolicy` (optional), `PolicyType` / `PriceRevisionFormula` (required only when compound is
 off), `PolicyAdjustment` (optional numeric). Shipped XML also carries `ValidStartDate`/`ValidEndDate`/`Region`
 as lookup input columns; their requiredness comes from the lookup table, not this registration [inferred]. The five compound parameters (`RampIdentifier`, `PreviousSegmentMultiplier`, `UpliftMethod`,
@@ -84,7 +84,7 @@ dynamic input parameters. The Builder offers lookup, hide-waterfall and compound
   Decision Tables. Refresh it if the waterfall looks wrong. [Help] See `../../decision-tables/SKILL.md`.
 - CPI-tied renewal uplifts are not supported on ramped products, and CPI can't be combined
   with compound uplift.
-  [Help: ind.qocal_considerations_ramp_deals.htm] Core enforces only the Price Index case (non-Flat
+  [Help: ind.qocal_considerations_ramp_deals.htm] The platform enforces only the Price Index case (non-Flat
   `PolicyType` leaves the compound path); usage-based and derived-pricing exclusions are Help-only
   [Help]. Help also says usage-based and derived-pricing products don't support price uplifts, and CPI
   renewal uplifts apply only to termed assets [Help: ind.qocal_consumer_price_index_and_uplifts_important_considerations.htm].
@@ -109,17 +109,17 @@ rate for the policy's Region on the line's date; the step's `Rate` output binds 
 `ItemConsumerPriceIndex__std`. [Repo: force-app/main/default/expressionSetDefinition/RLM_DefaultPricingProcedure.expressionSetDefinition-meta.xml]
 - **Per-lot uplift.** The policy applies only when the line's effective date is inside the policy's
   window. On an as-is renewal each prior lot has its own detail line and the revision applies to that
-  lot's own price (traced, not measured) [Core]. On an as-is renewal the price sits on `QuoteLineDetail`
+  lot's own price (traced, not measured) [Platform behaviour, traced]. On an as-is renewal the price sits on `QuoteLineDetail`
   and the parent `NetUnitPrice` is null; read the detail lines (`rlm-business-apis/SKILL.md` -> *Where
   an ARC line's price lives*).
 - **Policy source at activation.** A new sale copies the policy from the order line; amendments and
   renewals read it from the current asset state period, when that period's policy field is in the
   context definition, so changing the policy on an amendment line doesn't change it on the asset
-  (traced in part, not measured) [Core]. What happens without that field in the context definition was
+  (traced in part, not measured) [Platform behaviour, traced]. What happens without that field in the context definition was
   not traced.
 - **CPI on ramps** is unsupported; see *Rules and limits* above.
 
-## Runtime behavior [Core]
+## Runtime behavior [Platform behaviour, traced]
 - A line takes the compound path only when `UpliftMethod` equals `Compound` (case-insensitive),
   `PolicyType` is blank or Flat (a Price Index line is always standard), quantity is not negative or
   unparsable, and `RampIdentifier` is non-blank (blank = standard). A compound-intended line with a
@@ -134,7 +134,7 @@ rate for the policy's Region on the line's date; the step's `Rate` output binds 
   not Flat); an all-Flat or all-null step skips it. A formula that evaluates to nothing logs `INVALID_PRICE_REVISION_FORMULA`
   ("Enter a valid Price Revision Formula and try again.") on the line. Any other exception in the
   standard path is thrown as an internal error carrying the exception text; whether that fails only the
-  line or the whole pricing call was not determined [inferred: whole call]. [Core]
+  line or the whole pricing call was not determined [inferred: whole call]. [Platform behaviour, traced]
 - Compound lines group by `RampIdentifier`. Per group: sort by Effective From; a missing date fails
   every segment with `MISSING_RAMP_SEGMENT_START_DATE` ("Compound ramp uplift requires an effective
   start date on every segment. One or more segments in this ramp group are missing a start date."), a
@@ -145,7 +145,7 @@ rate for the policy's Region on the line's date; the step's `Rate` output binds 
   (earliest) segment's `PreviousSegmentMultiplier`.
 - Math per segment: `mult(n) = mult(n-1) x (1 + uplift%(n)/100)`; applied% = (mult - 1) x 100;
   net = input unit price x mult. Uplift% comes from `PolicyAdjustment` (null = 0). Groups run in
-  parallel when the procedure has at least 4 compound ramp groups, else sequentially (verified in core:
+  parallel when the procedure has at least 4 compound ramp groups, else sequentially (verified in the platform:
   the threshold is 4; segments within a group always run in order). An exception while pricing a
   segment logs `INVALID_PRICE_REVISION_FORMULA` on that segment and stops the group; earlier segments
   keep their outputs, later ones are not priced. Compound lines also write the applied uplift to
@@ -154,7 +154,7 @@ rate for the policy's Region on the line's date; the step's `Rate` output binds 
   path with compound enabled, `PriceRevisionPolicy` blank and no formula: treated as Flat using
   `PolicyAdjustment` (net = input x (1 + adj/100), null = 0). A blank policy with a formula present, or
   a populated policy with no formula, goes through the formula path. With compound off and no formula,
-  core's own comment says the evaluator surfaces `INVALID_PRICE_REVISION_FORMULA`; not run live [inferred].
+  the platform's own comment says the evaluator surfaces `INVALID_PRICE_REVISION_FORMULA`; not run live [inferred].
 
 ## <a name="compound-ramp-uplift"></a>Compound ramp uplift
 
@@ -238,9 +238,9 @@ Help snapshots: `ind.qocal_ramp_deal_compound_uplift.htm`,
 ## Troubleshooting
 | Symptom / error | Cause | Fix |
 |---|---|---|
-| Compound selected but price is standard | Uplift Method blank, `RampIdentifier` blank, or non-Flat `PolicyType` | Bind `UpliftMethod` to `ItemRampUpliftType__std`; set the ramp id [Help][Core] |
-| `MISSING_RAMP_SEGMENT_START_DATE` / `DUPLICATE_RAMP_SEGMENT_START_DATE` on every segment | A segment missing or duplicating Effective From (same UTC day counts) | Unique Effective From per segment [Core][Help] |
-| `INVALID_PRICE_REVISION_FORMULA` ("Enter a valid Price Revision Formula and try again.") | Policy formula empty/non-numeric, or compound segment threw | Fix the policy record's formula [Core] |
+| Compound selected but price is standard | Uplift Method blank, `RampIdentifier` blank, or non-Flat `PolicyType` | Bind `UpliftMethod` to `ItemRampUpliftType__std`; set the ramp id [Help][Platform behaviour, traced] |
+| `MISSING_RAMP_SEGMENT_START_DATE` / `DUPLICATE_RAMP_SEGMENT_START_DATE` on every segment | A segment missing or duplicating Effective From (same UTC day counts) | Unique Effective From per segment [Platform behaviour, traced][Help] |
+| `INVALID_PRICE_REVISION_FORMULA` ("Enter a valid Price Revision Formula and try again.") | Policy formula empty/non-numeric, or compound segment threw | Fix the policy record's formula [Platform behaviour, traced] |
 | Compound option absent in picklist | Advanced Detail Line Pricing off | Turn on; never turn off with live compound data [Repo] |
 | Compound checkbox missing in Builder | No lookup table selected | Select Index Rate table first [Help] |
 | Year-2 amendment double-uplifts | Ramp filter lost the group gate | Keep `IsLineGroupRamped__std = true` [Repo] |
@@ -249,13 +249,13 @@ Help snapshots: `ind.qocal_ramp_deal_compound_uplift.htm`,
 | Ungrouped segments never compound | Line-level `createRampDeal` | Build a group ramp |
 
 ## Notes
-- Error message text above is the English text; it is localized per user language [Core].
+- Error message text above is the English text; it is localized per user language [Platform behaviour, traced].
 - Generic lifecycle: `../../expression-sets/SKILL.md`.
 
 ## Resolved disagreements
-| Point | Help | Repo | Core | Winner |
+| Point | Help | Repo | Traced | Winner |
 |---|---|---|---|---|
-| Base Price Multiplier name | label only | `PreviousSegmentMultiplier` | same, Percent type | Core confirms repo |
+| Base Price Multiplier name | label only | `PreviousSegmentMultiplier` | same, Percent type | The platform confirms repo |
 | `ListPrice` vs `NetUnitPrice` as input | `ListPrice` | `NetUnitPrice` | parameter is `InputUnitPrice`; bound tag free | Bind what the step should uplift; repo's `NetUnitPrice` is the post-discount price |
 | Policy tag `..PolicyName_std` vs `ItemPriceRevisionPolicy__std` | name tag | policy tag | parameter `PriceRevisionPolicy`; tag free | Match your context definition |
 | Percent units | | `applied%` in percent, measured live | Percent type, /100 | Agree |

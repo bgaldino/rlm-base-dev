@@ -63,6 +63,10 @@ Ordered by priority. Weight the first two above everything else.
    the behaviour regressed?
 6. **Documentation drift** — does a doc, README or skill now say something untrue?
    `AGENTS.md` → *Documentation consistency* has the change-surface map.
+7. **Mirror safety** — the repo is published to a public mirror, so nothing may cite an
+   internal source by name (core paths, classes, branches, tickets, chats, internal tools).
+   Source tags stay bare (`[Platform behaviour, traced]`); `mirror_safety` in the gate checks
+   the patterns, a reviewer reads for the internal class and method names it cannot.
 
 ---
 

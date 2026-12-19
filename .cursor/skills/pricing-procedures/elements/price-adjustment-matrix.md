@@ -7,7 +7,7 @@
 > `ind.pricing_procedure_output_resolution.htm`,
 > `ind.pricing_understand_your_resolution_variables.htm`,
 > `ind.pricing_create_a_procedure_output_resolution_record.htm`; shipped XML:
-> RLM_PRM_DISTI_Pricing_Procedure only; core source (behavior only).
+> RLM_PRM_DISTI_Pricing_Procedure only; traced platform behaviour only.
 
 Applies an adjustment from any custom advanced decision table (custom or standard
 source object) mapped into the pricing recipe. The generic, bring-your-own-table
@@ -32,7 +32,7 @@ discount element.
 | Quantity, Input Unit Price | `Quantity`, `InputUnitPrice` | Parameter | Yes | |
 | Output: net unit price | `NetUnitPrice` | Parameter (output) | Yes | |
 | Enable Output Resolution | `IsOutputResolutionEnabled` | Literal | No | Shipped `false`. [Repo][Help] |
-| Resolution Strategy | `ResolutionStrategy` | Parameter | When resolution on | Text, names the Procedure Output Resolution constant; Help: the strategy is a previously saved Procedure Output Resolution record. Present only when `IsOutputResolutionEnabled` is true. [Help][inferred from Repo; core confirms write-back of both tags only] |
+| Resolution Strategy | `ResolutionStrategy` | Parameter | When resolution on | Text, names the Procedure Output Resolution constant; Help: the strategy is a previously saved Procedure Output Resolution record. Present only when `IsOutputResolutionEnabled` is true. [Help][inferred from Repo; the platform confirms write-back of both tags only] |
 | Use As List | `UseAsList` | Parameter | When resolution on | The input variable (tag) whose values identify the rows to resolve; the matching decision-table column must be unique-valued. [Help] |
 | Contract enabled | `IsContractEnabled` | Literal | Yes | `false`. |
 | Boilerplate | `HideWaterfall`, `IsRealTime`, `sectionCount`, `selectedFunction` | Literal | Yes | |
@@ -59,38 +59,38 @@ discount element.
 - Resolution Variables "Candidate Priority" and "Final Price Sequence" exist only for List Price and Price Tracking, not here; Resolution Strategy and Use As List apply here. [Help]
 - Each input combination must resolve to one row unless Output Resolution is enabled;
   multi-row needs a unique-valued column for "Use As List" and a Procedure Output
-  Resolution record (`SEQUENCE(<col>)` or `STACK`). [Help][Core]
-- [Core] Empty matches are filtered. More than one row with resolution on but no
+  Resolution record (`SEQUENCE(<col>)` or `STACK`). [Help][Platform behaviour, traced]
+- [Platform behaviour, traced] Empty matches are filtered. More than one row with resolution on but no
   strategy errors `RESOLUTION_STRATEGY_NOT_VALID`; more than one row with resolution
   off errors `DUPLICATE_VALUE_FOUND_IN_LOOKUP`. `AdjustmentTypeField` /
   `AdjustmentValueField` hold either a result column name (row value used) or a literal
   (the literal itself is used as the type or value).
-- [Core] With resolution on, a named strategy must exist, be active and belong to the
+- [Platform behaviour, traced] With resolution on, a named strategy must exist, be active and belong to the
   Price Adjustment Matrix pricing element, else `RESOLUTION_STRATEGY_NOT_ACTIVE`. A
   single matching row with a blank strategy is priced as a normal single match.
-- [Core] SEQUENCE sort columns must exist in the first matched row
+- [Platform behaviour, traced] SEQUENCE sort columns must exist in the first matched row
   (`RESOLUTION_FORMULA_ERROR` otherwise); sort is ascending, nulls first, by the
   column's data type. Resolution is evaluated per line over that line's matched rows [inferred].
-- [Core] Rows with a blank type or null value are skipped. [inferred] No clamping or
+- [Platform behaviour, traced] Rows with a blank type or null value are skipped. [inferred] No clamping or
   rounding was found: an oversized Amount or a Percentage above 100 may go negative.
 - Input variable names in the Help example are example-specific. [Help]
 - Resolution function must be `SEQUENCE` or `STACK`; a malformed formula (STACK with
-  more than one token, SEQUENCE with one or fewer) errors `RESOLUTION_FORMULA_ERROR`. [Core]
+  more than one token, SEQUENCE with one or fewer) errors `RESOLUTION_FORMULA_ERROR`. [Platform behaviour, traced]
 - STACK takes each row's percentage off the original input price and sums the discounts;
   an Override row under STACK is an error (`INVALID_INPUT`, override adjustment error);
   STACK with a null input price is `RESOLUTION_FORMULA_ERROR`. SEQUENCE applies rows in
-  sorted order, each to the previous result, so Override is allowed. [Core]
+  sorted order, each to the previous result, so Override is allowed. [Platform behaviour, traced]
 - Type matching is case-insensitive for Override, Amount and Percentage (and their
   adjustment-enum equivalents); under STACK an unrecognised type errors `INVALID_INPUT`.
-  [Core] See also [manual-discount.md](./manual-discount.md) [inferred, same strings].
+  [Platform behaviour, traced] See also [manual-discount.md](./manual-discount.md) [inferred, same strings].
 
 ### Feasibility / not supported
 | Question | Answer |
 |---|---|
 | Key the matrix on a line custom field? | Yes: map the field to a context tag and wire it to a table input column; the table needs a matching column. [inferred] |
-| Several matching rows on one line? | Only with Output Resolution (SEQUENCE or STACK). [Core] |
-| Override combined with STACK? | Not supported (`INVALID_INPUT`); use SEQUENCE. [Core] |
-| Use on a rate or usage procedure? | Rating uses a separate Rate Adjustment Matrix, which rejects several matching rows (`MULTIPLE_OUTPUT_NOT_SUPPORTED_FOR_RATE_ADJUSTMENT_MATRIX`). [Core] |
+| Several matching rows on one line? | Only with Output Resolution (SEQUENCE or STACK). [Platform behaviour, traced] |
+| Override combined with STACK? | Not supported (`INVALID_INPUT`); use SEQUENCE. [Platform behaviour, traced] |
+| Use on a rate or usage procedure? | Rating uses a separate Rate Adjustment Matrix, which rejects several matching rows (`MULTIPLE_OUTPUT_NOT_SUPPORTED_FOR_RATE_ADJUSTMENT_MATRIX`). [Platform behaviour, traced] |
 | Resolution strategy on Volume, Tier, Attribute or Bundle? | Not available; only here, List Price and Price Tracking. [Help] |
 
 ## Metadata shape
@@ -181,11 +181,11 @@ Plan-cache and refresh steps after changing the procedure:
 | Nothing applied | Table not mapped in recipe, inactive, or stale; or CSV rows posted without a file-import version (`/data` lists them, `/data?versionNumber=N` does not; the lookup answers No Match) ([`../../decision-tables/authoring-and-data-model.md`](../../decision-tables/authoring-and-data-model.md#csv-based-tables--the-data-layer)) | Map/activate/refresh; reload the rows into the version with `upload_decision_table_data.py` (it sends `versionNumber`) or Setup's Upload CSV and Add Data, then activate or refresh that version |
 | `DUPLICATE_VALUE_FOUND_IN_LOOKUP` | Multiple matches, no resolution | Tighten keys or enable resolution |
 | `RESOLUTION_STRATEGY_NOT_VALID` | Resolution on, strategy blank, several rows | Set strategy constant |
-| `RESOLUTION_STRATEGY_NOT_ACTIVE` | Strategy missing, inactive, or not a Price Adjustment Matrix strategy | Activate or fix the record [Core] |
-| `RESOLUTION_FORMULA_ERROR` | Bad STACK/SEQUENCE formula, unknown sort column, or STACK with null price | Fix formula [Core] |
+| `RESOLUTION_STRATEGY_NOT_ACTIVE` | Strategy missing, inactive, or not a Price Adjustment Matrix strategy | Activate or fix the record [Platform behaviour, traced] |
+| `RESOLUTION_FORMULA_ERROR` | Bad STACK/SEQUENCE formula, unknown sort column, or STACK with null price | Fix formula [Platform behaviour, traced] |
 | 10 treated as 0.1% | Whole-number rule misunderstood | Use 10 for 10% |
 
 ## Related element
 - None open. A separate element, `AttributeAdjustmentMatrix`, exists (no lookup table,
   no resolution strategy; per-product matrices). See
-  [attribute-adjustment-matrix.md](./attribute-adjustment-matrix.md). [Core]
+  [attribute-adjustment-matrix.md](./attribute-adjustment-matrix.md). [Platform behaviour, traced]

@@ -526,7 +526,7 @@ foundations:
       version: "1.0.0"
       purpose: "Pricing procedure element configuration (one sub-file per pricing element: Aggregate Price, Price Revision incl. compound ramp uplift, discounts, DDS, Rounding, …), element ordering rules, discovery, and day-2 operations"
       consumed_by_pmos: [spec, technical-review]
-      provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + core-source review of element parameters and validation
+      provenance: hand-authored from the 264 Help corpus + dev guide + shipped expressionSetDefinition XML + traced platform behaviour for element parameters and validation
       sub_skills:
         - .cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md
         - .cursor/skills/pricing-procedures/discovery-procedures.md
@@ -577,14 +577,14 @@ foundations:
         - transaction-line-editor
         - usage-consumption
       caveats:
-        - "Element parameter names and rules are pinned to 264; claims are tagged [Help]/[Dev guide]/[Repo]/[Core] — only [Live]- and [Measured]-tagged ones were exercised against an org"
+        - "Element parameter names and rules are pinned to 264; claims are tagged [Help]/[Dev guide]/[Repo]/[Platform behaviour, traced] — only [Live]- and [Measured]-tagged ones were exercised against an org"
         - "Step graph CRUD and activation lifecycle stay in expression-sets; build sequencing stays in pricing-wiring"
 
     - id: promotions
       path: .cursor/skills/promotions/SKILL.md
       purpose: "Create, activate, apply, verify and revert a Revenue Cloud Unified Promotion on an existing org so the quote recommendation engine applies it to a quote line: the create-activate-refresh-verify chain, matching and tie rules, and the manual post-spin runbook (never part of a standard build)"
       consumed_by_pmos: []
-      provenance: hand-authored from the 264 dev guide create-promotions page, repo measurements tagged with date and org kind, and core code notes
+      provenance: hand-authored from the 264 dev guide create-promotions page, repo measurements tagged with date and org kind, and traced platform behaviour
       sub_skills:
         - .cursor/skills/promotions/create-apply-verify.md
         - .cursor/skills/promotions/matching-and-tie-rules.md
@@ -635,7 +635,7 @@ foundations:
         - sfdmu-data-plans
         - transaction-line-editor
       caveats:
-        - "Pinned to 264; claims are tagged [Help]/[Repo]/[Core]; measurements are tagged [Measured: date, release, org kind] where they appear (including contract pricing on bundles), and everything else is Help, Repo or Core"
+        - "Pinned to 264; claims are tagged [Help]/[Repo]/[Platform behaviour, traced]; measurements are tagged [Measured: date, release, org kind] where they appear (including contract pricing on bundles), and everything else is Help, Repo or traced platform behaviour"
         - "Help states cost books are tracking-only; this repo reads them through a decision table and List Price, which is custom wiring"
         - "Element configuration stays in pricing-procedures; this repo's build order and data loads stay in pricing-wiring"
 
@@ -797,7 +797,7 @@ foundations:
       path: .cursor/skills/context-service/SKILL.md
       purpose: "Context Definition read/extend/apply/deploy/upgrade lifecycle: version-centric model, Connect-vs-SObject-REST mapping split, three mapping types, plan-file format, guardrail limits, activation/Sync gotchas"
       consumed_by_pmos: []
-      provenance: hand-authored from rlm_context_service.py + rlm_extend_stdctx.py + context plans + context-service-utility.md + Core UDD/OAS/Help
+      provenance: hand-authored from rlm_context_service.py + rlm_extend_stdctx.py + context plans + context-service-utility.md + platform schema, OAS and Help
       sub_skills:
         - .cursor/skills/context-service/data-model-and-api.md
         - .cursor/skills/context-service/authoring-and-lifecycle.md
@@ -937,7 +937,7 @@ foundations:
 
     - id: schema-validation
       path: .cursor/skills/schema-validation/SKILL.md
-      purpose: "Validate/refresh/certify erd-data.json against live orgs + Core UDD source; covers orphan-field cleanup, schema-diff tooling, dual-org cross-validation"
+      purpose: "Validate/refresh/certify erd-data.json against live orgs + the platform schema definitions; covers orphan-field cleanup, schema-diff tooling, dual-org cross-validation"
       consumed_by_pmos: []
       sub_skills:
         - .cursor/skills/schema-validation/release-data-plan-audit.md

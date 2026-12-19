@@ -2051,8 +2051,8 @@ public with sharing class RLM_DecisionTableManagerController {
         Set<String> requested = new Set<String>(apiNames);
         Set<String> known = new Set<String>();
         // ⚠ No IsIncrementalSyncEnabled gate. This used to refuse an incremental request
-        // on a table with the flag false; Release 264 does not consult the flag (a Core
-        // engineer: "not consequential"), so the refusal only blocked valid requests.
+        // on a table with the flag false; Release 264 does not consult the flag (the platform owner
+        // judged it not consequential), so the refusal only blocked valid requests.
         for (DecisionTable dt : [
             SELECT DeveloperName FROM DecisionTable
             WHERE DeveloperName IN :requested
