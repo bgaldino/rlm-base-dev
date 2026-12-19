@@ -263,6 +263,7 @@ After a build (read-only, against the org):
 sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, LifecycleStartDate, LifecycleEndDate, CurrentMrr, Product2.Name, Product2.StockKeepingUnit FROM Asset WHERE Account.Name IN ('Infinitech','Kingsbridge Digital') ORDER BY LifecycleEndDate"
 # per-window count (repeat per window; ≤30 shown — use the driver's printed dates)
 sf data query --target-org <sf_alias_or_username> -q "SELECT COUNT(Id) cnt, SUM(CurrentMrr) mrr FROM Asset WHERE Account.Name = 'Infinitech' AND LifecycleEndDate >= 2026-09-11T00:00:00Z AND LifecycleEndDate <= 2026-10-10T23:59:59Z"
+# CurrentMrr is the period covering today: a period dated in the future does not change it until its start date, so the window sum misses dated amendments (revenue-analytics Quick Rule 2)
 ```
 
 After augment (doer ≠ checker — every asset should report `N+1` periods, default 7):
@@ -301,11 +302,12 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   leaves a remainder. Do not check `Amount` on periods the platform created: it was 0 on every one
   read on 264.15.6 ([Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; the
   developer guide says Revenue Management does not set it, `sforce_api_objects_assetstateperiod.htm.md:392`).
-  Periods the augment script inserts carry `Amount = quantity × per-unit amount`, where the per-unit
-  amount is the Initial Sale period's `Amount ÷ Quantity` (falling back to the net unit price only
-  when that `Amount` is null; read from `augment_asset_lifecycle.apex:220-225, 274-276`). It is a
-  per-unit figure times quantity, so it equals the line net total only for a full-quantity, unprorated
-  first period, and it is 0 where the Initial Sale period's `Amount` is 0. A quote or order left Draft by a failed asset is
+  The augment script derives the `Amount` of each period and action it inserts from the Initial Sale
+  period's `Amount ÷ Quantity`, falling back to the net unit price only when that `Amount` is null
+  (code read, `augment_asset_lifecycle.apex:220-225, 269, 276`; not run on the org). Because the
+  platform's Initial Sale `Amount` is 0 on 264.15.6, augmented periods and actions carry `Amount` 0
+  too; where an Initial Sale carries `Amount` the result is a per-unit figure times quantity, which
+  equals the line net total only for a full-quantity, unprorated first period. A quote or order left Draft by a failed asset is
   also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
 - **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
   above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);
