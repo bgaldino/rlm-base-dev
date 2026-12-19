@@ -211,7 +211,7 @@ class FakeLifecycle:
 
     def __init__(self, poll, schedules=("0bsE",), invoice=("3ttE", "INV-1")):
         self.poll, self.schedules, self.invoice = poll, list(schedules), invoice
-        self.polled, self.generated, self.tagged = [], [], []
+        self.polled, self.generated, self.tagged, self.generate_kwargs = [], [], [], []
 
     def poll_assets(self, client, order_id, timeout=None):
         self.polled.append(order_id)
@@ -225,6 +225,7 @@ class FakeLifecycle:
 
     def generate_invoice(self, client, schedule_ids, run_id, timeout=None, **kwargs):
         self.generated.append(list(schedule_ids))
+        self.generate_kwargs.append(kwargs)
         return self.invoice
 
     def tag_invoice(self, client, invoice_id, run_id):
@@ -383,6 +384,12 @@ def test_invoice_rerun_never_resubmits():
         missing = fx.run_lines_fixture(done(), None, ACCOUNT, evergreen)
     check("a rerun with no invoice visible is unfinished, for manual recovery", missing.startswith("SKIPPED"), missing)
     equal("a rerun never submits a draft request", fake.generated, [])
+    first = FakeLifecycle(Poll(["02iE"], "converged"))
+    with _fake_modules(lifecycle=first):
+        note = fx.ensure_draft_invoice(FakeClient([]), evergreen, "801E")
+    equal("the activating run sends one draft request", first.generated, [["0bsE"]])
+    equal("with no transport retry, since the request has no idempotency key",
+          first.generate_kwargs, [{"retry": False}])
     equal("and never rewrites an invoice's description", fake.tagged, [])
 
 

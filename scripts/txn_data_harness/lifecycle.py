@@ -966,8 +966,11 @@ def generate_invoice(
     *,
     already_submitted: bool = False,
     on_submitted: Callable[[], None] | None = None,
+    retry: bool = True,
 ) -> tuple[str, str]:
     """Generate a Draft invoice from billing schedule(s); return (id, number).
+
+    ``retry`` is passed to the POST; ``False`` sends it once (no idempotency key).
 
     CONTRACTS.md: generate is async and returns only
     ``{requestIdentifier, success, errors}`` -- no statusURL, no tracker. The
@@ -993,10 +996,6 @@ def generate_invoice(
     #      skip straight to polling even if InvoiceLines haven't appeared yet.
     #   2. Pre-query the schedule back-link as a fallback for legacy manifests
     #      that don't carry the flag.
-    # For the same reason the POST goes out once, without transport retries: a 5xx
-    # after the server committed would otherwise be resent at once, before guard 2
-    # could see the invoice. The failure propagates; the runner retries a transient
-    # one from this stage after its backoff, and the pre-query then runs first.
     if not already_submitted and _query_invoice_for_schedules(client, billing_schedule_ids) is None:
         body = {
             "billingScheduleIds": billing_schedule_ids,
@@ -1008,7 +1007,7 @@ def generate_invoice(
         result = client.post(
             f"/services/data/v{client.api_version}/commerce/invoicing/invoices/collection/actions/generate",
             body,
-            retry=False,
+            retry=retry,
         )
         if not result or not result.get("success"):
             errs = result.get("errors") if isinstance(result, dict) else result

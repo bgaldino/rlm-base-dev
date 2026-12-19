@@ -400,8 +400,10 @@ def ensure_draft_invoice(client, fixture: Fixture, order_id: str, submit: bool =
         if not rows:
             return None
         return f"draft invoice {(rows[0].get('Invoice') or {}).get('InvoiceNumber') or rows[0]['InvoiceId']}"
+    # Sent once: with no idempotency key, a transport resend after a committed 5xx would
+    # draft a second invoice, and this script has no stage retry to recheck first.
     invoice_id, number = lifecycle.generate_invoice(
-        client, schedule_ids, fixture.run_id, timeout=POLL_TIMEOUT)
+        client, schedule_ids, fixture.run_id, timeout=POLL_TIMEOUT, retry=False)
     # The order is new, so this is the invoice just drafted: tagging it overwrites nothing.
     lifecycle.tag_invoice(client, invoice_id, fixture.run_id)
     return f"draft invoice {number or invoice_id}"
