@@ -27,7 +27,7 @@ For each change, record the state after every step:
     - each line's `Quantity`, `UnitPrice` and `TotalPrice`. On an amendment quote
       `Quantity` is the delta, and `StartQuantity` and `EndQuantity` the totals before and
       after. A line's source asset is on `QuoteAction.SourceAssetId`; `QuoteLineItem` has
-      no `AssetId`. An amendment quote has no contract or related-quote link, and its lines
+      no `AssetId`. An amendment quote has no contract or related-quote link (called without `amendContractId`; see [amend-contract-assets.md](amend-contract-assets.md)), and its lines
       reach the asset only through the quote action (change-policy-mapping.md → Questions to
       settle in the plan);
     - its `QuoteLineDetail` rows (dated by `EffectiveFrom` and `EffectiveTo`);
@@ -223,7 +223,7 @@ its `GrandTotal` equalled the order's ([Quick Rule 4](prices-renewals-credits.md
   amendment or cancellation.
 - **Amendment dates at a term end:** the recorded amend date window was measured on
   group-ramped bundles. Whether it holds for other assets, and its upper bound for assets
-  with no end date, are open. An amendment dated exactly on a renewal's start date was
+  with no end date, are open; on a plain Term Annual asset, 264.15.6, the start was inclusive and a date at 00:00:00 the next day, one second after the 23:59:59 end, was refused ([amend-contract-assets.md](amend-contract-assets.md#errors)). An amendment dated exactly on a renewal's start date was
   accepted after the renewal was activated (above;
   [change-policy-mapping.md](change-policy-mapping.md) → Changes dated at or after the term
   end).
