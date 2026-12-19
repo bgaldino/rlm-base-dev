@@ -59,6 +59,14 @@ Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
 `datasets/dx/` are untracked runtime output. See the [repository map](docs/references/repository-layout.md),
 [org definitions](orgs/README.md), [TFID guide](orgs/tfid/README.md), and **Script Reference**.
 
+Skills cite paths relative to the repository root, the folder that contains this
+file. In a plugin install that root is the plugin's install folder
+(`${CLAUDE_PLUGIN_ROOT}` in Claude Code; `PLUGIN_ROOT` in Codex); in a skills-only
+install those files are absent and are read at
+`https://github.com/bgaldino/rlm-base-dev/tree/main/`. Scripts write under the
+person's current folder (or `RLM_OUTPUT_ROOT`), never the install folder: use
+`output_root` in `scripts/_output_root.py`.
+
 ## DO NOT — Safety Guards
 
 1. **DO NOT** edit files in `unpackaged/post_ux/` — edit `templates/` instead
