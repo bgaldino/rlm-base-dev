@@ -18,6 +18,7 @@
 #   E  Python gone, backup works: fresh install, private copy of the record, notice
 #   F  Python gone, CumulusCI installed with pip arguments: stops, nothing replaced
 # Needs: macOS, pyenv with a 3.13 patch, network to PyPI, ~1 GB free in $TMPDIR.
+# A uv on PATH is ignored: every scenario runs on pip-backed venvs.
 set -uo pipefail
 R="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 R="$(cd "$R" && pwd)"
@@ -26,7 +27,8 @@ command -v pyenv >/dev/null || { echo "needs pyenv with a 3.13 patch"; exit 2; }
 
 # Every pipx location comes from the sandbox: none of yours may be inherited.
 unset PIPX_HOME PIPX_BIN_DIR PIPX_MAN_DIR PIPX_SHARED_LIBS PIPX_COMPLETION_DIR \
-      PIPX_GLOBAL_HOME PIPX_GLOBAL_BIN_DIR PIPX_GLOBAL_MAN_DIR PIPX_DEFAULT_PYTHON
+      PIPX_GLOBAL_HOME PIPX_GLOBAL_BIN_DIR PIPX_GLOBAL_MAN_DIR PIPX_DEFAULT_PYTHON \
+      PIPX_DEFAULT_BACKEND
 # The step runs with a sandbox HOME, which hides a per-user pip config (a corporate
 # index or proxy): hand the first one pip would read to every pip in the sandbox.
 if [ -z "${PIP_CONFIG_FILE:-}" ]; then
@@ -40,6 +42,20 @@ setup_failed() { echo "setup failed: $1 (sandbox kept: $L)"; exit 3; }
 PY="$(pyenv prefix "$(pyenv latest 3.13)")/bin/python3"
 PYV="$("$PY" -c 'import platform; print(platform.python_version())')"
 echo "sandbox: $L   python: $PYV"
+# Both pipx versions here build a new venv with uv rather than pip when they find a uv
+# that runs (on PATH, or bundled with pipx) and PIPX_DEFAULT_BACKEND (unset above) names
+# none. A uv venv has no $PIPX_HOME/shared and no pip for `pipx runpip`, so B's checks
+# would fail with the step itself fine, and the old pipx's venvs would not be the ones
+# this step meets. Every scenario runs pip-backed: drop each PATH directory holding a uv
+# (after pyenv's last use, as it can share one), and stop if the new pipx still picks uv.
+NO_UV_PATH=""
+while IFS= read -r d; do
+  if [ -n "$d" ] && [ -f "$d/uv" ] && [ -x "$d/uv" ]; then echo "   ignoring the uv in $d"
+  elif [ -n "$d" ]; then NO_UV_PATH="${NO_UV_PATH:+$NO_UV_PATH:}$d"; fi
+done <<EOF
+$(printf '%s\n' "$PATH" | tr ':' '\n')
+EOF
+export PATH="$NO_UV_PATH"
 results=()
 pass() { results+=("PASS  $1"); echo "  -> PASS"; }
 fail() { results+=("FAIL  $1: $2"); echo "  -> FAIL: $2"; }
@@ -48,7 +64,9 @@ echo "== setup: pipx 1.18.11 (old) and the newest pipx, in their own venvs"
 "$PY" -m venv "$L/pipx-old" && "$L/pipx-old/bin/pip" install -q "pipx==1.18.11" || setup_failed "pipx 1.18.11"
 "$PY" -m venv "$L/pipx-new" && "$L/pipx-new/bin/pip" install -q --upgrade "pipx>=1.21" || setup_failed "the newest pipx"
 echo "   new pipx: $("$L/pipx-new/bin/pipx" --version)"
-python3 - "$R" > "$L/step5.sh" <<'PY'
+backend="$(cd /tmp && PIPX_HOME="$L/probe" "$L/pipx-new/bin/python" -m pipx environment --value PIPX_RESOLVED_BACKEND 2>&1)"
+[ "$backend" = pip ] || setup_failed "the new pipx would build venvs with '$backend', not pip"
+"$PY" - "$R" > "$L/step5.sh" <<'PY'
 import re, sys
 t = open(sys.argv[1] + "/scripts/bash/update-toolchain.sh", encoding="utf-8").read()
 print(re.search(r"^CCI_VENV=.*?(?=^# ── 6\.)", t, re.M | re.S).group(0))
