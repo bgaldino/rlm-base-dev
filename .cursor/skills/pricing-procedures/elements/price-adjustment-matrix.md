@@ -116,6 +116,13 @@ Names and values are the shipped partner step's; the distributor step differs on
 `PartnerId` (`RLM_Distributor_Account__c`) and the rate output
 (`RLM_Transient_Distributor_Discount_Percent__c`). `__LOOKUPID_*__` resolves at deploy. [Repo]
 
+## Writing matrix rows
+
+This element reads a decision table, not a Business Rules Engine decision matrix, so the row-write rules
+for `CalculationMatrixVersion` do not apply to it [inferred; no row write to a decision table was run]. Table authoring and refresh are in
+[decision-tables](../../decision-tables/SKILL.md); the matrix row rules for the generic lookup step are in
+[`decision-table-lookups.md`](decision-table-lookups.md#writing-decision-matrix-rows).
+
 ## Shipped in this repo (snapshot)
 | Procedure | Step group | What it does |
 |---|---|---|

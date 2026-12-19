@@ -320,12 +320,16 @@ The diagnostic queries above (Live-Org Evidence Capture, Diagnostic Commands) ar
   `SELECT Product.StockKeepingUnit, UsageResource.Code, Status, COUNT(Id) FROM ProductUsageResource GROUP BY Product.StockKeepingUnit, UsageResource.Code, Status`
   must give one row per product and resource, each `Active` once `activate_rating_records` has run.
 - **Expression set, constraint or plan activation** (`manage_expression_sets`, the
-  `ProcedurePlanDefinitionVersion` update). Wait for: none (the call is synchronous; for constraints read
-  the response body, which can say failed under HTTP 200). Query
-  `SELECT Id, ApiName, IsActive, VersionNumber FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<name>'`
+  `ProcedurePlanDefinitionVersion` update). Wait for: none (a record update is synchronous; a Connect reactivation is not, see
+  `expression-sets` -> **Org read-back**; for constraints read the response body, which can say failed under
+  HTTP 200). Query
+  `SELECT Id, ApiName, IsActive, VersionNumber, Rank FROM ExpressionSetVersion WHERE ExpressionSet.ApiName = '<name>'`
   and `SELECT Id, DeveloperName, ProcedurePlanDefinition.DeveloperName, Rank, IsActive FROM ProcedurePlanDefinitionVersion WHERE ProcedurePlanDefinition.DeveloperName = '<plan>'`
   (the plan that references the set; the same `ProcedurePlanDefinition.DeveloperName` filter `tasks/rlm_create_procedure_plan_def.py` uses; `set_step_formula.py` `read_plan_states` reads the versions by Id from `ProcedurePlanSection`); expect exactly the versions you
-  meant active to be `IsActive = true` and every other version of that set `false`. Then run a
+  meant active to be `IsActive = true` (a cutover leaves the old and the new version both active, and the
+  new one has the largest unique `Rank`) and every other version of that set `false`. If you deactivated a plan version for the deploy, compare its
+  `ProcedurePlanDefinitionVersion.IsActive` with the state you recorded before (this repo leaves some plans
+  inactive on purpose). Then run a
   constant-control transaction; a plausible number alone is not the check (see the plan section).
 - **Metadata deploy fixes** (the sharing-rule deploy, the destructive-manifest deploy).
   Wait for: none. Re-run the failing step, or retrieve the component read-only into a scratch

@@ -121,6 +121,10 @@ for giving such a product picklist attributes (sf CLI `data create record` or an
    to the default picklist value's `Value`, `IsPriceImpacting`, `Sequence` and `Status = Active`.
 8. Set `Product2.BasedOnId` to the classification.
 
+Setting `BasedOnId` on a product created no `ProductAttributeDefinition` rows (count 0), yet a quote placed
+on it carried a `QuoteLineItemAttribute` for the classification's attribute at its default value
+[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+
 Use a Number picklist for numeric choices. No `ProductAttributeDefinition` row is needed: the
 product inherits from its classification, so add one only to override a value for that product.
 
