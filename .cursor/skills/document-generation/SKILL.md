@@ -130,9 +130,9 @@ success line is not the check.
   `SELECT Id, Name, UniqueName, VersionNumber, Status, IsActive FROM DocumentTemplate WHERE Name = '<name>' ORDER BY VersionNumber`:
   Record the rows before the deploy (N rows). Afterwards expect either the same N rows unchanged, or N+1 rows
   with the new version `Draft`, `IsActive` false and the earlier rows untouched. Activating the new version with
-  `docgen_template_manage.py activate` (the measured path, which sets `IsActive` and `Status`) makes N+1
+  `docgen_template_manage.py activate --template-id <Id of N+1>` (the name matches several versions after a redeploy; the measured path, which sets `IsActive` and `Status`) makes N+1
   `Active`/true and N `Archived`/false; `activate_docgen_templates` (`activateDocgenTemplates.apex` sets only
-  `IsActive`) is [Open]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'`
+  `IsActive`) is [Open: activate the new version with the Apex and read back `Status` and the previous version]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'` (fields confirmed by describe on a 264.15.6 org; `UniqueName` on `DocumentTemplate` returned in the query above)
   (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
   must equal the MD5 of the `.dt` file; a mismatch fails the read-back. See `template-lifecycle-and-testing.md`.
 - **ODT create, edit or re-toggle** (Metadata deploy, `docgen_odt_create.py`, `IsActive` false then true).
@@ -145,8 +145,8 @@ success line is not the check.
   none. Also run `python scripts/context_service/definition/diff_context.py --target-org <sf_alias_or_username> --plan-file datasets/context_plans/DocGen/manifest.json` (no `-` rows, no unexplained `~` rows) and
   `SELECT PermissionSet.Name, Assignee.Username FROM PermissionSetAssignment WHERE PermissionSet.Name = 'RLM_DocGen'` for the build user. Run the template and ODT checks above for each template and ODT the flow ships; the
   `fix_document_template_binaries` step is read back by the `download` comparison above: it
-  re-uploads each repo binary, a guard for a batch deploy that gave every template the same binary
-  (seen in or before March 2026, not re-measured [Repo: commit 4566619a7]); 264.15.6 keeps each binary.
+  re-uploads each repo binary, a guard for a batch deploy that left templates with the wrong binary
+  (seen in or before March 2026, cause not isolated, not re-measured [Repo: commit 4566619a7]); 264.15.6 keeps each binary.
 - **Generation** (`docgen_template_generate.py`). Wait for: the script polls the Document
   Generation Process, and treats `Success` and `Failure`/`Blocked` as terminal, with a 120 s timeout that returns
   nothing. Timeout is not a result: query
@@ -238,8 +238,8 @@ For the full deployment guide, see **`docs/guides/docgen-setup.md`**.
   `inputFieldName` don't exist yet. Steps 3–5 of `prepare_docgen` pre-deploy
   formula fields and seed stub ODT records as a workaround.
 - **Binary fix**: `fix_document_template_binaries` uploads correct `.docx` binary
-  after metadata deploy, as a guard: a batch deploy seen in or before March 2026 gave every template the first
-  template's binary [Repo: commit 4566619a7; not re-measured]. A 264.15.6 four-template deploy keeps each binary
+  after metadata deploy, as a guard: a batch deploy seen in or before March 2026 left templates with the wrong
+  binary (cause not isolated) [Repo: commit 4566619a7; not re-measured]. A 264.15.6 four-template deploy keeps each binary
   (see `template-lifecycle-and-testing.md`).
 - **Feature gate**: All steps gated by `project_config.project__custom__docgen`.
 - **Context Service alternative**: `RLM_QuoteProposal_CS` uses Context Service

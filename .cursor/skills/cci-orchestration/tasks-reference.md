@@ -2413,7 +2413,7 @@
 
 ### `fix_document_template_binaries`
 
-**Description:** Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its ContentDocument. A guard for a batch metadata deploy that gave every DocumentTemplate the first template's binary (seen in or before March 2026, not re-measured); a 264.15.6 deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
+**Description:** Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its ContentDocument. A guard for a batch metadata deploy seen in or before March 2026 that left templates with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6 deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
 
 **Class:** `tasks.rlm_docgen.FixDocumentTemplateBinaries`
 

@@ -8,9 +8,10 @@ Failures in the feature bundles and in place, quote-to-order and order API calls
 
 **Symptom:** A DocumentTemplate's binary does not match its `.dt` file after deploy (for example every template holds the same content, or a generated document has another template's layout).
 
-**Cause:** An earlier release's Metadata API batch deploy gave every
-DocumentTemplate the same ContentDocument binary (first alphabetically)
-[Repo: commit 4566619a7, 2026-03-13; not re-measured]. A 264.15.6 deploy keeps
+**Cause:** A batch deploy seen in or before March 2026 left templates with the
+wrong binary, matching the first template alphabetically (cause not isolated; the
+repo's own `RLM_QuoteProposal_1.dt` was also once wrong) [Repo: commit 4566619a7,
+2026-03-13; not re-measured]. A 264.15.6 deploy keeps
 each binary ([Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build];
 see `document-generation/template-lifecycle-and-testing.md`), so on that release
 a mismatch has another cause, such as a wrong `.dt` file in the repo.

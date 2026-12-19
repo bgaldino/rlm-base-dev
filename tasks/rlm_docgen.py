@@ -2,9 +2,9 @@
 CumulusCI tasks for Document Generation post-deploy fixes.
 
 FixDocumentTemplateBinaries
-    A guard for a metadata API batch deploy that gave every DocumentTemplate the
-    same ContentDocument binary (the first one processed, alphabetically), seen in
-    or before March 2026 and not re-measured; a 264.15.6 deploy keeps each binary.
+    A guard for a batch deploy seen in or before March 2026 that left templates
+    with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt
+    was also once wrong), not re-measured; a 264.15.6 deploy keeps each binary.
     This task uploads the repo .dt binary as a new ContentVersion of each
     template's ContentDocument.
 
@@ -33,9 +33,9 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
     """
     Upload the repo binary for each DocumentTemplate after a batch metadata deploy.
 
-    A guard for a metadata API batch deploy that gave every DocumentTemplate the
-    same ContentDocument binary (alphabetically first won), seen in or before
-    March 2026 and not re-measured. This task reads each .dt file from the repo
+    A guard for a batch deploy seen in or before March 2026 that left templates
+    with the wrong binary (cause not isolated; the repo's own
+    RLM_QuoteProposal_1.dt was also once wrong), not re-measured. This task reads each .dt file from the repo
     and creates a new ContentVersion for the corresponding ContentDocument in
     the DocGen library.
 
