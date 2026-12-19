@@ -4,7 +4,7 @@
 > `initiateRenewal` with a contract id, or when one of their errors needs explaining.
 
 All [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build] unless tagged otherwise. Calls were made over REST to
-`/services/data/v68.0/actions/standard/<action>`; the same errors come back from Apex.
+`/services/data/v68.0/actions/standard/<action>`; the `INVALID_ARGUMENT_TYPE` case in Inputs was also run from Apex, and the rest of the errors were not.
 
 ## Inputs
 

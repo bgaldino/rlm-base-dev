@@ -54,7 +54,7 @@ quote's lines. The run: for each line of the amend quote, `QuoteAction.SourceAss
 gives its `OrderItem` and `OrderItemGroup.Name`; insert one `QuoteLineGroup` per name with `QuoteId` of the amend
 quote; set `QuoteLineGroupId` on each line (Apex, one insert and one update). [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 
-Read-back, after the Apex ran:
+Read-back, after the Apex ran. The expected group for each line comes from a join through `AssetActionSource`, and the new group ids exist only after the write, so `verify_org_state.py`'s equality-filter form cannot state the expectation beforehand; this stays a query plus a written comparison.
 
 ```sql
 SELECT Id, Name FROM QuoteLineGroup WHERE QuoteId = '<new quote>'

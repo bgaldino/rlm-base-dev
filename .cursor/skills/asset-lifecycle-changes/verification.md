@@ -27,7 +27,7 @@ For each change, record the state after every step:
     - each line's `Quantity`, `UnitPrice` and `TotalPrice`. On an amendment quote
       `Quantity` is the delta, and `StartQuantity` and `EndQuantity` the totals before and
       after. A line's source asset is on `QuoteAction.SourceAssetId`; `QuoteLineItem` has
-      no `AssetId`. An amendment quote has no contract or related-quote link, and its lines
+      no `AssetId`. An amendment quote has no contract or related-quote link (called without `amendContractId`; see [amend-contract-assets.md](amend-contract-assets.md)), and its lines
       reach the asset only through the quote action (change-policy-mapping.md → Questions to
       settle in the plan);
     - its `QuoteLineDetail` rows (dated by `EffectiveFrom` and `EffectiveTo`);
