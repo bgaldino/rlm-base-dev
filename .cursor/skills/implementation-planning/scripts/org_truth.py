@@ -28,7 +28,6 @@ import re
 import subprocess
 import sys
 
-REVENUE_PSL = re.compile(r"Revenue|RevLifecycle|Billing|Pricing|Rating|Usage|Contract|Collection|Promotion|Approval|Subscription", re.I)
 # The only command shapes this script may run. Checked on every call.
 ALLOWED = (("data", "query"), ("api", "request", "rest"))
 # Per command, the only flags the script uses: flag -> takes a value. Anything else is refused,
@@ -117,26 +116,39 @@ def query(org, soql, tooling=False):
     if tooling:
         args.append("--use-tooling-api")
     result = sf_json(args)
-    return [{k: v for k, v in r.items() if k != "attributes"} for r in result.get("records", [])]
+    records = result.get("records") if isinstance(result, dict) else None
+    if not isinstance(records, list):
+        raise RuntimeError(f"query returned no records list: {str(result)[:200]}")
+    # sf applies org-max-query-limit and still says done: only totalSize shows the loss.
+    if result.get("done") is not True or result.get("totalSize") != len(records):
+        raise RuntimeError(f"query result is incomplete: {len(records)} of {result.get('totalSize')} "
+                           f"records, done={result.get('done')}")
+    return [{k: v for k, v in r.items() if k != "attributes"} for r in records]
 
 
 def get(org, path):
     return sf_json(["api", "request", "rest", path, "--target-org", org])
 
 
+def latest_api_version(org):
+    versions = get(org, "/services/data")
+    if not (isinstance(versions, list) and versions and isinstance(versions[-1], dict) and versions[-1].get("version")):
+        raise RuntimeError(f"/services/data returned no version list: {str(versions)[:200]}")
+    return versions[-1]["version"]
+
+
 # Each section returns a dict of facts. Sections are independent; a failure in one is isolated.
 
 def sec_org(org):
     row = query(org, "SELECT Name, IsSandbox, CreatedDate FROM Organization")[0]
-    versions = get(org, "/services/data")
-    row["latestApiVersion"] = versions[-1]["version"]
+    row["latestApiVersion"] = latest_api_version(org)
     return row
 
 
 def sec_licenses(org):
-    rows = query(org, "SELECT DeveloperName, TotalLicenses, UsedLicenses FROM PermissionSetLicense")
-    keep = [r for r in rows if REVENUE_PSL.search(r["DeveloperName"]) and (r["TotalLicenses"] or 0) > 0]
-    return {"permissionSetLicenses": keep}
+    """Every permission set license the org holds (total above zero), so a core RLM license is never filtered out."""
+    rows = query(org, "SELECT DeveloperName, TotalLicenses, UsedLicenses FROM PermissionSetLicense ORDER BY DeveloperName")
+    return {"permissionSetLicenses": [r for r in rows if (r["TotalLicenses"] or 0) > 0]}
 
 
 def sec_procedures(org):
@@ -168,10 +180,15 @@ def sec_constraint_models(org):
 
 
 def sec_search_index(org):
-    version = get(org, "/services/data")[-1]["version"]
-    snaps = get(org, f"/services/data/v{version}/connect/pcm/index/snapshots").get("snapshots") or []
+    response = get(org, f"/services/data/v{latest_api_version(org)}/connect/pcm/index/snapshots")
+    snaps = response.get("snapshots") if isinstance(response, dict) else None
+    if not isinstance(snaps, list):
+        raise RuntimeError(f"snapshots response has no snapshots list: {str(response)[:200]}")
     active = [s for s in snaps if s.get("activationStatus") == "ACTIVE"]
-    logs = [log for s in active for i in s.get("snapshotIndexes") or [] for log in i.get("indexLogs") or []]
+    # A build can finish on a snapshot that is not active yet, so completed builds are read from
+    # every snapshot that is not expired (as check_search_index_readiness does).
+    logs = [log for s in snaps if s.get("activationStatus") != "EXPIRED"
+            for i in s.get("snapshotIndexes") or [] for log in i.get("indexLogs") or []]
     done = sorted(l["completionTime"] for l in logs if l.get("indexBuildStatus") == "COMPLETED" and l.get("completionTime"))
     return {"snapshots": len(snaps), "activeSnapshots": len(active), "lastCompletedBuild": done[-1] if done else None,
             "readiness": "run: cci task run check_search_index_readiness --org <cci_alias> (compares with org creation)"}

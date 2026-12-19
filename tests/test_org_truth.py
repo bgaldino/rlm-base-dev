@@ -80,6 +80,11 @@ class ReadOnlyGuard(unittest.TestCase):
         run.assert_not_called()
 
 
+def _rows(*records, total=None, done=True):
+    """A complete sf query result."""
+    return {"records": list(records), "totalSize": len(records) if total is None else total, "done": done}
+
+
 def _completed(stdout="{}", stderr="", returncode=0):
     return subprocess.CompletedProcess(["sf"], returncode, stdout, stderr)
 
@@ -105,7 +110,7 @@ class SubprocessBoundary(unittest.TestCase):
                 rec = {"attributes": {}, "n": 1, "Status": "Active", "UsageType": "X", "DeveloperName": "D",
                        "ApiName": "A", "Name": "N", "TotalLicenses": 1, "UsedLicenses": 0,
                        "VersionNumber": 1, "Rank": 1, "Active": True}
-                return _completed(json.dumps({"status": 0, "result": {"records": [rec]}}))
+                return _completed(json.dumps({"status": 0, "result": _rows(rec)}))
             if argv[4] == "/services/data":
                 return _completed(json.dumps([{"version": "68.0"}]))
             return _completed(json.dumps({"snapshots": []}))
@@ -163,7 +168,7 @@ class Unreadable(unittest.TestCase):
 
         def fake(args):
             calls.append(args)
-            return {"records": [{"Name": "N"}]} if args[0] == "data" else [{"version": "68.0"}]
+            return _rows({"Name": "N"}) if args[0] == "data" else [{"version": "68.0"}]
         with unittest.mock.patch.object(mod, "sf_json", fake):
             self.assertEqual(mod.main(["--target-org", "x", "--only", "org"]), 0)
             self.assertEqual(set(mod.collect("x", only=set())), set())
@@ -196,7 +201,7 @@ class Unreadable(unittest.TestCase):
             calls.append(" ".join(args))
             if args[0] == "api":
                 return [{"version": "68.0"}]
-            return {"records": [{"Name": "N", "n": 3}]}
+            return _rows({"Name": "N", "n": 3})
         out = io.StringIO()
         with unittest.mock.patch.object(mod, "sf_json", fake), contextlib.redirect_stdout(out):
             self.assertEqual(mod.main(["--target-org", "x", "--only", "catalogs", "--json"]), 0)
@@ -217,7 +222,7 @@ class Unreadable(unittest.TestCase):
         def partial(args):
             if "ProductCatalog" in " ".join(args):
                 raise RuntimeError("denied")
-            return {"records": [{"n": 2, "Status": "Active"}]}
+            return _rows({"n": 2, "Status": "Active"})
         with unittest.mock.patch.object(mod, "sf_json", partial):
             report = mod.collect("org", only={"catalogs", "decision-tables"})
         self.assertIn("unreadable", report["catalogs"])
@@ -228,7 +233,7 @@ class Unreadable(unittest.TestCase):
 
         def fake(args):
             seen.append(" ".join(args))
-            return [{"version": "68.0"}] if args[0] == "api" else {"records": [{"Name": "N", "n": 1}]}
+            return [{"version": "68.0"}] if args[0] == "api" else _rows({"Name": "N", "n": 1})
         out = io.StringIO()
         with unittest.mock.patch.object(mod, "sf_json", fake), contextlib.redirect_stdout(out):
             self.assertEqual(mod.main(["--target-org", "x", "--only", " org , catalogs ", "--json"]), 0)
@@ -263,21 +268,66 @@ class Unreadable(unittest.TestCase):
 
 
 class Filtering(unittest.TestCase):
-    def test_license_filter(self):
-        rows = [{"DeveloperName": "RevLifecycleMgmtBillingPsl", "TotalLicenses": 10, "UsedLicenses": 1},
-                {"DeveloperName": "SomethingElsePsl", "TotalLicenses": 5, "UsedLicenses": 0},
-                {"DeveloperName": "BillingUnlicensedPsl", "TotalLicenses": 0, "UsedLicenses": 0}]
+    def test_core_licenses_are_kept(self):
+        names = ["BREDesigner", "BRERuntime", "IndustriesConfiguratorPsl", "ProductCatalogManagementAdministratorPsl",
+                 "ProductDiscoveryUserPsl", "RevLifecycleMgmtBillingPsl"]
+        rows = [{"DeveloperName": n, "TotalLicenses": 10, "UsedLicenses": 1} for n in names]
+        rows.append({"DeveloperName": "UnlicensedPsl", "TotalLicenses": 0, "UsedLicenses": 0})
         with unittest.mock.patch.object(mod, "query", lambda *a, **k: rows):
             out = mod.sec_licenses("org")
-        self.assertEqual([r["DeveloperName"] for r in out["permissionSetLicenses"]], ["RevLifecycleMgmtBillingPsl"])
+        self.assertEqual([r["DeveloperName"] for r in out["permissionSetLicenses"]], names)
+
+    def _snapshots(self, response):
+        return unittest.mock.patch.object(
+            mod, "get", lambda org, path: [{"version": "68.0"}] if path == "/services/data" else response)
 
     def test_search_index_last_completed(self):
         resp = {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
             {"indexBuildStatus": "COMPLETED", "completionTime": "2026-12-18T22:48:30.000Z"},
             {"indexBuildStatus": "IN_PROGRESS", "completionTime": None}]}]}]}
-        with unittest.mock.patch.object(mod, "get", lambda org, path: [{"version": "68.0"}] if path == "/services/data" else resp):
+        with self._snapshots(resp):
             out = mod.sec_search_index("org")
         self.assertEqual(out["lastCompletedBuild"], "2026-12-18T22:48:30.000Z")
+        self.assertEqual((out["snapshots"], out["activeSnapshots"]), (1, 1))
+
+    def test_completed_build_on_inactive_snapshot_is_counted(self):
+        resp = {"snapshots": [
+            {"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
+                {"indexBuildStatus": "COMPLETED", "completionTime": "2026-12-18T22:48:30.000Z"}]}]},
+            {"activationStatus": "NONE", "snapshotIndexes": [{"indexLogs": [
+                {"indexBuildStatus": "COMPLETED", "completionTime": "2026-12-18T22:58:30.000Z"}]}]},
+            {"activationStatus": "EXPIRED", "snapshotIndexes": [{"indexLogs": [
+                {"indexBuildStatus": "COMPLETED", "completionTime": "2026-12-19T01:00:00.000Z"}]}]}]}
+        with self._snapshots(resp):
+            out = mod.sec_search_index("org")
+        self.assertEqual(out["lastCompletedBuild"], "2026-12-18T22:58:30.000Z")
+        self.assertEqual((out["snapshots"], out["activeSnapshots"]), (3, 1))
+
+    def test_empty_snapshots_list_is_zero_but_malformed_responses_raise(self):
+        with self._snapshots({"snapshots": []}):
+            self.assertEqual(mod.sec_search_index("org")["snapshots"], 0)
+        for bad in ({}, {"errorCode": "NOT_FOUND", "message": "x"}, {"snapshots": None}, {"snapshots": {}}, [], "x"):
+            with self._snapshots(bad):
+                with self.assertRaises(RuntimeError, msg=bad):
+                    mod.sec_search_index("org")
+
+    def test_malformed_version_list_raises(self):
+        for bad in ([], {}, [{}], [{"nope": 1}]):
+            with unittest.mock.patch.object(mod, "get", lambda org, path, bad=bad: bad):
+                with self.assertRaises(RuntimeError, msg=bad):
+                    mod.latest_api_version("org")
+
+    def test_truncated_or_malformed_query_results_raise(self):
+        for bad in (_rows({"n": 1}, total=5), _rows({"n": 1}, done=False), {"records": [{"n": 1}]},
+                    {"totalSize": 0, "done": True}, [], {"records": None, "totalSize": 0, "done": True}):
+            with unittest.mock.patch.object(mod, "sf_json", lambda args, bad=bad: bad):
+                with self.assertRaises(RuntimeError, msg=bad):
+                    mod.query("org", "SELECT Id FROM X")
+
+    def test_truncated_query_makes_section_unreadable(self):
+        with unittest.mock.patch.object(mod, "sf_json", lambda args: _rows({"n": 1}, total=9)):
+            report = mod.collect("org", only={"catalogs"})
+        self.assertIn("incomplete", report["catalogs"]["unreadable"])
 
 
 if __name__ == "__main__":
