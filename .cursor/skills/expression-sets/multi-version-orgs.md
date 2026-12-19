@@ -136,4 +136,6 @@ edit, list the versions:
     a Rank or active-version conflict, not a Usage Subtype problem.
     `[Open: whether a shape other than those above, or the 264.15.3 build, raises the Usage Subtype message.]`
 - `[Open: effective-dated cutover (future StartDateTime plus higher Rank) and the active-plan
-  route were not run.]`
+  route were not run; the plan lock is stated once in
+  [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)
+  section 2.]`

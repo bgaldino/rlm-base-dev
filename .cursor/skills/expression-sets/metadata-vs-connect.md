@@ -162,15 +162,13 @@ or status, is refused. Measured on a procedure whose V1 was `Active` [Measured: 
   V1 inactive by record update (`ExpressionSetVersion.IsActive = false`; `CalculationProcedureVersion.IsEnabled`
   follows); (3) deploy V1 `Inactive` with V2 `Active`. V2 reads `IsActive` true and its
   `CalculationProcedureVersion` is enabled. Between steps 2 and 3 no version of the set is active. For a set a
-  procedure plan references, an active plan version also locks the ES version (see *the mutation lifecycle*
-  above), so deactivate the plan version first
-  ([`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)
-  → the plan lock on deploys [Repo]; the measured set had no plan, so the lock is not measured for this
-  route). An active plan over an inactive version fails pricing loudly in the window [inferred]. Run it on a set that serves no traffic. To
+  procedure plan references, deactivate the plan version first; the lock is stated once in
+  [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)
+  section 2, plan-lock bullet [Repo], and the measured set had no plan. An active plan over an inactive version fails pricing loudly in the window [inferred]. Run it on a set that serves no traffic. To
   back out, redeploy the V1 file `Active` or reactivate V1 by record update [inferred].
-- **Read back after each write.** Wait for: a deploy returns when the metadata is applied, but a version's
-  activation is asynchronous ([`SKILL.md`](SKILL.md) → **Org read-back**), so poll until the expected
-  `IsActive` shows (`activate_expression_set.py --wait` polls it) before comparing:
+- **Read back after each write.** Wait for: none for a deploy or a record update. Reads made right after each
+  returned showed the intended `IsActive` and `Rank` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only a Connect-driven reactivation is asynchronous
+  ([`SKILL.md`](SKILL.md) → **Org read-back**). Then query:
   `SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'`.
   After the cutover expect the old and new versions `IsActive` true and the new Rank highest. After the
   fallback's step 2 expect V1 `IsActive` false, and after step 3 V2 `IsActive` true. The procedure is in
