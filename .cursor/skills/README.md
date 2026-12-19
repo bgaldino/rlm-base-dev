@@ -86,6 +86,7 @@ Private artifacts and PMOS are optional; neither is needed to use this catalog.
 | Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`) | Repository Integration | build | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | build | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
 | Validate / refresh / certify the ERD against orgs and Core source | Schema Validation | build | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
+| Find out what this setup can do: which doors are open and which skills are usable | Setup Tiers | knowledge | [setup-tiers/SKILL.md](setup-tiers/SKILL.md) |
 | Create/modify SFDMU data plans | SFDMU Data Plans | workstation | [sfdmu-data-plans/SKILL.md](sfdmu-data-plans/SKILL.md) |
 | Set up, audit, update or verify the local dev toolchain (incl. managed workstations) | Toolchain | build | [toolchain/SKILL.md](toolchain/SKILL.md) |
 | Debug a build/deploy failure | Troubleshooting | build | [troubleshooting/SKILL.md](troubleshooting/SKILL.md) |
