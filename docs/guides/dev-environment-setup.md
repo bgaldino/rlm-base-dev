@@ -499,8 +499,9 @@ The script handles:
    named: it means the system Node first outside nvm. The run's notices also name
    the npm globals that the newest version older than the new one holds and the new
    one lacks (what an earlier run under another Node leaves behind). Only that one
-   version is compared, so older versions kept on purpose and a newer major
-   installed beside this one stay quiet. The notice lists package names only, and
+   version is compared: if it is kept on purpose with globals of its own, the notice
+   repeats on each run; versions older than it, and a newer major installed beside
+   this one, stay quiet. The notice lists package names only, and
    the `npm install -g <name>` that installs one under the new Node; it prints no
    bulk carry-over. Links there whose directory is gone are named apart, with no
    command. It repeats on each run until the packages are under the new version or
