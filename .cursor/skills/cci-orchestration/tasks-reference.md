@@ -1206,9 +1206,9 @@
 
 ### `assign_approver_group_members`
 
-**Description:** Make the running user (and, with -o param1, each comma-separated username) a member of the Advanced Approvals groups Manager, Director and VP. RLM_Quote_Smart_Approval assigns its steps to those groups, which ship with no members, so on a training org the approvals in partner workshop Lab 3 wait on empty groups. Idempotent; removes nobody. An unknown username stops the run before anything is inserted. Run by prepare_partner_workshop. See scripts/apex/assignApproverGroupMembers.apex.
+**Description:** Make the running user (and, with -o param1, each comma-separated username) a member of the Advanced Approvals groups Manager, Director and VP. RLM_Quote_Smart_Approval assigns its steps to those groups, which ship with no members, so on a training org the approvals in partner workshop Lab 3 wait on empty groups. Idempotent; removes nobody. An unknown username stops the run before anything is inserted. Run by prepare_partner_workshop. param1 is passed base64-encoded, so any text in it reaches the script intact. See scripts/apex/assignApproverGroupMembers.apex.
 
-**Class:** `tasks.rlm_apex_file.FileBasedAnonymousApexTask`
+**Class:** `tasks.rlm_apex_file.Base64ParamApexTask`
 
 **Options:**
 

@@ -28,7 +28,9 @@ SCRIPT = "scripts/partner_workshop/seed_lab_fixtures.py"
 def fixtures_command(python: str, username: str, only=None, dry_run=False) -> list:
     """The command line the task runs."""
     cmd = [python, SCRIPT, "--org", username]
-    if only:
+    # Passed on even when empty: the script refuses an --only that names nothing, where
+    # dropping it here would turn a targeted run into a write of every fixture.
+    if only is not None:
         cmd += ["--only", str(only)]
     # CumulusCI's own true/false words (on/off, yes/no, ...); anything else is refused here,
     # before the script runs, so a mistyped dry run never writes.
@@ -47,7 +49,8 @@ class SeedWorkshopLabFixtures(BaseTask):
     task_options = {
         "only": {
             "description": (
-                "Comma-separated fixture keys to run (default: all). Keys: lab5-license, "
+                "Comma-separated fixture keys to run (default, when the option is left out: all; "
+                "a value naming no key is refused). Keys: lab5-license, "
                 "lab5-bundle, lab6-renewal, lab6-cancel, lab6-ramp, lab6-evergreen, bank-mixed."
             ),
             "required": False,

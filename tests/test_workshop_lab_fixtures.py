@@ -119,6 +119,13 @@ def test_select_fixtures():
         check("an unknown key is refused", False)
     except ValueError:
         check("an unknown key is refused", True)
+    # Omitted means all; supplied but naming nothing (an unset shell variable) is refused.
+    for empty in ([""], [","], [" , "]):
+        try:
+            fx.select_fixtures(empty)
+            check(f"--only {empty!r} is refused, not read as all", False)
+        except ValueError:
+            check(f"--only {empty!r} is refused, not read as all", True)
 
 
 def test_fixture_state():
@@ -154,13 +161,6 @@ def test_partial_fixture_writes_nothing():
     check("an opportunity left with no quote is skipped, not duplicated", note.startswith("SKIPPED"), note)
 
 
-def test_invoice_description_kept():
-    tagged = FakeClient([("FROM Invoice", [{"Description": "facilitator note"}])])
-    equal("an invoice with a description reads as tagged", fx.invoice_description(tagged, "3ttA"), "facilitator note")
-    equal("an empty description reads as untagged",
-          fx.invoice_description(FakeClient([("FROM Invoice", [{"Description": None}])]), "3ttA"), None)
-
-
 def test_incomplete_assets_fail_the_fixture():
     from collections import namedtuple
     Poll = namedtuple("Poll", "asset_ids status")
@@ -175,82 +175,220 @@ def test_incomplete_assets_fail_the_fixture():
             check(f"{label} fails the fixture", True)
 
 
+from collections import namedtuple  # noqa: E402
+
+Poll = namedtuple("Poll", "asset_ids status")
+
+
+@contextmanager
+def _fake_modules(**modules):
+    """Stand in for txn_data_harness submodules (which import requests): name -> namespace."""
+    import importlib
+    pkg = importlib.import_module("scripts.txn_data_harness")
+    saved = {}
+    for short, fake in modules.items():
+        name = f"scripts.txn_data_harness.{short}"
+        saved[short] = (sys.modules.get(name), pkg.__dict__.get(short))
+        sys.modules[name] = fake
+        setattr(pkg, short, fake)
+    try:
+        yield
+    finally:
+        for short, (module, attr) in saved.items():
+            name = f"scripts.txn_data_harness.{short}"
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+            if attr is None:
+                pkg.__dict__.pop(short, None)
+            else:
+                setattr(pkg, short, attr)
+
+
+class FakeLifecycle:
+    """poll_assets returns ``poll``; billing and invoice calls are recorded."""
+
+    def __init__(self, poll, schedules=("0bsE",), invoice=("3ttE", "INV-1")):
+        self.poll, self.schedules, self.invoice = poll, list(schedules), invoice
+        self.polled, self.generated, self.tagged = [], [], []
+
+    def poll_assets(self, client, order_id, timeout=None):
+        self.polled.append(order_id)
+        return self.poll
+
+    def count_order_items(self, client, order_id):
+        return len(self.schedules)
+
+    def poll_billing_schedules(self, client, order_id, expected_count=None, timeout=None):
+        return self.schedules
+
+    def generate_invoice(self, client, schedule_ids, run_id, timeout=None, **kwargs):
+        self.generated.append(list(schedule_ids))
+        return self.invoice
+
+    def tag_invoice(self, client, invoice_id, run_id):
+        self.tagged.append(invoice_id)
+
+
+@contextmanager
+def _fake_lifecycle(poll):
+    fake = FakeLifecycle(poll)
+    with _fake_modules(lifecycle=fake):
+        yield fake.polled
+
+
+def _assets(*skus):
+    """Asset rows for the SKU check, one per SKU."""
+    return ("FROM Asset", [{"Id": f"02i{i}", "Product2": {"StockKeepingUnit": sku}} for i, sku in enumerate(skus)])
+
+
+def _ramp_order(order_id="801R", quantities=(1, 2, 3)):
+    return ("FROM OrderItem", [{"OrderId": order_id, "Quantity": float(q)} for q in quantities])
+
+
+ACCOUNT = type("Account", (), {"id": "001A", "currency_iso_code": "USD"})()
+
+
 def test_asset_count_is_distinct_assets():
-    from collections import namedtuple
-    Poll = namedtuple("Poll", "asset_ids status")
     # The poll returns one id per asset action source row: a ramp order's three segment
     # rows all point to one asset.
     equal("three rows on one asset count as one asset",
           fx.require_assets("1", Poll(["02iR", "02iR", "02iR"], "converged")), 1)
     equal("rows on different assets still count each",
           fx.require_assets("1", Poll(["02iA", "02iA", "02iB"], "converged")), 2)
-    account = type("Account", (), {"id": "001A"})()
-    done = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
-                       ("FROM OrderItem", [{"OrderId": "801R"}])])
+    done = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]), _ramp_order(), _assets("TEST-SUB")])
     with _fake_lifecycle(Poll(["02iR", "02iR", "02iR"], "converged")):
-        note = fx.run_ramp_fixture(done, account, "org")
+        note = fx.run_ramp_fixture(done, ACCOUNT, "org")
     check("the ramp rerun note counts its one asset", "(order 801R, 1 asset(s))" in note, note)
 
 
+def test_assets_must_cover_the_fixture_products():
+    bundle = fx.FIXTURES_BY_KEY["lab5-bundle"]
+    equal("a bundle needs an asset for every line's product", fx.FIXTURES_BY_KEY["lab5-bundle"].skus,
+          {"QB-COMPLETE", "QB-MSG-STRT", "QB-API-MGMT", "QB-API-REQT", "QB-DB", "QB-SRV-OG-PSH"})
+    equal("the ramp needs TEST-SUB", fx.FIXTURES_BY_KEY["lab6-ramp"].skus, {"TEST-SUB"})
+    root_only = FakeClient([_assets("QB-COMPLETE")])
+    try:
+        fx.require_assets("1", Poll(["02i0"], "converged"), root_only, bundle.skus)
+        check("a converged poll with only the bundle root fails the fixture", False)
+    except RuntimeError as exc:
+        check("a converged poll with only the bundle root fails the fixture", "QB-DB" in str(exc), str(exc))
+    every = FakeClient([_assets(*sorted(bundle.skus))])
+    equal("every product's asset present: ok",
+          fx.require_assets("1", Poll([f"02i{i}" for i in range(6)], "converged"), every, bundle.skus), 6)
+    # A rerun of a done fixture checks the products too.
+    client = FakeClient([("FROM Quote WHERE", [{"Id": "0Q0A"}]), ("FROM Order", [{"Id": "801A"}]),
+                         _assets("QB-COMPLETE")])
+    with _fake_lifecycle(Poll(["02i0"], "converged")):
+        try:
+            fx.run_lines_fixture(client, None, ACCOUNT, bundle)
+            check("a rerun with only the bundle root's asset fails", False)
+        except RuntimeError:
+            check("a rerun with only the bundle root's asset fails", True)
+
+
 def test_ramp_state():
-    equal("no ramp schedule quote: absent", fx.ramp_state(FakeClient([]), "001A"), ("absent", None))
-    client = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
-                         ("FROM OrderItem", [{"OrderId": "801R"}])])
-    equal("activated order from a ramp quote with TEST-SUB: done", fx.ramp_state(client, "001A"), ("done", "801R"))
-    check("the line check names TEST-SUB", "'TEST-SUB'" in client.queries[1])
-    partial = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
-                          ("FROM QuoteLineItem", [{"QuoteId": "0Q0R"}])])
-    equal("ramp quote with TEST-SUB and no activated order: partial",
-          fx.ramp_state(partial, "001A"), ("partial", "0Q0R"))
-    other = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0X"}])])
-    equal("another product's ramp quote: absent", fx.ramp_state(other, "001A"), ("absent", None))
-    note = fx.run_ramp_fixture(partial, type("Account", (), {"id": "001A"})(), "org")
+    equal("nothing on the account: absent", fx.ramp_state(FakeClient([]), "001A"), ("absent", None))
+    # Found by the name the builder now gives it, and done only with the 1, 2, 3 segments.
+    named = FakeClient([("FROM Quote WHERE", [{"Id": "0Q0R"}]), _ramp_order()])
+    equal("the named ramp with an activated 1, 2, 3 order: done", fx.ramp_state(named, "001A"), ("done", "801R"))
+    check("the ramp quote is found by its name on the account",
+          "Name = 'WS-FIX-LAB6-RAMP Quote'" in named.queries[0] and "QuoteAccountId = '001A'" in named.queries[0])
+    check("the segment check names TEST-SUB", "'TEST-SUB'" in named.queries[1])
+    unordered = FakeClient([("FROM Quote WHERE", [{"Id": "0Q0R"}])])
+    equal("the named ramp with no activated order: partial (an interrupted run)",
+          fx.ramp_state(unordered, "001A"), ("partial", "0Q0R"))
+    misshapen = FakeClient([("FROM Quote WHERE", [{"Id": "0Q0R"}]), _ramp_order(quantities=(1, 1))])
+    equal("the named ramp ordered without its three segments: partial",
+          fx.ramp_state(misshapen, "001A"), ("partial", "801R"))
+    orphan = FakeClient([("FROM Opportunity", [{"Id": "006R"}])])
+    equal("the ramp's opportunity with no quote: partial", fx.ramp_state(orphan, "001A"), ("partial", "006R"))
+    check("found by name on the account",
+          "Name = 'WS-FIX-LAB6-RAMP Opportunity'" in orphan.queries[1] and "AccountId = '001A'" in orphan.queries[1])
+    # A ramp the builder made before it named the quote counts only with the fixture's shape.
+    legacy = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0L"}]), _ramp_order("801L")])
+    equal("an unnamed activated ramp with quantities 1, 2, 3: done", fx.ramp_state(legacy, "001A"), ("done", "801L"))
+    lab3 = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0X"}]), _ramp_order("801X", (1, 1, 1)),
+                       ("FROM QuoteLineItem", [{"QuoteId": "0Q0X", "Quantity": 1.0}] * 3)])
+    equal("an attendee's own TEST-SUB ramp (quantities 1, 1, 1) is not the fixture: absent",
+          fx.ramp_state(lab3, "001A"), ("absent", None))
+    unordered_legacy = FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0L"}]),
+                                   ("FROM QuoteLineItem", [{"QuoteId": "0Q0L", "Quantity": float(q)} for q in (1, 2, 3)])])
+    equal("an unnamed 1, 2, 3 ramp quote with no activated order: partial",
+          fx.ramp_state(unordered_legacy, "001A"), ("partial", "0Q0L"))
+    note = fx.run_ramp_fixture(unordered, ACCOUNT, "org")
     check("a partial ramp is reported, not built again", note.startswith("SKIPPED"), note)
 
 
-@contextmanager
-def _fake_lifecycle(poll):
-    """Stand in for txn_data_harness.lifecycle (which imports requests): poll_assets returns ``poll``."""
-    import importlib
-    import types
-    name = "scripts.txn_data_harness.lifecycle"
-    pkg = importlib.import_module("scripts.txn_data_harness")
-    polled = []
-    fake = types.SimpleNamespace(poll_assets=lambda client, order_id, timeout=None: polled.append(order_id) or poll)
-    saved_module, saved_attr = sys.modules.get(name), pkg.__dict__.get("lifecycle")
-    sys.modules[name], pkg.lifecycle = fake, fake
-    try:
-        yield polled
-    finally:
-        if saved_module is None:
-            sys.modules.pop(name, None)
-        else:
-            sys.modules[name] = saved_module
-        if saved_attr is None:
-            pkg.__dict__.pop("lifecycle", None)
-        else:
-            pkg.lifecycle = saved_attr
+def test_ramp_command_names_the_records():
+    cmd = fx.ramp_command("python", "org", dt.date(2027, 1, 19))
+    equal("the builder names the ramp's records after the fixture", cmd[cmd.index("--record-name") + 1],
+          "WS-FIX-LAB6-RAMP")
+    equal("builder opportunity name", bq.record_names("WS-FIX-LAB6-RAMP", "Infinitech"),
+          ("WS-FIX-LAB6-RAMP Opportunity", "WS-FIX-LAB6-RAMP Quote"))
+    equal("builder default names", bq.record_names("", "Infinitech"),
+          ("New Opportunity for Infinitech", "New Quote For Infinitech"))
 
 
 def test_ramp_rerun_checks_assets():
-    from collections import namedtuple
-    Poll = namedtuple("Poll", "asset_ids status")
-    account = type("Account", (), {"id": "001A"})()
-
     def done():
-        return FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
-                           ("FROM OrderItem", [{"OrderId": "801R"}])])
+        return FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]), _ramp_order(), _assets("TEST-SUB")])
 
     with _fake_lifecycle(Poll(["02iR"], "converged")) as polled:
-        note = fx.run_ramp_fixture(done(), account, "org")
+        note = fx.run_ramp_fixture(done(), ACCOUNT, "org")
     equal("a ramp rerun polls the ramp order's assets", polled, ["801R"])
     check("and reports their count", note.startswith("already in place") and "1 asset(s)" in note, note)
     with _fake_lifecycle(Poll([], "timeout_empty")):
         try:
-            note = fx.run_ramp_fixture(done(), account, "org")
+            note = fx.run_ramp_fixture(done(), ACCOUNT, "org")
             check("a ramp rerun without assets fails the fixture", False, note)
         except RuntimeError:
             check("a ramp rerun without assets fails the fixture", True)
+
+
+def test_invoice_rerun_never_resubmits():
+    evergreen = fx.FIXTURES_BY_KEY["lab6-evergreen"]
+
+    def done(*invoice_lines):
+        return FakeClient([("FROM Quote WHERE", [{"Id": "0Q0E"}]), ("FROM Order", [{"Id": "801E"}]),
+                           _assets("TEST-SUB"), ("FROM InvoiceLine", list(invoice_lines))])
+
+    fake = FakeLifecycle(Poll(["02iE"], "converged"))
+    with _fake_modules(lifecycle=fake):
+        note = fx.run_lines_fixture(done({"InvoiceId": "3ttE", "Invoice": {"InvoiceNumber": "INV-1"}}),
+                                    None, ACCOUNT, evergreen)
+        check("a rerun reports the existing draft", "draft invoice INV-1" in note, note)
+        missing = fx.run_lines_fixture(done(), None, ACCOUNT, evergreen)
+    check("a rerun with no invoice visible is unfinished, for manual recovery", missing.startswith("SKIPPED"), missing)
+    equal("a rerun never submits a draft request", fake.generated, [])
+    equal("and never rewrites an invoice's description", fake.tagged, [])
+
+
+def test_dry_run_counts_unfinished_and_resolves_the_ramp():
+    import io
+    import types
+    from contextlib import redirect_stdout
+    resolved = []
+    account = types.SimpleNamespace(id="001A", currency_iso_code="USD", is_billing_ready=True)
+    discovery = types.SimpleNamespace(
+        discover=lambda client, account_name=None: types.SimpleNamespace(opportunity_stage="Prospecting"),
+        resolve_account=lambda client, name: account,
+        resolve_product=lambda client, sku, selling_model=None, currency=None: resolved.append((sku, selling_model))
+        or types.SimpleNamespace(needs_end_date=False, default_term=None),
+    )
+    models = types.SimpleNamespace(LineItem=lambda **kw: kw)
+
+    def run(answers, only):
+        auth = types.SimpleNamespace(SfRestClient=types.SimpleNamespace(from_alias=lambda org: FakeClient(answers)))
+        with _fake_modules(discovery=discovery, auth=auth, models=models), redirect_stdout(io.StringIO()):
+            return fx.main(["--org", "o", "--dry-run", "--only", only])
+
+    equal("a dry run with a partial fixture exits 1",
+          run([("FROM Quote WHERE", [{"Id": "0Q0A"}])], "lab6-renewal"), 1)
+    equal("a dry run with absent fixtures exits 0", run([], "lab6-renewal,lab6-ramp"), 0)
+    check("and resolves the ramp's TEST-SUB Term Annual entry", ("TEST-SUB", "Term Annual") in resolved, resolved)
+    equal("a dry run with a partial ramp exits 1", run([("FROM Opportunity", [{"Id": "006R"}])], "lab6-ramp"), 1)
 
 
 def test_unfinished_fixtures_fail_the_run():
@@ -307,6 +445,9 @@ def test_task_command():
           ["py", "scripts/partner_workshop/seed_lab_fixtures.py", "--org", "u@x",
            "--only", "lab6-ramp", "--dry-run"])
     equal("dry_run false writes", "--dry-run" in task.fixtures_command("py", "u@x", None, "false"), False)
+    equal("an explicitly empty only is passed on, so the script refuses it",
+          task.fixtures_command("py", "u@x", ""), ["py", "scripts/partner_workshop/seed_lab_fixtures.py",
+                                                   "--org", "u@x", "--only", ""])
     for word in ("on", "yes", "Y", "1", True):
         check(f"dry_run {word!r} stays read-only", "--dry-run" in task.fixtures_command("py", "u@x", None, word))
     try:
@@ -314,6 +455,19 @@ def test_task_command():
         check("an unknown dry_run value is refused", False)
     except ValueError:
         check("an unknown dry_run value is refused", True)
+
+
+def test_approver_step_needs_the_approval_build():
+    # The Lab 3 approval workflow deploys only with quantumbit and approvals (prepare_approvals);
+    # qb alone loads data. Read as text: this suite stays PyYAML-free.
+    with open(os.path.join(_ROOT, "cumulusci.yml")) as fh:
+        text = fh.read()
+    flow = text[text.index("\n  prepare_partner_workshop:\n"):]
+    flow = flow[:flow.index("\n\n  ", 1)]
+    step = flow[flow.index("task: assign_approver_group_members"):]
+    when = step[step.index("when:"):].splitlines()[0]
+    for flag in ("qb", "quantumbit", "approvals"):
+        check(f"the approver step needs {flag}", f"project_config.project__custom__{flag} " in when + " ", when)
 
 
 def test_list_needs_no_org():

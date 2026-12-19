@@ -461,11 +461,11 @@ Stand up the org-side MCP surface: deploy the ECA, then (with the mcp_custom_ser
 
 ### `prepare_partner_workshop`
 
-Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce template before capture (or on any built QB org): approver group members for Lab 3 and the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so the entry prices and a search index rebuild so it shows in Product Discovery. The rebuild finishes in the background; check it before capture as the guide says (neither readiness task proves it on every org). The per-org fixtures (stale_workshop_practice_entry, seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
+Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce template before capture (or on any built QB org): approver group members for Lab 3 and the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so the entry prices and a search index rebuild so it shows in Product Discovery. The rebuild finishes in the background: before capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop, which waits on this flow's tables and on a build after its request (bare, it waits on every table and fails on a template-spun org). The per-org fixtures (stale_workshop_practice_entry, seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
 
 **Steps:**
 
-1. **task** `assign_approver_group_members`  `when: project_config.project__custom__qb and project_config.project__custom__approvals`
+1. **task** `assign_approver_group_members`  `when: project_config.project__custom__qb and project_config.project__custom__quantumbit and project_config.project__custom__approvals`
 2. **task** `seed_workshop_practice_entry`  `when: project_config.project__custom__qb`
 3. **task** `refresh_dt_default_pricing`
 4. **task** `rebuild_search_index`  `when: project_config.project__custom__qb`

@@ -49,7 +49,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 | `q3` | `False` | 14 flow step(s) |
 | `qb` | `True` | 47 flow step(s) |
 | `qbrix` | `False` | — |
-| `quantumbit` | `True` | 32 flow step(s) |
+| `quantumbit` | `True` | 33 flow step(s) |
 | `quote_est_tax` | `False` | — |
 | `rates` | `True` | 4 flow step(s) |
 | `rating` | `True` | 14 flow step(s) |
@@ -466,6 +466,7 @@ Boolean flags that gate task/flow execution via `when:` clauses.
 - `prepare_approvals` step 3 → `assign_permission_sets`
 - `prepare_approvals_pricing` step 1 → `apply_context_approvals`
 - `prepare_approvals_pricing` step 2 → `apply_approval_flags_overlay`
+- `prepare_partner_workshop` step 1 → `assign_approver_group_members`
 - `prepare_revenue_settings` step 1 → `configure_revenue_settings`
 - `prepare_revenue_settings` step 2 → `configure_revenue_settings`
 - `prepare_personas` step 9 → `assign_permission_sets`

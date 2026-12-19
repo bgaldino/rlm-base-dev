@@ -2752,8 +2752,9 @@ tasks:
       its steps to those groups, which ship with no members, so on a training org the
       approvals in partner workshop Lab 3 wait on empty groups. Idempotent; removes nobody.
       An unknown username stops the run before anything is inserted. Run by
-      prepare_partner_workshop. See scripts/apex/assignApproverGroupMembers.apex.
-    class_path: tasks.rlm_apex_file.FileBasedAnonymousApexTask
+      prepare_partner_workshop. param1 is passed base64-encoded, so any text in it reaches the
+      script intact. See scripts/apex/assignApproverGroupMembers.apex.
+    class_path: tasks.rlm_apex_file.Base64ParamApexTask
     options:
       path: scripts/apex/assignApproverGroupMembers.apex
 
@@ -5129,13 +5130,15 @@ flows:
       template before capture (or on any built QB org): approver group members for Lab 3 and
       the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so
       the entry prices and a search index rebuild so it shows in Product Discovery. The rebuild
-      finishes in the background; check it before capture as the guide says (neither readiness
-      task proves it on every org). The per-org fixtures (stale_workshop_practice_entry,
+      finishes in the background: before capture run wait_for_org_readiness -o refresh_flow
+      prepare_partner_workshop, which waits on this flow's tables and on a build after its
+      request (bare, it waits on every table and fails on a template-spun org). The per-org fixtures (stale_workshop_practice_entry,
       seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
     steps:
       1:
+        # The Lab 3 approval workflow deploys only with quantumbit and approvals (prepare_approvals).
         task: assign_approver_group_members
-        when: project_config.project__custom__qb and project_config.project__custom__approvals
+        when: project_config.project__custom__qb and project_config.project__custom__quantumbit and project_config.project__custom__approvals
       2:
         task: seed_workshop_practice_entry
         when: project_config.project__custom__qb
@@ -5145,13 +5148,12 @@ flows:
         task: refresh_dt_default_pricing
       4:
         # The practice product lands after the build's step 34 index rebuild, so it is
-        # not in the catalog snapshot until the index is rebuilt. Asynchronous, and neither
-        # readiness task proves this build finished on every org:
-        # check_search_index_readiness accepts any build since the org was created, so it
-        # reads Ready too soon after an earlier one; wait_for_org_readiness counts only
-        # builds after this request but also waits on every refresh_all_decision_tables
-        # table, so it fails on a template-spun org whose tables were never built there.
-        # The guide gives the check that holds on both (lab-fixtures.md).
+        # not in the catalog snapshot until the index is rebuilt. Asynchronous: before
+        # capture run wait_for_org_readiness -o refresh_flow prepare_partner_workshop. It
+        # counts only builds after this request and waits only on this flow's tables; bare,
+        # it waits on every refresh_all_decision_tables table, which a template-spun org has
+        # not built. check_search_index_readiness accepts any build since the org was
+        # created, so it reads Ready too soon after an earlier one.
         task: rebuild_search_index
         when: project_config.project__custom__qb
 

@@ -11,31 +11,33 @@ Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun.
 
 | Part | Run it | Creates |
 |---|---|---|
-| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2); the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: check it before capture as [below](#checking-the-index-rebuild) |
+| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2), when `qb`, `quantumbit` and `approvals` are all on, since the Lab 3 approval workflow deploys only with `quantumbit` and `approvals`; the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: check it before capture as [below](#checking-the-index-rebuild) |
 | `cci task run seed_workshop_lab_fixtures --org <alias>` | On each attendee org after Lab 4's **Generate Invoices** run, which would otherwise draft these fixtures' schedules | The Lab 5 and 6 and exercise-bank fixtures on Infinitech (table below) |
 | `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last, and exactly once after the last refresh: a second run moves the entry back to the price the table was refreshed with, so the table still reads Stale but T1 has no mismatch to find (a third run makes the change again). Any full decision table refresh also undoes it, so refresh first and run this once after |
 
 ### Checking the index rebuild
 
-Neither readiness task proves on every org that this flow's rebuild has finished:
+Before capture, run:
 
-- `check_search_index_readiness` reads Ready once any build has finished since the org was
-  created. After the org build's own rebuild, or a previous run of this flow, it reads Ready
-  while this rebuild is still running [Measured: 2026-12-19, 264, scratch, one org]. It is
-  only conclusive when no other build has finished in the org, which this guide cannot know
-  for you.
-- `wait_for_org_readiness` counts only builds that finished after this flow's request, but it
-  also waits on every decision table `refresh_all_decision_tables` refreshes. On a fresh build
-  those are built, and it passed once the rebuild completed [Measured: 2026-12-19, 264,
-  scratch, one org]. On an org spun from the template whose tables have not been rebuilt
-  there (before its post-spin refresh or Block 0) it fails on those tables after about five
-  minutes, even though its `Search index:` log lines show the rebuild completing
-  [Measured: 2026-12-19, 264, non-scratch org spun from the workshop template]. This flow
-  refreshes only the default-pricing tables, so it does not clear that failure.
+```bash
+cci task run wait_for_org_readiness --org <alias> -o refresh_flow prepare_partner_workshop
+```
 
-The check that holds on both: the flow's rebuild step logs `Saved the request time (<UTC time>)`.
-Read the index snapshots and wait for a build on the `ACTIVE` snapshot with `indexBuildStatus`
-`COMPLETED` and a `completionTime` after that time:
+With `refresh_flow` it waits on the decision tables this flow refreshes (the default-pricing
+ones) and on an index build that finished after this flow's rebuild request
+[Repo: `tasks/rlm_wait_for_org_readiness.py`, `refresh_flow`; offline test in
+`tests/test_wait_for_org_readiness.py`]. It has not yet been run on an org with that option.
+Without it, the task waits on every table `refresh_all_decision_tables` refreshes, and on an org
+spun from the template whose tables have not been rebuilt there (before its post-spin refresh or
+Block 0) it fails on those tables after about five minutes, although its `Search index:` log
+lines show the rebuild completing [Measured: 2026-12-19, 264, non-scratch org spun from the
+workshop template]. `check_search_index_readiness` is no substitute: it reads Ready once any
+build has finished since the org was created, so after an earlier rebuild it reads Ready while
+this one is still running [Measured: 2026-12-19, 264, scratch, one org].
+
+To check by hand, take the time the flow's rebuild step logs (`Saved the request time (<UTC
+time>)`) and read the index snapshots until the `ACTIVE` snapshot has a build with
+`indexBuildStatus` `COMPLETED` and a `completionTime` after it:
 
 ```bash
 sf api request rest "/services/data/v68.0/connect/pcm/index/snapshots" --target-org <sf alias>
@@ -44,7 +46,8 @@ sf api request rest "/services/data/v68.0/connect/pcm/index/snapshots" --target-
 On the template-spun org a FULL build completed two minutes after the request.
 
 To add more approvers, name them: `cci task run assign_approver_group_members --org <alias>
--o param1 "user1@example.com,user2@example.com"`. A member who is not an admin also needs
+-o param1 "user1@example.com,user2@example.com"`. The task passes the list base64-encoded, so
+any character in a username reaches the script intact. A member who is not an admin also needs
 the reviewer grants in the advanced-approvals skill
 ([matrix-modeling.md](../../../.cursor/skills/advanced-approvals/matrix-modeling.md) §4),
 which this task does not give.
@@ -53,7 +56,9 @@ which this task does not give.
 
 `seed_workshop_lab_fixtures` runs
 [`scripts/partner_workshop/seed_lab_fixtures.py`](../../../scripts/partner_workshop/seed_lab_fixtures.py).
-Plan first with `-o dry_run true`; pick fixtures with `-o only lab6-ramp,lab6-evergreen`.
+Plan first with `-o dry_run true`: it exits 1 when a fixture is unfinished, as the write run
+would. Pick fixtures with `-o only lab6-ramp,lab6-evergreen`; an `only` that names no fixture
+(an unset shell variable, say) is refused rather than read as all.
 From a checkout without CumulusCI, run the script with an `sf` alias:
 `python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --dry-run`.
 It needs `requests`, as `pyproject.toml` notes for the transaction data harness it drives;
@@ -72,21 +77,32 @@ repo's gate interpreter (`.venv/bin/python`, set up in
 | `lab6-evergreen` | TEST-SUB, Evergreen Monthly, quantity 1, activated, with a Draft invoice for its current period | Lab 6.2 stretch; the exercise bank's evergreen cancellation |
 | `bank-mixed` | QB-COMPLETE, Term Annual, with a QB-MSG-STRT Evergreen Monthly child, a QB-TRN-FUND one-time child and the default components, activated | The exercise bank's bundle renewal question |
 
-Each fixture but the ramp creates a quote named `WS-FIX-<KEY> Quote`, and an opportunity named
-`WS-FIX-<KEY> Opportunity` for it when the org has an active, open opportunity stage for the script to
-use (`ctx.opportunity_stage`, found by the harness's discovery). The ramp's quote and opportunity get the platform's default names
-(`New Quote For Infinitech`, `New Opportunity for Infinitech`), so the setup finds the ramp by
-its quote's ramp schedule group instead of by name. Two renewal opportunities named
-`Infinitech - Renewal - <date>` also appeared after seeding, on both orgs measured below;
-what created them was not measured. A fixture whose quote already has an activated order is skipped; a quote
-that an interrupted run left without one is reported (`SKIPPED`) and left for you to finish or
-delete, never placed twice. The ramp is skipped when Infinitech already has an activated order
-from a ramp schedule quote with TEST-SUB, and a ramp schedule quote with TEST-SUB but no
-activated order is reported the same way. A `SKIPPED` fixture is not
-in place, so the run exits 1 and the CCI task fails until you finish or delete it. A fixture whose order
-has no assets once polling settles, or whose poll times out, is reported as `FAILED`, on the first
-run and on reruns, because the labs amend, renew and cancel those assets. Record the order,
-order item and asset IDs the labs ask for from these orders.
+Each fixture creates a quote named `WS-FIX-<KEY> Quote` and, when the org has an active, open
+opportunity stage for the script to use (`ctx.opportunity_stage`, found by the harness's
+discovery), an opportunity named `WS-FIX-<KEY> Opportunity`. The ramp's builder
+(`build_quote_to_asset.py --record-name WS-FIX-LAB6-RAMP`) names its quote and opportunity the
+same way, and always creates the opportunity. A ramp made before the builder named them has the platform's default names
+(`New Quote For Infinitech`, `New Opportunity for Infinitech`); it counts as the fixture only
+when its activated order's TEST-SUB lines are three segments with quantities 1, 2 and 3, so an
+attendee's own TEST-SUB ramp from Lab 3 is left alone. Two renewal opportunities named
+`Infinitech - Renewal - <date>` also appeared after seeding, on both orgs measured below; what
+created them was not measured.
+
+A fixture whose quote already has an activated order is skipped once its assets check out. An
+interrupted run's leftovers are reported (`SKIPPED`) and left for you to finish or delete, never
+placed twice: a quote without an activated order, an opportunity without a quote, or a named
+ramp whose order lacks the three segments. A `SKIPPED` fixture is not in place, so the run exits
+1 and the CCI task fails until you finish or delete it. An order is `FAILED`, on the first run and
+on reruns, when its poll times out or it has no asset for one of the fixture's products (every
+line, bundle children included), because the labs amend, renew and cancel those assets.
+
+`lab6-evergreen`'s Draft invoice is requested only by the run that activates its order. A rerun
+looks for an invoice on the order's billing schedules and sends no request: the request has no
+idempotency key, and one an earlier run sent may still be processing with no invoice visible
+yet. With no invoice found the rerun reports the fixture `SKIPPED`; check again a few minutes
+later, and if there is still none, draft it from the order (an account-wide **Generate
+Invoices** would draft the other fixtures too). A rerun never changes an invoice's description.
+Record the order, order item and asset IDs the labs ask for from these orders.
 
 ## What the setup can't create
 
@@ -105,6 +121,8 @@ The fixture definitions are tested offline (`tests/test_workshop_lab_fixtures.py
 line's product and selling model has a USD Standard Price Book entry in the seed, every bundle
 child is a QB-COMPLETE component, the defaults match the seed, reruns don't place twice, and the
 ramp dates pass `build_quote_to_asset.py`'s own argument rules on every day of 2027 and 2028.
+The ramp's naming and segment check, the per-product asset check, the rerun's invoice lookup
+and the encoded approver list are tested offline only; the live runs below predate them.
 
 On a fresh Release 264 Enterprise scratch org from the default build
 [Measured: 2026-12-19, 264, scratch, one org]:

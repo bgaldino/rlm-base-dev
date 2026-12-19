@@ -156,6 +156,22 @@ class RefreshedTables(unittest.TestCase):
             more = mod.refreshed_tables(project, org)
         self.assertLess(set(fewer), set(more))
 
+    def test_the_workshop_flow_names_only_its_default_pricing_refresh(self):
+        # The partner workshop guide runs the wait with -o refresh_flow prepare_partner_workshop,
+        # so it waits on the tables that flow refreshes and not on every table, which a
+        # template-spun org has not built.
+        try:
+            from cumulusci.core.config import UniversalConfig, BaseProjectConfig
+        except ImportError:
+            self.skipTest("cumulusci not installed")
+        project = BaseProjectConfig(UniversalConfig(), repo_info={"root": str(REPO)})
+        org = types.SimpleNamespace(scratch=False)
+        expected = mod.requested_names(project.get_task("refresh_dt_default_pricing").options["developerNames"],
+                                       "developerNames")
+        self.assertTrue(expected)
+        self.assertEqual(mod.refreshed_tables(project, org, "prepare_partner_workshop"), expected)
+        self.assertLess(set(expected), set(mod.refreshed_tables(project, org)))
+
     def test_every_table_the_repo_maps_to_a_pricing_recipe_is_waited_on(self):
         # sync_pricing_data refreshes the recipe's mapped tables but names none, so the walker cannot
         # see them there: a mapped table missing from the refresh lists is never waited on, as

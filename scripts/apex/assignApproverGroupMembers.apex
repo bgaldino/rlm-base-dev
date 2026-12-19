@@ -10,7 +10,7 @@
 //
 // Who is added:
 //   - always the user who runs the script (the admin that cci authenticates as);
-//   - and, when %%%PARAM_1%%% is given, each username in it (comma or space separated). A name
+//   - and, when the task's param1 is given, each username in it (comma or space separated). A name
 //     that matches no active user stops the run before anything is inserted, so a typo never
 //     leaves a half-filled group.
 // Idempotent: a user already in a group is skipped, and nobody is removed. GroupMember can't be
@@ -40,9 +40,13 @@ if (!missing.isEmpty()) {
 }
 
 Set<Id> userIds = new Set<Id>{ UserInfo.getUserId() };
-String extra = '%%%PARAM_1%%%'.trim();
-// An unset param arrives either empty or as the literal placeholder; treat both as "none".
-if (extra.length() > 0 && !extra.startsWith('%%%')) {
+// The task (Base64ParamApexTask) sends PARAM_1 base64-encoded, so a quote or backslash in a
+// username can't end this literal and change the script. An unset param arrives either empty or
+// as the literal placeholder; treat both as "none".
+String encoded = '%%%PARAM_1%%%'.trim();
+String extra = (encoded.length() > 0 && !encoded.startsWith('%%%'))
+    ? EncodingUtil.base64Decode(encoded).toString().trim() : '';
+if (extra.length() > 0) {
     Set<String> usernames = new Set<String>();
     for (String token : extra.split('[,\\s]+')) {
         if (String.isNotBlank(token)) usernames.add(token.trim().toLowerCase());
