@@ -32,13 +32,14 @@ The connector talks to exactly one org, fixed when the connector was set up. Bef
 trusting any number, confirm with the person which org that is; this file does not name one.
 
 When `discover` has no tool for the task, a SOQL query still runs through
-`dispatch_readonly`: method `GET`, path `/services/data/<API version>/query`, `queryParams.q`
+`dispatch_readonly`: method `GET`, path `/services/data/v<API version>/query`, `queryParams.q`
 set to the query, and `skillUri` set to the `skillUri` of the SOQL skill entry
 (`skill://standard/platform-soql-query/SKILL.md`) that `discover` returned. A count query
 matched the `sf` result. [Measured: 2026-12-18, release 264, one scratch org, one client]
 
 - **Which path wins.** Use the path `describe` returns when it gives one. When it gives
-  none, use the path above and use the org's API version (68.0 where this was measured).
+  none, use the path above and keep the `v` before the org's API version
+  (`/services/data/v68.0/query` where this was measured).
   `describe` on the SOQL skill entry returned the skill text with no steps and no path, so
   the path came from this file. [Measured: 2026-12-19, release 264, one scratch org, one client]
 - **Which entry.** `discover` also returned another entry that describes itself as for
@@ -76,7 +77,7 @@ before creating anything; do not create test or probe records otherwise.
 - **Create.** `discover` for "create a single record" returned
   `sor://createRecord-createRecord`; `describe` showed it is an invocable action, not the
   REST sObject path. Call `dispatch` with method `POST`, path
-  `/services/data/<API version>/headless/invocableaction`, `skillUri`
+  `/services/data/v<API version>/headless/invocableaction`, `skillUri`
   `sor://createRecord-createRecord`, `writeMode` `"checked"`, and body
   `{"action":"createRecord-createRecord","inputs":{"objectApiName":"<Object>","recordData":{...}}}`.
   One Account was created (HTTP 200) and a separate query read back one row. `"checked"` is
