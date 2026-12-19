@@ -63,7 +63,19 @@ _fake_installed() {
   done | sort -t. -k1.2,1n -k2,2n -k3,3n
   return 0
 }
+# nvm_resolve_alias: follows a chain of aliases to its literal end (`system`, `v26.9.9`, `26`),
+# installed or not; nothing (exit 2) for an alias that isn't set.
+nvm_resolve_alias() {
+  local a="$1" seen=" "
+  while [ -r "$NVM_DIR/alias/$a" ]; do
+    case "$seen" in *" $a "*) return 2 ;; esac
+    seen="$seen$a "; read -r a < "$NVM_DIR/alias/$a"
+  done
+  [ "$a" != "$1" ] || return 2
+  case "$a" in [0-9]*.*.*) echo "v$a" ;; *) echo "$a" ;; esac
+}
 # nvm_version: the newest installed version matching a major, an exact version or an alias.
+# `system` only when a node outside nvm is on PATH (nvm_has_system_node); else N/A.
 _fake_resolve() {
   local want="$1" hit="" v
   case "$want" in
@@ -71,7 +83,14 @@ _fake_resolve() {
       if [ ! -r "$NVM_DIR/alias/default" ]; then echo N/A; return 3; fi
       read -r want < "$NVM_DIR/alias/default"
       _fake_resolve "$want"; return $? ;;
-    system) echo system; return 0 ;;
+    system)
+      local d p="" left="$PATH:"
+      while [ -n "$left" ]; do
+        d="${left%%:*}" left="${left#*:}"
+        case "$d" in "$NVM_DIR"/*) continue ;; esac
+        [ -x "$d/node" ] && { p="$d/node"; break; }
+      done
+      if [ -n "$p" ]; then echo system; return 0; fi; echo N/A; return 3 ;;
     node|stable|lts/*) want="" ;;
     *) if [ -r "$NVM_DIR/alias/$want" ]; then   # nvm_resolve_alias follows a chain of aliases
          read -r want < "$NVM_DIR/alias/$want"; _fake_resolve "$want"; return $?
@@ -115,6 +134,7 @@ nvm() {
     install)
       _fake_log "nvm install $*"
       [ -n "${FAKE_INSTALL_FAIL-}" ] && return 1
+      [ -n "${FAKE_INSTALL_NOTHING-}" ] && return 0   # "succeeds" with nothing installed
       if [ ! -x "$NVM_DIR/versions/node/$FAKE_REMOTE/bin/node" ]; then
         mkdir -p "$NVM_DIR/versions/node"
         cp -R "$FAKE_DIST/$FAKE_REMOTE" "$NVM_DIR/versions/node/$FAKE_REMOTE"
@@ -125,6 +145,7 @@ nvm() {
       case " $* " in *" --latest-npm "*) _fake_log "nvm install-latest-npm"; npm install -g npm@latest ;; esac ;;
     alias)
       _fake_log "nvm alias $*"
+      [ -n "${FAKE_ALIAS_FAIL-}" ] && return 1
       mkdir -p "$NVM_DIR/alias"; echo "$2" > "$NVM_DIR/alias/$1" ;;
     reinstall-packages)
       _fake_log "nvm reinstall-packages $*"
@@ -149,7 +170,8 @@ nvm() {
       # `cd <target> && npm link` for each; a target that is gone fails, and so does the command.
       for n in $links; do
         [ "${n##*/}" = "${FAKE_DROP-}" ] && continue
-        if [ -d "$n" ]; then ln -s "$n" "$(node __prefix__)/lib/node_modules/${n##*/}"; else echo "cd: $n: no such directory" >&2; rc=1; fi
+        if [ "${n##*/}" = "${FAKE_DANGLE-}" ]; then ln -s "$FAKE_DIST/nothing" "$(node __prefix__)/lib/node_modules/${n##*/}"; continue; fi
+        if [ -d "$n" ] || [ -f "$n" ]; then ln -s "$n" "$(node __prefix__)/lib/node_modules/${n##*/}"; else echo "cd: $n: no such directory" >&2; rc=1; fi
       done
       return "$rc" ;;
     *) echo "fake nvm: unexpected: $cmd $*" >&2; return 99 ;;
@@ -260,12 +282,14 @@ exit 0
         return sorted(str(p.relative_to(root)) for p in list(root.glob("*")) + list(root.glob("@*/*"))
                       if not p.name.startswith("@") or p.parent != root)
 
-    def run_step(self, *path_dirs, env_extra=None, expect_exit=0):
+    def run_step(self, *path_dirs, env_extra=None, expect_exit=0, earlier=False):
         prelude = ('set -euo pipefail\nNODE_LINE=26\nSTEP_FAILED=()\nNOTICES=()\n'
                    'log() { printf "LOG %s\\n" "$*"; }\nwarn() { printf "WARN %s\\n" "$*"; }\n'
                    'die() { printf "DIE %s\\n" "$*"; exit 1; }\n'
                    'fail_later() { warn "$*"; STEP_FAILED+=("$*"); }\n'
                    'notice_later() { printf "NOTICE %s\\n" "$*"; NOTICES+=("$*"); }\n' + finish_run())
+        if earlier:
+            prelude += 'fail_later "EARLIER: step 2 failed"\nnotice_later "EARLIER: a step-1 notice"\n'
         after = ('\necho STEP_4_REACHED\necho "NODE=$(command -v node) $(node --version)"\n'
                  'echo "NEW_NODE=$NEW_NODE"\necho "FAILED=${#STEP_FAILED[@]}"\n')
         proc = self.sh(prelude + step3() + after, *path_dirs, env_extra=env_extra)
@@ -459,6 +483,91 @@ exit 0
                     self.assertTrue(notice, out)
                     self.assertEqual(stranded_names(notice), ["typescript"])
 
+    def test_a_system_default_with_no_system_node_on_path_is_still_never_written(self):
+        # Real nvm: `nvm version default` says N/A, not `system`, when no node outside nvm is on
+        # PATH; nvm_resolve_alias still says `system`. The owner's choice stands either way.
+        for label, chain in (("system", {"default": "system"}), ("an alias chain", {"default": "mine", "mine": "system"})):
+            with self.subTest(label):
+                self.setUp()
+                self.installed(OLD)
+                (self.nvm_dir / "alias").mkdir(exist_ok=True)
+                for name, target in chain.items():
+                    (self.nvm_dir / "alias" / name).write_text(target + "\n")
+                out, calls = self.run_step(self.vbin(OLD))   # no `node` outside nvm on PATH
+                self.assertFalse([c for c in calls if c.startswith("nvm alias")], calls)
+                self.assertEqual(self.alias(), chain["default"])
+                self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
+                self.assertIn("FAILED=0", out)
+
+    def test_a_failed_pin_says_so_and_stops_before_installing(self):
+        self.installed(OLD)
+        self.default("26")
+        out, calls = self.run_step(self.local_bin, self.vbin(OLD), env_extra={"FAKE_ALIAS_FAIL": "1"},
+                                   expect_exit=1, earlier=True)
+        self.assertFalse([c for c in calls if c.startswith("nvm install")], calls)
+        self.assertEqual(self.alias(), "26")
+        failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "Node:" in ln)
+        self.assertIn("still '26'", failure)
+        self.assertNotIn(f"names {OLD}", failure, "the pin didn't happen: don't say it did")
+        self.assertNotRegex(failure.lower(), r"carries them over")
+        self.assertGreaterEqual(out.count("EARLIER: step 2 failed"), 2, "repeated by the end of run")
+        self.assertIn("2 step(s) failed", out)
+
+    def test_a_failed_nvm_install_ends_the_run_through_its_usual_end(self):
+        # Under `set -e` a failed `nvm install`, or nvm reporting no Node after it, would exit on the
+        # spot: steps 1-2's failures and notices, and the alias just pinned, would go unmentioned.
+        # (nvm reporting no Node after an install: test_a_failure_with_no_alias_says_none.)
+        for label, extra in (("nvm install fails", {"FAKE_INSTALL_FAIL": "1"}),):
+            with self.subTest(label):
+                self.setUp()
+                self.installed(OLD)
+                self.default("26")
+                out, _ = self.run_step(self.local_bin, self.vbin(OLD), env_extra=extra, expect_exit=1, earlier=True)
+                self.assertNotIn("STEP_4_REACHED", out)
+                self.assertEqual(self.alias(), OLD)
+                failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "Node:" in ln)
+                self.assertIn(f"names {OLD}", failure, "the pin is mentioned")
+                self.assertGreaterEqual(out.count("EARLIER: step 2 failed"), 2)
+                self.assertGreaterEqual(out.count("EARLIER: a step-1 notice"), 2)
+                self.assertIn("2 step(s) failed", out)
+
+    def test_a_failed_carry_over_under_a_system_default_promises_a_later_notice_only_from_an_older_node(self):
+        # Later runs compare the newest version older than the new one: from a newer one (a v27
+        # beside the new v26), no later notice comes, so none is promised.
+        for label, old, promised in (("older", OLD, True), ("a newer major", "v27.1.0", False)):
+            with self.subTest(label):
+                self.setUp()
+                self.installed(old, globals_=(SF, "typescript"))
+                self.default("system")
+                out, _ = self.run_step(self.local_bin, self.vbin(old), env_extra={"FAKE_DROP": "typescript"})
+                self.assertIn("FAILED=1", out)
+                failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "typescript" in ln)
+                self.assertIn(f"still under {old}", failure)
+                self.assertEqual("later run" in failure, promised, failure)
+
+    def test_a_link_whose_old_target_cant_be_entered_still_needs_a_working_link(self):
+        # Two directories that can't be resolved compare equal as empty: never count that as carried.
+        target = self.tmp / "projects" / "a-file-tool"
+        target.parent.mkdir(parents=True)
+        target.write_text("not a directory\n")
+        old = self.installed(OLD)
+        (old / "lib" / "node_modules" / "a-file-tool").symlink_to(target)
+        self.default("26.14.0")
+        out, _ = self.run_step(self.local_bin, self.vbin(OLD), env_extra={"FAKE_DANGLE": "a-file-tool"})
+        self.assertIn("FAILED=1", out)
+        self.assertTrue([ln for ln in out.splitlines() if ln.startswith("WARN") and "a-file-tool" in ln], out)
+
+    def test_a_failure_with_no_alias_says_none(self):
+        # A first install after which nvm reports no Node, and so no alias (nvm sets one only on
+        # success). It ends through the run's usual end too, repeating steps 1-2's failures.
+        out, _ = self.run_step(self.local_bin, env_extra={"FAKE_INSTALL_NOTHING": "1"}, expect_exit=1, earlier=True)
+        self.assertIsNone(self.alias())
+        self.assertNotIn("STEP_4_REACHED", out)
+        failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "Node:" in ln)
+        self.assertIn("alias is none", failure)
+        self.assertGreaterEqual(out.count("EARLIER: step 2 failed"), 2)
+        self.assertIn("2 step(s) failed", out)
+
     def test_an_unusable_link_under_the_new_version_is_not_counted_as_carried(self):
         # A link to nothing satisfies `-L` but not `-e`: the package isn't there to run.
         self.installed(OLD)
@@ -642,8 +751,9 @@ exit 0
                     self.installed(OLD)
                     self.default("26.14.0")
                     path.append(self.vbin(OLD))
-                out, calls = self.run_step(*path, expect_exit=1)
+                out, calls = self.run_step(*path, expect_exit=1, earlier=True)
                 self.assertNotIn("STEP_4_REACHED", out)
+                self.assertGreaterEqual(out.count("EARLIER: step 2 failed"), 2, "earlier failures repeated")
                 self.assertIn("step(s) failed", out, "ended by the script's own end of run")
                 failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "v0.0.1" in ln)
                 self.assertIn(f"{self.vbin(NEW)}/node", failure, "the path that runs")

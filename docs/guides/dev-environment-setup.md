@@ -499,10 +499,12 @@ The script handles:
    sets on its first install) is named in the run's notices and replaced by the
    exact version; without one, the exact version is set. A `default` that resolves
    to `system`, directly or through another alias, is never written, on success or
-   failure, and is named: it means the system Node first outside nvm. With it
-   there is nowhere to keep `<old>` for a retry, so a failed carry-over says the
-   packages are still under `<old>`, and later runs name what the new version
-   lacks, as below. A global counts as carried only if it exists under the new
+   failure, and is named: it means the system Node first outside nvm. It is read
+   from the alias itself, so it holds even with no system Node on PATH (where
+   `nvm version default` says `N/A`). With it there is nowhere to keep `<old>` for
+   a retry, so a failed carry-over says the packages are still under `<old>`, and,
+   when `<old>` is older than the new version, that later runs name what the new
+   version lacks, as below. A global counts as carried only if it exists under the new
    version: a link to nothing doesn't. A healthy linked global (`npm link`) must be
    a link there to the same directory, which is what `nvm reinstall-packages` makes
    of it (`npm link` again from that directory), never a registry package of its
@@ -616,10 +618,11 @@ update, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
 venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and
 the script exits nonzero instead of printing `Done`. That holds even when
-`validate_setup` passed: it can't see every missing update. One failure does
-stop the run: a selected Node that fails its check in step 3. The run ends there
-the same way, with the notices and failures so far, so nothing later runs npm
-under it.
+`validate_setup` passed: it can't see every missing update. A few step-3
+failures stop the run instead: `default` can't be pinned before installing,
+`nvm install` fails or leaves no Node, or the selected Node fails its check. The
+run ends there the same way, with the notices and failures so far, so nothing
+later runs npm under a Node that wasn't verified.
 
 A `pyenv global` left on an older patch (step 2) isn't a failure, and neither is a
 pipx app or pipx's shared venv on another Python (step 5), but their warnings are

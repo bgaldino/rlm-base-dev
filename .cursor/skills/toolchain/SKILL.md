@@ -159,8 +159,9 @@ the procedure and collect one report per machine.
   without zsh and direnv).
 - `python tests/test_update_toolchain_node.py` passes after any change to the update
   script's Node step (step 3). It runs that step against a fake nvm and stub `node`
-  and `npm`, offline: a `node` shim ahead of nvm's on PATH, a Node failing its
-  check stopping the run before step 4, `default` pinned to the old Node before
+  and `npm`, offline: a `node` shim ahead of nvm's on PATH, a failed pin, a failed
+  `nvm install` and a Node failing its check each ending the run before step 4
+  (repeating earlier steps' failures), `default` pinned to the old Node before
   `nvm install` (an interrupted run leaves it there), the carry-over and its check
   (a link to nothing isn't carried; a healthy `npm link` global must come back as
   a link to the same project), a failed carry-over and its rerun, globals stranded
@@ -168,7 +169,8 @@ the procedure and collect one report per machine.
   command; linked ones get `npm link` from their directory; a newer major is
   ignored), a linked global whose directory is gone (listed the way npm 11 lists
   it, as a bare `name@`), `corepack enable` shims, and every `default` alias case
-  (exact, floating, none, `system` directly or through an alias, already current).
+  (exact, floating, none, `system` directly or through an alias, with or without a
+  system Node on PATH, already current).
 - For any change to this skill or the guides, all of these pass:
   - `python scripts/ai/analyze_agent_tooling.py check`;
   - `python scripts/ai/skill_manifest.py --check` (when the manifest changed);

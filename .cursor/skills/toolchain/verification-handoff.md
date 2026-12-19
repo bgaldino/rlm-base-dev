@@ -126,8 +126,8 @@ new line before its repo shells work again. Until then `.envrc` warns that
   installing, so if the carry-over fails, or the run is stopped part-way, new
   shells keep `sf`; rerun once the cause is fixed. A `default` that resolves to
   `system` is the owner's choice and is never written: a failed carry-over then
-  says the packages are still under the old Node, and later runs name what the new
-  one lacks. Never run `nvm alias default <new>` by hand
+  says the packages are still under the old Node, and, when the old one is older,
+  later runs name what the new one lacks. Never run `nvm alias default <new>` by hand
   before the PR merges: `default` and `.nvmrc` must move together.
 - Then open a new terminal outside the repo and `cd` in, as in procedure step 4:
   `update-toolchain.sh` can't change the PATH of the terminal that ran it, so an

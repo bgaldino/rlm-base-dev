@@ -276,20 +276,39 @@ class ValidateSetup(BaseTask):
         nvm_sh, nvm_dir = found
         result = subprocess.run(
             # `;`, not `&&`: Homebrew's nvm.sh returns 1 when it can't create $NVM_DIR or its
-            # symlinks there, after nvm's functions are already loaded.
-            ["bash", "-c", '. "$1" --no-use; nvm version default', "bash", nvm_sh],
+            # symlinks there, after nvm's functions are already loaded. A chain ending in `system`
+            # is reported as `system` even with no system Node, where `nvm version default` says N/A.
+            ["bash", "-c",
+             '. "$1" --no-use; if [ "$(nvm_resolve_alias default 2>/dev/null)" = system ]; then echo system; '
+             'else nvm version default; fi', "bash", nvm_sh],
             capture_output=True, text=True, timeout=30, env={**os.environ, "NVM_DIR": nvm_dir},
         )
         version = result.stdout.strip().splitlines()
         return version[-1].strip() if version else None
+
+    @staticmethod
+    def _system_node_version() -> Optional[str]:
+        """`node --version` of the first node on PATH outside nvm's versions, or None."""
+        for directory in os.environ.get("PATH", "").split(os.pathsep):
+            if "/versions/node/" in directory.replace(os.sep, "/") + "/":
+                continue
+            node = os.path.join(directory or ".", "node")
+            if os.path.isfile(node) and os.access(node, os.X_OK):
+                try:
+                    out = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10)
+                except (OSError, subprocess.TimeoutExpired):
+                    return None
+                return out.stdout.strip() or None
+        return None
 
     def _nvm_default_note(self, pinned: int) -> Tuple[Optional[str], Optional[str]]:
         """(Why nvm's `default` alias needs fixing, or None; a remark that isn't a warning, or None).
 
         Nothing when it resolves to the pinned major, or nvm isn't installed (the Node check itself
         covers that). One that resolves to `system`, directly or through another alias, is the
-        owner's choice of the system Node first: the update script leaves it alone, so it is only
-        remarked on, never a warning whose fix is to run that script."""
+        owner's choice of the system Node first, which the update script leaves alone: a remark
+        when the system Node is on the pinned line, else a warning about that Node, never one whose
+        fix is to run that script."""
         try:
             default = self._nvm_default_version()
         except Exception:
@@ -297,10 +316,18 @@ class ValidateSetup(BaseTask):
         if default is None:
             return None, None
         if default == "system":
-            return None, (
-                f"nvm's default alias resolves to 'system', the owner's choice: shells outside the repo "
-                f"run the system Node, and the repo's .envrc selects the line pinned in .nvmrc ({pinned})"
-            )
+            system = self._system_node_version()
+            choice = "nvm's default alias resolves to 'system', the owner's choice, which the update script leaves alone"
+            if not system:
+                return (f"{choice}; but no node outside nvm is on PATH, so shells outside the repo get none. "
+                        f"Install a system Node on the line pinned in .nvmrc ({pinned}), or point nvm's "
+                        f"default at that line (`nvm alias default {pinned}`)"), None
+            m = re.match(r"v?(\d+)\.", system)
+            if m and int(m.group(1)) == pinned:
+                return None, f"{choice}: shells outside the repo run the system Node, {system}"
+            return (f"{choice}; but the system Node, which shells outside the repo run, is {system}, not "
+                    f"the line pinned in .nvmrc ({pinned}). Update the system Node, or point nvm's default "
+                    f"at that line (`nvm alias default {pinned}`)"), None
         m = re.match(r"v?(\d+)\.", default)
         if m and int(m.group(1)) == pinned:
             return None, None
@@ -321,7 +348,8 @@ class ValidateSetup(BaseTask):
         toolchain is verified on the pinned one. nvm's `default` alias resolving to another
         major WARNs too (skipped when nvm isn't installed): the repo shell is right, but a
         shell outside it, or one whose startup file prepends `default`, isn't. One resolving to
-        `system` is the owner's choice and is only remarked on in the PASS detail.
+        `system` is the owner's choice: a remark naming the system Node when it is on the pinned
+        line, a WARN (with no advice to run the update script) when it is not, or is missing.
         """
         label = "Node.js"
         try:
