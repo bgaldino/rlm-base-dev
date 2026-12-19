@@ -187,7 +187,7 @@ In or before March 2026 (the task landed in commit 4566619a7, 2026-03-13; the re
 A single deploy of four throwaway templates, built from copies of the four shipped `.dt` files under other names (30542, 3908059, 3907383 and 44812 bytes), left each template with its own binary: the ContentVersion `Checksum` of each equals the MD5 of its source file. A two-template deploy with different binaries also kept each binary. The shipped `deploy_post_docgen` run on this org is below.
 
 [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
-`cci task run deploy_post_docgen` (without `fix_document_template_binaries`) completed on a harness-built org whose four shipped templates were already at version 1 and Active. It created no new version, and each template's latest ContentVersion `Checksum` equals the MD5 of its `.dt` file (30542, 3908059, 3907383 and 44812 bytes). Because the earlier build already ran the full flow and the redeploy added no version, this run does not isolate a fresh batch deploy; the four-template throwaway deploy above does.
+`cci task run deploy_post_docgen` (without `fix_document_template_binaries`) completed on a harness-built org whose four shipped templates were already at version 1 and Active. It added no new version (see the Open note under *Idempotency*), and each template's latest ContentVersion `Checksum` equals the MD5 of its `.dt` file (30542, 3908059, 3907383 and 44812 bytes). Because the earlier build already ran the full flow and the redeploy added no version, this run does not isolate a fresh batch deploy; the four-template throwaway deploy above does.
 
 The earlier bug's platform cause was never isolated: the repo's own `RLM_QuoteProposal_1.dt` was also once wrong (see "Why the `.dt` Binary in the Repo Matters").
 
@@ -209,7 +209,7 @@ The `.dt` file format is a standard DOCX ZIP with embedded fonts. Uploading it a
 ### Idempotency
 
 Running `deploy_post_docgen` → `activate_docgen_templates` → `fix_document_template_binaries` multiple times is safe:
-- Each deploy creates a new DocumentTemplate version (v1, v2, … vN)
+- A deploy of a throwaway template adds a new DocumentTemplate version (v1, v2, … vN) every time, changed or not, through `sf project deploy start` and the CCI `deploy` task; the shipped `deploy_post_docgen` rerun on a harness-built org added none [Open: the condition that decides this for the four shipped templates was not isolated]
 - `activate_docgen_templates` activates the highest version per template name
 - `fix_document_template_binaries` sets the ContentDocument binary for each newly deployed version to the repo file
 
@@ -453,7 +453,7 @@ python scripts/docgen/docgen_template_generate.py \
 | Template files are read as the generating user | A user who is not a library member, directly (as the admin who created the library is) or through a group such as `RLM_DocGen_Template_Users`, cannot read the template files, and their generation fails (see [Template Library Access](#template-library-access)). |
 | Library members need Access Libraries | A library member whose profile and permission sets lack the **Access Libraries** user permission (`ContentWorkspaces`), as on Minimum Access, did not read the `DefaultInvoiceTemplate` file, so its generation should fail the same way `[inferred: generation not run for such a user]`. `RLM_Billing_Admin` and `RLM_Billing_Operations` users get it from `RLM_BillingInvoiceDocuments`; see [Template Library Access](#template-library-access). |
 | Template binary guard | A Metadata API batch deploy seen in or before March 2026 [Repo: commit 4566619a7] assigned the same ContentDocument binary to all templates, not re-measured; a 264.15.6 four-template deploy keeps each binary. `fix_document_template_binaries` re-uploads each repo binary either way. |
-| Template versions accumulate | Each deploy creates a new DocumentTemplate version. `activateDocgenTemplates.apex` activates the highest version. Old versions remain as Archived but do not cause issues. |
+| Template versions accumulate | A deploy of a throwaway template adds a new DocumentTemplate version even when unchanged; the shipped `deploy_post_docgen` rerun added none [Open]. `activateDocgenTemplates.apex` activates the highest version. Old versions remain as Archived but do not cause issues. |
 | `enable_document_builder_toggle` | Uses Robot Framework; requires Robot deps. May fail if the Revenue Settings page is slow. Run `validate_setup` to check Robot deps. |
 | Template logo is static | Logo image bytes are embedded inside the DOCX binary and cannot be updated via metadata deploy. A `PatchDocumentTemplateLogos` CCI task is planned to automate this (see `tasks/rlm_docgen.py`). |
 | `SellerWebsite` blank for internal users | `$Organization.Website` is not a valid formula merge field. `RLM_Seller_Website__c` returns blank when the Quote Owner's Account has no Website set and there is no org-level fallback available. |

@@ -66,6 +66,9 @@ before building a plan. Do not treat a clause as ordinary mutable text:
   and sets.
 - Editing clause content on the quote: open the QuoteClause edit form by URL (`/edit`).
 
+- Contracts AI Risk Analysis is a Word add-in redline review; it does not review supplier PDFs.
+  [Help: release 264 Contracts AI guide, checked 2026-12-16]
+
 ### Clause lifecycle writes
 
 [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
@@ -81,7 +84,7 @@ before building a plan. Do not treat a clause as ordinary mutable text:
   active and one draft status are allowed per clause version." Changed wording goes in a new version of the same
   clause: Create New Version on an `Active` clause makes a `Draft` version, and activating it archives the previous
   version [Help: `ind.sf_contracts_create_document_clause_version`]. An `Active` clause can also be set back to
-  `Draft` with no other field changed [264 dev guide: clause validation constraints]. Prefer the version route: a
+  `Draft` with no other field changed [Dev guide: deployment-contracts-clause-validation-migration-constraints]. Prefer the version route: a
   different clause (a new record) loses the lineage and breaks `LatestClauseTemplateIdentifier` references. The
   validation page blocks inserting a clause while a Draft version of it exists, so edit that Draft version instead.
 - `ClauseCatgConfiguration` metadata with a `<language>` element fails to deploy ("Element ... language invalid
@@ -107,8 +110,6 @@ before building a plan. Do not treat a clause as ordinary mutable text:
 - [Observed once, cause not isolated] Creating a `Placeholder` token in Apex returned `UNKNOWN_EXCEPTION`, and the
   token record existed afterwards (the REST insert, `sf data create record`, reports success). Query
   `DocumentClauseContentToken` for the token before retrying, or the retry duplicates it.
-- Contracts AI Risk Analysis is a Word add-in redline review; it does not review supplier PDFs.
-  [Help: release 264 Contracts AI guide, checked 2026-12-16]
 
 ## Data True-Up
 

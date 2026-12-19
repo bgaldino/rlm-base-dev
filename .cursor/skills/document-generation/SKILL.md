@@ -128,7 +128,7 @@ success line is not the check.
   diff the token lists.
 - **Template deploy or redeploy** (`sf project deploy start` of `.dt` files). Wait for: none (synchronous).
   `SELECT Id, Name, UniqueName, VersionNumber, Status, IsActive FROM DocumentTemplate WHERE Name = '<name>' ORDER BY VersionNumber`:
-  the deployed version is `Draft`, `IsActive` false; after activation N+1 is `Active`/true and N `Archived`/false.
+  a deploy that adds a version leaves it `Draft`, `IsActive` false, and activating it makes N+1 `Active`/true and N `Archived`/false; a deploy that adds no version leaves the rows as they were (see `template-lifecycle-and-testing.md`).
   For the binary, get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'`
   (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
   equals the MD5 of the `.dt` file. See `template-lifecycle-and-testing.md`.
