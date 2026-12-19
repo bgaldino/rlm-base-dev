@@ -129,7 +129,13 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
                 )
                 continue
 
-            if self._upload_correct_binary(content_doc_id, template_name, dt_path):
+            try:
+                changed = self._upload_correct_binary(content_doc_id, template_name, dt_path)
+            except CumulusCIException as exc:
+                self.logger.error(str(exc))
+                unfixed.append(f"{os.path.basename(dt_path)}: {exc}")
+                continue
+            if changed:
                 uploaded += 1
             else:
                 unchanged += 1
@@ -184,6 +190,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
         """
         Create a new ContentVersion for content_doc_id using the binary from dt_path,
         unless the document's latest ContentVersion already has its MD5 checksum.
+        After an upload, read the latest checksum back and raise if it differs.
         The .dt file is a valid DOCX (ZIP) and can be uploaded as-is.
         Return True when a version was created, False when the binary already matched.
         """
@@ -191,11 +198,7 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
             raw = f.read()
 
         md5 = hashlib.md5(raw).hexdigest()  # noqa: S324 -- matches ContentVersion.Checksum, not a security use
-        latest = self.sf.query(
-            f"SELECT Checksum FROM ContentVersion "
-            f"WHERE ContentDocumentId = {soql_quote(content_doc_id)} AND IsLatest = true LIMIT 1"
-        ).get("records", [])
-        if latest and latest[0].get("Checksum") == md5:
+        if self._latest_checksum(content_doc_id) == md5:
             self.logger.info(
                 f"  {template_name}: latest ContentVersion already matches {os.path.basename(dt_path)}, not uploading"
             )
@@ -217,15 +220,29 @@ class FixDocumentTemplateBinaries(BaseSalesforceApiTask):
             }
         )
 
-        if response.get("id"):
-            self.logger.info(
-                f"  Created ContentVersion {response['id']} for {template_name}"
-            )
-            return True
-        else:
-            raise Exception(
+        if not response.get("id"):
+            raise CumulusCIException(
                 f"Failed to create ContentVersion for {template_name}: {response}"
             )
+        self.logger.info(
+            f"  Created ContentVersion {response['id']} for {template_name}"
+        )
+        # Read back: the create response does not prove the stored bytes.
+        stored = self._latest_checksum(content_doc_id)
+        if stored != md5:
+            raise CumulusCIException(
+                f"{template_name}: latest ContentVersion checksum {stored} after upload "
+                f"does not match {os.path.basename(dt_path)} ({md5})"
+            )
+        return True
+
+    def _latest_checksum(self, content_doc_id):
+        """Return the Checksum of the document's latest ContentVersion, or None."""
+        records = self.sf.query(
+            f"SELECT Checksum FROM ContentVersion "
+            f"WHERE ContentDocumentId = {soql_quote(content_doc_id)} AND IsLatest = true LIMIT 1"
+        ).get("records", [])
+        return records[0].get("Checksum") if records else None
 
 
 # TODO: PatchDocumentTemplateLogos task — fetch the active BrandingSet logo asset
