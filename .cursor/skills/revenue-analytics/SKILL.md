@@ -47,7 +47,7 @@ number below is in [measured-264.md](measured-264.md). Claims are tagged
    `Asset.CurrentMrr` and `Asset.CurrentQuantity` held the covering period's values and ignored a
    period that starts in the future until its start date
    [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; `CurrentQuantity` has also read the old quantity
-   after activation on another org ([backdated-asset-lifecycle.md → API path](../rlm-business-apis/backdated-asset-lifecycle.md#api-path)), so do
+   after activation on another org (an Evergreen bundle-component reduction; [backdated-asset-lifecycle.md → API path](../rlm-business-apis/backdated-asset-lifecycle.md#api-path)), so do
    not use either as the source of a figure.
 3. **Bucket movement by effective date, not `ActionDate`.** `AssetAction.ActionDate` is when the
    change was activated; an amendment dated 2027-03-01 and activated on 2026-12-18 carries the
@@ -177,6 +177,8 @@ WHERE StartDate <= 2027-07-01T00:00:00Z AND (EndDate = null OR EndDate >= 2027-0
 -- Add Asset.AccountId, Asset.Product2.Family etc. to filter or group.
 
 -- Anchors: the unit MRR after each Initial Sale or Renewals action, with its effective date
+-- (one row per action source: a renewal returns two, de-duplicate by AssetActionId; skip actions
+-- with TotalQuantity = 0, a quantity-0 renewal has no unit MRR and is unsupported)
 -- (a swapped-in asset starts with Generate / Swaps and has none: unsupported, see Motion)
 SELECT AssetAction.AssetId, AssetAction.TotalMrr, AssetAction.TotalQuantity, StartDate
 FROM AssetActionSource WHERE AssetAction.CategoryEnum IN ('Initial Sale', 'Renewals')
@@ -240,7 +242,7 @@ Two rules, applied in action order for each asset and both checked against the s
    ([lifecycle-recipes.md → Dates and start rules](../asset-lifecycle-changes/lifecycle-recipes.md#dates-and-start-rules)),
    after which the anchor's unit MRR is stale. Histories with a price amendment since the anchor are
    unsupported unless you validate a replacement unit MRR from source pricing.
-2. Corrected `MrrChange` = corrected `Mrr` after the action − corrected `Mrr` before it (after a cancellation: 0;
+2. Corrected `MrrChange` = corrected `Mrr` after the action − corrected `Mrr` before it (after a cancellation the corrected `Mrr` is 0, so the change is −(corrected `Mrr` before);
    measured only on an asset with no earlier downsell, see [Not measured](measured-264.md#not-measured)). Chain 1:
    the downsell is 187.5 − 225 = −37.5, and the renewal, which stored −37.5, becomes
    187.5 − 187.5 = 0. A rule that rewrites only the downsell leaves the renewal's −37.5 in place and
