@@ -61,6 +61,34 @@ def test_untracked_files_are_left_out():
         check("tracked files stay", "alpha/SKILL.md" in names, names)
 
 
+def test_release_workflow_shape():
+    """Pin what the release workflow must keep: name, job, triggers, and no ${{ }} in a script."""
+    text = Path(HERE, "..", ".github", "workflows", "skills-zip.yml").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    check("the workflow name is unchanged", "name: Build skills zip" in lines)
+    check("the job id is skills-zip", "  skills-zip:" in lines)
+    check("it triggers on a manual dispatch and a skills-v tag only",
+          "  workflow_dispatch:" in lines and '      - "skills-v*"' in lines
+          and "  pull_request:" not in lines and "  schedule:" not in lines)
+    check("the checkout does not persist credentials", "persist-credentials: false" in text)
+    check("there is a concurrency group", "\nconcurrency:\n  group: skills-zip-" in text)
+    check("the tag is checked against main before a release",
+          "merge-base --is-ancestor" in text and "refs/remotes/origin/main" in text)
+    bad, in_run, indent = [], False, 0
+    for line in lines:
+        stripped = line.lstrip()
+        width = len(line) - len(stripped)
+        if in_run and stripped and width <= indent:
+            in_run = False
+        if in_run and "${{" in line:
+            bad.append(line)
+        if stripped.startswith("run:"):
+            if "${{" in line:
+                bad.append(line)
+            in_run, indent = stripped.rstrip().endswith("|"), width
+    check("no ${{ }} expression inside a run: block", not bad, bad)
+
+
 def test_layout():
     with TemporaryDirectory() as root, TemporaryDirectory() as out:
         tree(root)
@@ -156,6 +184,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=31)
+    harness = Harness("build_skills_zip", expected=38)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

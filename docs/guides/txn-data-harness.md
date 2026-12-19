@@ -10,6 +10,15 @@ The tool lives at [`scripts/txn_data_harness/`](../../scripts/txn_data_harness/)
 This guide is the **operational** companion: how to run it against a live org,
 verify the output, and clean up afterward.
 
+**Where run files go.** The paths and commands below assume a clone run from its root, where
+manifests are written to `scripts/txn_data_harness/out/`. From a plugin install, run from your
+own folder with the install folder on `PYTHONPATH`, for example
+`PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli plan --org <sf-alias>`;
+the same `scripts/txn_data_harness/out/` path then sits under your current folder, or under
+`RLM_OUTPUT_ROOT`. The harness finds its run files only from the folder they were written under,
+so keep working from one folder or set `RLM_OUTPUT_ROOT`. Run files hold org record data and
+show up as untracked files if that folder is a git repository.
+
 ## Why this exists
 
 `Invoice`, `InvoiceLine`, and `BillingSchedule` are `createable: false` — they are
@@ -326,7 +335,9 @@ sf data query --target-org <sf-alias> -q "
 ## Cleanup
 
 Each run is additive with no dedup, so clean up explicitly when done. **Drive
-cleanup from the manifest ids** (`scripts/txn_data_harness/out/<run_id>.json`),
+cleanup from the manifest ids** (`scripts/txn_data_harness/out/<run_id>.json`
+under the folder the run was made from; from a plugin install, the same folder or
+`RLM_OUTPUT_ROOT` as the run),
 not from SOQL tag filters. At least `Order.Description` is not SOQL-filterable
 (see Verifying above), so a `WHERE Description LIKE 'DEMO-%'` sweep on Order
 fails.

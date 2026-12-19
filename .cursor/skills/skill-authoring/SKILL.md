@@ -319,7 +319,8 @@ Each org read-back states three things:
 Where the comparison is field values on records found by equality filters, and the values
 are known before the write, give the bullet an expected-state check: the agent writes the
 values into a JSON file before the write, and after the wait runs
-`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`.
+`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`
+(from a plugin install, the script's full path, run from your own folder).
 The script makes the comparison, not the agent: exit 0 is verified, 1 a mismatch, 2
 unverified, and each run leaves a receipt under `.readback/`. The file format and the limits
 are in the script's docstring: the expected values are still the writer's intent, and a value
@@ -544,8 +545,12 @@ For skill-authoring changes, run the applicable checks:
 python scripts/ai/skill_manifest.py --check
 python scripts/ai/skill_manifest.py --list-skills foundations
 python scripts/ai/check_skill_staleness.py
+python scripts/ai/check_skill_packaging.py   # plugin manifests, skills.sh.json, no symlinks in a skill
 python scripts/validate_sfdmu_v5_datasets.py
 ```
+
+`scripts/ai/build_skills_zip.py --out <dir> --version <v>` builds the skills-only zip from
+git-tracked files; how a release is cut is in `scripts/ai/README.md`.
 
 Also review:
 

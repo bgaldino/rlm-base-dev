@@ -18,6 +18,11 @@ on:
     tags:
       - "skills-v*"
 
+# One run per ref: a re-pushed tag or a second dispatch never races the first for the release.
+concurrency:
+  group: skills-zip-${{ github.ref }}
+  cancel-in-progress: false
+
 # No default token permissions; the job grants only what it uses.
 permissions: {}
 
@@ -30,6 +35,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # full history, so the tagged commit can be checked against main
+
+      - name: Verify the tagged commit is on main
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::Tag $TAG points at $SHA, which is not on main. Release skills only from main: merge first, then tag the merged commit."
+            exit 1
+          fi
 
       - name: Build the zip
         id: build

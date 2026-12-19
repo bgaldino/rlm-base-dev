@@ -60,12 +60,13 @@ Paths: `datasets/`, `scripts/`, `tests/`, `robot/rlm-base/`. `datasets/bre/` and
 [org definitions](orgs/README.md), [TFID guide](orgs/tfid/README.md), and **Script Reference**.
 
 Skills cite paths relative to the repository root, the folder that contains this
-file. In a plugin install that root is the plugin's install folder
-(`${CLAUDE_PLUGIN_ROOT}` in Claude Code; `PLUGIN_ROOT` in Codex); in a skills-only
+file. In a plugin install that root is the install folder, a cache copy; in a skills-only
 install those files are absent and are read at
-`https://github.com/bgaldino/rlm-base-dev/tree/main/`. Scripts write under the
-person's current folder (or `RLM_OUTPUT_ROOT`), never the install folder: use
-`output_root` in `scripts/_output_root.py`.
+`https://github.com/bgaldino/rlm-base-dev/tree/main/`. Scripts write with
+`output_root` in `scripts/_output_root.py`: under `RLM_OUTPUT_ROOT` if set, else your
+current folder if it is outside the repository root, else the repository root. Run a
+script from your own folder by its full path; from inside a plugin cache copy with
+`RLM_OUTPUT_ROOT` unset, `output_root` stops with an error rather than write there.
 
 ## DO NOT — Safety Guards
 
@@ -131,7 +132,8 @@ table refreshes, context persists), then query the stored values and compare the
 you intended. The write's success response, and your own report of it, are not the check.
 When the read-back is field values on records found by equality filters and you know the
 values before the write, write them to an expected-state file first and, after the wait, run
-`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`;
+`python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`
+(from a plugin install, the script's full path, run from your own folder);
 its exit code and receipt under `.readback/` are the check. The script reads with
 `sf data query` only. A read-back it cannot express (a Tooling API or `GET` read, a count across
 related records, a value computed from a file) stays a query plus a written comparison of what
@@ -354,6 +356,7 @@ Read it rather than guessing flags:
 | `scripts/recycle_bin/*` | `cci-orchestration` → `custom-task-authoring.md` |
 | `scripts/run_as_probe.py` | `apex-security-hardening` |
 | `scripts/verify_org_state.py` | `skill-authoring` (Org read-back) |
+| `scripts/ai/build_skills_zip.py`, `check_skill_packaging.py` | `skill-authoring` |
 | `.cursor/skills/implementation-planning/scripts/*` | `implementation-planning` |
 | `scripts/df_workshop/*` | `df-workshop-setup` |
 | `scripts/ai/query_erd.py` | `revenue-cloud-data-model` |

@@ -4,6 +4,13 @@ You can use the skills without cloning the repository. Pick an install route, th
 check what your setup can do with the four doors below. A clone stays the route
 for anyone who builds orgs or edits this repository.
 
+## Which route
+
+- **Claude Code:** the plugin. It is the only route tried so far, and the one that brings
+  the scripts.
+- **You need the scripts on another client:** clone.
+- **Skills only, any client:** the zip, about 1.6 MB.
+
 ## Install routes
 
 Three routes avoid a clone, and a clone remains the fourth. Each reads the one
@@ -13,7 +20,7 @@ copy of the skills in `.cursor/skills/`. Nothing is duplicated.
 |-------|-------|--------------|
 | **Zip** | Nothing installed. Download, unzip | A folder per skill |
 | **`npx skills add`** | Node 22.20 or later | The same skills, installed per project or per user |
-| **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | The skills, plus this repository's scripts and data in the plugin cache |
+| **Plugin** (Claude Code; Codex manifest ships) | The client's plugin command | The skills, plus this repository's scripts and data in the plugin cache (about 156 MB when installed from a local folder; from GitHub it has not been measured) |
 | **Clone** | Git, symlink support | Everything, including the build toolchain |
 
 ### 1. Zip (no prerequisites)
@@ -57,8 +64,15 @@ claude plugin install revenue-cloud-foundations@rlm-base
 
 Both commands were tried with a local folder as the marketplace source; installing
 from the GitHub source has not been tried yet. A plugin install copies the whole repository into the client's plugin cache
-(about 156 MB when tested), so skills can run this repository's scripts and read
-its data. The Codex manifest (`.codex-plugin/plugin.json`) ships in the
+(about 156 MB when installed from a local folder; from GitHub it has not been measured), so skills can run this repository's scripts and read
+its data.
+
+**Updating.** The plugin manifests set no `version`, so the commit is the version and each
+new commit is an update. Per Claude Code documentation (read 2026-12-18), auto-update is off
+by default for third-party marketplaces: run `claude plugin update revenue-cloud-foundations@rlm-base`
+to get the latest skills. Each version gets a new cache folder and old ones are removed after
+14 days, so files a script wrote into the install folder are not carried over: see
+[Running scripts from a plugin install](#running-scripts-from-a-plugin-install). The Codex manifest (`.codex-plugin/plugin.json`) ships in the
 repository; Codex installation has not been verified and no command is given
 here. No GitHub Copilot plugin manifest ships: per GitHub's documentation (read
 2026-12-18; not tried here), Copilot's plugin format fixes skills at `skills/`,
@@ -90,7 +104,7 @@ makes no claim about it.
 
 | Route and client | Status |
 |------------------|--------|
-| Plugin, Claude Code `2.1.353` (project scope, from a local directory marketplace) | 52 skills listed once each; the `odt-authoring` prompt below was answered. `claude plugin validate .` passes with warnings |
+| Plugin, Claude Code `2.1.353` (project scope, from a local directory marketplace) | 52 skills listed once each; the `odt-authoring` prompt below was answered. `claude plugin validate .` passed with warnings, run before the plugin manifests' `version` was removed (not re-run since) |
 | Plugin, Codex | Manifest ships; whether Codex honours a hidden-folder skills path is not yet verified |
 | Zip, any client | Not yet verified in any client |
 | `npx skills add`, any client | Not yet verified in any client |
@@ -102,15 +116,36 @@ makes no claim about it.
 Skills cite paths relative to the repository root. Where those files are
 depends on the route:
 
-- **Plugin:** the repository root is the plugin's install folder. Claude Code
-  documents `${CLAUDE_PLUGIN_ROOT}`; per OpenAI's documentation (read 2026-12-18;
-  not tried here) Codex documents `PLUGIN_ROOT` and also sets `CLAUDE_PLUGIN_ROOT`.
+- **Plugin:** the repository root is the plugin's install folder, in the client's plugin
+  cache. Per Claude Code documentation (read 2026-12-18), `${CLAUDE_PLUGIN_ROOT}` is not in the
+  environment of commands run through the Bash tool; it is substituted inline in skill
+  bodies when they load, in Claude Code only. A shell command therefore needs the install
+  folder's actual path, which the agent can find in the plugin cache.
 - **Zip or `npx skills add`:** those files are not present. Read them at
   `https://github.com/bgaldino/rlm-base-dev/tree/main/`.
 - **Clone:** the repository root is your clone.
 
-Scripts write their reports and receipts under your current folder, never the
-install folder. Set `RLM_OUTPUT_ROOT` to choose another folder.
+## Running scripts from a plugin install
+
+Scripts write their reports and receipts with one rule (`output_root` in
+`scripts/_output_root.py`): under `RLM_OUTPUT_ROOT` if set; else your current folder if it is
+outside the repository root; else the repository root. A script that has to write while
+you are inside a plugin cache copy, with `RLM_OUTPUT_ROOT` unset, stops with an error and
+writes nothing. A plugin cache copy is replaced when the plugin updates.
+
+So run scripts from your own folder, not from the install folder:
+
+```sh
+# read-back of an org write: the script's full path
+python <install folder>/scripts/verify_org_state.py --target-org <sf-alias> --expect <file>
+# the transaction data harness: the install folder on PYTHONPATH
+PYTHONPATH=<install folder> python -m scripts.txn_data_harness.cli --help
+```
+
+The harness finds its run files only from the folder they were written under, so keep
+working from one folder, or set `RLM_OUTPUT_ROOT` to one. Output files (run manifests,
+read-back receipts) hold org record data and show up as untracked files if your folder is
+a git repository.
 
 ## Use a clone
 
