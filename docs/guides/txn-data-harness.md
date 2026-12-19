@@ -19,6 +19,14 @@ the same `scripts/txn_data_harness/out/` path then sits under your current folde
 so keep working from one folder or set `RLM_OUTPUT_ROOT`. Run files hold org record data and
 show up as untracked files if that folder is a git repository.
 
+Before a command that writes run manifests (`run`, `step`, `quote-to-cash`, `unapply`) makes its first
+Salesforce call, it creates that folder (parents included) and checks it is writable. A file in the
+way, a read-only parent or a permission error stops it with one `ERROR:` line and nothing is written
+to the org: `run` and `quote-to-cash` exit 4, `step` exits 1, `unapply` exits 2. Commands that only
+read manifests (`inspect`, `report`, `verify`) or never use them (the billing actions) are not blocked
+on writability; `verify --json` with `--latest` and no usable folder exits 2 with the usual
+`{"ok": false, "error": ...}` object.
+
 ## Why this exists
 
 `Invoice`, `InvoiceLine`, and `BillingSchedule` are `createable: false` — they are

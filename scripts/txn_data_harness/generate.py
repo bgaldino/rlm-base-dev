@@ -276,10 +276,11 @@ def main(
     """
     args = parse_args(argv)
     _setup_logging(args.verbose)
-    problem = manifest_dir_problem()
+    # A live run makes the folder before its first org call; a dry run writes nothing.
+    problem = manifest_dir_problem(create=not args.dry_run)
     if problem:
         print(f"ERROR: {problem}", file=sys.stderr)
-        return 1
+        return 4  # like a bad config: refused before anything was written
 
     try:
         client = SfRestClient.from_alias(

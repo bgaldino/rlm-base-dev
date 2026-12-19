@@ -33,7 +33,10 @@ copy-paste recipes live in `scripts/txn_data_harness/AI_TOOLS.md` and
    (the commands below assume a clone's root). The harness finds its run files only from the
    folder they were written under, so keep working from one folder or set `RLM_OUTPUT_ROOT`.
    Run manifests hold org record data; they show up as untracked files if that folder is a
-   git repository.
+   git repository. `run`, `step`, `quote-to-cash` and `unapply` create that folder and check it is
+   writable before their first org call, and stop with one `ERROR:` line (exit 4, 1, 4, 2) if they
+   cannot; read-only commands (`inspect`, `report`, `verify`) and the billing actions do not need it
+   writable.
 4. **Start with smoke:** run one small scenario before any volume or concurrency.
 5. **Treat runs as additive:** re-running creates a new batch; there is no
    idempotency or dedup.

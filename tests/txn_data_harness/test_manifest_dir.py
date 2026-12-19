@@ -108,3 +108,99 @@ def test_unusable_dir_cannot_be_pruned(tmp_path: Path) -> None:
     run = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env,
                          capture_output=True, text=True)
     assert run.returncode != 0 and "cannot choose a folder" in run.stderr, run.stderr
+
+
+# -- the folder must be proven writable before any org call --------------------------------
+
+CLI = "scripts.txn_data_harness.cli"
+GEN = "scripts.txn_data_harness.generate"
+WRITERS = {  # command line -> exit code of "could not run, nothing written"
+    "run": ([GEN, "--org", "x"], 4),
+    "step": ([CLI, "step", "--org", "x", "--manifest", "m.json", "--to-stage", "order_activated"], 1),
+    "unapply": ([CLI, "unapply", "--org", "x", "--manifest", "m.json"], 2),
+    "q2c": ([CLI, "quote-to-cash", "--org", "x"], 4),
+}
+
+
+def _assert_refused(run: subprocess.CompletedProcess, code: int) -> None:
+    assert run.returncode == code, (run.returncode, run.stdout, run.stderr)
+    lines = [ln for ln in run.stderr.splitlines() if ln.strip()]
+    assert len(lines) == 1 and "Traceback" not in run.stderr, run.stderr
+    assert "run files" in run.stderr, run.stderr
+
+
+def test_file_named_scripts_stops_every_writer_before_any_org_call(tmp_path: Path) -> None:
+    (tmp_path / "scripts").write_text("x", encoding="utf-8")
+    for name, (args, code) in WRITERS.items():
+        _assert_refused(_run(args, tmp_path), code)
+
+
+def test_file_in_the_middle_of_the_path_stops_every_writer(tmp_path: Path) -> None:
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "txn_data_harness").write_text("x", encoding="utf-8")
+    for name, (args, code) in WRITERS.items():
+        _assert_refused(_run(args, tmp_path), code)
+
+
+def test_folder_that_is_a_file_stops_every_writer(tmp_path: Path) -> None:
+    out = tmp_path / "scripts" / "txn_data_harness" / "out"
+    out.parent.mkdir(parents=True)
+    out.write_text("x", encoding="utf-8")
+    for name, (args, code) in WRITERS.items():
+        _assert_refused(_run(args, tmp_path), code)
+
+
+def test_read_only_parent_stops_every_writer(tmp_path: Path) -> None:
+    if os.geteuid() == 0:
+        import pytest
+        pytest.skip("root can write anywhere")
+    work = tmp_path / "work"
+    work.mkdir()
+    work.chmod(0o500)
+    try:
+        for name, (args, code) in WRITERS.items():
+            _assert_refused(_run(args, work), code)
+    finally:
+        work.chmod(0o700)
+
+
+def test_writer_creates_the_folder_when_it_can(tmp_path: Path) -> None:
+    run = _run([GEN, "--org", "x"], tmp_path)  # stops later, at sign-in; the folder is made first
+    assert (tmp_path / "scripts" / "txn_data_harness" / "out").is_dir(), run.stderr
+
+
+def test_dry_run_writes_nothing(tmp_path: Path) -> None:
+    (tmp_path / "scripts").write_text("x", encoding="utf-8")
+    run = _run([GEN, "--org", "x", "--dry-run"], tmp_path)
+    assert "run files" not in run.stderr or run.returncode != 0
+    assert (tmp_path / "scripts").is_file()
+
+
+def _json_stdout(run: subprocess.CompletedProcess) -> dict:
+    import json
+    return json.loads(run.stdout)
+
+
+def test_verify_json_uses_its_could_not_run_contract(tmp_path: Path) -> None:
+    blocker = tmp_path / "f"
+    blocker.write_text("x", encoding="utf-8")
+    run = _run([CLI, "verify", "--org", "x", "--latest", "--json"], tmp_path,
+               RLM_OUTPUT_ROOT=str(blocker / "sub"))
+    assert run.returncode == 2, (run.stdout, run.stderr)
+    body = _json_stdout(run)
+    assert body["ok"] is False and "run files" in body["error"]
+
+
+def test_verify_with_ids_does_not_need_the_folder(tmp_path: Path) -> None:
+    (tmp_path / "scripts").write_text("x", encoding="utf-8")
+    run = _run([CLI, "verify", "--org", "x", "--invoice-ids", "3ttAAAAAAAAAAAAAAA", "--json"],
+               tmp_path)
+    assert "run files" not in run.stdout + run.stderr, run.stderr
+
+
+def test_commands_that_never_touch_manifests_do_not_need_the_folder(tmp_path: Path) -> None:
+    blocker = tmp_path / "f"
+    blocker.write_text("x", encoding="utf-8")
+    run = _run([CLI, "credit-memo", "--org", "x", "--invoice", "3ttAAAAAAAAAAAAAAA"], tmp_path,
+               RLM_OUTPUT_ROOT=str(blocker / "sub"))
+    assert "run files" not in run.stderr, run.stderr

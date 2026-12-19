@@ -1718,12 +1718,24 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+# command -> exit code for "the run-file folder is unusable, nothing was written".
+# ``run`` is absent: generate.main checks it itself (exit 4, like a bad config).
+_MANIFEST_WRITERS = {"step": 1, "unapply": 2, "quote-to-cash": 4}
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     args = parse_args(argv)
-    problem = manifest_dir_problem()
-    if problem:
-        print(f"ERROR: {problem}", file=sys.stderr)
-        return 1
+    # Commands that write run manifests prove the folder is usable before any org call, with
+    # the exit code each one already uses for "refused, nothing written". Commands that only
+    # read manifests (inspect, report, verify) or never touch them (billing actions) are not
+    # blocked on writability: a manifest read that cannot find the folder raises the same
+    # one-line ValueError, which each command already reports through its own error path.
+    refused = _MANIFEST_WRITERS.get(args.command)
+    if refused is not None:
+        problem = manifest_dir_problem(create=True)
+        if problem:
+            print(f"ERROR: {problem}", file=sys.stderr)
+            return refused
     try:
         return args.func(args)
     except (ConfigError, DiscoveryError, LifecycleError, ValueError) as exc:

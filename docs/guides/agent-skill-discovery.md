@@ -36,11 +36,17 @@ directly inside your client's skills folder (the folders below are the ones the
 installer's and Copilot's documentation name, read 2026-12-18; placing the zip there
 has not been tried in any client):
 
-| Client | Skills folder (per user; drop the `~/` for per project) |
-|--------|-----------------------------------------------------------|
-| Claude Code | `~/.claude/skills` |
-| Codex, Cursor | `~/.agents/skills` |
-| GitHub Copilot | `~/.copilot/skills` or `~/.agents/skills` |
+| Client | Personal skills folder (all your projects) | Project skills folder (inside the repository) |
+|--------|-----------------------------------------------|-------------------------------------------------|
+| Claude Code | `~/.claude/skills` | `.claude/skills` |
+| Codex, Cursor | `~/.agents/skills` | `.agents/skills` |
+| GitHub Copilot | `~/.copilot/skills` or `~/.agents/skills` | `.agents/skills` (the installer's folder for Copilot) |
+
+The personal and project folders are not interchangeable: do not derive one from the
+other by adding or dropping `~/`. `~/.copilot/skills` is listed as a personal folder only;
+`.copilot/skills` is not listed as a project folder because no source for it was found. Other project folders a client may
+read (a reviewer reports `.github/skills` for Copilot) have not been checked here, so
+none is listed.
 
 The zip contains no symbolic links (the build refuses them). Unzipping it on
 Windows has not been tried yet. It holds the skills only: files a skill points at elsewhere in the

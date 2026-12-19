@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import json
 import os
 import re
@@ -49,14 +50,30 @@ except OSError as _exc:
     MANIFEST_DIR_ERROR = _exc
 
 
-def manifest_dir_problem() -> str | None:
-    """One line saying why run files have nowhere to go, or None when MANIFEST_DIR is usable."""
-    if MANIFEST_DIR_ERROR is None:
+def manifest_dir_problem(create: bool = False) -> str | None:
+    """One line saying why run files have nowhere to go, or None when MANIFEST_DIR is usable.
+
+    With ``create=True`` the folder is also made (parents included) and checked for write
+    access, so a file in the way at any level, a read-only parent or a permission error shows
+    up here, as the same one line, instead of at the first manifest write. Every command that
+    writes a manifest passes ``create=True`` before its first org call: a run that creates
+    records in an org without a writable manifest leaves nothing to clean them up with.
+    """
+    if MANIFEST_DIR_ERROR is not None:
+        configured = os.environ.get("RLM_OUTPUT_ROOT", "").strip()
+        tried = f"RLM_OUTPUT_ROOT={configured}" if configured else "the current folder"
+        reason = MANIFEST_DIR_ERROR.strerror or str(MANIFEST_DIR_ERROR)
+        return f"cannot choose a folder for run files (tried {tried}): {reason}"
+    if not create:
         return None
-    configured = os.environ.get("RLM_OUTPUT_ROOT", "").strip()
-    tried = f"RLM_OUTPUT_ROOT={configured}" if configured else "the current folder"
-    reason = MANIFEST_DIR_ERROR.strerror or str(MANIFEST_DIR_ERROR)
-    return f"cannot choose a folder for run files (tried {tried}): {reason}"
+    try:
+        MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
+        if not os.access(MANIFEST_DIR, os.W_OK | os.X_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+    except OSError as exc:
+        return (f"cannot create a folder for run files at {MANIFEST_DIR}: "
+                f"{exc.strerror or exc}")
+    return None
 
 
 def require_manifest_dir(manifest_dir: Path) -> Path:
