@@ -10,14 +10,14 @@ metadata:
   router: "Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`)"
   index_note: "UX drift: `repo-integration/ux-assembly-retrieve.md`"
   writes_org: "true"
-  min_door: "knowledge"
+  min_door: "workstation"
   full_doors: "build"
 ---
 
 # Repository Integration Guide
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** these skill files to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 Use this skill when adding new features, code, metadata, data plans, or
