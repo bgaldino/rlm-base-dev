@@ -6,7 +6,7 @@ Failures in the feature bundles and in place, quote-to-order and order API calls
 
 ### DocumentTemplate binary mismatch
 
-**Symptom:** All DocumentTemplates have the same binary content after deploy.
+**Symptom:** A DocumentTemplate's binary does not match its `.dt` file after deploy (for example every template holds the same content, or a generated document has another template's layout).
 
 **Cause:** An earlier release's Metadata API batch deploy gave every
 DocumentTemplate the same ContentDocument binary (first alphabetically)

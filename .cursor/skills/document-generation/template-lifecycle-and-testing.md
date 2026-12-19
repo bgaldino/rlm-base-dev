@@ -2,7 +2,7 @@
 
 Read when managing a DocumentTemplate (list, replace, create, download), executing an Extract or Transform on its own, linting or diffing ODTs, or running a full generation to verify output. Parent: [document-generation](SKILL.md).
 
-> Provenance: moved unchanged from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
+> Provenance: content without its own tag comes from this skill's entry point as of 661e50bbb, which stated "Verified on Release 262, API v67.0" [Repo: statement added in 7e1860b35, 2026-07-02]. [Open: that content is not re-verified on the active release; run the check or generation it describes on a current org before relying on it.]
 
 ## ODT Context for Template Authors
 
@@ -111,7 +111,7 @@ commands when disambiguation is needed.
 - Redeploying a throwaway template creates version N+1 as `Draft` (`..._2`) every time, including an unchanged
   redeploy, a redeploy that changes the meta, and a redeploy over an `Active` version N, through `sf project deploy start` and the CCI
   `deploy` task alike. The shipped `deploy_post_docgen` rerun added no version to the four shipped Active templates
-  with the same meta shape; the condition that decides this is not isolated [Open]. Version N stays as it was; version N stays `Active` and keeps its file. Activating version N+1 (`IsActive=true`,
+  with the same meta shape; the condition that decides this is not isolated [Open]. Version N keeps its status and its file. Activating version N+1 (`IsActive=true`,
   `Status=Active`) sets version N to `Archived`, `IsActive=false`, with no separate deactivation.
 - `Status = 'Inactive'` fails with `INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST ... bad value for restricted picklist field:
   Inactive`; the values are `Draft`, `Active` and `Archived`.

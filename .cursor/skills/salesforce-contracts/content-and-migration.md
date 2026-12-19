@@ -66,8 +66,11 @@ before building a plan. Do not treat a clause as ordinary mutable text:
   and sets.
 - Editing clause content on the quote: open the QuoteClause edit form by URL (`/edit`).
 
-- Contracts AI Risk Analysis is a Word add-in redline review; it does not review supplier PDFs.
-  [Help: release 264 Contracts AI guide, checked 2026-12-16]
+
+### Contracts AI Risk Analysis
+
+Contracts AI Risk Analysis is a Word add-in redline review; it does not review supplier PDFs.
+[Help: release 264 Contracts AI guide, checked 2026-12-16]
 
 ### Clause lifecycle writes
 
@@ -86,7 +89,8 @@ before building a plan. Do not treat a clause as ordinary mutable text:
   version [Help: `ind.sf_contracts_create_document_clause_version`]. An `Active` clause can also be set back to
   `Draft` with no other field changed [Dev guide: deployment-contracts-clause-validation-migration-constraints]. Prefer the version route: a
   different clause (a new record) loses the lineage and breaks `LatestClauseTemplateIdentifier` references. The
-  validation page blocks inserting a clause while a Draft version of it exists, so edit that Draft version instead.
+  validation page blocks inserting a clause while a Draft version of it exists, so edit that Draft version instead
+  [Dev guide: deployment-contracts-clause-validation-migration-constraints].
 - `ClauseCatgConfiguration` metadata with a `<language>` element fails to deploy ("Element ... language invalid
   at this location"). Omit it. After the deploy the set `Category` picklist holds the category's record Id.
 - `DocumentClauseContentToken.TokenType` is `Merge` or `Placeholder`. An `Active` clause with a `Merge` token has

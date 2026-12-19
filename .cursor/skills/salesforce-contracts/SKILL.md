@@ -164,8 +164,8 @@ need before the write.
   `Status` is Draft whatever the CSV says.
 - **Clause library writes** (insert Draft clauses and tokens, activate, deploy a `ClauseCatgConfiguration`, insert
   `QuoteClause`). Wait for: none (synchronous). Run the clause, token, `QuoteClause` and category queries in
-  `content-and-migration.md` (*Clause lifecycle writes*): clause `Active`, `IsEligibleForTerms` as the token type
-  predicts, set `Active`, one token row per content token, one `QuoteClause` row per clause. Query for the token
+  `content-and-migration.md` (*Clause lifecycle writes*): clause status as written (`Draft` after a Draft insert, `Active` after activation), `IsEligibleForTerms` as the token type
+  predicts on an `Active` clause, set `Active` once a clause in it is, one token row per content token, one `QuoteClause` row per clause. Query for the token
   before retrying a failed token insert.
 - **Restriction Rule** (Tooling `POST .../tooling/sobjects/RestrictionRule` or a deployed
   `.rule`). Wait for: none (synchronous). Query

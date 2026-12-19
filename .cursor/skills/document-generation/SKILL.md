@@ -128,10 +128,13 @@ success line is not the check.
   diff the token lists.
 - **Template deploy or redeploy** (`sf project deploy start` of `.dt` files). Wait for: none (synchronous).
   `SELECT Id, Name, UniqueName, VersionNumber, Status, IsActive FROM DocumentTemplate WHERE Name = '<name>' ORDER BY VersionNumber`:
-  a deploy that adds a version leaves it `Draft`, `IsActive` false, and activating it makes N+1 `Active`/true and N `Archived`/false; a deploy that adds no version leaves the rows as they were (see `template-lifecycle-and-testing.md`).
-  For the binary, get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'`
+  Record the rows before the deploy (N rows). Afterwards expect either the same N rows unchanged, or N+1 rows
+  with the new version `Draft`, `IsActive` false and the earlier rows untouched. Activating the new version with
+  `docgen_template_manage.py activate` (the measured path, which sets `IsActive` and `Status`) makes N+1
+  `Active`/true and N `Archived`/false; `activate_docgen_templates` (`activateDocgenTemplates.apex` sets only
+  `IsActive`) is [Open]. The gating check is the binary: get `<069>` with `SELECT ContentDocumentId, LatestContentVersionId FROM DocumentTemplateContentDoc WHERE DocumentTemplateId = '<2dt>'`
   (or the `status` output), then `SELECT Checksum FROM ContentVersion WHERE ContentDocumentId = '<069>' AND IsLatest = true`
-  equals the MD5 of the `.dt` file. See `template-lifecycle-and-testing.md`.
+  must equal the MD5 of the `.dt` file; a mismatch fails the read-back. See `template-lifecycle-and-testing.md`.
 - **ODT create, edit or re-toggle** (Metadata deploy, `docgen_odt_create.py`, `IsActive` false then true).
   Wait for: none. `sf data query --target-org <sf_alias_or_username> -q "SELECT Name, Type, IsActive FROM OmniDataTransform WHERE Name IN ('<extract>','<transform>')"`
   must return one row each with `IsActive` true, then `python scripts/docgen/docgen_odt_validate.py <odt> --org <sf_alias_or_username>`

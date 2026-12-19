@@ -211,7 +211,7 @@ The `.dt` file format is a standard DOCX ZIP with embedded fonts. Uploading it a
 Running `deploy_post_docgen` → `activate_docgen_templates` → `fix_document_template_binaries` multiple times is safe:
 - A deploy of a throwaway template adds a new DocumentTemplate version (v1, v2, … vN) every time, changed or not, through `sf project deploy start` and the CCI `deploy` task; the shipped `deploy_post_docgen` rerun on a harness-built org added none [Open: the condition that decides this for the four shipped templates was not isolated]
 - `activate_docgen_templates` activates the highest version per template name
-- `fix_document_template_binaries` sets the ContentDocument binary for each newly deployed version to the repo file
+- `fix_document_template_binaries` uploads every repo `.dt` as a new ContentVersion of the latest ContentDocument with that title, on every run
 
 ### Why the `.dt` Binary in the Repo Matters
 
