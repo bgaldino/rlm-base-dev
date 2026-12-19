@@ -223,9 +223,8 @@ holds both.
   `Asset.LifecycleEndDate`, so wait on that (a Term Defined asset also gets a new state period for the renewal term, [Quick Rule 5](prices-renewals-credits.md#rule-5-one-time-lines-have-no-term-to-renew-term-defined-bundles-renew-in-place)); give up after about 5 minutes and treat that as a failure), then the *Asset Action Source Entries V2*
   decision table to finish refreshing (up to about 10 minutes; [the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing))
   before the next change. Record the `AssetStatePeriod` and `AssetAction` counts for the asset (for a bundle, list the root and each component asset in the `IN (...)` below and compare per asset) first:
-  (`AssetStatePeriod.Amount` was 0 on platform-created periods on 264.15.6; read `Mrr` and `Quantity`: revenue-analytics Quick Rules.)
   `sf data query -q "SELECT AssetId, StartDate, EndDate, Quantity, Amount, Mrr FROM AssetStatePeriod WHERE AssetId IN ('<asset>') ORDER BY AssetId, StartDate" --target-org <sf_alias_or_username>`
-  and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate`;
+  and the same command with `SELECT AssetId, Type, CategoryEnum, QuantityChange, Amount, ActionDate FROM AssetAction WHERE AssetId IN ('<asset>') ORDER BY AssetId, ActionDate` (`AssetStatePeriod.Amount` was 0 on platform-created periods on 264.15.6; read `Mrr` and `Quantity`: revenue-analytics → DO NOT (`Amount`));
   for a renewal also record `SELECT Id, LifecycleEndDate FROM Asset WHERE Id IN ('<asset>')` and expect a later date: the
   date part of the `renewEndDate` passed to `initiateRenewal` (optional; sent as a datetime, together with `renewStartDate`), or without one the
   renewal order line's `OrderItem.EndDate`. Expect exactly the rows and end dates that operation changes (no missing, no duplicate), a new
