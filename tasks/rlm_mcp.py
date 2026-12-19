@@ -18,7 +18,9 @@ CONNECT tools were each measured to work). ``McpServerAccess`` is Tooling-only, 
 metadata deploy cannot activate a server; that is why this task exists.
 
 The custom server is optional (``mcp_custom_server`` flag, or ``-o custom_server``):
-it is a stopgap until the hosted ``revenue-cloud`` server covers place and clone.
+it is a stopgap for place and clone, which no hosted server is known to cover yet
+(``revenue-cloud`` is being withdrawn; see the mcp-integration skill's
+``salesforce-mcp-server.md``).
 
 ORDERING THAT MATTERS: deploy ``unpackaged/post_mcp_custom`` before running this, because
 the ``cloneSalesTransaction`` CLASSIC binding references the Apex invocable by
@@ -56,7 +58,7 @@ except ImportError:  # pragma: no cover - offline import path
 # standard-server name, `<apiDomainName>_<serverName>` with `-` as `_`. revenue-cloud
 # registers under domain "revenue" on 264; the other two stay on "industries". An
 # unregistered name is read as a custom server and fails with "McpServerId is required".
-# [Core: RevCloudServer.java, RevCloudBillingMcpServer.java] The pre-264 domain
+# [Platform behaviour, traced] The pre-264 domain
 # ("industries" on 262) is inferred, not read from 262 source or measured on a 262 org.
 # [inferred]
 # MasterLabel is what Setup shows.
@@ -84,6 +86,8 @@ def core_hosted(api_version: Any) -> Tuple[Tuple[str, str], ...]:
 # Broad platform servers, opt-in via `-o platform_servers True`. Off by default:
 # sobject-all exposes read/write across every object in the org, which is a wider
 # grant than the Revenue Cloud servers above and should be a deliberate choice.
+# headless-360 (Beta) retires 2027-03-08; its GA replacement, the Salesforce MCP Server
+# (platform_headless, 264.15+), needs a registered agent and is not managed here yet.
 PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
     ("platform_sobject_all", "sobject-all"),
     ("platform_headless_360", "headless-360"),
@@ -91,8 +95,8 @@ PLATFORM_HOSTED: Tuple[Tuple[str, str], ...] = (
 
 # Rejections that say a registered hosted server is not offered to this org. A name the
 # platform does not register is NOT here: it reads as a custom server ("McpServerId is
-# required"), which means the core_hosted list is wrong and must fail. [Core: McpServerAccessFunctions,
-# McpServiceImpl] [Measured: 2026-11-28, 264, fresh scratch org]
+# required"), which means the core_hosted list is wrong and must fail.
+# [Platform behaviour, traced] [Measured: 2026-11-28, 264, fresh scratch org]
 HOSTED_UNAVAILABLE_MARKS: Tuple[str, ...] = (
     "FUNCTIONALITY_NOT_ENABLED",
     "isn't available to your org",

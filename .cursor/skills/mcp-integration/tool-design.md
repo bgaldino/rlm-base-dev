@@ -24,7 +24,7 @@ Standard tag: [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 
 A tool binds through `McpServerToolApiDefinition` (`ApiSource`, `ApiIdentifier`, `Operation`).
 Three sources accept a tool in 264: `CONNECT`, `CLASSIC` and `API_CATALOG`
-[Core: core-264-public p4/264-patch ApiSource.java; McpServerToolApiDefinitionFunctions.java].
+[Platform behaviour, traced].
 
 | Style | Identifier | Operation |
 |---|---|---|
@@ -33,14 +33,14 @@ Three sources accept a tool in 264: `CONNECT`, `CLASSIC` and `API_CATALOG`
 | `CONNECT` | `<api-domain>-<api-sub-domain>`, lowercased | an operation of that API |
 
 `aa` and `fa` are the Apex-action and Flow-action source prefixes
-[Core: core-264-public p4/264-patch Source.java]. [Open: Flow identifier form and
+[Platform behaviour, traced]. [Open: Flow identifier form and
 operation not tested.] Deploy the class first, then the server.
 
 - `McpServerDefinition` is deployable metadata **with its tools inline**: `tools` carries
   `apiDefinition` (`apiIdentifier`, `apiSource`, `operation`), `descriptionOverride`,
   `destructive`, `idempotent`, `openWorld`, `readOnly`, `returnDirect`, `toolName`,
   `toolTitle` and `uiResource`
-  [Core: core-264-public p4/264-patch ComplexType_McpServerDefinition.xml, ComplexType_McpServerToolDefinition.xml].
+  [Platform behaviour, traced].
   A source deploy of a server with one `API_CATALOG` tool created one `McpServerToolDefinition`
   and one `McpServerToolApiDefinition` (`API_CATALOG`, `aa:apex-<Class>`, `<Class>`) and
   stored `destructive=false`, `idempotent=true`, `readOnly=true`, `openWorld=false` and the
@@ -77,9 +77,9 @@ context`, and the message is lost. [Measured]
 A controller shared with an Aura or LWC screen therefore needs both paths. Branch on
 `Request.getCurrent().getQuiddity()`: `AURA` or `VF` throws `AuraHandledException`,
 anything else throws the plain exception. An invocable called by REST reports
-`INVOCABLE_ACTION`, and anonymous Apex reports `ANONYMOUS`. [Measured] Core sets
+`INVOCABLE_ACTION`, and anonymous Apex reports `ANONYMOUS`. [Measured] The platform sets
 `INVOCABLE_ACTION` around an invocable run when no quiddity is already set
-(`setQuiddityIfNull`) [Core: core-264-public p4/264-patch InvocableApex.java:295]. The
+[Platform behaviour, traced]. The
 test therefore does not identify an MCP call, and should not try to.
 
 ## Description checklist
