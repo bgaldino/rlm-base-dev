@@ -11,9 +11,9 @@ Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun.
 
 | Part | Run it | Creates |
 |---|---|---|
-| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2); the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: run `cci task run check_search_index_readiness --org <alias> -o strict true` before capture |
+| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2); the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: run `cci task run wait_for_org_readiness --org <alias>` before capture, which waits for the build this flow requested. Not `check_search_index_readiness`: it accepts any build finished since the org was created, so it reads Ready while this rebuild is still running |
 | `cci task run seed_workshop_lab_fixtures --org <alias>` | On each attendee org after Lab 4's **Generate Invoices** run, which would otherwise draft these fixtures' schedules | The Lab 5 and 6 and exercise-bank fixtures on Infinitech (table below) |
-| `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last |
+| `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last, and exactly once after the last refresh: a second run moves the entry back to the price the table was refreshed with, so the table still reads Stale but T1 has no mismatch to find (a third run makes the change again) |
 
 To add more approvers, name them: `cci task run assign_approver_group_members --org <alias>
 -o param1 "user1@example.com,user2@example.com"`. A member who is not an admin also needs
@@ -28,6 +28,11 @@ which this task does not give.
 Plan first with `-o dry_run true`; pick fixtures with `-o only lab6-ramp,lab6-evergreen`.
 From a checkout without CumulusCI, run the script with an `sf` alias:
 `python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --dry-run`.
+It needs `requests`, as `pyproject.toml` notes for the transaction data harness it drives;
+a Python without it stops with `ModuleNotFoundError: No module named 'requests'`. Use the
+repo's gate interpreter (`.venv/bin/python`, set up in
+[Developer environment setup](../dev-environment-setup.md)), or a virtual environment with
+`python -m pip install requests`.
 
 | Key | What it is | Used by |
 |---|---|---|
@@ -39,11 +44,16 @@ From a checkout without CumulusCI, run the script with an `sf` alias:
 | `lab6-evergreen` | TEST-SUB, Evergreen Monthly, quantity 1, activated, with a Draft invoice for its current period | Lab 6.2 stretch; the exercise bank's evergreen cancellation |
 | `bank-mixed` | QB-COMPLETE, Term Annual, with a QB-MSG-STRT Evergreen Monthly child, a QB-TRN-FUND one-time child and the default components, activated | The exercise bank's bundle renewal question |
 
-Each quote is named `WS-FIX-<KEY> Quote`. A fixture whose quote already has an activated
-order is skipped; a quote that an interrupted run left without one is reported (`SKIPPED`)
-and left for you to finish or delete, never placed twice. The ramp is skipped when Infinitech
-already has an activated order from a ramp schedule quote with TEST-SUB, and a ramp schedule
-quote with TEST-SUB but no activated order is reported the same way. A `SKIPPED` fixture is not
+Each fixture but the ramp creates a quote named `WS-FIX-<KEY> Quote` on an opportunity named
+`WS-FIX-<KEY> Opportunity`. The ramp's quote and opportunity get the platform's default names
+(`New Quote For Infinitech`, `New Opportunity for Infinitech`), so the setup finds the ramp by
+its quote's ramp schedule group instead of by name. Activation also adds renewal opportunities
+named `Infinitech - Renewal - <date>`: two after a full run [Measured: 2026-12-19, 264,
+scratch, one org]. A fixture whose quote already has an activated order is skipped; a quote
+that an interrupted run left without one is reported (`SKIPPED`) and left for you to finish or
+delete, never placed twice. The ramp is skipped when Infinitech already has an activated order
+from a ramp schedule quote with TEST-SUB, and a ramp schedule quote with TEST-SUB but no
+activated order is reported the same way. A `SKIPPED` fixture is not
 in place, so the run exits 1 and the CCI task fails until you finish or delete it. A fixture whose order
 has no assets once polling settles, or whose poll times out, is reported as `FAILED`, on the first
 run and on reruns, because the labs amend, renew and cancel those assets. Record the order,
@@ -66,10 +76,30 @@ The fixture definitions are tested offline (`tests/test_workshop_lab_fixtures.py
 line's product and selling model has a USD Standard Price Book entry in the seed, every bundle
 child is a QB-COMPLETE component, the defaults match the seed, reruns don't place twice, and the
 ramp dates pass `build_quote_to_asset.py`'s own argument rules on every day of 2027 and 2028.
-The building blocks have run live before: single-line orders through the harness
-(`03-activated-orders.yaml`), a saved bundle composition through `resolve_bundle_links`, and a
-3-year 1, 2, 3 group ramp on QB-API-PROD through `build_quote_to_asset.py --ramp-kind group`.
-None of this page's setup has been run on an org yet: run `prepare_partner_workshop` and
-`seed_workshop_lab_fixtures` once on a scratch or template org before the workshop, and check
-the mixed Evergreen and one-time bundle (`bank-mixed`) and the practice item's quote price
-above all.
+
+On a fresh Release 264 Enterprise scratch org from the default build
+[Measured: 2026-12-19, 264, scratch, one org]:
+
+- `prepare_partner_workshop`, run twice: the first run put the running user in all three
+  approver groups and created the practice item with its entry at 100.00, and a quote line on
+  the item priced at 100.00; the second run added and created nothing.
+  `Price_Book_Entry_Decision_Table_v2` read Fresh afterwards.
+- `seed_workshop_lab_fixtures`, run twice: the first run placed and activated all seven
+  orders, with the ramp's three periods at quantities 1, 2 and 3, the evergreen fixture's Draft
+  invoice and `bank-mixed`'s seven assets (the Evergreen child with no end date); the second
+  run reported all seven in place and created nothing. That rerun predates the ramp's asset
+  check on reruns, which has not run on an org.
+- `stale_workshop_practice_entry`: the entry moved 100 to 101, then back to 100, and the table
+  read Stale after both runs.
+- `assign_approver_group_members` with an unknown username failed with no member added.
+- The script without CumulusCI, `--dry-run`: it stops without `requests`, and with it reports
+  all seven fixtures in place.
+
+Still open:
+
+- Whether the practice item shows in the Product Discovery UI has not been checked. Look for
+  it on the template org before capture.
+- **Generate Invoices** after seeding has not been run. Every fixture's billing schedules were
+  ready for invoicing on the day they were seeded, and only the evergreen fixture had an
+  invoice, so an account-wide run would draft the rest: seed after Lab 4's run, as the table
+  above says.

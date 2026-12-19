@@ -8,7 +8,7 @@ No org: a fake client answers the state queries, and the seed CSVs stand in for 
      lines carry the Annual billing the build needs.
   2. Reruns are safe: a fixture whose quote has an activated order is "done", a quote with
      no activated order (the ramp's too) is "partial" and is reported, never placed again,
-     and fails the run; so do assets that never arrive.
+     and fails the run; so do assets that never arrive, the ramp's on a rerun included.
   3. The ramp's dates pass build_quote_to_asset.py's own argument rules on any day,
      29 February years included.
   4. The CCI wrapper builds the command the task runs.
@@ -20,6 +20,7 @@ import datetime as dt
 import importlib.util
 import os
 import sys
+from contextlib import contextmanager
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, ".."))
@@ -167,6 +168,51 @@ def test_ramp_state():
     equal("another product's ramp quote: absent", fx.ramp_state(other, "001A"), ("absent", None))
     note = fx.run_ramp_fixture(partial, type("Account", (), {"id": "001A"})(), "org")
     check("a partial ramp is reported, not built again", note.startswith("SKIPPED"), note)
+
+
+@contextmanager
+def _fake_lifecycle(poll):
+    """Stand in for txn_data_harness.lifecycle (which imports requests): poll_assets returns ``poll``."""
+    import importlib
+    import types
+    name = "scripts.txn_data_harness.lifecycle"
+    pkg = importlib.import_module("scripts.txn_data_harness")
+    polled = []
+    fake = types.SimpleNamespace(poll_assets=lambda client, order_id, timeout=None: polled.append(order_id) or poll)
+    saved_module, saved_attr = sys.modules.get(name), pkg.__dict__.get("lifecycle")
+    sys.modules[name], pkg.lifecycle = fake, fake
+    try:
+        yield polled
+    finally:
+        if saved_module is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = saved_module
+        if saved_attr is None:
+            pkg.__dict__.pop("lifecycle", None)
+        else:
+            pkg.lifecycle = saved_attr
+
+
+def test_ramp_rerun_checks_assets():
+    from collections import namedtuple
+    Poll = namedtuple("Poll", "asset_ids status")
+    account = type("Account", (), {"id": "001A"})()
+
+    def done():
+        return FakeClient([("FROM QuoteLineGroup", [{"QuoteId": "0Q0R"}]),
+                           ("FROM OrderItem", [{"OrderId": "801R"}])])
+
+    with _fake_lifecycle(Poll(["02iR"], "converged")) as polled:
+        note = fx.run_ramp_fixture(done(), account, "org")
+    equal("a ramp rerun polls the ramp order's assets", polled, ["801R"])
+    check("and reports their count", note.startswith("already in place") and "1 asset(s)" in note, note)
+    with _fake_lifecycle(Poll([], "timeout_empty")):
+        try:
+            note = fx.run_ramp_fixture(done(), account, "org")
+            check("a ramp rerun without assets fails the fixture", False, note)
+        except RuntimeError:
+            check("a ramp rerun without assets fails the fixture", True)
 
 
 def test_unfinished_fixtures_fail_the_run():

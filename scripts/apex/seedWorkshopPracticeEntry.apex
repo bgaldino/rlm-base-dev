@@ -16,9 +16,12 @@
 //
 // Run it BEFORE the org's decision table refresh (refresh_dt_default_pricing or
 // refresh_all_decision_tables), so the new entry is in the table and prices at 100. Making the table
-// stale for T1 is a separate, later step (stale_workshop_practice_entry). Not measured live: the
-// copy-from-a-seeded-product approach is untested on 264, so price a quote line on the item once on
-// the template org before capture.
+// stale for T1 is a separate, later step (stale_workshop_practice_entry). On a fresh Release 264
+// Enterprise scratch org from the default build, the first run created the product, its One-Time
+// selling model option, its category link and the entry, a second run created nothing, and after
+// the refresh a quote line on the item priced at 100.00 [Measured: 2026-12-19, 264, scratch, one
+// org]. Whether the item shows in the Product Discovery UI was not checked: look for it on the
+// template org before capture.
 
 final String TEMPLATE_SKU = 'QB-SRV-OG-PSH';
 final String PRACTICE_SKU = 'WS-T1-PRACTICE';

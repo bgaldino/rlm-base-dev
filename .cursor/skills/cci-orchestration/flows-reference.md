@@ -461,7 +461,7 @@ Stand up the org-side MCP surface: deploy the ECA, then (with the mcp_custom_ser
 
 ### `prepare_partner_workshop`
 
-Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce template before capture (or on any built QB org): approver group members for Lab 3 and the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so the entry prices and a search index rebuild so it shows in Product Discovery. The per-org fixtures (stale_workshop_practice_entry, seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
+Opt-in setup for the partner workshop, in no other flow. Run it on the Trialforce template before capture (or on any built QB org): approver group members for Lab 3 and the Lab 5 T1 practice price book entry, then a default pricing decision table refresh so the entry prices and a search index rebuild so it shows in Product Discovery; the rebuild finishes in the background, so run wait_for_org_readiness before capture. The per-org fixtures (stale_workshop_practice_entry, seed_workshop_lab_fixtures) run after Lab 4. Guide: docs/guides/workshop/lab-fixtures.md.
 
 **Steps:**
 

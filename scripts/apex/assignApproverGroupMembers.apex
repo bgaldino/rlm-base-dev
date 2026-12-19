@@ -16,8 +16,11 @@
 // Idempotent: a user already in a group is skipped, and nobody is removed. GroupMember can't be
 // deployed as metadata, so this is DML (the same pattern as createDocgenTemplateLibrary.apex).
 // Run it in the Trialforce template org before capture so every attendee org copied from the
-// template starts with the members, or on any single org. Not measured live: written to the
-// pattern above and the group DeveloperNames in force-app/main/default/groups/.
+// template starts with the members, or on any single org. On a fresh Release 264 Enterprise
+// scratch org from the default build, the first run added the running user to all three groups,
+// a second run added nothing, and an unknown username stopped the run with no member added
+// [Measured: 2026-12-19, 264, scratch, one org]. Usernames other than the running user's were not
+// tried.
 
 final List<String> GROUP_NAMES = new List<String>{ 'Manager', 'Director', 'VP' };
 

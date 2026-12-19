@@ -6,8 +6,12 @@
 // every run is a real change to the entry, and the table is stale again even after an attendee's
 // refresh. It prints the price before and after: the quote line keeps the old one until the table is
 // refreshed. Run it after Lab 4 and shortly before Lab 5 on each attendee org (Block 0 and a spun
-// org's post-spin refresh both bring the table up to date). Needs seedWorkshopPracticeEntry.apex
-// first. Changes only this one entry, which no other lab uses.
+// org's post-spin refresh both bring the table up to date), exactly once after the last refresh: a
+// second run moves the entry back to the price the table was refreshed with, so the table still
+// reads Stale but its row and the entry agree and T1 has no mismatch to find; a third run makes the
+// change again. The entry moved 100 to 101, then back to 100 with the table still Stale, then to
+// 101 again [Measured: 2026-12-19, 264, scratch, one org]. Needs seedWorkshopPracticeEntry.apex first.
+// Changes only this one entry, which no other lab uses.
 
 final String PRACTICE_SKU = 'WS-T1-PRACTICE';
 final Decimal BASE_PRICE = 100.00;

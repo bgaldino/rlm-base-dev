@@ -27,12 +27,15 @@ Fixtures (``--list`` prints them):
                   QB-TRN-FUND one-time child and the default components, activated: the
                   exercise bank's bundle renewal question.
 
-Every run is safe to repeat. Each fixture's quote is named ``WS-FIX-<KEY> Quote``; a
-fixture whose quote already has an activated order is skipped (the Draft invoice is
-still created for ``lab6-evergreen`` if it is missing), and a quote left without an
-activated order by an interrupted run is reported and left for you to finish or delete,
-never duplicated. The ramp is skipped when Infinitech already has an activated order
-from a ramp schedule quote with TEST-SUB on it.
+Every run is safe to repeat. Each fixture but the ramp names its quote
+``WS-FIX-<KEY> Quote`` (and its opportunity ``WS-FIX-<KEY> Opportunity``); a fixture
+whose quote already has an activated order is skipped once its assets are confirmed (the
+Draft invoice is still created for ``lab6-evergreen`` if it is missing), and a quote left
+without an activated order by an interrupted run is reported and left for you to finish
+or delete, never duplicated. The ramp's quote and opportunity get the platform's default
+names, so the ramp is found by its ramp schedule group instead: it is skipped, once its
+assets are confirmed, when Infinitech already has an activated order from a ramp schedule
+quote with TEST-SUB on it.
 
 When to run: on each attendee org after Lab 4's account-wide Generate Invoices run (it
 would otherwise draft these fixtures' billing schedules), or on the Trialforce template
@@ -43,12 +46,15 @@ with ``--dry-run`` first. See docs/guides/workshop/lab-fixtures.md.
     python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias>
     python scripts/partner_workshop/seed_lab_fixtures.py --org <sf alias> --only lab6-ramp
 
-``--org`` is an sf CLI alias or username (not a CCI alias). Status of each shape:
-the single-line orders use the harness path that 03-activated-orders.yaml runs; bundles
-use ``resolve_bundle_links`` (live-verified on 264 for a saved composition); the ramp
-uses ``build_quote_to_asset.py --ramp-kind group`` (measured on QB-API-PROD). The exact
-fixture shapes here, the mixed Evergreen/one-time bundle above all, have not been run
-on a live org yet.
+``--org`` is an sf CLI alias or username (not a CCI alias). Without CumulusCI, run it
+with a Python that has ``requests`` (the harness imports it). The single-line orders use
+the harness path that 03-activated-orders.yaml runs; bundles use ``resolve_bundle_links``;
+the ramp uses ``build_quote_to_asset.py --ramp-kind group``. All seven fixtures ran twice
+on a fresh Release 264 Enterprise scratch org from the default build: the first run
+placed and activated every order (the ramp's three periods at quantities 1, 2 and 3, the
+evergreen Draft invoice, and bank-mixed's seven assets), and the rerun found all seven in
+place and created nothing [Measured: 2026-12-19, 264, scratch, one org]. That rerun
+predates the ramp's asset check on reruns, which has not run on an org.
 """
 
 from __future__ import annotations
@@ -354,7 +360,11 @@ def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
 def run_ramp_fixture(client, account, org: str) -> str:
     state, record_id = ramp_state(client, account.id)
     if state == "done":
-        return f"already in place (order {record_id})"
+        # As for the other fixtures, an activated order is not enough on a rerun: check its assets.
+        from scripts.txn_data_harness import lifecycle
+
+        count = require_assets(record_id, lifecycle.poll_assets(client, record_id, timeout=POLL_TIMEOUT))
+        return f"already in place (order {record_id}, {count} asset(s))"
     if state == "partial":
         return (f"SKIPPED: ramp quote {record_id} has no activated order. "
                 "Finish it in the UI or delete it, then rerun.")
