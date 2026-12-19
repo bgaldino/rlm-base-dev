@@ -6,26 +6,34 @@ These rules are enforced here because by the time a gate sees the diff the damag
 They bind Claude Code only. The required CI check is the layer every tool hits, so a rule
 that can be checked from a diff belongs in `scripts/ai/pr_gate.py` as well.
 
-1. Push target (DO NOT 8). A push whose destination is `main`, a `preview/*` or a
-   `release/*` branch is denied, however it is spelled: an explicit refspec
-   (`HEAD:main`), a bare `git push` whose upstream is `main`, a configured
-   `remote.<name>.push` refspec (from the repo config or the command's own `-c`), a git
-   alias that expands to `push` (also through leading global options or another
-   alias), `git -C <dir> push`, `--mirror`/`--all`, a push behind command wrappers (`env`,
-   `sudo`, `time`, `timeout`, `nohup`, `nice` and the others in WRAPPERS, nested or not,
-   and resolved in the directory a single `env -C` or `sudo -D` names), or
-   split across lines with a trailing backslash. Long options are read the way the tool
-   reads them, abbreviations included (`--mir`, `env --chd=`). Release lines are matched by
-   prefix, never by number. A push the guard cannot resolve to concrete
-   destinations is denied rather than guessed at: wildcard refspecs, `--config-env`, `GIT_*`,
-   `HOME` or `XDG_CONFIG_HOME` overrides (they choose which config git reads), and shell
-   aliases that run `push`. Redirections (`2>&1`, `>log`, before or after the command) are
-   not arguments. The `Bash(git push origin …)`
-   deny rules in settings.json only catch the literal spelling.
-   A leading `cd <dir> &&` is followed. The private artifacts repo (`rlm-base-artifacts`,
-   cloned at `.agents/artifacts`) takes direct commits on its `main` by design, so a push
-   whose remote is that repository isn't refused for its target (a force push or a deletion
-   of `main`, `preview/*` or `release/*` there asks); every other repository is.
+1. Push target (DO NOT 8). Detection is an allowlist. The command is read once, as bash reads
+   it (Lexer), for the syntax agents write. Syntax outside that subset (brace expansion,
+   `$'…'`, quotes inside `${…}`, nested backticks, zsh's `=command`, a `case` word, a `#`
+   straight after an operator) isn't modelled: a command that uses it is refused if a word of
+   it runs git or its letters spell a push anywhere, and otherwise allowed. A
+   simple command is a push when it runs git (a word named `git` or `git-…`, wherever it
+   sits) and names `push`, `send-pack` or `http-push` (except as the data of a git command
+   that never runs its arguments: `git log -S push`), when it names one after a program the
+   shell computes (`"$GIT" push`), or when its git subcommand is computed by the shell, is an
+   alias that pushes, follows a git option the guard doesn't know, or may be autocorrected
+   (help.autocorrect). Every push must then be exactly
+   `git [-C <dir>] [-c <key>=<value>] push [<options>] [<remote> [<refspec>…]]`: run directly,
+   literal paths and values, options spelled in full, after at most one leading `cd <dir> &&`
+   (or `(cd <dir> && …)`). A push the cd reaches through `&&` and pipes runs there; one after
+   a `;`, newline, `||` or `&` may run in either directory, so both are checked. Anything
+   else that pushes is refused, whatever its target, with a message naming the accepted form.
+   That trades a refusal for an unusual spelling (`env git push`, `--forc`, `echo git push`)
+   for a guard with no next case to find. An accepted push is resolved to its destinations:
+   explicit refspecs, configured `remote.<name>.push` (with the command's own `-c`, and as
+   the mapping for a branch named alone), `remote.<name>.mirror`, `push.default`, `@{push}`,
+   `@{upstream}` and the configured upstream, `--tags`, deletions. A destination of `main`,
+   `preview/*` or `release/*` (matched by prefix, never by number), `--mirror`/`--all`, a
+   wildcard refspec and `push.default=matching` are denied. The `Bash(git push origin …)` deny
+   rules in settings.json only catch the literal spelling.
+   The private artifacts repo (`rlm-base-artifacts`, cloned at `.agents/artifacts`) takes
+   direct commits on its `main` by design, so a push whose remote is that repository isn't
+   refused for its target (a force push or a deletion of `main`, `preview/*` or `release/*`
+   there asks); every other repository is.
    Adapter policy, not a DO NOT 8 rule: a force push to any other branch asks the person.
 2. SFDMU destructive operation (CRITICAL rule). An edit to a `datasets/` plan that makes any
    object newly destructive asks the person: `deleteOldData` turning on, or an `Upsert`
@@ -54,18 +62,22 @@ that can be checked from a diff belongs in `scripts/ai/pr_gate.py` as well.
    Existing top-level entries keep accepting writes until the reorg moves them.
 
 What this guard does not catch, and what backs it up:
-- Commands hidden in `$(...)`, `bash -c`, `eval`, `env -S '…'`, `xargs` or `find -exec`, a
-  wrapper not in WRAPPERS, and pushes by any non-git program. Wrapper option *values*
-  aren't parsed per wrapper, so a value that names a wrapper (`env -u sudo -C dir`) or a
-  repeated chdir (`env -C a -C ../b`, where the last one wins) can resolve the wrong
-  directory.
-- A branch change a compound command makes before its push runs: `git checkout main &&
-  git push` is resolved against the branch the command started on. (Directory changes are
-  covered: a leading `cd <dir> &&` is followed, and a push in a command that changes
-  directory any other way is refused as unresolvable.) An explicit destination (`git push origin main`) is caught either way.
-- A brace group after a leading `cd`: `cd <dir> && { a; b; git push; }` also checks the
-  starting directory, because the `;` inside is read as one that could run after a failed
-  `cd`. That errs toward refusing; spell it with `&&` throughout, or `git -C <dir>`.
+- A push the command text doesn't spell: a string another program runs as shell (`bash -c`,
+  `eval`, `xargs sh -c`, `ssh host '…'`), a `push` word assembled at run time from pieces
+  (`$A$B`) outside git's subcommand slot, a script or other non-git program that pushes, and
+  shell state the hook can't see (an `export HOME=…` or `GIT_CONFIG_*`, or a shell alias or
+  function, left by an earlier command or the session's shell snapshot). Command
+  substitutions are read, including inside double quotes, `${…}` and unquoted heredoc bodies,
+  and a push there is refused. The model is bash; Claude Code may run commands in zsh, whose
+  other expansions (glob qualifiers, `alias -g`) the guard doesn't know. Nor does it follow a
+  variable whose value is itself expanded as code: zsh's `${(e)x}`, bash's `${x@P}` and an
+  array subscript in arithmetic (`$(( a[$x] ))`), in the class of `eval`.
+- Shell state another tool call left behind (above). Within one call a push (or a git
+  command that may be an alias) may run only beside other accepted pushes and an allowlist of
+  companions (`git [-C <dir>] add/commit/status/log/diff/show/rev-parse`, `gh pr`, `echo`,
+  `cat`, output filters, none writing a file) after at most one leading `cd <dir> &&`,
+  so nothing else in the command can change the branch, config or environment it resolves
+  against.
 - For both push cases above the server is the backstop: the "Approvals" branch ruleset on
   `main`, `preview/*` and `release/*` requires a PR and blocks force-pushes and deletion,
   and its admin bypass applies to pull-request merges only, so a direct push with the
@@ -88,6 +100,8 @@ hook lets the tool call through unchecked.
 """
 from __future__ import annotations
 
+import codecs
+import fnmatch
 import json
 import os
 from itertools import accumulate
@@ -97,7 +111,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 PROTECTED = ("main",)
 # The one repository whose protected-looking branches are pushed to directly by design: the
@@ -113,55 +127,11 @@ URL_FORMS = (
 )
 SAFE_HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 PROTECTED_PREFIXES = ("preview/", "release/")
-SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "|&"}
-# git's global options that take a separate argument, so `git -C dir push` is still a push.
-GIT_GLOBAL_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
-# Global options replayed into every resolution call, so `-c remote.origin.push=…` and
-# `--git-dir` mean to the guard what they mean to the push.
-GIT_GLOBAL_REPLAYED = {"-c", "--git-dir", "--work-tree", "--namespace"}
-# `git push` options that take a separate argument, so their value is not read as a remote.
-PUSH_WITH_ARG = {"-o", "--push-option", "--receive-pack", "--exec", "--recurse-submodules"}
 FORCE_LONG = ("--force", "--force-with-lease", "--force-if-includes")
 # A cluster of `git push`'s short flags: no-value ones, optionally ending in `-o` (whose value
 # is glued on, or is the next word). `-f` in it is a force: `-uf`, `-fu`, `-fo ci.skip`.
 SHORT_CLUSTER = re.compile(r"-([46dfnquv]*)(?:o(.*))?")
-# A redirection and its target (`2>&1`, `>log`, `&>>log`, `<in`); heredocs (`<<`) are left
-# for code_lines. Stripping can unbalance a quote (`-m "a > b"`), so each line is read both
-# with and without them.
-REDIRECT = re.compile(r"(?:(?<=\s)|^)(?:\d+|&)?(?:>\||>>?|<(?!<)|<&)"
-                      r"(?:&?\d+-?|-|\s*(?:'[^']*'|\"[^\"]*\"|[^\s;&|<>()]+))?")
-# A heredoc's body is data, not commands (`cat > notes.md <<'EOF'`); `<<<` is a here-string.
-HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][\w-]*)\1")
-# Programs that run another command after their own options and values. Rather than model
-# each one's options, the push is read from the first `git` after the wrapper.
-WRAPPERS = {"env", "command", "builtin", "exec", "sudo", "doas", "time", "timeout", "nohup",
-            "nice", "ionice", "stdbuf", "setsid", "chronic", "caffeinate", "arch", "unbuffer"}
-# Wrapper options that run the command in another directory (`env -C`, `sudo -D`), and each
-# wrapper's long options, so an abbreviation (`env --chd=…`) resolves as the tool would.
-CHDIR = {"env": "-C", "sudo": "-D"}
-WRAPPER_LONG = {
-    "env": ("--ignore-environment", "--null", "--unset", "--chdir", "--split-string",
-            "--block-signal", "--default-signal", "--ignore-signal", "--list-signal-handling",
-            "--debug", "--help", "--version"),
-    "sudo": ("--askpass", "--background", "--bell", "--chdir", "--chroot", "--close-from",
-             "--command-timeout", "--edit", "--group", "--help", "--host", "--list", "--login",
-             "--non-interactive", "--other-user", "--preserve-env", "--preserve-groups",
-             "--prompt", "--remove-timestamp", "--reset-timestamp", "--role", "--set-home",
-             "--shell", "--stdin", "--type", "--user", "--validate", "--version"),
-}
-# `git push`'s long options (`git push -h`), so an abbreviation git accepts (`--receive`,
-# `--mir`) is read as the option it names.
-_NEGATABLE = ("all", "atomic", "branches", "delete", "dry-run", "exec", "follow-tags", "force",
-              "force-if-includes", "force-with-lease", "mirror", "porcelain", "progress", "prune",
-              "push-option", "quiet", "receive-pack", "recurse-submodules", "repo",
-              "set-upstream", "signed", "tags", "thin", "verbose")
-PUSH_LONG = tuple(f"--{n}" for n in _NEGATABLE) + tuple(f"--no-{n}" for n in _NEGATABLE) + (
-    "--ipv4", "--ipv6", "--verify", "--no-verify")
 EVERYTHING_FLAGS = ("--mirror", "--all", "--branches")
-# Shell reserved words that can precede a simple command (`! git push`, `if git push …; then`).
-SHELL_PREFIX = {"!", "{", "}", "if", "then", "elif", "else", "do", "while", "until", "fi", "done"}
-CONFIG_LOCATION = {"HOME", "XDG_CONFIG_HOME"}  # where git finds its global configuration
-ENV_ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
 
 DELETE_OLD_DATA = re.compile(r'"deleteOldData"\s*:\s*true')
 OP_INSERT = re.compile(r'"operation"\s*:\s*"Insert"')
@@ -220,177 +190,846 @@ def git(cwd: str, *args: str, opts: Sequence[str] = ()) -> Optional[str]:
     return out.stdout.strip() if out.returncode == 0 else None
 
 
-def code_lines(lines: List[str]) -> Iterator[str]:
-    """The lines that are commands, skipping heredoc bodies."""
-    end = None
-    for line in lines:
-        if end is not None:
-            if line.strip() == end:
-                end = None
+class Unparsable(Exception):
+    """The command uses shell syntax the lexer does not follow (an unterminated quote, …)."""
+
+
+class Word:
+    """One shell word after quote removal. `dynamic`: the shell computes part of it when the
+    command runs (`$…`, a command substitution, an unquoted glob or leading `~`), so `text`
+    is not necessarily what runs."""
+
+    def __init__(self, text: str = "") -> None:
+        self.text, self.dynamic, self.quoted = text, False, False
+        self.bare = ""  # its unquoted characters, to spot brace expansion
+
+
+class Simple:
+    """One simple command: its words (redirections and their targets excluded). `broken`: a
+    redirection had no target. `writes`: a redirection may write a file (not `2>&1`)."""
+
+    def __init__(self) -> None:
+        self.words: List[Word] = []
+        self.broken = False
+        self.writes = False
+
+
+# Control and redirection operators, longest first so `&&` is never read as two `&`.
+OPERATORS = ("&>>", "<<<", "<<-", "&&", "||", "|&", ";;", "&>", ">>", ">&", ">|", "<<", "<&",
+             "<>", "&", "|", ";", "(", ")", "<", ">")
+# `{a,b}` and `{1..3}` (bash and zsh): a word that becomes several. Unquoted characters only.
+BRACE_EXPANSION = re.compile(r"\{[^{}]*(?:,|\.\.)[^{}]*\}")
+FD_PREFIX = re.compile(r"\d+|\{[A-Za-z_][A-Za-z0-9_]*\}")  # `2>`, `{fd}>`
+PARAMETER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]")
+
+
+class Lexer:
+    """Splits a bash command into simple commands and control operators, reading it once, the
+    way bash does, for the syntax agents write: quotes, backslash escapes, line continuations,
+    comments, redirections and heredocs. Command substitutions (`$(…)` and backticks, inside
+    double quotes or not, and in the body of a heredoc whose delimiter is unquoted) are lexed
+    too, into `nested`; a backtick body after bash's own unescaping of it. A quoted heredoc's
+    body is data and is skipped. Syntax it does not model (`case` statements, brace expansion,
+    `$'…'` escapes, `${…}` operators) is either kept as a dynamic word or raises Unparsable, and
+    a push that uses any of it fails the grammar."""
+
+    def __init__(self, text: str, nested: Optional[List[list]] = None) -> None:
+        self.s = text
+        self.nested: List[list] = [] if nested is None else nested
+
+    def lex(self, i: int = 0, stop: str = "") -> Tuple[list, int]:
+        """(items, end): items are Simple commands and operator strings ("\n" for a newline),
+        read from `i` up to the end, or up to the `)` that closes a `$(…)` when `stop` is `)`."""
+        s, items, heredocs = self.s, [], []
+        cmd, word, operand, depth = Simple(), None, False, 0
+
+        def end_word() -> None:
+            nonlocal word, operand
+            if word is not None and BRACE_EXPANSION.search(word.bare):
+                raise Unparsable("brace expansion")
+            if word is not None and word.text == word.bare == "case" and not operand:
+                # A `case` pattern's `)` would read as the end of a `$(…)` or a subshell, and
+                # the rest of the statement as something it isn't. Too many words put the
+                # next one in command position (`time -p`, `coproc`, zsh's `repeat 1`), and
+                # too many spellings end the statement, to tell the keyword from an argument,
+                # so every unquoted `case` word counts.
+                raise Unparsable("a `case` word")
+            if word is not None:
+                if operand:
+                    operand = False  # a redirection's target, not a word of the command
+                else:
+                    cmd.words.append(word)
+            word = None
+
+        def end_command() -> None:
+            nonlocal cmd, operand
+            end_word()
+            if operand:
+                cmd.broken, operand = True, False
+            if cmd.words or cmd.broken:
+                items.append(cmd)
+            cmd = Simple()
+
+        def current() -> Word:
+            nonlocal word
+            if word is None:
+                word = Word()
+            return word
+
+        while i < len(s):
+            c = s[i]
+            if c == "\\":
+                if s.startswith("\n", i + 1):  # a line continuation is deleted
+                    i += 2
+                    continue
+                current().text += s[i + 1:i + 2] or "\\"
+                current().quoted = True
+                i += 2
+            elif c in " \t":
+                end_word()
+                i += 1
+            elif c == "#" and word is None and i and s[i - 1] in "()|<>":
+                raise Unparsable("a `#` straight after an operator, a pattern character in zsh")
+            elif c == "#" and word is None:  # a comment runs to the end of the line
+                while i < len(s) and s[i] != "\n":
+                    i += 1
+            elif c == "'":
+                end = s.find("'", i + 1)
+                if end < 0:
+                    raise Unparsable("an unterminated quote")
+                current().text += s[i + 1:end]
+                current().quoted = True
+                i = end + 1
+            elif c == '"':
+                current().quoted = True
+                i = self.double(i + 1, current())
+            elif c == "$":
+                i = self.dollar(i, current(), quoted=False)
+            elif c == "`":
+                current().dynamic = True
+                i = self.backtick(i + 1)
+            elif c == "\n":
+                end_command()
+                items.append("\n")
+                i += 1
+                for delimiter, tabs, literal in heredocs:
+                    i = self.heredoc(i, delimiter, tabs, literal)
+                heredocs = []
+            else:
+                op = next((o for o in OPERATORS if s.startswith(o, i)), None)
+                if op is None:
+                    w = current()
+                    if c == "=" and not w.text and not w.quoted:
+                        raise Unparsable("zsh's `=command` expansion")
+                    if c in "*?[" or (c == "~" and not w.text):
+                        w.dynamic = True
+                    w.text += c
+                    w.bare += c
+                    i += 1
+                    continue
+                i += len(op)
+                if op[0] in "<>" or op.startswith("&>"):
+                    # `2>&1`: digits (or `{fd}`) written against the operator name the
+                    # descriptor; they are not a word.
+                    if (word is not None and not operand and not word.dynamic
+                            and not word.quoted and FD_PREFIX.fullmatch(word.text)):
+                        word = None
+                    end_word()
+                    if ">" in op and not re.match(
+                            r"[ \t]*(?:(?:\d+|-)(?=\Z|[\s;&|()])|/dev/null(?=\Z|[\s;&|()]))" if op == ">&"
+                            else r"[ \t]*/dev/null(?=\Z|[\s;&|()])", s[i:]):
+                        cmd.writes = True  # a file write; not `2>&1` or `> /dev/null`
+                    if op in ("<<", "<<-"):
+                        delimiter, literal, i = self.delimiter(i)
+                        heredocs.append((delimiter, op == "<<-", literal))
+                        continue
+                    if operand:
+                        cmd.broken = True
+                    operand = True
+                    continue
+                if op == ")" and stop == ")" and depth == 0:
+                    end_command()
+                    return items, i
+                if stop == ")":
+                    depth += (op == "(") - (op == ")")
+                end_command()
+                items.append(op)
+        if stop:
+            raise Unparsable("an unterminated command substitution")
+        end_command()
+        return items, i
+
+    def double(self, i: int, w: Word) -> int:
+        """Read a double-quoted string from just after its `"`; returns the index after it."""
+        s = self.s
+        while i < len(s):
+            c = s[i]
+            if c == '"':
+                return i + 1
+            if c == "\\" and s[i + 1:i + 2] in ("$", "`", '"', "\\", "\n"):
+                if s[i + 1] != "\n":
+                    w.text += s[i + 1]
+                i += 2
+            elif c == "$":
+                i = self.dollar(i, w, quoted=True)
+            elif c == "`":
+                w.dynamic = True
+                i = self.backtick(i + 1, in_double=True)
+            else:
+                w.text += c
+                i += 1
+        raise Unparsable("an unterminated quote")
+
+    def dollar(self, i: int, w: Word, quoted: bool) -> int:
+        """Read an expansion starting at `$`; returns the index after it."""
+        s, nxt = self.s, self.s[i + 1:i + 2]
+        if nxt == "(":  # `$(…)`, and `$((…))`, whose inner `(…)` the lexer pairs
+            w.dynamic = True
+            inner, i = self.lex(i + 2, ")")
+            self.nested.append(inner)
+            return i
+        if nxt == "{":  # `${…}`, whose operators can hold substitutions (`${x:-$(…)}`)
+            j, depth = i + 2, 1
+            while j < len(s) and depth:
+                if s[j] == "\\":
+                    j += 1
+                elif s.startswith("${", j):
+                    depth, j = depth + 1, j + 1
+                elif s[j] == "}":
+                    depth -= 1
+                j += 1
+            if depth:
+                raise Unparsable("an unterminated `${`")
+            if any(q in s[i + 2:j - 1] for q in "'\"`"):
+                raise Unparsable("quotes inside `${…}`")
+            w.dynamic = True
+            self.substitutions(s[i + 2:j - 1])
+            return j
+        if nxt == "'" and not quoted:  # `$'…'`, whose escapes can spell anything
+            raise Unparsable("`$'…'` quoting")
+        if nxt == '"' and not quoted:  # `$"…"`, a translated string
+            w.dynamic = True
+            return self.double(i + 2, w)
+        name = PARAMETER.match(s, i + 1)
+        if name:
+            w.dynamic = True
+            return name.end()
+        w.text += "$"
+        return i + 1
+
+    def backtick(self, i: int, in_double: bool = False) -> int:
+        """Read a backtick substitution from just after its opening backtick; returns the index
+        after the closing one. bash first removes the backslash before `\\`, a backtick and `$`
+        in the body, then parses what is left (so `g\\\\` + newline + `it` is `git`), so the
+        body is decoded the same way and lexed again; a nested backtick, written with a
+        backslash, is lexed in turn. Inside double quotes `\\"` is decoded by rules the guard
+        doesn't model."""
+        s, body, j = self.s, [], i
+        while j < len(s):
+            c = s[j]
+            if c == "`":
+                inner, _ = Lexer("".join(body), self.nested).lex()
+                self.nested.append(inner)
+                return j + 1
+            if c == "\\" and j + 1 < len(s):
+                if s[j + 1] in "\\`$":
+                    body.append(s[j + 1])
+                elif in_double and s[j + 1] == '"':
+                    raise Unparsable('an escaped `"` in a backtick substitution inside quotes')
+                else:
+                    body.append(s[j:j + 2])
+                j += 2
+                continue
+            body.append(c)
+            j += 1
+        raise Unparsable("an unterminated backtick substitution")
+
+    def delimiter(self, i: int) -> Tuple[str, bool, int]:
+        """A heredoc's delimiter word: (text, whether any of it was quoted, index after it)."""
+        s = self.s
+        while i < len(s) and s[i] in " \t":
+            i += 1
+        text, literal = "", False
+        while i < len(s) and s[i] not in " \t\n;&|()<>":
+            if s[i] in "'\"":
+                end = s.find(s[i], i + 1)
+                if end < 0:
+                    raise Unparsable("an unterminated quote")
+                text, literal, i = text + s[i + 1:end], True, end + 1
+            else:
+                text, i = text + s[i], i + 1
+        # Only a plain delimiter (`EOF`, `'EOF'`, `"EOF"`) is read: backslashes (escapes and
+        # continuations) and expansions in it are decoded by rules the guard doesn't model.
+        if not text or any(c in text for c in "\\$`"):
+            raise Unparsable("a heredoc delimiter that isn't a plain word")
+        return text, literal, i
+
+    def heredoc(self, i: int, delimiter: str, tabs: bool, literal: bool) -> int:
+        """Skip a heredoc body starting at `i`; returns the index after its delimiter line. An
+        unquoted delimiter lets the body run command substitutions, so those are lexed."""
+        s, start = self.s, i
+        while True:
+            newline = s.find("\n", i)
+            end = len(s) if newline < 0 else newline
+            line = s[i:end]
+            if not literal and line.endswith("\\"):
+                # bash joins continued lines of an unquoted body before it looks for the
+                # delimiter, so the body may end elsewhere than its physical lines say.
+                raise Unparsable("a continued line in an unquoted heredoc")
+            if (line.lstrip("\t") if tabs else line) == delimiter:
+                body, i = s[start:i], min(end + 1, len(s))
+                break
+            if newline < 0:  # no delimiter line: bash still runs the body, to the end
+                body, i = s[start:], len(s)
+                break
+            i = newline + 1
+        if not literal:
+            self.substitutions(body)
+        return i
+
+    def substitutions(self, text: str) -> None:
+        """Lex the command substitutions in `text` (a heredoc body, a `${…}`) into nested."""
+        j = 0
+        while j < len(text):
+            if text[j] == "\\":
+                j += 2
+            elif text.startswith("$(", j):
+                inner, j = Lexer(text, self.nested).lex(j + 2, ")")
+                self.nested.append(inner)
+            elif text[j] == "`":
+                j = Lexer(text, self.nested).backtick(j + 1)
+            else:
+                j += 1
+
+
+# The git commands that update a remote, and their exec-path programs (`git-push` run directly).
+PUSHERS = {"push", "send-pack", "http-push"}
+GIT_PUSHERS = {f"git-{name}" for name in PUSHERS}
+GIT_PROGRAMS = {"git", *GIT_PUSHERS}
+# git's global options that take a separate argument, so `git -C dir push` is still a push.
+GIT_GLOBAL_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
+                       "--shallow-file", "--attr-source", "--super-prefix"}
+# The rest of git's global options (`git -h`), which take no separate argument. Any other option
+# before the subcommand leaves the subcommand unknown, so the command is refused.
+GIT_GLOBAL_FLAGS = {"-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects",
+                    "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--literal-pathspecs",
+                    "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--exec-path",
+                    "--html-path", "--man-path", "--info-path", "--version", "-v", "--help", "-h",
+                    "--list-cmds"}
+# Global options replayed into an alias lookup, so `-c alias.p=push` means to the guard what
+# it means to git.
+GIT_GLOBAL_REPLAYED = {"-c", "--git-dir", "--work-tree", "--namespace"}
+# Commands git runs as themselves: it never lets an alias replace one, so they need no lookup.
+NOT_ALIASES = frozenset(
+    "add am apply archive bisect blame branch cat-file check-ignore checkout cherry cherry-pick "
+    "clean clone commit config count-objects describe diff diff-index diff-tree fetch "
+    "for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote "
+    "ls-tree merge merge-base mv name-rev notes pull range-diff rebase reflog remote repack "
+    "reset restore rev-list rev-parse revert rm shortlog show show-ref sparse-checkout stash "
+    "status submodule switch symbolic-ref tag update-index update-ref var version worktree".split())
+# git commands that never run their arguments, so a `push` among them is data: `git log -S
+# push`, `git grep push`, `git help push`. (Not `submodule`, `bisect` or `rebase`: they can.)
+ARGS_ARE_DATA = frozenset(
+    "add blame branch cat-file checkout commit config describe diff for-each-ref grep help "
+    "log ls-files ls-tree mv name-rev notes reflog reset restore rev-list rev-parse rm "
+    "shortlog show show-ref stash status switch tag version".split())
+SUBCOMMAND = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+CONFIG_LOCATION = {"HOME", "XDG_CONFIG_HOME"}  # where git finds its global configuration
+ENV_ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
+MOVES = {"cd", "pushd", "popd"}
+
+# The accepted push (see push_shape): literal words only, from these characters.
+LITERAL_PATH = re.compile(r"[A-Za-z0-9._/-]+")  # a `cd` or `-C` target
+LITERAL_REF = re.compile(r"[A-Za-z0-9._/:@+-]+")  # a remote (name, URL or path) or refspec
+LITERAL_VALUE = re.compile(r"[A-Za-z0-9._/:@=+,%-]+")  # a `-c key=value` or an option's value
+# `git push`'s long options, by their full names only (an abbreviation is refused).
+PUSH_FLAGS = frozenset(
+    "--all --atomic --branches --delete --dry-run --follow-tags --force --force-if-includes "
+    "--force-with-lease --ipv4 --ipv6 --mirror --no-atomic --no-delete --no-follow-tags "
+    "--no-force --no-force-if-includes --no-force-with-lease --no-progress --no-prune "
+    "--no-tags --no-thin --no-verify --porcelain --progress --prune --quiet --set-upstream "
+    "--tags --thin --verbose --verify".split())
+PUSH_VALUED = frozenset({"--push-option", "--force-with-lease"})  # as `--name=value`
+ACCEPTED = ("the push guard accepts a push only as `git [-C <dir>] [-c <key>=<value>] push "
+            "[<options>] [<remote> [<refspec>…]]`, run directly (no wrapper, assignment, alias or "
+            "substitution), optionally after one leading `cd <dir> &&`, with literal paths and "
+            "values (letters, digits and `._/:@+-`) and options spelled in full")
+
+
+BRACE_GROUP = re.compile(r"\{([^{}]*)\}")
+
+
+def brace_variants(text: str, limit: int = 256) -> Optional[List[str]]:
+    """Every way the shell may expand `text`'s brace groups (`git {pu,zz}sh` is `git push
+    zzsh`), innermost first; None when there would be more than `limit` or a sequence the
+    guard doesn't read. Quoting is ignored, so this may list more than the shell runs."""
+    done, todo = [], [text]
+    while todo:
+        t = todo.pop()
+        group = next((m for m in BRACE_GROUP.finditer(t)
+                      if "," in m.group(1) or ".." in m.group(1)), None)
+        if group is None:
+            done.append(t)
             continue
-        yield line
-        heredoc = HEREDOC.search(line)
-        if heredoc:
-            end = heredoc.group(2)
-
-
-def _argvs(text: str, whole: bool) -> Iterator[List[str]]:
-    """Split one text into simple commands. `whole` lexes it as one script, so a quoted string
-    may span lines (`-m "title⏎⏎body" && git push`) and a newline outside quotes separates
-    commands; otherwise it is one line. Unparseable text yields nothing."""
-    if whole:
-        lexer = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n")
-        lexer.whitespace = " \t\r"
-    else:
-        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    try:
-        tokens = list(lexer)
-    except ValueError:
-        return
-    argv: List[str] = []
-    for token in tokens + [";"]:
-        # Punctuation arrives grouped (`&&\n`, `);`); a redirection (`>`, `2>&`) stays with its
-        # command, anything else ends it.
-        redirection = set(token) <= set("<>&") and bool(set(token) & set("<>"))
-        if token in SEPARATORS or (whole and is_punctuation(token) and not redirection):
-            if argv:
-                yield argv
-            argv = []
+        body = group.group(1)
+        if "," in body:
+            alternatives = body.split(",")
         else:
-            argv.append(token)
+            seq = re.fullmatch(r"(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.-?\d+)?", body)
+            if not seq:
+                return None
+            a, b = seq.group(1), seq.group(2)
+            if a.isalpha() and b.isalpha():
+                lo, hi = sorted((ord(a), ord(b)))
+                alternatives = [chr(c) for c in range(lo, hi + 1)]
+            else:  # digits are not letters, so one stands for all
+                alternatives = [a]
+        todo += [t[:group.start()] + alt + t[group.end():] for alt in alternatives]
+        if len(done) + len(todo) > limit:
+            return None
+    return done
 
 
-def simple_commands(command: str) -> Iterator[List[str]]:
-    """Each simple command in a shell command, as argv, read every way the shell might: the
-    whole script (quotes spanning lines), each line as written, and each line with
-    backslash-continued lines rejoined (an escaped backslash, a backslash in a comment) and
-    with redirections removed. A push found in any reading counts."""
-    code = list(code_lines(command.splitlines()))
-    joined = re.sub(r"\\\r?\n", "", command)  # bash deletes a continuation: `c\⏎d` is `cd`
-    lines = list(code)
-    if joined != command:
-        lines += code_lines(joined.splitlines())
-    lines += [stripped for stripped in (REDIRECT.sub(" ", line) for line in lines)
-              if stripped not in lines]
-    script = "\n".join(code)
-    for text in dict.fromkeys([script, REDIRECT.sub(" ", script)]):
-        yield from _argvs(text, whole=True)
-    for line in lines:
-        yield from _argvs(line, whole=False)
+def decode_ansi_c(text: str) -> str:
+    """`text` with each `$'…'` replaced by what it decodes to (`$'\x70ush'` is `push`)."""
+    def ansi_c(m: "re.Match[str]") -> str:
+        # bash and zsh take 1-4 hex digits after `\u` and 1-8 after `\U`; Python needs all.
+        body = re.sub(r"\\u([0-9A-Fa-f]{1,4})|\\U([0-9A-Fa-f]{1,8})",
+                      lambda h: chr(min(int(h.group(1) or h.group(2), 16), 0x10FFFF)), m.group(1))
+        try:
+            return codecs.decode(body.encode("latin-1", "backslashreplace"), "unicode_escape")
+        except (UnicodeDecodeError, ValueError):
+            return m.group(1)
+    return re.sub(r"\$'((?:[^'\\]|\\.)*)'", ansi_c, text)
+
+
+def spells_push(text: str) -> bool:
+    """Whether `text` spells a push however its letters are split up (`pu''sh`, `{pu,}sh`,
+    `{pu,zz}sh`): the check for a command the lexer can't read. With too many brace
+    expansions to list, a text that names git or holds a glob or expansion counts too."""
+    text = decode_ansi_c(text)
+    variants = brace_variants(text)
+    if variants is None:
+        # Too many expansions to check one by one: assume the worst wherever git or a push
+        # could be spelled other than in letters (a glob, an expansion).
+        if names_git(text) or re.search(r"[*?\[$`]", text):
+            return True
+        variants = []
+    for variant in [text, *variants]:
+        letters = re.sub(r"[^a-z]", "", variant.lower())
+        if any(name.replace("-", "") in letters for name in PUSHERS):
+            return True
+    return False
+
+
+def names_git(text: str) -> bool:
+    """Whether a word of `text` may run git: one that, with its quotes and backslashes taken
+    out and its braces expanded (`g''it`, `g\\it`, `{g,}it`, `$'\x67it'`, `/usr/bin/git`,
+    `=git`, `git-push`), names `git` or a `git-*` command. A path that merely contains the
+    letters (`~/GitHub/repo`) doesn't."""
+    for token in re.split(r"[\s;&|()<>`]+", decode_ansi_c(text)):
+        token = re.sub(r"^[=$]+", "", re.sub(r"[\"'\\]", "", token))
+        variants = brace_variants(token, limit=64)
+        if variants is None:  # too many to list: any of them may be git
+            if "git" in token.lower():
+                return True
+            continue
+        for variant in [token, *variants]:
+            base = variant.rsplit("/", 1)[-1].lower()
+            if base == "git" or base.startswith("git-"):
+                return True
+    return False
+
+
+def unreadable_pushes(text: str) -> bool:
+    """Whether a command the lexer can't read may push: it runs git, whose subcommand may be
+    computed, an alias or autocorrected, none of which can be checked without reading it; or
+    it spells a push (a git spelled as a glob or an expansion, `/usr/bin/g?t push`)."""
+    return names_git(text) or spells_push(text)
+
+
+def gitlike(word: Word) -> bool:
+    name = os.path.basename(word.text)
+    return name == "git" or name.startswith("git-")
+
+
+def pushes(cmd: Simple, directory: Optional[str], depth: int = 0) -> str:
+    """Why this simple command may push, or "" if it can't. It may when it runs git (a word
+    named `git` or `git-…`, wherever it sits) and names `push`, `send-pack` or `http-push`
+    anywhere, or when a git subcommand is computed by the shell or is an alias that pushes.
+    `directory` is where its aliases are looked up; None when that can't be known."""
+    words = cmd.words
+    for w in words:
+        if w.dynamic and any(fnmatch.fnmatchcase(name, os.path.basename(w.text))
+                             for name in GIT_PROGRAMS):
+            # `g?t`, `…/git-pus?`, `timeout 9 …/[g]it-push`: a word the shell picks by pattern
+            # may be git, wherever it sits (a wrapper may run it).
+            return f"it may run `{w.text}`, which the shell may expand to git"
+    runs_git = any(gitlike(w) for w in words)
+    data = data_from(words)
+    for n, w in enumerate(words):
+        if w.text in PUSHERS or os.path.basename(w.text) in GIT_PUSHERS:
+            if n > data:
+                continue  # an argument of `git log`, `git grep`, … (`git log -S push`)
+            if runs_git:
+                return f"it runs git and names `{w.text}`"
+            # A program the shell computes (`$(which git) push`, `"$GIT" push`) may be git.
+            computed = [v.text for v in words[:n] if v.dynamic and not ENV_ASSIGNMENT.match(v.text)]
+            if computed:
+                return f"it runs `{computed[0]}`, which the shell computes, and names `{w.text}`"
+    if not runs_git:
+        return ""
+    override = any(m and (m.group(1).startswith("GIT_") or m.group(1) in CONFIG_LOCATION)
+                   for m in (ENV_ASSIGNMENT.match(w.text) for w in words))
+    for k, w in enumerate(words):
+        if os.path.basename(w.text) == "git":
+            why = invocation(words, k, directory, override, depth)
+            if why:
+                return why
+    return ""
+
+
+def data_from(words: List[Word]) -> int:
+    """For `git [globals] <sub> …` run directly, with <sub> one of ARGS_ARE_DATA: the index of
+    <sub>, after which every word is that command's data. Otherwise len(words)."""
+    if not words or words[0].text != "git" or words[0].dynamic:
+        return len(words)
+    i = 1
+    while i < len(words) and words[i].text.startswith("-") and not words[i].dynamic:
+        if words[i].text in GIT_GLOBAL_WITH_ARG:
+            i += 2
+        elif words[i].text.split("=", 1)[0] in GIT_GLOBAL_WITH_ARG | GIT_GLOBAL_FLAGS:
+            i += 1
+        else:
+            return len(words)
+    if i < len(words) and not words[i].dynamic and words[i].text in ARGS_ARE_DATA:
+        return i
+    return len(words)
+
+
+def invocation(words: List[Word], k: int, directory: Optional[str], override: bool,
+               depth: int) -> str:
+    """Why the git run at words[k] may push through its subcommand, or ""."""
+    i, chdirs, opts, opaque = k + 1, [], [], override or directory is None
+    while i < len(words) and words[i].text.startswith("-"):
+        flag = words[i]
+        opaque = opaque or flag.dynamic or flag.text.startswith("--config-env")
+        name = flag.text.split("=", 1)[0]
+        if name not in GIT_GLOBAL_WITH_ARG and name not in GIT_GLOBAL_FLAGS:
+            return f"git's option `{flag.text}` is not one the guard reads"
+        if flag.text in GIT_GLOBAL_WITH_ARG and i + 1 < len(words):
+            value = words[i + 1]
+            opaque = opaque or value.dynamic
+            if flag.text == "-C":
+                chdirs.append(value.text)
+            elif flag.text in GIT_GLOBAL_REPLAYED:
+                opts += [flag.text, value.text]
+            i += 2
+        else:
+            if flag.text.split("=", 1)[0] in GIT_GLOBAL_REPLAYED:
+                opts.append(flag.text)
+            i += 1
+    if i >= len(words):
+        return ""
+    sub = words[i]
+    if sub.dynamic or not SUBCOMMAND.fullmatch(sub.text):
+        return f"git's subcommand `{sub.text}` is computed by the shell or isn't a plain name"
+    if sub.text in NOT_ALIASES:
+        return ""
+    if opaque:
+        return (f"`git {sub.text}` may be an alias, and where git reads its aliases from can't "
+                "be resolved here (a `GIT_*`, `HOME` or `--config-env` override, a computed "
+                "option, or a change of directory)")
+    where = os.path.join(directory or ".", *chdirs)
+    alias = git(where, "config", "--get", f"alias.{sub.text}", opts=opts)
+    if alias is None:
+        # No alias: a command of git's own, an external `git-<name>`, or a typo, which
+        # help.autocorrect may run as the command it resembles (`psuh` as `push`).
+        autocorrect = (git(where, "config", "--get", "help.autocorrect", opts=opts) or "0")
+        if autocorrect.lower() not in ("0", "false", "no", "off", "never", "show"):
+            return (f"`git {sub.text}` is no alias, and help.autocorrect={autocorrect} may run "
+                    "it as another command, `push` included")
+        return ""
+    if depth >= 10:  # git refuses alias loops; the bound only stops this one
+        return ""
+    why = f"the git alias `{sub.text}` runs a push"
+    if alias.startswith("!"):  # a shell command: any push it names, quoted (`sh -c '…'`) or not
+        if re.search(r"\b(?:push|send-pack|http-push)\b", alias):
+            return why
+        return why if command_pushes(alias[1:], directory, depth + 1) else ""
+    try:
+        expansion = [Word(t) for t in shlex.split(alias)]
+    except ValueError:
+        return f"the git alias `{sub.text}` can't be read"
+    # An alias can start with global options or name another alias, so its expansion is read
+    # as part of the command line.
+    expanded = words[:i] + expansion + words[i + 1:]
+    if any(w.text in PUSHERS for w in expansion) or invocation(expanded, k, directory,
+                                                               override, depth + 1):
+        return why
+    return ""
+
+
+def command_pushes(text: str, directory: Optional[str], depth: int) -> bool:
+    """Whether any simple command in `text` (a shell alias's body) may push."""
+    lexer = Lexer(text)
+    try:
+        items, _ = lexer.lex()
+    except Unparsable:
+        return unreadable_pushes(text)
+    return any(pushes(cmd, directory, depth) for part in [items, *lexer.nested]
+               for cmd in part if isinstance(cmd, Simple))
+
+
+def push_shape(cmd: Simple) -> Union[str, Tuple[List[str], List[str], List[str]]]:
+    """(the -C directories, the -c options, the push's arguments) when the command is the one
+    accepted form, `git [-C <dir>] [-c <key>[=<value>]] push [<options>] [<remote> [<refspec>…]]`;
+    else why it isn't."""
+    words = cmd.words
+    if cmd.broken:
+        return "a redirection in it has no target"
+    computed = [w.text for w in words if w.dynamic]
+    if computed:
+        return f"the shell computes `{computed[0]}`"
+    if words[0].text != "git":
+        return f"it starts with `{words[0].text}`, not `git`"
+    i, chdirs, opts = 1, [], []
+    while i < len(words) and words[i].text.startswith("-"):
+        flag, value = words[i].text, words[i + 1].text if i + 1 < len(words) else ""
+        if flag == "-C" and LITERAL_PATH.fullmatch(value):
+            chdirs.append(value)
+        elif flag == "-c" and LITERAL_VALUE.fullmatch(value):
+            opts += ["-c", value]
+        else:
+            return f"git's `{flag}` isn't `-C <dir>` or `-c <key>=<value>` with a literal value"
+        i += 2
+    if i >= len(words) or words[i].text != "push":
+        return "its git subcommand isn't `push`"
+    args = [w.text for w in words[i + 1:]]
+    j, positional = 0, False
+    while j < len(args):
+        arg = args[j]
+        if positional or not arg.startswith("-"):
+            if not LITERAL_REF.fullmatch(arg):
+                return f"`{arg}` isn't a literal remote or refspec"
+        elif arg == "--":
+            positional = True
+        elif arg.startswith("--"):
+            name, eq, value = arg.partition("=")
+            if not (name in PUSH_VALUED and eq and LITERAL_VALUE.fullmatch(value)
+                    or name in PUSH_FLAGS and not eq):
+                return f"`{arg}` isn't a push option the guard accepts"
+        else:
+            cluster = SHORT_CLUSTER.fullmatch(arg)
+            if not cluster or not (cluster.group(1) or cluster.group(2) is not None):
+                return f"`{arg}` isn't a push option the guard accepts"
+            if cluster.group(2) == "":  # `-o <value>`
+                j += 1
+                if j >= len(args) or not LITERAL_VALUE.fullmatch(args[j]):
+                    return "`-o` needs a literal value"
+            elif cluster.group(2) is not None and not LITERAL_VALUE.fullmatch(cluster.group(2)):
+                return f"`{arg}` has a value that isn't literal"
+        j += 1
+    return chdirs, opts, args
+
+
+def leading_cd(items: list, cwd: str) -> Tuple[int, Optional[str]]:
+    """(the index of a leading `cd <dir> &&`, or `(cd <dir> && …`, and its directory), or
+    (-1, None). Followed only when the target is a literal path (letters, digits and `._/-`)
+    to a directory that exists: the lexer has removed the quoting that decides how the shell
+    expands a word, and CDPATH would redirect a relative name. `cd -L` cancels `..` against the
+    path as typed, as normpath does; under `-P`, or with neither (the shell may run with `set -o
+    physical`), `..` applies after symlinks, which the guard doesn't model, so a `..` is
+    followed only under `-L`."""
+    k = 1 if items[:1] == ["("] else 0
+    if len(items) < k + 2 or not isinstance(items[k], Simple) or items[k + 1] != "&&":
+        return -1, None
+    words, physical = items[k].words, None
+    # Any computed word (`-L$(printf P)`) may be an option or target other than it reads.
+    if items[k].broken or not words or words[0].text != "cd" or any(w.dynamic for w in words):
+        return -1, None
+    j = 1
+    while j < len(words) and re.fullmatch(r"-[LPe@]+", words[j].text):
+        modes = [c for c in words[j].text if c in "LP"]
+        if modes:
+            physical = modes[-1] == "P"  # the last of -L / -P wins
+        j += 1
+    if j < len(words) and words[j].text == "--":
+        j += 1
+    if j != len(words) - 1:
+        return -1, None
+    raw = words[j]
+    target = os.path.normpath(os.path.join(cwd, raw.text))
+    if (raw.dynamic or not LITERAL_PATH.fullmatch(raw.text) or raw.text.startswith("-")
+            or (physical is not False and ".." in raw.text.split("/"))
+            or (os.environ.get("CDPATH") and not raw.text.startswith(("/", "./", "../")))
+            or not os.path.isdir(target)):
+        return -1, None
+    return k, target
+
+
+def bash_decision(command: str, cwd: str) -> Tuple[str, str]:
+    """Rule 1 for a Bash command."""
+    lexer = Lexer(command)
+    try:
+        items, _ = lexer.lex()
+    except Unparsable as exc:
+        if unreadable_pushes(command):
+            return "deny", (f"the push guard doesn't read this command's syntax ({exc}), and it "
+                            "runs git or mentions a push, so whether it pushes can't be checked; "
+                            f"run the git command on its own, without that syntax; {ACCEPTED}")
+        return "allow", ""
+    lead, target = leading_cd(items, cwd)
+    # Any other change of directory, anywhere (a `cd` word counts wherever it sits, so no prefix
+    # such as `time` or `command` can hide one), makes where a push runs unresolvable.
+    moves = sum(w.text in MOVES for part in [items, *lexer.nested] for cmd in part
+                if isinstance(cmd, Simple) for w in cmd.words) - (lead >= 0)
+    # Where each top-level command may run. Without a leading cd: the starting directory. With
+    # one: its directory while every operator since it, at its own level, is `&&` or a pipe (a
+    # failed cd skips those too); either directory once another operator (`;`, a newline, `||`,
+    # `&`) lets a command run after a failed cd; the starting one once the cd's own subshell has
+    # closed. A newline straight after `&&`, `||` or a pipe continues the list, as in bash.
+    commands, state, level, previous = [], "chained", 0, ""
+    for n, item in enumerate(items):
+        if isinstance(item, Simple):
+            if moves:
+                dirs: Optional[List[str]] = None
+            elif lead < 0 or state == "outside":
+                dirs = [cwd]
+            else:
+                dirs = [target] if state == "chained" else [target, cwd]
+            commands.append((item, dirs, n == lead))
+            previous = ""
+        elif lead >= 0 and n > lead and state != "outside":
+            if item == "\n" and previous in ("&&", "||", "|", "|&"):
+                continue
+            level += (item == "(") - (item == ")")
+            if level < 0:
+                state = "outside"
+            elif level == 0 and item not in ("&&", "|", "|&", "(", ")"):
+                state = "either"
+            previous = item
+    nested_dirs = None if moves or lead >= 0 else [cwd]
+    commands += [(cmd, nested_dirs, None) for part in lexer.nested for cmd in part
+                 if isinstance(cmd, Simple)]
+    worst = ("allow", "")
+    # Config, the branch and the environment are read when the hook runs, so a command beside a
+    # push that may change them (`git config alias.p push && git p origin main`, a write to
+    # .git/config, `export GIT_CONFIG_…`, `git checkout main`) could change what the push does
+    # unseen. Beside a push, only the commands agents chain with one may run: an allowlist.
+    pushing = []
+    for cmd, dirs, top in commands:
+        if top:
+            continue
+        try:
+            why = pushes(cmd, (dirs or [None])[0]) or may_be_new_alias(cmd)
+        except Exception:  # noqa: BLE001  any doubt is a push here
+            why = "the guard could not tell"
+        if why:
+            pushing.append((cmd, why))
+    if pushing and len([1 for _, _, top in commands if not top]) > 1:
+        # Every command must be a companion or a push of the accepted shape; a risky command
+        # gets no exemption (`git -C . config alias.p push && git p origin main`).
+        other = next((cmd for cmd, _, top in commands
+                      if not top and not companion(cmd) and not isinstance(push_shape(cmd), tuple)),
+                     None)
+        if other is not None:
+            return "deny", (f"this command pushes ({pushing[0][1]}) beside "
+                            f"`{' '.join(w.text for w in other.words)}`, which may change what the "
+                            "push does before it runs; run the push as its own command, or beside "
+                            "only `git [-C <dir>] add/commit/status/log/diff/show/rev-parse`, "
+                            "`gh pr create/view/list/edit/comment/checks`, `echo`, `cat` and output "
+                            f"filters (`tail`, `head`, `grep`, `wc`). {ACCEPTED}")
+    # Each command is judged on its own, so an error in one cannot hide a later deny.
+    for cmd, dirs, top in commands:
+        if top:  # the leading cd itself
+            continue
+        for directory in dirs or [None]:
+            decision = command_decision(cmd, directory, top is None)
+            if decision[0] == "deny":
+                return decision
+            if decision[0] == "ask":
+                worst = decision
+    return worst
+
+
+# What may run in the same command as a push: nothing that changes config, the branch or the
+# environment, and no file writes.
+COMPANION_GIT = {"add", "commit", "status", "log", "diff", "show", "rev-parse"}
+COMPANION_GH_PR = {"create", "view", "list", "edit", "comment", "checks"}
+COMPANION_PROGRAMS = {"echo", "cat", "tail", "head", "grep", "wc", "true", "sleep"}
+
+
+def may_be_new_alias(cmd: Simple) -> str:
+    """Why a git run in this command (any path or wrapper) may run an alias the same command
+    defines first (`git config alias.p push && command git p origin main`): its subcommand,
+    after git's own options, isn't one of git's commands, or can't be told."""
+    words = cmd.words
+    for k, w in enumerate(words):
+        if os.path.basename(w.text) != "git":
+            continue
+        i = k + 1
+        while i < len(words) and words[i].text.startswith("-"):
+            i += 2 if words[i].text in GIT_GLOBAL_WITH_ARG else 1
+        if i >= len(words):
+            continue
+        sub = words[i]
+        if sub.dynamic or sub.text not in NOT_ALIASES:
+            return f"`git {sub.text}` may be an alias the command defines before it runs"
+    return ""
+
+
+def companion(cmd: Simple) -> bool:
+    """Whether this simple command may run beside a push: a literal `git [-C <dir>] <add|commit|
+    status|log|diff|show|rev-parse>` with no `--output`, a `gh pr` read or write, or a harmless
+    program; none writing a file (`2>&1` and `> /dev/null` aside) or computed."""
+    words = cmd.words
+    if not words or cmd.writes or cmd.broken or any(w.dynamic for w in words[:3]):
+        return False
+    if words[0].text == "git":
+        i = 1
+        while i + 1 < len(words) and words[i].text == "-C" and LITERAL_PATH.fullmatch(words[i + 1].text):
+            i += 2
+        return (i < len(words) and words[i].text in COMPANION_GIT
+                and not any(w.text.startswith("--output") for w in words))
+    if words[0].text == "gh":
+        return len(words) > 2 and words[1].text == "pr" and words[2].text in COMPANION_GH_PR
+    return words[0].text in COMPANION_PROGRAMS
+
+
+def command_decision(cmd: Simple, directory: Optional[str], nested: bool) -> Tuple[str, str]:
+    """Rule 1 for one simple command run in `directory` (None: unknown)."""
+    try:
+        why = pushes(cmd, directory)
+        if not why:
+            return "allow", ""
+        if nested:
+            return "deny", f"this runs a push inside a command substitution ({why}); {ACCEPTED}"
+        if directory is None:
+            return "deny", (f"this command pushes ({why}) after changing directory in a way the "
+                            "guard can't follow; only one leading `cd <dir> &&` to a literal "
+                            f"path is followed. {ACCEPTED}")
+        shape = push_shape(cmd)
+        if isinstance(shape, str):
+            return "deny", f"this command pushes ({why}) but {shape}; {ACCEPTED}"
+        chdirs, opts, args = shape
+        return push_decision(Push(os.path.join(directory, *chdirs), args, opts))
+    except Exception as exc:  # noqa: BLE001  recorded as an ask; a deny elsewhere still wins
+        word = cmd.words[0].text if cmd.words else "?"
+        return "ask", (f"the push check could not judge `{word}` ({type(exc).__name__}); "
+                       "confirm it")
 
 
 class Push:
-    """One `git push`, with what is needed to resolve where it goes."""
+    """One accepted `git push`, with what is needed to resolve where it goes."""
 
-    def __init__(self, directory: str, args: List[str], opts: List[str], env: Dict[str, str],
-                 unresolvable: str = "") -> None:
-        self.directory, self.args, self.opts, self.env = directory, args, opts, env
-        self.unresolvable = unresolvable
+    def __init__(self, directory: str, args: List[str], opts: List[str]) -> None:
+        self.directory, self.args, self.opts = directory, args, opts
 
 
-def git_push(argv: List[str], cwd: str, env: Optional[Dict[str, str]] = None,
-             depth: int = 0) -> Optional[Push]:
-    """A Push if argv runs `git push` directly or through an alias, else None."""
-    env = dict(env or {})
-    while argv and argv[0] in SHELL_PREFIX:
-        argv = argv[1:]
-    while argv and ENV_ASSIGNMENT.match(argv[0]):
-        name, _, value = argv[0].partition("=")
-        env[name] = value
-        argv = argv[1:]
-    if argv and os.path.basename(argv[0]) in WRAPPERS:
-        # The first `git` that reads as a push: an option value can be `git` too
-        # (`sudo -u git git push`, `env -C /srv/git git push`).
-        for at in range(1, len(argv)):
-            if os.path.basename(argv[at]) in ("git", "git-push"):
-                inner = dict(env, **dict(w.partition("=")[::2] for w in argv[1:at]
-                                         if ENV_ASSIGNMENT.match(w)))
-                # Wrappers nest (`timeout 60 env -C dir git push`): each option is read as
-                # the innermost wrapper before it reads it.
-                directory, wrapper = cwd, os.path.basename(argv[0])
-                for j, word in enumerate(argv[1:at], 1):
-                    if os.path.basename(word) in WRAPPERS:
-                        wrapper = os.path.basename(word)
-                        continue
-                    flag, eq, value = word.partition("=")
-                    flag = long_option(flag, WRAPPER_LONG.get(wrapper, ()))
-                    short = CHDIR.get(wrapper)
-                    if short and word.startswith(short) and len(word) > len(short):
-                        directory = os.path.join(directory, word[len(short):])  # `-Cdir`
-                    elif flag in (short, "--chdir") and short:
-                        if eq:
-                            directory = os.path.join(directory, value)
-                        elif j + 1 < at:
-                            directory = os.path.join(directory, argv[j + 1])
-                push = git_push(argv[at:], directory, inner)
-                if push:
-                    return push
-        return None
-    if argv and os.path.basename(argv[0]) == "git-push":
-        argv = ["git", "push"] + argv[1:]  # git's exec-path entry point, `git-push`, run directly
-    if not argv or os.path.basename(argv[0]) != "git":
-        return None
-    i, directory, opts, config_env = 1, cwd, [], False
-    while i < len(argv) and argv[i].startswith("-"):
-        flag = argv[i]
-        if flag in GIT_GLOBAL_WITH_ARG and i + 1 < len(argv):
-            if flag == "-C":
-                directory = os.path.join(directory, argv[i + 1])
-            elif flag in GIT_GLOBAL_REPLAYED:
-                opts += [flag, argv[i + 1]]
-            else:
-                config_env = True
-            i += 2
-        else:
-            if flag.startswith("--config-env"):
-                config_env = True
-            elif flag.split("=", 1)[0] in GIT_GLOBAL_REPLAYED:
-                opts.append(flag)
-            i += 1
-    if i >= len(argv):
-        return None
-    sub, rest = argv[i], argv[i + 1:]
-    if sub != "push":
-        alias = git(directory, "config", "--get", f"alias.{sub}", opts=opts)
-        if alias is None:
-            return None
-        if alias.startswith("!"):
-            if re.search(r"\bpush\b", alias):
-                return Push(directory, [], opts, env,
-                            f"the shell alias `{sub}` runs a push the guard cannot resolve")
-            return None
-        try:
-            expansion = shlex.split(alias)
-        except ValueError:
-            return None
-        # An alias can start with global options (`-c remote.origin.push=… push`) or name
-        # another alias, so its expansion is read like a command line of its own. git itself
-        # refuses alias loops; the depth bound only stops this guard looping on one.
-        if not expansion or depth >= 10:
-            return None
-        return git_push(argv[:i] + expansion + rest, cwd, env, depth + 1)
-    unresolvable = ""
-    if config_env:
-        unresolvable = "`--config-env` takes push configuration from the environment"
-    elif any(name.startswith("GIT_") or name in CONFIG_LOCATION for name in env):
-        unresolvable = ("`GIT_*`, `HOME` or `XDG_CONFIG_HOME` overrides change which "
-                        "configuration, and so which destination, git uses")
-    return Push(directory, rest, opts, env, unresolvable)
-
-
-def long_option(name: str, options: Sequence[str]) -> str:
-    """The long option `name` (before any `=`) abbreviates, as getopt and git resolve it: an
-    exact name, else the one option it is a prefix of. An ambiguous prefix every candidate of
-    which forces (`--forc`) is `--force`; any other is returned unchanged."""
-    if name in options or not name.startswith("--") or name == "--":
-        return name
-    matches = [o for o in options if o.startswith(name)]
-    if len(matches) == 1:
-        return matches[0]
-    if matches and all(m in FORCE_LONG for m in matches):
-        return "--force"
-    return name
+def strip_heads(ref: str) -> str:
+    """`refs/heads/main` → `main`."""
+    return ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
 
 
 def strip_remote(ref: str) -> str:
@@ -400,21 +1039,18 @@ def strip_remote(ref: str) -> str:
 
 def push_decision(push: Push) -> Tuple[str, str]:
     """('deny' | 'ask' | 'allow', reason) for one `git push`."""
-    if push.unresolvable:
-        return "deny", f"{push.unresolvable}, so this push is refused rather than guessed at"
     d, opts = push.directory, push.opts
-    force, tags, delete, positional, remote_flag, i = False, False, False, [], None, 0
+    force, tags, delete, positional, i = False, False, False, [], 0
     while i < len(push.args):
         arg = push.args[i]
         if arg == "--":  # everything after it is the repository and refspecs, never an option
             positional += push.args[i + 1:]
             break
-        name, eq, value = arg.partition("=")
-        name = long_option(name, PUSH_LONG)
+        name = arg.partition("=")[0]
         if name in EVERYTHING_FLAGS:
             return "deny", f"`git push {arg}` updates protected branches too"
         cluster = SHORT_CLUSTER.fullmatch(arg)
-        if cluster and arg != "-":
+        if cluster:
             force = force or "f" in cluster.group(1)
             delete = delete or "d" in cluster.group(1)
             if cluster.group(2) == "":  # `-o value` / `-fo value`: skip the value
@@ -425,25 +1061,24 @@ def push_decision(push: Push) -> Tuple[str, str]:
             delete = name == "--delete"
         elif name in ("--tags", "--no-tags"):
             tags = name == "--tags"  # the last one wins
-        elif name == "--repo":
-            if eq:
-                remote_flag = value
-            elif i + 1 < len(push.args):
-                remote_flag = push.args[i + 1]
-                i += 1
-        elif name in PUSH_WITH_ARG and not eq:
-            i += 1
         elif not arg.startswith("-"):
             positional.append(arg)
         i += 1
     current = git(d, "rev-parse", "--abbrev-ref", "HEAD", opts=opts)
-    remote = (positional[0] if positional else remote_flag
-              or (current and git(d, "config", "--get", f"branch.{current}.pushRemote", opts=opts))
+    remote = (positional[0] if positional
+              else (current and git(d, "config", "--get", f"branch.{current}.pushRemote", opts=opts))
               or git(d, "config", "--get", "remote.pushDefault", opts=opts)
               or (current and git(d, "config", "--get", f"branch.{current}.remote", opts=opts))
               or "origin")
     refspecs = positional[1:]
     configured = False
+    # remote.<name>.mirror makes every push to that remote a mirror push.
+    if (git(d, "config", "--bool", "--get", f"remote.{remote}.mirror", opts=opts) or "") == "true":
+        return "deny", (f"remote.{remote}.mirror is set, so this is a mirror push, which updates "
+                        "protected branches too")
+    mapping = (git(d, "config", "--get-all", f"remote.{remote}.push", opts=opts) or "").split()
+    upstream_mode = (git(d, "config", "--get", "push.default", opts=opts) or "").lower() in (
+        "upstream", "tracking")
     # `--tags` is itself a refspec (refs/tags/*): with no other on the command line, git
     # pushes only tags and uses neither remote.<name>.push nor push.default.
     tags_only = tags and not refspecs
@@ -468,6 +1103,29 @@ def push_decision(push: Push) -> Tuple[str, str]:
                 deletions.append(dst)
             if not dst and src in ("HEAD", "@"):
                 dst = current or src
+            if not dst and not configured and not delete:
+                # A source named alone goes where a remote.<name>.push entry for that source
+                # maps it, or, under push.default=upstream, to that branch's upstream.
+                branch = strip_heads(src if src not in ("HEAD", "@") else current or "")
+                for entry in mapping:
+                    from_, _, to = entry.lstrip("+").partition(":")
+                    # git matches the entry's source as written: `HEAD:…` maps `HEAD`, not
+                    # the branch it points at.
+                    if from_ in ("HEAD", "@"):
+                        if to and src in ("HEAD", "@"):
+                            targets.append(to)
+                        continue
+                    from_ = strip_heads(from_)
+                    head, star, tail = from_.partition("*")
+                    if not to:
+                        continue
+                    if not star and from_ == branch:
+                        targets.append(to)
+                    elif star and branch.startswith(head) and branch.endswith(tail):
+                        targets.append(to.replace("*", branch[len(head):len(branch) - len(tail)]))
+                if upstream_mode and branch:
+                    targets.append(strip_heads(git(d, "config", "--get", f"branch.{branch}.merge",
+                                                   opts=opts) or ""))
             targets.append(dst or src)
     elif not tags_only:
         # A bare push goes to @{push} (the same-named branch or the upstream, by push.default),
@@ -483,6 +1141,10 @@ def push_decision(push: Push) -> Tuple[str, str]:
                 targets.append(strip_remote(where))
         if current and current != "HEAD":
             targets.append(current)
+            # The configured upstream, even when it was never fetched (no tracking ref, so
+            # @{upstream} doesn't resolve).
+            targets.append(strip_heads(git(d, "config", "--get", f"branch.{current}.merge",
+                                           opts=opts) or ""))
     # Exempt only a configured remote, every one of whose push URLs (after insteadOf and
     # pushInsteadOf rewriting) is the artifacts repo; a raw URL or path is never exempt.
     urls = (git(d, "remote", "get-url", "--push", "--all", remote, opts=opts) or "").split()
@@ -765,136 +1427,6 @@ def respond(decision: str, reason: str) -> int:
     return 0
 
 
-LITERAL_PATH = re.compile(r"[A-Za-z0-9._/-]+")  # a cd target the guard follows (see below)
-# Another change of directory after a leading `cd <dir> &&` (see command_directories).
-MOVES = {"cd", "pushd", "popd"}
-
-
-def unconditional(token: str) -> bool:
-    """Whether a lexer token (punctuation arrives grouped, e.g. `);`) holds a separator that runs
-    what follows even if an earlier `cd` failed: `;`, `||`, a newline, or a lone `&`."""
-    if not token or not set(token) <= set("();<>|&\n"):
-        return False
-    if ";" in token or "||" in token or "\n" in token:
-        return True
-    return "&" in token.replace("&&", "").replace(">&", "").replace("&>", "")
-
-
-PUNCTUATION = set("();<>|&\n")
-
-
-def is_punctuation(token: str) -> bool:
-    return bool(token) and set(token) <= PUNCTUATION
-
-
-def lexed_commands(tokens: List[str]) -> List[List[str]]:
-    """The words of each simple command in a token list (punctuation arrives grouped). A
-    redirection (`<`, `>`, `<<<`, `2>&`) belongs to its command, and its operand (`< cd`) is
-    not a word of it."""
-    out, words, operand = [], [], False
-    for token in tokens + [";"]:
-        if is_punctuation(token) and set(token) <= set("<>&") and set(token) & set("<>"):
-            if words and words[-1].isdigit():  # `2>` arrives as `2`, `>`: the fd isn't a word
-                words.pop()
-            operand = True
-        elif is_punctuation(token):
-            if words:
-                out.append(words)
-            words, operand = [], False
-        elif operand:
-            operand = False
-        else:
-            words.append(token)
-    return out
-
-
-def command_directories(command: str, cwd: str) -> Optional[List[str]]:
-    """command_directories for every way the shell may read the command: as written, and with
-    backslash-newline continuations deleted (`c\⏎d` is `cd`). An escaped backslash before a
-    newline is not a continuation, so both readings are taken; None if either is."""
-    readings = dict.fromkeys([command, re.sub(r"\\\r?\n", "", command)])
-    found: List[str] = []
-    for text in readings:
-        dirs = _command_directories(text, cwd)
-        if dirs is None:
-            return None
-        found += [d for d in dirs if d not in found]
-    return found
-
-
-def _command_directories(command: str, cwd: str) -> Optional[List[str]]:
-    """The directories this command's pushes may run in. A leading `cd <dir> &&`, or
-    `(cd <dir> && …)`, moves them (`cd .agents/artifacts && git push`), and the starting
-    directory is checked too when anything after it can run if the `cd` failed, or follows
-    the subshell. None when where a push runs can't be resolved: a target the shell would
-    resolve differently (anything but a literal path of letters, digits and `._/-`; `CDPATH`;
-    a missing directory), or any other
-    change of directory (`cd a; git push`, `x && cd a`, `cd a && cd b`, `time cd a`). Any
-    standalone `cd`/`pushd`/`popd` word counts, other than a redirection's operand."""
-    # Heredoc bodies are data (a commit message may mention `cd`), as in simple_commands.
-    command = "\n".join(code_lines(command.splitlines()))
-    lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
-    lexer.whitespace, lexer.whitespace_split = " \t\r", True
-    try:
-        tokens = list(lexer)
-    except ValueError:
-        return [cwd]
-    # Any standalone cd/pushd/popd word counts, wherever it sits: telling the command word from
-    # its prefixes (`time`, `command -p`, `{fd}>`, `exec`, …) is open-ended, and missing one lets
-    # a push through. Only a redirection's operand (`< cd`) is skipped. `echo cd && git push`
-    # is refused as a result, which errs toward refusing.
-    moves = [w for argv in lexed_commands(tokens) for w in argv if w in MOVES]
-    if not moves:
-        return [cwd]
-    # The one form followed: a leading `cd [-L|-P|-e|-@]… [--] <dir> &&`, optionally in `( )`.
-    i = 1 if tokens[:1] == ["("] else 0
-    if len(moves) > 1 or tokens[i:i + 1] != ["cd"]:
-        return None
-    j, physical = i + 1, None  # None: no -L/-P given, so the shell's own default applies
-    while j < len(tokens) and re.fullmatch(r"-[LPe@]+", tokens[j]):
-        modes = [c for c in tokens[j] if c in "LP"]
-        if modes:
-            physical = modes[-1] == "P"  # the last of -L / -P wins
-        j += 1
-    if j < len(tokens) and tokens[j] == "--":
-        j += 1
-    if len(tokens) < j + 2 or tokens[j + 1] != "&&":
-        return None
-    raw = tokens[j]
-    # `cd -L` cancels `..` against the path as typed (`link/..` is where you started), before
-    # any symlink is followed; normpath does the same. Under `-P`, or with no option (the
-    # shell may run with `set -o physical`, e.g. inherited through SHELLOPTS), `..` applies
-    # after symlinks, which the guard doesn't model, so a `..` is followed only under `-L`.
-    if physical is not False and ".." in raw.split("/"):
-        return None
-    target = os.path.normpath(os.path.join(cwd, raw))
-    # Followed only when the target is a plain literal path. The lexer has dropped the quoting
-    # that decides how the shell expands a word (`~` vs `'~'`, `[x]`, `$VAR`, `{a,b}`, `!`,
-    # escapes), so rather than list what the shell might expand, anything outside letters,
-    # digits and `._/-` is refused. CDPATH would also redirect a relative name.
-    if (not LITERAL_PATH.fullmatch(raw) or raw.startswith("-") or not os.path.isdir(target)
-            or (os.environ.get("CDPATH") and not raw.startswith(("/", "./", "../")))):
-        return None
-    rest = tokens[j + 2:]
-    # In `(cd dir && …) && git push` the cd is the subshell's alone: a push after the matching
-    # `)` runs back in the starting directory. (A redirection or `| tail` there doesn't.)
-    after_subshell = False
-    if i:
-        # A quoted `(` or `)` arrives unquoted; if no matching `)` is found, assume something
-        # may follow it, and check the starting directory too.
-        after_subshell = True
-        depth = 1
-        for k, t in enumerate(rest):
-            if is_punctuation(t):
-                depth += t.count("(") - t.count(")")
-            if depth <= 0:
-                after_subshell = any(git_push(argv, cwd) for argv in lexed_commands(rest[k + 1:]))
-                break
-    if after_subshell or any(unconditional(t) for t in rest):
-        return [target, cwd]
-    return [target]
-
-
 def decide(event: dict) -> Tuple[str, str]:
     tool = event.get("tool_name") or ""
     tool_input = event.get("tool_input") or {}
@@ -903,30 +1435,7 @@ def decide(event: dict) -> Tuple[str, str]:
     if stop:
         return "deny", f"{stop}. Make no more tool calls; say where you got to and stop"
     if tool == "Bash":
-        worst = ("allow", "")
-        command = tool_input.get("command") or ""
-        directories = command_directories(command, cwd)
-        if directories is None:
-            if any(git_push(argv, cwd) for argv in simple_commands(command)):
-                return "deny", ("this command changes directory in a way the guard can't follow "
-                                "(only one leading `cd <dir> &&` to a literal path is), so where "
-                                "the push runs can't be resolved; run it as "
-                                "`git -C <dir> push …` instead")
-            directories = [cwd]
-        # Each command is judged on its own, so an error in one cannot hide a later deny.
-        for directory in directories:
-            for argv in simple_commands(command):
-                try:
-                    push = git_push(argv, directory)
-                    decision = push_decision(push) if push else ("allow", "")
-                except Exception as exc:  # noqa: BLE001  recorded as an ask; a deny still wins
-                    decision = ("ask", f"the push check could not judge `{argv[0]}` "
-                                       f"({type(exc).__name__}); confirm it")
-                if decision[0] == "deny":
-                    return decision
-                if decision[0] == "ask":
-                    worst = decision
-        return worst
+        return bash_decision(tool_input.get("command") or "", cwd)
     if tool == "NotebookEdit":
         return artifacts_decision(tool_input.get("notebook_path") or "", cwd)
     if tool not in ("Write", "Edit", "MultiEdit"):
