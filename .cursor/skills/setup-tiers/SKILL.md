@@ -29,14 +29,14 @@ anything.
 |---|---|
 | `knowledge` | These skill files alone. Always open. |
 | `mcp` | A Salesforce MCP Server connector on a prepared org. |
-| `workstation` | Open only when all of these are present: the `sf` CLI with an org signed in, Python, and the repository's files (plugin or clone). With only some of them it is `partly`. |
+| `workstation` | Open only when all of these are present: the `sf` CLI with an unexpired org listed, Python, and the repository's files (plugin or clone). With only some of them it is `partly`. |
 | `build` | A full clone with the build toolchain (`build` includes `workstation`). |
 
 ## Quick Rules
 
 1. **Use the script when Python is present; the hand checks are for when it is not.**
    The hand checks give the same answer, except that the hand org check also counts
-   expired scratch orgs. Run the script by its **full path**, from the person's own
+   expired scratch orgs and, when `sf` fails, reports the org check as unknown. Run the script by its **full path**, from the person's own
    working folder (the repository files are looked for from the script's folder up, then
    from the current folder up; each search examines that folder and up to 8 parents). From this skill's folder the script is
    `scripts/detect_doors.py`.
@@ -56,7 +56,7 @@ anything.
    skill with no setup says `these skill files only`). Map each phrase to a door:
    these skill files = `knowledge`; the phrase "the `sf` CLI or Python, and the repository
    files a step names (plugin or clone)" = `workstation`. That door is open only when the `sf`
-   CLI with an org signed in, Python and the repository's files are all present, but when
+   CLI lists an unexpired org, Python and the repository's files are all present, but when
    it is `partly`, do not sort workstation skills as out of reach wholesale: the detector's
    reason names the missing parts, and a workstation skill is usable when its steps use only
    parts that are present (a skill whose steps are Python scripts and tests over repository
@@ -67,9 +67,14 @@ anything.
    your own list of skills.
 6. **Name the next step, do not take it.** Each missing door has one place to send the
    person (below). Keep it to a sentence.
-7. **Say only whether an org is signed in.** "Signed in" means an authorization is stored
-   for an org; it does not prove the org still answers. An expired scratch org (marked
-   `isExpired`) is not counted. Never print or repeat usernames,
+7. **Say only whether an unexpired org was listed.** A listed org means an authorization is
+   stored for it; it does not prove the org still answers. An expired scratch org (marked
+   `isExpired`) is not counted. An empty list does **not** prove no sign-in is stored:
+   `sf org list --skip-connection-status` still queries a scratch org's dev hub and drops
+   the scratch org when the hub cannot be reached. So with an empty list say "no unexpired
+   org was returned; sign-in is unconfirmed", never "no org is signed in", and do not send
+   the person to sign in: have them run `sf org list` themselves and see `troubleshooting`
+   first. A failed `sf` is unknown, not empty. Never print or repeat usernames,
    aliases, org ids or instance URLs.
 8. **A repository path that is not present** (a `scripts/` file, a doc) can be read at
    `https://github.com/bgaldino/rlm-base-dev/tree/main/` followed by the path.
@@ -78,7 +83,8 @@ anything.
 
 - **DO NOT** install anything, sign in, or enable a plugin or connector for the person.
 - **DO NOT** run any command beyond the hand checks as written (`command -v`, the
-  `sf org list … | grep -c` pipeline, `cci version`) and the script below.
+  `sf org list … | grep -c` check with its exit-status test, `cci version`) and the script
+  below.
 - **DO NOT** claim `mcp` from a script result; a script cannot see your connectors.
 - **DO NOT** copy a list of skills into your answer from memory; read the Needs lines.
 - **DO NOT** write an org name, alias or id into a reply or a file.
@@ -97,19 +103,30 @@ anything.
 Run these yourself, in order, and write down yes or no for each.
 
 1. **`sf` on PATH.** Ask the shell whether `sf` exists (`command -v sf`). If it does,
-   count the signed-in orgs without reading them:
-   `sf org list --json --skip-connection-status | grep -c '"username"'` (this also counts
-   expired scratch orgs; if the list shows `"isExpired": true`, do not count those). Report only
-   whether the number is zero; repeat no value from the output. With no orgs signed in it
-   prints `0` and `grep` exits with status 1: that is the normal "no org signed in"
-   answer, not a failure.
+   count the listed orgs without showing them, and look at `sf`'s own exit status first:
+
+   ```sh
+   out=$(sf org list --json --skip-connection-status 2>/dev/null); rc=$?
+   if [ "$rc" -eq 0 ]; then printf '%s\n' "$out" | grep -c '"username"'; else echo "sf failed: $rc"; fi
+   ```
+
+   If it prints `sf failed`, the org check is **unknown**: say so and point to
+   `troubleshooting`, not to login. Otherwise report only whether the number is zero;
+   repeat no value from the output (this counts expired scratch orgs too; if the list shows
+   `"isExpired": true`, do not count those). A count of `0` (`grep` exits 1 then, which is
+   normal here) means no unexpired org was returned and sign-in is **unconfirmed**: not
+   "no org is signed in" (scratch orgs can be dropped from the list when their dev hub is
+   unreachable). Have the person run `sf org list` themselves and see `troubleshooting`
+   before any login.
 2. **Python on PATH.** `command -v python3` or `command -v python`. (The script never reports Python missing: it is running under one.)
 3. **This repository's files.** Starting at this script's folder and going up (that folder
    and up to 8 parents), look for the one that holds `scripts/verify_org_state.py`; if none
    does, do the same from the current folder.  If neither does, only the skill files
    are installed. The folder found is the repository root.
 4. **A clone here.** Does the repository root from check 3 hold a `cumulusci.yml` with a
-   `.git` entry beside it? If so, is `cci` on PATH, and does `cci version` print a
+   `.git` entry beside it? If not (a plugin's files have no `.git`), look from the current
+   folder and up to 8 parents for a folder that holds both; files found above the script
+   never hide a clone you are standing in. If a clone is found, is `cci` on PATH, and does `cci version` print a
    line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
 5. **MCP.** Rule 2 above.
 
@@ -117,12 +134,13 @@ Reading the answers:
 
 - `knowledge`: open.
 - `mcp`: open when check 5 is yes.
-- `workstation`: open when all of these are present: `sf` with an org signed in, Python,
-  and the repository's files (check 3 is yes). With only some of them it is `partly`
-  (no org, `sf` or Python missing, or only the skill files installed); report which parts
-  are present and which are missing, never org details. `partly` is not closed: see
+- `workstation`: open when all of these are present: `sf` with an unexpired org listed,
+  Python, and the repository's files (check 3 is yes). With only some of them it is `partly`
+  (no unexpired org returned, `sf` failing, `sf` or Python missing, or only the skill files
+  installed); report which parts are present and which are missing, with an empty org list
+  as "no unexpired org was returned, so sign-in is unconfirmed", never org details. `partly` is not closed: see
   Reporting.
-- `build`: open when `cci` works and a clone is found, and `workstation` is open; never
+- `build`: open when `cci` works and a clone is found (check 4), and `workstation` is open; never
   more open than `workstation`. Partly when only part of that holds.
 
 ## The script
@@ -136,7 +154,7 @@ python3 /path/to/setup-tiers/scripts/detect_doors.py
 Replace the path with where this skill's folder is installed. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
 yours to check. For `partly` the reason has two lines, `present: ...` and `missing: ...`, naming each part (`sf`, an org, Python, the repository files), and the next step covers each once, ending with one "run this again". A missing
-Python gets its own step; only a missing `sf` or no signed-in org gets the plugin pointer. It never raises: a missing tool, a timeout or unreadable output becomes
+Python gets its own step; only a missing `sf` gets the plugin pointer straight away. An empty org list says "no unexpired org was returned, so sign-in is unconfirmed" and sends the person to run `sf org list` and the `troubleshooting` skill before the plugin's login step; a failed `sf org list` goes to `troubleshooting` only. A clone is looked for beside the files found, else from the current folder up, so a plugin's files never hide it. It never raises: a missing tool, a timeout or unreadable output becomes
 `partly` or `no` with a plain reason. It is standard library only and runs on an older
 Python.
 
@@ -165,7 +183,7 @@ Python.
 
 | Door | Where to go |
 |---|---|
-| `workstation` | The sf-skills plugin collection published by Salesforce has a `salesforce-development` plugin with the setup and login commands [Read: 2026-12-18, version 2.7.0]; send the person there rather than repeating them. A missing Python is a separate step: install Python 3 and put it on PATH. The plugin's hooks need a POSIX host and the MCP server it bundles is being retired. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
+| `workstation` | The sf-skills plugin collection published by Salesforce has a `salesforce-development` plugin with the setup and login commands [Read: 2026-12-18, version 2.7.0]; send the person there rather than repeating them. For a missing org, first have them run `sf org list` themselves (see `troubleshooting`): an empty list is not proof that no sign-in is stored, so send them to the login step only if it shows none. A missing Python is a separate step: install Python 3 and put it on PATH. The plugin's hooks need a POSIX host and the MCP server it bundles is being retired. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
 | `build` | Follow this library's `toolchain` skill. |
 | `mcp` | Read `mcp-integration/salesforce-mcp-server.md`. |
 
@@ -174,16 +192,18 @@ Python.
 - *"What can I do here?"* with only the skill files: `knowledge` open; `mcp` unknown until
   you look at your tools; the rest closed. Say which skills are readable and point to the
   `workstation` row above for more.
-- *A skill says it needs `workstation` and `sf` has no org:* report `workstation` as
-  partly open ("`sf` is installed but no org is signed in") and name the plugin's login
-  step. Do not sign in.
+- *A skill says it needs `workstation` and `sf org list` returned no unexpired org:* report
+  `workstation` as partly open ("`sf` is installed; no unexpired org was returned, so sign-in
+  is unconfirmed") and ask the person to run `sf org list` themselves (see `troubleshooting`)
+  before the plugin's login step. Do not sign in.
 
 ## Validation Checks
 
 Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector with injected
-tools and never starts a real process: no tools, `sf` without an org, expired orgs, `sf`
-printing garbage or timing out, missing Python, a skills-only install, the root search (above
-the script, then the current folder, the script's root winning), a plugin folder versus a
+tools and never starts a real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
+printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
+the script, then the current folder, the script's root winning for the files), the clone
+search (a plugin's files above the script never hide a clone around the current folder), a plugin folder versus a
 clone, `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
 and has no install or login argument.
 

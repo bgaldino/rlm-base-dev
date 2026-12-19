@@ -2,20 +2,25 @@
 """Report which "doors" this machine opens for the Revenue Cloud skills library.
 
 Doors: knowledge (the skill files alone), mcp (a Salesforce MCP Server connector),
-workstation (open only when the `sf` CLI with an org signed in, Python and the repository's
-files are all present; with only some of them it is `partly`), build (a full clone with
+workstation (open only when the `sf` CLI lists an unexpired org, and Python and the
+repository's files are present; with only some of them it is `partly`), build (a full clone with
 the build toolchain). A script cannot see an agent's connectors, so `mcp` is not
 detected here; the agent looks in its own tool list.
 
 Read-only and self-contained: standard library only, Python 3.9 compatible, no imports
 from the repository. It runs `sf org list --json --skip-connection-status` and `cci version`
 (30 s timeout each), never signs in or installs anything, and prints no org details (only
-whether an org is signed in).
+whether an unexpired org was listed).
 
 Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; any argument
 prints a short usage note and runs nothing)
 Run it from the person's own working folder: the repository files are looked for from this
 script's folder up, then from the current folder up (each: that folder and up to 8 parents).
+A clone (a cumulusci.yml with a .git beside it) is taken from those files when they are one,
+else looked for from the current folder up, so a plugin's files never hide a clone.
+An empty org list is reported as "no unexpired org was returned, so sign-in is unconfirmed"
+(`sf org list --skip-connection-status` can drop scratch orgs whose dev hub it cannot reach),
+and workstation is then `partly`, never `yes`.
 """
 
 import json
@@ -39,20 +44,38 @@ NEXT_WORKSTATION = ("Follow the setup and login steps of the sf-skills "
 NEXT_PYTHON = "Install Python 3 and put it on PATH."
 NEXT_FILES = "Install the plugin or clone the repository (routes in %s)." % DISCOVERY_GUIDE
 NEXT_TIMEOUT = "If sf keeps timing out, see the `toolchain` skill."
+# An empty or failed list proves nothing about stored sign-ins (scratch orgs are dropped from the
+# list when their dev hub cannot be reached), so the person looks before anyone signs in.
+NEXT_ORG_UNKNOWN = ("Run `sf org list` yourself and see the `troubleshooting` skill if it "
+                    "fails or looks incomplete.")
+NEXT_ORG_UNCONFIRMED = ("Run `sf org list` yourself (the `troubleshooting` skill covers a list "
+                        "that looks incomplete) before signing in; only if it shows no org, "
+                        "follow the setup and login steps of the sf-skills "
+                        "`salesforce-development` plugin.")
 AGAIN = " Then run this again."
 NEXT_BUILD = "Follow this library's `toolchain` skill, then run this again from a clone."
 
 
 def _call(run, cmd, timeout=TIMEOUT):
-    """Return (ok, stdout, timed_out); any failure to run the command is (False, "", ...)."""
+    """Return (ok, stdout, timed_out); a command that cannot run is (False, "", False).
+
+    Output printed before a non-zero exit or a timeout is kept (decoded, bad bytes replaced).
+    """
     try:
         done = run(cmd, capture_output=True, text=True, timeout=timeout,
                    stdin=subprocess.DEVNULL)
-        return done.returncode == 0, done.stdout or "", False
-    except subprocess.TimeoutExpired:
-        return False, "", True
+        return done.returncode == 0, _text(done.stdout), False
+    except subprocess.TimeoutExpired as exc:
+        return False, _text(exc.stdout if exc.stdout is not None else exc.output), True
     except Exception:  # noqa: BLE001 - a missing binary, anything: report, never raise
         return False, "", False
+
+
+def _text(value):
+    """Output as text: bytes are decoded with replacement, None is empty."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value if isinstance(value, str) else ""
 
 
 def _org_count(text):
@@ -103,6 +126,18 @@ def _in_clone(root):
         return False
 
 
+def _find_clone(start):
+    """The nearest folder that is a clone (see _in_clone): `start`, then up to MAX_LEVELS parents."""
+    try:
+        here = Path(start).resolve()
+        for folder in [here] + list(here.parents)[:MAX_LEVELS]:
+            if _in_clone(folder):
+                return folder
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 def _workstation(run, which, root, executable):
     """Collect what is present and missing (sf, org, Python, repository files); derive the rest."""
     missing = []  # (why, next) per missing part, in a fixed order
@@ -114,9 +149,10 @@ def _workstation(run, which, root, executable):
         if timed_out:
             missing.append(("sf did not answer within %d seconds" % TIMEOUT, NEXT_TIMEOUT))
         elif count is None:
-            missing.append(("sf org list failed or could not be read", NEXT_WORKSTATION))
+            missing.append(("sf org list failed or could not be read", NEXT_ORG_UNKNOWN))
         elif count == 0:
-            missing.append(("no org is signed in", NEXT_WORKSTATION))
+            missing.append(("no unexpired org was returned, so sign-in is unconfirmed",
+                            NEXT_ORG_UNCONFIRMED))
         else:
             present.append("an org is signed in")
     else:
@@ -141,13 +177,13 @@ def _workstation(run, which, root, executable):
             "next": " ".join(steps) + AGAIN}
 
 
-def _build(run, which, root):
+def _build(run, which, clone):
     cci_ok = False
     if which("cci"):
         # `cci version` calls PyPI and exits non-zero offline; its banner is the proof.
         _, out, _ = _call(run, ["cci", "version"])
         cci_ok = "CumulusCI version" in out
-    clone = _in_clone(root)
+    clone = clone is not None
     if cci_ok and clone:
         return {"state": "yes", "why": "cci works and the repository files are a clone", "next": ""}
     if cci_ok:
@@ -166,14 +202,19 @@ def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
     executable = sys.executable if executable is None else executable
     if repo_root is None:
         repo_root = _find_root(Path(__file__).parent)
+    try:
+        here = Path.cwd() if cwd is None else cwd
+    except Exception:  # noqa: BLE001 - a deleted current folder
+        here = None
     if not _has_marker(repo_root):  # not above the script: try the current folder and its parents
-        try:
-            repo_root = _find_root(Path.cwd() if cwd is None else cwd)
-        except Exception:  # noqa: BLE001 - a deleted current folder
-            repo_root = None
+        repo_root = _find_root(here) if here is not None else None
+    # The clone is found on its own: files found above the script (a plugin) must not mask a
+    # clone the person is standing in.
+    clone_root = repo_root if _in_clone(repo_root) else (
+        _find_clone(here) if here is not None else None)
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
     for door, fn in (("workstation", lambda: _workstation(run, which, repo_root, executable)),
-                     ("build", lambda: _build(run, which, repo_root))):
+                     ("build", lambda: _build(run, which, clone_root))):
         try:
             out[door] = fn()
         except Exception:  # noqa: BLE001
