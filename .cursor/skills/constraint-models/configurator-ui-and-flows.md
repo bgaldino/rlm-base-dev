@@ -22,7 +22,7 @@ Depth behind the parent [SKILL.md](SKILL.md). `[M]` = `[Measured: 2026-12-15 to 
 - A pre-260 flow copy needs `areMessagesFixed` wired on Messages (Data Manager alone does nothing)
   plus the Header and Summary inputs per the shipped template. [M]
 - Flow per product is by assignment record; a nested bundle uses the root's flow. The header price
-  slot and Breadcrumbs `searchInfo` are gated by flow inputs. Display Clone Option controls the
+  slot and Breadcrumbs `searchInfo` are gated by screen-component inputs. Display Clone Option controls the
   Clone action. [M]
 - Add and Select render rules, inline attributes (need `ConfigureDuringSale=Allowed`, read-only
   while unselected) and `CategorySequence` ordering: see

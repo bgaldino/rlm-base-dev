@@ -288,9 +288,10 @@ Measured:
 - **Gate Configure on bundle or configurable attributes, not `ConfigureDuringSale` alone.** On the default QuantumBit data
   89 active products are `Type` Bundle with `ConfigureDuringSale` Allowed, and 138 more have `Type` null with Allowed. Of
   those 138, 17 have `ProductAttributeDefinition` rows (for example `QB-API` and the `QB-HD` products) and 121 have none;
-  attributes inherited from a classification were not checked. A non-bundle product with configurable attributes opens the
-  configurator (`../constraint-models/configurator-ui-and-flows.md`), so a launcher gate is Type Bundle or has configurable
-  attributes, with Allowed. These are counts of the data: they do not measure what the platform's own Configure action
+  attributes inherited from a classification were not checked. Whether a non-bundle product with configurable attributes opens the
+  configurator was not run; a launcher that offers Configure on such a product is [inferred] from
+  `ConfigureDuringSale` Allowed alone [Open: open Configure on a Type-null product with attributes, such as `QB-API`, and read
+  the result]. These are counts of the data: they do not measure what the platform's own Configure action
   offers [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 - **The configurator flow takes one Apex-typed input.** `RLM_Product_Configurator_Flow` declares the input variable
   `configuratorContext` with data type Apex and class `ProductConfig__ConfiguratorContext`; it is the only variable with

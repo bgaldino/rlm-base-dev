@@ -13,10 +13,10 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
 - The list API is cursor-paged; there is no total. `POST /connect/cpq/products` and
   `/connect/cpq/products/search` refuse `pageSize` (`JSON_PARSER_ERROR`, `Unrecognized field "pageSize"`, with and without
   `catalogId`); `pageSize` is documented only for `/connect/pcm/products`. A catalog-scoped list returns 10 results plus a
-  `cursor`, sent back to page. The documented knob is `limit` (default 10) [Dev guide: connect-resources-products-list];
-  on the list endpoint `limit` 3 returned 3 products and `limit` 25 returned 25, each with a `cursor`; `limit` was not tried on
-  `/search` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Filters apply only to facetable
-  index fields. With indexed data on, `name` and string filters are documented as unsupported
+  `cursor`, sent back to page [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. The documented knob is `limit` (default 10)
+  [Dev guide: connect-resources-products-list]; on the list endpoint `limit` 3 returned 3 products and `limit` 25 returned 25,
+  each with a `cursor`; `limit` was not tried on `/search` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+  Filters apply only to facetable index fields [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. With indexed data on, `name` and string filters are documented as unsupported
   [GUS: W-19670012], not measured here; use keyword search instead [inferred]
   [Open: indexed-on name filter behaviour, below]. Indexed data off: `name eq` and `name contains` filters work (29 products unfiltered,
   1 by exact name, 8 by contains on one catalog). The documented 600-row cap on indexed
@@ -67,14 +67,16 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
     header with no lines was stored (also for a second, valid line in the same graph: no line committed). An
     `INVALID_API_INPUT` refusal (a line field the user cannot write) and a wrong-id-type refusal on the quote record left no header. Name test quotes
     with a prefix and find orphans by name and a zero line count; the response cannot be trusted to carry the id.
-- **Unmapped line custom fields are dropped by Place; header custom fields are kept.** A text field on `QuoteLineItem` that is
+- **Unmapped line custom fields are dropped by Place; one unmapped Quote custom field was kept.** A text field on `QuoteLineItem` that is
   not in the sales transaction context definition was null after a POST and after a PATCH with Force pricing and Skip
-  configuration (Quantity in the same PATCH applied), while a text field on `Quote` in the same PATCH was stored. A direct DML
+  configuration (Quantity in the same PATCH applied), while a text field on `Quote` in the same PATCH, also not in the context definition (the only header field tried), was stored. A direct DML
   update stored the line field. Among shipped fields that are mapped in `RLM_SalesTransactionContext`, a Place POST
   stored `RLM_Distributor_Unit_Price__c`, `RLM_Partner_Net_Total_Price__c` and `RLM_Distributor_Discount_Percent__c`,
   and did not store `RLM_Approval__c`, `RLM_Contract_Applied_Unit_Price__c` (null) or `RLM_Approval_Level_Calc__c` (0
   for 5 sent). Mapping a line field in the context is necessary for a request value to reach it, not sufficient (three mapped
-  fields were not stored). To set an unmapped field, update it with DML as the user after the place and read it back with
+  fields were not stored). To set an unmapped field, update it with DML as the user after the place (an update to quote lines outside the line editor sets the
+  validation result to Transaction Incomplete, so reprice before ordering; `../transaction-line-editor/runtime-behavior.md`
+  section 4) and read it back with
   `SELECT Id, <field> FROM QuoteLineItem WHERE QuoteId = '<quote>'`, comparing the stored values with those written. Why the three mapped fields were not stored (pricing output or mapping) was not isolated
   [Repo: `RLM_Contract_Applied_Unit_Price__c` is written by `RLM_DefaultPricingProcedure`
   (`force-app/main/default/expressionSetDefinition/`; field in `unpackaged/pre/6_fields/objects/QuoteLineItem/fields/`);
