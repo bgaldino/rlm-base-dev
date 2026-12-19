@@ -213,8 +213,8 @@ node_installed() { case "$1" in v[0-9]*) [ -x "$NVM_DIR/versions/node/$1/bin/nod
 # A version's npm globals, one per line, read from its node_modules rather than
 # through npm (which lists the globals of whichever Node runs it). npm and
 # corepack come with Node, and nvm carries neither. With `dangling`, instead the
-# linked ones (`npm link`) whose target is gone: nvm can't re-link those, so no
-# carry-over can bring them, and they are named rather than waited for.
+# linked ones (`npm link`) whose target is gone: npm lists those as a bare
+# `name@`, which nvm would install from the registry, so they stop the carry-over.
 node_globals() {
   local root="$NVM_DIR/versions/node/$1/lib/node_modules" p n
   for p in "$root"/* "$root"/@*/*; do
@@ -279,7 +279,11 @@ node_keep_old() {
   else
     kept="nvm's default alias couldn't be pinned to $OLD_NODE (it is ${now:-none}): run 'nvm alias default $OLD_NODE'"
   fi
-  fail_later "Node: $1 — $kept. Rerun this script once the cause is fixed: it carries them over from $OLD_NODE again"
+  if [ -n "$OLD_NODE" ]; then
+    fail_later "Node: $1 — $kept. Rerun this script once the cause is fixed: it carries them over from $OLD_NODE again"
+  else
+    fail_later "Node: $1 — $kept. Rerun this script once the cause is fixed"
+  fi
 }
 node_first "$OLD_NODE"
 log "Node: installing $NODE_LINE (previous: ${OLD_NODE:-none}; nvm default: ${NODE_DEFAULT:-none})"
@@ -299,43 +303,61 @@ if [ "$NODE_RUNS" != "$NEW_BIN/node" ] || [ "$(node --version 2>/dev/null || tru
 # --reinstall-packages-from=current to `nvm install` instead fails (exit 2) on a
 # re-run where Node is already on the latest patch of the pinned line.
 elif [ -n "$OLD_NODE" ] && [ "$OLD_NODE" != "$NEW_NODE" ]; then
-  log "Node: reinstalling global packages from $OLD_NODE"
   NODE_DANGLING="$(node_globals "$OLD_NODE" dangling | paste -sd ' ' -)"
-  NODE_RC=0
-  nvm reinstall-packages "$OLD_NODE" || NODE_RC=$?
-  NODE_MISSING="$(node_missing "$OLD_NODE" "$NEW_NODE")"
-  # Success is every global arriving. nvm also exits nonzero for a dangling link
-  # it can't re-link, which no rerun fixes, so that alone isn't a failure.
-  if [ -n "$NODE_MISSING" ]; then
-    NODE_OK=0
-    node_keep_old "npm globals of $OLD_NODE missing under $NEW_NODE after nvm reinstall-packages: $NODE_MISSING"
-  elif [ "$NODE_RC" -ne 0 ] && [ -z "$NODE_DANGLING" ]; then
-    NODE_OK=0
-    node_keep_old "nvm reinstall-packages $OLD_NODE exited $NODE_RC (output above)"
-  fi
   if [ -n "$NODE_DANGLING" ]; then
-    notice_later "Node: these npm globals of $OLD_NODE are links (npm link) to directories that no longer exist, so they weren't carried to $NEW_NODE: $NODE_DANGLING. Remove each with rm \"$NVM_DIR/versions/node/$OLD_NODE/lib/node_modules/<name>\", or run npm link again in its project"
+    # A link (npm link) whose directory is gone. npm 11 lists it as a bare
+    # `name@`, with no arrow and exit 0, so nvm would `npm install -g name@`: ask
+    # the registry for whatever package has that name. So nothing is carried
+    # until it's removed.
+    NODE_OK=0
+    node_keep_old "these npm globals of $OLD_NODE are links (npm link) to directories that no longer exist: $NODE_DANGLING. npm lists each as a bare name, so nvm reinstall-packages would fetch a registry package of that name instead; it wasn't run. Remove each with rm \"$NVM_DIR/versions/node/$OLD_NODE/lib/node_modules/<name>\" (or run npm link again in its project)"
+  else
+    log "Node: reinstalling global packages from $OLD_NODE"
+    NODE_RC=0
+    nvm reinstall-packages "$OLD_NODE" || NODE_RC=$?
+    NODE_MISSING="$(node_missing "$OLD_NODE" "$NEW_NODE")"
+    if [ -n "$NODE_MISSING" ]; then
+      NODE_OK=0
+      node_keep_old "npm globals of $OLD_NODE missing under $NEW_NODE after nvm reinstall-packages: $NODE_MISSING"
+    elif [ "$NODE_RC" -ne 0 ]; then
+      NODE_OK=0
+      node_keep_old "nvm reinstall-packages $OLD_NODE exited $NODE_RC (output above)"
+    fi
   fi
-  # nvm skips corepack. Newer Node releases no longer bundle it, so there it is an
-  # npm global that has to be installed under the new Node by hand.
-  if [ -e "$NVM_DIR/versions/node/$OLD_NODE/lib/node_modules/corepack" ] && [ ! -e "$NVM_DIR/versions/node/$NEW_NODE/lib/node_modules/corepack" ]; then
-    notice_later "Node: $OLD_NODE has corepack but $NEW_NODE doesn't, and nvm doesn't carry it. If you use it, run: (PATH=\"$NEW_BIN:\$PATH\"; npm install -g corepack && corepack enable)"
+  # nvm skips corepack, and newer Node releases no longer bundle it. Named only
+  # when it was in use: `corepack enable` links pnpm, yarn, ... in the version's
+  # bin to corepack's shims (corepack's own entry doesn't count), and the new
+  # version has none of them.
+  NODE_SHIMS=""
+  for f in "$NVM_DIR/versions/node/$OLD_NODE/bin"/*; do
+    [ -L "$f" ] && [ "${f##*/}" != corepack ] || continue
+    case "$(readlink "$f")" in *node_modules/corepack/*) ;; *) continue ;; esac
+    [ -e "$NEW_BIN/${f##*/}" ] || [ -L "$NEW_BIN/${f##*/}" ] || NODE_SHIMS="${NODE_SHIMS:+$NODE_SHIMS }${f##*/}"
+  done
+  if [ -n "$NODE_SHIMS" ]; then
+    notice_later "Node: $OLD_NODE has corepack's shims ($NODE_SHIMS) and $NEW_NODE doesn't; nvm doesn't carry corepack. To put them back, run: (PATH=\"$NEW_BIN:\$PATH\"; npm install -g corepack && corepack enable)"
   fi
 fi
 if [ "$NODE_OK" -eq 1 ]; then
-  # Globals stranded on another installed version: the version carried from has
-  # none of its own, but another one has some the new Node lacks (what a run whose
-  # npm ran under another Node left behind). `default` already resolved to a version
-  # without them, so pinning it below moves it only between versions without them:
-  # nothing is lost, and the step goes on, naming them and the command that carries
-  # them (it puts the new Node first, so a `node` ahead of nvm's can't take them).
-  if [ -z "$(node_globals "${OLD_NODE:-$NEW_NODE}")" ]; then
-    for d in "$NVM_DIR"/versions/node/v*; do
-      v="${d##*/}"
-      { [ "$v" != "$NEW_NODE" ] && [ "$v" != "$OLD_NODE" ] && node_installed "$v"; } || continue
-      lost="$(node_missing "$v" "$NEW_NODE")"
-      [ -z "$lost" ] || notice_later "Node: npm globals left on $v, not under $NEW_NODE: $lost. To carry them over, run: (export NVM_DIR=\"$NVM_DIR\"; . \"$NVM_SH\" --no-use; PATH=\"$NEW_BIN:\$PATH\"; nvm reinstall-packages $v)"
-    done
+  # Globals stranded on another installed version (what a run whose npm ran under
+  # another Node left behind): the newest other nvm version's globals that the new
+  # one lacks. Only that one, so a workstation keeping many old versions isn't told
+  # about each. By comparison, not by whether the version carried from was empty:
+  # step 4 installs sf under an empty new version, and the rest would then go
+  # unnamed. A notice, never a failure: `default` already resolved to a version
+  # without them, so pinning it below loses nothing. The command puts the new Node
+  # first, so a `node` ahead of nvm's can't take them.
+  NODE_OTHER="" NODE_OTHER_KEY=-1
+  for d in "$NVM_DIR"/versions/node/v*; do
+    v="${d##*/}"
+    if [ "$v" != "$NEW_NODE" ] && node_installed "$v" && [[ "$v" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+      k=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
+      if [ "$k" -gt "$NODE_OTHER_KEY" ]; then NODE_OTHER="$v" NODE_OTHER_KEY="$k"; fi
+    fi
+  done
+  if [ -n "$NODE_OTHER" ]; then
+    lost="$(node_missing "$NODE_OTHER" "$NEW_NODE")"
+    [ -z "$lost" ] || notice_later "Node: npm globals left on $NODE_OTHER, not under $NEW_NODE: $lost. To carry them over, run: (export NVM_DIR=\"$NVM_DIR\"; . \"$NVM_SH\" --no-use; PATH=\"$NEW_BIN:\$PATH\"; nvm reinstall-packages $NODE_OTHER). This is repeated on each run until they're under $NEW_NODE or $NODE_OTHER is uninstalled"
   fi
   if [ "$NODE_DEFAULT" = system ]; then
     notice_later "Node: nvm's default alias is 'system', so shells outside nvm keep the system Node; left alone. $NEW_NODE is installed for the repo's .envrc"

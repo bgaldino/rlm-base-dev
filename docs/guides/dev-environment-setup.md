@@ -497,13 +497,19 @@ The script handles:
    its first install) is named in the run's notices and replaced by the exact
    version; without one, the exact version is set. `system` is left alone and
    named: it means the system Node first outside nvm. The run's notices also name
-   globals left on another installed version when the one carried from has none
+   the npm globals of the newest other installed version that the new one lacks
    (what an earlier run under another Node leaves behind), with a command that
-   carries them over under the new Node; `default` is still pinned, since it
-   already resolved to a version without them. They name too a linked global
-   (`npm link`) whose directory is gone, which nvm can't carry and which doesn't
-   fail the step, and a `corepack` the old version has and the new one lacks
-   (newer Node releases no longer bundle it, and nvm doesn't carry it).
+   carries them over under the new Node. Only that one version is compared, so
+   older versions kept on purpose stay quiet, and the notice repeats on each run
+   until the packages are under the new version or that version is uninstalled. It
+   never fails the step: `default` already resolved to a version without them.
+   A linked global (`npm link`) whose directory is gone fails the step before
+   anything is carried: npm lists it as a bare name, which `nvm reinstall-packages`
+   would install from the registry, whatever package has that name now. The
+   failure names each one and the `rm` that removes it; rerun after. The notices
+   also name `corepack enable` shims (`pnpm`, `yarn`, ...) that the old version's
+   bin holds and the new one doesn't, with the command that puts them back (newer
+   Node releases no longer bundle corepack, and nvm doesn't carry it).
    version is set. nvm comes from Homebrew (`brew --prefix nvm`) or, failing that,
    nvm's own installer (`$NVM_DIR/nvm.sh`, or `$XDG_CONFIG_HOME/nvm/nvm.sh`);
    `.envrc` finds it the same way
@@ -589,7 +595,7 @@ The script handles:
 10. `cci task run validate_setup` — verifies every check still passes,
    including the "Gate interpreter" warning check
 
-A step that fails without stopping the run (the npm-globals carry-over or its check, the sf
+A step that fails without stopping the run (the npm-globals carry-over or its check, a linked global whose directory is gone, the sf
 update, the Robot reinstall, `sf plugins update`, the gate interpreter, the TUI
 venvs and their carried-over packages, a venv left because it's in use,
 `validate_setup` itself) is listed again at the end, and

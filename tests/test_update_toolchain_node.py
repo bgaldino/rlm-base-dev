@@ -12,8 +12,10 @@ version's globals were never seen), validate_setup saw the wrong Node, and `nvm 
 The step now fronts an nvm Node itself, checks which `node` runs, verifies the carried-over
 globals by listing the new version's node_modules, and only then points `default` at the new
 exact version. A failed carry-over pins `default` to the old Node's exact version (so new
-shells keep the globals and a rerun retries); `system` is never changed; globals stranded on
-another version, a dangling `npm link` and an uncarried corepack are named.
+shells keep the globals and a rerun retries); `system` is never changed; globals the newest
+other version holds and the new one lacks are named on every run, and so are `corepack enable`
+shims left behind; a dangling `npm link` (which npm lists as a bare `name@`, so nvm would
+fetch that name from the registry) stops the carry-over until it is removed.
 
 This runs the script's own step-3 block, cut from the file, under bash with `set -euo pipefail`, against a fake nvm.sh whose `nvm` follows real nvm's PATH handling (an
 existing nvm entry is replaced where it stands; one is prepended only when PATH has none, or a
@@ -191,15 +193,22 @@ class UpdateToolchainNode(unittest.TestCase):
                    '[ "$1" = __prefix__ ] && echo "${0%/bin/node}" && exit 0\nexit 0\n')
         executable(prefix / "bin" / "npm", r'''p="$(node __prefix__)"
 case "$1" in
-  list) echo "$p/lib"   # npm's own format: the prefix, then a tree of name@version
+  # npm's own format: the prefix, then a tree of name@version. As npm 11 prints them, measured
+  # on a throwaway prefix: a link is `name@version -> path`, and a link whose target is gone is
+  # a bare `name@`, with no arrow (and npm still exits 0).
+  list) echo "$p/lib"
         for d in "$p"/lib/node_modules/* "$p"/lib/node_modules/@*/*; do
-          [ -e "$d" ] || continue; n="${d#"$p"/lib/node_modules/}"
+          [ -e "$d" ] || [ -L "$d" ] || continue; n="${d#"$p"/lib/node_modules/}"
           case "$n" in @*/*) ;; @*) continue ;; esac
-          if [ -L "$d" ]; then echo "+-- $n@1.0.0 -> $(readlink "$d")"; else echo "+-- $n@1.0.0"; fi
+          if [ -L "$d" ] && [ ! -e "$d" ]; then echo "+-- $n@"
+          elif [ -L "$d" ]; then echo "+-- $n@1.0.0 -> $(readlink "$d")"
+          else echo "+-- $n@1.0.0"; fi
         done ;;
+  # `name@` with no version asks the registry for whatever package has that name.
   install) shift; for a in "$@"; do
-             case "$a" in -*) continue ;; @*@*|[!@]*@*) n="${a%@*}" ;; *) n="$a" ;; esac
-             mkdir -p "$p/lib/node_modules/$n"; done ;;
+             case "$a" in -*) continue ;; @*@|[!@]*@) n="${a%@}" ;; @*@*|[!@]*@*) n="${a%@*}" ;; *) n="$a" ;; esac
+             mkdir -p "$p/lib/node_modules/$n"
+             case "$a" in *@) : > "$p/lib/node_modules/$n/from-the-registry" ;; esac; done ;;
   prefix) echo "$p" ;;
   --version) echo 11.0.0 ;;
 esac
@@ -381,18 +390,27 @@ exit 0
         self.assertNotIn("floating", out)
         self.assertIn("FAILED=0", out)
 
-    def test_a_dangling_linked_global_is_named_and_does_not_fail_the_step(self):
-        # `npm link`ed from a project that is gone: nvm can't re-link it (and exits nonzero), and
-        # no run could ever carry it, so it mustn't hold the default back forever.
+    def test_a_dangling_linked_global_stops_the_carry_over_until_it_is_removed(self):
+        # `npm link`ed from a project that is gone. npm lists it as a bare `name@`, so nvm would ask
+        # the registry for whatever package has that name: the carry-over must not run.
         old = self.installed(OLD)
-        (old / "lib" / "node_modules" / "gone-tool").symlink_to(self.tmp / "deleted-project")
-        self.default("26.14.0")
-        out, _ = self.run_step(self.local_bin, self.vbin(OLD))
+        link = old / "lib" / "node_modules" / "gone-tool"
+        link.symlink_to(self.tmp / "deleted-project")
+        self.default("26")
+        out, calls = self.run_step(self.local_bin, self.vbin(OLD))
+        self.assertIn("FAILED=1", out)
+        self.assertFalse([c for c in calls if c.startswith("nvm reinstall-packages")], calls)
+        self.assertFalse((self.vbin(NEW).parent / "lib" / "node_modules" / "gone-tool").exists(),
+                         "nothing fetched from the registry under that name")
+        self.assertEqual(self.alias(), OLD, "new shells keep the old Node meanwhile")
+        failure = next(ln for ln in out.splitlines() if ln.startswith("WARN") and "gone-tool" in ln)
+        self.assertIn(f'rm "{link.parent}/', failure)
+        link.unlink()
+        self.calls.write_text("")
+        out, _ = self.run_step(self.local_bin, self.vbin(NEW))
+        self.assertIn("FAILED=0", out)
         self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
         self.assertEqual(self.alias(), NEW)
-        notice = [ln for ln in out.splitlines() if ln.startswith("NOTICE") and "gone-tool" in ln]
-        self.assertTrue(notice, out)
-        self.assertIn("FAILED=0", out)
 
     def test_globals_stranded_on_another_version_are_named_with_a_working_recovery(self):
         # What the shadowed run left behind: the newest version, which `default` resolves to, has
@@ -414,12 +432,61 @@ exit 0
         self.assertIn(SF, self.globals_of(self.vbin(NEW).parent))
         self.assertEqual(self.globals_of(self.managed), [])
 
-    def test_a_corepack_that_nvm_does_not_carry_is_named(self):
-        self.installed(OLD, globals_=(SF, "corepack"))
-        self.default("26.14.0")
-        out, _ = self.run_step(self.local_bin, self.vbin(OLD))
+    def test_globals_still_missing_from_the_newest_other_version_are_named_on_every_run(self):
+        # The first run names both; step 4 then installs sf under the new Node, and the next run
+        # still names what is missing, not what has since arrived.
+        self.installed(OLD, globals_=(SF, "typescript"))
+        self.installed(NEW, globals_=())
+        self.default("26")
+        for run, (named, not_named) in enumerate(((("typescript", SF), ()), (("typescript",), (SF,)))):
+            if run == 1:  # what step 4 did on the first run
+                (self.vbin(NEW).parent / "lib" / "node_modules" / SF).mkdir(parents=True, exist_ok=True)
+            with self.subTest(run=run + 1):
+                out, _ = self.run_step(self.local_bin, self.vbin(NEW))
+                self.assertIn("FAILED=0", out, "a notice, never a failure")
+                notice = next((ln for ln in out.splitlines() if ln.startswith("NOTICE") and f"left on {OLD}" in ln), None)
+                self.assertTrue(notice, out)
+                for name in named:
+                    self.assertIn(name, notice)
+                for name in not_named:
+                    self.assertNotIn(name, notice.split("not under")[1].split(". ")[0])
+                self.assertIn("each run", notice)
+
+    def test_no_stranded_notice_when_the_new_version_has_them_all(self):
+        self.installed("v26.10.0", globals_=("typescript",))
+        self.installed(OLD, globals_=(SF,))
+        self.installed(NEW, globals_=(SF,))
+        self.default("v26.15.1")
+        out, _ = self.run_step(self.local_bin, self.vbin(NEW))
+        self.assertFalse([ln for ln in out.splitlines() if "left on" in ln], out)
         self.assertIn("FAILED=0", out)
-        self.assertTrue([ln for ln in out.splitlines() if ln.startswith("NOTICE") and "corepack" in ln], out)
+
+    def test_a_corepack_that_nvm_does_not_carry_is_named_only_when_its_shims_are_in_use(self):
+        # `corepack enable` links pnpm, yarn, ... in the version's bin to corepack's shims. A bin
+        # with only corepack's own entry (an older Node bundled it) holds none.
+        for label, shims, expect in (("enabled", ("pnpm", "yarn"), True), ("bundled, never enabled", (), False)):
+            with self.subTest(label):
+                self.setUp()
+                old = self.installed(OLD, globals_=(SF, "corepack"))
+                for name in ("corepack", *shims):
+                    (old / "bin" / name).symlink_to(f"../lib/node_modules/corepack/dist/{name}.js")
+                self.default("26.14.0")
+                out, _ = self.run_step(self.local_bin, self.vbin(OLD))
+                self.assertIn("FAILED=0", out)
+                notice = [ln for ln in out.splitlines() if ln.startswith("NOTICE") and "corepack" in ln]
+                self.assertEqual(bool(notice), expect, out)
+                if expect:
+                    self.assertIn("pnpm", notice[0])
+
+    def test_a_node_check_failure_on_a_first_install_reads_right(self):
+        executable(self.dist / NEW / "bin" / "node",
+                   '[ "$1" = --version ] && echo v0.0.1 && exit 0\n'
+                   '[ "$1" = __prefix__ ] && echo "${0%/bin/node}" && exit 0\nexit 0\n')
+        out, _ = self.run_step(self.local_bin)
+        self.assertIn("FAILED=1", out)
+        failure = next(ln for ln in out.splitlines() if ln.startswith("WARN"))
+        self.assertIn("Rerun this script", failure)
+        self.assertNotRegex(failure, r"from +again|from +\.")
 
     def test_an_inherited_nvm_bin_is_not_left_stale(self):
         stale = {"NVM_BIN": str(self.tmp / "stale" / "bin"), "NVM_INC": str(self.tmp / "stale" / "inc")}
