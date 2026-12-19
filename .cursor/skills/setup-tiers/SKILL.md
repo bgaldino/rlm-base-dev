@@ -27,9 +27,9 @@ anything.
 
 | Door | What it is |
 |---|---|
-| `knowledge` | The skill files alone. Always open. |
+| `knowledge` | These skill files alone. Always open. |
 | `mcp` | A Salesforce MCP Server connector on a prepared org. |
-| `workstation` | The `sf` CLI, Python and this repository's files (plugin or clone), with an org signed in. |
+| `workstation` | The `sf` CLI or Python, and the repository files a step names (plugin or clone); detected here with an org signed in. |
 | `build` | A full clone with the build toolchain (`build` includes `workstation`). |
 
 ## Quick Rules
@@ -49,8 +49,14 @@ anything.
 4. **Report doors, then skills.** Name the open doors, then say which skills are fully
    usable, usable in part, or out of reach.
 5. **Read a skill's need from the Needs line under its title** in that skill's own
-   `SKILL.md`. The router (`.cursor/skills/README.md`, Needs column) lists the same, but
-   it may be absent in a skills-only install; the Needs lines are the source. Do not keep
+   `SKILL.md`. It has one of two shapes: `**Needs:** To read and plan: <setup>. To run
+   every step: <setup>.` or `**Needs:** To read, plan and run every step: <setup>.` (a
+   skill with no setup says `these skill files only`). Map each phrase to a door:
+   these skill files = `knowledge`; the `sf` CLI or Python, and the repository files a
+   step names (plugin or clone) = `workstation`; a full clone with the build toolchain =
+   `build`. The router (`.cursor/skills/README.md`, Needs column) shows the same as
+   `minimum → full` (one door when they are equal), with a legend above the table, but it
+   may be absent in a skills-only install; the Needs lines are the source. Do not keep
    your own list of skills.
 6. **Name the next step, do not take it.** Each missing door has one place to send the
    person (below). Keep it to a sentence.
@@ -84,10 +90,12 @@ Run these yourself, in order, and write down yes or no for each.
 1. **`sf` on PATH.** Ask the shell whether `sf` exists (`command -v sf`). If it does,
    count the signed-in orgs without reading them:
    `sf org list --json --skip-connection-status | grep -c '"username"'`. Report only
-   whether the number is zero; repeat no value from the output.
+   whether the number is zero; repeat no value from the output. With no orgs signed in it
+   prints `0` and `grep` exits with status 1: that is the normal "no org signed in"
+   answer, not a failure.
 2. **Python on PATH.** `command -v python3` or `command -v python`.
 3. **This repository's files.** Is `scripts/verify_org_state.py` present in the plugin or
-   clone root (four folders above this skill's folder, or the folder that holds `.cursor/`)?
+   clone root (three folders above this skill's folder, or the folder that holds `.cursor/`)?
 4. **A clone here.** Is there a `cumulusci.yml` with a `.git` entry beside it, in the
    current folder or a parent? If so, is `cci` on PATH, and does `cci version` print a
    line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
@@ -120,10 +128,12 @@ Python.
 ## Reporting
 
 1. Say which doors are open, partly open or closed, from the hand checks or the table.
-2. For skills, read each skill's **Needs** line (`minimum → full`). A skill is **fully
-   usable** when any door in its full list is open (`build` counts as `workstation`),
-   **usable in part** when only the door it names as its minimum is open, and **out of
-   reach** otherwise. A door reported `partly` counts as closed for this purpose.
+2. For skills, read each skill's **Needs** line: the "To read and plan" setup is its
+   minimum door and the "To run every step" setup is its full list (the router shows
+   `minimum → full`; when only "To read, plan and run every step" appears, minimum and
+   full are the same). A skill is **fully usable** when any door in its full list is open
+   (`build` counts as `workstation`), **usable for reading and planning** when only its
+   minimum door is open, and **out of reach** otherwise. A door reported `partly` counts as closed for this purpose.
 3. Keep the answer short: doors, what they unlock, and the one next step per closed door.
 
 ## What each missing door takes
