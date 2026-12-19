@@ -240,7 +240,10 @@ metadata:
 - **`full_doors`**: the doors the skill works fully in, comma-separated with no
   spaces and on one line (`"workstation,mcp"`). `build` implies `workstation`,
   so never list both; nothing implies `mcp`. `min_door` may not rank above every
-  entry (`knowledge` < `mcp` = `workstation` < `build`). `knowledge` stands alone:
+  entry (`knowledge` < `mcp` = `workstation` < `build`), and unless it is `knowledge`
+  it must be a door the list opens (`build` opens `workstation`; `mcp` and
+  `workstation` are separate routes, so `min_door: workstation` with
+  `full_doors: "mcp"` is refused). `knowledge` stands alone:
   never list it with another door. The router's *Needs* column shows
   `min_door → full_doors`, or the one door when they are equal.
 - **Choosing doors**: `python scripts/ai/propose_skill_doors.py` prints a first-pass
@@ -255,7 +258,7 @@ metadata:
   a dated measurement (`mcp_measured`). Labels never overstate.
 - **`mcp_measured`**: `"YYYY-MM-DD"`, required when `full_doors` lists `mcp`: the
   date of the live check that showed the skill works through the MCP Server.
-  Omit it otherwise.
+  Omit it otherwise. The generator copies it into the skill's manifest entry.
 - **`index_note`** (optional): a parenthetical after the skill's name in the
   `AGENTS.md` list.
 - **`version`**: `"MAJOR.MINOR.PATCH"`, required when the skill's manifest entry
@@ -277,8 +280,8 @@ The generator also keeps a **Needs** line in each `SKILL.md`, between
 `<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` on the lines
 after the first `# ` heading. It inserts the region when absent and rewrites it
 from `min_door` and `full_doors`; never edit between the markers. A skill with no
-`# ` heading, or with only one marker, is refused. `version`, `min_door` and
-`full_doors` are also copied into the skill's manifest entry.
+`# ` heading, or with only one marker, is refused. `version`, `min_door`, `full_doors` and
+`mcp_measured` (when set) are also copied into the skill's manifest entry.
 
 `python scripts/ai/generate_skill_manifest.py` rewrites both indexes, the
 per-skill Needs lines and the manifest; `--check`, and `skill_manifest.py --check`

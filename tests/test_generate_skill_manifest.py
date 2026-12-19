@@ -1022,8 +1022,11 @@ def test_door_values():
                            "mcp_measured": "2026-12-20"})[1] == ("workstation", "mcp"))
     check("min_door may equal a full door",
           gen.parse_doors({"min_door": "build", "full_doors": "build"}) == ("build", ("build",)))
-    check("mcp and workstation rank alike, so min mcp with full workstation is accepted",
-          door_error({"min_door": "mcp", "full_doors": "workstation"}) is None)
+    check("min_door must be a door the full list opens: workstation opens for a build list",
+          door_error({"min_door": "workstation", "full_doors": "build"}) is None)
+    check("min_door mcp is accepted when the full list holds mcp",
+          door_error({"min_door": "mcp", "full_doors": "workstation,mcp",
+                      "mcp_measured": "2026-12-20"}) is None)
     bad = {
         "no keys": ({}, "min_door"),
         "no full_doors": ({"min_door": "knowledge"}, "full_doors"),
@@ -1042,6 +1045,13 @@ def test_door_values():
                                          "full_doors": "knowledge,workstation"}, "full_doors"),
         "build with workstation": ({"min_door": "knowledge", "full_doors": "build,workstation"},
                                    "full_doors"),
+        "min workstation with an mcp-only full list": (
+            {"min_door": "workstation", "full_doors": "mcp", "mcp_measured": "2026-12-20"},
+            "min_door"),
+        "min mcp with a workstation-only full list": (
+            {"min_door": "mcp", "full_doors": "workstation"}, "min_door"),
+        "min mcp with a build-only full list": ({"min_door": "mcp", "full_doors": "build"},
+                                                "min_door"),
         "workstation with build": ({"min_door": "knowledge", "full_doors": "workstation,build"},
                                    "full_doors"),
     }
@@ -1050,6 +1060,17 @@ def test_door_values():
         check(f"refused, naming {key}: {label}", message is not None and key in message, message)
     message = door_error({"min_door": "tier1", "full_doors": "build"})
     check("the bad value is named too", message is not None and "tier1" in message, message)
+
+
+def test_min_door_must_be_opened_by_full_doors():
+    message = door_error({"min_door": "workstation", "full_doors": "mcp",
+                          "mcp_measured": "2026-12-20"})
+    check("the refusal names both values", message is not None
+          and "'workstation'" in message and "'mcp'" in message, message)
+    check("build in the full list opens workstation for a workstation minimum",
+          door_error({"min_door": "workstation", "full_doors": "build"}) is None)
+    check("build does not open mcp",
+          door_error({"min_door": "mcp", "full_doors": "build"}) is not None)
 
 
 def test_needs_line():
@@ -1078,9 +1099,8 @@ def test_needs_line():
     check("a minimum that is itself a full door is not repeated",
           line("workstation", ("workstation",)) == f"**Needs:** {WS} for every step." + URL_SENTENCE)
     check("a minimum below the full door is named first",
-          line("mcp", ("build",)) == (
-              "**Needs:** a Salesforce MCP Server connector on a prepared org to read and plan; "
-              f"{BUILD} for every step." + URL_SENTENCE))
+          line("workstation", ("build",)) == (
+              f"**Needs:** {WS} to read and plan; {BUILD} for every step." + URL_SENTENCE))
     check("the link comes from the repo_url given, with one trailing slash tolerated",
           gen.needs_line("knowledge", ("build",), repo_url="https://h.test/a/b/").endswith(
               "https://h.test/a/b/tree/main/."))
@@ -1251,6 +1271,25 @@ def test_manifest_entry_doors():
               and entry_of(result.text, "beta") == entry_of(text, "beta"), result.problems)
 
 
+def test_mcp_measured_is_copied_into_the_manifest_entry_when_set():
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+              'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
+              '  min_door: "mcp"\n  full_doors: "mcp"\n  mcp_measured: "2026-12-20"\n---\n\n# Beta\n'
+              + CHECKS)
+        rendered = gen.render(text, Path(root))
+        beta = entry_of(rendered.text, "beta")
+        check("mcp_measured follows full_doors in the entry", rendered.problems == []
+              and beta[2:5] == ['      min_door: "mcp"', '      full_doors: "mcp"',
+                                '      mcp_measured: "2026-12-20"'], beta)
+        check("a skill without mcp_measured gets no such field",
+              not any("mcp_measured" in line for line in entry_of(rendered.text, "alpha")))
+        again = gen.render(rendered.text, Path(root))
+        check("a second render changes nothing", again.text == rendered.text and not again.problems)
+
+
 def test_parity_check_accepts_the_output():
     with TemporaryDirectory() as root:
         index_tree(root)
@@ -1261,6 +1300,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=258)
+    harness = Harness("generate_skill_manifest", expected=268)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

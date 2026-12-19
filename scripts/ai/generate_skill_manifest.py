@@ -26,8 +26,8 @@ This script owns the first part and never touches the second:
       outside code (fenced, indented, code spans) and HTML comments, read as
       analyze_agent_tooling.py's link check reads it (front matter is not read). Its
       target, with any `#fragment` dropped, is resolved against the linking file's
-      folder; URLs and absolute paths are skipped. It counts when it lands inside another folder that
-      has a SKILL.md. Written right after `sub_skills` (or where that would go), left
+      folder; URLs and absolute paths are skipped. It counts when it lands inside another
+      folder that has a SKILL.md. Written right after `sub_skills` (or where that would go), left
       out when empty, and rewritten whole each run, so a hand edit or comment is lost.
       (A hand list of the CLI tools a skill uses was considered and dropped: nothing
       reads it, and it would be one more list to keep by hand.)
@@ -49,9 +49,10 @@ spaces, list items and comments at eight. A comment between entries is the commo
 An entry whose folder is gone, a `sub_skills` list holding a comment, a non-empty
 inline list (`[a, b]`; only `[]` is edited) and a new file whose name would need YAML
 quoting are reported, and that entry is left for a person. A generated id that YAML
-would read as a boolean, number or null (`true`, `123`) is quoted. A new skill whose description is missing, cannot be decoded, or has
-both quote kinds gets no entry at all, never a blank purpose, so the problem stays
-reported until the description or a hand-written entry fixes it.
+would read as a boolean, number or null (`true`, `123`) is quoted. A new skill whose
+description is missing, cannot be decoded, or has both quote kinds gets no entry at all,
+never a blank purpose, so the problem stays reported until the description or a
+hand-written entry fixes it.
 
 The skill indexes are generated whole from each SKILL.md's front-matter `metadata:` map,
 written after the other keys, two-space keys, one-line values:
@@ -68,26 +69,29 @@ written after the other keys, two-space keys, one-line values:
 `router` its "I need to..." cell, and the optional `index_note` follows the id in the
 AGENTS.md list. `min_door` is the least a person needs to use the skill and `full_doors`
 the setups it works fully in, comma-separated with no spaces, from `DOORS` (`knowledge`,
-`mcp`, `workstation`, `build`). `build` implies `workstation`, so do not list both. A
-skill with `mcp` in `full_doors` also needs `mcp_measured: "YYYY-MM-DD"`, the date of the
-live check; `min_door` may not rank above every full door (see parse_doors). `knowledge` stands alone in
-`full_doors`. The router's Needs column shows `min_door → full_doors` (one door when they
-are equal); `version`, `min_door` and `full_doors` are copied into the
-skill's manifest entry; and a generated `**Needs:**` line sits between
+`mcp`, `workstation`, `build`). `build` implies `workstation`, so do not list both.
+`knowledge` stands alone in `full_doors`. A skill with `mcp` in `full_doors` also needs
+`mcp_measured: "YYYY-MM-DD"`, the date of the live check. `min_door` may not rank above
+every full door, and unless it is `knowledge` it must be a door `full_doors` opens (`build`
+opens `workstation`; `mcp` and `workstation` are separate routes): see parse_doors.
+The router's Needs column shows `min_door \u2192 full_doors` (one door when they are equal).
+`version`, `min_door`, `full_doors` and `mcp_measured` (when set) are copied into the
+skill's manifest entry. A generated `**Needs:**` line sits between
 `<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` markers on the lines
 after the SKILL.md's first `# ` heading (inserted when absent, rewritten when it differs).
-A heading-less SKILL.md, or one with only one marker, is refused. Values are read by the rules analyze_agent_tooling.py reads front matter
-with: double quotes are JSON-compatible (`\\"` and `\\\\`; nothing, not even a comment,
+A heading-less SKILL.md, or one with only one marker, is refused.
+Values are read by the rules analyze_agent_tooling.py reads front matter with: double
+quotes are JSON-compatible (`\\"` and `\\\\`; nothing, not even a comment,
 after the closing quote), single quotes double their quotes, and a plain value YAML would
 read as anything but that string (`**bold**`, `a: b`, `yes`, `123`) is refused.
 Write a literal `|`; the router escapes it.
 Each index sits between a `<!-- BEGIN GENERATED: skill index ... -->` line and a
 `<!-- END GENERATED: skill index -->` line; everything outside them is kept byte for byte.
-Within an area the router sorts skills by title and AGENTS.md by id; areas with no
-skill are left out. A skill missing
-`area`, `title`, `router`, `min_door` or `full_doors`, an unknown area, a bad door value, an undecodable value, or a marker that is
-missing or repeated is reported, and then nothing is written, so the indexes are never
-left half-regenerated.
+Within an area the router sorts skills by title and AGENTS.md by id; areas with no skill
+are left out. A skill missing `area`, `title`, `router`, `min_door` or `full_doors`, an
+unknown area, a bad door value, an undecodable value, or a marker that is missing or
+repeated is reported, and then nothing is written, so the indexes are never left
+half-regenerated.
 
 Each SKILL.md must also hold a `## Validation Checks` section and, exactly when its
 metadata sets `writes_org: "true"`, an `### Org read-back` inside it (see section_problems).
@@ -431,17 +435,18 @@ def _skill_version(root: Path, skill_id: str, consumed: bool) -> str:
 
 
 #: The one-line manifest fields copied from a skill's `metadata:` map, in the order written.
-_GENERATED_FIELDS = ("version", "min_door", "full_doors")
+_GENERATED_FIELDS = ("version", "min_door", "full_doors", "mcp_measured")
 
 
 def _metadata_fields(root: Path, skill_id: str, consumed: bool) -> list[tuple[str, str]]:
     """The (key, value) pairs of `_GENERATED_FIELDS` the entry must carry. Raises ValueError
     for a malformed version, or for door values that parse_doors refuses."""
     version = _skill_version(root, skill_id, consumed)
-    min_door, full_doors = parse_doors(
-        skill_metadata(root / SKILLS_DIR / skill_id / "SKILL.md"))
+    meta = skill_metadata(root / SKILLS_DIR / skill_id / "SKILL.md")
+    min_door, full_doors = parse_doors(meta)
     return [*([("version", version)] if version else []),
-            ("min_door", min_door), ("full_doors", ",".join(full_doors))]
+            ("min_door", min_door), ("full_doors", ",".join(full_doors)),
+            *([("mcp_measured", meta["mcp_measured"])] if meta.get("mcp_measured") else [])]
 
 
 def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
@@ -463,8 +468,8 @@ def _regenerate_entry(entry: list[str], skill_id: str, root: Path,
         out[1:1] = [f"      path: {expected_path}"]
         return _regenerate_entry(out, skill_id, root, listed)
 
-    # `version`, `min_door` and `full_doors` sit right after `path`, copied from the SKILL.md
-    # metadata.
+    # `version`, `min_door`, `full_doors` and `mcp_measured` (when set) sit right after `path`,
+    # copied from the SKILL.md metadata.
     wanted = _metadata_fields(root, skill_id, _consumed(entry, by_key))
     after_path = by_key["path"][1]
     present = {key: by_key[key] for key in _GENERATED_FIELDS if key in by_key}
@@ -804,6 +809,9 @@ def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
     with no spaces) are the setups it works fully in. `mcp` in `full_doors` needs an
     `mcp_measured` date (YYYY-MM-DD) of the live check that says so. `build` implies
     `workstation`, so listing both is refused; `min_door` may not rank above every full door.
+    Unless it is `knowledge`, `min_door` must be a door `full_doors` opens (`build` opens
+    `workstation`; `mcp` and `workstation` are separate routes and neither opens the other), so
+    the Needs line never asks an MCP-only reader for a workstation just to read.
     """
     for key in ("min_door", "full_doors"):
         if not meta.get(key):
@@ -828,6 +836,11 @@ def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
     if _DOOR_RANK[min_door] > max(_DOOR_RANK[door] for door in full):
         raise ValueError(f"metadata min_door {min_door!r} ranks above every full_doors "
                          f"entry ({raw!r}); a skill's minimum cannot exceed its full setup")
+    opened = set(full) | ({"workstation"} if "build" in full else set())
+    if min_door != "knowledge" and min_door not in opened:
+        raise ValueError(f"metadata min_door {min_door!r} is not a door full_doors {raw!r} opens: "
+                         f"mcp and workstation are separate routes, so a reader at the minimum "
+                         f"must be able to use the full setup (build opens workstation, not mcp)")
     if "mcp" in full:
         measured = meta.get("mcp_measured", "")
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", measured):
@@ -837,7 +850,8 @@ def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
 
 
 def door_label(min_door: str, full_doors: tuple[str, ...]) -> str:
-    """The router's Needs cell: `min -> full`, or the one door when both are the same."""
+    """The router's Needs cell: `min \u2192 full` (several full doors joined with ", "), or the
+    one door when the minimum is the only full door."""
     if full_doors == (min_door,):
         return min_door
     return f"{min_door} \u2192 {', '.join(full_doors)}"
@@ -847,7 +861,8 @@ def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
                skill_id: str = "") -> str:
     """The generated "Needs" line for a skill's SKILL.md. `repo_url` is the manifest's.
 
-    The `toolchain` skill's line does not point at the `toolchain` skill.
+    The `toolchain` skill's line does not point at the `toolchain` skill. The link is to
+    `tree/main` on purpose: the public reading copy of the repository is the current line.
     """
     full = [door for door in full_doors if door != "knowledge"]
     if not full:
