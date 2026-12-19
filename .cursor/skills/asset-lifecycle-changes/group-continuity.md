@@ -28,8 +28,8 @@ gave null `OrderItemGroupId` on the order lines [Measured: 2026-12-18, 264.15.6 
 ## Finding an asset's group
 
 `AssetActionSource.ReferenceEntityItemId` is the order line's Id, or its `OrderItemDetail` Id when the line has detail
-rows [Platform behaviour, traced; see
-[verification.md](verification.md) and [amendments-and-attributes.md](amendments-and-attributes.md)]. Use the asset's
+rows [Platform behaviour, traced]; see
+[verification.md](verification.md) and [amendments-and-attributes.md](amendments-and-attributes.md). Use the asset's
 Initial Sale row, since an amend order's lines are expected to carry no group [inferred: no amendment was ordered]:
 
 ```sql

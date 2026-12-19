@@ -100,7 +100,7 @@ skill), adapted to this repo's conventions
    calls, and the full error table, are in
    [`asset-lifecycle-changes/amend-contract-assets.md`](../asset-lifecycle-changes/amend-contract-assets.md).
    A second message, "All assets in a request must have values for RenewalTermUnit, RenewalTerm, and
-   RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced, in the legacy renewal service]. [Open: reproduce the message
+   RenewalPricingType.", is raised for assets with a `LifecycleEndDate` [Platform behaviour, traced]. [Open: reproduce the message
    and establish whether `initiateRenewal` reaches that path.] The Asset API documents a `RenewalPricingType` field
    (API 55.0+) [Dev guide: sforce_api_objects_asset.htm], and `docs/erds/erd-data.json` lists it, but on this org it is absent from the Asset describe and from
    `Schema` field maps, and a SOQL select of it fails, run as System Administrator; that contradicts the

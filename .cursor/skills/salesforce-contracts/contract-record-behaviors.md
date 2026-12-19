@@ -108,7 +108,7 @@ contract-information read fails, and (4) order activation, including large-deal 
 - Setting `Order.ContractId` directly to a contract from a bare `createContract` leaves the asset's `RenewalTerm`
   null, and so did a contract carrying `RenewalTerm2` 1 and unit Annual before activation
   [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. `initiateRenewal` on such an asset fails
-  unless the contract carries `RenewalTerm2` (the renewal then succeeded with the asset still null; rule 6 of
+  unless the contract carries `RenewalTerm2` (the renewal then succeeded with the asset still null) or the asset is given its own values; the check is skipped for co-term contracts (rule 6 of
   [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md)); use the flow above to get one. An order given a
   contract directly also made assets and no renewal Opportunity
   ([`cancel-swap-and-linking.md`](../asset-lifecycle-changes/cancel-swap-and-linking.md)).
