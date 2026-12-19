@@ -19,8 +19,9 @@ script's folder up, then from the current folder up (each: that folder and up to
 A clone (the nearest folder with a .git entry, searched the same way, holds a .git DIRECTORY,
 a cumulusci.yml and the repository marker, so another project's clone does not count; a git
 worktree, whose .git is a file, is not a build root, even one nested under a main clone, and
-gives build `partly` but still satisfies workstation) is taken from those files when they are one,
-else looked for from the current folder up, so a plugin's files never hide a clone.
+gives build `partly` but still satisfies workstation) is looked for from the current folder up,
+where builds run, so neither a plugin's files nor the script's own clone hide or stand in for
+it; only when the current folder is in no repository is it taken from the files found above.
 An empty org list is reported as "no unexpired org was returned, so sign-in is unconfirmed"
 (`sf org list --skip-connection-status` can drop scratch orgs whose dev hub it cannot reach),
 and workstation is then `partly`, never `yes`.
@@ -243,16 +244,17 @@ def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
         here = None
     if not _has_marker(repo_root):  # not above the script: try the current folder and its parents
         repo_root = _find_root(here) if here is not None else None
-    # The clone is found on its own: files found above the script (a plugin) must not mask a
-    # clone the person is standing in. At each starting point the nearest .git entry decides
-    # (a worktree nested under a main clone is a worktree); it must also hold the repository
-    # marker, since another project's clone is not this repository.
-    starts = [repo_root, here]
-    clone_root = next((c for c in (_find_clone(st) for st in starts if st is not None) if c), None)
-    worktree = clone_root is None and any(
-        _find_worktree(st) is not None for st in starts if st is not None)
-    other_clone = clone_root is None and not worktree and any(
-        _find_clone(st, require_marker=False) is not None for st in starts if st is not None)
+    # Where builds would run: the harness and CumulusCI work from the current folder, so its
+    # nearest .git entry decides whenever there is one (a worktree there is not a build root even
+    # when the script sits in the main clone); only a current folder in no repository falls back
+    # to the files found above. The nearest .git entry decides (a worktree nested under a main
+    # clone is a worktree); a clone must also hold the repository marker, since another
+    # project's clone is not this repository.
+    start = here if here is not None and _nearest_git(here) is not None else repo_root
+    clone_root = _find_clone(start) if start is not None else None
+    worktree = clone_root is None and start is not None and _find_worktree(start) is not None
+    other_clone = (clone_root is None and not worktree and start is not None
+                   and _find_clone(start, require_marker=False) is not None)
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
     for door, fn in (("workstation", lambda: _workstation(run, which, repo_root, executable)),
                      ("build", lambda: _build(run, which, clone_root, other_clone, worktree))):

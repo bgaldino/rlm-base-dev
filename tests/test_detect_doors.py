@@ -452,6 +452,49 @@ def test_build_states():
               "toolchain" in bdet(which=nothing, run=run, cwd=bare)["build"]["next"])
 
 
+def test_current_folder_decides_where_builds_run():
+    """Builds run from the current folder, so its checkout outranks the script's own clone."""
+    everything = only("sf", "python3", "cci")
+    run = runner(sf_orgs(1))
+    with TemporaryDirectory() as root:
+        main, wt = Path(root) / "main", Path(root) / "wt"
+        nested = main / ".claude" / "worktrees" / "x"
+        other, plain = Path(root) / "other-project", Path(root) / "plain-repo"
+        for folder in (main, wt, nested, other, plain):
+            (folder / "sub").mkdir(parents=True)
+        for folder in (main, wt, nested):
+            (folder / "cumulusci.yml").write_text("")
+            (folder / "scripts").mkdir()
+            (folder / "scripts" / "verify_org_state.py").write_text("")
+        (other / "cumulusci.yml").write_text("")
+        (main / ".git").mkdir()
+        (other / ".git").mkdir()
+        (plain / ".git").mkdir()
+        (wt / ".git").write_text("gitdir: elsewhere")
+        (nested / ".git").write_text("gitdir: elsewhere")
+        for label, cwd in (("a worktree", wt), ("a subfolder of a worktree", wt / "sub"),
+                           ("a worktree nested under that clone", nested / "sub")):
+            out = det(which=everything, run=run, cwd=cwd, repo_root=main)
+            check("script in the main clone, current folder in %s: build is partly, run from the main checkout"
+                  % label, out["build"]["state"] == "partly" and "worktree" in out["build"]["why"]
+                  and "main checkout" in out["build"]["why"] and out["workstation"]["state"] == "yes", out)
+        out = det(which=everything, run=run, cwd=main / "sub", repo_root=wt)
+        check("script in a worktree, current folder in the main clone: build is yes",
+              out["build"]["state"] == "yes", out)
+        out = det(which=everything, run=run, cwd=Path("/nonexistent-dir"), repo_root=main)
+        check("current folder in no repository: the script's own clone is used, build is yes",
+              out["build"]["state"] == "yes", out)
+        out = det(which=everything, run=run, cwd=Path("/nonexistent-dir"), repo_root=wt)
+        check("current folder in no repository, script in a worktree: build is partly",
+              out["build"]["state"] == "partly" and "worktree" in out["build"]["why"], out)
+        out = det(which=everything, run=run, cwd=other / "sub", repo_root=main)
+        check("script in the main clone, current folder in another project's clone: not this repository's",
+              out["build"]["state"] == "partly" and "not this repository's" in out["build"]["why"], out)
+        out = det(which=everything, run=run, cwd=plain / "sub", repo_root=main)
+        check("script in the main clone, current folder in an unrelated repository: no clone there",
+              out["build"]["state"] == "partly" and "no clone was found" in out["build"]["why"], out)
+
+
 def test_repo_files_and_build_cap():
     py = ("sf", "python3", "cci")
     run = runner(sf_orgs(1))
@@ -594,6 +637,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=155)
+    harness = Harness("detect_doors", expected=163)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
