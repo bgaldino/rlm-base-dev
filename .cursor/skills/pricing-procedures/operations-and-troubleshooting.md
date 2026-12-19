@@ -70,7 +70,7 @@ python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias> -
   greater rank wins, whatever the version number. None kept: "Ensure that this procedure has at
   least one active version." Enabling by record update needs a rank unused by any other enabled version,
   even with disjoint dates ("N rank is already in use"), and not null ("Enter a valid rank"), so
-  Core's tie branch is unreachable [inferred]. The null-rank branch is reachable: a Metadata deploy of
+  the equal-Rank tie case is unreachable [inferred]. The null-rank branch is reachable: a Metadata deploy of
   an Active version with no `<rank>` creates an active null-Rank version [Measured: 2026-12-18, 264.15.6
   (USA1016), ent-r1 harness build], and among null Ranks the earliest created ran [Measured: 2026-11-25, 264,
   QB scratch build, disposable sets]
