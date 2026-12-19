@@ -11,18 +11,58 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CODE = "from scripts.txn_data_harness.manifests import MANIFEST_DIR; print(MANIFEST_DIR)"
+# Every child process starts with this guard, so no test here can reach an org or the `sf`
+# program whatever the machine's sign-in is: building the org client, resolving a sign-in or
+# starting any program records a mark in the file named by RLM_TEST_SENTINEL and ends the child.
+# A test that must stop at the folder check then asserts the mark is absent.
+GUARD = """
+import os, subprocess
+_mark = os.environ["RLM_TEST_SENTINEL"]
+def _stop(what, code):
+    with open(_mark, "a", encoding="utf-8") as fh:
+        fh.write(what + "\\n")
+    raise SystemExit(code)
+subprocess.Popen = lambda *a, **k: _stop("spawn", 98)
+from scripts.txn_data_harness import auth
+auth.resolve_auth = lambda *a, **k: _stop("sign-in", 97)
+auth.SfRestClient.__init__ = lambda *a, **k: _stop("client", 97)
+auth.SfRestClient.from_alias = classmethod(lambda *a, **k: _stop("client", 97))
+"""
+BOOT = GUARD + """
+import runpy, sys
+module = sys.argv[1]
+sys.argv = [module] + sys.argv[2:]
+runpy.run_module(module, run_name="__main__", alter_sys=True)
+"""
+CODE = GUARD + "from scripts.txn_data_harness.manifests import MANIFEST_DIR; print(MANIFEST_DIR)"
 
 
-def _manifest_dir(cwd: Path, **extra: str) -> str:
+def _env(**extra: str) -> dict:
     env = {k: v for k, v in os.environ.items() if k != "RLM_OUTPUT_ROOT"}
     env["PYTHONPATH"] = str(REPO_ROOT)
     env.update(extra)
-    run = subprocess.run([sys.executable, "-c", CODE], cwd=cwd, env=env,
-                         capture_output=True, text=True)
+    return env
+
+
+def _exec(argv: list[str], cwd: Path, env: dict) -> subprocess.CompletedProcess:
+    """Run a guarded child with an empty PATH and no Salesforce variables. The returned result
+    has `.reached_org`: True when the child tried to build the client, sign in or start a program."""
+    with tempfile.TemporaryDirectory() as empty:
+        mark = Path(empty, "mark")
+        env = {k: v for k, v in env.items() if not k.startswith(("SF_", "SFDX_"))}
+        env.update(PATH=empty, RLM_TEST_SENTINEL=str(mark))
+        run = subprocess.run([sys.executable, *argv], cwd=cwd, env=env,
+                             capture_output=True, text=True)
+        run.reached_org = mark.exists()
+        return run
+
+
+def _manifest_dir(cwd: Path, **extra: str) -> str:
+    run = _exec(["-c", CODE], cwd, _env(**extra))
     assert run.returncode == 0, run.stderr
     return run.stdout.strip()
 
@@ -45,14 +85,11 @@ def test_output_root_override(tmp_path: Path) -> None:
 
 
 def _run(args: list[str], cwd: Path, **extra: str) -> subprocess.CompletedProcess:
-    env = {k: v for k, v in os.environ.items() if k != "RLM_OUTPUT_ROOT"}
-    env["PYTHONPATH"] = str(REPO_ROOT)
-    env.update(extra)
-    return subprocess.run([sys.executable, "-m", *args], cwd=cwd, env=env,
-                          capture_output=True, text=True)
+    return _exec(["-c", BOOT, *args], cwd, _env(**extra))
 
 
 def _one_line_stop(run: subprocess.CompletedProcess) -> None:
+    assert not run.reached_org, "the client was built or a program started before the folder check"
     lines = [ln for ln in run.stderr.splitlines() if ln.strip()]
     assert run.returncode != 0, run.stdout
     assert len(lines) == 1 and "Traceback" not in run.stderr, run.stderr
@@ -75,13 +112,10 @@ def test_uncreatable_output_root_stops_every_entry_point_in_one_line(tmp_path: P
 def test_deleted_current_folder_stops_in_one_line(tmp_path: Path) -> None:
     gone = tmp_path / "gone"
     gone.mkdir()
-    code = ("import os, shutil, sys; os.chdir(sys.argv[1]); shutil.rmtree(sys.argv[1]); "
+    code = GUARD + ("import os, shutil, sys; os.chdir(sys.argv[1]); shutil.rmtree(sys.argv[1]); "
             "from scripts.txn_data_harness.cli import main; "
             "sys.exit(main(['prune', '--older-than', '1d']))")
-    env = {k: v for k, v in os.environ.items() if k != "RLM_OUTPUT_ROOT"}
-    env["PYTHONPATH"] = str(REPO_ROOT)
-    run = subprocess.run([sys.executable, "-c", code, str(gone)], cwd=tmp_path, env=env,
-                         capture_output=True, text=True)
+    run = _exec(["-c", code, str(gone)], tmp_path, _env())
     # The folder is gone before the import, so the rule cannot read it.
     _one_line_stop(run)
     assert "current folder" in run.stderr, run.stderr
@@ -100,13 +134,11 @@ def test_plugin_cache_copy_stops_in_one_line(tmp_path: Path) -> None:
 
 
 def test_unusable_dir_cannot_be_pruned(tmp_path: Path) -> None:
-    code = ("import datetime as dt; from scripts.txn_data_harness import manifests as m; "
+    code = GUARD + ("import datetime as dt; from scripts.txn_data_harness import manifests as m; "
             "m.prune_old_runs(dt.timedelta(days=1), dry_run=False)")
-    env = {k: v for k, v in os.environ.items() if k != "RLM_OUTPUT_ROOT"}
-    env.update(PYTHONPATH=str(REPO_ROOT), RLM_OUTPUT_ROOT=str(tmp_path / "f" / "x"))
     (tmp_path / "f").write_text("x", encoding="utf-8")
-    run = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env,
-                         capture_output=True, text=True)
+    run = _exec(["-c", code], tmp_path,
+                _env(RLM_OUTPUT_ROOT=str(tmp_path / "f" / "x")))
     assert run.returncode != 0 and "cannot choose a folder" in run.stderr, run.stderr
 
 
@@ -124,6 +156,7 @@ WRITERS = {  # command line -> exit code of "could not run, nothing written"
 
 def _assert_refused(run: subprocess.CompletedProcess, code: int) -> None:
     assert run.returncode == code, (run.returncode, run.stdout, run.stderr)
+    assert not run.reached_org, "the client was built or a program started before the folder check"
     lines = [ln for ln in run.stderr.splitlines() if ln.strip()]
     assert len(lines) == 1 and "Traceback" not in run.stderr, run.stderr
     assert "run files" in run.stderr, run.stderr
@@ -165,8 +198,9 @@ def test_read_only_parent_stops_every_writer(tmp_path: Path) -> None:
 
 
 def test_writer_creates_the_folder_when_it_can(tmp_path: Path) -> None:
-    run = _run([GEN, "--org", "x"], tmp_path)  # stops later, at sign-in; the folder is made first
+    run = _run([GEN, "--org", "x"], tmp_path)  # the folder is made first, then the stand-in client stops it
     assert (tmp_path / "scripts" / "txn_data_harness" / "out").is_dir(), run.stderr
+    assert run.reached_org and run.returncode == 97, (run.returncode, run.stderr)  # stopped by the stub, not an org
 
 
 def test_dry_run_writes_nothing(tmp_path: Path) -> None:

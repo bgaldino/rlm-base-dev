@@ -154,6 +154,24 @@ def test_links_and_gaps_refused():
     expect("a tree git cannot list", "cannot list", mutate_tree=non_git)
 
 
+def test_symlinked_parent_folder_refused():
+    """A tracked skill folder swapped for a link (unstaged) still lists regular-file children."""
+    with __import__("tempfile").TemporaryDirectory() as probe:
+        try:
+            os.symlink("x", Path(probe, "l"))
+        except (OSError, NotImplementedError):
+            print("  skip: symlinks cannot be created here")
+            return
+    def swap(root):
+        import shutil
+        copy = Path(root).parent / (Path(root).name + "-copy")
+        shutil.copytree(Path(root, ".cursor/skills/alpha"), copy)
+        shutil.rmtree(Path(root, ".cursor/skills/alpha"))
+        os.symlink(copy, Path(root, ".cursor/skills/alpha"))
+    expect("a skill folder replaced by a link", ".cursor/skills/alpha is a symlink",
+           mutate_tree=swap)
+
+
 def test_git_symlink_mode_reported():
     def tracked_link(root):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}

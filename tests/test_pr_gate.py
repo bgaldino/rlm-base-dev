@@ -4314,6 +4314,10 @@ NOT_INPUTS = {
         # this passed locally and failed in CI until it was declared.
         ".git/config.worktree": "the per-worktree config of the same throwaway repo (todo 237)",
     },
+    "tests/test_build_skills_zip.py": {
+        "LICENSE.txt": "written into a throwaway git repo as the license the zip must carry",
+        "NOTICE": "written into a throwaway git repo as the optional notice file",
+    },
     "tests/test_skill_manifest_audit.py": {
         # .agents/artifacts is gitignored, so it can never appear in a PR diff — nothing
         # there is selectable, which is the very asymmetry this suite exists to pin.

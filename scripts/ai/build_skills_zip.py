@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the skills-only zip: one folder per skill, taken from `.cursor/skills/`.
+"""Build the skills zip: one folder per skill, taken from `.cursor/skills/`, plus the license.
 
 A person who will not clone the repo unzips it into a personal skills folder. The file list
 comes from git and is limited to files git tracks (committed or staged), so an ignored or
@@ -14,6 +14,14 @@ some sandboxes) must still get real files. The check reads git's listing of trac
 untracked, non-ignored files, so an untracked, non-ignored symlink or missing file under
 `.cursor/skills` also stops a local build, on purpose, even though it would not ship: it would
 be committed next. Nothing is written when the build stops.
+
+The archive also carries the repository's `LICENSE.txt` (and `NOTICE`, if the repository has
+one) at its root, beside the skill folders, because Apache-2.0 section 4(a) requires giving every
+recipient a copy. A missing, untracked or symlinked license file stops the build.
+
+A symlink anywhere on the way to a listed file stops the build too: a tracked skill folder
+replaced by a link still lists its children with regular-file modes, and reading them would
+leave the skill tree.
 
 Usage: python scripts/ai/build_skills_zip.py --out <dir> --version <version>
 """
@@ -33,6 +41,8 @@ import generate_skill_manifest as gen  # noqa: E402
 
 _VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 _STAMP = (1980, 1, 1, 0, 0, 0)
+LICENSE_FILE = "LICENSE.txt"
+NOTICE_FILE = "NOTICE"
 
 
 def refuse_links_and_gaps(root: Path) -> None:
@@ -62,11 +72,56 @@ def refuse_links_and_gaps(root: Path) -> None:
         if mode == "160000":
             raise ValueError(f"{rel} is a git submodule entry (mode 160000); "
                              "the zip holds real files only")
-        path = root / rel
-        if path.is_symlink():
-            raise ValueError(f"{rel} is a symlink; the zip holds real files only")
-        if not path.exists():
+        _refuse_linked_path(root, rel)
+        if not (root / rel).exists():
             raise ValueError(f"{rel} is listed by git but missing from disk")
+
+
+def _refuse_linked_path(root: Path, rel: str) -> None:
+    """Refuse a symlink at any step from the repository root down to `rel`, the file included."""
+    parts = Path(rel).parts
+    for depth in range(1, len(parts) + 1):
+        step = Path(*parts[:depth]).as_posix()
+        if (root / step).is_symlink():
+            what = "" if depth == len(parts) else f" ({rel} is under it)"
+            raise ValueError(f"{step} is a symlink{what}; the zip holds real files only")
+
+
+def _tracked_at_root(root: Path, name: str):
+    """Git's mode for a top-level file `name` when git tracks it, else None."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    try:
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-s", "-z", "--", name],
+                             capture_output=True, text=True, env=env, check=True).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(f"cannot list {name} with git: {exc}") from exc
+    for entry in out.split("\0"):
+        meta, _, rel = entry.partition("\t")
+        if rel == name and meta.split():
+            return meta.split()[0]
+    return None
+
+
+def license_files(root: Path) -> list:
+    """The top-level files that go in the zip beside the skill folders: LICENSE.txt (required)
+    and NOTICE (only if the repository has one), each a tracked regular file with a mode."""
+    found = []
+    for name, required in ((LICENSE_FILE, True), (NOTICE_FILE, False)):
+        path = root / name
+        mode = _tracked_at_root(root, name)
+        if mode is None:
+            if required:
+                raise ValueError(f"{name} is missing or not tracked by git; the zip must carry "
+                                 "the license (Apache-2.0 section 4(a))")
+            if path.exists() or path.is_symlink():
+                raise ValueError(f"{name} exists but git does not track it; track it or remove it")
+            continue
+        if mode in ("120000", "160000") or path.is_symlink():
+            raise ValueError(f"{name} is a symlink or submodule entry; the zip holds real files only")
+        if not path.is_file():
+            raise ValueError(f"{name} is listed by git but missing from disk")
+        found.append((name, mode))
+    return found
 
 
 def _tracked_files(root: Path) -> dict:
@@ -105,6 +160,7 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
     if listed is None:
         raise ValueError(f"{root} is not a git checkout; the skill list comes from git")
     refuse_links_and_gaps(root)
+    extras = license_files(root)
     modes = _tracked_files(root)
     listed = listed & set(modes)
     ids = set(gen._skill_ids(root, listed))
@@ -124,6 +180,11 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
                 executable = _is_executable(root, rel, modes.get(rel))
                 info.external_attr = (0o100755 if executable else 0o100644) << 16
                 zf.writestr(info, src.read_bytes())
+            for name, mode in extras:
+                info = zipfile.ZipInfo(name, _STAMP)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = (0o100755 if mode == "100755" else 0o100644) << 16
+                zf.writestr(info, (root / name).read_bytes())
         os.chmod(tmp, 0o644)  # mkstemp makes it private; a release asset is not
         os.replace(tmp, target)
     except BaseException:

@@ -40,6 +40,7 @@ def tree(root):
     write(root, ".cursor/skills/README.md")
     write(root, ".cursor/skills/loose/notes.md")  # a folder with no SKILL.md is not a skill
     write(root, ".cursor/skills/alpha/node_modules/pkg/index.js")
+    write(root, "LICENSE.txt", "Apache License\n")
     subprocess.run(["git", "init", "-q", str(root)], check=True, env=ENV)
     # The throwaway repo's own ignore list, kept outside the tree so it is not itself a file.
     ignore = Path(root, ".git", "ignore-list.txt")
@@ -134,13 +135,18 @@ def test_layout():
             names = zf.namelist()
             check("the file is named for the version", path.name == "rlm-base-skills-1.2.3.zip",
                   path.name)
-            check("skill ids are the top level",
-                  {n.split("/")[0] for n in names} == {"alpha", "beta"}, names)
+            check("skill ids and the license are the top level",
+                  {n.split("/")[0] for n in names} == {"alpha", "beta", "LICENSE.txt"}, names)
+            check("the license sits at the archive root with the repository's bytes",
+                  zf.read("LICENSE.txt") == b"Apache License\n", names)
+            check("the license has the fixed timestamp and a plain mode",
+                  zf.getinfo("LICENSE.txt").date_time == (1980, 1, 1, 0, 0, 0)
+                  and zf.getinfo("LICENSE.txt").external_attr >> 16 == 0o100644)
             check("SKILL.md, a sub-file and a nested file are kept",
                   all(n in names for n in ("alpha/SKILL.md", "alpha/guide.md",
                                            "alpha/scripts/x.py", "beta/SKILL.md")), names)
             check("loose files and a folder without SKILL.md are left out",
-                  not any(n.startswith(("README", "loose")) for n in names), names)
+                  not any(n.startswith(("README", "loose", "NOTICE")) for n in names), names)
             check("a gitignored file is left out",
                   not any("node_modules" in n for n in names), names)
             check("no absolute or parent-relative names",
@@ -158,6 +164,77 @@ def test_reproducible():
         os.utime(Path(root, ".cursor/skills/alpha/guide.md"), (1, 1))
         b = bsz.build(Path(root), Path(two), "1.0.0").read_bytes()
         check("two builds of one tree are byte-identical", a == b)
+
+
+def can_symlink():
+    with TemporaryDirectory() as d:
+        try:
+            os.symlink("x", Path(d, "l"))
+            return True
+        except (OSError, NotImplementedError):
+            return False
+
+
+def test_license_and_notice():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        write(root, "NOTICE", "notice\n")
+        subprocess.run(["git", "-C", root, "add", "-A"], check=True, env=ENV)
+        with zipfile.ZipFile(bsz.build(Path(root), Path(out), "1.0.0")) as zf:
+            names = zf.namelist()
+            check("a tracked NOTICE joins the license at the root",
+                  {n.split("/")[0] for n in names} == {"alpha", "beta", "LICENSE.txt", "NOTICE"}
+                  and zf.read("NOTICE") == b"notice\n", names)
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        subprocess.run(["git", "-C", root, "rm", "-q", "--cached", "LICENSE.txt"], check=True,
+                       env=ENV)
+        refused("a license git does not track", root, out, "LICENSE.txt")
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        subprocess.run(["git", "-C", root, "rm", "-q", "-f", "LICENSE.txt"], check=True, env=ENV)
+        refused("a missing license", root, out, "LICENSE.txt")
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        write(root, "NOTICE", "untracked\n")
+        refused("an untracked NOTICE", root, out, "NOTICE")
+    if not can_symlink():
+        print("  skip: symlinks cannot be created here")
+        return
+    for name in ("LICENSE.txt", "NOTICE"):
+        with TemporaryDirectory() as root, TemporaryDirectory() as out:
+            tree(root)
+            write(root, "real.txt", "real\n")
+            if name == "LICENSE.txt":
+                Path(root, name).unlink()
+            os.symlink("real.txt", Path(root, name))
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True, env=ENV)
+            refused(f"a symlinked {name}", root, out, name)
+
+
+def test_symlink_in_any_parent_is_refused():
+    """A tracked skill folder swapped for a link, unstaged, still lists its children as regular
+    files; every step from the repository root down to the file must be a real folder."""
+    if not can_symlink():
+        print("  skip: symlinks cannot be created here")
+        return
+    import shutil
+    for label, rel in (("a skill folder", ".cursor/skills/alpha"),
+                       ("the skills root", ".cursor/skills"),
+                       ("the .cursor folder", ".cursor"),
+                       ("a nested folder", ".cursor/skills/alpha/scripts")):
+        with TemporaryDirectory() as root, TemporaryDirectory() as out, \
+                TemporaryDirectory() as elsewhere:
+            tree(root)
+            shutil.copytree(Path(root, rel), Path(elsewhere, "copy"))
+            shutil.rmtree(Path(root, rel))
+            os.symlink(Path(elsewhere, "copy"), Path(root, rel))
+            refused(f"{label} replaced by a link", root, out, rel)
+            try:
+                bsz.refuse_links_and_gaps(Path(root))
+                check(f"{label}: the shared guard refuses too", False)
+            except ValueError as exc:
+                check(f"{label}: the shared guard refuses too", "is a symlink" in str(exc), str(exc))
 
 
 def refused(label, root, out, needle):
@@ -246,6 +323,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=53)
+    harness = Harness("build_skills_zip", expected=78)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

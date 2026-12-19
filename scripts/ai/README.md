@@ -485,10 +485,12 @@ Tested by `tests/test_check_skill_packaging.py`.
 
 ### `build_skills_zip.py`
 
-Builds the skills-only zip, `rlm-base-skills-<version>.zip`: one folder per skill from
-`.cursor/skills/`, taken from git-tracked files only, with the executable bit taken from git's
+Builds the skills zip, `rlm-base-skills-<version>.zip`: one folder per skill from
+`.cursor/skills/` plus the repository's `LICENSE.txt` (and `NOTICE` if there is one) at the
+archive root (Apache-2.0 section 4(a); a missing, untracked or symlinked license stops the build),
+taken from git-tracked files only, with the executable bit taken from git's
 recorded mode (the file's own bit only when git gives none), so a CI run and a workstation build
-the same bytes for the same Python and zlib. A symlink (on disk or tracked by git as mode `120000`), a submodule entry (`160000`) or a
+the same bytes for the same Python and zlib. A symlink (on disk, in any folder on the way down from the repository root, or tracked by git as mode `120000`), a submodule entry (`160000`) or a
 missing file stops the build and nothing is written; that includes an untracked, non-ignored one, which would not ship but is
 refused on purpose.
 

@@ -48,7 +48,10 @@ other by adding or dropping `~/`. `~/.copilot/skills` is listed as a personal fo
 read (a reviewer reports `.github/skills` for Copilot) have not been checked here, so
 none is listed.
 
-The zip contains no symbolic links (the build refuses them). Unzipping it on
+The zip holds one folder per skill and, at its root beside them, the repository's `LICENSE.txt`
+(Apache-2.0, which requires passing a copy to recipients), and `NOTICE` if the repository has one.
+Those are files, not skill folders: copy only the skill folders into the skills folder (keep
+`LICENSE.txt` with your copy of the skills). The zip contains no symbolic links (the build refuses them). Unzipping it on
 Windows has not been tried yet. It holds the skills only: files a skill points at elsewhere in the
 repository are not in it (see [Files outside a skill](#files-outside-a-skill)).
 
