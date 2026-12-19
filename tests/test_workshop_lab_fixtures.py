@@ -123,21 +123,42 @@ def test_select_fixtures():
 
 def test_fixture_state():
     f = fx.FIXTURES_BY_KEY["lab6-renewal"]
-    equal("no quote: absent", fx.fixture_state(FakeClient([]), f), ("absent", None))
+    equal("no quote: absent", fx.fixture_state(FakeClient([]), f, "001A"), ("absent", None))
     partial = FakeClient([("FROM Quote", [{"Id": "0Q0A"}])])
-    equal("quote without an activated order: partial", fx.fixture_state(partial, f), ("partial", "0Q0A"))
+    equal("quote without an activated order: partial", fx.fixture_state(partial, f, "001A"), ("partial", "0Q0A"))
     done = FakeClient([("FROM Quote", [{"Id": "0Q0A"}]), ("FROM Order", [{"Id": "801A"}])])
-    equal("quote with an activated order: done", fx.fixture_state(done, f), ("done", "801A"))
+    equal("quote with an activated order: done", fx.fixture_state(done, f, "001A"), ("done", "801A"))
     check("the quote is found by its exact name",
           "Name = 'WS-FIX-LAB6-RENEWAL Quote'" in done.queries[0])
+    check("and only on the account", "QuoteAccountId = '001A'" in done.queries[0])
     check("only an activated order counts", "Status = 'Activated'" in done.queries[1])
+    orphan = FakeClient([("FROM Opportunity", [{"Id": "006A"}])])
+    equal("an opportunity with no quote: partial", fx.fixture_state(orphan, f, "001A"), ("partial", "006A"))
+    check("the opportunity is found by name on the account",
+          "Name = 'WS-FIX-LAB6-RENEWAL Opportunity'" in orphan.queries[1]
+          and "AccountId = '001A'" in orphan.queries[1])
+
+
+class _Account:
+    id = "001A"
+    currency_iso_code = "USD"
 
 
 def test_partial_fixture_writes_nothing():
     client = FakeClient([("FROM Quote", [{"Id": "0Q0A"}])])
-    note = fx.run_lines_fixture(client, ctx=None, account=None, fixture=fx.FIXTURES_BY_KEY["lab6-cancel"])
+    note = fx.run_lines_fixture(client, ctx=None, account=_Account(), fixture=fx.FIXTURES_BY_KEY["lab6-cancel"])
     check("a partial fixture is reported as skipped", note.startswith("SKIPPED"), note)
     equal("and only read", len(client.queries), 2)
+    orphan = FakeClient([("FROM Opportunity", [{"Id": "006A"}])])
+    note = fx.run_lines_fixture(orphan, ctx=None, account=_Account(), fixture=fx.FIXTURES_BY_KEY["lab6-cancel"])
+    check("an opportunity left with no quote is skipped, not duplicated", note.startswith("SKIPPED"), note)
+
+
+def test_invoice_description_kept():
+    tagged = FakeClient([("FROM Invoice", [{"Description": "facilitator note"}])])
+    equal("an invoice with a description reads as tagged", fx.invoice_description(tagged, "3ttA"), "facilitator note")
+    equal("an empty description reads as untagged",
+          fx.invoice_description(FakeClient([("FROM Invoice", [{"Description": None}])]), "3ttA"), None)
 
 
 def test_incomplete_assets_fail_the_fixture():

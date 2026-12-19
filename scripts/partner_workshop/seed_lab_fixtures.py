@@ -232,10 +232,22 @@ def _quote(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def fixture_state(client, fixture: Fixture) -> tuple[str, Optional[str]]:
-    """('absent' | 'partial' | 'done', order or quote id) for a lines fixture."""
-    quotes = client.query(f"SELECT Id FROM Quote WHERE Name = {_quote(fixture.quote_name)}")
+def fixture_state(client, fixture: Fixture, account_id: str) -> tuple[str, Optional[str]]:
+    """('absent' | 'partial' | 'done', record id) for a lines fixture on the account.
+
+    Done: the fixture's quote has an activated order (its id). Partial: the quote has none,
+    or an earlier run made the fixture's opportunity and stopped before the quote (the quote
+    or opportunity id); a rerun reports it rather than making a second one.
+    """
+    account = _quote(account_id)
+    quotes = client.query(
+        f"SELECT Id FROM Quote WHERE Name = {_quote(fixture.quote_name)} AND QuoteAccountId = {account}")
     if not quotes:
+        opportunities = client.query(
+            f"SELECT Id FROM Opportunity WHERE Name = {_quote(fixture.run_id + ' Opportunity')} "
+            f"AND AccountId = {account} LIMIT 1")
+        if opportunities:
+            return "partial", opportunities[0]["Id"]
         return "absent", None
     ids = ", ".join(_quote(q["Id"]) for q in quotes)
     orders = client.query(
@@ -302,8 +314,15 @@ def ensure_draft_invoice(client, fixture: Fixture, order_id: str) -> str:
     # the existing invoice instead of drafting a second one.
     invoice_id, number = lifecycle.generate_invoice(
         client, schedule_ids, fixture.run_id, timeout=POLL_TIMEOUT)
-    lifecycle.tag_invoice(client, invoice_id, fixture.run_id)
+    # Tag only an untagged invoice, so a rerun keeps a facilitator's own description.
+    if not invoice_description(client, invoice_id):
+        lifecycle.tag_invoice(client, invoice_id, fixture.run_id)
     return f"draft invoice {number or invoice_id}"
+
+
+def invoice_description(client, invoice_id: str) -> Optional[str]:
+    rows = client.query(f"SELECT Description FROM Invoice WHERE Id = {_quote(invoice_id)}")
+    return (rows[0].get("Description") or None) if rows else None
 
 
 def require_assets(order_label: str, result) -> int:
@@ -323,10 +342,10 @@ def require_assets(order_label: str, result) -> int:
 
 
 def run_lines_fixture(client, ctx, account, fixture: Fixture) -> str:
-    state, record_id = fixture_state(client, fixture)
+    state, record_id = fixture_state(client, fixture, account.id)
     if state == "partial":
-        return (f"SKIPPED: quote {record_id} ({fixture.quote_name}) has no activated order. "
-                "Finish it in the UI or delete it, then rerun.")
+        return (f"SKIPPED: an earlier run left {record_id} for {fixture.quote_name} with no "
+                "activated order. Finish it in the UI or delete it, then rerun.")
 
     # Imported after the read-only checks: lifecycle pulls in requests, and the partial
     # path stays stdlib-only for tests/test_workshop_lab_fixtures.py.
@@ -431,16 +450,22 @@ def main(argv: Optional[list[str]] = None) -> int:
             if args.dry_run:
                 if fixture.ramp:
                     state, record_id = ramp_state(client, account.id)
+                    if state == "absent":  # proves the builder's PBE resolves, as for the others
+                        discovery.resolve_product(client, RAMP_SKU, selling_model="Term Annual",
+                                                  currency=account.currency_iso_code)
                     plan = {"done": f"skip, order {record_id}",
                             "partial": f"report the unfinished ramp quote {record_id}",
                             "absent": "run"}[state]
                     print(f"   would {plan}: "
                           + " ".join(ramp_command("python", args.org, dt.date.today())[1:]))
-                    continue
-                state, record_id = fixture_state(client, fixture)
-                build_lines(client, fixture, account.currency_iso_code)  # proves the PBEs resolve
-                print(f"   state: {state}" + (f" ({record_id})" if record_id else "")
-                      + ("; would create it" if state == "absent" else ""))
+                else:
+                    state, record_id = fixture_state(client, fixture, account.id)
+                    build_lines(client, fixture, account.currency_iso_code)  # proves the PBEs resolve
+                    print(f"   state: {state}" + (f" ({record_id})" if record_id else "")
+                          + ("; would create it" if state == "absent" else ""))
+                # The write run refuses an unfinished fixture, so the plan must not read ok.
+                if state == "partial":
+                    unfinished += 1
                 continue
             if fixture.ramp:
                 note = run_ramp_fixture(client, account, args.org)
