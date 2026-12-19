@@ -1,5 +1,5 @@
 {
-  "assembled_at": "2026-11-30T11:22:11.065951Z",
+  "assembled_at": "2026-12-10T12:56:21.800360Z",
   "feature_flags": {
     "quantumbit": true,
     "billing": true,
@@ -819,6 +819,11 @@
           "feature": "prm",
           "patch_type": "add_layout_assignment",
           "description": "layout: AssetAction-RLM Asset Action Layout"
+        },
+        {
+          "feature": "prm",
+          "patch_type": "add_layout_assignment",
+          "description": "layout: AssetStatePeriod-RLM Asset State Period Layout"
         },
         {
           "feature": "prm",
