@@ -77,6 +77,7 @@ STALE = """    - id: stale
       consumed_by_pmos: []
 """
 
+DOOR_META = 'metadata:\n  min_door: "knowledge"\n  full_doors: "knowledge"\n'
 CHECKS = "\n## Validation Checks\n\n- `python tests/x.py` passes.\n"
 
 
@@ -89,13 +90,14 @@ def write(root, rel, text="x\n"):
 def tree(root, entries, alpha_version='  version: "1.2.3"\n'):
     """A throwaway skill tree. alpha is consumed by PMOS, so its metadata carries a version."""
     write(root, ".claude/skill-manifest.yml", HEADER + "\n".join(entries) + FOOTER)
-    meta = '\nmetadata:\n  area: "builds"\n  title: "{}"\n  router: "Do {}"\n'
+    meta = '\nmetadata:\n  area: "builds"\n  title: "{}"\n  router: "Do {}"\n  min_door: "knowledge"\n  full_doors: "knowledge"\n'
     write(root, ".cursor/skills/alpha/SKILL.md", "---\nname: alpha\ndescription: Alpha."
-          + meta.format("Alpha", "alpha") + alpha_version + "---\n" + CHECKS)
+          + meta.format("Alpha", "alpha") + alpha_version + "---\n\n# Alpha\n" + CHECKS)
     for name in ("zeta.md", "alpha-notes.md", "deep/nested.md"):
         write(root, f".cursor/skills/alpha/{name}")
     write(root, ".cursor/skills/beta/SKILL.md",
-          "---\nname: beta\ndescription: Beta." + meta.format("Beta", "beta") + "---\n" + CHECKS)
+          "---\nname: beta\ndescription: Beta." + meta.format("Beta", "beta")
+          + "---\n\n# Beta\n" + CHECKS)
     write(root, ".cursor/skills/beta/generated.md")
     write(root, ".cursor/skills/beta/guide.md")
     write(root, ".cursor/skills/delta/SKILL.md",
@@ -174,9 +176,11 @@ def test_new_skill_entry():
         delta = entry_of(result.text, "delta")
         check("a skill folder with no entry gets one", result.added_ids == ["delta"],
               result.added_ids)
-        check("the new entry reads id, path, purpose, consumed_by_pmos, sub_skills",
+        check("the new entry reads id, path, min_door, full_doors, purpose, consumed_by_pmos, "
+              "sub_skills",
               [line.split(":")[0].strip(" -") for line in delta if not line.startswith("        ")]
-              == ["id", "path", "purpose", "consumed_by_pmos", "sub_skills"], delta)
+              == ["id", "path", "min_door", "full_doors", "purpose", "consumed_by_pmos",
+                  "sub_skills"], delta)
         purpose = next(line for line in delta if line.startswith("      purpose:"))
         check("its purpose is the front-matter description on one line, quotes escaped",
               gen._scalar(purpose.split(":", 1)[1])
@@ -298,7 +302,8 @@ def test_values_it_will_not_write_unquoted():
         with TemporaryDirectory() as root:
             tree(root, [ALPHA, BETA])
             write(root, f".cursor/skills/{name}/SKILL.md",
-                  f"---\nname: {name}\ndescription: A skill named {name}.\n---\n")
+                  f"---\nname: {name}\ndescription: A skill named {name}.\n"
+                  + DOOR_META + "---\n")
             out = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root)).text
             ids = [s["id"] for s in skill_manifest._load_manifest_minimal(out)["foundations"]["skills"]]
             check(f"a skill named {name} is written with a quoted id and read back as a string",
@@ -342,7 +347,7 @@ def test_no_entry_without_a_usable_purpose():
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
         write(root, ".cursor/skills/gamma/SKILL.md",
-              "---\nname: gamma\ndescription: A new skill.\n---\n")
+              "---\nname: gamma\ndescription: A new skill.\n" + DOOR_META + "---\n")
         write(root, ".cursor/skills/gamma/quick start.md")
         try:
             result = gen.render(Path(root, ".claude/skill-manifest.yml").read_text(), Path(root))
@@ -423,7 +428,7 @@ def test_version():
     with TemporaryDirectory() as root:
         tree(root, [ALPHA, BETA])
         write(root, ".cursor/skills/delta/SKILL.md", "---\nname: delta\ndescription: Delta.\n"
-              'metadata:\n  area: "builds"\n  title: "Delta"\n  router: "Do delta"\n'
+              'metadata:\n  area: "builds"\n  title: "Delta"\n  router: "Do delta"\n  min_door: "knowledge"\n  full_doors: "knowledge"\n'
               '  version: "0.1.0"\n---\n')
         text = Path(root, ".claude/skill-manifest.yml").read_text()
         out = gen.render(text, Path(root)).text
@@ -483,7 +488,8 @@ def test_version():
 # --- related_skills -----------------------------------------------------------------
 
 ALPHA_FRONT = ("---\nname: alpha\ndescription: Alpha.\nmetadata:\n  area: \"builds\"\n"
-               "  title: \"Alpha\"\n  router: \"Do alpha\"\n  version: \"1.2.3\"\n---\n\n")
+               "  title: \"Alpha\"\n  router: \"Do alpha\"\n  min_door: \"knowledge\"\n"
+               "  full_doors: \"knowledge\"\n  version: \"1.2.3\"\n---\n\n# Alpha\n\n")
 
 #: label -> (SKILL.md body, the related skills expected). The tree has skills alpha (the
 #: one linking), beta, delta, gamma and epsilon, and a folder `shared/` with no SKILL.md.
@@ -524,10 +530,11 @@ LINK_CASES = {
 
 def links_tree(root, alpha_skill_md=None):
     tree(root, [ALPHA, BETA])
-    meta = '\nmetadata:\n  area: "builds"\n  title: "{0}"\n  router: "Do {0}"\n'
+    meta = '\nmetadata:\n  area: "builds"\n  title: "{0}"\n  router: "Do {0}"\n  min_door: "knowledge"\n  full_doors: "knowledge"\n'
     for name in ("gamma", "epsilon"):
         write(root, f".cursor/skills/{name}/SKILL.md",
-              f"---\nname: {name}\ndescription: {name}." + meta.format(name) + "---\n" + CHECKS)
+              f"---\nname: {name}\ndescription: {name}." + meta.format(name)
+              + f"---\n\n# {name}\n" + CHECKS)
     write(root, ".cursor/skills/shared/notes.md")
     if alpha_skill_md is not None:
         write(root, ".cursor/skills/alpha/SKILL.md", alpha_skill_md + CHECKS)
@@ -657,6 +664,10 @@ def index_read(root, rel):
 
 
 def index_skill(root, skill_id, meta_lines, body=None):
+    if not any(line.startswith("min_door:") for line in meta_lines):
+        meta_lines = [*meta_lines, 'min_door: "knowledge"']
+    if not any(line.startswith("full_doors:") for line in meta_lines):
+        meta_lines = [*meta_lines, 'full_doors: "knowledge"']
     meta = "".join(f"  {line}\n" for line in meta_lines)
     body = CHECKS if body is None else body
     index_write(root, f".cursor/skills/{skill_id}/SKILL.md",
@@ -697,24 +708,24 @@ def test_router_rendering():
             "",
             "### Knowledge and APIs",
             "",
-            "| I need to... | Skill | Entry Point |",
-            "|-------------|-------|-------------|",
-            "| Read the docs | Kappa Docs | [kappa/SKILL.md](kappa/SKILL.md) |",
+            "| I need to... | Skill | Needs | Entry Point |",
+            "|-------------|-------|-------|-------------|",
+            "| Read the docs | Kappa Docs | knowledge | [kappa/SKILL.md](kappa/SKILL.md) |",
             "",
             "### Product configuration and pricing",
             "",
-            "| I need to... | Skill | Entry Point |",
-            "|-------------|-------|-------------|",
-            "| Pick a or b \\| c | alpha thing | [zed/SKILL.md](zed/SKILL.md) |",
-            "| It's plain | Beta Thing | [aaa/SKILL.md](aaa/SKILL.md) |",
+            "| I need to... | Skill | Needs | Entry Point |",
+            "|-------------|-------|-------|-------------|",
+            "| Pick a or b \\| c | alpha thing | knowledge | [zed/SKILL.md](zed/SKILL.md) |",
+            "| It's plain | Beta Thing | knowledge | [aaa/SKILL.md](aaa/SKILL.md) |",
             "",
             "### Optional maintainer integrations",
             "",
             *gen.AREA_INTROS["integrations"],
             "",
-            "| I need to... | Skill | Entry Point |",
-            "|-------------|-------|-------------|",
-            '| Track "work" \\ items | Tracker | [tool/SKILL.md](tool/SKILL.md) |',
+            "| I need to... | Skill | Needs | Entry Point |",
+            "|-------------|-------|-------|-------------|",
+            '| Track "work" \\ items | Tracker | knowledge | [tool/SKILL.md](tool/SKILL.md) |',
             "",
             gen.END,
         ])
@@ -775,12 +786,12 @@ def test_check_reports_drift():
               and ".cursor/skills/README.md: skill index is out of date" in out, out)
         check("--check prints a diff of each index and writes nothing",
               "+- **Knowledge and APIs:** `kappa`, `newbie`" in out
-              and "+| Be new | Newbie | [newbie/SKILL.md](newbie/SKILL.md) |" in out
+              and "+| Be new | Newbie | knowledge | [newbie/SKILL.md](newbie/SKILL.md) |" in out
               and (index_read(root, "AGENTS.md"), index_read(root, ".cursor/skills/README.md")) == before, out)
         index_skill(root, "newbie", ['area: "knowledge"', 'title: "Newbie"', 'router: "Be newer"'])
         index_run("--root", root)
         check("an edited router value lands on regeneration",
-              "| Be newer | Newbie |" in index_read(root, ".cursor/skills/README.md"))
+              "| Be newer | Newbie | knowledge |" in index_read(root, ".cursor/skills/README.md"))
 
 
 def test_refusals_write_nothing():
@@ -816,8 +827,9 @@ def test_refusals_write_nothing():
         check("a SKILL.md with no metadata map is told what to add",
               any("none/SKILL.md" in p and "add area, title, router" in p
                   for p in result.problems), result.problems)
-        check("with a problem, render_indexes offers no new text for either index",
-              len(result.files) == 2 and all(old == new for old, new in result.files.values()),
+        check("with a problem, render_indexes offers no new text for either index or any skill",
+              {gen.AGENTS_INDEX, gen.ROUTER} <= set(result.files)
+              and all(old == new for old, new in result.files.values()),
               list(result.files))
 
 
@@ -981,6 +993,201 @@ def test_section_gate():
                 check(f"writes_org value refused: {raw}", False, raw)
 
 
+# --- Doors: what each skill needs from the person's setup -----------------------------
+
+URL_SENTENCE = (" Paths outside this folder are in "
+                "https://github.com/bgaldino/rlm-base-dev/tree/main/.")
+
+
+def door_error(meta):
+    """The ValueError text parse_doors raises for meta, or None when it accepts it."""
+    try:
+        gen.parse_doors(meta)
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
+def test_door_values():
+    check("the four door names, in rank order of the spec",
+          gen.DOORS == ("knowledge", "mcp", "workstation", "build"), gen.DOORS)
+    check("one full door is read as a tuple",
+          gen.parse_doors({"min_door": "knowledge", "full_doors": "workstation"})
+          == ("knowledge", ("workstation",)))
+    check("two full doors keep their order; mcp_measured lets mcp in",
+          gen.parse_doors({"min_door": "knowledge", "full_doors": "workstation,mcp",
+                           "mcp_measured": "2026-12-20"})[1] == ("workstation", "mcp"))
+    check("min_door may equal a full door",
+          gen.parse_doors({"min_door": "build", "full_doors": "build"}) == ("build", ("build",)))
+    check("mcp and workstation rank alike, so min mcp with full workstation is accepted",
+          door_error({"min_door": "mcp", "full_doors": "workstation"}) is None)
+    bad = {
+        "no keys": ({}, "min_door"),
+        "no full_doors": ({"min_door": "knowledge"}, "full_doors"),
+        "an unknown min_door": ({"min_door": "tier1", "full_doors": "build"}, "min_door"),
+        "an unknown full door": ({"min_door": "knowledge", "full_doors": "cloud"}, "full_doors"),
+        "a space after the comma": ({"min_door": "knowledge", "full_doors": "workstation, mcp",
+                                     "mcp_measured": "2026-12-20"}, "full_doors"),
+        "an empty entry": ({"min_door": "knowledge", "full_doors": "workstation,"}, "full_doors"),
+        "a repeated door": ({"min_door": "knowledge", "full_doors": "build,build"}, "full_doors"),
+        "mcp without mcp_measured": ({"min_door": "knowledge", "full_doors": "mcp"},
+                                     "mcp_measured"),
+        "a malformed mcp_measured": ({"min_door": "knowledge", "full_doors": "mcp",
+                                      "mcp_measured": "12/20/2026"}, "mcp_measured"),
+        "min above full": ({"min_door": "build", "full_doors": "knowledge"}, "min_door"),
+        "build with workstation": ({"min_door": "knowledge", "full_doors": "build,workstation"},
+                                   "full_doors"),
+        "workstation with build": ({"min_door": "knowledge", "full_doors": "workstation,build"},
+                                   "full_doors"),
+    }
+    for label, (meta, key) in bad.items():
+        message = door_error(meta)
+        check(f"refused, naming {key}: {label}", message is not None and key in message, message)
+    message = door_error({"min_door": "tier1", "full_doors": "build"})
+    check("the bad value is named too", message is not None and "tier1" in message, message)
+
+
+def test_needs_line():
+    check("knowledge only needs just the skill files",
+          gen.needs_line("knowledge", ("knowledge",)) == "**Needs:** these skill files only.")
+    check("read and plan from the files, run with the workstation",
+          gen.needs_line("knowledge", ("workstation",)) == (
+              "**Needs:** these skill files to read and plan; the `sf` CLI, Python and this "
+              "repository's files (plugin or clone) for every step." + URL_SENTENCE))
+    check("an mcp door names the connector, several full doors join with or",
+          gen.needs_line("knowledge", ("workstation", "mcp")) == (
+              "**Needs:** these skill files to read and plan; the `sf` CLI, Python and this "
+              "repository's files (plugin or clone) or a Salesforce MCP Server connector on a "
+              "prepared org for every step." + URL_SENTENCE))
+    check("the build door names the toolchain skill",
+          gen.needs_line("knowledge", ("build",)) == (
+              "**Needs:** these skill files to read and plan; a full clone with the build "
+              "toolchain (the `toolchain` skill) for every step." + URL_SENTENCE))
+    check("a minimum that is itself a full door is not repeated",
+          gen.needs_line("workstation", ("workstation",)) == (
+              "**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) "
+              "for every step." + URL_SENTENCE))
+    check("a minimum below the full door is named first",
+          gen.needs_line("mcp", ("build",)) == (
+              "**Needs:** a Salesforce MCP Server connector on a prepared org to read and plan; "
+              "a full clone with the build toolchain (the `toolchain` skill) for every step."
+              + URL_SENTENCE))
+
+
+DOORS_META = ['min_door: "knowledge"', 'full_doors: "workstation"']
+NEEDS_WS = ("**Needs:** these skill files to read and plan; the `sf` CLI, Python and this "
+            "repository's files (plugin or clone) for every step." + URL_SENTENCE)
+
+
+def needs_tree(root, body="# X\n", meta=None, skills=None):
+    """A throwaway index tree whose skill `s` has the given body after its front matter."""
+    index_tree(root, skills={} if skills is None else skills)
+    index_skill(root, "s", ['area: "knowledge"', 'title: "S"', 'router: "R"',
+                            *(DOORS_META if meta is None else meta)], CHECKS)
+    path = Path(root, ".cursor/skills/s/SKILL.md")
+    head = path.read_text(encoding="utf-8").split("# X\n")[0]
+    index_write(root, ".cursor/skills/s/SKILL.md", head + body + CHECKS)
+
+
+def skill_text(root):
+    return index_read(root, ".cursor/skills/s/SKILL.md")
+
+
+def test_needs_region_written():
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\n\nIntro.\n")
+        before = skill_text(root)
+        code, out = index_run("--root", root)
+        text = skill_text(root)
+        region = f"{gen.NEEDS_BEGIN}\n{NEEDS_WS}\n{gen.NEEDS_END}\n"
+        check("a run exits 0 and inserts the region right after the first heading",
+              code == 0 and f"# S\n\n{region}\nIntro.\n" in text, (code, out, text))
+        check("the bytes outside the inserted lines are identical",
+              text.replace(f"{region}\n", "", 1) == before, text)
+        code, out = index_run("--root", root)
+        check("a second run changes nothing", code == 0 and skill_text(root) == text and "current" in out, out)
+        code, out = index_run("--check", "--root", root)
+        check("--check passes on the generated tree", code == 0, out)
+        index_write(root, ".cursor/skills/s/SKILL.md", text.replace(NEEDS_WS, "**Needs:** anything."))
+        hand = skill_text(root)
+        code, out = index_run("--check", "--root", root)
+        check("--check fails when the line is hand-edited, with a diff, and writes nothing",
+              code == 1 and "+" + NEEDS_WS in out and skill_text(root) == hand, out)
+        index_run("--root", root)
+        check("a run restores a hand-edited line", skill_text(root) == text, skill_text(root))
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\nNo blank line.\n")
+        index_run("--root", root)
+        check("a heading with no blank line after it gets one after the region",
+              f"{gen.NEEDS_END}\n\nNo blank line.\n" in skill_text(root), skill_text(root))
+    with TemporaryDirectory() as root:
+        needs_tree(root, "```\n# not a heading\n```\n\n# S\n")
+        index_run("--root", root)
+        check("a heading inside a code fence is not the first heading",
+              skill_text(root).index(gen.NEEDS_BEGIN) > skill_text(root).index("# S\n"),
+              skill_text(root))
+    with TemporaryDirectory() as root:
+        needs_tree(root, "# S\r\n\r\nIntro.\r\n")
+        index_run("--root", root)
+        text = skill_text(root)
+        check("a CRLF file gets CRLF lines",
+              f"# S\r\n\r\n{gen.NEEDS_BEGIN}\r\n{NEEDS_WS}\r\n{gen.NEEDS_END}\r\n\r\nIntro." in text, repr(text))
+    refusals = {
+        "a bad door value": dict(meta=['min_door: "tier1"', 'full_doors: "build"']),
+        "a missing door value": dict(meta=['min_door: "knowledge"', 'full_doors: ""']),
+        "a begin marker with no end": dict(body=f"# S\n\n{gen.NEEDS_BEGIN}\n"),
+        "an end marker with no begin": dict(body=f"# S\n\n{gen.NEEDS_END}\n"),
+        "a repeated region": dict(body=(f"# S\n\n{gen.NEEDS_BEGIN}\nx\n{gen.NEEDS_END}\n"
+                                        f"{gen.NEEDS_BEGIN}\nx\n{gen.NEEDS_END}\n")),
+        "markers out of order": dict(body=f"# S\n\n{gen.NEEDS_END}\n{gen.NEEDS_BEGIN}\n"),
+        "no heading": dict(body="Just text.\n"),
+    }
+    for label, kwargs in refusals.items():
+        with TemporaryDirectory() as root:
+            needs_tree(root, **kwargs)
+            files = {rel: index_read(root, rel) for rel in
+                     (".cursor/skills/s/SKILL.md", "AGENTS.md", ".cursor/skills/README.md")}
+            code, out = index_run("--root", root)
+            after = {rel: index_read(root, rel) for rel in files}
+            check(f"refused with nothing written, naming the skill: {label}",
+                  code == 1 and after == files and "skill" in out and "/s/SKILL.md" in out, out)
+
+
+def test_router_needs_column():
+    with TemporaryDirectory() as root:
+        index_tree(root, skills={})
+        index_skill(root, "one", ['area: "knowledge"', 'title: "One"', 'router: "Do one"',
+                                  'min_door: "knowledge"', 'full_doors: "workstation,mcp"',
+                                  'mcp_measured: "2026-12-20"'])
+        index_skill(root, "two", ['area: "knowledge"', 'title: "Two"', 'router: "Do two"'])
+        router = gen.render_indexes(Path(root)).files[gen.ROUTER][1]
+        check("the router header has a Needs column before the entry point",
+              "| I need to... | Skill | Needs | Entry Point |\n|---|---|---|---|" in router.replace(
+                  "|-------------|-------|-------|-------------|", "|---|---|---|---|"), router)
+        check("the Needs cell lists the full doors",
+              "| Do one | One | workstation, mcp | [one/SKILL.md](one/SKILL.md) |" in router
+              and "| Do two | Two | knowledge | [two/SKILL.md](two/SKILL.md) |" in router, router)
+
+
+def test_manifest_entry_doors():
+    with TemporaryDirectory() as root:
+        tree(root, [ALPHA, BETA])
+        text = Path(root, ".claude/skill-manifest.yml").read_text()
+        alpha = entry_of(gen.render(text, Path(root)).text, "alpha")
+        check("min_door and full_doors follow path and version in the manifest entry",
+              alpha[1:5] == ["      path: .cursor/skills/alpha/SKILL.md", '      version: "1.2.3"',
+                             '      min_door: "knowledge"', '      full_doors: "knowledge"'], alpha)
+        again = gen.render(gen.render(text, Path(root)).text, Path(root))
+        check("a second render changes nothing", again.text == gen.render(text, Path(root)).text)
+        write(root, ".cursor/skills/beta/SKILL.md", "---\nname: beta\ndescription: Beta.\n"
+              'metadata:\n  area: "builds"\n  title: "Beta"\n  router: "Do beta"\n'
+              '  min_door: "oops"\n  full_doors: "build"\n---\n' + CHECKS)
+        result = gen.render(text, Path(root))
+        check("a bad door value leaves that entry alone and is reported by id",
+              any(p.startswith("beta") and "min_door" in p for p in result.problems)
+              and entry_of(result.text, "beta") == entry_of(text, "beta"), result.problems)
+
+
 def test_parity_check_accepts_the_output():
     with TemporaryDirectory() as root:
         index_tree(root)
@@ -991,6 +1198,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=202)
+    harness = Harness("generate_skill_manifest", expected=247)
     check = harness.check
     sys.exit(harness.run_groups(globals()))
