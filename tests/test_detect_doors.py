@@ -64,6 +64,7 @@ class patched_detect:
 def det(**kw):
     kw.setdefault("repo_root", ROOT)
     kw.setdefault("cwd", Path("/nonexistent-dir"))  # never the real current folder
+    kw.setdefault("executable", "")  # a test says when a running Python counts
     return dd.detect(**kw)
 
 
@@ -192,8 +193,7 @@ def test_python_missing_and_expired_orgs():
           "salesforce-development" in w["next"] and dd.NEXT_PYTHON in w["next"], w["next"])
     py = only("sf", "python3")
     w = det(which=py, run=runner(sf_scratch(True)))["workstation"]
-    check("expired orgs say no org is signed in",
-          "no org is signed in" in det(which=py, run=runner(sf_scratch(True)))["workstation"]["why"])
+    check("expired orgs say no org is signed in", "no org is signed in" in w["why"], w)
     check("only an expired scratch org is not signed in", w["state"] == "partly", w)
     w = det(which=py, run=runner(sf_scratch(True, False)))["workstation"]
     check("a live scratch org beside an expired one counts", w["state"] == "yes", w)
@@ -211,26 +211,51 @@ def test_root_search_walks_upward():
         (base / "a" / "b" / "scripts").mkdir()
         (base / "a" / "b" / "scripts" / "verify_org_state.py").write_text("")
         check("a deeper layout finds the folder with the marker",
-              dd._find_root(deep / "detect_doors.py") == (base / "a" / "b").resolve())
+              dd._find_root(deep) == (base / "a" / "b").resolve())
         shallow = base / "x" / "scripts"
         shallow.mkdir(parents=True)
         (base / "x" / "scripts" / "verify_org_state.py").write_text("")
         check("a shallow layout finds it too",
-              dd._find_root(shallow / "detect_doors.py") == (base / "x").resolve())
+              dd._find_root(shallow) == (base / "x").resolve())
         lone = base / "lone" / "skill" / "scripts"
         lone.mkdir(parents=True)
         check("no marker anywhere is None (skill files only)",
-              dd._find_root(lone / "detect_doors.py") is None)
+              dd._find_root(lone) is None)
         far = base / "far"
         (far / "scripts").mkdir(parents=True)
         (far / "scripts" / "verify_org_state.py").write_text("")
         nest = far
-        for name in "123456789":
+        for name in "12345678":
             nest = nest / name
         nest.mkdir(parents=True)
-        check("the walk is bounded at 8 levels", dd._find_root(nest / "detect_doors.py") is None)
+        check("the marker is found at the 8th parent", dd._find_root(nest) == far.resolve())
+        nest = nest / "9"
+        nest.mkdir()
+        check("the marker is not found at the 9th parent", dd._find_root(nest) is None)
+        check("the folder itself is examined", dd._find_root(far) == far.resolve())
     check("the real script location resolves to this repository",
           dd._find_root(SCRIPT) == HERE.parent.resolve())
+
+
+def test_python_is_present_when_running_and_partly_lists_both():
+    run = runner(sf_orgs(0))
+    w = det(which=only("sf"), run=run, executable="/usr/bin/python3")["workstation"]
+    check("a running Python counts as present", "Python" not in w["why"].split("\n")[-1], w)
+    check("no Python next step when one is running", dd.NEXT_PYTHON not in w["next"], w["next"])
+    w = det(which=only("sf"), run=run)["workstation"]
+    check("with no Python at all the next step stays", dd.NEXT_PYTHON in w["next"], w["next"])
+    w = det(which=only("sf", "python3"), run=run)["workstation"]
+    check("partly lists present then missing, one line each",
+          w["why"] == "present: sf, Python, the repository files\nmissing: no org is signed in", w["why"])
+    w = det(which=nothing, run=nothing, repo_root=EMPTY_ROOT)["workstation"]
+    check("a no with nothing present lists only missing", w["why"].startswith("missing: "), w["why"])
+    buf = io.StringIO()
+    with redirect_stdout(buf), patched_detect(which=only("sf", "python3"), run=runner(sf_orgs(0))):
+        dd.main([])
+    lines = buf.getvalue().splitlines()
+    check("the table shows present and missing lines",
+          any("present: sf, Python, the repository files" in ln for ln in lines) and any("missing: no org" in ln for ln in lines))
+    check("no printed line ends in a space", all(ln == ln.rstrip() for ln in lines), lines)
 
 
 def test_repository_root_is_looked_for_in_both_places():
@@ -457,6 +482,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=107)
+    harness = Harness("detect_doors", expected=116)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

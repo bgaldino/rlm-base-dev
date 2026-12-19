@@ -37,8 +37,8 @@ anything.
 1. **Use the script when Python is present; the hand checks are for when it is not.**
    The hand checks give the same answer, except that the hand org check also counts
    expired scratch orgs. Run the script by its **full path**, from the person's own
-   working folder (the repository files are looked for above the script, then in the
-   current folder and its parents). From this skill's folder the script is
+   working folder (the repository files are looked for from the script's folder up, then
+   from the current folder up; each search examines that folder and up to 8 parents). From this skill's folder the script is
    `scripts/detect_doors.py`.
 2. **`mcp` is checked by you, not by a script.** Look in your own tool list for
    `discover` and `dispatch_readonly`. Both must come from the **same** Salesforce MCP
@@ -55,9 +55,13 @@ anything.
    every step: <setup>.` or `**Needs:** To read, plan and run every step: <setup>.` (a
    skill with no setup says `these skill files only`). Map each phrase to a door:
    these skill files = `knowledge`; the phrase "the `sf` CLI or Python, and the repository
-   files a step names (plugin or clone)" = `workstation`, which is open only when the `sf`
-   CLI with an org signed in, Python and the repository's files are all present; a full clone
-   with the build toolchain = `build`. The router (`.cursor/skills/README.md`, Needs column) shows the same as
+   files a step names (plugin or clone)" = `workstation`. That door is open only when the `sf`
+   CLI with an org signed in, Python and the repository's files are all present, but when
+   it is `partly`, do not sort workstation skills as out of reach wholesale: the detector's
+   reason names the missing parts, and a workstation skill is usable when its steps use only
+   parts that are present (a skill whose steps are Python scripts and tests over repository
+   files needs no org). For each workstation skill the person asks about, read its steps and
+   say which missing part, if any, it needs. A full clone with the build toolchain = `build`. The router (`.cursor/skills/README.md`, Needs column) shows the same as
    `minimum → full` (one door when they are equal), with a legend above the table, but it
    may be absent in a skills-only install; the Needs lines are the source. Do not keep
    your own list of skills.
@@ -73,7 +77,8 @@ anything.
 ## DO NOT
 
 - **DO NOT** install anything, sign in, or enable a plugin or connector for the person.
-- **DO NOT** run any command beyond the hand checks and the script below.
+- **DO NOT** run any command beyond the hand checks as written (`command -v`, the
+  `sf org list … | grep -c` pipeline, `cci version`) and the script below.
 - **DO NOT** claim `mcp` from a script result; a script cannot see your connectors.
 - **DO NOT** copy a list of skills into your answer from memory; read the Needs lines.
 - **DO NOT** write an org name, alias or id into a reply or a file.
@@ -98,10 +103,10 @@ Run these yourself, in order, and write down yes or no for each.
    whether the number is zero; repeat no value from the output. With no orgs signed in it
    prints `0` and `grep` exits with status 1: that is the normal "no org signed in"
    answer, not a failure.
-2. **Python on PATH.** `command -v python3` or `command -v python`.
-3. **This repository's files.** Look in the folders above this script (up to eight levels)
-   for the one that holds `scripts/verify_org_state.py`; if none does, look in the current
-   folder and its parents (same file, same limit). If neither does, only the skill files
+2. **Python on PATH.** `command -v python3` or `command -v python`. (The script never reports Python missing: it is running under one.)
+3. **This repository's files.** Starting at this script's folder and going up (that folder
+   and up to 8 parents), look for the one that holds `scripts/verify_org_state.py`; if none
+   does, do the same from the current folder.  If neither does, only the skill files
    are installed. The folder found is the repository root.
 4. **A clone here.** Does the repository root from check 3 hold a `cumulusci.yml` with a
    `.git` entry beside it? If so, is `cci` on PATH, and does `cci version` print a
@@ -115,7 +120,8 @@ Reading the answers:
 - `workstation`: open when all of these are present: `sf` with an org signed in, Python,
   and the repository's files (check 3 is yes). With only some of them it is `partly`
   (no org, `sf` or Python missing, or only the skill files installed); report which parts
-  are present and which are missing, never org details.
+  are present and which are missing, never org details. `partly` is not closed: see
+  Reporting.
 - `build`: open when `cci` works and a clone is found, and `workstation` is open; never
   more open than `workstation`. Partly when only part of that holds.
 
@@ -129,8 +135,7 @@ python3 /path/to/setup-tiers/scripts/detect_doors.py
 
 Replace the path with where this skill's folder is installed. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
-yours to check. Every missing part (`sf`, an org, Python, the repository files) is named in
-the reason, and the next step covers each once, ending with one "run this again". A missing
+yours to check. For `partly` the reason has two lines, `present: ...` and `missing: ...`, naming each part (`sf`, an org, Python, the repository files), and the next step covers each once, ending with one "run this again". A missing
 Python gets its own step; only a missing `sf` or no signed-in org gets the plugin pointer. It never raises: a missing tool, a timeout or unreadable output becomes
 `partly` or `no` with a plain reason. It is standard library only and runs on an older
 Python.
@@ -145,9 +150,14 @@ Python.
    alternatives: any one of them runs every step. `build` counts as `workstation`. A skill
    is **fully usable** when any door in its full list is open, **usable for reading and
    planning** when only its minimum door is open, and **out of reach** otherwise.
-   A door reported `partly` counts as closed for this sorting. But a `partly`
-   `workstation` can still run a skill whose steps use only the part that is present, so
-   offer to check that one skill's steps rather than calling it out of reach.
+   When `workstation` is `partly`, do not sort workstation skills as out of reach
+   wholesale. The detector's reason names the missing parts; a workstation skill is usable
+   when its steps use only parts that are present (for example, a skill whose steps are
+   Python scripts and tests over repository files needs no org), so for each workstation
+   skill the person asks about, read its steps and say which missing part, if any, it needs.
+   When listing many skills at once, put workstation skills under "may work: depends on the
+   step" with the missing parts named, not under out of reach. Other `partly` doors
+   (`build`) count as closed for this sorting.
 3. Keep the answer short: doors, what they unlock, and the one next step per closed door.
    For a `partly` `workstation`, say which parts are present and which are missing.
 

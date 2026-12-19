@@ -14,8 +14,8 @@ whether an org is signed in).
 
 Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; any argument
 prints a short usage note and runs nothing)
-Run it from the person's own working folder: the repository files are looked for above this
-script first, then in the current folder and its parents.
+Run it from the person's own working folder: the repository files are looked for from this
+script's folder up, then from the current folder up (each: that folder and up to 8 parents).
 """
 
 import json
@@ -27,8 +27,8 @@ from pathlib import Path
 TIMEOUT = 30  # seconds, for each external tool
 RANK = {"no": 0, "partly": 1, "yes": 2}
 
-# The repository root: the nearest folder above this script that holds MARKER, else the nearest
-# one at or above the current folder (each search goes up at most MAX_LEVELS folders).
+# The repository root: the nearest folder that holds MARKER, searching from this script's folder,
+# else from the current folder (each search examines that folder and up to MAX_LEVELS parents).
 MAX_LEVELS = 8
 MARKER = "scripts/verify_org_state.py"
 DISCOVERY_GUIDE = "https://github.com/bgaldino/rlm-base-dev/tree/main/docs/guides/agent-skill-discovery.md"
@@ -83,7 +83,7 @@ def _has_marker(folder):
 
 
 def _find_root(start):
-    """The nearest folder holding MARKER: `start` itself, then up to MAX_LEVELS parents."""
+    """The nearest folder holding MARKER: the folder `start`, then up to MAX_LEVELS parents."""
     try:
         here = Path(start).resolve()
         for folder in [here] + list(here.parents)[:MAX_LEVELS]:
@@ -103,12 +103,12 @@ def _in_clone(root):
         return False
 
 
-def _workstation(run, which, root):
+def _workstation(run, which, root, executable):
     """Collect what is present and missing (sf, org, Python, repository files); derive the rest."""
     missing = []  # (why, next) per missing part, in a fixed order
-    present = 0
+    present = []
     if which("sf"):
-        present += 1
+        present.append("sf")
         ok, out, timed_out = _call(run, ["sf", "org", "list", "--json", "--skip-connection-status"])
         count = _org_count(out) if ok else None
         if timed_out:
@@ -118,14 +118,17 @@ def _workstation(run, which, root):
         elif count == 0:
             missing.append(("no org is signed in", NEXT_WORKSTATION))
         else:
-            present += 1
+            present.append("an org is signed in")
     else:
         missing.append(("sf is not on PATH", NEXT_WORKSTATION))
-    for found, why, step in ((which("python3") or which("python"), "Python is not on PATH", NEXT_PYTHON),
-                             (root is not None, "only the skill files are installed "
-                              "(scripts/ is absent)", NEXT_FILES)):
+    # This script is running under a Python, so Python is never missing here.
+    for found, name, why, step in ((which("python3") or which("python") or executable, "Python",
+                                    "Python is not on PATH", NEXT_PYTHON),
+                                   (root is not None, "the repository files",
+                                    "only the skill files are installed (scripts/ is absent)",
+                                    NEXT_FILES)):
         if found:
-            present += 1
+            present.append(name)
         else:
             missing.append((why, step))
     if not missing:
@@ -133,7 +136,8 @@ def _workstation(run, which, root):
                                        "repository files are installed", "next": ""}
     steps = list(dict.fromkeys(step for _, step in missing))
     return {"state": "partly" if present else "no",
-            "why": "; ".join(why for why, _ in missing),
+            "why": ("present: %s\n" % ", ".join(present) if present else "")
+            + "missing: " + "; ".join(why for why, _ in missing),
             "next": " ".join(steps) + AGAIN}
 
 
@@ -154,20 +158,21 @@ def _build(run, which, root):
     return {"state": "no", "why": "cci is not working and no clone was found", "next": NEXT_BUILD}
 
 
-def detect(run=None, which=None, cwd=None, repo_root=None):
+def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
     """Return {door: {"state": yes|partly|no, "why": str, "next": str}}. Never raises."""
     # Bound at call time so a test that patches subprocess.run or shutil.which is seen.
     run = run or subprocess.run
     which = which or shutil.which
+    executable = sys.executable if executable is None else executable
     if repo_root is None:
-        repo_root = _find_root(__file__)
+        repo_root = _find_root(Path(__file__).parent)
     if not _has_marker(repo_root):  # not above the script: try the current folder and its parents
         try:
             repo_root = _find_root(Path.cwd() if cwd is None else cwd)
         except Exception:  # noqa: BLE001 - a deleted current folder
             repo_root = None
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
-    for door, fn in (("workstation", lambda: _workstation(run, which, repo_root)),
+    for door, fn in (("workstation", lambda: _workstation(run, which, repo_root, executable)),
                      ("build", lambda: _build(run, which, repo_root))):
         try:
             out[door] = fn()
@@ -192,9 +197,13 @@ def main(argv=None):
     result = detect()
     rows = [("door", "state", "why", "next")]
     rows += [(door, v["state"], v["why"], v["next"]) for door, v in result.items()]
-    widths = [max(len(r[i]) for r in rows) for i in range(3)]
+    widths = [max(len(ln) for r in rows for ln in r[i].split("\n")) for i in range(3)]
     for row in rows:
-        print("  ".join(row[i].ljust(widths[i]) for i in range(3)) + "  " + row[3])
+        first, *more = row[2].split("\n")
+        print(("  ".join((row[0].ljust(widths[0]), row[1].ljust(widths[1]), first.ljust(widths[2])))
+               + "  " + row[3]).rstrip())
+        for line in more:  # continuation lines of the why column
+            print((" " * (widths[0] + widths[1] + 4) + line).rstrip())
     print()
     print("mcp cannot be detected by a script. The agent checks its own tool list (deferred "
           "tools count) for `discover` and `dispatch_readonly` from the same Salesforce MCP "
