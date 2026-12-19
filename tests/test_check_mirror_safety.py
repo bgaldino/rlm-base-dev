@@ -179,6 +179,41 @@ class Patterns(unittest.TestCase):
         self.assert_clean(("> x [Platform\n> behaviour, traced]",
                            "> x [Platform behaviour,\n> traced: multiple matching rows only]"))
 
+    def test_a_soft_wrap_does_not_hide_a_rule(self):
+        def at(text):
+            return [(n, r) for n, r, _ in cms.findings(text)]
+        self.assertEqual(at("read in core\nsource"), [(1, "core")])
+        self.assertEqual(at("as per\ncore"), [(1, "core")])
+        self.assertEqual(at("x [Help,\nCore] y"), [(1, "core")])
+        self.assertEqual(at("the 264\npatch branch"), [(1, "repo")])
+        # The leads a wrap fix strips: blockquote, comment and list markers.
+        self.assertEqual(at("> read in core\n> source"), [(1, "core")])
+        self.assertEqual(at("# as per\n# core"), [(1, "core")])
+        self.assertEqual(at("- read in core\n  - source"), [(1, "core")])
+        # Found once on its own line, not again across the wrap; a marker on every line it
+        # spans exempts it, on one of them does not.
+        self.assertEqual(at("per core\nper core"), [(1, "core"), (2, "core")])
+        self.assertEqual(at("mirror-safety: allow; read in core\nsource mirror-safety: allow"), [])
+        self.assertEqual(at("mirror-safety: allow; read in core\nsource"), [(2, "core")])
+        self.assert_clean(("the core\nidea", "a 264\nrelease"))
+
+    def test_a_soft_wrap_does_not_hide_a_denylist_term(self):
+        deny = cms._Deny([__import__("re").compile(r"qq\s+fake\s+repo", __import__("re").I)])
+        with mock.patch.object(cms, "DENY", deny):
+            self.assertEqual([(n, r) for n, r, _ in cms.findings("the qq fake\nrepo name")],
+                             [(1, "denylist")])
+            self.assertEqual([(n, r) for n, r, _ in cms.findings("ok\n> the qq\n> fake repo")],
+                             [(2, "denylist")])
+            self.assertEqual([r for _, r, _ in cms.findings("in qq fake repo\nnext", False)],
+                             ["denylist"])
+
+    def test_tag_case_and_comma_variants_fail(self):
+        self.assert_flagged("tag", ("x [Platform Behaviour, traced: core]",
+                                    "x [Platform behaviour, Traced: core]",
+                                    "x [Platform behaviour traced: core]",
+                                    "x [PLATFORM BEHAVIOUR TRACED: `FooImpl`]"))
+        self.assert_clean(("[Platform Behaviour, Traced]", "[Platform behaviour traced]"))
+
     def test_findings_carry_the_line_number(self):
         self.assertEqual([n for n, _, _ in cms.findings("a\nb\nW-1234567\n")], [3])
 
@@ -202,7 +237,9 @@ class Scope(unittest.TestCase):
             self.assertEqual([r for _, r, _ in cms.scan_text("docs/guides/x.md", fixture)], ["gus"])
 
     def test_the_tracked_tree_is_clean(self):
-        self.assertEqual(list(cms.scan_files(cms.tracked_scope())), [])
+        # Tracked files only, so a developer's untracked scratch file cannot fail this test.
+        names = cms.git("ls-files", "-z").split("\0")
+        self.assertEqual(list(cms.scan_files([n for n in names if n and cms.in_scope_name(n)])), [])
 
     def test_the_gate_runs_it_on_every_change(self):
         import pr_gate
@@ -400,6 +437,58 @@ class Cli(unittest.TestCase):
                 found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
             self.assertEqual(found, [("dir with space/a b.md", 3), ("ren2.md", 6), ("ren2.md", 7)])
 
+    def test_a_byte_order_mark_does_not_disable_the_first_pattern(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "bom.txt"
+            f.write_bytes(b"\xef\xbb\xbfzqbomterm\nzqsecond\n")
+            rx, _ = cms.load_denylist({cms.DENYLIST_ENV: str(f)})
+            self.assertTrue(rx.search("a zqbomterm here"))
+            self.assertTrue(rx.search("a zqsecond here"))
+
+    def test_base_mode_reads_staged_added_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"a.md": b"fine\n"})
+            self.git(repo, "checkout", "-qb", "feat")
+            (repo / "new.md").write_text("see W-1234567\n")
+            self.git(repo, "add", "new.md")
+            (repo / "new.md").unlink()  # staged, gone from the working tree
+            (repo / "a.md").write_text("fine\nsee W-7654321\n")
+            self.git(repo, "add", "a.md")
+            (repo / "a.md").write_text("fine\n")  # staged edit, reverted only locally
+            with mock.patch.object(cms, "REPO", repo):
+                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+            self.assertEqual(found, [("a.md", 2), ("new.md", 1)])
+            # The same citation added in both texts is printed once.
+            (repo / "a.md").write_text("fine\nsee W-7654321\n")
+            with mock.patch.object(cms, "REPO", repo):
+                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+            self.assertEqual(found, [("a.md", 2), ("new.md", 1)])
+
+    def test_base_mode_ignores_diff_attributes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            attrs = ".git" + "attributes"
+            repo = self.repo_with(tmp, {attrs: b"*.md -diff\n*.txt binary\n", "a.md": b"fine\n"})
+            self.git(repo, "checkout", "-qb", "feat")
+            (repo / "a.md").write_text("fine\nsee W-1234567\n")
+            (repo / "b.txt").write_text("see W-7654321\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "change")
+            with mock.patch.object(cms, "REPO", repo):
+                found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
+            self.assertEqual(found, [("a.md", 2), ("b.txt", 1)])
+
+    def test_text_that_looks_binary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {
+                "nul.md": b"a\0b\nsee W-1234567\n",            # a text extension: scanned
+                "u16.txt": "see W-7654321\n".encode("utf-16"),  # a UTF-16 BOM: decoded
+                "img.png": b"\0\1 W-1111111\n"}).resolve()   # a true binary: skipped
+            with mock.patch.object(cms, "REPO", repo):
+                found = [(p, n) for p, n, _, _ in cms.scan_files(cms.tracked_scope())]
+                self.assertEqual(found, [("nul.md", 2), ("u16.txt", 1)])
+                with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()) as err:
+                    self.assertEqual(cms.main([str(repo / "img.png")]), 2)  # named: fail closed
+                self.assertIn("img.png", err.getvalue())
+
     def test_denylist_edge_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "d.txt"
@@ -427,6 +516,23 @@ class GateNotice(unittest.TestCase):
         self.assertEqual(pr_gate.pass_notice(check, out), out.splitlines()[0])
         self.assertEqual(pr_gate.pass_notice(check, "check_mirror_safety: clean\n"), "")
         self.assertEqual(pr_gate.pass_notice({"name": "other"}, out), "")
+
+
+    def test_the_checker_run_as_the_gate_runs_it_prints_the_notice(self):
+        import pr_gate
+        check = next(c for c in pr_gate.CHECKS if c["name"] == "mirror_safety")
+        with tempfile.TemporaryDirectory() as tmp:
+            none = Path(tmp) / "none.txt"
+            none.write_text("# no patterns\n")
+            good = Path(tmp) / "good.md"
+            good.write_text("fine\n")
+            env = {k: v for k, v in os.environ.items()}
+            env[cms.DENYLIST_ENV] = str(none)
+            proc = subprocess.run([sys.executable, str(REPO / "scripts/ai/check_mirror_safety.py"),
+                                   str(good)], capture_output=True, text=True, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        notice = pr_gate.pass_notice(check, proc.stdout + proc.stderr)
+        self.assertIn("private denylist not loaded", notice)
 
 
 if __name__ == "__main__":

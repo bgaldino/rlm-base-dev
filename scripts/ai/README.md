@@ -553,11 +553,16 @@ tag wrapped over lines, the line that names the source). The Help, developer-gui
 release-note captures under `docs/salesforce/<n>/` are public text and are not scanned; the
 checker and its test hold the patterns as fixtures, so only the private denylist reads them. The
 gate runs it as the always-run `mirror_safety` check over every tracked and untracked (not
-ignored) text file (a few seconds), reading each file as it is in the working tree and, where that
-differs, as it is staged. A non-UTF-8 byte does not hide a file; only a file with a NUL byte
-near its start is skipped, and a gitlink, which has no text. `--base REF` reads each changed file
-whole and reports the findings on lines added since the merge base, so a line-wrapped tag is
-caught there too; rename and copy detection is off, so a copied file's lines all count as added. When the private
+ignored) text file (about fifteen seconds), reading each file as it is in the working tree and,
+where that differs, as it is staged. A non-UTF-8 byte does not hide a file, a UTF-16 file is
+decoded, and a file with a NUL byte near its start is skipped only when its extension is not one
+the repo keeps as text; a file named on the command line that cannot be read as text is an
+error. Each rule and the denylist also read the text with line breaks joined, so a phrase
+soft-wrapped over two lines is caught. `--base REF` reads each changed file whole, in the working
+tree and in the index, and reports the findings on lines added since the merge base; rename and
+copy detection and diff attributes are off, so every new line counts as added. Neither mode reads
+commit history. Known limits (the module docstring lists them): `--skip-worktree` and
+`--assume-unchanged` entries, commit history, and an empty `MIRROR_SAFETY_DENYLIST=` value. When the private
 denylist is not loaded the gate still passes, and prints the notice under the check's name.
 
 ```bash
@@ -837,7 +842,7 @@ The five always-run checks added since: `private_refs` (one `git grep` of the pr
 citations) takes under a second, `dockerignore` about three (measured 2026-11-10),
 `api_version_pins` (`bump_api_version.py --check`) about one (measured 2026-11-24),
 `do_not_rules` under a second (measured 2026-11-29), and `mirror_safety` (one pass over every
-tracked text file) a few seconds (measured 2026-12-18).
+tracked text file, line breaks joined) about fifteen seconds (measured 2026-12-19).
 
 Verified by `tests/test_pr_gate.py` (943 checks, throwaway repos, no network; it passes in a
 detached worktree too, because `skill_manifest` resolves this repo to the checkout it runs in),

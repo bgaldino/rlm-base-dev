@@ -54,16 +54,27 @@ Usage:
     python scripts/ai/check_mirror_safety.py --base REF       # only lines added since merge-base(REF, HEAD)
     python scripts/ai/check_mirror_safety.py FILE...          # these files only
 
-The whole-tree and FILE modes read each file twice, as it is in the working tree and as it is in
-the index, and also read untracked files that are not ignored, so a citation removed only in the
-working tree is still reported. A non-UTF-8 byte does not hide a file (it is decoded with
-replacement); only a file with a NUL byte near its start is skipped as binary, and a gitlink,
-which has no text. A citation in both texts is printed once, at its working-tree line. `--base`
-reads each changed file whole and reports the findings that fall on an added line, so a tag
-wrapped over several lines is caught there too; it also sees uncommitted edits and untracked
-files, and ignores rename and copy detection (a copied file's lines are all added). Output is
-`path:line: rule: text`.
-Exit codes: 0 = clean, 1 = findings, 2 = tool error.
+What each mode reads:
+* whole tree: every tracked file and every untracked file that is not ignored, as it is in the
+  working tree and, where git reports the two differ, as it is staged in the index.
+* FILE...: the named files, read the same two ways. A named file that cannot be scanned as text
+  (a binary) is an error, exit 2; a named gitlink has no text and is passed over.
+* `--base REF`: the lines added since merge-base(REF, HEAD), in the working tree (untracked
+  files whole) and in the index, each compared with the merge base. Each changed text is read
+  whole so a tag wrapped over lines is caught; rename and copy detection and the `-diff`,
+  `binary` and textconv attributes are ignored, so every new line counts as added.
+Neither mode reads commit history: a citation committed and removed again in a later commit is
+out of scope. A citation in both the working tree and the index is printed once, at its
+working-tree line. Text is UTF-8 with undecodable bytes replaced, or UTF-16 after its byte-order
+mark; a file with a NUL byte near its start is skipped as binary unless its extension is one the
+repo keeps as text (`.md`, `.py`, `.yml`, ...). Each rule and the denylist also read the text
+with every line break joined to a space (and the next line's indent, blockquote, comment or
+list marker dropped), so a phrase soft-wrapped over two lines is caught; such a match is
+reported on the first line it spans that has no allow marker.
+Known limits, deliberately out of scope: an index entry marked `--skip-worktree` or
+`--assume-unchanged` (git does not report its working-tree changes); commit history; an empty
+`MIRROR_SAFETY_DENYLIST=` value, which falls back to the default path.
+Output is `path:line: rule: text`. Exit codes: 0 = clean, 1 = findings, 2 = tool error.
 """
 from __future__ import annotations
 
@@ -72,6 +83,7 @@ import os
 import re
 import subprocess
 import sys
+from bisect import bisect_right
 from collections import Counter
 from pathlib import Path
 
@@ -110,9 +122,13 @@ RULES = (
 # Everything after "traced" up to the closing bracket: a source word after a colon, semicolon or
 # comma is a source name just the same. Between the prefix words, whitespace may carry a line's
 # blockquote or comment lead (`> `, `# `, `// `, ` * `), so a tag wrapped inside one is still seen.
+# Any case, and the comma before `traced` optional, so a variant spelling is the same tag.
 _SEP = r"[\s>#/*]"
-TAG = re.compile(rf"\[(?:[^\]\[]*[,;]{_SEP}*)?[Pp]latform{_SEP}+behaviou?r{_SEP}*,{_SEP}*traced"
-                 r"([^\]]*)\]")
+TAG = re.compile(rf"\[(?:[^\]\[]*[,;]{_SEP}*)?platform{_SEP}+behaviou?r{_SEP}*,?{_SEP}*traced"
+                 r"([^\]]*)\]", re.IGNORECASE)
+# The lead a soft-wrapped continuation line may carry (indent, blockquote, comment or list
+# marker): dropped when lines are joined, so a phrase wrapped over two lines reads as one.
+LEAD = re.compile(r"^[\s>#/*+-]*")
 # What in a tag parameter names a source rather than qualifying the behaviour: a backticked
 # class (a CamelCase name ending in a role word, so a public sObject such as `AssetStatePeriod`
 # passes), or the word core, a .java file or a branch.
@@ -123,7 +139,7 @@ TAG_CLASS = re.compile(rf"`[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*{ROLE}`")
 TAG_WORDS = re.compile(r"\bcores?\b|\.java\b|\bp4/|\b2\d\d-patch\b", re.IGNORECASE)
 
 # Every rule needs one of these characters or substrings; the check keeps a scan of every
-# tracked text file to a few seconds.
+# tracked text file to seconds.
 QUICK = re.compile(r"Core|core|entity\.xml|p4/|patch|GUS|\.java|W-\d|GATER|PermGuard|\.xml:|slack\.com|"
                    r"traced", re.IGNORECASE)
 
@@ -145,7 +161,7 @@ def load_denylist(environ=None):
         return None, None
     rxs = []
     try:
-        text = file.read_text(encoding="utf-8")
+        text = file.read_text(encoding="utf-8-sig")  # a byte-order mark is not part of line 1
     except UnicodeDecodeError as exc:
         raise ValueError(f"{file}: not UTF-8 ({exc.reason})") from exc
     for number, raw in enumerate(text.splitlines(), 1):
@@ -170,6 +186,22 @@ class _Deny:
     def search(self, text):
         return any(rx.search(text) for rx in self.rxs)
 
+    def finditer(self, text):
+        for rx in self.rxs:
+            yield from rx.finditer(text)
+
+
+def _joined(lines):
+    """The lines as one text, each continuation's lead dropped and its newline a space, with the
+    offset in that text at which each line starts."""
+    parts, starts, pos = [], [], 0
+    for i, line in enumerate(lines):
+        part = LEAD.sub("", line) if i else line
+        starts.append(pos)
+        parts.append(part)
+        pos += len(part) + 1
+    return " ".join(parts), starts
+
 
 def findings(text: str, structural: bool = True):
     """(line number, rule, stripped line) for each finding in `text`. With `structural` false
@@ -184,14 +216,15 @@ def findings(text: str, structural: bool = True):
                 for rx in (TAG_CLASS, TAG_WORDS):
                     for named in rx.finditer(m.group(1)):
                         wrapped.add(text.count("\n", 0, m.start(1) + named.start()) + 1)
+    found = {}  # line number -> rule; one finding per line
     for number, line in enumerate(lines, 1):
         if ALLOW in line:
             continue
         if number in wrapped:
-            yield number, "tag", line.strip()
+            found[number] = "tag"
             continue
         if DENY and DENY.search(line):
-            yield number, "denylist", line.strip()
+            found[number] = "denylist"
             continue
         if not structural or not QUICK.search(line):
             continue
@@ -200,15 +233,44 @@ def findings(text: str, structural: bool = True):
                                for m in TAG.finditer(line)):
             hit = "tag"
         if hit:
-            yield number, hit, line.strip()
+            found[number] = hit
+    if len(lines) > 1:
+        # A soft wrap: the same rules over the joined lines. A match inside one line was handled
+        # above; one that spans lines is reported on the first of them without the allow marker
+        # (a marker exempts it only when every line it spans carries one).
+        joined, starts = _joined(lines)
+        checks = [("denylist", DENY)] if DENY else []
+        if structural and QUICK.search(joined):
+            checks += list(RULES)
+        for name, rx in checks:
+            for m in rx.finditer(joined):
+                first = bisect_right(starts, m.start()) - 1
+                last = bisect_right(starts, max(m.start(), m.end() - 1)) - 1
+                unmarked = [i + 1 for i in range(first, last + 1) if ALLOW not in lines[i]]
+                if first != last and unmarked and unmarked[0] not in found:
+                    found[unmarked[0]] = name
+    for number in sorted(found):
+        yield number, found[number], lines[number - 1].strip()
 
 
 def in_scope_name(name: str) -> bool:
     return not CAPTURED.match(name)
 
 
-def is_binary(data: bytes) -> bool:
-    return b"\0" in data[:TEXT_PROBE]
+# Extensions the repo keeps as text: a file with one of them is scanned even with a NUL byte.
+TEXT_EXT = frozenset({".md", ".py", ".yml", ".yaml", ".json", ".txt", ".sh", ".apex", ".cls",
+                      ".xml", ".csv"})
+
+
+def as_text(rel: str, data: bytes) -> str | None:
+    """`data` as text to scan, or None for a binary. A UTF-16 byte-order mark is decoded as
+    UTF-16; a NUL byte near the start means binary unless the name has a text extension;
+    anything else is UTF-8 with undecodable bytes replaced."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", "replace")
+    if b"\0" in data[:TEXT_PROBE] and Path(rel).suffix.lower() not in TEXT_EXT:
+        return None
+    return data.decode("utf-8", "replace")
 
 
 def git(*args: str) -> str:
@@ -263,16 +325,16 @@ def contents(rel: str, staged: dict[str, bytes]) -> list[bytes]:
 HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
-def added_lines(base: str):
+def added_lines(merge_base: str, cached: bool = False):
     """(path, line number, text) for each line added since merge-base(base, HEAD), working tree
     included. -U0 and -z-free parsing: a path is read from the `+++ b/` header. Every file with
     a new side counts: `--no-renames` keeps diff.renames (copies included) from turning a new
     file into a rename or copy whose lines are not shown as added."""
-    merge_base = git("merge-base", base, "HEAD").strip()
     # Explicit prefixes: diff.noprefix and diff.mnemonicPrefix would otherwise change the headers.
+    # --text --no-textconv: a `-diff`, `binary` or textconv attribute must not hide the lines.
     diff = git("-c", "core.quotepath=off", "diff", "-U0", "--no-color", "--no-ext-diff",
                "--src-prefix=a/", "--dst-prefix=b/", "--no-renames", "--diff-filter=d",
-               merge_base)
+               "--text", "--no-textconv", *(["--cached"] if cached else []), merge_base)
     path, number, old_left, new_left = None, 0, 0, 0
     for line in diff.split("\n"):
         if old_left and line.startswith("-"):
@@ -318,28 +380,51 @@ def unquote(name: str) -> str:
     return out.decode("utf-8", "replace")
 
 
-def scan_text(rel: str, data: bytes):
-    if is_binary(data):
+def scan_text(rel: str, data: bytes, strict: bool = False):
+    """Findings in one text of `rel`. A binary is skipped, or with `strict` (a file named on the
+    command line) is an error: a file the caller asked about is never passed over silently."""
+    text = as_text(rel, data)
+    if text is None:
+        if strict:
+            raise OSError(f"{rel}: binary, cannot be scanned as text")
         return
-    structural = rel not in STRUCTURAL_EXEMPT
-    yield from findings(data.decode("utf-8", "replace"), structural)
+    yield from findings(text, rel not in STRUCTURAL_EXEMPT)
 
 
 def scan_added(base: str):
-    """Findings that fall on a line added since the merge base (working tree included, and
-    untracked files whole). Each changed file is read whole so a wrapped tag is seen."""
-    added: dict[str, set[int] | None] = {}
-    for path, number, _ in added_lines(base):
-        if in_scope_name(path):
-            added.setdefault(path, set()).add(number)
+    """Findings that fall on a line added since the merge base: in the working tree (untracked
+    files whole) and in the index, each against the merge base. Each changed text is read whole
+    so a wrapped tag is seen; a citation added in both is reported once, at its working-tree
+    line."""
+    merge_base = git("merge-base", base, "HEAD").strip()
+    work: dict[str, set[int] | None] = {}
+    index: dict[str, set[int]] = {}
+    for into, cached in ((work, False), (index, True)):
+        for path, number, _ in added_lines(merge_base, cached):
+            if in_scope_name(path):
+                into.setdefault(path, set()).add(number)
     for name in git("ls-files", "-z", "--others", "--exclude-standard").split("\0"):
         if name and in_scope_name(name):
-            added[name] = None  # every line
-    for path, numbers in added.items():
-        for data in contents(path, {}):
+            work[name] = None  # every line
+    staged = index_blobs(sorted(index))
+    for path in sorted(set(work) | set(index)):
+        texts = []
+        file = REPO / path
+        wt = file.read_bytes() if path in work and file.is_file() and not file.is_symlink() else None
+        if wt is not None:
+            texts.append((wt, work[path]))
+        if staged.get(path) is not None and staged[path] != wt:
+            texts.append((staged[path], index[path]))
+        earlier = Counter()
+        for position, (data, numbers) in enumerate(texts):
             for number, rule, shown in scan_text(path, data):
-                if numbers is None or number in numbers:
-                    yield path, number, rule, shown
+                if numbers is not None and number not in numbers:
+                    continue
+                if position and earlier[(rule, shown)]:
+                    earlier[(rule, shown)] -= 1
+                    continue
+                earlier[(rule, shown)] += not position
+                yield path, number, rule, shown
 
 
 def scan_files(paths, strict: bool = False):
@@ -365,7 +450,7 @@ def scan_files(paths, strict: bool = False):
             raise OSError(f"{rel}: no such file")
         earlier = Counter()  # (rule, text) already reported from an earlier text of this file
         for index, data in enumerate(texts):
-            found = list(scan_text(rel, data))
+            found = list(scan_text(rel, data, strict))
             for number, rule, shown in found:
                 if index and earlier[(rule, shown)]:
                     earlier[(rule, shown)] -= 1

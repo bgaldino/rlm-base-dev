@@ -19,7 +19,7 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   known platform limitation, not measured here; use keyword search instead [inferred]
   [Open: indexed-on name filter behaviour, below]. Indexed data off: `name eq` and `name contains` filters work (29 products unfiltered,
   1 by exact name, 8 by contains on one catalog). A 600-row cap on indexed
-  listing is a known platform limitation, not re-measured [inferred]: compare with a SOQL count before trusting a full listing.
+  listing is a known platform limitation, not re-measured: compare with a SOQL count before trusting a full listing.
 - The Get Products filter takes a single `FilterInputRepresentation`; build it in Apex.
 - The listing endpoint is `POST /connect/cpq/products`. A `PricebookEntry` key in
   `additionalFields` is silently ignored and a dotted `PricebookEntry.<field>` path under

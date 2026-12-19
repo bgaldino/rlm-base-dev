@@ -410,8 +410,8 @@ CHECKS = [
         # Every tracked file is published to a public mirror, so none may cite an internal source
         # (core paths and branches, Java classes and lines, GUS ids, gate names, chat links,
         # internal tool names; skill-authoring -> Source tags). A leak can arrive in any text
-        # file, so like private_refs it always runs; one pass over the tracked text takes a
-        # few seconds. The tree is clean, so a finding is always the change's own.
+        # file, so like private_refs it always runs; one pass over the tracked text takes
+        # about fifteen seconds. The tree is clean, so a finding is always the change's own.
         triggers=["scripts/ai/check_mirror_safety.py"], always=True,
         deps=[], gating=True,
         # Without the private denylist the check passes on the structural rules alone and says so
