@@ -151,7 +151,7 @@ Gotchas, all measured:
   renew expired or future-dated assets"*. A past start date is accepted, although the dev guide
   says "today's date or a future date" (usage-based assets: only the day after the lifecycle end;
   see the usage bullet above).
-- **Asset quantity:** read `Asset.CurrentQuantity`. `Asset.Quantity` stays null on these assets. After an Evergreen bundle-component reduction `CurrentQuantity` still read the old quantity after activation (read twice; unexplained, one org), so also read the `AssetStatePeriod` covering the date; see asset-lifecycle-changes Quick Rule 6.
+- **Asset quantity:** `Asset.Quantity` stays null on these assets. `Asset.CurrentQuantity` is the quick read, but after an Evergreen bundle-component reduction it still read the old quantity after activation (read twice; unexplained, one org), so take quantity from the `AssetStatePeriod` covering the date (see [asset-lifecycle-changes → Rule 6: credits follow the selling model](../asset-lifecycle-changes/prices-renewals-credits.md#rule-6-credits-follow-the-selling-model); period-based ARR, MRR and quantity: [revenue-analytics → Quick Rules](../revenue-analytics/SKILL.md#quick-rules), rule 2).
 - **Swap/upgrade/downgrade incoming line** (`inGroup.records[]`, a `QuoteLineItem` POST): give it
   `Product2Id`, `PricebookEntryId`, `UnitPrice`, `Quantity`, `StartDate` (the effective date) and
   `EndDate` (co-term with the outgoing asset's `LifecycleEndDate`). Without `EndDate`: *"Specify
