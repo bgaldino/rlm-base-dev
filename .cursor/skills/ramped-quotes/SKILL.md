@@ -17,7 +17,7 @@ metadata:
 # Ramped Quotes — Build & Verify Multi-Year Group Ramps
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** these skill files to read and plan; the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** these skill files to read and plan; the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 Use this skill to build, verify, or report a **multi-year ramped** Revenue Cloud

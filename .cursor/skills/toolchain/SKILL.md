@@ -14,14 +14,14 @@ metadata:
   title: "Toolchain"
   router: "Set up, audit, update or verify the local dev toolchain (incl. managed workstations)"
   index_note: "containerized: `docker/README.md`"
-  min_door: "workstation"
+  min_door: "knowledge"
   full_doors: "build"
 ---
 
 # Toolchain — Set Up, Audit, Update and Verify a Workstation
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) to read and plan; a full clone with the build toolchain (the `toolchain` skill) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** these skill files to read and plan; a full clone with the build toolchain for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 The setup guides describe the toolchain:

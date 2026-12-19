@@ -27,9 +27,11 @@
 #   - foundations.skills is partly generated: run
 #     `python scripts/ai/generate_skill_manifest.py` after adding a skill or a
 #     sub-file or changing a link to another skill. It writes each entry's id,
-#     path, version, sub_skills and related_skills (the other skills its Markdown
-#     links to), and adds an entry for a new skill folder; purpose and every other
-#     field stay hand-written. There is no cliTools field: nothing reads one.
+#     path, version, min_door, full_doors, sub_skills and related_skills (the
+#     other skills its Markdown links to), and adds an entry for a new skill
+#     folder; purpose and every other field stay hand-written. It also writes each
+#     skill's Needs line (from its SKILL.md metadata), the AGENTS.md skill list
+#     and the router. There is no cliTools field: nothing reads one.
 #     `skill_manifest.py --check` fails while the list is out of date.
 #   - version is copied from the SKILL.md `metadata:` map ("MAJOR.MINOR.PATCH").
 #     Every skill with a non-empty consumed_by_pmos must have one. Bump MINOR when
@@ -470,7 +472,7 @@ foundations:
     - id: revenue-cloud-docs
       path: .cursor/skills/revenue-cloud-docs/SKILL.md
       version: "1.0.0"
-      min_door: "workstation"
+      min_door: "knowledge"
       full_doors: "workstation"
       purpose: "Help portal mirror access patterns; grep/extract/diff"
       consumed_by_pmos: [sales-enablement, demo-script, presentation, documentation, release-notes]
@@ -820,7 +822,7 @@ foundations:
 
     - id: toolchain
       path: .cursor/skills/toolchain/SKILL.md
-      min_door: "workstation"
+      min_door: "knowledge"
       full_doors: "build"
       purpose: "Local developer toolchain: read-only workstation audit, setup and update via the guides and update-toolchain.sh, managed-workstation handling (tool-managed shell blocks, macOS login PATH order, corporate CA files, Chrome for Testing) and cross-workstation verification"
       consumed_by_pmos: []

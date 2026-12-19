@@ -18,7 +18,7 @@ metadata:
 # Transaction Data Harness — Sales Demo Data Workflows
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** the `sf` CLI, Python and this repository's files (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
+**Needs:** the `sf` CLI or Python, plus this repository's files where a step names one (plugin or clone) for every step. Paths outside this folder are in https://github.com/bgaldino/rlm-base-dev/tree/main/.
 <!-- END GENERATED: needs -->
 
 Use this skill when a user asks to plan, generate, inspect, continue, verify, or
