@@ -2,7 +2,8 @@
 """Report which "doors" this machine opens for the Revenue Cloud skills library.
 
 Doors: knowledge (the skill files alone), mcp (a Salesforce MCP Server connector),
-workstation (the sf CLI, Python and the repository's files), build (a full clone with
+workstation (open only when the `sf` CLI with an org signed in, Python and the repository's
+files are all present; with only some of them it is `partly`), build (a full clone with
 the build toolchain). A script cannot see an agent's connectors, so `mcp` is not
 detected here; the agent looks in its own tool list.
 
@@ -11,7 +12,8 @@ from the repository. It runs `sf org list --json --skip-connection-status` and `
 (30 s timeout each), never signs in or installs anything, and prints no org details (only
 whether an org is signed in).
 
-Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0)
+Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; any argument
+prints a short usage note and runs nothing)
 Run it from the person's own working folder, not from inside the install folder: the
 clone check looks upward from the current folder.
 """
@@ -19,20 +21,21 @@ clone check looks upward from the current folder.
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
-TIMEOUT = 30
-SF_TIMEOUT = 30
+TIMEOUT = 30  # seconds, for each external tool
 RANK = {"no": 0, "partly": 1, "yes": 2}
 
-# The repository root is four levels above this file in a plugin or clone:
-# <root>/.cursor/skills/setup-tiers/scripts/detect_doors.py
+# The repository root is the nearest folder above this file that holds MARKER.
+MAX_LEVELS = 8
 MARKER = "scripts/verify_org_state.py"
 DISCOVERY_GUIDE = "https://github.com/bgaldino/rlm-base-dev/tree/main/docs/guides/agent-skill-discovery.md"
 
 NEXT_WORKSTATION = ("Follow the setup and login steps of the sf-skills "
                     "`salesforce-development` plugin, or install the Salesforce CLI from "
                     "https://developer.salesforce.com/tools/salesforcecli, then run this again.")
+NEXT_PYTHON = "Install Python 3 and put it on PATH, then run this again."
 NEXT_FILES = ("Install the plugin or clone the repository (routes in %s), then run this again."
               % DISCOVERY_GUIDE)
 NEXT_AGAIN = "Run this again; if it repeats, see the `toolchain` skill."
@@ -59,18 +62,28 @@ def _org_count(text):
         return None
     result = data.get("result") if isinstance(data, dict) else None
     if isinstance(result, list):
-        return sum(1 for item in result if isinstance(item, dict))
+        return sum(1 for item in result if _live_org(item))
     if isinstance(result, dict):
         return sum(1 for value in result.values() if isinstance(value, list)
-                   for item in value if isinstance(item, dict))
+                   for item in value if _live_org(item))
     return None
 
 
-def _default_root():
+def _live_org(item):
+    """An org entry that is not an expired scratch org (a missing isExpired key counts)."""
+    return isinstance(item, dict) and item.get("isExpired") is not True
+
+
+def _default_root(start=None):
+    """The nearest folder above `start` (default: this file) holding MARKER; None if none."""
     try:
-        return Path(__file__).resolve().parents[4]
+        here = Path(start if start is not None else __file__).resolve()
+        for folder in list(here.parents)[:MAX_LEVELS]:
+            if (folder / MARKER).is_file():
+                return folder
     except Exception:  # noqa: BLE001
-        return None
+        pass
+    return None
 
 
 def _has_repo_files(repo_root):
@@ -96,25 +109,30 @@ def _workstation(run, which, repo_root):
     has_sf = bool(which("sf"))
     has_py = bool(which("python3") or which("python"))
     if not has_sf and not has_py:
-        return {"state": "no", "why": "neither sf nor Python is on PATH", "next": NEXT_WORKSTATION}
+        return {"state": "no", "why": "neither sf nor Python is on PATH",
+                "next": NEXT_WORKSTATION + " " + NEXT_PYTHON}
     if not has_sf:
         return {"state": "partly", "why": "Python is present but sf is not on PATH",
                 "next": NEXT_WORKSTATION}
     ok, out, timed_out = _call(run, ["sf", "org", "list", "--json", "--skip-connection-status"],
-                               SF_TIMEOUT)
+                               TIMEOUT)
     count = _org_count(out) if ok else None
+    py_note = "" if has_py else "; Python is not on PATH"
+    py_next = "" if has_py else " " + NEXT_PYTHON
     if timed_out:
-        return {"state": "partly", "why": "sf did not answer within %d seconds" % SF_TIMEOUT,
-                "next": NEXT_AGAIN}
+        return {"state": "partly",
+                "why": "sf did not answer within %d seconds%s" % (TIMEOUT, py_note),
+                "next": NEXT_AGAIN + py_next}
     if count is None:
-        return {"state": "partly", "why": "sf is installed but its org list could not be read",
-                "next": NEXT_WORKSTATION}
+        return {"state": "partly",
+                "why": "sf is installed but its org list could not be read" + py_note,
+                "next": NEXT_WORKSTATION + py_next}
     if count == 0:
-        return {"state": "partly", "why": "sf is installed but no org is signed in",
-                "next": NEXT_WORKSTATION}
+        return {"state": "partly", "why": "sf is installed but no org is signed in" + py_note,
+                "next": NEXT_WORKSTATION + py_next}
     if not has_py:
         return {"state": "partly", "why": "sf is ready but Python is not on PATH",
-                "next": NEXT_WORKSTATION}
+                "next": NEXT_PYTHON}
     if not _has_repo_files(repo_root):
         return {"state": "partly",
                 "why": "sf, Python and an org are ready, but only the skill files are installed "
@@ -173,6 +191,11 @@ def detect(run=None, which=None, cwd=None, repo_root=None):
 
 
 def main(argv=None):
+    args = sys.argv[1:] if argv is None else list(argv)
+    if args:
+        print("usage: python detect_doors.py   (takes no arguments; prints which doors this machine opens)")
+        print("It runs only `sf org list --json --skip-connection-status` and `cci version`, and always exits 0.")
+        return 0
     result = detect()
     rows = [("door", "state", "why", "next")]
     rows += [(door, v["state"], v["why"], v["next"]) for door, v in result.items()]

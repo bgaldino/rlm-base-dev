@@ -84,6 +84,17 @@ def sf_orgs(n):
     return json.dumps({"status": 0, "result": {"nonScratchOrgs": orgs, "scratchOrgs": []}})
 
 
+def sf_scratch(*expired):
+    """A signed-in list of scratch orgs; each argument is the isExpired value (None = key absent)."""
+    orgs = []
+    for flag in expired:
+        org = {"username": SECRET, "orgId": "00D000000000001"}
+        if flag is not None:
+            org["isExpired"] = flag
+        orgs.append(org)
+    return json.dumps({"status": 0, "result": {"nonScratchOrgs": [], "scratchOrgs": orgs}})
+
+
 def runner(sf, cci_code=0):
     def run(cmd, **kw):
         if cmd[0] == "sf":
@@ -147,6 +158,65 @@ def test_workstation_states():
     check("an org in any result list counts", w["state"] == "yes", w)
     w = det(which=only("python3"), run=nothing)["workstation"]
     check("python without sf is partly and does not run sf", w["state"] == "partly", w)
+
+
+def test_python_missing_and_expired_orgs():
+    run = runner(sf_orgs(1))
+    w = det(which=only("sf"), run=run)["workstation"]
+    check("sf and an org without python is partly", w["state"] == "partly", w)
+    check("the reason names Python", "Python" in w["why"], w["why"])
+    check("the next step is the Python one", w["next"] == dd.NEXT_PYTHON, w["next"])
+    check("the Python next names no sf pointer", "salesforce-development" not in w["next"], w["next"])
+    check("the Python next names no installer command",
+          not any(t in dd.NEXT_PYTHON for t in ("brew", "pip", "apt", "pyenv")), dd.NEXT_PYTHON)
+    w = det(which=only("sf"), run=runner(sf_orgs(0)))["workstation"]
+    check("no org and no python names both next steps",
+          "salesforce-development" in w["next"] and dd.NEXT_PYTHON in w["next"], w["next"])
+    w = det(which=only("python3"), run=nothing)["workstation"]
+    check("python without sf keeps the sf pointer", "salesforce-development" in w["next"]
+          and dd.NEXT_PYTHON not in w["next"], w["next"])
+    w = det(which=nothing, run=nothing)["workstation"]
+    check("neither tool names both next steps",
+          "salesforce-development" in w["next"] and dd.NEXT_PYTHON in w["next"], w["next"])
+    py = only("sf", "python3")
+    w = det(which=py, run=runner(sf_scratch(True)))["workstation"]
+    check("only an expired scratch org is not signed in", w["state"] == "partly", w)
+    w = det(which=py, run=runner(sf_scratch(True, False)))["workstation"]
+    check("a live scratch org beside an expired one counts", w["state"] == "yes", w)
+    w = det(which=py, run=runner(sf_scratch(None)))["workstation"]
+    check("an entry without isExpired still counts", w["state"] == "yes", w)
+    check("isExpired false counts", dd._org_count(sf_scratch(False)) == 1)
+    check("expired entries are skipped in the count", dd._org_count(sf_scratch(True, True, False)) == 1)
+
+
+def test_default_root_walks_upward():
+    with TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        deep = base / "a" / "b" / "c" / "d" / "e" / "f" / "scripts"
+        deep.mkdir(parents=True)
+        (base / "a" / "b" / "scripts").mkdir()
+        (base / "a" / "b" / "scripts" / "verify_org_state.py").write_text("")
+        check("a deeper layout finds the folder with the marker",
+              dd._default_root(deep / "detect_doors.py") == (base / "a" / "b").resolve())
+        shallow = base / "x" / "scripts"
+        shallow.mkdir(parents=True)
+        (base / "x" / "scripts" / "verify_org_state.py").write_text("")
+        check("a shallow layout finds it too",
+              dd._default_root(shallow / "detect_doors.py") == (base / "x").resolve())
+        lone = base / "lone" / "skill" / "scripts"
+        lone.mkdir(parents=True)
+        check("no marker anywhere is None (skill files only)",
+              dd._default_root(lone / "detect_doors.py") is None)
+        far = base / "far"
+        (far / "scripts").mkdir(parents=True)
+        (far / "scripts" / "verify_org_state.py").write_text("")
+        nest = far
+        for name in "123456789":
+            nest = nest / name
+        nest.mkdir(parents=True)
+        check("the walk is bounded at 8 levels", dd._default_root(nest / "detect_doors.py") is None)
+    check("the real script location resolves to this repository",
+          dd._default_root() == HERE.parent.resolve())
 
 
 def test_build_states():
@@ -261,6 +331,7 @@ def test_commands_and_privacy():
     check("both commands get stdin=DEVNULL", all(kw.get("stdin") == subprocess.DEVNULL for _, kw in seen))
     timeouts = {c[0]: kw.get("timeout") for c, kw in seen}
     check("sf and cci get 30 s each", timeouts == {"sf": 30, "cci": 30}, timeouts)
+    check("one timeout constant serves both tools", dd.TIMEOUT == 30 and not hasattr(dd, "SF_TIMEOUT"))
     buf = io.StringIO()
     with redirect_stdout(buf), patched_detect(which=only("sf", "python3"), run=runner(sf_orgs(1)),
                                               cwd=Path("/nonexistent-dir")):
@@ -285,10 +356,30 @@ def test_commands_and_privacy():
     check("the output carries no org detail", SECRET not in text and "00D" not in text and "x.example" not in text)
 
 
-def test_no_real_subprocess_ran():
+def test_any_argument_prints_usage_and_runs_nothing():
+    ran = []
+    real = dd.detect
+    dd.detect = lambda **_: ran.append("detect")
+    try:
+        for args in (["--help"], ["-h"], ["install"]):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                code = dd.main(args)
+            lines = [ln for ln in buf.getvalue().splitlines() if ln.strip()]
+            check("%s exits 0" % args[0], code == 0)
+            check("%s prints a two-line usage note" % args[0], len(lines) == 2, lines)
+    finally:
+        dd.detect = real
+    check("an argument runs no detection", ran == [], ran)
+    before = len(REAL_CALLS)
+    dd.main(["--help"])
+    check("--help starts no sf or cci process", len(REAL_CALLS) == before, REAL_CALLS)
+
+
+def test_sentinel_catches_an_unpatched_run():
     REAL_CALLS.clear()
     dd.detect(which=only("sf", "python3", "cci"), cwd=Path("/nonexistent-dir"), repo_root=ROOT)
-    check("the sentinel sees a detect() that was not given a runner", len(REAL_CALLS) >= 1, REAL_CALLS)
+    check("the sentinel catches a detect() that was not given a runner", len(REAL_CALLS) >= 1, REAL_CALLS)
     REAL_CALLS.clear()
 
 
@@ -319,6 +410,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=72)
+    harness = Harness("detect_doors", expected=99)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

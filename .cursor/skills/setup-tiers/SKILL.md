@@ -29,7 +29,7 @@ anything.
 |---|---|
 | `knowledge` | These skill files alone. Always open. |
 | `mcp` | A Salesforce MCP Server connector on a prepared org. |
-| `workstation` | The `sf` CLI or Python, and the repository files a step names (plugin or clone); detected here with an org signed in. |
+| `workstation` | Open only when all of these are present: the `sf` CLI with an org signed in, Python, and the repository's files (plugin or clone). With only some of them it is `partly`. |
 | `build` | A full clone with the build toolchain (`build` includes `workstation`). |
 
 ## Quick Rules
@@ -52,16 +52,18 @@ anything.
    `SKILL.md`. It has one of two shapes: `**Needs:** To read and plan: <setup>. To run
    every step: <setup>.` or `**Needs:** To read, plan and run every step: <setup>.` (a
    skill with no setup says `these skill files only`). Map each phrase to a door:
-   these skill files = `knowledge`; the `sf` CLI or Python, and the repository files a
-   step names (plugin or clone) = `workstation`; a full clone with the build toolchain =
-   `build`. The router (`.cursor/skills/README.md`, Needs column) shows the same as
+   these skill files = `knowledge`; the phrase "the `sf` CLI or Python, and the repository
+   files a step names (plugin or clone)" = `workstation`, which is open only when the `sf`
+   CLI with an org signed in, Python and the repository's files are all present; a full clone
+   with the build toolchain = `build`. The router (`.cursor/skills/README.md`, Needs column) shows the same as
    `minimum → full` (one door when they are equal), with a legend above the table, but it
    may be absent in a skills-only install; the Needs lines are the source. Do not keep
    your own list of skills.
 6. **Name the next step, do not take it.** Each missing door has one place to send the
    person (below). Keep it to a sentence.
 7. **Say only whether an org is signed in.** "Signed in" means an authorization is stored
-   for an org; it does not prove the org still answers. Never print or repeat usernames,
+   for an org; it does not prove the org still answers. An expired scratch org (marked
+   `isExpired`) is not counted. Never print or repeat usernames,
    aliases, org ids or instance URLs.
 8. **A repository path that is not present** (a `scripts/` file, a doc) can be read at
    `https://github.com/bgaldino/rlm-base-dev/tree/main/` followed by the path.
@@ -89,13 +91,15 @@ Run these yourself, in order, and write down yes or no for each.
 
 1. **`sf` on PATH.** Ask the shell whether `sf` exists (`command -v sf`). If it does,
    count the signed-in orgs without reading them:
-   `sf org list --json --skip-connection-status | grep -c '"username"'`. Report only
+   `sf org list --json --skip-connection-status | grep -c '"username"'` (this also counts
+   expired scratch orgs; if the list shows `"isExpired": true`, do not count those). Report only
    whether the number is zero; repeat no value from the output. With no orgs signed in it
    prints `0` and `grep` exits with status 1: that is the normal "no org signed in"
    answer, not a failure.
 2. **Python on PATH.** `command -v python3` or `command -v python`.
-3. **This repository's files.** Is `scripts/verify_org_state.py` present in the plugin or
-   clone root (three folders above this skill's folder, or the folder that holds `.cursor/`)?
+3. **This repository's files.** Look in the folders above this skill's folder (up to eight
+   levels) for the one that holds `scripts/verify_org_state.py`. If none does, only the
+   skill files are installed.
 4. **A clone here.** Is there a `cumulusci.yml` with a `.git` entry beside it, in the
    current folder or a parent? If so, is `cci` on PATH, and does `cci version` print a
    line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
@@ -105,9 +109,10 @@ Reading the answers:
 
 - `knowledge`: open.
 - `mcp`: open when check 5 is yes.
-- `workstation`: open when `sf` and Python are present, an org is signed in and check 3
-  is yes; partly when anything short of that holds (no org, one tool missing, or only the
-  skill files installed).
+- `workstation`: open when all of these are present: `sf` with an org signed in, Python,
+  and the repository's files (check 3 is yes). With only some of them it is `partly`
+  (no org, `sf` or Python missing, or only the skill files installed); report which parts
+  are present and which are missing, never org details.
 - `build`: open when `cci` works and a clone is found, and `workstation` is open; never
   more open than `workstation`. Partly when only part of that holds.
 
@@ -121,7 +126,9 @@ python3 /path/to/setup-tiers/scripts/detect_doors.py
 
 Replace the path with where this skill's folder is installed. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
-yours to check. It never raises: a missing tool, a timeout or unreadable output becomes
+yours to check. A missing Python gets its own next step (install Python 3 and put it on
+PATH); only a missing `sf` or no signed-in org gets the plugin pointer, and both are named
+when both are missing. It never raises: a missing tool, a timeout or unreadable output becomes
 `partly` or `no` with a plain reason. It is standard library only and runs on an older
 Python.
 
@@ -131,16 +138,21 @@ Python.
 2. For skills, read each skill's **Needs** line: the "To read and plan" setup is its
    minimum door and the "To run every step" setup is its full list (the router shows
    `minimum → full`; when only "To read, plan and run every step" appears, minimum and
-   full are the same). A skill is **fully usable** when any door in its full list is open
-   (`build` counts as `workstation`), **usable for reading and planning** when only its
-   minimum door is open, and **out of reach** otherwise. A door reported `partly` counts as closed for this purpose.
+   full are the same). When a skill's full list names more than one door, they are
+   alternatives: any one of them runs every step. `build` counts as `workstation`. A skill
+   is **fully usable** when any door in its full list is open, **usable for reading and
+   planning** when only its minimum door is open, and **out of reach** otherwise.
+   A door reported `partly` counts as closed for this sorting. But a `partly`
+   `workstation` can still run a skill whose steps use only the part that is present, so
+   offer to check that one skill's steps rather than calling it out of reach.
 3. Keep the answer short: doors, what they unlock, and the one next step per closed door.
+   For a `partly` `workstation`, say which parts are present and which are missing.
 
 ## What each missing door takes
 
 | Door | Where to go |
 |---|---|
-| `workstation` | The sf-skills plugin collection published by Salesforce has a `salesforce-development` plugin with the setup and login commands [Read: 2026-12-18, version 2.7.0]; send the person there rather than repeating them. Its hooks need a POSIX host and it bundles an MCP server that is being retired. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
+| `workstation` | The sf-skills plugin collection published by Salesforce has a `salesforce-development` plugin with the setup and login commands [Read: 2026-12-18, version 2.7.0]; send the person there rather than repeating them. A missing Python is a separate step: install Python 3 and put it on PATH. Its hooks need a POSIX host and it bundles an MCP server that is being retired. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
 | `build` | Follow this library's `toolchain` skill. |
 | `mcp` | Read `mcp-integration/salesforce-mcp-server.md`. |
 
