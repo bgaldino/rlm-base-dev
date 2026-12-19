@@ -112,6 +112,26 @@ get visibleRows() {
 }
 ```
 
+### Configurator widget (custom LWC in a cloned configurator flow)
+
+[Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build] through the documented third-party widget
+integration [Help: ind.product_configurator_integrate_third_party_configurator_ui_components_into_first_party_configurator].
+
+- Read attribute values from `S01_DataManager.attributeCategories`: each attribute's
+  `attributePicklist.values` carries id, code, name, displayValue and textValue, so no Apex or extra read
+  access is needed. `AttributePicklistValue` has no color or image field; a display value such as `#hex` reaches
+  the widget.
+- Publish the picklist value **Id**, keyed on `productKey`, on the message channel. A code or display text
+  throws `Cannot read properties of undefined (reading 'textValue')` and the stock value stays.
+- Mark the attribute `IsHidden` to replace the stock picklist with the widget. `ReadOnly` is not enforced on the
+  channel (an update shows and saves), so the widget must honour `isReadOnly` itself.
+- Open a child product's configuration through its gear, not by selecting it; selecting a descendant needs its
+  parent level open, so navigate first and use the parent-path key.
+- Line fields on the root line are not in a stock Product Header (no field-list property); show them from a
+  custom component. Per-product flow assignment: `transaction-line-editor/stle-measured-behaviour.md` section 7.
+- Always ship the `js-meta.xml` with an LWC bundle. [Open: a Tooling deploy of an LWC without a `js-meta.xml`
+  `LightningComponentResource` was reported to be rejected ("doesn't implement any marker interface"); confirm.]
+
 ## Examples
 
 - "Add a confirm dialog to the refund button": use the modal pattern, focus the first control on open, trap
@@ -132,6 +152,11 @@ python scripts/ai/analyze_agent_tooling.py check
 
 Jest runs in jsdom and proves logic and rendered markup, not platform behaviour. A behavioural change that
 only shows in a browser needs a live run; `robot-testing` owns that rule.
+
+For coverage run `npm run test:coverage`. It passes `--no-cache` because the cache key of `@lwc/jest-transformer`
+ignores coverage: after a plain `npm test`, a cached coverage run leaves out every tested component and can report
+0%. Add Jest arguments after one `--`, such as `npm run test:coverage -- rlmDateOnly`.
+[Repo: package.json] [Measured: 2026-12-17, sfdx-lwc-jest 8.0.2]
 
 ## Related
 

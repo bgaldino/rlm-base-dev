@@ -3,7 +3,7 @@
 > **Auto-generated** by `scripts/ai/generate_cci_reference.py` from `cumulusci.yml`.  
 > Do not edit manually — re-run the script after changing `cumulusci.yml`.
 
-**285 tasks** across **9 groups**.
+**288 tasks** across **9 groups**.
 
 **Options** lists the defaults `cumulusci.yml` sets. Every option a task takes, and which are required: `cci task info <task>`.
 
@@ -862,7 +862,7 @@
 
 ## Revenue Lifecycle Management
 
-*195 task(s)*
+*198 task(s)*
 
 ### `activate_agents`
 
@@ -1302,7 +1302,7 @@
 
 ### `configure_mcp_servers`
 
-**Description:** Activate the hosted Salesforce MCP servers (McpServerAccess) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API, because only McpServerDefinition is a deployable metadata type. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object). The custom server follows the mcp_custom_server flag unless -o custom_server is passed. A hosted server the org is not offered is reported as NOT OFFERED and skipped; the others still configure.
+**Description:** Activate the hosted Salesforce MCP servers (McpServerAccess) and build the custom RLMSalesTransactions server — McpServerDefinition plus two McpServerToolDefinition tools and their McpServerToolApiDefinition bindings — via the Tooling API. McpServerDefinition metadata can carry tools and bindings inline (measured for API_CATALOG, CLASSIC and CONNECT); the Tooling writes are a repo choice, while McpServerAccess is Tooling-only. Idempotent; every write checks first. Use -o operation list to report the org's surface without changing it, -o dry_run True to preview, and -o platform_servers True to also activate sobject-all and headless-360 (off by default: sobject-all grants read/write across every object; headless-360 retires 2027-03-08). The custom server follows the mcp_custom_server flag unless -o custom_server is passed. A hosted server the org is not offered is reported as NOT OFFERED and skipped; the others still configure.
 
 **Class:** `tasks.rlm_mcp.ConfigureMcpServers`
 
@@ -2041,6 +2041,18 @@
 
 ---
 
+### `deploy_scheduled_flows`
+
+**Description:** Redeploy the Active schedule-triggered flows so the platform schedules them again. An org created from a scratch org snapshot has these flows Active but with no scheduled job (CronTrigger), so they never run. Scratch orgs only.
+
+**Class:** `cumulusci.tasks.sfdx.SFDXOrgTask`
+
+**Options:**
+
+- `command`: `project deploy start --ignore-conflicts --wait 30 --source-dir force-app/main/default/flows/RLM_Auto_Renew.flow-meta....`
+
+---
+
 ### `enable_change_data_capture`
 
 **Description:** Select Quote and Order for Change Data Capture (264 STLE and Transaction Summary auto-refresh), adding only what's missing and warning instead of failing if the CDC allocation is used up
@@ -2413,7 +2425,7 @@
 
 ### `fix_document_template_binaries`
 
-**Description:** Corrects DocumentTemplate ContentDocument binaries after a batch metadata deploy. Salesforce metadata API bug: all DocumentTemplates deployed in a single batch receive the same ContentDocument binary (first alphabetically). This task uploads the correct .dt binary from the repo for each RLM_ template, replacing the wrong ContentDocument content. Run after deploy_post_docgen + activate_docgen_templates.
+**Description:** Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its ContentDocument, unless the latest ContentVersion already has the same MD5 checksum. After an upload it reads the latest checksum back. Fails before any org query when the templates folder is missing or holds no .dt file. Otherwise fails, after processing the rest, when a .dt has no .dt-meta.xml name, no ContentDocument of that title in the library, or an upload whose checksum does not read back. A guard for a batch metadata deploy seen in or before March 2026 that left templates with the wrong binary (cause not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6 deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
 
 **Class:** `tasks.rlm_docgen.FixDocumentTemplateBinaries`
 
@@ -3116,6 +3128,18 @@
 
 ---
 
+### `refresh_dt_qualification`
+
+**Description:** Refresh the product and category qualification decision tables. No refresh_all_decision_tables step names them, so an org created from a snapshot needs this to build them.
+
+**Class:** `tasks.rlm_refresh_decision_table.RefreshDecisionTable`
+
+**Options:**
+
+- `developerNames`: `['RLM_ProductCategoryQualification', 'RLM_ProductQualification']`
+
+---
+
 ### `refresh_dt_rating`
 
 **Description:** Refresh Rating Decision Tables
@@ -3344,7 +3368,7 @@
 
 ### `validate_setup`
 
-**Description:** Validate the local developer setup for rlm-base-dev. Checks Python, CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js, Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When auto_fix=true the SFDMU plugin is automatically installed or updated to the required version; when auto_fix_robot=true (the default) missing Robot packages, or selenium below 4.10, are injected from robot/requirements.txt. Pass -o auto_fix false -o auto_fix_robot false to only check. Run without an org: cci task run validate_setup
+**Description:** Validate the local developer setup for rlm-base-dev. Checks Python, CumulusCI, Salesforce CLI, SFDMU plugin version (v5.6.4+ required), Node.js, Robot Framework, SeleniumLibrary, webdriver-manager, Chrome/Chromium, ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When auto_fix=true the SFDMU plugin is automatically installed or updated to the required version; when auto_fix_robot=true (the default) missing Robot packages, or selenium below 4.10, are installed from robot/requirements.txt with pipx runpip. Pass -o auto_fix false -o auto_fix_robot false to only check. Run without an org: cci task run validate_setup
 
 **Class:** `tasks.rlm_validate_setup.ValidateSetup`
 
@@ -3379,9 +3403,21 @@
 
 ### `wait_for_org_readiness`
 
-**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on exactly the tables refresh_all_decision_tables refreshes for the current flags (read from the flow and its when: conditions); a table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys only under those flags.
+**Description:** Wait until the decision table refreshes and the Product Catalog search index build that prepare_rlm_org queued have finished, polling every poll_seconds (default 30). Until both finish the catalog cannot be browsed and Place Sales Transaction refuses products with "Could not find product with ID". Waits on the tables named in the refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the flow and its when: conditions). Its sync_pricing_data step names no tables, so a table only that step refreshes (one you mapped to a pricing recipe yourself) is not waited on until you add it to the list of a refresh_dt_* step that runs for your flags. A table missing from the org or not Active is logged and skipped, as the refresh skips it, and if none is left the task fails. Done when, in the same check, every one of those tables is built in this org with no refresh running and none Stale or Failed, and the search index has no build in flight and its newest build finished in this org completed and is on the active snapshot (one completed on a snapshot not active yet is waited on). Only builds finished after rebuild_search_index's last request count (it saves the time in the CCI org config), so on a rerun an earlier build neither passes nor fails the wait. Fails at once on a failed index build, after two minutes if no index build is running or finished, after five minutes if tables are still pending with no refresh running and nothing changing, and after timeout_seconds (default 1200) naming what is still pending. A refresh status it does not recognise counts as running. Retries connection errors and HTTP 5xx. Changes nothing. Last step of prepare_rlm_org, run when quantumbit or tso is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys only under those flags.
 
 **Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+---
+
+### `wait_for_snapshot_org_readiness`
+
+**Description:** wait_for_org_readiness for an org created from a snapshot: waits on every table prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own, because the build harness runs each step by name and would drop options set on the step.
+
+**Class:** `tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness`
+
+**Options:**
+
+- `refresh_flow`: `prepare_snapshot_org`
 
 ---
 

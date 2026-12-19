@@ -27,7 +27,7 @@ For each change, record the state after every step:
     - each line's `Quantity`, `UnitPrice` and `TotalPrice`. On an amendment quote
       `Quantity` is the delta, and `StartQuantity` and `EndQuantity` the totals before and
       after. A line's source asset is on `QuoteAction.SourceAssetId`; `QuoteLineItem` has
-      no `AssetId`. An amendment quote has no contract or related-quote link, and its lines
+      no `AssetId`. An amendment quote has no contract or related-quote link (called without `amendContractId`; see [amend-contract-assets.md](amend-contract-assets.md)), and its lines
       reach the asset only through the quote action (change-policy-mapping.md → Questions to
       settle in the plan);
     - its `QuoteLineDetail` rows (dated by `EffectiveFrom` and `EffectiveTo`);
@@ -98,10 +98,10 @@ For each change, record the state after every step:
       `SELECT Id, ReferenceEntityItemId, RLM_ConstraintEngineNodeStatus__c, AssetAction.ActionDate FROM AssetActionSource WHERE AssetAction.AssetId = '<root asset>' ORDER BY AssetAction.ActionDate DESC`.
 7. **Refresh before the next change.** Lifecycle pricing reads the *Asset Action Source
    Entries V2* decision table, and each activation left it Stale. After a refresh it took up to
-   about 3 minutes to read Fresh, so poll `check_decision_table_freshness` until the tables
-   read Fresh before you initiate the next change; don't re-trigger the refresh
-   [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org]. Refresh detail:
-   `decision-tables`.
+   about 3 minutes to read Fresh, so before you initiate the next change wait for the
+   refresh to complete ([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)),
+   then check the tables are not Stale; don't re-trigger the refresh
+   [Measured: 2026-11-17, 264, fresh `ent-sb0` scratch org].
 
 ## Measured results (QuantumBit builds, release 264, 2026-11-05)
 
@@ -223,7 +223,7 @@ its `GrandTotal` equalled the order's ([Quick Rule 4](prices-renewals-credits.md
   amendment or cancellation.
 - **Amendment dates at a term end:** the recorded amend date window was measured on
   group-ramped bundles. Whether it holds for other assets, and its upper bound for assets
-  with no end date, are open. An amendment dated exactly on a renewal's start date was
+  with no end date, are open; on a plain Term Annual asset, 264.15.6, the start was inclusive and a date at 00:00:00 the next day, one second after the 23:59:59 end, was refused ([amend-contract-assets.md](amend-contract-assets.md#errors)). An amendment dated exactly on a renewal's start date was
   accepted after the renewal was activated (above;
   [change-policy-mapping.md](change-policy-mapping.md) → Changes dated at or after the term
   end).

@@ -1,11 +1,11 @@
 public with sharing class RLM_SetUpQuoteProductSets {
     public static final String PRODUCT_SET_QUANTUMBIT = 'QUANTUMBIT';
-    public static final String PRODUCT_SET_SIEMENS = 'SIEMENS';
+    public static final String PRODUCT_SET_SAMPLE = 'SAMPLE';
 
-    public static final String SIEMENS_BUNDLE_IDENTIFIER = 'BE2:L-BF-1114';
-    public static final Integer SIEMENS_BUNDLE_QLI_COST = 4;
-    // Minimum requested QLI count before Siemens allocation introduces bundles.
-    private static final Integer SIEMENS_BUNDLE_THRESHOLD = 50;
+    public static final String SAMPLE_BUNDLE_IDENTIFIER = 'BE2:L-BF-1114';
+    public static final Integer SAMPLE_BUNDLE_QLI_COST = 4;
+    // Minimum requested QLI count before sample-catalog allocation introduces bundles.
+    private static final Integer SAMPLE_BUNDLE_THRESHOLD = 50;
     public static final Integer QUANTUMBIT_BULK_BUNDLE_QLI_COST = 9;
     private static final Integer QUANTUMBIT_BULK_BUNDLE_THRESHOLD = 50;
     private static final Integer QUANTUMBIT_MAX_BULK_BUNDLES = 50;
@@ -22,26 +22,26 @@ public with sharing class RLM_SetUpQuoteProductSets {
 
     public static String normalizeProductSetMode(String productSetMode) {
         String normalized = String.isNotBlank(productSetMode) ? productSetMode.trim().toUpperCase() : PRODUCT_SET_QUANTUMBIT;
-        return normalized == PRODUCT_SET_SIEMENS ? PRODUCT_SET_SIEMENS : PRODUCT_SET_QUANTUMBIT;
+        return normalized == PRODUCT_SET_SAMPLE ? PRODUCT_SET_SAMPLE : PRODUCT_SET_QUANTUMBIT;
     }
 
-    public static Boolean isSiemens(String productSetMode) {
-        return normalizeProductSetMode(productSetMode) == PRODUCT_SET_SIEMENS;
+    public static Boolean isSampleCatalog(String productSetMode) {
+        return normalizeProductSetMode(productSetMode) == PRODUCT_SET_SAMPLE;
     }
 
     public static List<String> identifiersForResolution(String productSetMode) {
-        if (!isSiemens(productSetMode)) {
+        if (!isSampleCatalog(productSetMode)) {
             List<String> out = new List<String>{ RLM_DemoProductCodes.BULK_BUNDLE_PRODUCT_IDENTIFIER };
             out.addAll(RLM_DemoProductCodes.orderedDemoProductIdentifiers());
             return out;
         }
         List<String> out = new List<String>();
-        out.add(SIEMENS_BUNDLE_IDENTIFIER);
-        out.addAll(siemensSimpleProductIdentifiers());
+        out.add(SAMPLE_BUNDLE_IDENTIFIER);
+        out.addAll(sampleSimpleProductIdentifiers());
         return out;
     }
 
-    public static List<String> siemensSimpleProductIdentifiers() {
+    public static List<String> sampleSimpleProductIdentifiers() {
         return new List<String>{
             'S54319-F1-A1',
             'A5Q00001603',
@@ -59,9 +59,9 @@ public with sharing class RLM_SetUpQuoteProductSets {
         };
     }
 
-    public static Set<String> siemensProductIdentifierSet() {
-        Set<String> identifiers = new Set<String>(siemensSimpleProductIdentifiers());
-        identifiers.add(SIEMENS_BUNDLE_IDENTIFIER);
+    public static Set<String> sampleProductIdentifierSet() {
+        Set<String> identifiers = new Set<String>(sampleSimpleProductIdentifiers());
+        identifiers.add(SAMPLE_BUNDLE_IDENTIFIER);
         return identifiers;
     }
 
@@ -71,25 +71,25 @@ public with sharing class RLM_SetUpQuoteProductSets {
         if (target <= 0) {
             return out;
         }
-        if (!isSiemens(productSetMode)) {
+        if (!isSampleCatalog(productSetMode)) {
             return allocateQuantumBitRequests(target);
         }
 
         Integer bundleCount = 0;
-        if (target >= SIEMENS_BUNDLE_THRESHOLD) {
-            bundleCount = target / SIEMENS_BUNDLE_THRESHOLD;
-            Integer maxBundleCount = target / SIEMENS_BUNDLE_QLI_COST;
+        if (target >= SAMPLE_BUNDLE_THRESHOLD) {
+            bundleCount = target / SAMPLE_BUNDLE_THRESHOLD;
+            Integer maxBundleCount = target / SAMPLE_BUNDLE_QLI_COST;
             if (bundleCount > maxBundleCount) {
                 bundleCount = maxBundleCount;
             }
         }
 
         for (Integer i = 0; i < bundleCount; i++) {
-            out.add(new ProductRequest(SIEMENS_BUNDLE_IDENTIFIER, SIEMENS_BUNDLE_QLI_COST));
+            out.add(new ProductRequest(SAMPLE_BUNDLE_IDENTIFIER, SAMPLE_BUNDLE_QLI_COST));
         }
 
-        Integer simpleCount = target - (bundleCount * SIEMENS_BUNDLE_QLI_COST);
-        List<String> simpleIdentifiers = siemensSimpleProductIdentifiers();
+        Integer simpleCount = target - (bundleCount * SAMPLE_BUNDLE_QLI_COST);
+        List<String> simpleIdentifiers = sampleSimpleProductIdentifiers();
         for (Integer i = 0; i < simpleCount; i++) {
             out.add(new ProductRequest(simpleIdentifiers[Math.mod(i, simpleIdentifiers.size())], 1));
         }

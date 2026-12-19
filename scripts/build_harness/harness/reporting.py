@@ -203,6 +203,8 @@ def write_agent_summary(run_dir: Path, summary: Dict[str, Any]) -> None:
         lines.append(f"## {result['scenario_id']}")
         lines.append(f"- status: `{result['status']}`")
         lines.append(f"- org_alias: `{result['org_alias']}`")
+        if result.get("snapshot"):
+            lines.append(f"- snapshot: `{result['snapshot']}`")
         lines.append(f"- can_resume: `{result['can_resume']}`")
         if result["failed_step"] is not None:
             lines.append(f"- failed_step: `{result['failed_step']}`")
@@ -237,7 +239,8 @@ def render_report(run_dir: Path, run_summary: Dict[str, Any]) -> str:
     lines.append("## Scenarios")
     lines.append("")
     for result in run_summary["scenario_results"]:
-        lines.append(f"- `{result['scenario_id']}`: `{result['status']}` (org `{result['org_alias']}`)")
+        source = f", from snapshot `{result['snapshot']}`" if result.get("snapshot") else ""
+        lines.append(f"- `{result['scenario_id']}`: `{result['status']}` (org `{result['org_alias']}`{source})")
         if result["failed_step"] is not None:
             lines.append(f"  - failed_step `{result['failed_step']}` target `{result['failed_target']}`")
         if result["failure_signature"]:

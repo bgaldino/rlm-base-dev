@@ -50,7 +50,7 @@ from scripts.soql_literal import soql_quote  # noqa: E402
 
 API = "v68.0"
 
-# The three quotes the DF Hands-On canvas calls out. Override with --quotes.
+# The three quotes the workshop canvas calls out. Override with --quotes.
 DEFAULT_QUOTES = [
     "Quote PDF",
     "3 Year Ramp - AI Licenses",

@@ -212,6 +212,20 @@ releases:
                               # floor yet: set one from a measured discovery walk
         root_article_id: ind.collections.htm
         article_id_prefix: ind.collections
+      # Salesforce Document Generation (server-side DocGen): Context Service
+      # mapping, context filters, transformations and plug-ins. 75 articles
+      # discovered 2026-12-17.
+      docgen:
+        root_article_id: ind.sf_docgen_overview_one.htm
+        article_id_prefix: ind.sf_docgen
+        expect_min_articles: 35
+      # Data Processing Engine (DPE): nodes, context-definition data sources,
+      # JSON writebacks, on-demand runs, monitoring. 97 articles discovered
+      # 2026-12-17.
+      dpe:
+        root_article_id: ind.dpe_intro.htm
+        article_id_prefix: ind.dpe
+        expect_min_articles: 48
       # Revenue Management section of the release notes. Every release-notes
       # article shares the release-notes.rn_ prefix, so subtree_only keeps just
       # the Revenue section under its root.

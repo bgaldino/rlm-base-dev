@@ -75,7 +75,7 @@ look like a healthy ramp by count and name. Before reading prices, check:
   segment".
 
 ```bash
-sf data query --target-org <sf_alias> -q "SELECT Id, Name, Type, ParentQuoteLineGroupId, \
+sf data query --target-org <sf_alias_or_username> -q "SELECT Id, Name, Type, ParentQuoteLineGroupId, \
   IsRamped, SortOrder, SegmentType, RampUpliftType \
   FROM QuoteLineGroup WHERE QuoteId='<QUOTE_ID>' ORDER BY StartDate NULLS FIRST"
 ```
@@ -83,8 +83,8 @@ sf data query --target-org <sf_alias> -q "SELECT Id, Name, Type, ParentQuoteLine
 Then the lines:
 
 ```bash
-sf data query --target-org <sf_alias> -q "SELECT Product2.Name, Product2.StockKeepingUnit, \
-  SegmentName, IsPrimarySegment, RampIdentifier, StartDate, EndDate, Quantity, \
+sf data query --target-org <sf_alias_or_username> -q "SELECT Product2.Name, Product2.StockKeepingUnit, \
+  SegmentName, IsPrimarySegment, RampIdentifier, SegmentIdentifier, StartDate, EndDate, Quantity, \
   UnitPrice, NetUnitPrice, TotalPrice, NetTotalPrice, UnitPriceUplift, \
   ApplUnitPriceUpliftPct, RampUpliftType, QuoteLineGroupId \
   FROM QuoteLineItem WHERE QuoteId='<QUOTE_ID>' ORDER BY StartDate NULLS FIRST"
@@ -113,8 +113,10 @@ SKUs.
 
 ```bash
 # Account — SELECT CurrencyIsoCode: multicurrency is on (repo default), and it drives
-# the Quote/PBE/BillingTreatment currency below.
-sf data query --target-org <sf_alias> -q \
+# the Quote/PBE/BillingTreatment currency below. The CurrencyIsoCode clauses in this query, the
+# PricebookEntry query and the BillingTreatment query are for multi-currency orgs; a
+# single-currency org has no such field (INVALID_FIELD), so drop them.
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Name, CurrencyIsoCode FROM Account WHERE Name = '<name>'"
 # PricebookEntry — a ramp needs BOTH Product2Id and this. Match the SKU on
 # Product2.StockKeepingUnit (the repo's SKU field, per scripts/build_quote_to_asset.py
@@ -123,7 +125,7 @@ sf data query --target-org <sf_alias> -q \
 # Product2.IsActive = true), and read the selling model: a product can expose several
 # (e.g. Evergreen / Term Monthly / Term Annual) and the model dictates which line
 # fields are legal, so pick a TermDefined one deliberately (not the first row).
-sf data query --target-org <sf_alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Product2Id, Pricebook2Id, UnitPrice, \
      ProductSellingModel.Name, ProductSellingModel.SellingModelType \
    FROM PricebookEntry \
@@ -137,7 +139,7 @@ sf data query --target-org <sf_alias> -q \
 # the selling model's term unit (billing-setup item 3). Then it must be Active, match the
 # ACCOUNT currency, and have CanChangeBillingFrequency = true (when a treatment is needed,
 # Place rejects one without it).
-sf data query --target-org <sf_alias> -q \
+sf data query --target-org <sf_alias_or_username> -q \
   "SELECT Id, Name, CanChangeBillingFrequency FROM BillingTreatment \
    WHERE Status = 'Active' AND CurrencyIsoCode = '<ACCOUNT_CURRENCY>' \
    AND CanChangeBillingFrequency = true ORDER BY Name"

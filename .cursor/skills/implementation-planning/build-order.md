@@ -84,7 +84,7 @@ A change in one domain makes lookups in another stale. Plan a refresh after each
 | A decision table definition | The procedure that uses it: after the table, make a small change to the procedure, save, then activate (Help) | [Activation after a decision table change](../pricing-procedures/procedure-anatomy-and-ordering.md#activation-after-a-decision-table-change) |
 | Newly loaded catalog content | The decision tables and the catalog search index, then wait for the index build; which of the two Place needed is not shown (traced in part: no search-index dependence was found) | [PCM load facts](../product-catalog-modeling/catalogs-and-loading.md#pcm-load-facts-264) (fact f) |
 | Loading rating records (product usage resources, grants) | Activate them in dependency order | [dependency-ordering.md](../repo-integration/dependency-ordering.md#post-load-activation-patterns) |
-| Rate data | The decision tables rating reads; wait until they are no longer stale | [rate-management Quick Rules](../rate-management/SKILL.md#quick-rules) (7) |
+| Rate data | The decision tables rating reads; wait for each one's refresh to complete, since "not Stale" alone can pass too early | [rate-management Quick Rules](../rate-management/SKILL.md#quick-rules) (7) |
 
 Refresh a table when its source criteria become true, not when the source row is written
 ([The timing rule](../decision-tables/SKILL.md#the-timing-rule)).
@@ -150,6 +150,6 @@ prepare_rlm_org`) or read the flow in `cumulusci.yml`, and compare names.
   owner's prerequisites are met.
 - A stage's exit check is the owner's org-verification checks where it has them (an owner
   with none is an open item, logged), not the stage's completion in
-  tooling. Do not start a stage that depends on a table or procedure until the freshness
-  and activation checks pass.
+  tooling. Do not start a stage that depends on a table or procedure until its refresh
+  has completed ([the wait rule](../decision-tables/SKILL.md#wait-for-fresh-tables-before-pricing)) and the freshness and activation checks pass.
 - Record each edge you rely on that is `[inferred]` or open in the decision log.

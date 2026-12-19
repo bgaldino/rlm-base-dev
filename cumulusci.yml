@@ -143,8 +143,8 @@ project:
     procedureplans: true      # Procedure Plans
     procedureplans_active: false  # Activate RLM_Quote_Pricing_Procedure_Plan after building it. Off: an active plan doubles price revision and truncates the waterfall (datasets/sfdmu/procedure-plans/README.md → Activation). PRM distributor pricing needs it on.
     asset_lifecycle_actions: false  # Asset lifecycle quick actions (post_asset_lifecycle_actions, needs quantumbit): Amend Assets on Opportunity, Add Filtered Assets on Quote, and a Renewal Quantity on Asset applied to renewal quotes. Opt-in: adds an Asset and a Quote field and an after-save Quote flow
-    mcp: false                # MCP servers (post_mcp): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the RevMCP pilot permission, which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature.
-    mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once the hosted revenue-cloud server covers place and clone.
+    mcp: false                # MCP servers (post_mcp): RLM_McpClient ECA + hosted server activations, plus the custom rlm-sales-transactions server when mcp_custom_server is on. Opt-in: the hosted revenue-cloud server needs the Revenue Cloud MCP pilot permission (or Slack for Revenue), which not every org shape has, and the org build cannot finish the job, since each person still runs a browser OAuth login. Requires an org with the MCP feature. Fails on an org created on 264.15+, where the ECA's mcp_api scope is refused (mcp-integration skill, Quick Rule 1).
+    mcp_custom_server: true   # With mcp on, also build the custom RLMSalesTransactions server (post_mcp_custom clone invocable + permission set, server, tools, bindings). Set false to stand up only the ECA and hosted servers; clients then connect to revenue-cloud directly, without the multiplex proxy. Temporary: retire once a hosted server covers place and clone (revenue-cloud is being withdrawn; see the mcp-integration skill).
 
     # ── Data & UX ──────────────────────────────────────────────────────────────
     qb: true                  # QuantumBit data
@@ -519,6 +519,8 @@ project:
       - Tiered_Adjustment_Tier_Decision_Table
       - StandardTax
       - Index_Rate_Decision_Table  # read by RLM_DefaultPricingProcedure's Price Revision steps (also in the rating list)
+      # Also refreshed by sync_pricing_data, but wait_for_org_readiness waits only on tables named in the refresh_dt_* lists.
+      - RLM_CostBookEntries
 
     dt_asset_decision_tables: &dt_asset_decision_tables
       # Asset-specific decision tables for rate calculations and adjustments
@@ -1600,11 +1602,15 @@ tasks:
   fix_document_template_binaries:
     group: Revenue Lifecycle Management
     description: >
-      Corrects DocumentTemplate ContentDocument binaries after a batch metadata deploy.
-      Salesforce metadata API bug: all DocumentTemplates deployed in a single batch
-      receive the same ContentDocument binary (first alphabetically). This task uploads
-      the correct .dt binary from the repo for each RLM_ template, replacing the wrong
-      ContentDocument content. Run after deploy_post_docgen + activate_docgen_templates.
+      Uploads the repo .dt binary for each RLM_ template as a new ContentVersion of its
+      ContentDocument, unless the latest ContentVersion already has the same MD5 checksum.
+      After an upload it reads the latest checksum back. Fails before any org query when the
+      templates folder is missing or holds no .dt file. Otherwise fails, after processing the
+      rest, when a .dt has no .dt-meta.xml name, no ContentDocument of that title in the
+      library, or an upload whose checksum does not read back. A guard for a batch metadata
+      deploy seen in or before March 2026 that left templates with the wrong binary (cause
+      not isolated; the repo's own RLM_QuoteProposal_1.dt was also once wrong); a 264.15.6
+      deploy keeps each binary. Run after deploy_post_docgen + activate_docgen_templates.
     class_path: tasks.rlm_docgen.FixDocumentTemplateBinaries
 
   enable_change_data_capture:
@@ -1686,12 +1692,14 @@ tasks:
       Activate the hosted Salesforce MCP servers (McpServerAccess) and build the
       custom RLMSalesTransactions server — McpServerDefinition plus two
       McpServerToolDefinition tools and their McpServerToolApiDefinition
-      bindings — via the Tooling API, because only McpServerDefinition is a
-      deployable metadata type. Idempotent; every write checks first. Use
+      bindings — via the Tooling API. McpServerDefinition metadata can carry
+      tools and bindings inline (measured for API_CATALOG, CLASSIC and CONNECT); the
+      Tooling writes are a repo choice, while
+      McpServerAccess is Tooling-only. Idempotent; every write checks first. Use
       -o operation list to report the org's surface without changing it,
       -o dry_run True to preview, and -o platform_servers True to also activate
       sobject-all and headless-360 (off by default: sobject-all grants read/write
-      across every object). The custom server follows the mcp_custom_server
+      across every object; headless-360 retires 2027-03-08). The custom server follows the mcp_custom_server
       flag unless -o custom_server is passed. A hosted server the org is not
       offered is reported as NOT OFFERED and skipped; the others still configure.
     class_path: tasks.rlm_mcp.ConfigureMcpServers
@@ -2527,6 +2535,19 @@ tasks:
 # Each task references a script in the scripts/apex directory.
 # These are typically used for post-deployment configuration, data activation, or custom logic.
 
+  deploy_scheduled_flows:
+    group: Revenue Lifecycle Management
+    description: >
+      Redeploy the Active schedule-triggered flows so the platform schedules them again. An org
+      created from a scratch org snapshot has these flows Active but with no scheduled job
+      (CronTrigger), so they never run. Scratch orgs only.
+    class_path: cumulusci.tasks.sfdx.SFDXOrgTask
+    options:
+      command: >-
+        project deploy start --ignore-conflicts --wait 30
+        --source-dir force-app/main/default/flows/RLM_Auto_Renew.flow-meta.xml
+        --source-dir force-app/main/default/flows/RLM_OrchestrateUsageManagement.flow-meta.xml
+
   set_scratch_org_password:
     group: Revenue Lifecycle Management
     description: >
@@ -2615,7 +2636,8 @@ tasks:
       ChromeDriver, urllib3, and the pr_gate.py gate interpreter (warning only). When
       auto_fix=true the SFDMU plugin is automatically installed or updated to
       the required version; when auto_fix_robot=true (the default) missing Robot
-      packages, or selenium below 4.10, are injected from robot/requirements.txt.
+      packages, or selenium below 4.10, are installed from robot/requirements.txt
+      with pipx runpip.
       Pass -o auto_fix false -o auto_fix_robot false to only check. Run without
       an org: cci task run validate_setup
     class_path: tasks.rlm_validate_setup.ValidateSetup
@@ -3430,6 +3452,15 @@ tasks:
     options:
       developerNames: *dt_rating_discovery_decision_tables
 
+  refresh_dt_qualification:
+    group: Revenue Lifecycle Management
+    description: Refresh the product and category qualification decision tables. No refresh_all_decision_tables step names them, so an org created from a snapshot needs this to build them.
+    class_path: tasks.rlm_refresh_decision_table.RefreshDecisionTable
+    options:
+      developerNames:
+        - RLM_ProductCategoryQualification
+        - RLM_ProductQualification
+
   refresh_dt_default_pricing:
     group: Revenue Lifecycle Management
     description: Refresh Default Pricing Decision Tables
@@ -3485,10 +3516,13 @@ tasks:
       Wait until the decision table refreshes and the Product Catalog search index build
       that prepare_rlm_org queued have finished, polling every poll_seconds (default 30).
       Until both finish the catalog cannot be browsed and Place Sales Transaction refuses
-      products with "Could not find product with ID". Waits on exactly the tables
-      refresh_all_decision_tables refreshes for the current flags (read from the flow and
-      its when: conditions); a table missing from the org or not Active is logged and
-      skipped, as the refresh skips it, and if none is left the task fails. Done when, in
+      products with "Could not find product with ID". Waits on the tables named in the
+      refresh_dt_* steps of refresh_all_decision_tables for the current flags (read from the
+      flow and its when: conditions). Its sync_pricing_data step names no tables, so a table
+      only that step refreshes (one you mapped to a pricing recipe yourself) is not waited
+      on until you add it to the list of a refresh_dt_* step that runs for your flags. A table
+      missing from the org or not Active is logged and skipped, as the refresh skips it, and
+      if none is left the task fails. Done when, in
       the same check, every one of those tables is built in this org with no refresh
       running and none Stale or Failed, and the search index has no build in flight and
       its newest build finished in this org completed and is on the active snapshot (one
@@ -3503,6 +3537,16 @@ tasks:
       is on: it reads RLM_DecisionTableManagerController, which deploy_post_utils deploys
       only under those flags.
     class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
+
+  wait_for_snapshot_org_readiness:
+    group: Revenue Lifecycle Management
+    description: >
+      wait_for_org_readiness for an org created from a snapshot: waits on every table
+      prepare_snapshot_org refreshes, which adds the two qualification tables. A task of its own,
+      because the build harness runs each step by name and would drop options set on the step.
+    class_path: tasks.rlm_wait_for_org_readiness.WaitForOrgReadiness
+    options:
+      refresh_flow: prepare_snapshot_org
 
   fix_scratch_org_identity:
     group: Revenue Lifecycle Management
@@ -4000,6 +4044,44 @@ flows:
         # Gated like deploy_post_utils (prepare_quantumbit, prepare_tso): the wait reads
         # RLM_DecisionTableManagerController, which that bundle deploys.
         task: wait_for_org_readiness
+        when: project_config.project__custom__quantumbit or project_config.project__custom__tso
+
+  prepare_snapshot_org:
+    group: Revenue Lifecycle Management
+    description: >
+      Repair a scratch org created from a snapshot of a prepare_rlm_org build. The build harness
+      runs it for `run --snapshot`. A snapshot carries the data and metadata, but not the decision
+      table contents (the tables still say Completed), the search index, the agents or the
+      scheduled flow jobs. Not a build: it loads no data and proves nothing about prepare_rlm_org.
+      What it deploys (the agents, the scheduled flows, the Large Transaction settings) comes from the
+      current checkout.
+    steps:
+      1:
+        task: fix_scratch_org_identity
+        when: org_config.scratch
+      2:
+        task: set_scratch_org_password
+        when: org_config.scratch
+      3:
+        # The org shape's settings are sent again when the org is created, and they turn
+        # Large Transaction off; prepare_large_stx had turned it on in the snapshot's org.
+        task: deploy_post_large_stx_settings
+        when: project_config.project__custom__large_stx
+      4:
+        flow: prepare_agents
+      5:
+        task: deploy_scheduled_flows
+        when: org_config.scratch
+      6:
+        flow: refresh_all_decision_tables
+      7:
+        task: refresh_dt_qualification
+      8:
+        task: rebuild_search_index
+      9:
+        # No stamp_git_commit before this: RLM_Build_Info__mdt keeps naming the commit the
+        # snapshot's org was built from, which is where its data and most metadata come from.
+        task: wait_for_snapshot_org_readiness
         when: project_config.project__custom__quantumbit or project_config.project__custom__tso
 
   prepare_core:

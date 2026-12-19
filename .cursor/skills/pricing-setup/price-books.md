@@ -79,3 +79,7 @@ Then confirm the decision table is Fresh ([decision-tables](../decision-tables/S
   only says it determines validity. The list-price step itself does not test validity dates; it
   uses whatever single row the lookup returns. Don't promise date-based exclusion at pricing time
   without checking the lookup [Platform behaviour, traced].
+
+## Entries under an inactive product
+
+A price book entry that has a selling model cannot be active under an inactive product or inactive selling model; reactivating it is refused ("When an active price book entry is related to a product and a product selling model, the product and product selling model must be active."). Deactivating such a product therefore deactivates its entries, and a quote line on it then fails to insert or clone with "The price book entry is inactive" [Measured: 2026-12-16, 264.15.4 (USA1016), ent-r1 harness build]. [Open: product inactive with an active entry that has no selling model.]

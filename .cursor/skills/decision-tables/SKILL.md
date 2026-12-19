@@ -1,15 +1,17 @@
 ---
 name: decision-tables
 description: >-
-  Inspect, author, deploy, refresh, and verify Revenue Cloud decision tables. Use when
-  lookup data is stale, pricing differs from source data, adding table definitions or
-  CSV uploads, comparing orgs, or wiring refresh after catalog, pricing, rate, or
-  contract changes.
+  Decision tables and lookups: stale data, quotes ignoring newly loaded prices or rates,
+  and how to inspect, author, deploy, refresh and verify them. Use when lookup data is
+  stale, pricing differs from source data, adding table definitions or CSV uploads,
+  comparing orgs, or wiring a refresh after catalog, pricing, rate or contract changes
+  in Revenue Cloud.
 metadata:
   area: configuration
   title: "Decision Tables"
   router: "Inspect/author/manage, refresh, diagnose, or verify decision tables"
-  version: "1.0.0"
+  version: "1.0.2"
+  writes_org: "true"
 ---
 
 # Decision Tables — Manage, Refresh and Verify
@@ -35,9 +37,12 @@ lifecycle work through the standalone `scripts/decision_tables/` toolkit. Read
 1. **Refresh after any catalog, pricing, rate or contract change.** `prepare_rlm_org`
    ends with `refresh_all_decision_tables` then `rebuild_search_index` for this reason.
    A build that loads data after those steps leaves stale tables behind.
-   **The refresh flow returns before the tables are fresh, so wait before pricing**: rerun
-   `check_decision_table_freshness` until the tables your pricing reads are no longer Stale
-   (see *Refreshing*).
+   **The refresh flow returns before the tables are fresh, so wait before pricing.** For every
+   table your pricing reads that the refresh covered, wait until the later sync stamp is after the
+   refresh started and `RefreshStatus` is `Completed`; query and stop conditions are in
+   [Wait for fresh tables before pricing](#wait-for-fresh-tables-before-pricing).
+   `check_decision_table_freshness` alone can pass mid-refresh: a deleted source row, or a table
+   reading Not comparable, never shows as Stale.
    Rating setup, qualification and tax tables have no runtime refresh: after editing that
    setup data, use the Manager's **Refresh stale only**, or its **Reads object** filter.
    The exception is the tables the order-activation flow queues itself, and Asset Action Source
@@ -49,11 +54,11 @@ lifecycle work through the standalone `scripts/decision_tables/` toolkit. Read
    is a generic fault that names no permission. Setup's Refresh button, the Connect route,
    Sync Pricing Data and the Manager each have their own gate; the measured matrix is in
    `refresh-permissions.md`.
-2. **Check freshness headlessly** — `cci task run check_decision_table_freshness --org "your-cci-alias"`.
+2. **Check freshness headlessly** — `cci task run check_decision_table_freshness --org <cci_alias>`.
    Add `-o param1 strict` to fail a build on any stale table, or `-o param1 json` for the
    dependency map as JSON (`examples-and-platform-facts.md`). Without `strict` the task exits 0 even when tables
    are Stale, so read the counts it prints [Repo: scripts/apex/checkDecisionTableFreshness.apex]. On a Trialforce-spun org,
-   `cci flow run check_org_readiness --org "your-cci-alias"` also checks that the search
+   `cci flow run check_org_readiness --org <cci_alias>` also checks that the search
    index was built in this org (`check_search_index_readiness`).
 3. **Freshness is measured against EVERY object a table reads**, not just its source
    object. A table that pulls a column across a lookup goes stale when that lookup's
@@ -132,7 +137,7 @@ All mutators preview by default and write only with `--confirm`.
 | Inventory or inspect definitions | `list_decision_tables.py`, `describe_decision_table.py` |
 | Compare orgs/specs | `diff_decision_tables.py` |
 | Trace recipe-table mappings | `trace_decision_table.py` |
-| Sample the materialized data layer | `dump_decision_table_data.py` |
+| Sample a table's rows: uploaded rows for `CsvUpload`, **live source-object rows** for sObject tables (so never proof of a refresh), none for `ContextDefinition` | `dump_decision_table_data.py` |
 | Upload `CsvUpload` rows | `upload_decision_table_data.py` (loads into a file-import version, `--version-number` when there are several. Then refresh an Active version with `refresh_decision_table.py --version-number N`; activate a Draft version with `activate_decision_table.py` when it is the table's only version, otherwise in Setup on the version page. Rows loaded without a version answer No Match; see `authoring-and-data-model.md` → *CSV Based tables*) |
 | Create/update/activate/deactivate/delete | Preview-by-default Tooling commands under `scripts/decision_tables/` |
 | Build-critical deploy and refresh | CCI tasks and flows in `cumulusci.yml` |
@@ -226,7 +231,7 @@ header — read it there rather than re-deriving it.
 
 | Path | Use when |
 |---|---|
-| `cci flow run refresh_all_decision_tables --org "your-cci-alias"` | After a build, a data load, or any catalog/pricing change. Flag-scoped. |
+| `cci flow run refresh_all_decision_tables --org <cci_alias>` | After a build, a data load, or any catalog/pricing change. Flag-scoped. |
 | The **Decision Table Manager** component (Home page, utilities accordion) | Interactive: per-table refresh (admin only, see rule 1), status polling, why a table is stale. |
 | Setup → Decision Tables | One Active table, manually. Refresh worked for Customize Application plus one of Modify All Data, Rule Engine Designer or Salesforce Pricing Design Time User (with a designer set, the user also needed read access to the table's source object); neither admin permission alone worked, with or without read access (rule 1). |
 | `RLM_Refresh_Decision_Tables_Bulk` flow | From Apex or another flow — the only way Apex can reach the refresh action. Measured from a `with sharing` Apex class that starts it as the Manager does: queued for an admin, not for a user with neither admin permission; from `without sharing` Apex it queued for that user (rule 1). |
@@ -242,7 +247,9 @@ refresh type*.
 
 `refresh_all_decision_tables` returns before the tables are fresh. The table refreshes it
 queues finish later (`lifecycle-and-refresh.md` → *Queued is not refreshed*), and so did the
-cost book table, which none of those refreshes names.
+cost book table, which only the flow's first step, `sync_pricing_data`, refreshed then
+([what Sync covers](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)). It is now
+also in `refresh_dt_default_pricing`, so `wait_for_org_readiness` waits on it.
 Measured on two fresh 264 `ent-sb0` scratch orgs on 2026-11-11:
 
 - On one, the tier, bundle-adjustment and cost tables stayed Stale for about three minutes after
@@ -257,8 +264,28 @@ normally removed after the new one completes (purging is disabled in some paths)
 old, an empty or a partial copy. `[Platform behaviour, traced in part]` Treat the empty result
 above as measured only, and do not assume stale-but-complete data while a refresh is running.
 
-Before pricing, rerun `check_decision_table_freshness` until the tables your pricing reads (here
-the volume tier, bundle adjustment and cost book tables) are no longer Stale.
+Before pricing:
+
+1. List the tables your pricing reads (here the volume tier, bundle adjustment and cost book
+   tables) that the refresh covered. After `refresh_all_decision_tables` that includes the tables
+   Sync Pricing Data covers (active tables mapped to an active recipe, plus a few more;
+   [scope](../pricing-setup/import-export-and-bulk-data.md#sync-pricing-data)), not only those in a
+   `refresh_dt_*` list.
+2. Poll them with the query in [Org read-back](#org-read-back) until each one's later sync stamp is
+   after the refresh started and `RefreshStatus` is `Completed`, with the same stamp, on two polls in
+   a row about 30 seconds apart: the flow requests some tables twice, and whether a queued second
+   refresh already shows in `RefreshStatus` is not established. The second poll lowers that risk; it
+   does not rule out a second refresh that starts later `[inferred]`. [Open: after the flow returns, poll
+   a twice-requested table every few seconds and record whether, and how long after the first
+   `Completed`, its stamp moves again.] Stop and report on a missing or
+   inactive table, on `Failed` or `CompletedWithWarnings` once that table's stamp is after the
+   refresh started (before that, the status can be left over from an earlier refresh), and on any
+   table that has not met both conditions about 10 minutes after the last refresh request (measured
+   refreshes took about three to four minutes).
+3. Then run `check_decision_table_freshness`: none of the tables your pricing reads may be Stale.
+
+Step 3 alone is not enough: it can pass while a refresh is still running, because a deleted source
+row or a Not comparable table never reads Stale.
 
 ## The timing rule
 
@@ -298,13 +325,68 @@ gate, the table-to-object map, "pricing looks wrong and the data looks right".
 
 - `python tests/test_decision_tables_toolkit.py` passes offline.
 - `python scripts/ai/skill_manifest.py --check` resolves this skill and its sub-files.
-- `cci task run check_decision_table_freshness --org "your-cci-alias"` reports every table with a
+- `cci task run check_decision_table_freshness --org <cci_alias>` reports every table with a
   verdict, and the count matches the `DecisionTable` row count in the org.
-- After `refresh_all_decision_tables` and its refreshes finish, no table is Stale.
 - A table you deliberately made stale (edit any object it reads) flips to Stale and the
   reason names that object.
 - Any name added to a `dt_*_decision_tables` list resolves to a real `DeveloperName` in
   an org built with that feature flag on.
+
+### Org read-back
+
+A refresh, activation or CSV upload is not done when the task returns. The freshness
+check alone is not the read-back: `refresh_all_decision_tables` skips inactive or missing
+tables, and a table that was never synced stays Stale. Scope each check to the tables you
+actually wrote, and record the time `T0` (UTC) before the write.
+
+- **Refresh** (`refresh_all_decision_tables`, `refresh_dt_*`, `manage_decision_tables -o operation refresh`,
+  `refresh_decision_table.py`, the Manager, the `refreshDecisionTable` action). Wait for:
+  the queued refresh to finish, which `isSuccess` or `Queued` does not show. Poll until each
+  table's later sync stamp passes `T0` and `RefreshStatus` is `Completed`, `CompletedWithWarnings` or
+  `Failed`; `Initiated`, `InProgress` or any other non-blank value is still running, up to about
+  10 minutes after the last request; still running then, or `Failed`, is a failed refresh. After a flow that can request a
+  table twice, such as `refresh_all_decision_tables`, take two matching polls
+  ([the wait rule](#wait-for-fresh-tables-before-pricing)). (The picklist, by describe on a 266 org on
+  2026-12-17, is `Initiated`, `InProgress`, `Completed`, `CompletedWithWarnings`, `Failed`.) Query the standard API,
+  not `-t`:
+
+  ```bash
+  sf data query -q "SELECT DeveloperName, Status, RefreshStatus, RefreshFailureReason, LastSyncDate, LastIncrementalSyncDate FROM DecisionTable WHERE DeveloperName IN ('<table1>','<table2>')" --target-org <sf_alias_or_username>
+  ```
+
+  Compare against the list of tables you meant to refresh: exactly one row per name (a
+  missing row means the name does not exist in this org, an inactive one was skipped);
+  `Status` is `Active`; the later of `LastSyncDate` and `LastIncrementalSyncDate` is after
+  `T0` (judge by the later stamp, not `LastSyncDate` alone, per *Refreshing*);
+  `RefreshStatus` is `Completed` and `RefreshFailureReason` is empty (`CompletedWithWarnings` is finished but
+  not a pass: report its `RefreshFailureReason`). Any table that fails
+  one of these is not refreshed, whatever the flow reported. Then run
+  `cci task run check_decision_table_freshness --org <cci_alias> -o param1 json` and
+  confirm the tables you refreshed read Fresh; ignore tables outside your set. A table that
+  reads Not comparable (a CsvUpload or ContextDefinition table, or one reading IndexRate or
+  BindingObjectRateCardEntry without View All) has no Fresh verdict: for it the stamp and
+  `RefreshStatus` check above is the whole read-back.
+- **Stored values** after a source change. A Fresh verdict does not show a stale value or a
+  deleted source row (limit 1), and `dump_decision_table_data.py` reads the source object
+  (`SELECT ... LIMIT n`, no `ORDER BY`), not the materialized lookup, so it cannot prove
+  the table holds the new value. Probe the lookup itself: price a line, or call the lookup
+  with the changed key, and compare the result with the value you loaded. For a deleted row,
+  the same probe must return no match. If you cannot probe it, label the stored value
+  "unverified: human must read back".
+- **Definition write or activation** (`create_`/`update_`/`activate_`/`deactivate_decision_table.py`,
+  a deploy of `.decisionTable-meta.xml`). Wait for: none for the Tooling write; activation
+  starts a sync, so then read as for a refresh. Query the same `DecisionTable` row and
+  `describe_decision_table.py --target-org <sf_alias_or_username> --developer-name <table>`;
+  `Status` must be the one you set and the columns, source object and criteria must equal
+  the spec or `.decisionTable-meta.xml` you applied.
+- **CSV upload** (`upload_decision_table_data.py --confirm`). Upload is append-only. Before it,
+  record the version's row count (`dump_decision_table_data.py --target-org <sf_alias_or_username> --developer-name <table> --version-number N --json --limit <above the expected total>`;
+  the default `--limit` is 5). Wait for the upload to report `Completed` (`CompletedWithErrors`
+  or `Failed` is a failed write; not finished after about 5 minutes is a failure), then activate or refresh the version and read back as for a
+  refresh: a stamp after `T0` and `RefreshStatus` `Completed`, since appended rows answer No
+  Match until then. Repeat the dump with the same `--limit`: expect the prior count plus
+  the CSV's rows, none missing, none extra, and for each CSV row (match with `--filter FIELD:VALUE`)
+  every column equal to the CSV.
 
 ## Related
 

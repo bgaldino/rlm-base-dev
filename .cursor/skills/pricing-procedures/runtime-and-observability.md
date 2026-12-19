@@ -392,6 +392,23 @@ day): `PricingTermCount` 3 and `NetTotalPrice` 45,000 [Measured: 2026-11-26, 264
 harness build]. The response carries each result's `dataPath` as a list, for example
 `["CTX_Quote_1", "CTX_QuoteLineItem_2"]`.
 
+### Reference key, waterfall detail and the console
+
+[Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]
+- The `runSalesforceHeadlessPricing` invocable has 13 inputs and no `referenceKey`; an extra `referenceKey` is dropped without an error (the row's ReferenceKey stays null). The Connect request stores it through `configurationOverrides.referenceKey`. From Apex, POST the wrapper to `connect/core-pricing/pricing`. A Lightning screen-flow session is not API-enabled; production callouts use a Named Credential.
+- The Operations Console list view has a "Search Reference Key" column filter; use it to find a run.
+- Per-detail waterfall: `GET connect/core-pricing/waterfall/{referenceKey}/{executionId}`; split a combined value at its last colon. A detail or line record Id in place of the key fails with `FETCH_EXPLAINABILITY_LOG_ERROR`. Reading a waterfall from Apex needs persistence on and a callout through a self-referencing Named Credential [Platform behaviour, traced; callout design not built].
+- The persisted waterfall store is not SOQL-queryable ("sObject type is not supported") and has no stock report type.
+
+### Waterfall labels and the line hover
+[Measured: 2026-12-16, 264.15.x (USA1016), ent-r1 harness build]
+- A waterfall row's `pricingElement.name` is the step Label. A description-only edit does not change it. An explainer message set on a step comes back on `pricingElement.description` in the persisted waterfall response, but the line-editor hover never renders it.
+- The hover omits formula and assignment rows and any row that did not change the price (including a renamed volume row with no effect). It renders Override and Amount adjustments identically (currency, unlabeled) although the API returns `AdjustmentType` Override, Amount or Percentage; an amount discount shows no percent. Uplift and Price Revision rows appear only under their shipped labels [Platform behaviour, read from code, not measured]. To show a customer-readable reason, use a custom line field, not the hover.
+
+### A post-pricing Apex hook, and deploying a new version
+- Wiring and measured behaviour of an Apex section (signaling processor writing a mapped attribute): `../pricing-wiring/procedure-plans-and-overlays.md` -> "An Apex section".
+- Deploying a procedure version: the refusal depends on the package shape. A whole package that carries the current version Inactive alone, or edited, is refused ("You can't update the expression set version ... because it's active"); one that carries it Inactive with a new Active version gives `LatestVersionSnapshotId not found`; a new higher-unique-Rank version deployed alone succeeds [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Those sets had no procedure plan. A plan needs no edit for such a cutover because it names the procedure, not a version [inferred], but an active plan version that references the set locks the deploy, and deactivating it makes pricing fall back to the Revenue Settings default procedure until it is reactivated, so a plan-referenced set has a window [inferred]. The messages by shape: `../expression-sets/metadata-vs-connect.md` -> "Activating a new version by deploy". The plan lock on deploys is stated once, in `operations-and-troubleshooting.md` section 2 (Simulate and activate), plan-lock bullet.
+
 ## Open questions
 
 - Help does not list API execution message strings; core keeps them as localized labels keyed

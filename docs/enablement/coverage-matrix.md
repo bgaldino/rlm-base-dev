@@ -12,11 +12,11 @@ Working document tracking what enablement artifacts exist across releases, what'
 | `254/` *(label only)* | 254 | Spring '25 | Exercises only (PDF) |
 | `256/` *(label only)* | 256 | Summer '25 | Exercises only (PDF) |
 | `258/` *(label only)* | 258 | Winter '26 | Exercise drafts (some incomplete, PDF) |
-| `260/` | 260 | Spring '26 | Reference — 10 per-release `.md` drafts complete |
-| `262/` | 262 | Summer '26 | **Prior GA reference** — feature index + Help snapshot (935 articles) landed; QB demo script drafted; per-area Hands-On extracts pending master sign-off |
+| (none) | 260 | Spring '26 | Per-release drafts removed |
+| (none) | 262 | Summer '26 | **Prior GA reference** — Help snapshot (935 articles) landed; QB demo script drafted (moved to `264/`); per-area Hands-On extracts pending master sign-off |
 | `264/` | 264 | Winter '27 | **Current release cycle** — scaffold only. The 264 Help snapshot (1,703 articles) and feature index are populated from the Help corpus; authoring is blocked on tier verification; the Revenue release notes are captured (PR #480) and cross-referenced into it, with note-backed rows provisionally GA, Invoice Risk Scoring Pilot and three note-less New rows tier-unknown until confirmed at GA (feature freeze 2026-08-14; GA waves 2026-09-05 → 2026-10-10) |
 
-> *Label only* = the **`248/`–`258/`** values appear in carry-forward citations across the catalog as non-clickable identifiers for external PDFs that live outside git (see `docs/enablement/README.md` § *Directory map*). They are **not** directories in this checkout. `260/`, `262/`, and `264/` exist as real per-release directories.
+> *Label only* = the **`248/`–`258/`** values appear in carry-forward citations across the catalog as non-clickable identifiers for external PDFs that live outside git (see `docs/enablement/README.md` § *Directory map*). They are **not** directories in this checkout. `264/` exists as a real per-release directory.
 
 Most "Overview" links in the journey map point out to Salesforce Help; we author **Hands-On Exercises only**.
 
@@ -28,16 +28,16 @@ Legend: ✅ have it · ⚠️ partial/draft · ❌ missing · — not in journey
 
 | Functional Area              | 264 (W'27) | 262 (Su'26) | 260 (Sp'26) | 258 (W'26) | 256 (Su'25) | 254 (Sp'25) | 252 (W'25) | 248 (Sp'24) |
 |------------------------------|---|---|---|---|---|---|---|---|
-| Context Service              | ❌ not started | ⏳ pending | ⚠️ draft v0.1 | ⚠️ draft (placeholder header) | — | — | — | — |
-| Product Catalog Management   | ❌ not started | ⏳ pending (master pilot drafted) | ⚠️ draft v0.2 | ⚠️ draft | ✅ | ✅ | ✅ | ✅ |
-| Salesforce Pricing           | ❌ not started | ⏳ pending (master pilot drafted) | ⚠️ draft v0.5 | ⚠️ draft | ✅ | ✅ | ✅ | ✅ |
-| Configuration / Configurator | ❌ not started | ⏳ pending | ⚠️ draft v0.1 | ⚠️ draft (filename "Product Configurator") | ✅ | ✅ | ✅ | — |
-| Transaction Management       | ❌ not started | ⏳ pending | ⚠️ draft v0.3 | ⚠️ draft | ✅ | ✅ | ✅ | — |
-| Dynamic Revenue Orchestration| ❌ not started | ⏳ pending | ⚠️ draft v0.1 | ⚠️ draft | ✅ | ✅ | ✅ | — |
-| Usage Management             | ❌ not started | ⏳ pending | ⚠️ draft v0.1 | ⚠️ draft | ✅ | ✅ | ✅ | — |
-| Invoice Management           | ❌ not started | ⏳ pending | ⚠️ draft v0.1 | ⚠️ draft (placeholder header) | ✅ | ✅ | ✅ | — |
-| Revenue Cloud Billing        | ❌ not started | ⏳ pending | ⚠️ draft v0.1 | ❌ | ✅ | ✅ | — | — |
-| Advanced Approvals           | ❌ not started | ⏳ pending | ⚠️ draft v0.1 | ❌ in 258 (journey map shows it) | — (overview-only in Su'25) | ✅ Release Overview only | ✅ | — |
+| Context Service              | ❌ not started | ⏳ pending | — (removed) | ⚠️ draft (placeholder header) | — | — | — | — |
+| Product Catalog Management   | ❌ not started | ⏳ pending (master pilot drafted) | — (removed) | ⚠️ draft | ✅ | ✅ | ✅ | ✅ |
+| Salesforce Pricing           | ❌ not started | ⏳ pending (master pilot drafted) | — (removed) | ⚠️ draft | ✅ | ✅ | ✅ | ✅ |
+| Configuration / Configurator | ❌ not started | ⏳ pending | — (removed) | ⚠️ draft (filename "Product Configurator") | ✅ | ✅ | ✅ | — |
+| Transaction Management       | ❌ not started | ⏳ pending | — (removed) | ⚠️ draft | ✅ | ✅ | ✅ | — |
+| Dynamic Revenue Orchestration| ❌ not started | ⏳ pending | — (removed) | ⚠️ draft | ✅ | ✅ | ✅ | — |
+| Usage Management             | ❌ not started | ⏳ pending | — (removed) | ⚠️ draft | ✅ | ✅ | ✅ | — |
+| Invoice Management           | ❌ not started | ⏳ pending | — (removed) | ⚠️ draft (placeholder header) | ✅ | ✅ | ✅ | — |
+| Revenue Cloud Billing        | ❌ not started | ⏳ pending | — (removed) | ❌ | ✅ | ✅ | — | — |
+| Advanced Approvals           | ❌ not started | ⏳ pending | — (removed) | ❌ in 258 (journey map shows it) | — (overview-only in Su'25) | ✅ Release Overview only | ✅ | — |
 | CLM / Contracts              | — (dropped in W'26 and later) | — (dropped in W'26 and later) | — | — (dropped in W'26) | — | ✅ | ✅ | — |
 
 Every 264 cell is `❌ not started` by design: authoring is gated on tier (GA/Beta/Pilot) verification. The Help-derived 264 feature index is cross-referenced against the captured 264 release notes. No note is labelled Beta or Pilot, so rows backed by a release note are provisionally GA. Invoice Risk Scoring is Pilot (Help titles), and three New rows with no note (Billing Start Month and Next Billing Date Override, Exclude From Billing, Custom Dynamic Addition Screen Flow) have no known tier; every tier still needs confirming on a live org at GA.

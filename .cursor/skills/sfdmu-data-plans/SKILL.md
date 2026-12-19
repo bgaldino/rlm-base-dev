@@ -9,6 +9,7 @@ metadata:
   area: builds
   title: "SFDMU Data Plans"
   router: "Create/modify SFDMU data plans"
+  writes_org: "true"
 ---
 
 # SFDMU v5 Data Plans
@@ -291,6 +292,47 @@ snapshot and triage (runbook: `.cursor/skills/schema-validation/release-data-pla
 python scripts/audit_data_plans.py audit                              # committed snapshot, all plans
 python scripts/audit_data_plans.py audit --target-org <sf_alias> --plans qb/en-US   # live describe
 ```
+
+## Validation Checks
+
+Offline, no org (run these first; details in *Review Checklist* and *Validation Tool* above):
+
+- `python scripts/validate_sfdmu_v5_datasets.py` reports 0 Critical and 0 High.
+- `python scripts/ai/check_plan_readme_consistency.py --strict <plan_dir>` reports 0 errors and 0 warnings.
+- `python scripts/ai/check_sfdmu_layering.py` and `python scripts/audit_data_plans.py audit` pass.
+- Every *Review Checklist* item holds for the plan you changed.
+
+### Org read-back
+
+- **Plan load** (`insert_*`/`prepare_*` CCI tasks, `LoadSFDMUData`, `sf sfdmu run`, a rerun into a
+  used org). Record `T0` (UTC) before the load. Wait for: none; SFDMU is synchronous and exit 0 is not the check (Quick Rule 9). Any
+  decision table that reads the loaded objects is refreshed separately: read that back under
+  `decision-tables`. Row errors: for a CCI load the task's own row-error check (`fail_on_row_errors`,
+  default true) and its log are the check, because a load run in a temp copy leaves no `<plan>/target/`
+  of its own. After a direct `sf sfdmu run`, read `<plan>/target/[object-set-N/]<Object>_<operation>_target.csv`,
+  only files modified after `T0`: every row's `Errors` must be `#N/A`, empty, or a rejection the plan lists in
+  `ignore_row_errors_for` with that error text. Then, for each non-excluded object, query the org
+  for the rows the plan owns, keyed on its `export.json` `externalId` fields, for example
+  `sf data query -q "SELECT CurrencyIsoCode, ProductSellingModel.Name, UnitPrice FROM PricebookEntry WHERE Product2.StockKeepingUnit = 'QB-API' AND Pricebook2.IsStandard = true" --target-org <sf_alias_or_username>`,
+  and compare with the CSV of the last pass that writes the object (`objectset_source/object-set-N/`
+  for a multi-pass plan; a composite key also has a `$$` column). Expect exactly one org row for
+  each CSV row, none missing, no key present twice (a duplicate means the rerun inserted instead of
+  matching), and every selected field equal to its CSV value, except fields a later task sets (a
+  Status loaded Draft and activated by Apex) and `skipExistingRecords` rows that already existed,
+  which keep their org values. Rows the plan does not carry are not extra. For a `Readonly` object,
+  expect the CSV keys to resolve to existing rows.
+- **Plan rerun for idempotency.** After the second run, repeat the comparison above; the org row
+  count per object must equal the count after the first run, and `Update`/`skipExistingRecords`
+  objects must still show the values the plan or a later task set (*Reloading a Plan Into a Live Org*).
+- **Catalog loads** (`qb-pcm`, `q3-pcm`, after any layered, renamed or partly failed load). Wait for:
+  none. Baseline: `python scripts/sfdmu_product_view.py capture --target-org <sf_alias_or_username> --shape <qb|q3> --out <before>`
+  taken before the load, from the same plan revision unless the load changes the catalog on purpose.
+  Capture again to `<after>`, then `compare <before> <after>`: it exits 0 for an unchanged catalog; after an
+  intended change it exits 1 and the diff must list exactly the intended changes and nothing else.
+  A create-only lookup blank where the CSV has a value is a failed load.
+- **Surgical load** of one record (throwaway script or anonymous Apex). Wait for: none unless the
+  object has a trigger or flow; then wait for it. Query the new rows by key and compare each field
+  with the row you added to the plan CSV; both must agree, or a fresh build will differ from this org.
 
 ## Additional References
 

@@ -5,7 +5,7 @@
 > `ind.pricing_create_price_adjustment_tiers_volume_discounts.htm`, `ind.pricing_create_attribute_based_adjustments.htm`,
 > `ind.pricing_create_bundle_based_adjustments.htm`, `ind.pricing_define_price_impacting_attributes.htm`,
 > `ind.pricing_attribute_based_pricing_limits.htm`, `ind.pricing_considerations_for_migrating_attribute_based_adjustments.htm`;
-> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified.
+> `datasets/sfdmu/qb/en-US/qb-pricing/README.md`. Not live-verified except where tagged [Measured].
 
 A price adjustment schedule is the container; tier, attribute-based and bundle-based adjustment records hang
 off it and hold the discount rows. The Volume/Tier, Attribute Based and Bundle Based pricing elements read them
@@ -76,6 +76,28 @@ Root bundle and its selling model, parent product and its selling model, product
 
 Each element resolves the schedule and matches child rows via a decision table (standard adjustment tables match on schedule id and currency [Repo]). Procedure parameters, ordering and discount math: the three element files above. Record data is only visible to pricing after the tables are refreshed.
 
+### Sign and posted attribute values
+
+- **Percentage sign.** On an `AttributeBasedAdjustment` of type `Percentage`, +10 priced a 1,000 line at
+  900 and -10 priced it at 1,100, so a positive value is a discount and a negative value is a markup. A
+  markup leaves `Discount` null and shows as a net above list [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
+- **A posted attribute value on a plain Place POST prices once and is not stored.** Measured on a standalone
+  (non-bundle) product, with `pricingPref` `System`, no `configurationPref` (so no `configurationMethod` and no
+  `executeConfigurationRules`) and the `QuoteLineItemAttribute` in the graph (`AttributeValue` `Gov`; `Gov` and the
+  default `Flex` are the values measured): the line priced with that value's adjustment, but the stored
+  `QuoteLineItemAttribute` stayed at the classification default (`Flex`). A Place PATCH of the quote with
+  `pricingPref` `Force`, again with no `configurationPref`, returned the line to the default-value price
+  (900 to 1,000) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. With `configurationMethod` `Force` and
+  `executeConfigurationRules` true, a different route was measured: the configuration engine wrote the child's
+  attribute from the root's answer, and a Place PATCH of the root answer repriced the children, see
+  [`../pricing-procedures/elements/root-answer-child-price.md`](../pricing-procedures/elements/root-answer-child-price.md)
+  → *Route 1 measured*. That run did not read back the root's stored value, so whether the root value is
+  saved is `[Open: read the root's stored QuoteLineItemAttribute after the Place PATCH]`. Whether a
+  standalone-product POST with `configurationMethod` `Force` and `executeConfigurationRules` true stores the
+  value is `[Open: run that POST and read the stored QuoteLineItemAttribute]`. To
+  keep a level, change it through the configurator or the configuration engine so the stored value matches
+  [inferred].
+
 ## Data and automation
 
 - Bulk edits to tiers, adjustments and entries: pricing adjustment batch jobs ([pointer](./import-export-and-bulk-data.md#bulk-price-edits)).
@@ -106,4 +128,4 @@ Simulate a line at a quantity inside a band and check the waterfall step.
 
 ## Open questions
 
-- Exact meaning of the Range vs Slab methods in the tables; Help gives examples only.
+- Exact meaning of the Range vs Slab methods in the tables; Help gives examples only. `[Open: price a line across a tier boundary under each method and compare with the table]`
