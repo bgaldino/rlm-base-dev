@@ -405,6 +405,17 @@ CHECKS = [
         deps=[], gating=True,
     ),
     dict(
+        name="mirror_safety",
+        cmd=["python", "scripts/ai/check_mirror_safety.py"],
+        # Every tracked file is published to a public mirror, so none may cite an internal source
+        # (core paths and branches, Java classes and lines, GUS ids, gate names, chat links,
+        # internal tool names; skill-authoring -> Source tags). A leak can arrive in any text
+        # file, so like private_refs it always runs; one pass over the tracked text takes a
+        # few seconds. The tree is clean, so a finding is always the change's own.
+        triggers=["scripts/ai/check_mirror_safety.py"], always=True,
+        deps=[], gating=True,
+    ),
+    dict(
         name="do_not_rules",
         cmd=["python", "scripts/ai/check_do_not_rules.py"],
         # AGENTS.md's DO NOT items 2-7, checked as states of the tree (todo 532): no force-app
@@ -1219,6 +1230,7 @@ STDLIB_SUITES = [
     "tests/test_check_node_ca.py",
     "tests/test_check_permission_set_dependencies.py",
     "tests/test_check_private_refs.py",
+    "tests/test_check_mirror_safety.py",
     "tests/test_check_release_refs.py",
     "tests/test_check_skill_staleness.py",
     "tests/test_audit_data_plans.py",

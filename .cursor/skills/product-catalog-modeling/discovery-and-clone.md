@@ -6,7 +6,7 @@ Product Discovery component, indexed search, guided selection, Browse Catalogs, 
 qualification rules, and product deep clone. Modeling the catalog itself is in
 [`SKILL.md`](SKILL.md) and [`catalogs-and-loading.md`](catalogs-and-loading.md).
 
-Tags follow [`SKILL.md`](SKILL.md) and the canonical set in [skill-authoring](../skill-authoring/SKILL.md). `[Core: <class>]` names a core source class read through code search, and `[Open: ...]` names the check that settles a claim.
+Tags follow [`SKILL.md`](SKILL.md) and the canonical set in [skill-authoring](../skill-authoring/SKILL.md). `[Platform behaviour, traced]` marks traced platform behaviour, and `[Open: ...]` names the check that settles a claim.
 
 ## Which surface does what
 
@@ -37,11 +37,11 @@ component, and the Product List Page flow component. Properties a partner usuall
 How additional fields render:
 
 - **List view** shows the value only. The label appears only as a hover title, and all fields sit
-  in one inline block, so they run together after the price. [Core: productRow.html]
+  in one inline block, so they run together after the price. [Platform behaviour, traced]
 - **Detailed tile view** shows one block per field as "name: value", but the name is the field API
-  name, not its label. [Core: productTile.js]
+  name, not its label. [Platform behaviour, traced]
 - Neither view has a label or layout property. The component passes the field names (without the
-  `Product2.` prefix) to the product list API as `additionalFields`. [Core: productListPage.js]
+  `Product2.` prefix) to the product list API as `additionalFields`. [Platform behaviour, traced]
   [Dev guide: `connect-requests-product-list-input`]
 - To get readable labels, use a Text formula field that embeds the label (for example
   `"Material: " & Material__c`) as the additional field in list view. Do not combine it with tile
@@ -62,7 +62,7 @@ flow. [Measured: 2026-11-26, 264, scratch]
 
 **Hide prices in Browse Catalogs.** The Browse Catalogs quick action runs the screen flow named in
 Product Discovery Settings. App Builder page properties do not reach it. [Measured: 2026-11-26, 264, scratch]
-[Core: BrowseCatalogUIAction]
+[Platform behaviour, traced]
 
 1. Save a copy of the shipped Discover Products flow (`RLM_DiscoverProducts` in this repo).
 2. On the product list screen component, turn off **View Product Prices**. To hide the quote-line
@@ -116,8 +116,8 @@ with no category was hidden the same way, so a missing category link alone is en
 The API runs below confirmed it. [Measured: 2026-11-28, 264, scratch] Separately, the Sell-only
 flag blocks category assignment itself (refusal message in `selling-models-and-lifecycle.md`). [Measured: 2026-11-11, 264, scratch]
 
-- The list and search APIs only add a catalog filter when `catalogId` is passed. Whether a product with
-  no category link is then listed was not traced. [Core: CorePCMProductListAdapterImpl]
+- The list and search APIs only add a catalog filter when `catalogId` is passed [Platform behaviour, traced].
+  Whether a product with no category link is then listed was not traced.
 - Price Book Filtering (264) narrows listing, search and guided selection to the transaction's price
   book, but still lists from catalogs. [Help: `ind.product_catalog_turn_on_price_book_filtering`]
 - To give reps "any active product on this price book", put every product in a catch-all category and
@@ -153,7 +153,7 @@ repeat the API search to confirm the category link makes it findable.]
   list. Show custom fields by editing the assessment OmniScript (the data mapper output and result layout), or
   by a custom flow or component that calls the Search Products with Guided Selection invocable, which accepts
   `additionalFields` and returns them per product. [Dev guide: `actions-obj-search-products-with-guided-selection`]
-  [Core: GuidedSelectionServiceInputDTOTransformer]
+  [Platform behaviour, traced]
 - [Open: add a custom Product2 picklist, make it searchable and filterable, populate it, rebuild, map an
   assessment answer tag to a value and run Guide Me; control: a standard-field tag. Then call the invocable
   with `additionalFields` and confirm the custom field returns per product.]
@@ -227,12 +227,12 @@ Deep clone copies a product with its attributes, child components and selling mo
   record counts per object. [Help: same article]
 - **API:** `POST /connect/pcm/deep-clone`, v63.0 and later, one `mainRecordId` per call, `mainObjectApiName` must be
   `Product2`, and `mainRecordFieldValues` accepts the `Name` field only. [Dev guide: `connect-resources-deep-clone`, `connect-requests-deep-clone-input`]
-  Any other object is refused. [Core: DeepCloneInputTransformer]
+  Any other object is refused. [Platform behaviour, traced]
 - **One product per call.** There is no multi-product or bulk call, no invocable action and no ConnectApi Apex method for
   product deep clone in the 264 dev guide; loop the single-product call from a script or an Apex callout through a Named
   Credential. A loop is not atomic: a mid-batch failure leaves earlier clones, so log per product and retry. [Dev guide: `connect-resources-deep-clone`]
-  [Core: DeepCloneResourceImpl] The loop itself is [inferred].
-- **MCP:** a hosted catalog MCP server exposes a `deepClone` tool wrapping the same single-record API. [Core: ProductCatalogMcpServer]
+  [Platform behaviour, traced] The loop itself is [inferred].
+- **MCP:** a hosted catalog MCP server exposes a `deepClone` tool wrapping the same single-record API. [Platform behaviour, traced]
   This repo does not activate that server (`mcp-integration` and `tasks/rlm_mcp.py` list no catalog server). [Repo: `.cursor/skills/mcp-integration/SKILL.md`]
   [Open: how the catalog server is enabled on 264]
 - **Customizing what is copied:** Setup, Deep Clone Product Settings selects a context definition (only

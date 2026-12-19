@@ -25,7 +25,7 @@ as part of the call. [Dev guide: Create Promotions (GET, POST, PUT)]
 Step 1 and 2 facts: [Measured: 2026-09-08, 264, demo org, not a fresh build]. The create resource is
 documented from API 66.0 with methods GET, POST, PUT [Dev guide: Create Promotions].
 Refresh is the same standard invocable action the Revenue Insight agent action runs
-[Core: InvocableRefreshQuoteRecommendations, 264].
+[Platform behaviour, traced].
 
 ## Step 1 — create request
 
@@ -108,9 +108,9 @@ The `manage_promotions` task does not update: it reuses a promotion of the same 
 Send every line of the quote: `SELECT Id FROM QuoteLineItem WHERE QuoteId = '<QuoteId>'`. The answer is a
 list; read `[0].outputValues.refreshStatus`. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 Errors are reported in the payload (`errorMessage`, status `FAILURE`) with the invocation itself
-succeeding, so check the payload, not the HTTP status. [Core: InvocableRefreshQuoteRecommendations, 264]
+succeeding, so check the payload, not the HTTP status. [Platform behaviour, traced]
 The action is available from Flow and REST and blocked from Apex.
-[Core: InvocableRefreshQuoteRecommendations, 264]
+[Platform behaviour, traced]
 A refresh regenerates `QuoteRecommendationSummary.RecommendationSummary`, so any text written there
 by hand is lost. [Measured: 2026-09-08, 264, demo org, not a fresh build]
 

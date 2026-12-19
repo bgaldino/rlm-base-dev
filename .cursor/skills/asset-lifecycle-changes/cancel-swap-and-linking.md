@@ -64,7 +64,7 @@ each child's term rather than the root's.
 On a current build the amendment line **inherits** `RLM_ConstraintEngineNodeStatus__c` from the asset, so a rules-on
 quantity edit kept the attribute (Gov). Blanking the field on a new amendment line and repeating the edit reset it to
 the default (Flex). So the reset follows a **missing node status**, which the repo's rule and trigger prevent
-([amendments-and-attributes.md](amendments-and-attributes.md), Quick Rule 2) [Open: the cause is inferred, not core-traced].
+([amendments-and-attributes.md](amendments-and-attributes.md), Quick Rule 2) [Open: the cause is inferred, not traced].
 Also measured in the UI:
 - **Restore:** on an amendment line reset to Flex, line editor, row action Configure: the configurator opens at Flex,
   the Summary marks "Type Gov to Flex" against the asset, and selecting Gov clears the marker; Save & Exit wrote Gov.

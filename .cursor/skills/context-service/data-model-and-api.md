@@ -6,7 +6,7 @@ the guardrail limits, or the MDAPI type schema.
 
 > **Provenance / pin.** Sourced from `tasks/rlm_context_service.py`,
 > `tasks/rlm_extend_stdctx.py`, the plans in `datasets/context_plans/`,
-> `docs/references/context-service-utility.md`, Core UDD, the Connect OAS, and
+> `docs/references/context-service-utility.md`, the platform schema, the Connect OAS, and
 > Salesforce Help. **Pinned to Release 264 / API v68.0** — re-verify enums and
 > response shapes against a live org if the platform changes.
 >
@@ -231,7 +231,7 @@ These are **empty on the standard bases this repo extends** and no task/plan key
 touches them, but they are real model elements — do not assume the version is
 just nodes + mappings + tags.
 
-## Canonical enums (Core UDD, v67.0)
+## Canonical enums (platform schema, v67.0)
 
 - **`dataType`** ∈ `STRING, NUMBER, BOOLEAN, DATE, DATETIME, PERCENT, PICKLIST,
   CURRENCY, REFERENCE, DOUBLE, INT, MAP, SELFREFERENCE, LOOKUP`
@@ -240,9 +240,9 @@ just nodes + mappings + tags.
 
 > **Normalization note.** The file-based `.contextDefinition` MDAPI format /
 > internal validator uses a slightly different allow-list (`INTEGER` instead of
-> `INT`, lowercased intents). Treat the **Core enum above as canonical**; the
+> `INT`, lowercased intents). Treat the **platform enum above as canonical**; the
 > offline plan validator (`scripts/context_service/definition/validate_context_plan.py`) checks
-> against it. Normalize to Core when authoring plan JSON.
+> against it. Normalize to the platform values when authoring plan JSON.
 
 ## Connect API vs SObject REST
 

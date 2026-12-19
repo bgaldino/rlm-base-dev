@@ -36,7 +36,7 @@ Re-measure on the release patch in hand.
 ### Permissions for schedulers
 
 Billing Operations User alone creates, edits and runs schedulers (no Data Pipelines set needed;
-the Connect doc saying otherwise is a doc defect, W-24957144). The shipped Billing Admin set
+the Connect doc saying otherwise is a doc defect). The shipped Billing Admin set
 alone is refused. T16 Permission-set-group-only billing permissions work since 262; the DPE admin
 check is gated on the black-tab permission. T15
 

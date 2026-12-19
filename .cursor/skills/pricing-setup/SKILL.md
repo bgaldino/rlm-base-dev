@@ -35,7 +35,7 @@ The neighbouring skills own the rest:
 
 > **Pinned to Release 264 / API v68.0.** Claims are tagged [Help] (the 264 Help
 > snapshot, docs/salesforce/264/help/articles/ind.pricing_*), [Repo] (shipped data or
-> metadata), [Core] (Salesforce source behavior), [Dev guide], [Measured: date, release, org kind]
+> metadata), [Platform behaviour, traced], [Dev guide], [Measured: date, release, org kind]
 > for a live result, or [Open] for an unsettled claim with the check that would settle it. A live
 > org of the target release beats every other source. Treat "inferred" claims and
 > unconfirmed API names as hypotheses and describe the object before you rely on them.

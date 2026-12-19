@@ -3,7 +3,7 @@
 > Release 264 / API v68.0. Sources: `meta_expressionsetdefinition.htm` (actionType enum,
 > `ExpressionSetDecisionTable`), `connect-requests-expression-set-version` (JSON
 > example); `ind.pricing_configure_decision_tables.htm`. Shipped XML: none (no shipped
-> procedure uses these actionTypes). Lookup parameter convention read in core's List Price parameter code [Core].
+> procedure uses these actionTypes). Lookup parameter convention read in the platform's List Price parameter code [Platform behaviour, traced].
 
 Generic lookup steps: read a decision table or decision matrix and return its output
 columns into procedure variables. Not pricing-specific; no price waterfall entry.
@@ -19,7 +19,7 @@ columns into procedure variables. Not pricing-specific; no price waterfall entry
   [Repo: `datasets/sfdmu/qb/en-US/qb-prm-pricing/ChannelProgramMember.csv`].
 - Per line or per header depends on the context node of the tags an element reads and writes, not on
   placement [Repo: `.cursor/skills/pricing-procedures/procedure-anatomy-and-ordering.md`]. This step runs in
-  the generic rules engine, outside the pricing module [Core] (see the lookup-step note below); whether the
+  the generic rules engine, outside the pricing module [Platform behaviour, traced] (see the lookup-step note below); whether the
   context-node rule holds for it is
   [Open: Simulate one line first to confirm the step's output variables populate at all; then place a 3-line
   quote whose input values differ, each matching a different table row, with the step inside a list group and
@@ -45,15 +45,15 @@ The step is `stepType: BusinessKnowledgeModel`, `actionType: GetOutputsFromDecis
 or `GetOutputsFromDecisionTable`. Step `name` equalled the lookup name in the dev guide
 example. Parameter shape beyond this is not shipped here. Note the repo skill mentions
 a `DecisionTable` parameter on `GetOutputsFromDecisionTable`; the dev guide example
-shows `lookupTable`. Core has no pricing-specific parameter form for these actionTypes, so use the dev-guide `lookupTable` shape.
+shows `lookupTable`. The platform has no pricing-specific parameter form for these actionTypes, so use the dev-guide `lookupTable` shape.
 
-## How pricing elements parameterize a lookup [Core]
+## How pricing elements parameterize a lookup [Platform behaviour, traced]
 
-Dedicated pricing elements (List Price, Price Adjustment Matrix, tiers, attribute-based) are the supported way to look up a table in a pricing procedure. They use `customElement` literals `LookUpName`, `LookUpApiName`, `LookUpId`. The table's **input columns** become the step's formal input parameters and its **output columns** the formal outputs, each bound to a procedure variable. The same convention covers tables and matrices [inferred]. If `LookUpApiName` is set and the id does not load, core resolves the id from the name.
+Dedicated pricing elements (List Price, Price Adjustment Matrix, tiers, attribute-based) are the supported way to look up a table in a pricing procedure. They use `customElement` literals `LookUpName`, `LookUpApiName`, `LookUpId`. The table's **input columns** become the step's formal input parameters and its **output columns** the formal outputs, each bound to a procedure variable. The same convention covers tables and matrices [inferred]. If `LookUpApiName` is set and the id does not load, the platform resolves the id from the name.
 
-Both `GetOutputsFromDecisionTable` and `GetOutputsFromDecisionMatrix` are allowed actions for the `DefaultPricing` process type, and the Builder lists them among its default business-knowledge-model steps [Core]. They also appear in the `PricingDiscovery` allowed-action list [Core], but discovery save validation accepts only six actionTypes and these are not among them (see [discovery procedures](../discovery-procedures.md)), so treat a lookup step in a discovery procedure as likely rejected until a live save shows otherwise. They run in the generic rules engine: the pricing module has no parameter-definition or runtime class for them [Core], so pricing line semantics (per-line looping, waterfall, line errors) are not theirs [inferred]. The enum has no `DecisionTableLookup` value [Dev guide]; do not use that name. Use a dedicated element when one fits. Use these steps only for a plain lookup no element covers, and Simulate to confirm the output variables populate before relying on them.
+Both `GetOutputsFromDecisionTable` and `GetOutputsFromDecisionMatrix` are allowed actions for the `DefaultPricing` process type, and the Builder lists them among its default business-knowledge-model steps [Platform behaviour, traced]. They also appear in the `PricingDiscovery` allowed-action list [Platform behaviour, traced], but discovery save validation accepts only six actionTypes and these are not among them (see [discovery procedures](../discovery-procedures.md)), so treat a lookup step in a discovery procedure as likely rejected until a live save shows otherwise. They run in the generic rules engine: the pricing module has no parameter-definition or runtime class for them [Platform behaviour, traced], so pricing line semantics (per-line looping, waterfall, line errors) are not theirs [inferred]. The enum has no `DecisionTableLookup` value [Dev guide]; do not use that name. Use a dedicated element when one fits. Use these steps only for a plain lookup no element covers, and Simulate to confirm the output variables populate before relying on them.
 
-### Lookup errors [Core]
+### Lookup errors [Platform behaviour, traced]
 
 | Error | Cause |
 |---|---|
@@ -142,4 +142,4 @@ Wiring order: [`../../pricing-wiring/SKILL.md`](../../pricing-wiring/SKILL.md).
 ## Open questions
 
 - How a Builder save fills `<decisionTable>` `mappings` (the dev guide lists the fields only) needs a live sample.
-- Whether these steps appear in the price waterfall, and whether they need recipe mappings, is unverified (the pricing runtime handling of these actionTypes was not found in core).
+- Whether these steps appear in the price waterfall, and whether they need recipe mappings, is unverified (the pricing runtime handling of these actionTypes was not found in the platform).

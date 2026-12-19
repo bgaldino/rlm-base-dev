@@ -54,7 +54,7 @@ Re-measure on a different release before relying on a line.
 - Lines placed with configuration method `Skip` and then loaded under aggregate rules can be
   recolored or dropped. Place with `System`, or add through the configurator. [M]
 - Do not edit lines a `require` added on 264 (a `require`-added line edited in the line editor
-  loses the rule-set attribute and `require` adds a duplicate; W-24562901, scheduled 268). [M]
+  loses the rule-set attribute and `require` adds a duplicate; an open defect, scheduled 268). [M]
 - To remove B when A is deselected, use guardrails. [M]
 - Two-pass pipeline (configure, price, configure) is the workaround when a rule reads a stale
   price. [M]

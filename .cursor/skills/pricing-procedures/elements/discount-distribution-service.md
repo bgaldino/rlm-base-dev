@@ -5,7 +5,7 @@
 > `ind.pricing_understand_discount_distribution_service_terms.htm`,
 > `ind.pricing_discount_distribution_service_limits.htm`; shipped XML:
 > `RLM_DefaultPricingProcedure`, `RLM_Price_Distribution_Procedure`, overlay
-> `datasets/expression_set_overlays/discount_distribution.json`; core source
+> `datasets/expression_set_overlays/discount_distribution.json`; traced platform behaviour
 > (behavior only).
 
 Spreads a header (quote-level) discount, percentage or price override across
@@ -23,9 +23,9 @@ floor prices and storing the undistributed remainder.
 
 | Builder field | Parameter name | Type | Required | Notes |
 |---|---|---|---|---|
-| Header Discount Type | `DiscountType` | Parameter | yes | Values `Amount`, `Percentage`, `Override` (case-insensitive). [Help][Core] Shipped: `HeaderDiscountType`. |
+| Header Discount Type | `DiscountType` | Parameter | yes | Values `Amount`, `Percentage`, `Override` (case-insensitive). [Help][Platform behaviour, traced] Shipped: `HeaderDiscountType`. |
 | Header Discount Value | `DiscountValue` | Parameter | yes | `HeaderDiscountValue`. |
-| Header Distribution Logic | `SpreadLogic` | Parameter | yes | `Equal` or `Proportionate` (proportional to list price x quantity); ignored for `Percentage` [Core]. Shipped: `AdjustmentDistributionLogic__std`. [Help][Repo] |
+| Header Distribution Logic | `SpreadLogic` | Parameter | yes | `Equal` or `Proportionate` (proportional to list price x quantity); ignored for `Percentage` [Platform behaviour, traced]. Shipped: `AdjustmentDistributionLogic__std`. [Help][Repo] |
 | Header Distribution Type | `InputSpreadType` | Parameter | yes | Which field the discount comes off: `NetUnitPrice` or `ItemNetTotalPrice`. Shipped constant `Constant_DDS_NetUnitPrice`. |
 | Header Subtotal | `HeaderSubtotal` | Parameter | for Override | Subtotal the target is deducted from. Shipped: `TotalAmount`. [Help][Repo] |
 | List Price | `ListPrice` | Parameter | yes | Shipped: `NetUnitPrice`. |
@@ -44,7 +44,7 @@ floor prices and storing the undistributed remainder.
 | Eligible line items: conditions | `where-condition-count`, `condition-K-input`, `condition-K-operator`, `condition-K-output-data`, `condition-K-input-data-type` | Literal / Parameter | no | Same condition parameters and operators as Aggregate Price (`greaterThan`, `lessThan`, `equalTo`, `notEqualTo`, `isNull`, `isNotNull`, `isTrue`, `isFalse`); see [aggregate-price.md](./aggregate-price.md). Empty = all lines. [Help][inferred] |
 | Eligible line items: lookup table | Builder lookup selection | | no | The element also takes a lookup table whose columns become extra input parameters; their names come from the table. [inferred] |
 
-## Runtime behavior [Core]
+## Runtime behavior [Platform behaviour, traced]
 
 - Eligible lines are those matching the where-conditions (or, with a lookup, those the lookup returns). The first eligible line's header tags (type, value, logic, spread type, subtotal) drive the whole spread.
 - `Percentage`: the percent itself is written to each line's `SpreadValue`; nothing is divided.
@@ -57,8 +57,8 @@ floor prices and storing the undistributed remainder.
 ## Placement and ordering
 
 - Must be the last pricing element; Rounding Values and Aggregate Price are the only elements allowed after it. [Help] Both statements stand together: the tail is DDS, then aggregates/rounding. [Repo]
-- Save-time check: any element after DDS other than Aggregate Price (`GroupingAndAggregatePricing`) or Rounding Values (`RoundingValues`) is rejected with the full message `You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements or you can make it the only element in a pricing procedure.` A DDS that is the only element is also accepted. [Core][Repo]
-- Other save-time errors for this element [Core]:
+- Save-time check: any element after DDS other than Aggregate Price (`GroupingAndAggregatePricing`) or Rounding Values (`RoundingValues`) is rejected with the full message `You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements or you can make it the only element in a pricing procedure.` A DDS that is the only element is also accepted. [Platform behaviour, traced][Repo]
+- Other save-time errors for this element [Platform behaviour, traced]:
   - Second DDS: `You can use only one Discount Distribution Service element in a pricing procedure.`
   - DDS plus Derived Price: `You can’t have the Derived Price and Discount Distribution Service elements in the same pricing procedure. Delete one of them and try again.`
   - A DDS condition without a usable participating condition or lookup: `Add a valid participating condition or delete the condition in the Discount Distribution Service element.`
@@ -69,10 +69,10 @@ floor prices and storing the undistributed remainder.
 
 | Rule | Source |
 |---|---|
-| Use once per procedure (second one rejected on save, message above). | [Help][Core] |
-| Cannot coexist with Derived Price in one procedure (rejected on save). | [Core] |
-| Without a lookup table or conditions, all input lines participate; a condition that is incomplete is rejected on save. | [Core] |
-| Runtime line errors: `INVALID_SPREAD_TYPE`, `INVALID_DISCOUNT_TYPE`, `INVALID_SPREAD_LOGIC`, `NULL_SUBTOTAL_DSS` (Override with empty `HeaderSubtotal`). [Core] | [Core] |
+| Use once per procedure (second one rejected on save, message above). | [Help][Platform behaviour, traced] |
+| Cannot coexist with Derived Price in one procedure (rejected on save). | [Platform behaviour, traced] |
+| Without a lookup table or conditions, all input lines participate; a condition that is incomplete is rejected on save. | [Platform behaviour, traced] |
+| Runtime line errors: `INVALID_SPREAD_TYPE`, `INVALID_DISCOUNT_TYPE`, `INVALID_SPREAD_LOGIC`, `NULL_SUBTOTAL_DSS` (Override with empty `HeaderSubtotal`). [Platform behaviour, traced] | [Platform behaviour, traced] |
 | Line-item tags (list price, quantity, line id, input unit price, floor, outputs) coming from different context hierarchy nodes: a save-time check is suspected but its text was not read. | [inferred] |
 | Do not map Is Derived; derived products on lines unsupported. | [Help] |
 | Floor prices apply only when the distribution type is `NetUnitPrice`; unapplied amount goes to the next eligible line, then `TotalRemainderAmount`. | [Help] |
@@ -150,24 +150,24 @@ Price after DDS, and compare with `Quote.Discount`]. For lines that must not be 
 
 | Symptom / error | Cause | Fix |
 |---|---|---|
-| Line error `INVALID_SPREAD_TYPE` / `INVALID_DISCOUNT_TYPE` / `INVALID_SPREAD_LOGIC` | Bound value not an exact accepted string | Use `NetUnitPrice`/`ItemNetTotalPrice`, `Amount`/`Percentage`/`Override`, `Equal`/`Proportionate`; spread type and logic are matched case-sensitively, discount type is not [Core] |
-| `NULL_SUBTOTAL_DSS` | Override without `HeaderSubtotal` | Map `HeaderSubtotal` [Core] |
-| Spread silently skipped | Blank type/logic tag | Populate header tags [Core] |
+| Line error `INVALID_SPREAD_TYPE` / `INVALID_DISCOUNT_TYPE` / `INVALID_SPREAD_LOGIC` | Bound value not an exact accepted string | Use `NetUnitPrice`/`ItemNetTotalPrice`, `Amount`/`Percentage`/`Override`, `Equal`/`Proportionate`; spread type and logic are matched case-sensitively, discount type is not [Platform behaviour, traced] |
+| `NULL_SUBTOTAL_DSS` | Override without `HeaderSubtotal` | Map `HeaderSubtotal` [Platform behaviour, traced] |
+| Spread silently skipped | Blank type/logic tag | Populate header tags [Platform behaviour, traced] |
 | Null `NetUnitPrice` in waterfall | `InputUnitPrice` not mapped | Map it [Help] |
-| `You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements or you can make it the only element...` | A non-Aggregate, non-Rounding element follows DDS | Move the other element before DDS; don't move DDS down, because the aggregates must follow it [Core] |
-| `You can use only one Discount Distribution Service element...` | Two DDS steps | Delete one [Core] |
-| `You can’t have the Derived Price and Discount Distribution Service elements...` | Derived Price in the same procedure | Delete one [Core] |
-| `Add a valid participating condition or delete the condition...` | Incomplete DDS condition | Complete or delete the condition [Core] |
+| `You can add the Discount Distribution Service element only before the Rounding Rules and Aggregate elements or you can make it the only element...` | A non-Aggregate, non-Rounding element follows DDS | Move the other element before DDS; don't move DDS down, because the aggregates must follow it [Platform behaviour, traced] |
+| `You can use only one Discount Distribution Service element...` | Two DDS steps | Delete one [Platform behaviour, traced] |
+| `You can’t have the Derived Price and Discount Distribution Service elements...` | Derived Price in the same procedure | Delete one [Platform behaviour, traced] |
+| `Add a valid participating condition or delete the condition...` | Incomplete DDS condition | Complete or delete the condition [Platform behaviour, traced] |
 | Floors ignored | Distribution type is not `NetUnitPrice` | Use `NetUnitPrice` [Help] |
 | Subscription total not discounted | DDS reads `NetUnitPrice` only | Pre-multiply in a Formula [Help] |
 | Amend/renew totals off | One-time discount semantics | Expected [Help] |
 
 ## Open questions
 
-- Rounding remainder inside the floor path: not read in core.
+- Rounding remainder inside the floor path: not read in the platform.
 
 ## Disagreements resolved
 
 - Help's example maps the distribution-type output to `LineItemDistributionType` and Input Unit Price to `ListPrice`; the repo binds `HeaderDistributionType` and `NetUnitPrice`.
 - Help prerequisites: Pricing Setting with LineItem, `price_water_fall`, `NetUnitPrice`, `ItemNetTotalPrice` (no Is Derived), a List Price element first, permission Salesforce Pricing Design Time, Include in Output. Minimum Net Unit Price and Total Remainder Amount tags must be currency. [Help]
-- Help names the Builder variables `HeaderDistributionLogic` / `HeaderDiscountType`; metadata parameters are `SpreadLogic` / `DiscountType` (core formal parameters confirm `DiscountType`, `DiscountValue`, `SpreadLogic`, `InputSpreadType`, `ListPrice`, `Quantity`, `LineItemId`, optional `InputUnitPrice`, `HeaderSubtotal`, `LineFloorPrice`). Core and shipped XML win; Help is Builder labels.
+- Help names the Builder variables `HeaderDistributionLogic` / `HeaderDiscountType`; metadata parameters are `SpreadLogic` / `DiscountType` (the platform formal parameters confirm `DiscountType`, `DiscountValue`, `SpreadLogic`, `InputSpreadType`, `ListPrice`, `Quantity`, `LineItemId`, optional `InputUnitPrice`, `HeaderSubtotal`, `LineFloorPrice`). The platform and shipped XML win; Help is Builder labels.
