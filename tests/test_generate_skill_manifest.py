@@ -1308,6 +1308,50 @@ def test_needs_markers_inside_a_fence_are_not_the_region():
               text)
 
 
+def three_runs(root):
+    """The skill text after each of three generator runs, and every run's exit code."""
+    codes, texts = [], []
+    for _ in range(3):
+        code, out = index_run("--root", root)
+        codes.append((code, out))
+        texts.append(skill_text(root))
+    return codes, texts
+
+
+def stable(codes, texts):
+    return all(code == 0 for code, _ in codes) and texts[0] == texts[1] == texts[2]
+
+
+def test_one_line_code_spans_and_comments_are_not_fences():
+    # Every scanner reads a skill's lines through the one walker, so a one-line ``` span
+    # or a fence marker inside an HTML comment cannot open a fence for one and not another.
+    stale = f"{gen.NEEDS_BEGIN}\nSTALE-OLD\n{gen.NEEDS_END}\n"
+    with TemporaryDirectory() as root:
+        needs_tree(root, "```x``` is inline code.\n\n# S\n\nIntro.\n")
+        codes, texts = three_runs(root)
+        text = texts[-1]
+        check("a one-line ``` code span before the title does not hide the title",
+              codes[0][0] == 0 and text.count(gen.NEEDS_BEGIN) == 1
+              and text.index("\n# S\n") < text.index(NEEDS_WS) < text.index("Intro."),
+              codes[0][1] + text)
+        check("and three runs are byte-identical", stable(codes, texts), codes)
+    for label, body in (
+            ("an HTML comment holding a fence marker before the title",
+             f"<!--\n```\n-->\n\n# S\n\n{stale}\nMore.\n"),
+            ("an HTML comment holding a fence marker between the title and the region",
+             f"# S\n\n<!-- note\n```\n-->\n\n{stale}\nMore.\n"),
+            ("a one-line ``` code span before the region",
+             f"# S\n\n```cci task run x``` runs it.\n\n{stale}\nMore.\n")):
+        with TemporaryDirectory() as root:
+            needs_tree(root, body)
+            codes, texts = three_runs(root)
+            text = texts[-1]
+            check(f"{label}: the existing region is rewritten, not duplicated",
+                  codes[0][0] == 0 and text.count(gen.NEEDS_BEGIN) == 1
+                  and "STALE-OLD" not in text and NEEDS_WS in text, codes[0][1] + text)
+            check(f"{label}: three runs are byte-identical", stable(codes, texts), codes)
+
+
 def test_router_needs_column():
     with TemporaryDirectory() as root:
         index_tree(root, skills={})
@@ -1395,6 +1439,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=288)
+    harness = Harness("generate_skill_manifest", expected=296)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

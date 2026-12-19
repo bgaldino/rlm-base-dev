@@ -79,7 +79,9 @@ The router's Needs column shows `min_door \u2192 full_doors` (one door when they
 skill's manifest entry. A generated `**Needs:**` line sits between
 `<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` markers on the lines
 after the SKILL.md's first `# ` heading (inserted when absent, rewritten when it differs).
-A heading-less SKILL.md, or one with only one marker, is refused.
+A heading-less SKILL.md, or one with only one marker, is refused. The heading, the markers
+and the section headings below are all read through `_content_lines`, so a code fence or an
+HTML comment hides them alike.
 Values are read by the rules analyze_agent_tooling.py reads front matter with: double
 quotes are JSON-compatible (`\\"` and `\\\\`; nothing, not even a comment,
 after the closing quote), single quotes double their quotes, and a plain value YAML would
@@ -118,8 +120,10 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import unquote, urlsplit
 
 # A stdlib-only sibling; skill_manifest.py loads this file by path, so add its folder.
@@ -964,24 +968,37 @@ def _blank_closed_comments(line: str) -> str:
     return line
 
 
-def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
-    """What a SKILL.md body lacks: a `## Validation Checks` section always, and an
-    `### Org read-back` inside it exactly when its metadata sets writes_org: "true".
+class _Line(NamedTuple):
+    """A line of a skill's Markdown body that is real content (see `_content_lines`)."""
+    index: int  # position in the list of lines the walker was given
+    text: str  # the line with each closed `<!-- ... -->` blanked, columns kept
+    level: int  # heading level (ATX or setext), 0 when the line is not a heading
+    title: str  # the heading's text, "" when it is not a heading
+    atx: bool  # a `#` heading on this line, rather than a setext underline
 
-    Headings inside fenced code blocks or HTML comments do not count, and a `#` or `##`
-    heading ends the section an `### Org read-back` must sit in. ATX headings may be
-    indented up to three spaces and carry closing hashes; setext (`===` / `---` under a
-    paragraph line) count as level 1 and 2. An underline under a list item, block quote
-    or table row, or with no paragraph above it, is not a heading. A backtick run with
-    another backtick after it on the line is a code span, not a fence; outside a list
-    item, a fence opener or closer indented four spaces is text, not a fence line.
+
+def _content_lines(lines: list[str]) -> Iterator[_Line]:
+    """Each line of a skill's body that is real content, in order, front matter skipped.
+
+    The one walker every SKILL.md scanner here reads lines through (the section gate, the
+    first-heading search and the Needs-region scan), so they cannot disagree about what is
+    content. Lines inside, opening or closing a fenced code block are not content, nor are
+    lines inside an HTML comment opened outside a fence; a line that opens one is yielded
+    blank, and a line that closes one is yielded with the comment blanked. A backtick run
+    with another backtick after it on the line is a code span, not a fence; outside a list
+    item, a fence opener or closer indented four spaces is text, not a fence line. ATX
+    headings may be indented up to three spaces and carry closing hashes; setext (`===` /
+    `---` under a paragraph line) count as level 1 and 2, reported on the underline. An
+    underline under a list item, block quote or table row, or with no paragraph above it, is
+    not a heading. A leading byte-order mark does not hide the front matter.
     """
-    lines = skill_md.read_text(encoding="utf-8").lstrip("﻿").splitlines()
-    close = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
+    start = 0
+    if lines and lines[0].lstrip("\ufeff").rstrip() == "---":
+        start = next((i + 1 for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
     fence, comment, paragraph, container, after_blank = None, False, None, False, False
     fence_in_item = False
-    section, checks, read_back, stray_read_back = None, False, False, False
-    for line in lines[close + 1:]:
+    for index in range(start, len(lines)):
+        line = lines[index].rstrip("\r")
         if comment:  # inside an HTML comment opened outside a fence
             if "-->" not in line:
                 continue
@@ -1024,10 +1041,23 @@ def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
         elif paragraph is None and not _CODE.match(line):
             paragraph, container = line.strip(), False  # other lines continue the paragraph
         after_blank = blank
-        if level in (1, 2):
-            section = text
-            checks = checks or (level == 2 and text == "Validation Checks")
-        elif level == 3 and text == "Org read-back":
+        yield _Line(index, line, level, text, bool(atx))
+
+
+def section_problems(skill_md: Path, writes_org: bool) -> list[str]:
+    """What a SKILL.md body lacks: a `## Validation Checks` section always, and an
+    `### Org read-back` inside it exactly when its metadata sets writes_org: "true".
+
+    Headings are read by `_content_lines`, so those in fenced code blocks or HTML comments
+    do not count; a `#` or `##` heading ends the section an `### Org read-back` must sit in.
+    """
+    lines = skill_md.read_text(encoding="utf-8").split("\n")
+    section, checks, read_back, stray_read_back = None, False, False, False
+    for line in _content_lines(lines):
+        if line.level in (1, 2):
+            section = line.title
+            checks = checks or (line.level == 2 and line.title == "Validation Checks")
+        elif line.level == 3 and line.title == "Org read-back":
             if section == "Validation Checks":
                 read_back = True
             else:
@@ -1134,54 +1164,10 @@ def _replace_region(text: str, content: list[str]) -> str:
 
 
 def _first_heading(lines: list[str]) -> int | None:
-    """Index of the first `# ` heading after the front matter, outside code fences and
-    HTML comments. A leading byte-order mark does not hide the front matter."""
-    start = 0
-    if lines and lines[0].lstrip("\ufeff").rstrip() == "---":
-        start = next((i + 1 for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
-    fence, comment = None, False
-    for i in range(start, len(lines)):
-        line = lines[i].rstrip("\r")
-        if comment:  # inside an HTML comment opened outside a fence
-            if "-->" not in line:
-                continue
-            comment, line = False, " " * (line.index("-->") + 3) + line[line.index("-->") + 3:]
-        if fence:
-            close = _FENCE_CLOSE.match(line)
-            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
-                fence = None
-            continue
-        opened = _FENCE.match(line)
-        if opened:
-            fence = opened.group(1)
-            continue
-        line = _blank_closed_comments(line)
-        if re.match(r" {0,3}<!--", line):  # only a line that starts an HTML block opens one
-            comment, line = True, ""
-        heading = _ATX.match(line)
-        if heading and len(heading.group(1)) == 1:
-            return i
-    return None
-
-
-def _fenced_lines(lines: list[str]) -> set[int]:
-    """Indexes of the lines inside (or opening or closing) a code fence, by the same
-    opening and closing rules `_first_heading` uses."""
-    inside: set[int] = set()
-    fence = None
-    for i, raw in enumerate(lines):
-        line = raw.rstrip("\r")
-        if fence:
-            inside.add(i)
-            close = _FENCE_CLOSE.match(line)
-            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
-                fence = None
-            continue
-        opened = _FENCE.match(line)
-        if opened:
-            fence = opened.group(1)
-            inside.add(i)
-    return inside
+    """Index of the first `# ` (ATX level 1) heading after the front matter, read by
+    `_content_lines`, so not in a code fence or an HTML comment."""
+    return next((line.index for line in _content_lines(lines)
+                 if line.atx and line.level == 1), None)
 
 
 def _replace_needs(text: str, line: str) -> str:
@@ -1192,11 +1178,10 @@ def _replace_needs(text: str, line: str) -> str:
     eol = "\r" if "\r\n" in text else ""
     if _first_heading(lines) is None:  # a skill with no title is refused with or without a region
         raise ValueError("has no `# ` heading to put its Needs line after")
-    fenced = _fenced_lines(lines)  # a marker inside a code fence is an example, not the region
-    begins = [i for i, item in enumerate(lines)
-              if item.rstrip("\r") == NEEDS_BEGIN and i not in fenced]
-    ends = [i for i, item in enumerate(lines)
-            if item.rstrip("\r") == NEEDS_END and i not in fenced]
+    # A marker in a code fence or an HTML comment is an example, not the region.
+    content = [item.index for item in _content_lines(lines)]
+    begins = [i for i in content if lines[i].rstrip("\r") == NEEDS_BEGIN]
+    ends = [i for i in content if lines[i].rstrip("\r") == NEEDS_END]
     if begins or ends:
         if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
             raise ValueError(f"needs exactly one `{NEEDS_BEGIN}` line followed by one "
