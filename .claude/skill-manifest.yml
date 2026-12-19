@@ -190,6 +190,7 @@ foundations:
       purpose: "Create renewal-ready assets across the 4 expiry windows (reusing build_quote_to_asset.py) and layer Renewal/Upsell/Downsell lifecycle event history"
       consumed_by_pmos: [demo-script, demo-flow, sales-enablement]
       related_skills:
+        - asset-lifecycle-changes
         - billing-setup
       tooling:
         - scripts/renewal_assets/build_renewal_buckets.py
@@ -287,6 +288,8 @@ foundations:
         - .cursor/skills/asset-lifecycle-changes/cancel-swap-and-linking.md
         - .cursor/skills/asset-lifecycle-changes/prices-renewals-credits.md
         - .cursor/skills/asset-lifecycle-changes/lifecycle-recipes.md
+        - .cursor/skills/asset-lifecycle-changes/amend-contract-assets.md
+        - .cursor/skills/asset-lifecycle-changes/group-continuity.md
       related_skills:
         - billing-setup
         - constraint-models
@@ -296,6 +299,7 @@ foundations:
         - pricing-setup
         - product-catalog-modeling
         - ramped-quotes
+        - renewal-asset-creation
         - revenue-cloud-data-model
         - rlm-business-apis
         - transaction-line-editor
@@ -1014,6 +1018,8 @@ foundations:
         - .cursor/skills/salesforce-contracts/sharing-and-access.md
         - .cursor/skills/salesforce-contracts/contract-record-behaviors.md
       related_skills:
+        - asset-lifecycle-changes
+        - renewal-asset-creation
         - revenue-cloud-data-model
         - schema-validation
         - troubleshooting

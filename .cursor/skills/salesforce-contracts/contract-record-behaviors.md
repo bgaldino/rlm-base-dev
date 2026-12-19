@@ -87,6 +87,39 @@ contract-information read fails, and (4) order activation, including large-deal 
 - `createContract` from an order, including with `NET_UNIT_PRICE_ONLY`, creates no ContractItemPrice; from the
   quote with that pricing method every product is priced. An order already linked to a contract is refused
   ("The record is already related to a contract"). [Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
+- A contract made by `createContract` carries its AppUsageAssignment from creation. Setting `Order.ContractId` to
+  such a contract on a Draft order, then activating, created the Asset Contract Relationship for the new asset,
+  so setting the field directly needs no separate AppUsageAssignment step when the contract came from
+  `createContract`. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+  Read-back: wait for the order `Status` to be Activated and the asset to exist, then
+  `SELECT AssetId, ContractId FROM AssetContractRelationship WHERE AssetId IN ('<asset>')`; expect one row per new
+  asset pointing at the contract (it returned the one row, the contract used). [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- `createContract` from a quote with `CONTRACT_HEADER_ONLY` sets `Quote.ContractId` to the new contract and its start
+  date to today; on a bare `createContract` call, `SourceQuoteId`, `ContractTerm`, `RenewalTerm2` and
+  `RenewalTermUnit` stay null. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+  The shipped `RLM_CreateContractFromQuote` flow sets `RenewalTerm2` (from `RenewalTermFormula`) and
+  `RenewalTermUnit` [Repo: `unpackaged/post_utils/flows/RLM_CreateContractFromQuote.flow-meta.xml`:669-679]; it is the repo's way of getting a renewal term on the contract, which
+  [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md) rule 6 needs.
+- `createOrdersFromQuote` takes `quoteId`, `quoteLineItemIds`, `orderCreationMethod` and `orderCreationParameters`
+  (which carries only `splitFieldName`); it has no date input; how the order's `EffectiveDate` is set is in
+  [`asset-lifecycle-changes/verification.md`](../asset-lifecycle-changes/verification.md) step 4
+  [Platform behaviour, traced].
+  A call without `orderCreationMethod` succeeded. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- Setting `Order.ContractId` directly to a contract from a bare `createContract` leaves the asset's `RenewalTerm`
+  null, and so did a contract carrying `RenewalTerm2` 1 and unit Annual before activation
+  [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. `initiateRenewal` on such an asset fails
+  unless the contract carries `RenewalTerm2` (the renewal then succeeded with the asset still null) or the asset is given its own values; the check is skipped for co-term contracts (rule 6 of
+  [`renewal-asset-creation`](../renewal-asset-creation/SKILL.md)); use the flow above to get `RenewalTerm2` on the contract. An order given a
+  contract directly also made assets and no renewal Opportunity
+  ([`cancel-swap-and-linking.md`](../asset-lifecycle-changes/cancel-swap-and-linking.md)).
+- A contract is not an input to order creation: `createOrdersFromQuote` takes no contract id (trace above), and the
+  Draft order above existed before `Order.ContractId` was set on it. Contract before order is a build pattern, not a
+  platform rule; the activation requirements on a contract-linked order are in
+  [`cancel-swap-and-linking.md`](../asset-lifecycle-changes/cancel-swap-and-linking.md).
+- `Contract.RenewalTermUnit` and `Asset.RenewalTermUnit` hold the same values: Months, Quarterly, Semi-Annual,
+  Weekly, Annual; the dev guide documents Annual and Months only, so this list goes beyond it. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
+- `syncQuoteOpportunity` is listed under `/services/data/v68.0/actions/standard` and is callable over REST; on a quote
+  with no opportunity it returns "We couldn't find any opportunity associated with" the quote. [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]
 - Both create paths stamp today's date as the start date. Cheapest route to a chosen date: create the contract
   header-only, set the dates, add item prices, then activate. [Measured: 2026-12-15 to 2026-12-16, 264.15.3, ent-r1 harness build]
 
