@@ -220,6 +220,13 @@ follows any of them is asynchronous and has its own read-back (`decision-tables`
   `--use-tooling-api` as in [`pricing-recipes.md`](pricing-recipes.md#verify): exactly one mapping
   per needed component type. A Sync or schedule is asynchronous: wait for the table's
   later sync stamp (the later of `LastSyncDate` and `LastIncrementalSyncDate`) to pass the time of the write and `RefreshStatus` to read `Completed`, up to about 10 minutes, as `decision-tables` -> **Org read-back** says. A `Failed` refresh, or one still running at the limit, is a failure; `CompletedWithWarnings` is not a pass (report its `RefreshFailureReason`).
+- **Attribute-based adjustments** (`AttributeBasedAdjustment` writes; sign and posted-value behavior in
+  [`price-adjustment-schedules.md`](price-adjustment-schedules.md)). Wait for: none; the DML is
+  synchronous, but the decision-table refresh that follows is not (`decision-tables`). Query
+  `SELECT Id, AdjustmentType, AdjustmentValue FROM AttributeBasedAdjustment WHERE Id = '<adjustment>'` and
+  compare the type and the signed value with what you intended (a positive Percentage is a discount, a
+  negative one a markup) [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. Then price a line
+  (Place POST, then read `QuoteLineItem.UnitPrice`, `NetUnitPrice` and `Discount`) and compare it with the hand-computed value.
 - **Pricing actions.** Query `PricingActionParameters` (Tooling) as in
   [`pricing-actions.md`](pricing-actions.md#data-and-automation); the procedure and effective
   dates equal what you set. Whether a button or LWC placement works is read by a person on the
