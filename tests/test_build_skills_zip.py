@@ -85,7 +85,7 @@ def test_executable_bit_comes_from_git():
 
 
 def test_release_workflow_pins_safety_properties():
-    """Pin what the release workflow must keep: name, job, triggers, rerun and prerelease handling, and no ${{ }} in a script."""
+    """Pin what the release workflow must keep (this reads the text, it does not parse the YAML): name, job, triggers, rerun and prerelease handling, and no ${{ }} in a script."""
     text = Path(HERE, "..", ".github", "workflows", "skills-zip.yml").read_text(encoding="utf-8")
     lines = text.splitlines()
     check("the workflow name is unchanged", "name: Build skills zip" in lines)
@@ -102,6 +102,11 @@ def test_release_workflow_pins_safety_properties():
           and text.index("gh release view") < text.index("gh release create"))
     check("a version containing a hyphen is a prerelease",
           "*-*) flags+=(--prerelease)" in text and '"${flags[@]}"' in text)
+    check("a rerun sets the prerelease flag again to match the version, after the upload",
+          'gh release edit "$TAG" "--prerelease=$prerelease"' in text
+          and 'prerelease=true' in text and 'prerelease=false' in text
+          and text.index('gh release upload') < text.index('gh release edit')
+          < text.index('gh release create'))
     release = text[text.index("Attach the zip to a release"):text.index("Keep the zip")]
     check("the release step reads tag and zip from env, quoted",
           "TAG: ${{ github.ref_name }}" in release and "ZIP: ${{ steps.build.outputs.zip }}" in release
@@ -216,6 +221,6 @@ def test_cli():
 
 
 if __name__ == "__main__":
-    harness = Harness("build_skills_zip", expected=44)
+    harness = Harness("build_skills_zip", expected=45)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

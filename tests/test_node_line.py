@@ -134,8 +134,13 @@ def instructed_majors(text):
 
 
 def lower_majors(text, major):
-    """Majors below `major` written near a Node word: a stale floor left behind by a bump."""
-    return [int(n) for n in NODE_MAJOR_NEAR.findall(text) if int(n) < major]
+    """Majors below `major` written near a Node word: a stale floor left behind by a bump.
+
+    A line about the `npx skills add` installer is skipped: that Node floor belongs to the
+    installer (a separate tool, run once to copy skills), not to this repository's Node line.
+    """
+    return [int(n) for line in text.splitlines() if "npx skills" not in line
+            for n in NODE_MAJOR_NEAR.findall(line) if int(n) < major]
 
 
 def floats_on_lts(text):
@@ -310,6 +315,12 @@ class Parsers(unittest.TestCase):
                      "Node, but only from an older 3.13 patch\n", "Node 24.16.0 is pinned\n"):
             with self.subTest(text=text):
                 self.assertEqual(lower_majors(text, 24), [])
+
+    def test_lower_majors_skips_only_the_installer_floor(self):
+        installer = "| `npx skills add` | Node 22.20 or later | skills |\n"
+        self.assertEqual(lower_majors(installer, 24), [])
+        # A stale floor on any other line, even in the same text, still fails.
+        self.assertEqual(lower_majors(installer + "Needs Node 22 or later\n", 24), [22])
 
     def test_nvm_sh_candidates(self):
         script = ('NVM_PREFIX="$(brew --prefix nvm)"\n'

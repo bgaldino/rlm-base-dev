@@ -68,7 +68,8 @@ current folder if it is outside the repository root, else the repository root. A
 from its own root or a folder inside it writes where it always did; run from any other
 folder, output goes to that folder. Run a
 script from your own folder by its full path; from inside a plugin cache copy with
-`RLM_OUTPUT_ROOT` unset, `output_root` stops with an error rather than write there.
+`RLM_OUTPUT_ROOT` unset, `output_root` stops with an error rather than write there (a plugin
+copy is recognised by its `plugins/cache` path, checked for Claude Code only).
 
 ## DO NOT — Safety Guards
 
@@ -136,7 +137,8 @@ When the read-back is field values on records found by equality filters and you 
 values before the write, write them to an expected-state file first and, after the wait, run
 `python scripts/verify_org_state.py --target-org <sf_alias_or_username> --expect <file>`
 (from a plugin install, the script's full path, run from your own folder);
-its exit code and receipt under `.readback/` are the check. The script reads with
+its exit code and receipt are the check (the receipt is under `.readback/` of the output
+folder, the repository root when run inside a clone; the script prints its path). The script reads with
 `sf data query` only. A read-back it cannot express (a Tooling API or `GET` read, a count across
 related records, a value computed from a file) stays a query plus a written comparison of what
 you intended against what it returned; that is still a read-back, not "unverified". If you

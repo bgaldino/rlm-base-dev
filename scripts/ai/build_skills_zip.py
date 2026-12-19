@@ -35,7 +35,7 @@ _VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
 _STAMP = (1980, 1, 1, 0, 0, 0)
 
 
-def _refuse_links_and_gaps(root: Path) -> None:
+def refuse_links_and_gaps(root: Path) -> None:
     """Stop on any symlink or missing file in git's raw listing of the skill tree.
 
     `_listed_files` keeps only entries that are files once links are followed, so a link to a
@@ -92,7 +92,7 @@ def build(root: Path, out_dir: Path, version: str) -> Path:
     listed = gen._listed_files(root)
     if listed is None:
         raise ValueError(f"{root} is not a git checkout; the skill list comes from git")
-    _refuse_links_and_gaps(root)
+    refuse_links_and_gaps(root)
     modes = _tracked_files(root)
     listed = listed & set(modes)
     ids = set(gen._skill_ids(root, listed))

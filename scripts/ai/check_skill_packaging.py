@@ -32,8 +32,10 @@ MARKET_FILE = ".claude-plugin/marketplace.json"
 SKILLS_SH_FILE = "skills.sh.json"
 FORBIDDEN_KEYS = ("hooks", "mcpServers", "commands", "agents", "lspServers", "outputStyles")
 # Paths a plugin install picks up with no manifest key, so one at the repository root would be
-# activated for every user. None exists on the real tree (checked 2026-12-18); a future one must
-# be a deliberate decision, not an accident. `skills/` is listed too: the plugin points at
+# activated for every user. This is the set Claude Code's documentation names as of 2026-12-18,
+# not a guarantee about later versions. A root `settings.json` is not in that documentation, so
+# it is deliberately not listed. None exists on the real tree (checked 2026-12-18); a future one
+# must be a deliberate decision, not an accident. `skills/` is listed too: the plugin points at
 # .cursor/skills/ explicitly, and a root skills/ folder would be a second copy of the skills.
 AUTO_DISCOVERED = ("skills", "commands", "agents", "hooks/hooks.json", ".mcp.json",
                    ".lsp.json", "output-styles", "workflows", "themes",
@@ -117,9 +119,11 @@ def check(root: Path) -> list:
     for rel in AUTO_DISCOVERED:
         if (root / rel).exists() or (root / rel).is_symlink():
             problems.append(f"{rel}: exists at the repository root; a plugin install would "
-                            "activate it for every user, and the plugin installs skills only")
+                            "activate it for every user, and the plugin installs skills only "
+                            "(the auto-discovered paths Claude Code's documentation names as "
+                            "of 2026-12-18)")
     try:
-        zipper._refuse_links_and_gaps(root)
+        zipper.refuse_links_and_gaps(root)
     except ValueError as exc:
         problems.append(f"{SKILLS_PATH}: {exc}")
 
