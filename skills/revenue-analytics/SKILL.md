@@ -54,7 +54,7 @@ number below is in [measured-264.md](measured-264.md). Claims are tagged
    2026-12-18 `ActionDate`. The effective date of every action is `AssetActionSource.StartDate`
    (join `AssetActionSource.AssetActionId` to the action; a renewal has two source rows with the
    same date, so take one). It equals the `StartDate` of the period the action created, and for a
-   cancellation, which creates no period, the closed period's `EndDate` plus 1 day
+   cancellation, which creates no period, the calendar day after the closed period's `EndDate` (periods end at `23:59:59`)
    [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]. The developer guide describes a cancellation's effective date as the start date of an
    asset state period [Dev guide: sforce_api_objects_assetaction.htm.md:514]; the measured cancel
    shows no such period.
@@ -180,7 +180,7 @@ WHERE StartDate <= 2027-07-01T00:00:00Z AND (EndDate = null OR EndDate >= 2027-0
 -- (one row per action source: a renewal returns two, de-duplicate by AssetActionId; skip actions
 -- with TotalQuantity = 0, a quantity-0 renewal has no unit MRR and is unsupported)
 -- (a swapped-in asset starts with Generate / Swaps and has none: unsupported, see Motion)
-SELECT AssetAction.AssetId, AssetAction.TotalMrr, AssetAction.TotalQuantity, StartDate
+SELECT AssetActionId, AssetAction.AssetId, AssetAction.TotalMrr, AssetAction.TotalQuantity, StartDate
 FROM AssetActionSource WHERE AssetAction.CategoryEnum IN ('Initial Sale', 'Renewals')
 
 -- Effective date of every action (one source row per action; a renewal has two with the same date)
@@ -296,7 +296,8 @@ lapses (assets with no `Cancellations` action whose last period ends on `Lifecyc
 corrected `Mrr` of that period; an earlier lapse is not counted again, and an asset whose
 `LifecycleEndDate` is the quarter's last day lands in the next quarter). For the chain 1 asset,
 projected: if it is not renewed again it lapses on 2028-12-18, −12 × 187.5 = −2,250 in Q4 2028, a
-figure that exists only in a report run after that date. Check the total against corrected current ARR on the quarter's last day minus corrected
+figure that exists only in a report run after that date. Check the total against corrected current ARR on the quarter's last day (the report date for a
+quarter still in progress, because lapses stop there) minus corrected
 current ARR on the prior quarter's last day (midnight literals, so a change effective on the
 quarter's first day is counted in the movement, not in the opening figure). On the measured asset, Q2 2027 holds the downsell effective
 2027-06-01: 12 × −37.5 = −450, and corrected ARR moves from 2,700 on 2027-03-31 to 2,250 on
