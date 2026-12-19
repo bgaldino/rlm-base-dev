@@ -35,11 +35,11 @@ order created from an invocable has none of them, and activation fails with `FAI
 
 | Formula | Computed | Stored | Match |
 |---|---|---|---|
-| Term months, new sale: round(365 ÷ 30.44) | 12 | `SubscriptionTerm` 1 year | yes |
-| ACV, new sale: 1,800 × 12 ÷ 12 | 1,800 | 12 × `Mrr` 150 = 1,800 | yes |
-| Term months, +2 line: round(292 ÷ 30.44) | 10 (9.59) | 292 days | n/a |
-| ACV, +2 line by term formula: 720 × 12 ÷ 10 | 864 | 12 × `Mrr` 75 = 900 | no, rounding |
-| ACV, renewal: 2,250 × 12 ÷ round(366 ÷ 30.44) | 2,250 | 12 × `Mrr` 187.5 = 2,250 | yes |
+| Term months, new sale (display only): round(365 ÷ 30.44) | 12 | `SubscriptionTerm` 1 year | yes |
+| ACV, new sale: 1,800 × 365 ÷ 365 | 1,800 | 12 × `Mrr` 150 = 1,800 | yes |
+| Term months, +2 line (display only): round(292 ÷ 30.44) | 10 (9.59) | 292 days | n/a |
+| ACV, +2 line by days formula: 720 × 365 ÷ 292 | 900 | 12 × `Mrr` 75 = 900 | yes |
+| ACV, renewal: 2,250 × 365 ÷ 366 | 2,243.9 | 12 × `Mrr` 187.5 = 2,250 | no, leap day (366-day line) |
 | Corrected period `Mrr`: 5 × (150 ÷ 4), from the Initial Sale anchor | 187.5 | renewal period `Mrr` 187.5 | yes |
 | Corrected downsell `MrrChange`: 187.5 − 225 | −37.5 | renewal `MrrChange` −37.5 (absorbs it) | yes |
 | Corrected renewal `MrrChange`: 187.5 − 187.5 | 0 | n/a (stored −37.5) | n/a |
