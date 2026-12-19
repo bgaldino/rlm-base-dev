@@ -35,11 +35,9 @@ anything.
 ## Quick Rules
 
 1. **Use the script when Python is present; the hand checks are for when it is not.**
-   The hand checks give the same answer, except that the hand org check also counts
-   expired scratch orgs and, when `sf` fails, reports the org check as unknown. Run the script by its **full path**, from the person's own
-   working folder (the repository files are looked for from the script's folder up, then
-   from the current folder up; each search examines that folder and up to 8 parents). From this skill's folder the script is
-   `scripts/detect_doors.py`.
+   Run it by its **full path** from the person's own working folder (see The script). The
+   hand checks differ in two ways: the hand org count also counts expired scratch orgs, and
+   a failed `sf` is reported as unknown rather than folded into "no org".
 2. **`mcp` is checked by you, not by a script.** Look in your own tool list for
    `discover` and `dispatch_readonly`. Both must come from the **same** Salesforce MCP
    Server connector. Clients add a prefix (for example `mcp__<server>__discover`) and may
@@ -124,9 +122,11 @@ Run these yourself, in order, and write down yes or no for each.
    does, do the same from the current folder.  If neither does, only the skill files
    are installed. The folder found is the repository root.
 4. **A clone here.** Does the repository root from check 3 hold a `cumulusci.yml` with a
-   `.git` entry beside it? If not (a plugin's files have no `.git`), look from the current
-   folder and up to 8 parents for a folder that holds both; files found above the script
-   never hide a clone you are standing in. If a clone is found, is `cci` on PATH, and does `cci version` print a
+   `.git` entry beside it, and also `scripts/verify_org_state.py` (another project's clone does
+   not count)? If not (a plugin's files have no `.git`), look from the current folder and up
+   to 8 parents for a folder that holds all three; files found above the script never hide
+   a clone you are standing in. A `cumulusci.yml` clone without that marker is not this
+   repository's: report build as partly, not open. If a clone is found, is `cci` on PATH, and does `cci version` print a
    line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
 5. **MCP.** Rule 2 above.
 
@@ -151,7 +151,7 @@ Run it by its full path from the person's own working folder:
 python3 /path/to/setup-tiers/scripts/detect_doors.py
 ```
 
-Replace the path with where this skill's folder is installed. It prints a table of door,
+Replace the path with where this skill's folder is installed. The repository files are looked for from the script's folder up, then from the current folder up (each examines that folder and up to 8 parents); a clone is looked for the same way. It prints a table of door,
 state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
 yours to check. For `partly` the reason has two lines, `present: ...` and `missing: ...`, naming each part (`sf`, an org, Python, the repository files), and the next step covers each once, ending with one "run this again". A missing
 Python gets its own step; only a missing `sf` gets the plugin pointer straight away. An empty org list says "no unexpired org was returned, so sign-in is unconfirmed" and sends the person to run `sf org list` and the `troubleshooting` skill before the plugin's login step; a failed `sf org list` goes to `troubleshooting` only. A clone is looked for beside the files found, else from the current folder up, so a plugin's files never hide it. It never raises: a missing tool, a timeout or unreadable output becomes
@@ -203,7 +203,7 @@ Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector wi
 tools and never starts a real process: no tools, `sf` with an empty list (unconfirmed, never "no org is signed in"), expired orgs, `sf`
 printing garbage, failing or timing out, `cci` printing its banner and then stalling, missing Python, a skills-only install, the root search (above
 the script, then the current folder, the script's root winning for the files), the clone
-search (a plugin's files above the script never hide a clone around the current folder), a plugin folder versus a
+search (a plugin's files above the script never hide a clone around the current folder, and another project's clone without the repository marker does not count), a plugin folder versus a
 clone, `cci` with and without its version line, and the usage note for any argument. It also checks that the script imports only the standard library
 and has no install or login argument.
 

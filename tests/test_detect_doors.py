@@ -158,7 +158,7 @@ def test_workstation_states():
           and "sign in" not in w["next"], w["next"])
     w = det(which=only(*py), run=runner(sf_orgs(2)))["workstation"]
     check("sf, python and an org is yes", w["state"] == "yes", w)
-    check("the why states no count and no org detail", w["why"] == "sf and Python are present, an org is signed in and the repository files are installed", w["why"])
+    check("the why states no count and no org detail", w["why"] == "sf and Python are present, an unexpired org is listed and the repository files are installed", w["why"])
     w = det(which=only("python"), run=runner(sf_orgs(1)))["workstation"]
     check("python alone is partly", w["state"] == "partly", w)
     w = det(which=only("sf", "python"), run=runner(sf_orgs(1)))["workstation"]
@@ -304,6 +304,21 @@ def test_repository_root_is_looked_for_in_both_places():
         (clone / "sub").mkdir(parents=True)
         (clone / "cumulusci.yml").write_text("")
         (clone / ".git").mkdir()
+        (clone / "scripts").mkdir()
+        (clone / "scripts" / "verify_org_state.py").write_text("")
+        other = Path(tmp) / "other-project"
+        (other / "sub").mkdir(parents=True)
+        (other / "cumulusci.yml").write_text("")
+        (other / ".git").mkdir()
+        out = det(which=only("sf", "python3", "cci"), run=run, cwd=other / "sub", repo_root=ROOT)
+        check("an unrelated CumulusCI clone (no repository marker) is not this repository's: build is not yes",
+              out["build"]["state"] == "partly" and "not this repository's" in out["build"]["why"], out)
+        check("_find_clone needs the marker, unless asked not to",
+              dd._find_clone(other / "sub") is None
+              and dd._find_clone(other / "sub", require_marker=False) == other.resolve())
+        out = det(which=only("sf", "python3"), run=run, cwd=other / "sub", repo_root=ROOT)
+        check("an unrelated clone with no cci says so too, and is not open",
+              out["build"]["state"] == "no" and "not this repository's" in out["build"]["why"], out)
         out = det(which=only("sf", "python3", "cci"), run=run, cwd=clone / "sub", repo_root=ROOT)
         check("a plugin's files above the script do not mask a clone around the current folder",
               out["workstation"]["state"] == "yes" and out["build"]["state"] == "yes", out)
@@ -535,6 +550,6 @@ def test_zz_nothing_started_a_real_process():
 
 
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=134)
+    harness = Harness("detect_doors", expected=137)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

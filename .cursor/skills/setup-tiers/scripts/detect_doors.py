@@ -16,7 +16,8 @@ Usage: python /full/path/to/detect_doors.py      (no arguments; always exits 0; 
 prints a short usage note and runs nothing)
 Run it from the person's own working folder: the repository files are looked for from this
 script's folder up, then from the current folder up (each: that folder and up to 8 parents).
-A clone (a cumulusci.yml with a .git beside it) is taken from those files when they are one,
+A clone (a cumulusci.yml with a .git beside it, in a folder that also holds the repository
+marker, so another project's clone does not count) is taken from those files when they are one,
 else looked for from the current folder up, so a plugin's files never hide a clone.
 An empty org list is reported as "no unexpired org was returned, so sign-in is unconfirmed"
 (`sf org list --skip-connection-status` can drop scratch orgs whose dev hub it cannot reach),
@@ -126,12 +127,13 @@ def _in_clone(root):
         return False
 
 
-def _find_clone(start):
-    """The nearest folder that is a clone (see _in_clone): `start`, then up to MAX_LEVELS parents."""
+def _find_clone(start, require_marker=True):
+    """The nearest folder that is a clone (see _in_clone) of this repository (it also holds
+    MARKER, unless `require_marker` is False): `start`, then up to MAX_LEVELS parents."""
     try:
         here = Path(start).resolve()
         for folder in [here] + list(here.parents)[:MAX_LEVELS]:
-            if _in_clone(folder):
+            if _in_clone(folder) and (_has_marker(folder) or not require_marker):
                 return folder
     except Exception:  # noqa: BLE001
         pass
@@ -154,7 +156,7 @@ def _workstation(run, which, root, executable):
             missing.append(("no unexpired org was returned, so sign-in is unconfirmed",
                             NEXT_ORG_UNCONFIRMED))
         else:
-            present.append("an org is signed in")
+            present.append("an unexpired org is listed")
     else:
         missing.append(("sf is not on PATH", NEXT_WORKSTATION))
     # This script is running under a Python, so Python is never missing here.
@@ -168,7 +170,7 @@ def _workstation(run, which, root, executable):
         else:
             missing.append((why, step))
     if not missing:
-        return {"state": "yes", "why": "sf and Python are present, an org is signed in and the "
+        return {"state": "yes", "why": "sf and Python are present, an unexpired org is listed and the "
                                        "repository files are installed", "next": ""}
     steps = list(dict.fromkeys(step for _, step in missing))
     return {"state": "partly" if present else "no",
@@ -177,21 +179,24 @@ def _workstation(run, which, root, executable):
             "next": " ".join(steps) + AGAIN}
 
 
-def _build(run, which, clone):
+def _build(run, which, clone, other_clone=False):
     cci_ok = False
     if which("cci"):
         # `cci version` calls PyPI and exits non-zero offline; its banner is the proof.
         _, out, _ = _call(run, ["cci", "version"])
         cci_ok = "CumulusCI version" in out
     clone = clone is not None
+    # A cumulusci.yml with .git but without MARKER is some other CumulusCI project's clone.
+    found = ("the clone found is not this repository's (no %s)" % MARKER if other_clone
+             else "no clone was found")
     if cci_ok and clone:
         return {"state": "yes", "why": "cci works and the repository files are a clone", "next": ""}
     if cci_ok:
-        return {"state": "partly", "why": "cci works but no clone was found", "next": NEXT_BUILD}
+        return {"state": "partly", "why": "cci works but " + found, "next": NEXT_BUILD}
     if clone:
         return {"state": "partly", "why": "a clone was found but cci is not working",
                 "next": NEXT_BUILD}
-    return {"state": "no", "why": "cci is not working and no clone was found", "next": NEXT_BUILD}
+    return {"state": "no", "why": "cci is not working and " + found, "next": NEXT_BUILD}
 
 
 def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
@@ -210,11 +215,14 @@ def detect(run=None, which=None, cwd=None, repo_root=None, executable=None):
         repo_root = _find_root(here) if here is not None else None
     # The clone is found on its own: files found above the script (a plugin) must not mask a
     # clone the person is standing in.
-    clone_root = repo_root if _in_clone(repo_root) else (
+    # It must hold the repository marker too: another project's clone is not this repository.
+    clone_root = repo_root if _in_clone(repo_root) and _has_marker(repo_root) else (
         _find_clone(here) if here is not None else None)
+    other_clone = clone_root is None and here is not None \
+        and _find_clone(here, require_marker=False) is not None
     out = {"knowledge": {"state": "yes", "why": "the skill files are all it needs", "next": ""}}
     for door, fn in (("workstation", lambda: _workstation(run, which, repo_root, executable)),
-                     ("build", lambda: _build(run, which, clone_root))):
+                     ("build", lambda: _build(run, which, clone_root, other_clone))):
         try:
             out[door] = fn()
         except Exception:  # noqa: BLE001
