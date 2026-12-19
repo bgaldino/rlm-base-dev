@@ -296,8 +296,9 @@ read-back. Simulate reads the procedure; only a priced record proves what was st
   `python scripts/expression_sets/list_expression_sets.py --target-org <sf_alias_or_username> --developer-name <procedure> --versions`
   and `python scripts/expression_sets/describe_expression_set.py --target-org <sf_alias_or_username> --developer-name <procedure> --params`.
   The version you meant exists and the one meant to run is Active, and its step order and
-  lookup parameters equal the clone, overlay or metadata you applied. A version that deployed
-  but is not the executing one is a failure.
+  lookup parameters equal the clone, overlay or metadata you applied. A version you meant to run that
+  deployed but is not the executing one is a failure; an Inactive N+1 deploy or a Draft version is not
+  meant to execute yet, so expect it inactive and the current version still active.
 - **Decision matrix rows** (`CalculationMatrixRow` inserts, then `CalculationMatrixVersion.IsEnabled = true`).
   Wait for: none; the DML is synchronous. Query
   `SELECT Id, IsEnabled, Rank FROM CalculationMatrixVersion WHERE CalculationMatrixId IN (SELECT Id FROM CalculationMatrix WHERE UniqueName = '<matrix>')`

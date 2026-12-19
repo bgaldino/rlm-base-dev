@@ -365,7 +365,9 @@ the time `T0` (UTC) before the write.
   not part of this check; read it separately.
 - **The index configuration** (`PUT /connect/pcm/index/configurations`, then a Full rebuild). Wait for:
   none for the PUT (a second GET read right after showed it), then the rebuild, which is asynchronous:
-  run `check_search_index_readiness` until it reports the build complete. Compare the second GET with the
+  run `cci task run wait_for_org_readiness --org <cci_alias>` (it counts only builds finished after
+  `rebuild_search_index`'s saved request time; `check_search_index_readiness` is not the wait, since a built
+  org already reads Ready). Compare the second GET with the
   full list you intended (entry count and every entry; the PUT replaces the list), and search for a product
   the new configuration should make findable or no longer findable. A search that ran before the rebuild
   finished proves nothing; otherwise label it "unverified: human must read back"

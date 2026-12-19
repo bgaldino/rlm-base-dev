@@ -79,7 +79,7 @@ attempts, waiting 2, 4 and 6 seconds, whenever the error mentions
 
 **Symptom:** An Active expression set version with no Rank. The sObject and Connect
 surfaces refuse to activate a version without a Rank ("Enter a valid rank to enable ..."); a
-Metadata deploy of an Active version with no `<rank>` is the route that creates one
+Metadata deploy of an Active version with no `<rank>` is the one route measured that creates one
 [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
 
 **Fix:** An sObject update of `IsActive` to false deactivates it, and `Rank` can be
@@ -92,8 +92,8 @@ an active null-Rank version or any other version number. It runs one all-or-none
 try/catch that only calls `System.debug`, so when another enabled version holds Rank 1 the "rank already
 in use" error appears only in the debug log, the anonymous run still reports success, and the one conflict
 rolls back every set in the batch. The `ExpressionSetVersion` Rank and `IsActive` read-back above is the
-only real check; do not take the run's success as one. For those, do the manual steps above with a unique Rank. An active version
-refuses every edit ("An enabled Expression Set Version cannot be updated/deleted."),
+only real check; do not take the run's success as one. For an active null-Rank version, or a version other than 1, do the manual steps above with a unique Rank. An active version
+refuses every edit except setting `IsActive` false ("An enabled Expression Set Version cannot be updated/deleted."),
 so edit Rank only after deactivating. Full account:
 [`../expression-sets/multi-version-orgs.md`](../expression-sets/multi-version-orgs.md).
 

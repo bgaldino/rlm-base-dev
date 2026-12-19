@@ -339,9 +339,11 @@ tool returns. Use the SF CLI alias (`--target-org <sf_alias_or_username>`; a CCI
   update are synchronous: reads made right after each returned showed the intended `IsActive` and `Rank`
   [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only the Connect reactivation above is asynchronous. After a refused deploy, confirm the current version is still active and no new version was added (a failed
   deploy left V1 `IsActive` true in every shape measured, [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]); after a success, confirm the new version
-  exists, is active and has the largest unique Rank. Then read
+  exists: an Active cutover deploy reads `IsActive` true at the largest unique Rank, an Inactive N+1 deploy
+  reads `IsActive` false at its own unique Rank with the current version still active, and a Draft version
+  is not active and the set's executing version is unchanged. Then read
   `sf data query -q "SELECT ApiName, VersionNumber, IsActive, Rank FROM ExpressionSetVersion WHERE ExpressionSetId = '<9QL>'" --target-org <sf_alias_or_username>`
-  and compare each version's `IsActive` and `Rank` with what you intended: after a cutover the old and new
+  and compare each version's `IsActive` and `Rank` with what you intended: after an Active cutover deploy the old and new
   versions are both active and the new Rank is the largest and unique; if you deactivated a plan version
   for the deploy, also query `ProcedurePlanDefinitionVersion.IsActive` and expect it back at the state you
   recorded before; after a refused deploy the existing
