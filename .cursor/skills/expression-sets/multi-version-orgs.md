@@ -10,7 +10,7 @@ windows cover the call's effective date [Dev guide:
 `sforce_api_objects_expressionsetversion`] [Measured: 2026-11-24, 264, QB scratch
 build, disposable sets]. Among versions with no Rank the **earliest created** ran
 [Measured: 2026-11-25, 264, QB scratch build, disposable sets]; that state is
-reachable only by a Metadata deploy of an Active version with no `<rank>`, which
+reached by one route measured, a Metadata deploy of an Active version with no `<rank>`, which
 succeeds and leaves `IsActive` true and `Rank` null [Measured: 2026-12-18, 264.15.6
 (USA1016), ent-r1 harness build], because activating a version with no Rank through
 the sObject or Connect is refused (see *A version with no Rank cannot be cycled*).
@@ -54,7 +54,7 @@ edit, list the versions:
   `activate_version(s)`) do not pre-check: they only set the status, so a null-Rank
   version fails at the platform's refusal with nothing else written for it. An
   sObject update of `Rank` works on an inactive version; an active one refuses every
-  update ("An enabled Expression Set Version cannot be
+  update except setting `IsActive` false ("An enabled Expression Set Version cannot be
   updated/deleted."), so deactivate it without cascading, set a numeric Rank (higher
   than every other active version's if it should execute; equal Ranks are refused)
   and activate it again without cascading [Measured: 2026-11-25, 264, QB scratch
@@ -126,8 +126,9 @@ edit, list the versions:
   build]`; see [`metadata-vs-connect.md`](metadata-vs-connect.md) → *Activating a new version by
   deploy*.
 - Deploying only the new version component works (Active, higher unique Rank, took over at once)
-  [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build] [Measured: 2026-12-18, 264.15.6
-  (USA1016), ent-r1 harness build]. The refusals for the other shapes, by build:
+  [Measured: 2026-12-16, 264.15.3 (USA1016), ent-r1 harness build]; on 264.15.6 it deployed Active at the
+  higher Rank and read back both versions active [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness
+  build], with no pricing call made. The refusals for the other shapes, by build:
   - 264.15.6: an edited active version alone, or a package carrying it Inactive alone, gives "You can't
     update the expression set version ... because it's active"; a new version whose Rank is already in use
     gives "Assign a unique rank to expression set version ... and try again"; a definition with its

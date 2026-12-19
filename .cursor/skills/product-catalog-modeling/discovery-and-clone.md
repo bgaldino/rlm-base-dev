@@ -151,8 +151,11 @@ repeat the API search to confirm the category link makes it findable.]
   back with a second GET and compare it with the full list you intended (entry count and every entry), then
   run a Full rebuild (`rebuild_search_index`, see *Full or Partial rebuild* below) so the index reflects the
   new configuration. Wait for: the rebuild is asynchronous and starts only when you ask for it; the PUT does not index
-  anything. `rebuild_search_index` returns without waiting [Repo: `tasks/rlm_rebuild_search_index.py`], so run
-  `check_search_index_readiness` until it reports the build complete before searching. Read back by searching for a product the new configuration should make
+  anything. `rebuild_search_index` returns without waiting [Repo: `tasks/rlm_rebuild_search_index.py`], and search keeps
+  using the old index while a rebuild runs. `check_search_index_readiness` is not the wait: it reports Ready
+  once any build completed after the org was created, which a built org already satisfies. Wait on this
+  rebuild with `cci task run wait_for_org_readiness --org <cci_alias>`, which counts only builds finished
+  after `rebuild_search_index`'s saved request time, before searching. Read back by searching for a product the new configuration should make
   findable (or no longer findable), and compare the result with what you intended; a result from before the
   rebuild finished proves nothing.
 - Up to 25 index languages; a full rebuild applies a language change. [Help: `ind.product_catalog_index_settings`]

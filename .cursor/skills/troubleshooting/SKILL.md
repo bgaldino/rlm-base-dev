@@ -327,9 +327,9 @@ The diagnostic queries above (Live-Org Evidence Capture, Diagnostic Commands) ar
   and `SELECT Id, DeveloperName, ProcedurePlanDefinition.DeveloperName, Rank, IsActive FROM ProcedurePlanDefinitionVersion WHERE ProcedurePlanDefinition.DeveloperName = '<plan>'`
   (the plan that references the set; the same `ProcedurePlanDefinition.DeveloperName` filter `tasks/rlm_create_procedure_plan_def.py` uses; `set_step_formula.py` `read_plan_states` reads the versions by Id from `ProcedurePlanSection`); expect exactly the versions you
   meant active to be `IsActive = true` (a cutover leaves the old and the new version both active, and the
-  new one has the largest unique `Rank`) and every other version of that set `false`. If you deactivated a plan version for the deploy, its
-  `ProcedurePlanDefinitionVersion.IsActive` must read true again afterwards (this repo leaves some plans
-  inactive on purpose, so compare with the state you recorded before). Then run a
+  new one has the largest unique `Rank`) and every other version of that set `false`. If you deactivated a plan version for the deploy, compare its
+  `ProcedurePlanDefinitionVersion.IsActive` with the state you recorded before (this repo leaves some plans
+  inactive on purpose). Then run a
   constant-control transaction; a plausible number alone is not the check (see the plan section).
 - **Metadata deploy fixes** (the sharing-rule deploy, the destructive-manifest deploy).
   Wait for: none. Re-run the failing step, or retrieve the component read-only into a scratch

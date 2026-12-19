@@ -166,7 +166,10 @@ or status, is refused. Measured on a procedure whose V1 was `Active` [Measured: 
   `CalculationProcedureVersion` is enabled. Between steps 2 and 3 no version of the set is active. For a set a
   procedure plan references, deactivate the plan version first; the lock is stated once in
   [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md)
-  section 2, plan-lock bullet [Repo], and the measured set had no plan. An active plan over an inactive version fails pricing loudly in the window [inferred]. Run it on a set that serves no traffic. To
+  section 2, plan-lock bullet [Repo], and the measured set had no plan. With the plan version deactivated no plan is active, so pricing falls back to the Revenue Settings
+  default procedure; when that default is this same set, pricing fails with "Ensure that this procedure
+  has at least one active version" in the window [inferred from the default-procedure rule in
+  [`../pricing-procedures/operations-and-troubleshooting.md`](../pricing-procedures/operations-and-troubleshooting.md) section 1]. Run it on a set that serves no traffic. To
   back out, redeploy the V1 file `Active` or reactivate V1 by record update [inferred].
 - **Read back after each write.** Wait for: none for a deploy or a record update. Reads made right after each
   returned showed the intended `IsActive` and `Rank` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; only a Connect-driven reactivation is asynchronous
