@@ -49,7 +49,7 @@ deployed), and not a Salesforce-native artifact. Full guidance: `.cursor/skills/
   for a one-off. See the skill before assuming any endpoint's active-version
   behavior.
 
-## Canonical enums (Core UDD, v67.0)
+## Canonical enums (platform schema, v67.0)
 
 - `dataType` ∈ {STRING, NUMBER, BOOLEAN, DATE, DATETIME, PERCENT, PICKLIST,
   CURRENCY, REFERENCE, DOUBLE, INT, MAP, SELFREFERENCE, LOOKUP}

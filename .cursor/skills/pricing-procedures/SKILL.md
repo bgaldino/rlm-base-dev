@@ -36,8 +36,8 @@ The neighbouring skills own the mechanics this one builds on:
 
 > **Pinned to Release 264 / API v68.0.** Each element file tags its claims with a
 > source: **[Help]** (the 264 Help snapshot under docs/salesforce/264/help/),
-> **[Dev guide]**, **[Repo]** (shipped XML in this repo), **[Core]** (Salesforce source
-> behavior), **[Live]** (verified on an org). A qualifier narrows a tag, for example
+> **[Dev guide]**, **[Repo]** (shipped XML in this repo), **[Platform behaviour, traced]** (behaviour read in
+> platform source), **[Live]** (verified on an org). A qualifier narrows a tag, for example
 > [Repo, measured] (a live measurement recorded in a repo README) or
 > [Live, repo owner] (observed on an org by the repo owner, no recorded run).
 > A live result with its run recorded in the file is tagged [Measured: date, release, org kind].
@@ -182,7 +182,7 @@ structures differ per element, so copy the element file's shape [Repo]:
 - Most others (Assignment, Map Line Item and the lookup elements): camel-case `sectionCount`.
 - Map Line Item and Assignment read one-based `sectionJsonString1`, `2`, … until the
   first missing number, so a gap silently drops every later part; `sectionCount` does not
-  drive that read [Core].
+  drive that read [Platform behaviour, traced].
 - Formula-Based Pricing counts its formulas in `formulaSectionCount`.
 
 Keep counts and indexes consistent anyway. List Group and List Operation are step types
@@ -221,7 +221,7 @@ how to round-trip it are expression-sets territory.
 that the Output and GroupBy tags are at the same context level, that the step sits
 after DDS in a procedure with one, or after Derived Price otherwise (a procedure with DDS rejects any other step after it except Aggregate or Rounding), that derived-price
 lines are excluded with the Where conditions on `DerivedPricingAttribute` (keep them even when
-Pricing Setting maps `IsDerived`, which also makes the engine drop derived lines [Core]), that Write Back (a filter on which lines receive the
+Pricing Setting maps `IsDerived`, which also makes the engine drop derived lines [Platform behaviour, traced]), that Write Back (a filter on which lines receive the
 result) isn't combined with Roll Up, which ignores it, and that the result is read from Simulate
 JSON (it is not in the waterfall).
 
@@ -254,7 +254,7 @@ procedure or this skill:
 # Offline pre-flight of a definition or overlay JSON. It errors unless the first top-level
 # step of a DefaultPricing or PricingDiscovery definition is PricingSettings, so it rejects
 # a derived-pricing discovery procedure (starts with Discovery Settings or Fetch Pricing
-# Rules) and a DDS-only or lone Commerce procedure that core saves. It also checks none of
+# Rules) and a DDS-only or lone Commerce procedure that the platform saves. It also checks none of
 # the ordering rules below (formula after DDS, two DDS, DDS plus Derived Price and two
 # Pricing Settings all pass), so check those by hand or by Simulate. An unknown actionType
 # is only a warning (--strict fails on every warning, that one included).

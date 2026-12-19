@@ -29,7 +29,7 @@ priced. The Proration and Subscription Price elements read them. Builder fields 
 
 **2. <a name="default-term-counts"></a>Default term counts** (Salesforce Pricing Design Time) [Help: ind.pricing_configure_proration_settings.htm]
 1. Setup > `Salesforce Pricing` > Salesforce Pricing Setup (`/lightning/setup/CorePricingSetup/home`), Proration Settings.
-2. Fill **Evergreen** and/or **One Time** (numeric only). Help: blank = term count computed from start/end dates at run time. Core disagrees for One Time: with no default it is not prorated [Platform behaviour, traced: with no One Time value the line gets no multiplier from the Proration step]; test live ([element, Resolved disagreements](../pricing-procedures/elements/proration-and-subscription.md#resolved-disagreements)).
+2. Fill **Evergreen** and/or **One Time** (numeric only). Help: blank = term count computed from start/end dates at run time. The platform disagrees for One Time: with no default it is not prorated [Platform behaviour, traced: with no One Time value the line gets no multiplier from the Proration step]; test live ([element, Resolved disagreements](../pricing-procedures/elements/proration-and-subscription.md#resolved-disagreements)).
 
 [Platform behaviour, traced] A default for a line's type bypasses the engine and is used directly as the term count; with no Evergreen default the count is computed from the dates; a stored value without a colon sets neither. This applies only when the line's selling model type is mapped; otherwise the line goes to the engine.
 
@@ -77,7 +77,7 @@ page in each target org.
 Proration variables are Proration element inputs, bound to context tags that carry the selling model
 option and policy values (inferred; see [the element](../pricing-procedures/elements/proration-and-subscription.md#product-selling-model-interplay)):
 `StartProrationPeriod` (AlignToCalendar, Anniversary, DayOfPeriod, and `LastDayOfPeriod`, which Help
-labels EndOfPeriod; bind `LastDayOfPeriod` [Core]), day/month for DayOfPeriod only. [Help: ind.pricing_subscription_variables.htm]
+labels EndOfPeriod; bind `LastDayOfPeriod` [Platform behaviour, traced]), day/month for DayOfPeriod only. [Help: ind.pricing_subscription_variables.htm]
 Multiplier = time used / total time in period; "month-plus-day" proration works for any frequency.
 [Platform behaviour, traced] The count is day-based: the number of periods, where only the first and last
 (partial) period count as days used / days in that full period, inclusive actual calendar days under an actual-days
@@ -162,7 +162,7 @@ Then Simulate with Effective From/To and compare to the table above.
 |---|---|---|
 | Policy cannot be assigned | Option uses a One Time model | Use term-defined or evergreen |
 | Always a full period | Allow partial proration off, or no policy on the option | Tick it; assign policy |
-| Evergreen/one-time price covers wrong periods | The procedure's term-count constants, or the Pricing Setup default term count | Check `EvergreenPricingTermCountConstant` / `OneTimePricingTermCountConstant` in the procedure; set Evergreen 1 on the Setup page (no API). Blanking One Time stops its proration per core (see step 2) |
+| Evergreen/one-time price covers wrong periods | The procedure's term-count constants, or the Pricing Setup default term count | Check `EvergreenPricingTermCountConstant` / `OneTimePricingTermCountConstant` in the procedure; set Evergreen 1 on the Setup page (no API). Blanking One Time stops its proration per the platform (see step 2) |
 | Day/month ignored | Start Proration Period not DayOfPeriod | Change mode |
 | Cannot create policy | No term-defined/evergreen model or no price book entry | Create those first |
 

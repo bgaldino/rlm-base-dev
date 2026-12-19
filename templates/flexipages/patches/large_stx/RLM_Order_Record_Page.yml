@@ -11,9 +11,8 @@ patches:
     actions:
       # Show for Draft orders that have not completed preprocessing. The component
       # self-gates and no-ops for orders that aren't large deals.
-      # There's no IsLargeDeal criterion, because one can't deploy. Core defines
-      # Order/Quote.IsLargeDeal with visibleInFormula="never" (busop-api Order.entity.xml,
-      # quotes-api Quote.entity.xml), so a visibility rule or formula on it fails with
+      # There's no IsLargeDeal criterion, because one can't deploy. The platform defines
+      # Order/Quote.IsLargeDeal with visibleInFormula="never", so a visibility rule or formula on it fails with
       # "Field IsLargeDeal does not exist", with or without the pilot perm. The field still
       # works in SOQL, in Apex and as a record field (live ent-r1 264.7, 2026-10-14). To gate
       # on it, mirror it into a custom checkbox from Apex; a formula can't reference it.

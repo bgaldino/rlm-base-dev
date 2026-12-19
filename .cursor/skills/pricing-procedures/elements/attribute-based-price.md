@@ -7,7 +7,7 @@
 > `ind.pricing_define_price_impacting_attributes.htm`,
 > `ind.pricing_considerations_for_migrating_attribute_based_adjustments.htm`,
 > `ind.pricing_limits.htm`, `ind.pricing_create_price_adjustment_schedules.htm`; shipped
-> XML: Default, Recalc, PRM_DISTI procedures; core source (behavior only).
+> XML: Default, Recalc, PRM_DISTI procedures; traced platform behaviour only.
 
 Adjusts the unit price using Attribute Based Adjustment records that match the line's
 price-impacting attribute values.
@@ -25,7 +25,7 @@ price-impacting attribute values.
 | Price Adjustment Schedule | `PriceAdjustmentScheduleId` | Parameter | Yes | `AttributePASIdConstant` (placeholder `__ATTRIBUTEPasID__`); contract step uses `ItemContractAttributePasId`. [Repo] |
 | Product / Selling Model | `ProductId`, `ProductSellingModelId` | Parameter | Yes | |
 | Effective From / To | `EffectiveFrom`, `EffectiveTo` | Parameter | Yes | `EffectiveDate` or `PricingDate`. [Repo] |
-| Attribute Name | `AttributeName` | Parameter | Yes | `Attribute`; multi-valued per line. [Repo][Core] |
+| Attribute Name | `AttributeName` | Parameter | Yes | `Attribute`; multi-valued per line. [Repo][Platform behaviour, traced] |
 | Attribute Value | `AttributeValue` | Parameter | Yes | |
 | Is Price Impacting | `IsPriceImpacting` | Parameter | Yes | `PriceImpactingAttribute`. |
 | Adjustment type/value columns | `AdjustmentTypeField`, `AdjustmentValueField` | Parameter | Yes | Constants naming table columns. [Repo] |
@@ -43,7 +43,7 @@ price-impacting attribute values.
   for sequential stacking and waterfall.
 - Attribute tags must be hydrated in the context before this step. The line's
   attribute rows are hashed at rule discovery and matched to the table's conditions
-  hash. [Core]
+  hash. [Platform behaviour, traced]
 
 ## Rules and limits
 - Attribute must be active, and Is Price Impacting selected on the product's attribute
@@ -82,29 +82,30 @@ price-impacting attribute values.
 - Each attribute value must resolve to one row; fix ambiguous adjustment rows. Output
   Resolution is not available on this element (only List Price, Price Tracking and
   Price Adjustment Matrix). [Help]
-- Core skips attributes whose price-impacting flag is false or whose name/value is
-  null; with no qualifying attributes it uses a null-hash marker. [Core]
+- The platform skips attributes whose price-impacting flag is false or whose name/value is
+  null; with no qualifying attributes it uses a null-hash marker. [Platform behaviour, traced]
 - AND/OR: all qualifying price-impacting attributes on a line are combined into one
   hash and matched against each adjustment rule's conditions hash. So the conditions of
   one rule are ANDed (the line's whole price-impacting attribute set must equal the
   rule's), and separate rules are alternatives; extra price-impacting attributes on the
-  line that a rule does not list prevent that rule matching. [Core: line side, all
+  line that a rule does not list prevent that rule matching. Line side, all
   qualifying attributes go into one map hashed into a single lookup key (keys sorted),
   an empty map gives a null marker. Rule side, when Attribute Adjustment Conditions are
   saved, all conditions under one rule are collected into one map of attribute developer
   name to value and hashed with the same function into the rule's conditions hash, so
-  equality of the two hashes means the attribute sets are identical.]
-- [Core] If any of the three attribute tag lists is missing from the line, no hash is
+  equality of the two hashes means the attribute sets are identical.
+  [Platform behaviour, traced]
+- [Platform behaviour, traced] If any of the three attribute tag lists is missing from the line, no hash is
   built and the line gets no adjustment. An attribute row whose name, value or flag is
   null is skipped; a false flag is skipped. Attribute name/value pairs form one map, so
   two rows with the same name collapse to the last value.
-- [Core] Adjustment math is the shared one: Override replaces the unit price, Amount
+- [Platform behaviour, traced] Adjustment math is the shared one: Override replaces the unit price, Amount
   subtracts, Percentage multiplies by (100 - v)/100; two or more matching rows error
   `DUPLICATE_VALUE_FOUND_IN_LOOKUP`; zero rows leave the price unchanged. Amount or
   Percentage with a null input unit price, or an unknown type, errors `INVALID_INPUT`.
   [inferred] No clamping or rounding was found, so an oversized Amount may go negative.
 - Name, value and price-impacting are multi-valued tags (one per attribute row); all
-  three must be mapped to the same list node. [Core]
+  three must be mapped to the same list node. [Platform behaviour, traced]
 - Migration: deploy Attribute Based Adjustment Rules, then Conditions, then
   Adjustments; load all Conditions of one Rule in one batch. Hash mismatch fix: open
   and re-save a Condition (no changes; it regenerates the parent hash), then run a
@@ -117,10 +118,10 @@ price-impacting attribute values.
 | Question | Answer |
 |---|---|
 | Use inherited attributes? | Not supported; use attributes on the product's own classification. [Help] |
-| Match on a subset (OR) of a line's price-impacting attributes? | No: the whole price-impacting set is one hash on both line and rule side. Add a rule per combination. [Core] |
+| Match on a subset (OR) of a line's price-impacting attributes? | No: the whole price-impacting set is one hash on both line and rule side. Add a rule per combination. [Platform behaviour, traced] |
 | Overridden bundle-context attributes? | Not supported. [Help] |
 | Boolean from a picklist? | No; use a Checkbox attribute. [Help] |
-| Combine with another matching adjustment on the same line? | Not within this element (single match); stack with later elements. [Core] |
+| Combine with another matching adjustment on the same line? | Not within this element (single match); stack with later elements. [Platform behaviour, traced] |
 
 ## Metadata shape
 ```xml

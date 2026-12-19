@@ -27,7 +27,7 @@ configuration path: custom cost and margin fields on the quote line, context att
 that looks up the cost, and a procedure lookup element [Help: ind.pricing_calculate_margin_by_using_a_standard_cost_book.htm]. It computes margin in a formula
 field, where the repo computes it in the procedure. Treat cost-based pricing as custom wiring, not a
 supported-by-default feature: the default pricing usage type has no cost book element and the runtime reads no
-cost book entries itself, only the decision table over them. [Core]
+cost book entries itself, only the decision table over them. [Platform behaviour, traced]
 
 ## Set it up
 

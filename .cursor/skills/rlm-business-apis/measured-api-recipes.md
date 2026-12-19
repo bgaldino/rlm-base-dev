@@ -15,11 +15,11 @@ Standard tag: [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build] u
   `catalogId`). A catalog-scoped list returns 10 results plus a `cursor`, sent back to page. The documented knob is `limit` (default 10)
   [Dev guide: connect-resources-products-list]; on the list endpoint `limit` 3 returned 3 products and `limit` 25 returned 25,
   each with a `cursor`; `limit` was not tried on `/search` [Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build].
-  With indexed data on, filters apply only to facetable index fields [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. With indexed data on, `name` and string filters are documented as unsupported
-  [GUS: W-19670012], not measured here; use keyword search instead [inferred]
+  With indexed data on, filters apply only to facetable index fields [Measured: 2026-12-15, 264.15.3 (USA1016), ent-r1 harness build]. With indexed data on, `name` and string filters are a
+  known platform limitation, not measured here; use keyword search instead [inferred]
   [Open: indexed-on name filter behaviour, below]. Indexed data off: `name eq` and `name contains` filters work (29 products unfiltered,
-  1 by exact name, 8 by contains on one catalog). The documented 600-row cap on indexed
-  listing is [GUS], not re-measured: compare with a SOQL count before trusting a full listing.
+  1 by exact name, 8 by contains on one catalog). A 600-row cap on indexed
+  listing is a known platform limitation, not re-measured: compare with a SOQL count before trusting a full listing.
 - The Get Products filter takes a single `FilterInputRepresentation`; build it in Apex.
 - The listing endpoint is `POST /connect/cpq/products`. A `PricebookEntry` key in
   `additionalFields` is silently ignored and a dotted `PricebookEntry.<field>` path under

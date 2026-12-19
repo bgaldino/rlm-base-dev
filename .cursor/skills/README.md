@@ -85,7 +85,7 @@ Private artifacts and PMOS are optional; neither is needed to use this catalog.
 | Build a PDE (or other org type) via runtime-only feature-flag overrides | PDE Org Build | [pde-org-build/SKILL.md](pde-org-build/SKILL.md) |
 | Add new code, features, metadata; capture/apply UX drift from org (`repo-integration/ux-assembly-retrieve.md`) | Repository Integration | [repo-integration/SKILL.md](repo-integration/SKILL.md) |
 | Write Robot Framework tests | Robot Testing | [robot-testing/SKILL.md](robot-testing/SKILL.md) |
-| Validate / refresh / certify the ERD against orgs and Core source | Schema Validation | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
+| Validate / refresh / certify the ERD against orgs and the platform's schema definitions | Schema Validation | [schema-validation/SKILL.md](schema-validation/SKILL.md) |
 | Create/modify SFDMU data plans | SFDMU Data Plans | [sfdmu-data-plans/SKILL.md](sfdmu-data-plans/SKILL.md) |
 | Set up, audit, update or verify the local dev toolchain (incl. managed workstations) | Toolchain | [toolchain/SKILL.md](toolchain/SKILL.md) |
 | Debug a build/deploy failure | Troubleshooting | [troubleshooting/SKILL.md](troubleshooting/SKILL.md) |

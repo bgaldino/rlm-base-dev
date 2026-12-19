@@ -108,7 +108,7 @@ values illustrative):
 ## Route 2: Formula-Based Pricing reads a header tag
 
 - A line formula reads the line's tags and the tags of its parent context nodes, header tags
-  included ([`formula-based-pricing.md`](formula-based-pricing.md) → Placement, a [Core] note). The
+  included ([`formula-based-pricing.md`](formula-based-pricing.md) → Placement, a [Platform behaviour, traced] note). The
   Help article for the element does not cover header tags [Help: ind.pricing_formula_based_pricing.htm].
 - The answer has to be a header field mapped to a `SalesTransaction` node tag, the shape the shipped
   `PartnerAccount__c` tag uses (mapped from `Quote.PartnerAccountId`)

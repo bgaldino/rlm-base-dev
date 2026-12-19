@@ -78,7 +78,7 @@ public with sharing class RLM_AI_ProductAttributeSaveService {
         return results;
     }
 
-    // ── Core save logic ─────────────────────────────────────────────────────
+    // ── Main save logic ─────────────────────────────────────────────────────
 
     private static SaveOutput doSave(SaveInput input) {
         SaveOutput out = new SaveOutput();

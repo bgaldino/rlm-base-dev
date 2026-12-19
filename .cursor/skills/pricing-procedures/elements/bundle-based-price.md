@@ -3,7 +3,7 @@
 > Release 264 / API v68.0. Sources: `ind.pricing_add_bundle_based_price_element.htm`,
 > `ind.pricing_calculate_bundle_based_discounts.htm`,
 > `ind.pricing_create_bundle_based_adjustments.htm`; shipped XML: Default, Recalc,
-> PRM_DISTI procedures; core source (behavior only).
+> PRM_DISTI procedures; traced platform behaviour only.
 
 Prices a bundle component using Bundle Based Adjustment records keyed on root bundle,
 parent product and product. Also zeroes components flagged as inclusive.
@@ -20,11 +20,11 @@ Contract price on a bundle's root and children: [`../../pricing-setup/contract-p
 - Creating the schedule and adjustment records: [`../../pricing-setup/price-adjustment-schedules.md`](../../pricing-setup/price-adjustment-schedules.md).
 
 ## Configuration
-Declared by core: `InclusivePrice` (Boolean, optional), `Quantity` (Numeric, required),
+Declared by the platform: `InclusivePrice` (Boolean, optional), `Quantity` (Numeric, required),
 `InputUnitPrice` (Currency, required), `AdjustmentTypeField` / `AdjustmentValueField`
 (Text, optional) plus one input per decision-table input column; outputs `NetUnitPrice`,
 `Subtotal`. Builder flags: lookup, contract pricing, hide waterfall, profile filter and
-additional variables are all enabled. [Core]
+additional variables are all enabled. [Platform behaviour, traced]
 
 | Builder field | Parameter name | Type | Notes |
 |---|---|---|---|
@@ -36,7 +36,7 @@ additional variables are all enabled. [Core]
 | Effective From / To | `EffectiveFrom`, `EffectiveTo` | Parameter | `EffectiveDate` in shipped XML (Help example maps `EffectiveFrom` to both). [Repo][Help] |
 | Currency | `CurrencyIsoCode` | Parameter | A decision-table column; only the Default procedure's step maps `CurrencyIsoCode` (PRM and Recalc do not). [Repo] |
 | Adjustment type/value field | `AdjustmentTypeField`, `AdjustmentValueField` | Parameter | Shipped: `Constant_AdjustmentType_Bundle_Based_Adjustment_Decision_Table_BBP` / `..Value..`. [Repo] |
-| Inclusive Price | `InclusivePrice` | Parameter | Boolean tag; optional in core, mapped in all shipped copies. [Core][Repo] |
+| Inclusive Price | `InclusivePrice` | Parameter | Boolean tag; optional in the platform, mapped in all shipped copies. [Platform behaviour, traced][Repo] |
 | Quantity, Input Unit Price | `Quantity`, `InputUnitPrice` | Parameter | `LineItemQuantity`, previous `NetUnitPrice`. [Repo] |
 | Outputs | `NetUnitPrice`, `Subtotal` | Parameter (output) | `NetUnitPrice`, `ItemNetTotalPrice`. [Repo] |
 | Boilerplate | `HideWaterfall`, `IsRealTime`, `IsContractEnabled=false`, `sectionCount`, `selectedFunction` | Literal | Shipped values. [Repo] |
@@ -51,9 +51,9 @@ as shipped. [inferred]
 
 ## Rules and limits
 - When `InclusivePrice` is true for any item in a bundle, the element sets the item's
-  price to zero and later elements do not run for it. [Help] Core confirms net unit
+  price to zero and later elements do not run for it. [Help] The platform confirms net unit
   price and subtotal 0 and the line flagged inclusive; the skipping of later elements is
-  not re-verified in core. [Core][Help]
+  not re-verified in the platform. [Platform behaviour, traced][Help]
 - Prerequisites: product, root bundle, parent in a price book, with selling models for
   each. [Help] Insert each row with both `ParentProductSellingModelId` and
   `RootProductSellingModelId`: both are create-only, and a row without them never matched
@@ -69,27 +69,27 @@ as shipped. [inferred]
   Annual (root at 0.00) priced the child, and the quote was ordered [Measured: 2026-11-11, 264, scratch, one org;
   a configurable root with direct components]. On another org's waterfall the bundle-based percentage sat
   between the attribute-based and volume steps [Measured: 2026-11-11, 264, scratch, one org].
-- Types: Percentage, Amount, Override. [Help] Core also accepts the legacy values
-  `AdjustmentPercentage`, `AdjustmentAmount`, `OverrideAmount`, all case-insensitive. [Core]
+- Types: Percentage, Amount, Override. [Help] The platform also accepts the legacy values
+  `AdjustmentPercentage`, `AdjustmentAmount`, `OverrideAmount`, all case-insensitive. [Platform behaviour, traced]
 - Lookup payload errors: "Unexpected error occurred while looking up {element}"
   (`UNEXPECTED_ERROR_DURING_LOOKUP`). More than one matching row: "Duplicate entries found
-  while looking up {element}" (`DUPLICATE_VALUE_FOUND_IN_LOOKUP`). [Core]
+  while looking up {element}" (`DUPLICATE_VALUE_FOUND_IN_LOOKUP`). [Platform behaviour, traced]
 - One row: Override replaces the unit price, Amount subtracts, Percentage multiplies by
   (100 - v)/100; no clamping or rounding, so an oversized Amount goes negative. Zero rows:
-  price unchanged. [Core]
+  price unchanged. [Platform behaviour, traced]
 - A matched row with a blank type or a null value leaves the price unchanged and
-  `IsContracted` false. [Core]
+  `IsContracted` false. [Platform behaviour, traced]
 - A type that is not one of the strings above (or Amount/Percentage with a null input
   unit price) logs `INVALID_INPUT`: "Specify valid Adjustment Type and Adjustment Value
   field values for the {element} element and try again." For a null input unit price the
   message is "The adjustment type for this line item must be set to Override." Outputs are
-  then not written. [Core]
+  then not written. [Platform behaviour, traced]
 - The step sets `IsContracted` false first; a successful single-row adjustment sets it
-  true. [Core]
+  true. [Platform behaviour, traced]
 - When `InclusivePrice` is true the lookup result is ignored (even a matching row is not
   applied): net unit price 0, subtotal 0, line flagged inclusive. A duplicate-row error
   still fires first if the lookup returned two or more rows. Null `InclusivePrice` is
-  treated as false. [Core]
+  treated as false. [Platform behaviour, traced]
 - Matching keys are the decision-table input columns you map (product, parent, root
   bundle, selling models, dates, schedule). Nested bundles match per level: "parent" is
   the immediate parent, "root" the top bundle. A root bundle line has no root/parent
@@ -99,10 +99,10 @@ as shipped. [inferred]
 | Question | Answer |
 |---|---|
 | Discount the root bundle line itself? | Not with this element: rows key on root plus parent. Use Manual Discount or a matrix. [inferred] |
-| Two rows for one component under the same root/parent? | No: `DUPLICATE_VALUE_FOUND_IN_LOOKUP`. Output Resolution is not available here. [Core][Help] |
-| Free (bundled-in) component? | Yes: `InclusivePrice` true zeroes the line. Shipped also has a group `Assigntotallineamountforlineswithinclusiveprice` after proration. [Core][Repo] |
-| Cumulative quantity or tier bands? | No; this element has none. [Core] |
-| Percentage/Amount on a line with no input unit price? | No: `INVALID_INPUT`; only Override works. [Core] |
+| Two rows for one component under the same root/parent? | No: `DUPLICATE_VALUE_FOUND_IN_LOOKUP`. Output Resolution is not available here. [Platform behaviour, traced][Help] |
+| Free (bundled-in) component? | Yes: `InclusivePrice` true zeroes the line. Shipped also has a group `Assigntotallineamountforlineswithinclusiveprice` after proration. [Platform behaviour, traced][Repo] |
+| Cumulative quantity or tier bands? | No; this element has none. [Platform behaviour, traced] |
+| Percentage/Amount on a line with no input unit price? | No: `INVALID_INPUT`; only Override works. [Platform behaviour, traced] |
 
 ## Metadata shape
 ```xml

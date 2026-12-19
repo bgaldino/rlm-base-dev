@@ -32,7 +32,7 @@
       (`AssetActionSource` ⇐ `SalesTransactionItem` in `AssetToSalesTransactionMapping`), and
       never fills rows made from order product detail rows: the cancel-and-reprice pair an
       answer-change amendment writes on the root [Measured: 2026-11-11, 264, scratch org]. The causal chain (a missing
-      node status, not another path) is [Open: inferred from a blank-and-repeat test, not core-traced].
+      node status, not another path) is [Open: inferred from a blank-and-repeat test, not traced].
     - **Why detail rows stay blank.** Activation writes one asset action source row per
       order line, or one per order line detail when the line has details; a detail-sourced
       row takes its quantity and prices from the detail, and its `ReferenceEntityItemId` is

@@ -1,10 +1,9 @@
 // Create the "Default Invoice Email Template" a Billing Settings UI toggle would create.
-// Core creates it only from the Setup page's Aura controller (BillingGettingStartedController ->
-// DefaultInvoiceEmailTemplateCreationService) when Invoice Email Delivery is switched on, so a
-// Metadata API deploy of the setting never does. This reproduces that service: a Lightning
-// (SFX) HTML template on Invoice in the org's public folder, with Core's English labels and
+// The platform creates it only from the Setup page when Invoice Email Delivery is switched on, so a
+// Metadata API deploy of the setting never does. This reproduces that: a Lightning
+// (SFX) HTML template on Invoice in the org's public folder, with the platform's English labels and
 // merge fields. Idempotent: skips when a template of that name exists, which is also the check
-// Core makes, so a later UI toggle doesn't create a duplicate. deploy_billing_email_template_settings
+// the platform makes, so a later UI toggle doesn't create a duplicate. deploy_billing_email_template_settings
 // then sets it as BillingSettings.defaultEmailTemplate.
 String templateName = 'Default Invoice Email Template';
 // Also match the developer names, ours or the fallback below: a renamed copy keeps it, and

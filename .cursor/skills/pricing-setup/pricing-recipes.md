@@ -87,4 +87,4 @@ sf data query --use-tooling-api --target-org <sf_alias> -q "SELECT PricingCompon
 
 - Help does not state how to set the subtype default (the "default recipe that you can change" control) or its API field name.
 - Help's Price Adjustment Matrix tab holds all mapped tables, not only matrices; the label looks historical (inferred).
-- Help does not say whether Sync activates tables. Core: it refreshes only active mapped tables and never activates one ([scope](import-export-and-bulk-data.md#sync-pricing-data)).
+- Help does not say whether Sync activates tables. Traced: it refreshes only active mapped tables and never activates one ([scope](import-export-and-bulk-data.md#sync-pricing-data)).
