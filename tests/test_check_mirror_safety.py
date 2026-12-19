@@ -193,9 +193,15 @@ class Patterns(unittest.TestCase):
         # Found once on its own line, not again across the wrap; a marker on every line it
         # spans exempts it, on one of them does not.
         self.assertEqual(at("per core\nper core"), [(1, "core"), (2, "core")])
-        self.assertEqual(at("mirror-safety: allow; read in core\nsource mirror-safety: allow"), [])
-        self.assertEqual(at("mirror-safety: allow; read in core\nsource"), [(2, "core")])
+        # A cross-line match takes no allow marker: a marker on any of its lines does not hide it.
+        self.assertEqual(at("mirror-safety: allow; read in core\nsource mirror-safety: allow"),
+                         [(1, "core")])
+        self.assertEqual(at("read in core mirror-safety: allow\nsource"), [(1, "core")])
         self.assert_clean(("the core\nidea", "a 264\nrelease"))
+
+    def test_a_soft_wrap_survives_trailing_space_and_crlf(self):
+        self.assert_flagged("core", ("read in core  \nsource", "read in core\r\nsource",
+                                     "read in core \t\r\n> source"))
 
     def test_a_soft_wrap_does_not_hide_a_denylist_term(self):
         deny = cms._Deny([__import__("re").compile(r"qq\s+fake\s+repo", __import__("re").I)])
@@ -463,6 +469,26 @@ class Cli(unittest.TestCase):
             with mock.patch.object(cms, "REPO", repo):
                 found = sorted((p, n) for p, n, _, _ in cms.scan_added("main"))
             self.assertEqual(found, [("a.md", 2), ("new.md", 1)])
+
+    def test_base_mode_keeps_a_wrap_whose_later_line_was_added(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"a.md": b"read in core\n"})
+            self.git(repo, "checkout", "-qb", "feat")
+            (repo / "a.md").write_text("read in core\nsource\n")
+            self.git(repo, "add", "."), self.git(repo, "commit", "-qm", "wrap")
+            with mock.patch.object(cms, "REPO", repo):
+                self.assertEqual([(p, n, r) for p, n, r, _ in cms.scan_added("main")],
+                                 [("a.md", 1, "core")])
+                with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+                    self.assertEqual(cms.main(["--base", "main"]), 1)
+
+    def test_base_mode_malformed_cat_file_output_is_a_tool_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self.repo_with(tmp, {"a.md": b"fine\n"})
+            with mock.patch.object(cms, "REPO", repo), \
+                    mock.patch.object(cms, "index_blobs", side_effect=ValueError("bad header")), \
+                    mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cms.main(["--base", "main"]), 2)
 
     def test_base_mode_ignores_diff_attributes(self):
         with tempfile.TemporaryDirectory() as tmp:

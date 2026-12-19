@@ -70,10 +70,12 @@ mark; a file with a NUL byte near its start is skipped as binary unless its exte
 repo keeps as text (`.md`, `.py`, `.yml`, ...). Each rule and the denylist also read the text
 with every line break joined to a space (and the next line's indent, blockquote, comment or
 list marker dropped), so a phrase soft-wrapped over two lines is caught; such a match is
-reported on the first line it spans that has no allow marker.
+reported on the first line it spans, and an allow marker does not exempt it.
 Known limits, deliberately out of scope: an index entry marked `--skip-worktree` or
 `--assume-unchanged` (git does not report its working-tree changes); commit history; an empty
-`MIRROR_SAFETY_DENYLIST=` value, which falls back to the default path.
+`MIRROR_SAFETY_DENYLIST=` value, which falls back to the default path; UTF-16 without a
+byte-order mark; a file with a NUL byte near its start whose extension is not in the text list.
+A whole-tree run takes about 16 seconds (measured 2026-12-19, in the gate and alone).
 Output is `path:line: rule: text`. Exit codes: 0 = clean, 1 = findings, 2 = tool error.
 """
 from __future__ import annotations
@@ -192,20 +194,21 @@ class _Deny:
 
 
 def _joined(lines):
-    """The lines as one text, each continuation's lead dropped and its newline a space, with the
-    offset in that text at which each line starts."""
+    """The lines as one text, each continuation's lead, any allow marker and trailing blanks
+    (`\r` included) dropped and its newline a space, with the offset at which each line starts."""
     parts, starts, pos = [], [], 0
     for i, line in enumerate(lines):
-        part = LEAD.sub("", line) if i else line
+        part = (LEAD.sub("", line) if i else line).replace(ALLOW, "").rstrip()
         starts.append(pos)
         parts.append(part)
         pos += len(part) + 1
     return " ".join(parts), starts
 
 
-def findings(text: str, structural: bool = True):
+def findings(text: str, structural: bool = True, spans: bool = False):
     """(line number, rule, stripped line) for each finding in `text`. With `structural` false
-    only the private denylist is applied (this tool and its fixtures)."""
+    only the private denylist is applied (this tool and its fixtures). With `spans`, each also
+    carries the first and last line the match covers (one line unless it crosses a wrap)."""
     if not DENY and (not structural or not QUICK.search(text)):
         return
     lines = text.split("\n")
@@ -221,10 +224,10 @@ def findings(text: str, structural: bool = True):
         if ALLOW in line:
             continue
         if number in wrapped:
-            found[number] = "tag"
+            found[number] = ("tag", number, number)
             continue
         if DENY and DENY.search(line):
-            found[number] = "denylist"
+            found[number] = ("denylist", number, number)
             continue
         if not structural or not QUICK.search(line):
             continue
@@ -233,11 +236,11 @@ def findings(text: str, structural: bool = True):
                                for m in TAG.finditer(line)):
             hit = "tag"
         if hit:
-            found[number] = hit
+            found[number] = (hit, number, number)
     if len(lines) > 1:
         # A soft wrap: the same rules over the joined lines. A match inside one line was handled
-        # above; one that spans lines is reported on the first of them without the allow marker
-        # (a marker exempts it only when every line it spans carries one).
+        # above; one that spans lines is reported on its first line and takes no allow marker.
+        # If that line already has a finding, the finding's span grows to cover the wrap.
         joined, starts = _joined(lines)
         checks = [("denylist", DENY)] if DENY else []
         if structural and QUICK.search(joined):
@@ -246,11 +249,12 @@ def findings(text: str, structural: bool = True):
             for m in rx.finditer(joined):
                 first = bisect_right(starts, m.start()) - 1
                 last = bisect_right(starts, max(m.start(), m.end() - 1)) - 1
-                unmarked = [i + 1 for i in range(first, last + 1) if ALLOW not in lines[i]]
-                if first != last and unmarked and unmarked[0] not in found:
-                    found[unmarked[0]] = name
+                if first != last:
+                    rule, lo, hi = found.get(first + 1, (name, first + 1, first + 1))
+                    found[first + 1] = (rule, min(lo, first + 1), max(hi, last + 1))
     for number in sorted(found):
-        yield number, found[number], lines[number - 1].strip()
+        rule, lo, hi = found[number]
+        yield (number, rule, lines[number - 1].strip()) + ((lo, hi) if spans else ())
 
 
 def in_scope_name(name: str) -> bool:
@@ -380,7 +384,7 @@ def unquote(name: str) -> str:
     return out.decode("utf-8", "replace")
 
 
-def scan_text(rel: str, data: bytes, strict: bool = False):
+def scan_text(rel: str, data: bytes, strict: bool = False, spans: bool = False):
     """Findings in one text of `rel`. A binary is skipped, or with `strict` (a file named on the
     command line) is an error: a file the caller asked about is never passed over silently."""
     text = as_text(rel, data)
@@ -388,7 +392,7 @@ def scan_text(rel: str, data: bytes, strict: bool = False):
         if strict:
             raise OSError(f"{rel}: binary, cannot be scanned as text")
         return
-    yield from findings(text, rel not in STRUCTURAL_EXEMPT)
+    yield from findings(text, rel not in STRUCTURAL_EXEMPT, spans)
 
 
 def scan_added(base: str):
@@ -406,7 +410,10 @@ def scan_added(base: str):
     for name in git("ls-files", "-z", "--others", "--exclude-standard").split("\0"):
         if name and in_scope_name(name):
             work[name] = None  # every line
-    staged = index_blobs(sorted(index))
+    try:
+        staged = index_blobs(sorted(index))
+    except ValueError as exc:  # unparseable `git cat-file` output: an error, never a silent skip
+        raise OSError(f"git cat-file: unexpected output ({exc})") from exc
     for path in sorted(set(work) | set(index)):
         texts = []
         file = REPO / path
@@ -417,8 +424,9 @@ def scan_added(base: str):
             texts.append((staged[path], index[path]))
         earlier = Counter()
         for position, (data, numbers) in enumerate(texts):
-            for number, rule, shown in scan_text(path, data):
-                if numbers is not None and number not in numbers:
+            for number, rule, shown, lo, hi in scan_text(path, data, spans=True):
+                # Kept if any line the match covers was added: a wrap onto a new line counts.
+                if numbers is not None and numbers.isdisjoint(range(lo, hi + 1)):
                     continue
                 if position and earlier[(rule, shown)]:
                     earlier[(rule, shown)] -= 1
