@@ -14,7 +14,7 @@ sys.path.insert(0, REPO_ROOT)
 from _harness import Harness  # noqa: E402
 
 from scripts.dpe import _dpe, list_dpe, run_dpe  # noqa: E402
-from scripts.dpe import describe_dpe  # noqa: E402
+from scripts.dpe import describe_dpe, deploy_dpe  # noqa: E402
 
 harness = Harness("dpe")
 check = harness.check
@@ -215,6 +215,78 @@ def test_run_requires_confirm():
     fake = FakeSf([])
     rc = with_fake(fake, lambda: run_dpe.main(["--target-org", "o", "--name", "My_Def"]))
     check("no --confirm means no sf call", rc == 0 and fake.calls == [])
+
+
+def test_set_status():
+    check("flips Active to Inactive", "<status>Inactive</status>" in deploy_dpe.set_status(XML, "Inactive")
+          and "<status>Active</status>" not in deploy_dpe.set_status(XML, "Inactive"))
+    bare = XML.replace("<status>Active</status>", "")
+    check("adds a missing status", deploy_dpe.set_status(bare, "Active").count("<status>Active</status>") == 1)
+    for bad in (lambda: deploy_dpe.set_status(XML, "Bogus"), lambda: deploy_dpe.set_status("<x/>", "Active")):
+        try:
+            bad()
+            check("bad input rejected", False)
+        except _dpe.DpeError:
+            check("bad input rejected", True)
+
+
+class _Cycle:
+    """Stubs the three org-touching calls of deploy_dpe and records the deployed statuses."""
+
+    def __init__(self, live, fail_on=None):
+        self.live, self.fail_on, self.deployed = live, fail_on, []
+
+    def run(self, fn):
+        import tempfile
+        from pathlib import Path
+        saved = (deploy_dpe.live_state, _dpe.retrieve_definition, deploy_dpe.deploy_xml)
+        me = self
+
+        def state(name, org):
+            return me.live
+
+        def retrieve(name, org, out):
+            out = Path(out)
+            out.mkdir(parents=True, exist_ok=True)
+            f = out / f"{name}.batchCalcJobDefinition"
+            f.write_text(XML, encoding="utf-8")
+            return f
+
+        def deploy(name, xml, org, work):
+            status = "Active" if "<status>Active</status>" in xml else "Inactive"
+            me.deployed.append(status)
+            if me.fail_on and len(me.deployed) == me.fail_on:
+                raise _dpe.DpeError("formula error")
+            me.live = status == "Active"
+
+        deploy_dpe.live_state, _dpe.retrieve_definition, deploy_dpe.deploy_xml = state, retrieve, deploy
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                return fn(Path(td))
+        finally:
+            deploy_dpe.live_state, _dpe.retrieve_definition, deploy_dpe.deploy_xml = saved
+
+
+def test_deploy_cycle():
+    c = _Cycle(live=True)
+    out = c.run(lambda td: deploy_dpe.deploy_cycle("My_Def", XML, "org", work_root=td))
+    check("active definition: deactivate then activate", c.deployed == ["Inactive", "Active"] and "Active" in out)
+    c = _Cycle(live=None)
+    c.run(lambda td: deploy_dpe.deploy_cycle("My_Def", XML, "org", work_root=td))
+    check("new definition: one deploy, no backup", c.deployed == ["Active"])
+    c = _Cycle(live=False)
+    c.run(lambda td: deploy_dpe.deploy_cycle("My_Def", XML, "org", work_root=td))
+    check("inactive definition is not deactivated first", c.deployed == ["Active"])
+    c = _Cycle(live=True)
+    c.run(lambda td: deploy_dpe.deploy_cycle("My_Def", XML, "org", keep_inactive=True, work_root=td))
+    check("--keep-inactive stops at Inactive", c.deployed == ["Inactive", "Inactive"] and c.live is False)
+    c = _Cycle(live=True, fail_on=2)
+    try:
+        c.run(lambda td: deploy_dpe.deploy_cycle("My_Def", XML, "org", work_root=td))
+        check("rejected deploy raises", False)
+    except _dpe.DpeError as exc:
+        check("rejected deploy raises with restore note", "restored" in str(exc))
+    check("failure restores the previous definition active", c.deployed == ["Inactive", "Active", "Active"] and c.live is True)
 
 
 def main():

@@ -45,7 +45,10 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
 3. **An active definition cannot be edited in place.** Deactivate (deploy with `<status>Inactive</status>`),
    change, redeploy active, then read back. The repo pattern is `tasks/rlm_patch_liable_summary_dpe.py`:
    it restores the original, active, if the patched deploy fails, because a left-inactive definition stops
-   its consumers silently.
+   its consumers silently. For any definition use `scripts/dpe/deploy_dpe.py`: it retrieves a backup, deploys
+   it Inactive, deploys the new file Active, restores the backup on failure and reads `IsActive` back.
+   A formula or datasource error surfaces only on the **Active** deploy (an Inactive deploy of the same
+   file succeeds), so never judge a file by an Inactive deploy. [Measured: 2026-12-18, 264, dev org]
 4. **Pick the run path first.** Batch (`DefinitionRunMode: Batch`), on demand (`OnDemand`, needs the "Run
    Data Processing Engine Definitions On Demand" permission and fits 25 nodes, 10 s sync / 60 s async,
    50,000 input records, 14 MB JSON, 10,000 writeback records), or Context Service (see
@@ -96,6 +99,7 @@ under `docs/salesforce/264/help/articles/ind.dpe_*`; the developer reference und
 |--------------|---------|
 | See which definitions an org has, and which are active | `python scripts/dpe/list_dpe.py --target-org <sf_alias_or_username>` (`--all` adds platform templates) |
 | Understand a definition's graph | `python scripts/dpe/describe_dpe.py --target-org <sf_alias_or_username> --name <Name>`; offline with `--file <x>.batchCalcJobDefinition` |
+| Change a definition that may be active | `python scripts/dpe/deploy_dpe.py --target-org <sf_alias_or_username> --file <Name>.batchCalcJobDefinition` (`--dry-run` shows the plan; `--keep-inactive` stops short of activating) |
 | Run one and wait for it | `python scripts/dpe/run_dpe.py --target-org <sf_alias_or_username> --name <Name> [--input k=v] --confirm` (previews without `--confirm`) |
 | Write or change a definition | `node-reference.md`, then deploy the XML and read it back |
 | Choose or migrate the platform (Core, CRM Analytics, Data Cloud); platform-only features and limits | `execution-platforms.md` |

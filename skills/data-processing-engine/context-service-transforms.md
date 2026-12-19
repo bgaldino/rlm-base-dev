@@ -304,3 +304,24 @@ Generated the chained-writeback report (`LeftOuter` joins + one Expression trans
   `string` attribute to a node on the active version; filters and the DPE link survived. Add the
   `contextAttributes` block (title, tag, `dataType`, `fieldType: inputoutput`) and, for a hydrated attribute, a
   `contextAttributeMappings` entry before the node's `<contextNode>` line.
+
+### Dates, expressions and the update cycle (live-verified 2026-12-18, API v68.0)
+
+- **Updating a live definition.** An active definition cannot be edited, and a formula or datasource
+  error is reported only when the file is deployed **Active**. Use `scripts/dpe/deploy_dpe.py`
+  (backup, deploy Inactive, deploy Active, restore on failure, read back `IsActive`). A context links
+  to its DPE by name, so the link survives the cycle.
+- **Date round trip.** A `date` context attribute (mapped to e.g. `Opportunity.CloseDate`) can be a
+  datasource field in the DPE, pass through a Simple JSON writeback and land on a `date` attribute.
+  DocGen renders it as `1/16/27 12:00 AM` with no DocGen date transform; a day-only display needs the
+  DocGen date transform or a text field built in the DPE.
+- **Expression functions.** A DPE Expression uses the DPE formula set (ADDDAYS, DATEDIFF, SUBSTR, TEXT,
+  BLANKVALUE, IF, ROUND and so on). `FORMATDATETIME` is a DocGen-transform function and is rejected in a
+  DPE ("no viable alternative at input 'FORMATDATETIME'").
+- **Text expression fields take no `<decimalPlaces>`** ("Decimals are only supported in Numeric type
+  formula fields").
+- **`SUBSTR` is zero-based.** `SUBSTR(TEXT({CloseDate}),0,7)` gives `2027-01`; `(…,1,7)` gave `027-01-`.
+  This contradicts the Help example, so trust the measurement.
+- **Adding an output attribute to a live context.** Retrieve the `ContextDefinition`, add the attribute
+  and mapping on the active version, deploy; filters and the DPE link survive (see the in-place
+  attribute recipe above).
