@@ -204,8 +204,7 @@ refuses to activate with `Model '<ApiName>' is invalid: Missing association for 
 (`ConstraintModelTagType = Port`, `ReferenceObjectId` = the `0dS` PRC id) and pushing the
 same model again activated it
 `[Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]`
-[Platform behaviour, traced: sfdc-bazel core_prod_264
-projects/libs/industries-harmonize/cml/cml-impl/src/main/java/com/salesforce/cml/impl/model/initializers/PortAssociationsLoader.java:315].
+[Platform behaviour, traced].
 
 ### Ports are per bundle relation, not per type
 
