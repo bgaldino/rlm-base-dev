@@ -70,8 +70,9 @@ AGENTS.md list. `min_door` is the least a person needs to use the skill and `ful
 the setups it works fully in, comma-separated with no spaces, from `DOORS` (`knowledge`,
 `mcp`, `workstation`, `build`). `build` implies `workstation`, so do not list both. A
 skill with `mcp` in `full_doors` also needs `mcp_measured: "YYYY-MM-DD"`, the date of the
-live check; `min_door` may not rank above every full door (see parse_doors). `full_doors`
-fills the router's Needs column; `version`, `min_door` and `full_doors` are copied into the
+live check; `min_door` may not rank above every full door (see parse_doors). `knowledge` stands alone in
+`full_doors`. The router's Needs column shows `min_door → full_doors` (one door when they
+are equal); `version`, `min_door` and `full_doors` are copied into the
 skill's manifest entry; and a generated `**Needs:**` line sits between
 `<!-- BEGIN GENERATED: needs -->` and `<!-- END GENERATED: needs -->` markers on the lines
 after the SKILL.md's first `# ` heading (inserted when absent, rewritten when it differs).
@@ -723,10 +724,12 @@ _DOOR_RANK = {"knowledge": 0, "mcp": 1, "workstation": 1, "build": 2}
 _DOOR_NEEDS = {
     "knowledge": "these skill files",
     "mcp": "a Salesforce MCP Server connector on a prepared org",
-    "workstation": "the `sf` CLI, Python and this repository's files (plugin or clone)",
+    "workstation": ("the `sf` CLI or Python, plus this repository's files where a step names one "
+                    "(plugin or clone)"),
     "build": "a full clone with the build toolchain (the `toolchain` skill)",
 }
-_NEEDS_URL = "https://github.com/bgaldino/rlm-base-dev/tree/main/"
+#: What `build` reads as in the `toolchain` skill's own Needs line, which cannot point at itself.
+_BUILD_SELF = "a full clone with the build toolchain"
 NEEDS_BEGIN = "<!-- BEGIN GENERATED: needs -->"
 NEEDS_END = "<!-- END GENERATED: needs -->"
 _METADATA_KEY = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(?:[ \t]+(.*?))?[ \t]*$")
@@ -816,6 +819,9 @@ def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
                              f"{', '.join(DOORS)} (comma-separated, no spaces)")
     if len(set(full)) != len(full):
         raise ValueError(f"metadata full_doors {raw!r} repeats a door")
+    if "knowledge" in full and len(full) > 1:
+        raise ValueError(f"metadata full_doors {raw!r} lists knowledge with another door: "
+                         f"knowledge means the skill files alone, so list the other doors only")
     if "build" in full and "workstation" in full:
         raise ValueError(f"metadata full_doors {raw!r} lists build and workstation: build "
                          f"implies workstation, so list build alone")
@@ -830,14 +836,27 @@ def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
     return min_door, full
 
 
-def needs_line(min_door: str, full_doors: tuple[str, ...]) -> str:
-    """The generated "Needs" line for a skill's SKILL.md."""
+def door_label(min_door: str, full_doors: tuple[str, ...]) -> str:
+    """The router's Needs cell: `min -> full`, or the one door when both are the same."""
+    if full_doors == (min_door,):
+        return min_door
+    return f"{min_door} \u2192 {', '.join(full_doors)}"
+
+
+def needs_line(min_door: str, full_doors: tuple[str, ...], *, repo_url: str,
+               skill_id: str = "") -> str:
+    """The generated "Needs" line for a skill's SKILL.md. `repo_url` is the manifest's.
+
+    The `toolchain` skill's line does not point at the `toolchain` skill.
+    """
     full = [door for door in full_doors if door != "knowledge"]
     if not full:
         return f"**Needs:** {_DOOR_NEEDS['knowledge']} only."
-    needs = " or ".join(_DOOR_NEEDS[door] for door in full)
-    lead = "" if min_door in full else f"{_DOOR_NEEDS[min_door]} to read and plan; "
-    return f"**Needs:** {lead}{needs} for every step. Paths outside this folder are in {_NEEDS_URL}."
+    phrases = {**_DOOR_NEEDS, **({"build": _BUILD_SELF} if skill_id == "toolchain" else {})}
+    needs = " or ".join(phrases[door] for door in full)
+    lead = "" if min_door in full else f"{phrases[min_door]} to read and plan; "
+    url = repo_url.rstrip("/") + "/tree/main/"
+    return f"**Needs:** {lead}{needs} for every step. Paths outside this folder are in {url}."
 
 
 def skill_metadata(skill_md: Path) -> dict[str, str]:
@@ -1059,7 +1078,7 @@ def render_router(skills: list[Skill]) -> list[str]:
             lines += [*AREA_INTROS[area], ""]
         lines += ["| I need to... | Skill | Needs | Entry Point |",
                   "|-------------|-------|-------|-------------|"]
-        lines += [f"| {_cell(s.router)} | {_cell(s.title)} | {', '.join(s.full_doors)} | "
+        lines += [f"| {_cell(s.router)} | {_cell(s.title)} | {door_label(s.min_door, s.full_doors)} | "
                   f"[{s.id}/SKILL.md]({s.id}/SKILL.md) |" for s in members]
     return lines
 
@@ -1086,13 +1105,18 @@ def _replace_region(text: str, content: list[str]) -> str:
 
 
 def _first_heading(lines: list[str]) -> int | None:
-    """Index of the first `# ` heading after the front matter, outside code fences."""
+    """Index of the first `# ` heading after the front matter, outside code fences and
+    HTML comments. A leading byte-order mark does not hide the front matter."""
     start = 0
-    if lines and lines[0].rstrip() == "---":
+    if lines and lines[0].lstrip("\ufeff").rstrip() == "---":
         start = next((i + 1 for i in range(1, len(lines)) if lines[i].rstrip() == "---"), 0)
-    fence = None
+    fence, comment = None, False
     for i in range(start, len(lines)):
         line = lines[i].rstrip("\r")
+        if comment:  # inside an HTML comment opened outside a fence
+            if "-->" not in line:
+                continue
+            comment, line = False, " " * (line.index("-->") + 3) + line[line.index("-->") + 3:]
         if fence:
             close = _FENCE_CLOSE.match(line)
             if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
@@ -1102,6 +1126,9 @@ def _first_heading(lines: list[str]) -> int | None:
         if opened:
             fence = opened.group(1)
             continue
+        line = _blank_closed_comments(line)
+        if re.match(r" {0,3}<!--", line):  # only a line that starts an HTML block opens one
+            comment, line = True, ""
         heading = _ATX.match(line)
         if heading and len(heading.group(1)) == 1:
             return i
@@ -1152,13 +1179,24 @@ def render_indexes(root: Path) -> IndexResult:
         except ValueError as exc:
             result.problems.append(f"{rel}: {exc}")
             result.files[rel] = (current, current)
+    repo_url = ""
+    try:
+        found = re.search(r"^[ \t]+repo_url:[ \t]*(\S+)", (root / MANIFEST).read_text(
+            encoding="utf-8"), re.M)
+        repo_url = found.group(1).strip("'\"") if found else ""
+    except OSError:
+        pass
+    if not repo_url:
+        result.problems.append(f"{MANIFEST}: has no `repo_url`, which the Needs lines link to")
     for skill in skills:
         rel = f"{SKILLS_DIR}/{skill.id}/SKILL.md"
+        if not repo_url:
+            break
         try:
             with open(root / rel, encoding="utf-8", newline="") as handle:
                 current = handle.read()
-            result.files[rel] = (current, _replace_needs(
-                current, needs_line(skill.min_door, skill.full_doors)))
+            result.files[rel] = (current, _replace_needs(current, needs_line(
+                skill.min_door, skill.full_doors, repo_url=repo_url, skill_id=skill.id)))
         except (OSError, ValueError) as exc:
             result.problems.append(f"{rel}: {exc}")
     if result.problems:
