@@ -5,7 +5,7 @@ The detector tells a person which "doors" (knowledge, workstation, build) their 
 opens. It must never raise, never sign in or install, and never print org details, so each
 group injects `run` and `which` and pins one of those promises.
 
-Run: python tests/test_detect_doors.py   (stdlib only; no org, no network)
+Run: python tests/test_detect_doors.py   (stdlib only; no org, no network, no real subprocess)
 """
 
 import ast
@@ -28,6 +28,42 @@ dd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dd)
 
 SECRET = "secret-user@example.com"
+
+# No test may start a real process: every real subprocess.run is recorded and one test fails on it.
+REAL_CALLS = []
+
+
+def _sentinel_run(cmd, **kw):
+    REAL_CALLS.append(list(cmd))
+    return subprocess.CompletedProcess(cmd, 1, "", "")
+
+
+subprocess.run = _sentinel_run
+_TMP = TemporaryDirectory()
+ROOT = Path(_TMP.name) / "installed"
+(ROOT / "scripts").mkdir(parents=True)
+(ROOT / "scripts" / "verify_org_state.py").write_text("")
+EMPTY_ROOT = Path(_TMP.name) / "skills-only"
+EMPTY_ROOT.mkdir()
+
+
+class patched_detect:
+    """Make dd.main() call detect with injected tools, never the machine's real ones."""
+
+    def __init__(self, **kw):
+        self.kw = kw
+
+    def __enter__(self):
+        self.real = dd.detect
+        dd.detect = lambda **_: self.real(repo_root=ROOT, **self.kw)
+
+    def __exit__(self, *exc):
+        dd.detect = self.real
+
+
+def det(**kw):
+    kw.setdefault("repo_root", ROOT)
+    return dd.detect(**kw)
 
 
 def nothing(name):
@@ -54,12 +90,12 @@ def runner(sf, cci_code=0):
             if isinstance(sf, Exception):
                 raise sf
             return subprocess.CompletedProcess(cmd, 0, sf, "")
-        return subprocess.CompletedProcess(cmd, cci_code, "3.0", "")
+        return subprocess.CompletedProcess(cmd, cci_code, "CumulusCI version 3.0" if cci_code == 0 else "error", "")
     return run
 
 
 def test_knowledge_and_nothing_installed():
-    out = dd.detect(which=nothing, run=done(), cwd=Path("/nonexistent-dir"))
+    out = det(which=nothing, run=done(), cwd=Path("/nonexistent-dir"))
     check("knowledge is always yes", out["knowledge"]["state"] == "yes")
     check("knowledge has an empty next", out["knowledge"]["next"] == "")
     check("workstation is no with nothing on PATH", out["workstation"]["state"] == "no")
@@ -74,42 +110,42 @@ def test_knowledge_and_nothing_installed():
 
 def test_workstation_states():
     py = ("sf", "python3")
-    w = dd.detect(which=only("sf"), run=runner(sf_orgs(0)))["workstation"]
+    w = det(which=only("sf"), run=runner(sf_orgs(0)))["workstation"]
     check("sf alone with no org is partly", w["state"] == "partly")
-    w = dd.detect(which=only(*py), run=runner(sf_orgs(0)))["workstation"]
+    w = det(which=only(*py), run=runner(sf_orgs(0)))["workstation"]
     check("sf and python but no org is partly", w["state"] == "partly")
     check("the no-org reason says so", w["why"] == "sf is installed but no org is signed in", w["why"])
     check("the no-org next names the plugin", "salesforce-development" in w["next"], w["next"])
     for label, sf in (("garbage output", "not json {"), ("a list", "[]"),
                       ("wrong shape", json.dumps({"result": 5})),
                       ("a null result", "null")):
-        w = dd.detect(which=only(*py), run=runner(sf))["workstation"]
+        w = det(which=only(*py), run=runner(sf))["workstation"]
         check("sf printing " + label + " is partly, no traceback", w["state"] == "partly", w)
     for label, exc in (("times out", subprocess.TimeoutExpired("sf", 10)),
                        ("is missing", FileNotFoundError("sf")),
                        ("fails oddly", OSError("boom"))):
-        w = dd.detect(which=only(*py), run=runner(exc))["workstation"]
+        w = det(which=only(*py), run=runner(exc))["workstation"]
         check("sf that " + label + " is partly", w["state"] == "partly", w)
-    w = dd.detect(which=only(*py), run=runner(subprocess.TimeoutExpired("sf", 30)))["workstation"]
+    w = det(which=only(*py), run=runner(subprocess.TimeoutExpired("sf", 30)))["workstation"]
     check("a timeout says so", w["why"] == "sf did not answer within 30 seconds", w["why"])
-    w = dd.detect(which=only(*py), run=runner("not json"))["workstation"]
+    w = det(which=only(*py), run=runner("not json"))["workstation"]
     check("unreadable output does not claim a timeout", "did not answer" not in w["why"], w["why"])
-    w = dd.detect(which=only(*py), run=done(sf_orgs(1), code=1))["workstation"]
+    w = det(which=only(*py), run=done(sf_orgs(1), code=1))["workstation"]
     check("a non-zero sf exit is partly", w["state"] == "partly", w)
-    w = dd.detect(which=only(*py), run=runner(sf_orgs(2)))["workstation"]
+    w = det(which=only(*py), run=runner(sf_orgs(2)))["workstation"]
     check("sf, python and an org is yes", w["state"] == "yes", w)
-    check("the why states no count and no org detail", w["why"] == "sf and Python are present and an org is signed in", w["why"])
-    w = dd.detect(which=only("python"), run=runner(sf_orgs(1)))["workstation"]
+    check("the why states no count and no org detail", w["why"] == "sf and Python are present, an org is signed in and the repository files are installed", w["why"])
+    w = det(which=only("python"), run=runner(sf_orgs(1)))["workstation"]
     check("python alone is partly", w["state"] == "partly", w)
-    w = dd.detect(which=only("sf", "python"), run=runner(sf_orgs(1)))["workstation"]
+    w = det(which=only("sf", "python"), run=runner(sf_orgs(1)))["workstation"]
     check("a plain python on PATH counts", w["state"] == "yes", w)
-    w = dd.detect(which=only("sf", "python3"),
+    w = det(which=only("sf", "python3"),
                   run=runner(json.dumps({"result": [{"username": "a"}]})))["workstation"]
     check("a result that is a list of orgs counts", w["state"] == "yes", w)
-    w = dd.detect(which=only("sf", "python3"),
+    w = det(which=only("sf", "python3"),
                   run=runner(json.dumps({"result": {"other": [{"x": 1}]}})))["workstation"]
     check("an org in any result list counts", w["state"] == "yes", w)
-    w = dd.detect(which=only("python3"), run=nothing)["workstation"]
+    w = det(which=only("python3"), run=nothing)["workstation"]
     check("python without sf is partly and does not run sf", w["state"] == "partly", w)
 
 
@@ -118,24 +154,40 @@ def test_build_states():
         clone = Path(root) / "clone"
         (clone / "sub" / "deeper").mkdir(parents=True)
         (clone / "cumulusci.yml").write_text("")
+        (clone / ".git").mkdir()
+        plugin = Path(root) / "plugin"
+        plugin.mkdir()
+        (plugin / "cumulusci.yml").write_text("")
         bare = Path(root) / "bare"
         bare.mkdir()
         everything = only("sf", "python3", "cci")
         run = runner(sf_orgs(1))
         check("cci, a working version and cumulusci.yml is yes",
-              dd.detect(which=everything, run=run, cwd=clone)["build"]["state"] == "yes")
+              det(which=everything, run=run, cwd=clone)["build"]["state"] == "yes")
         check("a parent folder's cumulusci.yml counts",
-              dd.detect(which=everything, run=run, cwd=clone / "sub" / "deeper")["build"]["state"] == "yes")
+              det(which=everything, run=run, cwd=clone / "sub" / "deeper")["build"]["state"] == "yes")
         check("cci without a clone is partly",
-              dd.detect(which=everything, run=run, cwd=bare)["build"]["state"] == "partly")
+              det(which=everything, run=run, cwd=bare)["build"]["state"] == "partly")
         check("a clone without cci is partly",
-              dd.detect(which=only("sf", "python3"), run=run, cwd=clone)["build"]["state"] == "partly")
+              det(which=only("sf", "python3"), run=run, cwd=clone)["build"]["state"] == "partly")
         check("cci whose version fails, in a clone, is partly",
-              dd.detect(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=clone)["build"]["state"] == "partly")
+              det(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=clone)["build"]["state"] == "partly")
         check("cci that fails, outside a clone, is no",
-              dd.detect(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=bare)["build"]["state"] == "no")
+              det(which=everything, run=runner(sf_orgs(1), cci_code=1), cwd=bare)["build"]["state"] == "no")
+        check("a cumulusci.yml without .git (a plugin install) is not a clone",
+              det(which=everything, run=run, cwd=plugin)["build"]["state"] == "partly")
+        gitfile = Path(root) / "wt"
+        gitfile.mkdir()
+        (gitfile / "cumulusci.yml").write_text("")
+        (gitfile / ".git").write_text("gitdir: elsewhere")
+        check("a .git file (worktree) counts as a clone",
+              det(which=everything, run=run, cwd=gitfile)["build"]["state"] == "yes")
+        offline = lambda cmd, **kw: subprocess.CompletedProcess(
+            cmd, 1 if cmd[0] == "cci" else 0, sf_orgs(1) if cmd[0] == "sf" else "CumulusCI version 3.0\nPyPI unreachable", "")
+        check("cci that prints its version but exits non-zero (offline) works",
+              det(which=everything, run=offline, cwd=clone)["build"]["state"] == "yes")
         check("neither half is no",
-              dd.detect(which=only("sf"), run=run, cwd=bare)["build"]["state"] == "no")
+              det(which=only("sf"), run=run, cwd=bare)["build"]["state"] == "no")
         timeout = runner(sf_orgs(1))
 
         def run_cci_hangs(cmd, **kw):
@@ -143,9 +195,38 @@ def test_build_states():
                 raise subprocess.TimeoutExpired("cci", 10)
             return timeout(cmd, **kw)
         check("cci that hangs does not raise",
-              dd.detect(which=everything, run=run_cci_hangs, cwd=clone)["build"]["state"] == "partly")
+              det(which=everything, run=run_cci_hangs, cwd=clone)["build"]["state"] == "partly")
         check("build next names the toolchain skill",
-              "toolchain" in dd.detect(which=nothing, run=run, cwd=bare)["build"]["next"])
+              "toolchain" in det(which=nothing, run=run, cwd=bare)["build"]["next"])
+
+
+def test_repo_files_and_build_cap():
+    py = ("sf", "python3", "cci")
+    run = runner(sf_orgs(1))
+    w = det(which=only(*py), run=run, repo_root=EMPTY_ROOT)["workstation"]
+    check("a skills-only install is partly", w["state"] == "partly", w)
+    check("it says only the skill files are installed", "only the skill files" in w["why"], w["why"])
+    check("it names the discovery guide",
+          "https://github.com/bgaldino/rlm-base-dev/tree/main/docs/guides/agent-skill-discovery.md"
+          in w["next"], w["next"])
+    w = det(which=only(*py), run=run, repo_root=ROOT)["workstation"]
+    check("with the marker file it is yes", w["state"] == "yes", w)
+    w = det(which=only(*py), run=run, repo_root=Path("/nonexistent-dir"))["workstation"]
+    check("a missing root is partly, no raise", w["state"] == "partly", w)
+    with TemporaryDirectory() as root:
+        clone = Path(root)
+        (clone / "cumulusci.yml").write_text("")
+        (clone / ".git").mkdir()
+        out = det(which=only(*py), run=run, cwd=clone, repo_root=EMPTY_ROOT)
+        check("build is capped at workstation partly", out["build"]["state"] == "partly", out)
+        check("the cap is explained", "includes workstation" in out["build"]["why"], out["build"])
+        out = det(which=only(*py), run=run, cwd=clone, repo_root=ROOT)
+        check("build is yes when workstation is yes", out["build"]["state"] == "yes", out)
+    out = det(which=only("sf", "cci"), run=run, cwd=Path("/nonexistent-dir"))
+    check("build is never above workstation", dd.RANK[out["build"]["state"]] <= dd.RANK[out["workstation"]["state"]], out)
+    t = det(which=only("sf", "python3"), run=runner(subprocess.TimeoutExpired("sf", 30)))["workstation"]
+    check("a timeout next says run again, then toolchain, not setup",
+          "again" in t["next"] and "toolchain" in t["next"] and "login" not in t["next"], t["next"])
 
 
 def test_deleted_current_folder():
@@ -155,9 +236,10 @@ def test_deleted_current_folder():
         raise FileNotFoundError("gone")
     Path.cwd = staticmethod(boom)
     try:
-        out = dd.detect(which=only("sf", "python3", "cci"), run=runner(sf_orgs(1)))
+        out = det(which=only("sf", "python3", "cci"), run=runner(sf_orgs(1)))
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        with redirect_stdout(buf), patched_detect(which=only("sf", "python3", "cci"),
+                                                  run=runner(sf_orgs(1))):
             code = dd.main()
     finally:
         Path.cwd = real
@@ -170,16 +252,18 @@ def test_commands_and_privacy():
 
     def run(cmd, **kw):
         seen.append((list(cmd), kw))
-        return subprocess.CompletedProcess(cmd, 0, sf_orgs(1) if cmd[0] == "sf" else "3.0", "")
-    out = dd.detect(which=only("sf", "python3", "cci"), run=run, cwd=Path("/nonexistent-dir"))
+        return subprocess.CompletedProcess(cmd, 0, sf_orgs(1) if cmd[0] == "sf" else "CumulusCI version 3.0", "")
+    out = det(which=only("sf", "python3", "cci"), run=run, cwd=Path("/nonexistent-dir"))
     cmds = [c for c, _ in seen]
     check("only sf org list and cci version run",
           sorted(map(tuple, cmds)) == [("cci", "version"),
                                        ("sf", "org", "list", "--json", "--skip-connection-status")], cmds)
+    check("both commands get stdin=DEVNULL", all(kw.get("stdin") == subprocess.DEVNULL for _, kw in seen))
     timeouts = {c[0]: kw.get("timeout") for c, kw in seen}
-    check("sf gets 30 s and cci 10 s", timeouts == {"sf": 30, "cci": 10}, timeouts)
+    check("sf and cci get 30 s each", timeouts == {"sf": 30, "cci": 30}, timeouts)
     buf = io.StringIO()
-    with redirect_stdout(buf):
+    with redirect_stdout(buf), patched_detect(which=only("sf", "python3"), run=runner(sf_orgs(1)),
+                                              cwd=Path("/nonexistent-dir")):
         code = dd.main([])
     check("main exits 0", code == 0)
     for door in ("workstation", "build"):
@@ -187,14 +271,10 @@ def test_commands_and_privacy():
             check("no org detail in " + door + " " + key,
                   SECRET not in out[door][key] and "00D" not in out[door][key])
     printed = io.StringIO()
-    real = dd.detect
-    dd.detect = lambda **kw: real(which=only("sf", "python3"), run=runner(sf_orgs(1)),
-                                  cwd=Path("/nonexistent-dir"))
-    try:
-        with redirect_stdout(printed):
-            code = dd.main()
-    finally:
-        dd.detect = real
+    with redirect_stdout(printed), patched_detect(which=only("sf", "python3"),
+                                                  run=runner(sf_orgs(1)),
+                                                  cwd=Path("/nonexistent-dir")):
+        code = dd.main()
     text = printed.getvalue()
     check("main exits 0 whatever it finds", code == 0)
     check("the table names every detectable door", all(d in text for d in ("knowledge", "workstation", "build")))
@@ -203,6 +283,13 @@ def test_commands_and_privacy():
     check("the output names the tools the agent looks for",
           "discover" in text and "dispatch_readonly" in text)
     check("the output carries no org detail", SECRET not in text and "00D" not in text and "x.example" not in text)
+
+
+def test_no_real_subprocess_ran():
+    REAL_CALLS.clear()
+    dd.detect(which=only("sf", "python3", "cci"), cwd=Path("/nonexistent-dir"), repo_root=ROOT)
+    check("the sentinel sees a detect() that was not given a runner", len(REAL_CALLS) >= 1, REAL_CALLS)
+    REAL_CALLS.clear()
 
 
 def test_source_is_self_contained_and_never_installs():
@@ -227,7 +314,11 @@ def test_source_is_self_contained_and_never_installs():
     check("it parses as Python 3.9 syntax", ast.parse(source, feature_version=(3, 9)) is not None)
 
 
+def test_zz_nothing_started_a_real_process():
+    check("no test reached the real subprocess.run", REAL_CALLS == [], REAL_CALLS)
+
+
 if __name__ == "__main__":
-    harness = Harness("detect_doors", expected=56)
+    harness = Harness("detect_doors", expected=72)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

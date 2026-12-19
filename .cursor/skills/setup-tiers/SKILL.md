@@ -34,26 +34,36 @@ anything.
 
 ## Quick Rules
 
-1. **Do the hand checks first.** They need no Python and are enough on their own.
+1. **Use the script when Python is present; the hand checks are for when it is not.**
+   Both give the same answer. Run the script by its **full path**, from the person's own
+   working folder, not from inside the install folder (the clone check looks upward from
+   the current folder). From this skill's folder the script is `scripts/detect_doors.py`.
 2. **`mcp` is checked by you, not by a script.** Look in your own tool list for
-   `discover` and `dispatch_readonly`. Both present means the door is open; neither
-   or one means it is not.
-3. **The script is optional.** `scripts/detect_doors.py` in this folder checks
-   `workstation` and `build` and prints a small table. It runs only `sf org list --json --skip-connection-status`
-   and `cci version`, takes no arguments and always exits 0.
+   `discover` and `dispatch_readonly`. Both must come from the **same** Salesforce MCP
+   Server connector. Clients add a prefix (for example `mcp__<server>__discover`) and may
+   list tools as deferred; a deferred tool counts. Neither or one means the door is not
+   open. The tool names can change in a later release; the current ones are in
+   `mcp-integration/salesforce-mcp-server.md`.
+3. **The script runs only `sf org list --json --skip-connection-status` and `cci version`**,
+   takes no arguments and always exits 0.
 4. **Report doors, then skills.** Name the open doors, then say which skills are fully
    usable, usable in part, or out of reach.
-5. **Read a skill's need from its Needs line** (under its title) and from the router's
-   Needs column in `.cursor/skills/README.md`. Do not keep your own list of skills.
+5. **Read a skill's need from the Needs line under its title** in that skill's own
+   `SKILL.md`. The router (`.cursor/skills/README.md`, Needs column) lists the same, but
+   it may be absent in a skills-only install; the Needs lines are the source. Do not keep
+   your own list of skills.
 6. **Name the next step, do not take it.** Each missing door has one place to send the
    person (below). Keep it to a sentence.
-7. **Say only whether an org is signed in.** Never print or repeat usernames, aliases,
-   org ids or instance URLs.
+7. **Say only whether an org is signed in.** "Signed in" means an authorization is stored
+   for an org; it does not prove the org still answers. Never print or repeat usernames,
+   aliases, org ids or instance URLs.
+8. **A repository path that is not present** (a `scripts/` file, a doc) can be read at
+   `https://github.com/bgaldino/rlm-base-dev/tree/main/` followed by the path.
 
 ## DO NOT
 
 - **DO NOT** install anything, sign in, or enable a plugin or connector for the person.
-- **DO NOT** run any command beyond the hand checks and the script above.
+- **DO NOT** run any command beyond the hand checks and the script below.
 - **DO NOT** claim `mcp` from a script result; a script cannot see your connectors.
 - **DO NOT** copy a list of skills into your answer from memory; read the Needs lines.
 - **DO NOT** write an org name, alias or id into a reply or a file.
@@ -67,53 +77,60 @@ anything.
 | A person wants the toolchain set up or repaired | No | Use `toolchain`. |
 | A person wants to connect through the MCP Server | No | Read `mcp-integration/salesforce-mcp-server.md`. |
 
-## Hand checks (no Python needed)
+## Hand checks (when Python is not available)
 
 Run these yourself, in order, and write down yes or no for each.
 
 1. **`sf` on PATH.** Ask the shell whether `sf` exists (`command -v sf`). If it does,
-   run `sf org list --json --skip-connection-status` and read only whether any list in
-   the result is non-empty; repeat no value from it (no username, alias, id or URL).
+   count the signed-in orgs without reading them:
+   `sf org list --json --skip-connection-status | grep -c '"username"'`. Report only
+   whether the number is zero; repeat no value from the output.
 2. **Python on PATH.** `command -v python3` or `command -v python`.
-3. **A clone here.** Is there a `cumulusci.yml` in the current folder or a parent? If
-   so, is `cci` on PATH and does `cci version` succeed?
-4. **MCP.** Are `discover` and `dispatch_readonly` among your own tools?
+3. **This repository's files.** Is `scripts/verify_org_state.py` present in the plugin or
+   clone root (four folders above this skill's folder, or the folder that holds `.cursor/`)?
+4. **A clone here.** Is there a `cumulusci.yml` with a `.git` entry beside it, in the
+   current folder or a parent? If so, is `cci` on PATH, and does `cci version` print a
+   line containing `CumulusCI version`? (It may exit non-zero offline; the line is enough.)
+5. **MCP.** Rule 2 above.
 
 Reading the answers:
 
 - `knowledge`: open.
-- `mcp`: open when check 4 is yes.
-- `workstation`: open when `sf` and Python are both present and an org is signed in;
-  partly when `sf` is present but no org is signed in, or only one tool is present.
-- `build`: open when `cci` works and a `cumulusci.yml` is found; partly when only one
-  of the two holds.
+- `mcp`: open when check 5 is yes.
+- `workstation`: open when `sf` and Python are present, an org is signed in and check 3
+  is yes; partly when anything short of that holds (no org, one tool missing, or only the
+  skill files installed).
+- `build`: open when `cci` works and a clone is found, and `workstation` is open; never
+  more open than `workstation`. Partly when only part of that holds.
 
 ## The script
 
-From a folder where the skill files are (clone or installed), run:
+Run it by its full path from the person's own working folder:
 
 ```sh
-python3 .cursor/skills/setup-tiers/scripts/detect_doors.py
+python3 /path/to/setup-tiers/scripts/detect_doors.py
 ```
 
-Use the path where the skill is installed. It prints a table of door, state (`yes`,
-`partly`, `no`), why and next, then a line reminding you that `mcp` is yours to check.
-It never raises: a missing tool, a timeout or unreadable output becomes `partly` or `no`
-with a plain reason. It is standard library only and runs on an older Python.
+Replace the path with where this skill's folder is installed. It prints a table of door,
+state (`yes`, `partly`, `no`), why and next, then a line reminding you that `mcp` is
+yours to check. It never raises: a missing tool, a timeout or unreadable output becomes
+`partly` or `no` with a plain reason. It is standard library only and runs on an older
+Python.
 
 ## Reporting
 
 1. Say which doors are open, partly open or closed, from the hand checks or the table.
-2. For skills, read each skill's **Needs** line, or the Needs column of the router. A
-   skill is **fully usable** when every door in its full list is open, **usable in part**
-   when only the door it names as its minimum is open, and **out of reach** otherwise.
+2. For skills, read each skill's **Needs** line (`minimum → full`). A skill is **fully
+   usable** when any door in its full list is open (`build` counts as `workstation`),
+   **usable in part** when only the door it names as its minimum is open, and **out of
+   reach** otherwise. A door reported `partly` counts as closed for this purpose.
 3. Keep the answer short: doors, what they unlock, and the one next step per closed door.
 
 ## What each missing door takes
 
 | Door | Where to go |
 |---|---|
-| `workstation` | The sf-skills `salesforce-development` plugin has the setup and login commands; send the person there rather than repeating them. |
+| `workstation` | The sf-skills plugin collection published by Salesforce has a `salesforce-development` plugin with the setup and login commands [Read: 2026-12-18, version 2.7.0]; send the person there rather than repeating them. Its hooks need a POSIX host and it bundles an MCP server that is being retired. The plain alternative is the Salesforce CLI's own install page, `https://developer.salesforce.com/tools/salesforcecli`. This repository's files come from the plugin or clone routes in `docs/guides/agent-skill-discovery.md`. |
 | `build` | Follow this library's `toolchain` skill. |
 | `mcp` | Read `mcp-integration/salesforce-mcp-server.md`. |
 
@@ -129,8 +146,9 @@ with a plain reason. It is standard library only and runs on an older Python.
 ## Validation Checks
 
 Offline: `python tests/test_detect_doors.py` (in a clone) covers the detector with injected
-tools: no tools, `sf` without an org, `sf` printing garbage or timing out, and a clone
-with and without `cci`. It also checks that the script imports only the standard library
+tools and never starts a real process: no tools, `sf` without an org, `sf` printing garbage
+or timing out, a skills-only install, a plugin folder versus a clone, and `cci` with and
+without its version line. It also checks that the script imports only the standard library
 and has no install or login argument.
 
 Review checks before you answer: you ran only the hand checks or the script, you took no
