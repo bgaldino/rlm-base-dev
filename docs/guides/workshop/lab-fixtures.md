@@ -11,9 +11,37 @@ Nothing here runs in `prepare_rlm_org`. Every part is opt-in and safe to rerun.
 
 | Part | Run it | Creates |
 |---|---|---|
-| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2); the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: run `cci task run wait_for_org_readiness --org <alias>` before capture, which waits for the build this flow requested. Not `check_search_index_readiness`: it accepts any build finished since the org was created, so it reads Ready while this rebuild is still running |
+| `cci flow run prepare_partner_workshop --org <alias>` | Once on the Trialforce template before capture (or on any built QB org) | The running user as a member of the `Manager`, `Director` and `VP` approver groups (Lab 3.2); the throwaway product *Workshop Practice Item* (`WS-T1-PRACTICE`) with a USD 100.00 one-time price book entry (Lab 5 T1); then a default pricing decision table refresh, so the entry prices, and a search index rebuild, so the product shows in Product Discovery. The rebuild finishes in the background: check it before capture as [below](#checking-the-index-rebuild) |
 | `cci task run seed_workshop_lab_fixtures --org <alias>` | On each attendee org after Lab 4's **Generate Invoices** run, which would otherwise draft these fixtures' schedules | The Lab 5 and 6 and exercise-bank fixtures on Infinitech (table below) |
-| `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last, and exactly once after the last refresh: a second run moves the entry back to the price the table was refreshed with, so the table still reads Stale but T1 has no mismatch to find (a third run makes the change again) |
+| `cci task run stale_workshop_practice_entry --org <alias>` | On each attendee org after Lab 4, shortly before Lab 5 | Moves the practice entry between 100 and 101 without a refresh, so `Price_Book_Entry_Decision_Table_v2` reads Stale for T1. Block 0 and a spun org's post-spin refresh both clear it, so run it last, and exactly once after the last refresh: a second run moves the entry back to the price the table was refreshed with, so the table still reads Stale but T1 has no mismatch to find (a third run makes the change again). Any full decision table refresh also undoes it, so refresh first and run this once after |
+
+### Checking the index rebuild
+
+Neither readiness task proves on every org that this flow's rebuild has finished:
+
+- `check_search_index_readiness` reads Ready once any build has finished since the org was
+  created. After the org build's own rebuild, or a previous run of this flow, it reads Ready
+  while this rebuild is still running [Measured: 2026-12-19, 264, scratch, one org]. It is
+  only conclusive when no other build has finished in the org, which this guide cannot know
+  for you.
+- `wait_for_org_readiness` counts only builds that finished after this flow's request, but it
+  also waits on every decision table `refresh_all_decision_tables` refreshes. On a fresh build
+  those are built, and it passed once the rebuild completed [Measured: 2026-12-19, 264,
+  scratch, one org]. On an org spun from the template whose tables have not been rebuilt
+  there (before its post-spin refresh or Block 0) it fails on those tables after about five
+  minutes, even though its `Search index:` log lines show the rebuild completing
+  [Measured: 2026-12-19, 264, non-scratch org spun from the workshop template]. This flow
+  refreshes only the default-pricing tables, so it does not clear that failure.
+
+The check that holds on both: the flow's rebuild step logs `Saved the request time (<UTC time>)`.
+Read the index snapshots and wait for a build on the `ACTIVE` snapshot with `indexBuildStatus`
+`COMPLETED` and a `completionTime` after that time:
+
+```bash
+sf api request rest "/services/data/v68.0/connect/pcm/index/snapshots" --target-org <sf alias>
+```
+
+On the template-spun org a FULL build completed two minutes after the request.
 
 To add more approvers, name them: `cci task run assign_approver_group_members --org <alias>
 -o param1 "user1@example.com,user2@example.com"`. A member who is not an admin also needs
@@ -49,8 +77,8 @@ Each fixture but the ramp creates a quote named `WS-FIX-<KEY> Quote`, and an opp
 use (`ctx.opportunity_stage`, found by the harness's discovery). The ramp's quote and opportunity get the platform's default names
 (`New Quote For Infinitech`, `New Opportunity for Infinitech`), so the setup finds the ramp by
 its quote's ramp schedule group instead of by name. Two renewal opportunities named
-`Infinitech - Renewal - <date>` also appeared after seeding; what created them was not
-measured [Measured: 2026-12-19, 264, scratch, one org]. A fixture whose quote already has an activated order is skipped; a quote
+`Infinitech - Renewal - <date>` also appeared after seeding, on both orgs measured below;
+what created them was not measured. A fixture whose quote already has an activated order is skipped; a quote
 that an interrupted run left without one is reported (`SKIPPED`) and left for you to finish or
 delete, never placed twice. The ramp is skipped when Infinitech already has an activated order
 from a ramp schedule quote with TEST-SUB, and a ramp schedule quote with TEST-SUB but no
@@ -98,10 +126,26 @@ On a fresh Release 264 Enterprise scratch org from the default build
 - The script without CumulusCI, `--dry-run`: it stops without `requests`, and with it reports
   all seven fixtures in place.
 
+On a Release 264 non-scratch org spun from the workshop template, before its post-spin refresh
+[Measured: 2026-12-19, 264, non-scratch org spun from the workshop template], each step was
+read back:
+
+- `prepare_partner_workshop`, run twice: the same members, product and entry as above, and
+  nothing added on the second run. Every decision table read Stale beforehand (never built in
+  that org); the flow refreshed only the ten default-pricing tables, which then read Fresh.
+- `seed_workshop_lab_fixtures`, run twice: all seven fixtures placed and activated, then all
+  seven in place with record counts unchanged. Every order line's product, selling model,
+  quantity and price matched the scratch run, although most decision tables were still Stale.
+- Order activation led the org's own automation to refresh fifteen more asset, rating and
+  fulfilment tables; the fixture scripts call no refresh.
+- `stale_workshop_practice_entry`, run once: the entry moved 100 to 101 and the table read
+  Stale. The org still needs its full decision table refresh, which would undo that, so on
+  such an org refresh first and run the stale task once after.
+
 Still open:
 
-- Whether the practice item shows in the Product Discovery UI has not been checked. Look for
-  it on the template org before capture.
+- The practice item has not been checked in the UI, neither on a quote nor in Product
+  Discovery. Check both on the template org before capture.
 - **Generate Invoices** after seeding has not been run. Every fixture's billing schedules were
   ready for invoicing on the day they were seeded, and only the evergreen fixture had an
   invoice, so an account-wide run would draft the rest: seed after Lab 4's run, as the table
