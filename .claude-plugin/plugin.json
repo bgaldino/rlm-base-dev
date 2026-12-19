@@ -1,0 +1,8 @@
+{
+  "name": "revenue-cloud-foundations",
+  "version": "0.1.0",
+  "description": "Agent skills for Salesforce Revenue Cloud (RLM): pricing, billing, product catalog, data plans, constraint models, usage and more.",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/bgaldino/rlm-base-dev",
+  "skills": "./.cursor/skills/"
+}

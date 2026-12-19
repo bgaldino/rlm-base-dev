@@ -1,0 +1,13 @@
+{
+  "name": "rlm-base",
+  "owner": {
+    "name": "Revenue Cloud Base Foundations"
+  },
+  "plugins": [
+    {
+      "name": "revenue-cloud-foundations",
+      "source": "./",
+      "description": "Agent skills for Salesforce Revenue Cloud (RLM): pricing, billing, product catalog, data plans, constraint models, usage and more."
+    }
+  ]
+}
