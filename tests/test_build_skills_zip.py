@@ -40,8 +40,12 @@ def tree(root):
     write(root, ".cursor/skills/README.md")
     write(root, ".cursor/skills/loose/notes.md")  # a folder with no SKILL.md is not a skill
     write(root, ".cursor/skills/alpha/node_modules/pkg/index.js")
-    write(root, ".gitignore", "node_modules/\n")
     subprocess.run(["git", "init", "-q", str(root)], check=True, env=ENV)
+    # The throwaway repo's own ignore list, kept outside the tree so it is not itself a file.
+    ignore = Path(root, ".git", "ignore-list.txt")
+    ignore.write_text("node_modules/\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(root), "config", "core.excludesFile", str(ignore)],
+                   check=True, env=ENV)
 
 
 def test_layout():
