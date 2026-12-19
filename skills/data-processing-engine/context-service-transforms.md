@@ -293,3 +293,14 @@ Generated the chained-writeback report (`LeftOuter` joins + one Expression trans
   (or with a context filter), not in the template.
 - **Fetching a generated file:** `sf api request rest .../sobjects/ContentVersion/<id>/VersionData --stream-to-file out.docx`.
   Redirecting stdout corrupts the binary ("Bad magic number for central directory").
+- **Saved filters travel with the `ContextDefinition` metadata (2026-12-19).** A retrieve returns each filter as
+  `<contextDefinitionFilters>` (`filterApiName`, `filterName`, `filtersPerNode` HTML-escaped) inside
+  `<contextDefinitionVersions>`, next to `<contextDefinitionTfrms>`, so filters can be kept in source control and
+  redeployed with the definition. A redeploy that carries them leaves them intact (deployed over the active version
+  with filters and the DPE link present, no loss). Retrieve with
+  `sf project retrieve start -m ContextDefinition:<Name> --target-metadata-dir <dir> --unzip`.
+- **Adding attributes to an active context in place (2026-12-19):** a retrieve, edit, `sf project deploy start
+  --metadata-dir` cycle added a `date` attribute (`CloseDate`, mapped to `Opportunity.CloseDate`) and an output-only
+  `string` attribute to a node on the active version; filters and the DPE link survived. Add the
+  `contextAttributes` block (title, tag, `dataType`, `fieldType: inputoutput`) and, for a hydrated attribute, a
+  `contextAttributeMappings` entry before the node's `<contextNode>` line.
