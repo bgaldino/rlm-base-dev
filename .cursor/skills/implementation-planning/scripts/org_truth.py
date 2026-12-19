@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Read-only report of what a Revenue Cloud org actually has.
 
-Part of the implementation-planning skill (SKILL.md, "Org truth"). Standard library only.
-Reports the org, the Revenue Cloud permission set licenses, expression sets (pricing, rating,
+Part of the implementation-planning skill (SKILL.md, step 4). Standard library only.
+Reports the org, every permission set license the org holds (total above zero), expression sets (pricing, rating,
 discovery, qualification, constraint procedures) with their active versions, context
 definitions, decision tables, product catalogs, constraint models, the catalog search index
 and MCP servers, so a plan is checked against the org and not against what a build was
@@ -24,6 +24,7 @@ the org itself could not be reached, 3 = the read-only guard refused a call the 
 """
 import argparse
 import json
+from datetime import datetime
 import re
 import subprocess
 import sys
@@ -126,6 +127,20 @@ def query(org, soql, tooling=False):
     return [{k: v for k, v in r.items() if k != "attributes"} for r in records]
 
 
+def parse_time(value):
+    """An API timestamp (``...Z`` or ``...+0000``) as an aware datetime; RuntimeError if it cannot be read."""
+    text = value.replace("Z", "+00:00") if isinstance(value, str) else ""
+    if len(text) > 5 and text[-5] in "+-" and text[-3] != ":":
+        text = text[:-2] + ":" + text[-2:]  # +0000 -> +00:00, for fromisoformat
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        parsed = None
+    if parsed is None or parsed.tzinfo is None:
+        raise RuntimeError(f"unreadable build time: {value!r}")
+    return parsed
+
+
 def get(org, path):
     return sf_json(["api", "request", "rest", path, "--target-org", org])
 
@@ -189,8 +204,9 @@ def sec_search_index(org):
     # every snapshot that is not expired (as check_search_index_readiness does).
     logs = [log for s in snaps if s.get("activationStatus") != "EXPIRED"
             for i in s.get("snapshotIndexes") or [] for log in i.get("indexLogs") or []]
-    done = sorted(l["completionTime"] for l in logs if l.get("indexBuildStatus") == "COMPLETED" and l.get("completionTime"))
-    return {"snapshots": len(snaps), "activeSnapshots": len(active), "lastCompletedBuild": done[-1] if done else None,
+    done = [l["completionTime"] for l in logs if l.get("indexBuildStatus") == "COMPLETED" and l.get("completionTime")]
+    latest = max(done, key=parse_time) if done else None
+    return {"snapshots": len(snaps), "activeSnapshots": len(active), "lastCompletedBuild": latest,
             "readiness": "run: cci task run check_search_index_readiness --org <cci_alias> (compares with org creation)"}
 
 

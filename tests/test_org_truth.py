@@ -303,6 +303,23 @@ class Filtering(unittest.TestCase):
         self.assertEqual(out["lastCompletedBuild"], "2026-12-18T22:58:30.000Z")
         self.assertEqual((out["snapshots"], out["activeSnapshots"]), (3, 1))
 
+    def test_mixed_time_formats_pick_the_latest_by_time(self):
+        # As strings a sorts after b ("11" > "10"), but a is 09:00Z and b is 10:00Z.
+        a, b = "2026-12-18T11:00:00.000+0200", "2026-12-18T10:00:00.000Z"
+        self.assertGreater(a, b)
+        resp = {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
+            {"indexBuildStatus": "COMPLETED", "completionTime": a},
+            {"indexBuildStatus": "COMPLETED", "completionTime": b}]}]}]}
+        with self._snapshots(resp):
+            self.assertEqual(mod.sec_search_index("org")["lastCompletedBuild"], b)
+
+    def test_unparseable_build_time_raises(self):
+        resp = {"snapshots": [{"activationStatus": "ACTIVE", "snapshotIndexes": [{"indexLogs": [
+            {"indexBuildStatus": "COMPLETED", "completionTime": "yesterday"}]}]}]}
+        with self._snapshots(resp):
+            with self.assertRaisesRegex(RuntimeError, "unreadable build time"):
+                mod.sec_search_index("org")
+
     def test_empty_snapshots_list_is_zero_but_malformed_responses_raise(self):
         with self._snapshots({"snapshots": []}):
             self.assertEqual(mod.sec_search_index("org")["snapshots"], 0)
