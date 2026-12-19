@@ -41,7 +41,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 | Use Revenue Cloud REST APIs | Business APIs | knowledge → workstation | [rlm-business-apis/SKILL.md](rlm-business-apis/SKILL.md) |
 | Understand RLM objects/relationships | Revenue Cloud Data Model | knowledge → workstation | [revenue-cloud-data-model/SKILL.md](revenue-cloud-data-model/SKILL.md) |
 | Ground claims against Salesforce Help | Revenue Cloud Docs | knowledge → workstation | [revenue-cloud-docs/SKILL.md](revenue-cloud-docs/SKILL.md) |
-| Set up, query, author, or troubleshoot Salesforce Contracts CLM | Salesforce Contracts | knowledge → workstation | [salesforce-contracts/SKILL.md](salesforce-contracts/SKILL.md) |
+| Set up, query, author, or troubleshoot Salesforce Contracts CLM | Salesforce Contracts | knowledge → build | [salesforce-contracts/SKILL.md](salesforce-contracts/SKILL.md) |
 
 ### Product configuration and pricing
 
@@ -101,7 +101,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 
 | I need to... | Skill | Needs | Entry Point |
 |-------------|-------|-------|-------------|
-| Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating) | DF Workshop Setup | workstation | [df-workshop-setup/SKILL.md](df-workshop-setup/SKILL.md) |
+| Prep a clone as a DF Hands-On workshop org (capture/replay seeded quotes+config, verify before templating) | DF Workshop Setup | workstation → build | [df-workshop-setup/SKILL.md](df-workshop-setup/SKILL.md) |
 | Plan a Revenue Cloud implementation from a customer's commercial source (quoting spreadsheet, price list, web store, policies, PRD): mapping, knowledge sources, golden tests, build order, acceptance chain, phases, sessions, prediction ledger | Implementation Planning | knowledge → build | [implementation-planning/SKILL.md](implementation-planning/SKILL.md) |
 | Generate the QuantumBit demo-script canvas (per-release) | QB Demo Script Generator | workstation | [qb-demo-script/SKILL.md](qb-demo-script/SKILL.md) |
 | Author/update enablement exercises | Release Enablement | knowledge → workstation | [release-enablement/SKILL.md](release-enablement/SKILL.md) |
@@ -112,7 +112,7 @@ toolchain (the `toolchain` skill), and includes `workstation`.
 |-------------|-------|-------|-------------|
 | Process PR reviews / run the pre-merge audit (completeness sweeps) | Audit Review | workstation → build | [audit-review/SKILL.md](audit-review/SKILL.md) |
 | Review docs before merge | Doc Consistency | workstation → build | [doc-consistency/SKILL.md](doc-consistency/SKILL.md) |
-| Create, update, register, or test AI-agent skills | Skill Authoring | workstation | [skill-authoring/SKILL.md](skill-authoring/SKILL.md) |
+| Create, update, register, or test AI-agent skills | Skill Authoring | workstation → build | [skill-authoring/SKILL.md](skill-authoring/SKILL.md) |
 
 ### Optional maintainer integrations
 

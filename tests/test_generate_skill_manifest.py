@@ -1041,6 +1041,15 @@ def test_door_values():
                                      "mcp_measured"),
         "a malformed mcp_measured": ({"min_door": "knowledge", "full_doors": "mcp",
                                       "mcp_measured": "12/20/2026"}, "mcp_measured"),
+        "an impossible mcp_measured date (Feb 30)": (
+            {"min_door": "knowledge", "full_doors": "mcp", "mcp_measured": "2026-02-30"},
+            "mcp_measured"),
+        "an out-of-range mcp_measured date": (
+            {"min_door": "knowledge", "full_doors": "mcp", "mcp_measured": "2026-99-99"},
+            "mcp_measured"),
+        "a non-padded mcp_measured date": (
+            {"min_door": "knowledge", "full_doors": "mcp", "mcp_measured": "2026-2-3"},
+            "mcp_measured"),
         "mcp_measured on a skill with no mcp door": (
             {"min_door": "knowledge", "full_doors": "workstation", "mcp_measured": "2026-12-20"},
             "mcp_measured"),
@@ -1196,6 +1205,8 @@ def test_needs_region_written():
                                         f"{gen.NEEDS_BEGIN}\nx\n{gen.NEEDS_END}\n")),
         "markers out of order": dict(body=f"# S\n\n{gen.NEEDS_END}\n{gen.NEEDS_BEGIN}\n"),
         "no heading": dict(body="Just text.\n"),
+        "no heading, but a region already there": dict(
+            body=f"Just text.\n\n{gen.NEEDS_BEGIN}\nSTALE-OLD\n{gen.NEEDS_END}\n"),
     }
     for label, kwargs in refusals.items():
         with TemporaryDirectory() as root:
@@ -1208,6 +1219,17 @@ def test_needs_region_written():
             check(f"refused with nothing written, naming the skill: {label}",
                   code == 1 and after == files and "skill" in out and "/s/SKILL.md" in out
                   and ("value" not in kwargs or kwargs["value"] in out), out)
+
+
+def test_a_region_away_from_the_heading_is_rewritten_in_place():
+    body = f"# S\n\nIntro.\n\n{gen.NEEDS_BEGIN}\nSTALE-OLD\n{gen.NEEDS_END}\n\nMore.\n"
+    with TemporaryDirectory() as root:
+        needs_tree(root, body)
+        code, out = index_run("--root", root)
+        text = skill_text(root)
+        check("a region below other text keeps its place and is rewritten",
+              code == 0 and text.index("Intro.") < text.index(NEEDS_WS) and "STALE-OLD" not in text
+              and text.count(gen.NEEDS_BEGIN) == 1, out + text)
 
 
 def test_first_heading_edge_cases():
@@ -1373,6 +1395,6 @@ def test_parity_check_accepts_the_output():
 
 
 if __name__ == "__main__":
-    harness = Harness("generate_skill_manifest", expected=283)
+    harness = Harness("generate_skill_manifest", expected=288)
     check = harness.check
     sys.exit(harness.run_groups(globals()))

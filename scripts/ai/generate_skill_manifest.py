@@ -111,6 +111,7 @@ regenerating fails the PR gate.
 from __future__ import annotations
 
 import argparse
+import datetime
 import difflib
 import json
 import os
@@ -847,9 +848,13 @@ def parse_doors(meta: dict[str, str]) -> tuple[str, tuple[str, ...]]:
                          f"through the MCP Server, so remove it or add the door")
     if "mcp" in full:
         measured = meta.get("mcp_measured", "")
-        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", measured):
+        try:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", measured):
+                raise ValueError(measured)
+            datetime.date.fromisoformat(measured)  # a real calendar date, not 2026-02-30
+        except ValueError:
             raise ValueError(f"metadata mcp_measured {measured!r} must be the YYYY-MM-DD date "
-                             f"of the live check that put mcp in full_doors {raw!r}")
+                             f"of the live check that put mcp in full_doors {raw!r}") from None
     return min_door, full
 
 
@@ -1185,6 +1190,8 @@ def _replace_needs(text: str, line: str) -> str:
     (or neither) and, with neither, a heading."""
     lines = text.split("\n")
     eol = "\r" if "\r\n" in text else ""
+    if _first_heading(lines) is None:  # a skill with no title is refused with or without a region
+        raise ValueError("has no `# ` heading to put its Needs line after")
     fenced = _fenced_lines(lines)  # a marker inside a code fence is an example, not the region
     begins = [i for i, item in enumerate(lines)
               if item.rstrip("\r") == NEEDS_BEGIN and i not in fenced]
@@ -1196,8 +1203,6 @@ def _replace_needs(text: str, line: str) -> str:
                              f"`{NEEDS_END}` line (found {len(begins)} and {len(ends)})")
         return "\n".join(lines[:begins[0] + 1] + [line + eol] + lines[ends[0]:])
     heading = _first_heading(lines)
-    if heading is None:
-        raise ValueError("has no `# ` heading to put its Needs line after")
     region = ["" + eol, NEEDS_BEGIN + eol, line + eol, NEEDS_END + eol]
     if heading + 1 < len(lines) and lines[heading + 1].rstrip("\r"):
         region.append("" + eol)

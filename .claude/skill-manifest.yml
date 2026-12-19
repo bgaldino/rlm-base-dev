@@ -1005,7 +1005,7 @@ foundations:
     - id: skill-authoring
       path: .cursor/skills/skill-authoring/SKILL.md
       min_door: "workstation"
-      full_doors: "workstation"
+      full_doors: "build"
       purpose: "Skill lifecycle, registration, Cursor rule, and non-Cursor consumption guidance"
       consumed_by_pmos: []
       sub_skills:
@@ -1110,7 +1110,7 @@ foundations:
     - id: salesforce-contracts
       path: .cursor/skills/salesforce-contracts/SKILL.md
       min_door: "knowledge"
-      full_doors: "workstation"
+      full_doors: "build"
       purpose: "Salesforce Contracts CLM setup, org queries, clause and template authoring, lifecycle diagnosis, and migration"
       consumed_by_pmos: []
       sub_skills:
@@ -1127,7 +1127,7 @@ foundations:
     - id: df-workshop-setup
       path: .cursor/skills/df-workshop-setup/SKILL.md
       min_door: "workstation"
-      full_doors: "workstation"
+      full_doors: "build"
       purpose: "Capture/replay DF Hands-On workshop org drift (seeded quotes, ramps, anchors, config) into a clone and verify it before TrialForce/OrgFarm templating"
       consumed_by_pmos: []
       related_skills:

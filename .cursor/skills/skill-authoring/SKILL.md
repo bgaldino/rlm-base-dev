@@ -10,13 +10,13 @@ metadata:
   title: "Skill Authoring"
   router: "Create, update, register, or test AI-agent skills"
   min_door: "workstation"
-  full_doors: "workstation"
+  full_doors: "build"
 ---
 
 # Skill Authoring — Lifecycle and Registration
 
 <!-- BEGIN GENERATED: needs -->
-**Needs:** To read, plan and run every step: the `sf` CLI or Python, and the repository files a step names (plugin or clone). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
+**Needs:** To read and plan: the `sf` CLI or Python, and the repository files a step names (plugin or clone). To run every step: a full clone with the build toolchain (the `toolchain` skill). Paths outside this folder: <https://github.com/bgaldino/rlm-base-dev/tree/main/> (the current release line).
 <!-- END GENERATED: needs -->
 
 Use this skill when creating, changing, splitting, registering, or testing an
@@ -221,7 +221,7 @@ metadata:
   title: "Quote Negotiation Rounds"
   router: "Model **negotiation or bid rounds** as quote versions: ..."
   min_door: "knowledge"
-  full_doors: "workstation"
+  full_doors: "build"
   index_note: "Python tasks: `cci-orchestration/custom-task-authoring.md`"
   version: "1.0.0"
   writes_org: "true"
@@ -253,7 +253,10 @@ metadata:
   it. `full_doors` is `build` when any step needs `cci`, the build harness or another
   build-only tool with no stated alternative; `workstation` when every such step has a
   stated non-`cci` alternative, or the skill needs only `sf`, Python or repository
-  files; `knowledge` when it needs none of them. `min_door` is what a person needs to
+  files; `knowledge` when it needs none of them. A step that tells the reader to follow
+  a `build` skill (such as `doc-consistency`) or to run `scripts/ai/pr_gate.py` is itself
+  a build step: label it `build` unless the step names an alternative. A "see also"
+  pointer that is not a step does not count. `min_door` is what a person needs to
   read the skill and plan from it: usually `knowledge`, raised to `workstation` when the
   skill is a procedure over a script toolkit or a private repository and has nothing to
   plan without them, and to `build` when it is about running builds. Add `mcp` only with
