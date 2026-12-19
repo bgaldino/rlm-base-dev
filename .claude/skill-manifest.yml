@@ -27,7 +27,8 @@
 #   - foundations.skills is partly generated: run
 #     `python scripts/ai/generate_skill_manifest.py` after adding a skill or a
 #     sub-file or changing a link to another skill. It writes each entry's id,
-#     path, version, min_door, full_doors, sub_skills and related_skills (the
+#     path, version, min_door, full_doors, mcp_measured (when set), sub_skills and
+#     related_skills (the
 #     other skills its Markdown links to), and adds an entry for a new skill
 #     folder; purpose and every other field stay hand-written. It also writes each
 #     skill's Needs line (from its SKILL.md metadata), the AGENTS.md skill list

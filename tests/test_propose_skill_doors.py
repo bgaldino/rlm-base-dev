@@ -4,7 +4,9 @@
 `propose(text)` reads a skill's markdown and returns the `full_doors` value its commands imply:
 `build` for anything that builds or flows an org (cci, the build harness), `workstation` for
 anything that runs a local tool (sf, python scripts, sfdmu), else `knowledge`. Only fenced code,
-inline code and lines that begin with a command count, and only whole words, so prose and look-alike words never raise a label.
+inline code that starts with a command or a repo script path, and lines that begin with a
+command count, and only whole words, so prose and look-alike words never raise a label. In a
+`.py` helper only the string arguments of subprocess-style calls count.
 
 Run: python tests/test_propose_skill_doors.py   (stdlib only; no org, no network)
 """
@@ -47,6 +49,50 @@ def test_no_false_hits():
     check("empty text is knowledge", prop.propose(""), "knowledge")
 
 
+def test_inline_code_counts_only_when_it_starts_with_a_command():
+    check("inline prose that merely contains the word node is not a command",
+          prop.propose("Each `leaf node of the tree` is a record."), "knowledge")
+    check("inline prose that merely contains the word git is not a command",
+          prop.propose("the `commit git history` shows it"), "knowledge")
+    check("an inline command still counts", prop.propose("run `node build.js`"), "workstation")
+    check("an inline repo script path still counts", prop.propose("see `scripts/x/y.py`"),
+          "workstation")
+
+
+def test_fence_toggle_remembers_the_opening_marker():
+    check("a tilde line inside a backtick block does not close it",
+          prop.propose("```\n~~~\ncci task run x\n```"), "build")
+    check("a backtick line inside a tilde block does not close it",
+          prop.propose("~~~\n```\nsf org list\n~~~"), "workstation")
+    check("text after the matching close is prose again",
+          prop.propose("```\nplain\n```\nask about cci here"), "knowledge")
+    check("a tilde line inside a backtick block is not itself read as prose after it",
+          prop.propose("```\n~~~\n```\nask about cci here"), "knowledge")
+
+
+def test_py_files_count_only_subprocess_style_string_arguments():
+    comment = '"""Docstring: run cci flow."""\n# calls sf and cci here\nx = "git"\n'
+    call = 'import subprocess\nsubprocess.run(["sf", "org", "list"], check=True)\n'
+    check("a comment, a docstring and a plain string naming a tool do not count",
+          prop.propose_python(comment), "knowledge")
+    check("a subprocess list argument naming sf counts as workstation",
+          prop.propose_python(call), "workstation")
+    check("a subprocess string argument naming cci counts as build",
+          prop.propose_python('import subprocess\nsubprocess.check_call("cci flow run x")\n'),
+          "build")
+    check("a file that does not parse proposes knowledge",
+          prop.propose_python("def (:\n"), "knowledge")
+    with TemporaryDirectory() as root:
+        skills = Path(root, "s")
+        (skills / "a").mkdir(parents=True)
+        (skills / "b").mkdir()
+        for name, body in (("a", comment), ("b", call)):
+            (skills / name / "SKILL.md").write_text("# T\n", encoding="utf-8")
+            (skills / name / "tool.py").write_text(body, encoding="utf-8")
+        check("proposals reads a .py helper by its subprocess calls only",
+              prop.proposals(skills), [("a", "knowledge"), ("b", "workstation")])
+
+
 def test_proposals_read_sub_files():
     with TemporaryDirectory() as root:
         skills = Path(root, ".cursor/skills")
@@ -60,6 +106,6 @@ def test_proposals_read_sub_files():
 
 
 if __name__ == "__main__":
-    harness = Harness("propose_skill_doors", expected=14)
+    harness = Harness("propose_skill_doors", expected=27)
     check = harness.equal
     sys.exit(harness.run_groups(globals()))
