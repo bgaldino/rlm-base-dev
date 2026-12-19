@@ -1,0 +1,127 @@
+#!/usr/bin/env python
+"""Offline checks for scripts/ai/build_skills_zip.py.
+
+The zip is the install route for a person who cannot or will not clone the repo, so it must
+hold one folder per skill at the top level, only what git lists, no symlinks (an unzip
+without symlink support must still work), and the same bytes every time it is built.
+
+Run: python tests/test_build_skills_zip.py   (stdlib only; no org, no network)
+"""
+
+import os
+import stat
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "scripts", "ai"))
+
+import build_skills_zip as bsz  # noqa: E402
+from _harness import Harness  # noqa: E402
+
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+def write(root, rel, text="x\n"):
+    path = Path(root, rel)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def tree(root):
+    """Two skills, a sub-file, a nested scripts/ file, a loose README and a gitignored file."""
+    for name in ("alpha", "beta"):
+        write(root, f".cursor/skills/{name}/SKILL.md", f"---\nname: {name}\n---\n")
+    write(root, ".cursor/skills/alpha/guide.md")
+    write(root, ".cursor/skills/alpha/scripts/x.py", "print(1)\n")
+    write(root, ".cursor/skills/README.md")
+    write(root, ".cursor/skills/loose/notes.md")  # a folder with no SKILL.md is not a skill
+    write(root, ".cursor/skills/alpha/node_modules/pkg/index.js")
+    write(root, ".gitignore", "node_modules/\n")
+    subprocess.run(["git", "init", "-q", str(root)], check=True, env=ENV)
+
+
+def test_layout():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        path = bsz.build(Path(root), Path(out), "1.2.3")
+        with zipfile.ZipFile(path) as zf:
+            names = zf.namelist()
+            check("the file is named for the version", path.name == "rlm-base-skills-1.2.3.zip",
+                  path.name)
+            check("skill ids are the top level",
+                  {n.split("/")[0] for n in names} == {"alpha", "beta"}, names)
+            check("SKILL.md, a sub-file and a nested file are kept",
+                  all(n in names for n in ("alpha/SKILL.md", "alpha/guide.md",
+                                           "alpha/scripts/x.py", "beta/SKILL.md")), names)
+            check("loose files and a folder without SKILL.md are left out",
+                  not any(n.startswith(("README", "loose")) for n in names), names)
+            check("a gitignored file is left out",
+                  not any("node_modules" in n for n in names), names)
+            check("no absolute or parent-relative names",
+                  not any(n.startswith(("/", "..")) or "/../" in n for n in names), names)
+            check("no entry is a symlink",
+                  all(not stat.S_ISLNK(i.external_attr >> 16) for i in zf.infolist()))
+            check("each file appears once", len(names) == len(set(names)), names)
+            check("content round-trips", zf.read("alpha/scripts/x.py") == b"print(1)\n")
+
+
+def test_reproducible():
+    with TemporaryDirectory() as root, TemporaryDirectory() as one, TemporaryDirectory() as two:
+        tree(root)
+        a = bsz.build(Path(root), Path(one), "1.0.0").read_bytes()
+        os.utime(Path(root, ".cursor/skills/alpha/guide.md"), (1, 1))
+        b = bsz.build(Path(root), Path(two), "1.0.0").read_bytes()
+        check("two builds of one tree are byte-identical", a == b)
+
+
+def test_refusals_write_nothing():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        link = Path(root, ".cursor/skills/alpha/link.md")
+        os.symlink("guide.md", link)
+        try:
+            bsz.build(Path(root), Path(out), "1.0.0")
+            check("a symlink among the skill files is refused", False)
+        except ValueError as exc:
+            check("a symlink is refused, naming the link", "alpha/link.md" in str(exc), str(exc))
+        check("nothing is left behind after the refusal", list(Path(out).iterdir()) == [],
+              os.listdir(out))
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        write(root, ".cursor/skills/alpha/SKILL.md")  # a folder that is not a git work tree
+        try:
+            bsz.build(Path(root), Path(out), "1.0.0")
+            check("outside a git checkout the build is refused", False)
+        except ValueError as exc:
+            check("outside a git checkout the build says it needs one", "git" in str(exc), str(exc))
+        check("nothing is written outside a git checkout", list(Path(out).iterdir()) == [])
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        for bad in ("", "../x", "1/2", "a b"):
+            try:
+                bsz.build(Path(root), Path(out), bad)
+                check(f"version {bad!r} is refused", False)
+            except ValueError:
+                check(f"version {bad!r} is refused", True)
+
+
+def test_cli():
+    with TemporaryDirectory() as root, TemporaryDirectory() as out:
+        tree(root)
+        script = os.path.join(HERE, "..", "scripts", "ai", "build_skills_zip.py")
+        run = subprocess.run([sys.executable, script, "--out", out, "--version", "2.0.0",
+                              "--root", root], capture_output=True, text=True)
+        want = str(Path(out, "rlm-base-skills-2.0.0.zip"))
+        check("the CLI prints the path it wrote", run.returncode == 0 and run.stdout.strip() == want,
+              run.stdout + run.stderr)
+        run = subprocess.run([sys.executable, script, "--out", out], capture_output=True, text=True)
+        check("--version is required", run.returncode != 0)
+
+
+if __name__ == "__main__":
+    harness = Harness("build_skills_zip", expected=20)
+    check = harness.check
+    sys.exit(harness.run_groups(globals()))

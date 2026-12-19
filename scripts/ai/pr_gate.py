@@ -1214,6 +1214,7 @@ STDLIB_SUITES = [
     "tests/test_bsg_modal_dates_source.py",
     "tests/test_build_billing_ui_module.py",
     "tests/test_build_quote_ramp_args.py",
+    "tests/test_build_skills_zip.py",
     "tests/test_collection_plan_page_fields.py",
     "tests/test_collections_dashboard_access.py",
     "tests/test_check_node_ca.py",

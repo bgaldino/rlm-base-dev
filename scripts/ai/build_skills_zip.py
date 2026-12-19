@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Build the skills-only zip: one folder per skill, taken from `.cursor/skills/`.
+
+A person who will not clone the repo unzips it into a personal skills folder. The file list
+comes from git (the generator's `_listed_files`), so an ignored file never ships and a CI run
+and a workstation build the same zip. Entries are sorted and carry a fixed timestamp, so two
+builds of one tree are byte-identical.
+
+A symlink among the skill files stops the build: an unzip without symlink support (Windows,
+some sandboxes) must still get real files. Nothing is written when the build stops.
+
+Usage: python scripts/ai/build_skills_zip.py --out <dir> --version <version>
+"""
+
+import argparse
+import os
+import re
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import generate_skill_manifest as gen  # noqa: E402
+
+_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+_STAMP = (1980, 1, 1, 0, 0, 0)
+
+
+def build(root: Path, out_dir: Path, version: str) -> Path:
+    """Write `rlm-base-skills-<version>.zip` into out_dir and return its path."""
+    if not _VERSION.fullmatch(version):
+        raise ValueError(f"version {version!r} is not usable in a file name")
+    listed = gen._listed_files(root)
+    if listed is None:
+        raise ValueError(f"{root} is not a git checkout; the skill list comes from git")
+    ids = set(gen._skill_ids(root, listed))
+    prefix = gen.SKILLS_DIR + "/"
+    files = sorted(rel for rel in listed
+                   if rel.startswith(prefix) and rel[len(prefix):].split("/")[0] in ids)
+    for rel in files:
+        if (root / rel).is_symlink():
+            raise ValueError(f"{rel} is a symlink; the zip holds real files only")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / f"rlm-base-skills-{version}.zip"
+    fd, tmp = tempfile.mkstemp(dir=out_dir, suffix=".tmp")
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+            for rel in files:
+                src = root / rel
+                info = zipfile.ZipInfo(rel[len(prefix):], _STAMP)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                executable = os.access(src, os.X_OK)
+                info.external_attr = (0o100755 if executable else 0o100644) << 16
+                zf.writestr(info, src.read_bytes())
+        os.chmod(tmp, 0o644)  # mkstemp makes it private; a release asset is not
+        os.replace(tmp, target)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+    return target
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--out", required=True, type=Path, help="folder to write the zip into")
+    parser.add_argument("--version", required=True, help="version for the file name")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2],
+                        help="repository root (default: this checkout)")
+    args = parser.parse_args(argv)
+    try:
+        print(build(args.root, args.out, args.version))
+    except ValueError as exc:
+        print(f"build_skills_zip: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
