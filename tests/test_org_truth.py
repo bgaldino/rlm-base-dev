@@ -435,6 +435,24 @@ class Filtering(unittest.TestCase):
         with unittest.mock.patch.object(mod, "sf_json", lambda args: _rows({"n": None})):
             self.assertIn("unreadable", mod.collect("org", only={"catalogs"})["catalogs"])
 
+    def test_null_counts_are_unreadable(self):
+        bad = {"licenses": [{"DeveloperName": "L", "TotalLicenses": None, "UsedLicenses": 0}],
+               "procedures": [{"UsageType": "X", "n": None}],
+               "decision-tables": [{"Status": "Active", "n": None}],
+               "decision-tables-key": [{"Status": None, "n": 1}]}
+        for sec, rows in (("licenses", bad["licenses"]), ("procedures", bad["procedures"]),
+                          ("decision-tables", bad["decision-tables"]), ("decision-tables", bad["decision-tables-key"])):
+            with unittest.mock.patch.object(mod, "query", lambda *a, **k: rows):
+                self.assertIn("unreadable", mod.collect("org", only={sec})[sec], sec)
+
+    def test_expired_snapshot_logs_are_not_counted_or_capped(self):
+        logs = [{"indexBuildStatus": "COMPLETED", "completionTime": "2026-12-18T10:00:00.000Z"}] * 100
+        resp = {"errors": [], "snapshots": [{"activationStatus": "EXPIRED", "snapshotIndexes": [{"indexLogs": logs}]}]}
+        with unittest.mock.patch.object(mod, "latest_api_version", lambda org: "68.0"), \
+             unittest.mock.patch.object(mod, "sf_json", lambda args: resp):
+            out = mod.sec_search_index("org")
+        self.assertEqual((out["indexLogsReturned"], out["indexLogsCapped"], out["lastCompletedBuild"]), (0, False, None))
+
     def test_version_list_failure_does_not_suppress_other_sections(self):
         def fake(args):
             if args[0] == "api":

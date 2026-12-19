@@ -154,6 +154,18 @@ def latest_api_version(org):
 
 # Each section returns a dict of facts. Sections are independent; a failure in one is isolated.
 
+def _count(value, what):
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise RuntimeError(f"{what} is not a number: {value!r}")
+    return value
+
+
+def _key(value, what):
+    if not isinstance(value, str) or not value:
+        raise RuntimeError(f"{what} is missing: {value!r}")
+    return value
+
+
 def sec_org(org):
     row = query(org, "SELECT Name, IsSandbox, CreatedDate FROM Organization")[0]
     try:
@@ -167,9 +179,12 @@ def sec_org(org):
 
 
 def sec_licenses(org):
-    """Every permission set license the org holds (total above zero), so a core RLM license is never filtered out."""
+    """Every permission set license with a total above zero (status not read), so a core RLM license is never filtered out."""
     rows = query(org, "SELECT DeveloperName, TotalLicenses, UsedLicenses FROM PermissionSetLicense ORDER BY DeveloperName")
-    return {"permissionSetLicenses": [r for r in rows if (r["TotalLicenses"] or 0) > 0]}
+    for r in rows:
+        _count(r["TotalLicenses"], f"{r['DeveloperName']} TotalLicenses")
+        _count(r["UsedLicenses"], f"{r['DeveloperName']} UsedLicenses")
+    return {"permissionSetLicenses": [r for r in rows if r["TotalLicenses"] > 0]}
 
 
 def sec_procedures(org):
@@ -183,7 +198,7 @@ def sec_procedures(org):
             raise RuntimeError(f"active version has no parent expression set: {str(r)[:200]}")
     active = [{"expressionSet": r["ExpressionSet"]["ApiName"], "usageType": r["ExpressionSet"]["UsageType"],
                "ApiName": r["ApiName"], "VersionNumber": r["VersionNumber"], "Rank": r["Rank"]} for r in rows]
-    return {"expressionSetsByUsageType": {t["UsageType"]: t["n"] for t in types}, "activeVersions": active}
+    return {"expressionSetsByUsageType": {_key(t["UsageType"], "UsageType"): _count(t["n"], "expression set count") for t in types}, "activeVersions": active}
 
 
 def sec_context_definitions(org):
@@ -192,17 +207,14 @@ def sec_context_definitions(org):
 
 def sec_decision_tables(org):
     by_status = query(org, "SELECT Status, COUNT(Id) n FROM DecisionTable GROUP BY Status")
-    return {"decisionTablesByStatus": {r["Status"]: r["n"] for r in by_status},
+    return {"decisionTablesByStatus": {_key(r["Status"], "decision table Status"): _count(r["n"], "decision table count") for r in by_status},
             "freshness": "run: cci task run check_decision_table_freshness --org <cci_alias>"}
 
 
 def sec_catalogs(org):
     out = {}
     for label, obj in (("catalogs", "ProductCatalog"), ("categories", "ProductCategory"), ("products", "Product2")):
-        count = query(org, f"SELECT COUNT(Id) n FROM {obj}")[0]["n"]
-        if not isinstance(count, int):
-            raise RuntimeError(f"{obj} count is not a number: {count!r}")
-        out[label] = count
+        out[label] = _count(query(org, f"SELECT COUNT(Id) n FROM {obj}")[0]["n"], f"{obj} count")
     return out
 
 
@@ -237,11 +249,11 @@ def sec_search_index(org):
             index_logs = _list_field(index, "indexLogs", "snapshot index")
             if any(not isinstance(log, dict) for log in index_logs):
                 raise RuntimeError(f"index log is not an object: {str(index_logs)[:200]}")
-            returned += len(index_logs)
-            capped = capped or len(index_logs) >= INDEX_LOGS_REQUESTED
             # A build can finish on a snapshot that is not active yet, so completed builds are read
             # from every snapshot that is not expired (as check_search_index_readiness does).
             if snap["activationStatus"] != "EXPIRED":
+                returned += len(index_logs)
+                capped = capped or len(index_logs) >= INDEX_LOGS_REQUESTED
                 logs.extend(index_logs)
     done = []
     for log in logs:
@@ -321,7 +333,7 @@ def main(argv=None):
     try:
         probe = collect(a.target_org, {"org"})
         if "unreadable" in probe["org"]:
-            print("org unreachable: " + probe["org"]["unreadable"], file=sys.stderr)
+            print("org section unreadable (unreachable, or an unexpected result): " + probe["org"]["unreadable"], file=sys.stderr)
             return 2
         rest = collect(a.target_org, (only - {"org"}) if only is not None else None, {k: v for k, v in SECTIONS.items() if k != "org"})
     except ReadOnlyViolation as exc:
