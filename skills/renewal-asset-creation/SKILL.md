@@ -298,8 +298,14 @@ The queries above are the read-back; the driver's own per-asset log is not. Run 
   (the first period per asset is the Initial Sale) and match it to the Asset by `AssetId`: `CurrentMrr` must
   equal that period's `Mrr` (monthly: a `Term Annual` price of 12000 gives 1000), i.e. the quote line's
   net total over the term in months, within half a unit of the currency's precision where the division
-  leaves a remainder; `Amount` must
-  equal the line net total. A quote or order left Draft by a failed asset is
+  leaves a remainder. Do not check `Amount` on periods the platform created: it was 0 on every one
+  read on 264.15.6 ([Measured: 2026-12-18, 264.15.6 (USA1016), ent-r1 harness build]; the
+  developer guide says Revenue Management does not set it, `sforce_api_objects_assetstateperiod.htm.md:392`).
+  Periods the augment script inserts carry `Amount = quantity × per-unit amount`, where the per-unit
+  amount is the Initial Sale period's `Amount ÷ Quantity` (falling back to the net unit price only
+  when that `Amount` is null; read from `augment_asset_lifecycle.apex:220-225, 274-276`). It is a
+  per-unit figure times quantity, so it equals the line net total only for a full-quantity, unprorated
+  first period, and it is 0 where the Initial Sale period's `Amount` is 0. A quote or order left Draft by a failed asset is
   also a write: `SELECT Id, Status FROM Order WHERE Status = 'Draft' AND Account.Name = '<Account>'`.
 - **Augment and reset:** synchronous Apex; the `AssetAction` and `AssetStatePeriod` group-by queries
   above are the check. Expected `periods` is the same for every asset (default 7: Initial Sale plus 6);
