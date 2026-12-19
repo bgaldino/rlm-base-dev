@@ -440,7 +440,11 @@ class Filtering(unittest.TestCase):
                "procedures": [{"UsageType": "X", "n": None}],
                "decision-tables": [{"Status": "Active", "n": None}],
                "decision-tables-key": [{"Status": None, "n": 1}]}
-        for sec, rows in (("licenses", bad["licenses"]), ("procedures", bad["procedures"]),
+        parent = {"ExpressionSet": {"ApiName": "S", "UsageType": "X"}, "ApiName": "V", "VersionNumber": 1, "Rank": 1}
+        calls = iter([bad["procedures"], [parent]])
+        with unittest.mock.patch.object(mod, "query", lambda *a, **k: next(calls)):
+            self.assertIn("unreadable", mod.collect("org", only={"procedures"})["procedures"])
+        for sec, rows in (("licenses", bad["licenses"]),
                           ("decision-tables", bad["decision-tables"]), ("decision-tables", bad["decision-tables-key"])):
             with unittest.mock.patch.object(mod, "query", lambda *a, **k: rows):
                 self.assertIn("unreadable", mod.collect("org", only={sec})[sec], sec)
@@ -452,6 +456,12 @@ class Filtering(unittest.TestCase):
              unittest.mock.patch.object(mod, "sf_json", lambda args: resp):
             out = mod.sec_search_index("org")
         self.assertEqual((out["indexLogsReturned"], out["indexLogsCapped"], out["lastCompletedBuild"]), (0, False, None))
+
+    def test_expired_snapshot_with_no_index_list_is_tolerated(self):
+        resp = {"errors": [], "snapshots": [{"activationStatus": "EXPIRED", "snapshotIndexes": None}]}
+        with unittest.mock.patch.object(mod, "latest_api_version", lambda org: "68.0"), \
+             unittest.mock.patch.object(mod, "sf_json", lambda args: resp):
+            self.assertEqual(mod.sec_search_index("org")["snapshots"], 1)
 
     def test_version_list_failure_does_not_suppress_other_sections(self):
         def fake(args):

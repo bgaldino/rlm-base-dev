@@ -233,7 +233,7 @@ first: a measurement covers only the shape and route it measured.
 every permission set license with a total above zero and its used count, expression set counts by usage type
 and every active version with its parent expression set, usage type and rank, context definitions, decision table counts by status,
 product catalog, category and product counts, constraint models, the catalog search index
-snapshots and the last completed build among the non-expired snapshots' index logs returned (up to 100 per index, flagged when capped) on any snapshot that is not expired, and MCP server definitions and access rows. Every call is
+snapshots and the last completed build among the index logs returned (up to 100 per index, flagged when capped) on any snapshot that is not expired, and MCP server definitions and access rows. Every call is
 `sf data query -q <soql> --target-org <org> --json` (optionally with `--use-tooling-api`) or
 `sf api request rest <path> --target-org <org>` (the default GET). It accepts only those flags and
 one path, and refuses every other flag, argument or command before `sf` starts. A section it cannot read, whose query came back truncated or whose response has the wrong shape or carries errors,

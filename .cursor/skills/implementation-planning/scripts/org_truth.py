@@ -245,6 +245,8 @@ def sec_search_index(org):
     for snap in snaps:
         if not isinstance(snap, dict) or not isinstance(snap.get("activationStatus"), str):
             raise RuntimeError(f"snapshot has no activationStatus: {str(snap)[:200]}")
+        if snap["activationStatus"] == "EXPIRED":
+            continue  # expired snapshots are never read for builds, so their logs are not counted
         for index in _list_field(snap, "snapshotIndexes", "snapshot"):
             index_logs = _list_field(index, "indexLogs", "snapshot index")
             if any(not isinstance(log, dict) for log in index_logs):
